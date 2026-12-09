@@ -5,7 +5,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { PlaceLegalHoldDrawer } from "../evidence-retention/PlaceLegalHoldDrawer";
@@ -131,9 +131,12 @@ function DocumentVersionRedactions({
   isStorageSetUp: boolean;
   onAccessChange?: (error?: ApiError) => void;
 }) {
-  const query = useQuery({
+  const query = useInfiniteQuery({
     queryKey: documentRedactionKeys.version(access, documentId, version.version),
-    queryFn: ({ signal }) => readDocumentVersionRedactions(access, documentId, version.version, signal),
+    queryFn: ({ pageParam, signal }) =>
+      readDocumentVersionRedactions(access, documentId, version.version, signal, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextBefore,
   });
 
   useEffect(() => {
@@ -142,15 +145,18 @@ function DocumentVersionRedactions({
     }
   }, [query.error, onAccessChange]);
 
+  const redactions = query.data?.pages.flatMap((page) => page.redactions) ?? [];
+
   if (query.isPending) {
     return <RegionSkeleton label={`Loading redacted derivatives for version ${version.version}`} rows={2} />;
   }
 
-  if (query.isError) {
+  if (query.isError && redactions.length === 0) {
     return (
       <Banner
         status="error"
         role="alert"
+        collapsible={false}
         title={`Could not load redacted derivatives for version ${version.version}`}
         description="Try loading redacted derivatives again."
         endContent={<Button label="Retry" variant="secondary" onClick={() => void query.refetch()} />}
@@ -158,55 +164,76 @@ function DocumentVersionRedactions({
     );
   }
 
-  const redactions = query.data?.redactions ?? [];
   if (redactions.length === 0) return null;
 
   return (
-    <Rows aria-label={`Redacted derivatives for version ${version.version}`}>
-      {redactions.map((redaction) => (
-        <ListItem
-          key={redaction.id}
-          align="first-line"
-          label={(
-            <InlineRow>
-              <Text weight="semibold">
-                Version {version.version}
-                {redaction.redactedFileName ? ` · ${redaction.redactedFileName}` : ""}
-              </Text>
-              <LifecycleText kind="retention" state="redacted" />
-            </InlineRow>
-          )}
-          description={(
-            <TightStack>
+    <ContentStack>
+      <Rows aria-label={`Redacted derivatives for version ${version.version}`}>
+        {redactions.map((redaction) => (
+          <ListItem
+            key={redaction.id}
+            align="first-line"
+            label={(
               <InlineRow>
-                <Text type="supporting" color="secondary">Redacted digest</Text>
-                <Identifier value={redaction.redactedDigest} label="redacted digest" />
+                <Text weight="semibold">
+                  Version {version.version}
+                  {redaction.redactedFileName ? ` · ${redaction.redactedFileName}` : ""}
+                </Text>
+                <LifecycleText kind="retention" state="redacted" />
               </InlineRow>
-              <InlineRow>
-                <Text type="supporting" color="secondary">Original digest</Text>
-                <Identifier value={redaction.originalDigest} label="original digest" />
-              </InlineRow>
-              <Text type="supporting" color="secondary">
-                Redacted fields: {redaction.redactedFields.join(", ")}
-              </Text>
-              <Text color="secondary">
-                Reason: {redaction.reason}
-              </Text>
-            </TightStack>
-          )}
-          endContent={isStorageSetUp ? (
-            <Link
-              href={redactionDownloadHref(documentId, version.version, redaction.id)}
-              download
-              aria-label={`Download redacted copy of version ${version.version}`}
-              onClick={(event) => event.stopPropagation()}
-            >
-              Download
-            </Link>
-          ) : undefined}
+            )}
+            description={(
+              <TightStack>
+                <InlineRow>
+                  <Text type="supporting" color="secondary">Redacted digest</Text>
+                  <Identifier value={redaction.redactedDigest} label="redacted digest" />
+                </InlineRow>
+                <InlineRow>
+                  <Text type="supporting" color="secondary">Original digest</Text>
+                  <Identifier value={redaction.originalDigest} label="original digest" />
+                </InlineRow>
+                <Text type="supporting" color="secondary">
+                  Redacted fields: {redaction.redactedFields.join(", ")}
+                </Text>
+                <Text color="secondary">
+                  Reason: {redaction.reason}
+                </Text>
+              </TightStack>
+            )}
+            endContent={isStorageSetUp ? (
+              <Link
+                href={redactionDownloadHref(documentId, version.version, redaction.id)}
+                download
+                aria-label={`Download redacted copy of version ${version.version}`}
+                onClick={(event) => event.stopPropagation()}
+              >
+                Download
+              </Link>
+            ) : undefined}
+          />
+        ))}
+      </Rows>
+      {query.isFetchNextPageError && (
+        <Banner
+          status="error"
+          role="alert"
+          collapsible={false}
+          title={`Could not load more redacted derivatives for version ${version.version}`}
+          description="Try loading older redacted derivatives again."
+          endContent={<Button label="Retry" variant="secondary" onClick={() => void query.fetchNextPage()} />}
         />
-      ))}
-    </Rows>
+      )}
+      {query.hasNextPage && (
+        <Actions stretchBelow="narrow">
+          <Button
+            label={`Load more for version ${version.version}`}
+            variant="secondary"
+            isLoading={query.isFetchingNextPage}
+            onClick={() => void query.fetchNextPage()}
+          />
+        </Actions>
+      )}
+    </ContentStack>
   );
 }
 

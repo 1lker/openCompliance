@@ -19,6 +19,7 @@ import { Person } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { meets } from "../workspace-session/capabilities";
+import { withdrawnByPerson } from "./helpers";
 import { auditDocumentDownloadHref, withdrawAuditDocumentVersion } from "./transport";
 import type { SelectedDocumentVersion } from "./types";
 
@@ -26,6 +27,7 @@ const MAX_REASON_CHARS = TEXT_MAX;
 
 function SelectedVersionFacts({ item }: { item: SelectedDocumentVersion }) {
   const redaction = item.redacted ? item.redaction : null;
+  const withdrawnActor = withdrawnByPerson(item);
   return (
     <TightStack>
       <InlineFacts
@@ -53,12 +55,12 @@ function SelectedVersionFacts({ item }: { item: SelectedDocumentVersion }) {
             <Identifier value={redaction.originalDigest} label="original digest" />
           </InlineRow>
         </>
-      ) : (
+      ) : item.digest ? (
         <InlineRow>
           <Text type="supporting" color="secondary">SHA-256</Text>
           <Identifier value={item.digest} label="SHA-256 hash" />
         </InlineRow>
-      )}
+      ) : null}
       {item.redactionMissing && !item.withdrawnAt && (
         <Text color="secondary">
           A redacted copy has not yet been prepared for this document version.
@@ -72,14 +74,13 @@ function SelectedVersionFacts({ item }: { item: SelectedDocumentVersion }) {
           </Text>
         </InlineRow>
       )}
-      {item.withdrawnAt && item.withdrawnByMemberId && (
+      {item.withdrawnAt && (
         <>
           <InlineRow>
             <LifecycleText kind="retention" state="withdrawn" />
-            <Person
-              person={{ id: item.withdrawnByMemberId, displayName: item.withdrawnByName ?? "", active: true }}
-              inline
-            />
+            {withdrawnActor && (
+              <Person person={withdrawnActor} inline />
+            )}
             <Text type="supporting" color="secondary">
               <DateText value={item.withdrawnAt} withTime />
             </Text>

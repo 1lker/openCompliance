@@ -79,8 +79,6 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
 /** Lists of one record's own history that have no page yet; each is a follow-up, not a precedent. */
 const UNPAGED_PER_RECORD: Record<string, string> = {
   "/api/checks/{id}/drafts": "every follow-up draft of one check; one is pending at a time",
-  "/api/documents/{id}/versions/{version}/redactions": "every immutable redacted derivative created for one document version",
-  "/api/checks/{id}/revisions/{digest}/redactions": "every immutable redacted derivative created for one check revision",
 };
 
 const shape = (path: string) => path

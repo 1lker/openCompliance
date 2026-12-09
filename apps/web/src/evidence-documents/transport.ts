@@ -128,9 +128,13 @@ export async function readDocumentVersionRedactions(
   documentId: string,
   version: number,
   signal: AbortSignal,
+  before?: string | null,
 ): Promise<DocumentRedactionListResponse> {
+  const params = new URLSearchParams();
+  if (before) params.set("before", before);
+  const query = params.size > 0 ? `?${params}` : "";
   const payload = await readJson<unknown>(
-    await fetch(`/api/documents/${encodeURIComponent(documentId)}/versions/${version}/redactions`, {
+    await fetch(`/api/documents/${encodeURIComponent(documentId)}/versions/${version}/redactions${query}`, {
       cache: "no-store",
       signal: withRequestTimeout(signal),
     }),

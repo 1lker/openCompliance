@@ -20,7 +20,7 @@ import { myWorkKeys } from "../my-work/queries";
 import { memberInSentence } from "../people/personRecord";
 import { SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../people/useMemberPeople";
 import { workspaceHref } from "../routes/paths";
-import { isAuthError, type ApiError } from "../shared/apiError";
+import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -62,6 +62,7 @@ import {
   selectionKey,
   selectionMatches,
   selectionTitles,
+  withdrawnByPerson,
 } from "./helpers";
 import InviteReviewerDrawer from "./InviteReviewerDrawer";
 import PinnedDocumentVersions from "./PinnedDocumentVersions";
@@ -73,6 +74,7 @@ import PinnedProwlerEvidence from "./PinnedProwlerEvidence";
 import PinnedRisks from "./PinnedRisks";
 import PinnedStatement from "./PinnedStatement";
 import { ReviewerFeedbackForms } from "./ReviewerFeedbackForms";
+import { useStableRequestId } from "./useStableRequestId";
 import SetAuditTypeDialog from "./SetAuditTypeDialog";
 import { withdrawAuditCheckRevision, withdrawAuditExternalReport } from "./transport";
 import type { AuditFeedbackEvent, AuditSelection, FeedbackSelection, ManualFeedbackTarget, PinnedSelection } from "./types";
@@ -198,6 +200,13 @@ export function EngagementDetailSheet({
   const [withdrawBusy, setWithdrawBusy] = useState(false);
   const [withdrawError, setWithdrawError] = useState("");
   const withdrawController = useRef<AbortController | null>(null);
+  const { getRequestId: getWithdrawRequestId, rotateRequestId: rotateWithdrawRequestId } = useStableRequestId(
+    JSON.stringify([
+      engagementId,
+      withdrawingSelection ? selectionKey(withdrawingSelection) : "",
+      withdrawReason.trim(),
+    ]),
+  );
   const restrictionsTriggerRef = useRef<HTMLElement | null>(null);
   const withdrawTriggerRef = useRef<HTMLElement | null>(null);
   const selectionMenuRefs = useRef(new Map<string, HTMLButtonElement | null>());
@@ -381,6 +390,7 @@ export function EngagementDetailSheet({
   ];
   function openWithdrawSelection(selection: PinnedSelection) {
     withdrawTriggerRef.current = selectionMenuRefs.current.get(selectionKey(selection)) ?? captureExpandedMenuTrigger();
+    rotateWithdrawRequestId();
     setWithdrawingSelection(selection);
     setWithdrawReason("");
     setWithdrawSubmitted(false);
@@ -409,6 +419,7 @@ export function EngagementDetailSheet({
     setWithdrawError("");
     const signal = withRequestTimeout(controller.signal);
     const actor = { workspaceId: access.workspaceId, memberId: access.memberId };
+    const requestId = getWithdrawRequestId("audit-withdraw");
     try {
       if (withdrawingSelection.kind === "check") {
         await withdrawAuditCheckRevision(
@@ -417,6 +428,7 @@ export function EngagementDetailSheet({
           withdrawingSelection.evidenceRevisionDigest,
           actor,
           trimmedWithdrawReason,
+          requestId,
           signal,
         );
       } else {
@@ -426,17 +438,22 @@ export function EngagementDetailSheet({
           withdrawingSelection.reportId,
           actor,
           trimmedWithdrawReason,
+          requestId,
           signal,
         );
       }
       if (controller.signal.aborted) return;
+      rotateWithdrawRequestId();
       setWithdrawingSelection(undefined);
       toast.done("Access withdrawn");
       refreshDetail();
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (isAuthError(failure)) onAuthFailure(failure);
-      else setWithdrawError("Access could not be withdrawn. Try again.");
+      else if (apiErrorCode(failure) === "request_id_reused") {
+        rotateWithdrawRequestId();
+        setWithdrawError("This request conflicts with an earlier withdrawal. Try again.");
+      } else setWithdrawError("Access could not be withdrawn. Try again.");
     } finally {
       if (!controller.signal.aborted) setWithdrawBusy(false);
     }
@@ -915,31 +932,27 @@ export function EngagementDetailSheet({
                                 </Text>
                               </InlineRow>
                             )}
-                            {isWithdrawn && selection.withdrawnAt && (
-                              <>
-                                <InlineRow>
-                                  <LifecycleText kind="retention" state="withdrawn" />
-                                  {selection.withdrawnByMemberId && (
-                                    <Person
-                                      person={{
-                                        id: selection.withdrawnByMemberId,
-                                        displayName: selection.withdrawnByName ?? "",
-                                        active: true,
-                                      }}
-                                      inline
-                                    />
+                            {isWithdrawn && selection.withdrawnAt && (() => {
+                              const withdrawnActor = withdrawnByPerson(selection);
+                              return (
+                                <>
+                                  <InlineRow>
+                                    <LifecycleText kind="retention" state="withdrawn" />
+                                    {withdrawnActor && (
+                                      <Person person={withdrawnActor} inline />
+                                    )}
+                                    <Text type="supporting" color="secondary">
+                                      <DateText value={selection.withdrawnAt} withTime />
+                                    </Text>
+                                  </InlineRow>
+                                  {selection.withdrawnReason && (
+                                    <Text color="secondary">
+                                      Reason: {selection.withdrawnReason}
+                                    </Text>
                                   )}
-                                  <Text type="supporting" color="secondary">
-                                    <DateText value={selection.withdrawnAt} withTime />
-                                  </Text>
-                                </InlineRow>
-                                {selection.withdrawnReason && (
-                                  <Text color="secondary">
-                                    Reason: {selection.withdrawnReason}
-                                  </Text>
-                                )}
-                              </>
-                            )}
+                                </>
+                              );
+                            })()}
                           </TightStack>
                         ) : undefined}
                         endContent={(selected || showWithdrawMenu) ? (

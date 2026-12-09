@@ -23,9 +23,13 @@ export async function readCheckRevisionRedactions(
   checkId: string,
   digest: string,
   signal: AbortSignal,
+  before?: string | null,
 ): Promise<CheckRedactionListResponse> {
+  const params = new URLSearchParams();
+  if (before) params.set("before", before);
+  const query = params.size > 0 ? `?${params}` : "";
   const response = await fetch(
-    `/api/checks/${encodeURIComponent(checkId)}/revisions/${encodeURIComponent(digest)}/redactions`,
+    `/api/checks/${encodeURIComponent(checkId)}/revisions/${encodeURIComponent(digest)}/redactions${query}`,
     { cache: "no-store", signal: withRequestTimeout(signal) },
   );
   if (!response.ok) throw await readApiError(response);

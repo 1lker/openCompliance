@@ -118,8 +118,6 @@ const DIGEST_DOC_V1 = `sha256:${"55".repeat(32)}`;
 const DIGEST_DOC_V2 = `sha256:${"66".repeat(32)}`;
 const DIGEST_DOC_REDACTED_1 = `sha256:${"77".repeat(32)}`;
 const DIGEST_DOC_REDACTED_2 = `sha256:${"88".repeat(32)}`;
-const DIGEST_DOC_MISSING = `sha256:${"99".repeat(32)}`;
-const DIGEST_DOC_WITHDRAWN = `sha256:${"aa".repeat(32)}`;
 const DIGEST_OLD_CHECK = `sha256:${"bb".repeat(32)}`;
 const DIGEST_EXPORT_MANIFEST = `sha256:${"dd".repeat(32)}`;
 
@@ -410,6 +408,7 @@ test("evidence retention page starts unset, saves rules, previews held vs eligib
     {
       workspaceId: WORKSPACE_ID,
       memberId: priya.id,
+      requestId: expect.stringMatching(/^ret-run-/),
       reason: "Quarterly retention cleanup",
     },
   ]);
@@ -633,6 +632,7 @@ test("legal hold capability separates ComplianceManager retention operators from
       body: {
         workspaceId: WORKSPACE_ID,
         memberId: ada.id,
+        requestId: expect.stringMatching(/^hold-rel-/),
         reason: "Inquiry closed by counsel",
       },
     },
@@ -909,21 +909,23 @@ test("DocumentPeek shows retention due date, active holders, tombstoned state, e
       } satisfies RecordRetentionStatusResponse,
     }),
   );
-  await page.route("**/api/documents/7/versions/2/redactions", (route) =>
+  await page.route("**/api/documents/7/versions/2/redactions*", (route) =>
     route.fulfill({
       json: {
         access: fullOperator,
         originalDigest: DIGEST_DOC_V2,
         redactions: v2Redactions,
+        nextBefore: null,
       } satisfies DocumentRedactionListResponse,
     }),
   );
-  await page.route("**/api/documents/7/versions/1/redactions", (route) =>
+  await page.route("**/api/documents/7/versions/1/redactions*", (route) =>
     route.fulfill({
       json: {
         access: fullOperator,
         originalDigest: DIGEST_DOC_V1,
         redactions: [],
+        nextBefore: null,
       } satisfies DocumentRedactionListResponse,
     }),
   );
@@ -1069,7 +1071,7 @@ test("CheckDetail displays retention due date and active holders and creates a c
       } satisfies RecordRetentionStatusResponse,
     }),
   );
-  await page.route(`**/api/checks/check-1/revisions/${encodeURIComponent(DIGEST_CHECK_ORIG)}/redactions`, (route) => {
+  await page.route(`**/api/checks/check-1/revisions/${encodeURIComponent(DIGEST_CHECK_ORIG)}/redactions*`, (route) => {
     if (route.request().method() === "POST") {
       const body = route.request().postDataJSON() as Record<string, unknown>;
       redactionWrites.push(body);
@@ -1096,6 +1098,7 @@ test("CheckDetail displays retention due date and active holders and creates a c
         access: fullOperator,
         originalDigest: DIGEST_CHECK_ORIG,
         redactions: checkRedactions,
+        nextBefore: null,
       } satisfies CheckRedactionListResponse,
     });
   });
@@ -1151,12 +1154,14 @@ test("operator configures restricted exports, handles 409 redacted_derivative_re
   let restrictedExportClasses: components["schemas"]["RestrictedExportClass"][] = [];
   let checkWithdrawn: {
     withdrawnAt: string | null;
+    withdrawnBy: components["schemas"]["PersonRef"] | null;
     withdrawnByMemberId: string | null;
     withdrawnByName: string | null;
     withdrawnReason: string | null;
-  } = { withdrawnAt: null, withdrawnByMemberId: null, withdrawnByName: null, withdrawnReason: null };
+  } = { withdrawnAt: null, withdrawnBy: null, withdrawnByMemberId: null, withdrawnByName: null, withdrawnReason: null };
   let reportWithdrawn: typeof checkWithdrawn = {
     withdrawnAt: null,
+    withdrawnBy: null,
     withdrawnByMemberId: null,
     withdrawnByName: null,
     withdrawnReason: null,
@@ -1346,6 +1351,7 @@ test("operator configures restricted exports, handles 409 redacted_derivative_re
       checkWithdrawPayloads.push(body);
       checkWithdrawn = {
         withdrawnAt: "2026-12-08T13:00:00Z",
+        withdrawnBy: priya,
         withdrawnByMemberId: priya.id,
         withdrawnByName: priya.displayName,
         withdrawnReason: String(body.reason),
@@ -1356,6 +1362,7 @@ test("operator configures restricted exports, handles 409 redacted_derivative_re
           checkId: sampleCheck.id,
           digest: DIGEST_CHECK_ORIG,
           withdrawnAt: checkWithdrawn.withdrawnAt!,
+          withdrawnBy: priya,
           withdrawnByMemberId: priya.id,
           withdrawnByName: priya.displayName,
           withdrawnReason: checkWithdrawn.withdrawnReason,
@@ -1366,8 +1373,10 @@ test("operator configures restricted exports, handles 409 redacted_derivative_re
   await page.route("**/api/audit-engagements/eng-1/findings/finding-1/reports/report-1/withdraw", (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
     reportWithdrawPayloads.push(body);
+    const inactivePriya = { ...priya, active: false };
     reportWithdrawn = {
       withdrawnAt: "2026-12-08T13:05:00Z",
+      withdrawnBy: inactivePriya,
       withdrawnByMemberId: priya.id,
       withdrawnByName: priya.displayName,
       withdrawnReason: String(body.reason),
@@ -1378,6 +1387,7 @@ test("operator configures restricted exports, handles 409 redacted_derivative_re
         findingId: "finding-1",
         reportId: "report-1",
         withdrawnAt: reportWithdrawn.withdrawnAt!,
+        withdrawnBy: inactivePriya,
         withdrawnByMemberId: priya.id,
         withdrawnByName: priya.displayName,
         withdrawnReason: reportWithdrawn.withdrawnReason,
@@ -1452,6 +1462,7 @@ test("operator configures restricted exports, handles 409 redacted_derivative_re
     {
       workspaceId: WORKSPACE_ID,
       memberId: priya.id,
+      requestId: expect.stringMatching(/^audit-withdraw-/),
       reason: "Receipt includes unredacted personal email",
     },
   ]);
@@ -1475,6 +1486,7 @@ test("operator configures restricted exports, handles 409 redacted_derivative_re
     {
       workspaceId: WORKSPACE_ID,
       memberId: priya.id,
+      requestId: expect.stringMatching(/^audit-withdraw-/),
       reason: "Superseded by retest report",
     },
   ]);
@@ -1482,6 +1494,7 @@ test("operator configures restricted exports, handles 409 redacted_derivative_re
   const reportRow = selectionsList.getByRole("listitem").filter({ hasText: "External API penetration test" });
   await expect(reportRow).toContainText("Withdrawn");
   await expect(reportRow).toContainText("Priya Shah");
+  await expect(reportRow).toContainText("Left the workspace");
   await expect(reportRow).toContainText("Reason: Superseded by retest report");
 
   // 6. Earlier handoff export history remains visible and untouched after withdrawals.
@@ -1609,7 +1622,7 @@ test("reviewer sees redacted derivative digests, missing-redaction notices, and 
       documentId: "8",
       documentTitle: "Unredacted HR export",
       version: 2,
-      digest: DIGEST_DOC_MISSING,
+      digest: null,
       redacted: false,
       redactionMissing: true,
       fileName: "hr-export.csv",
@@ -1628,13 +1641,14 @@ test("reviewer sees redacted derivative digests, missing-redaction notices, and 
       documentId: "9",
       documentTitle: "Withdrawn customer export",
       version: 3,
-      digest: DIGEST_DOC_WITHDRAWN,
+      digest: null,
       fileName: "customers.csv",
       contentType: "text/csv",
       sizeBytes: 3100,
       uploadedAt: "2026-10-07T09:00:00Z",
       evidenceOn: "2026-10-07",
       withdrawnAt: "2026-11-22T11:00:00Z",
+      withdrawnBy: { id: priya.id, displayName: priya.displayName },
       withdrawnByMemberId: priya.id,
       withdrawnByName: priya.displayName,
       withdrawnReason: "Contains customer national identifiers",
@@ -1766,12 +1780,14 @@ test("reviewer sees redacted derivative digests, missing-redaction notices, and 
 
   const missingDocRow = docsList.getByRole("listitem").filter({ hasText: "Unredacted HR export" });
   await expect(missingDocRow).toContainText("redacted copy has not yet been prepared");
+  await expect(missingDocRow).not.toContainText("SHA-256");
   await expect(missingDocRow.getByRole("link")).toHaveCount(0);
 
   const withdrawnDocRow = docsList.getByRole("listitem").filter({ hasText: "Withdrawn customer export" });
   await expect(withdrawnDocRow).toContainText("Withdrawn");
   await expect(withdrawnDocRow).toContainText("Priya Shah");
   await expect(withdrawnDocRow).toContainText("Reason: Contains customer national identifiers");
+  await expect(withdrawnDocRow).not.toContainText("SHA-256");
   await expect(withdrawnDocRow.getByRole("link")).toHaveCount(0);
 
   // Confirm direct navigation to a missing-redaction or withdrawn item via URL also triggers zero forbidden fetches.
@@ -2516,6 +2532,7 @@ test("file-copy redaction upload, non-latest version targeting, redaction error/
         access: fullOperator,
         originalDigest: DIGEST_DOC_V2,
         redactions: v2Redactions,
+        nextBefore: null,
       } satisfies DocumentRedactionListResponse,
     });
   });
@@ -2525,6 +2542,7 @@ test("file-copy redaction upload, non-latest version targeting, redaction error/
         access: fullOperator,
         originalDigest: DIGEST_DOC_V1,
         redactions: v1Redactions,
+        nextBefore: null,
       } satisfies DocumentRedactionListResponse,
     }),
   );
@@ -2588,7 +2606,7 @@ test("file-copy redaction upload, non-latest version targeting, redaction error/
   expect(v2RedactionGetAttempts).toBeGreaterThanOrEqual(2);
 
   failV2Redactions = false;
-  await v2ErrorBanner.getByRole("button", { name: "Retry" }).click();
+  await peek.getByRole("button", { name: "Retry" }).click();
   await expect(v2ErrorBanner).toHaveCount(0);
 
   // 2. Binary PDF defaults to file-copy mode, handles 409 redaction_unchanged, and sends exact SHA-256 query param.
@@ -2723,10 +2741,36 @@ test("file-copy redaction upload, non-latest version targeting, redaction error/
       } satisfies RecordRetentionStatusResponse,
     }),
   );
-  await page.route(`**/api/checks/check-1/revisions/${encodeURIComponent(DIGEST_CHECK_ORIG)}/redactions`, (route) => {
+  const checkRedactionCursors: Array<string | null> = [];
+  await page.route(`**/api/checks/check-1/revisions/${encodeURIComponent(DIGEST_CHECK_ORIG)}/redactions*`, (route) => {
     checkRedactionGetAttempts += 1;
     if (failCheckRedactions) {
       return route.fulfill({ status: 503, json: { error: "service_unavailable" } });
+    }
+    const before = new URL(route.request().url()).searchParams.get("before");
+    checkRedactionCursors.push(before);
+    if (before === "red-chk-cursor-1") {
+      return route.fulfill({
+        json: {
+          access: fullOperator,
+          originalDigest: DIGEST_CHECK_ORIG,
+          redactions: [
+            {
+              id: "red-chk-page-2",
+              targetKind: "check_receipt",
+              checkId: sampleCheck.id,
+              evidenceRevisionDigest: DIGEST_CHECK_ORIG,
+              originalDigest: DIGEST_CHECK_ORIG,
+              redactedDigest: DIGEST_DOC_REDACTED_2,
+              redactedFields: ["observations.source"],
+              reason: "Older paged derivative",
+              createdBy: priya,
+              createdAt: "2026-12-08T11:00:00Z",
+            },
+          ],
+          nextBefore: null,
+        } satisfies CheckRedactionListResponse,
+      });
     }
     return route.fulfill({
       json: {
@@ -2746,6 +2790,7 @@ test("file-copy redaction upload, non-latest version targeting, redaction error/
             createdAt: "2026-12-08T12:30:00Z",
           },
         ],
+        nextBefore: "red-chk-cursor-1",
       } satisfies CheckRedactionListResponse,
     });
   });
@@ -2756,11 +2801,13 @@ test("file-copy redaction upload, non-latest version targeting, redaction error/
   await expect(checkRedactionsError).toBeVisible();
   expect(checkRedactionGetAttempts).toBeGreaterThanOrEqual(2);
   failCheckRedactions = false;
-  await checkRedactionsError.getByRole("button", { name: "Retry" }).click();
+  await checkDetail.getByRole("button", { name: "Retry" }).click();
   await expect(checkRedactionsError).toHaveCount(0);
-  await expect(checkDetail.getByRole("list", { name: "Check redacted derivatives" })).toContainText(
-    truncateMiddle(DIGEST_CHECK_REDACTED),
-  );
+  const checkRedactionsList = checkDetail.getByRole("list", { name: "Check redacted derivatives" });
+  await expect(checkRedactionsList).toContainText(truncateMiddle(DIGEST_CHECK_REDACTED));
+  await checkDetail.getByRole("button", { name: "Load more redacted derivatives" }).click();
+  await expect(checkRedactionsList).toContainText("Older paged derivative");
+  expect(checkRedactionCursors).toEqual([null, "red-chk-cursor-1"]);
 
   // 5. DsrDetailRetentionSection renders an explicit error banner when 409 retention_legal_basis_required has empty blockedItems.
   await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
@@ -3007,12 +3054,13 @@ test("in-screen evidence-retention tab and filter changes keep page mounted with
       } satisfies RecordRetentionStatusResponse,
     });
   });
-  await page.route("**/api/checks/*/revisions/*/redactions", (route) =>
+  await page.route("**/api/checks/*/revisions/*/redactions*", (route) =>
     route.fulfill({
       json: {
         access: fullOperator,
         originalDigest: DIGEST_CHECK_ORIG,
         redactions: [],
+        nextBefore: null,
       } satisfies CheckRedactionListResponse,
     }),
   );
@@ -3137,12 +3185,13 @@ test(
         },
       }),
     );
-    await page.route("**/api/documents/7/versions/1/redactions", (route) =>
+    await page.route("**/api/documents/7/versions/1/redactions*", (route) =>
       route.fulfill({
         json: {
           access: fullOperator,
           originalDigest: DIGEST_DOC_V1,
           redactions: [],
+          nextBefore: null,
         } satisfies DocumentRedactionListResponse,
       }),
     );
@@ -3194,12 +3243,13 @@ test(
         } satisfies ReviewResponse,
       }),
     );
-    await page.route(`**/api/checks/check-1/revisions/${encodeURIComponent(DIGEST_CHECK_ORIG)}/redactions`, (route) =>
+    await page.route(`**/api/checks/check-1/revisions/${encodeURIComponent(DIGEST_CHECK_ORIG)}/redactions*`, (route) =>
       route.fulfill({
         json: {
           access: fullOperator,
           originalDigest: DIGEST_CHECK_ORIG,
           redactions: [],
+          nextBefore: null,
         } satisfies CheckRedactionListResponse,
       }),
     );

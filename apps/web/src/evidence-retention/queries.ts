@@ -222,8 +222,11 @@ export function useUpdateRetentionRuleMutation(access: WorkspaceAccess) {
 export function useRunRetentionMutation(access: WorkspaceAccess) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (variables: { evidenceClass?: EvidenceRetentionClass | "all"; reason?: string | null }) =>
-      runRetention(access, variables),
+    mutationFn: (variables: {
+      requestId: string;
+      evidenceClass?: EvidenceRetentionClass | "all";
+      reason?: string | null;
+    }) => runRetention(access, variables),
     onSuccess: () => {
       invalidateRetentionRunQueries(queryClient, access);
     },
@@ -249,8 +252,8 @@ export function usePlaceLegalHoldMutation(access: WorkspaceAccess) {
 export function useReleaseLegalHoldMutation(access: WorkspaceAccess) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (variables: { holdId: string; reason: string }) =>
-      releaseLegalHold(access, variables.holdId, variables.reason),
+    mutationFn: (variables: { holdId: string; reason: string; requestId: string }) =>
+      releaseLegalHold(access, variables.holdId, variables.reason, variables.requestId),
     onSuccess: () => {
       invalidateLegalHoldQueries(queryClient, access);
     },

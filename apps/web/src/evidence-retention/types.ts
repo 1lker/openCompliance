@@ -221,7 +221,7 @@ export function formatRetentionDays(days: number): string {
   return days === 1 ? "1 day" : `${days.toLocaleString()} days`;
 }
 
-export function formatHolders(blockers: readonly Pick<RetentionBlocker, "label" | "reason">[]): string {
+export function formatHolders(blockers: readonly { label: string; reason?: string | null }[]): string {
   return blockers
     .map((blocker) => (blocker.reason ? `${blocker.label} (${blocker.reason})` : blocker.label))
     .join(", ");

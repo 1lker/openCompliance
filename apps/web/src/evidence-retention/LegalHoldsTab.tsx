@@ -8,7 +8,8 @@ import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import type { ApiError } from "../shared/apiError";
+import { useStableRequestId } from "../audit-engagements/useStableRequestId";
+import { apiErrorCode, type ApiError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -86,6 +87,9 @@ export function LegalHoldsTab({
   const [releaseError, setReleaseError] = useState("");
   const releaseTriggerRef = useRef<HTMLElement | null>(null);
   const holdMenuRefs = useRef(new Map<string, HTMLButtonElement | null>());
+  const { getRequestId: getReleaseRequestId, rotateRequestId: rotateReleaseRequestId } = useStableRequestId(
+    JSON.stringify([releasingHold?.id ?? "", releaseReason.trim()]),
+  );
 
   const holdsError = holdsQuery.error;
   useLayoutEffect(() => {
@@ -102,6 +106,7 @@ export function LegalHoldsTab({
 
   function openRelease(hold: LegalHold) {
     releaseTriggerRef.current = holdMenuRefs.current.get(hold.id) ?? captureExpandedMenuTrigger();
+    rotateReleaseRequestId();
     setReleasingHold(hold);
     setReleaseReason("");
     setReleaseSubmitted(false);
@@ -132,9 +137,10 @@ export function LegalHoldsTab({
     setReleaseError("");
     if (reasonValidationError) return;
     releaseMutation.mutate(
-      { holdId: releasingHold.id, reason: trimmedReason },
+      { holdId: releasingHold.id, reason: trimmedReason, requestId: getReleaseRequestId("hold-rel") },
       {
         onSuccess: (response) => {
+          rotateReleaseRequestId();
           toast.done(`Legal hold "${response.hold.title}" released.`);
           setReleasingHold(null);
           setReleaseReason("");
@@ -148,6 +154,9 @@ export function LegalHoldsTab({
             setReleaseSubmitted(false);
             setReleaseError("");
             return;
+          }
+          if (apiErrorCode(failure) === "request_id_reused") {
+            rotateReleaseRequestId();
           }
           setReleaseError(retentionErrorMessage(failure, "Legal hold could not be released. Try again."));
         },

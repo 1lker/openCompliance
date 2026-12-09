@@ -25,7 +25,7 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { parsePinnedCheckEvidence, pinnedSelectionLabel } from "./helpers";
+import { parsePinnedCheckEvidence, pinnedSelectionLabel, withdrawnByPerson } from "./helpers";
 import { PinnedException } from "./PinnedException";
 import type {
   AuditCheckEvidence,
@@ -106,6 +106,7 @@ export function PinnedEvidencePanel({
   }
 
   if (pinnedSelection?.withdrawnAt) {
+    const withdrawnActor = withdrawnByPerson(pinnedSelection);
     return (
       <ContentStack as="section" aria-labelledby="pinned-withdrawn-heading">
         <TightStack>
@@ -116,15 +117,8 @@ export function PinnedEvidencePanel({
             <LifecycleText kind="retention" state="withdrawn" />
           </InlineRow>
           <InlineRow>
-            {pinnedSelection.withdrawnByMemberId && (
-              <Person
-                person={{
-                  id: pinnedSelection.withdrawnByMemberId,
-                  displayName: pinnedSelection.withdrawnByName ?? "",
-                  active: true,
-                }}
-                inline
-              />
+            {withdrawnActor && (
+              <Person person={withdrawnActor} inline />
             )}
             <Text type="supporting" color="secondary">
               <DateText value={pinnedSelection.withdrawnAt} withTime />

@@ -19,6 +19,7 @@ export type RedactionListResponse = {
   access: WorkspaceAccess;
   originalDigest: string;
   redactions: RedactionRecord[];
+  nextBefore: string | null;
 };
 
 export function isRedactionRecord(value: unknown): value is RedactionRecord {
@@ -88,7 +89,7 @@ export function decodeRedactionListResponse(
     || !isValidSha256(payload.originalDigest)
     || !Array.isArray(payload.redactions)
     || !payload.redactions.every(isRedactionRecord)
-    || (payload.nextBefore !== undefined && payload.nextBefore !== null && !isNonEmptyString(payload.nextBefore))
+    || (payload.nextBefore !== null && !isNonEmptyString(payload.nextBefore))
   ) {
     throw new Error(errorMessage);
   }
@@ -96,5 +97,6 @@ export function decodeRedactionListResponse(
     access,
     originalDigest: payload.originalDigest,
     redactions: payload.redactions,
+    nextBefore: payload.nextBefore,
   };
 }

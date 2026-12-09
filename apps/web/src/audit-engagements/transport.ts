@@ -10,6 +10,7 @@ import {
   decodeSelectedManagementReview,
   decodeSelectedNonconformity,
 } from "../internal-audits/transport";
+import { personOf } from "../people/personRecord";
 import { sameMemberScope } from "../shared/access";
 import { errorCodeFromPayload, readErrorPayload } from "../shared/apiError";
 import {
@@ -26,6 +27,7 @@ import type { EngagementScopeEntry, SelectedPolicy } from "./assurance";
 import {
   isAuditEngagement,
   isAuditFeedbackEvent,
+  isOptionalWithdrawalFields,
   isPinnedSelection,
   isEngagementReviewer,
   isExternalReport,
@@ -72,11 +74,11 @@ function isSelectedDocumentVersion(value: unknown): value is SelectedDocumentVer
     && typeof value.pinId === "string" && id.test(value.pinId)
     && isPositiveSafeInteger(value.version)
     && typeof value.documentTitle === "string" && typeof value.fileName === "string"
-    && typeof value.digest === "string" && isValidSha256(value.digest)
+    && (value.digest === null || (typeof value.digest === "string" && isValidSha256(value.digest)))
     && typeof value.evidenceOn === "string" && typeof value.uploadedAt === "string"
     && (value.uploadedThrough === undefined || (typeof value.uploadedThrough === "string" && value.uploadedThrough.trim() !== ""))
     && (value.withdrawnAt === null || typeof value.withdrawnAt === "string")
-    && (value.withdrawnReason === undefined || value.withdrawnReason === null || typeof value.withdrawnReason === "string")
+    && isOptionalWithdrawalFields(value)
     && (value.redacted === undefined || typeof value.redacted === "boolean")
     && (value.redactionMissing === undefined || typeof value.redactionMissing === "boolean")
     && (value.originalDigest === undefined || value.originalDigest === null || (typeof value.originalDigest === "string" && isValidSha256(value.originalDigest)))
@@ -173,6 +175,7 @@ export async function withdrawAuditCheckRevision(
   digest: string,
   actor: EngagementActor,
   reason: string,
+  requestId: string,
   signal?: AbortSignal,
 ): Promise<WithdrawnCheckResponse> {
   const path = `/api/audit-engagements/${encodeURIComponent(engagementId)}/checks/${encodeURIComponent(checkId)}/revisions/${encodeURIComponent(digest)}/withdraw`;
@@ -182,6 +185,7 @@ export async function withdrawAuditCheckRevision(
     body: JSON.stringify({
       workspaceId: actor.workspaceId,
       memberId: actor.memberId,
+      requestId,
       reason,
     }),
     signal,
@@ -193,6 +197,7 @@ export async function withdrawAuditCheckRevision(
     || payload.digest !== digest
     || !isTimestamp(payload.withdrawnAt)
     || !isNonEmptyString(payload.withdrawnByMemberId)
+    || personOf(payload.withdrawnBy, payload.withdrawnByMemberId) === undefined
   ) {
     throw new Error("Invalid withdrawn check response");
   }
@@ -205,6 +210,7 @@ export async function withdrawAuditExternalReport(
   reportId: string,
   actor: EngagementActor,
   reason: string,
+  requestId: string,
   signal?: AbortSignal,
 ): Promise<WithdrawnReportResponse> {
   const path = `/api/audit-engagements/${encodeURIComponent(engagementId)}/findings/${encodeURIComponent(findingId)}/reports/${encodeURIComponent(reportId)}/withdraw`;
@@ -214,6 +220,7 @@ export async function withdrawAuditExternalReport(
     body: JSON.stringify({
       workspaceId: actor.workspaceId,
       memberId: actor.memberId,
+      requestId,
       reason,
     }),
     signal,
@@ -225,6 +232,7 @@ export async function withdrawAuditExternalReport(
     || payload.reportId !== reportId
     || !isTimestamp(payload.withdrawnAt)
     || !isNonEmptyString(payload.withdrawnByMemberId)
+    || personOf(payload.withdrawnBy, payload.withdrawnByMemberId) === undefined
   ) {
     throw new Error("Invalid withdrawn report response");
   }

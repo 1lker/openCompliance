@@ -429,12 +429,13 @@ export async function readRetentionPreview(
 
 export async function runRetention(
   access: WorkspaceAccess,
-  input: { evidenceClass?: EvidenceRetentionClass | "all"; reason?: string | null } = {},
+  input: { requestId: string; evidenceClass?: EvidenceRetentionClass | "all"; reason?: string | null },
   signal?: AbortSignal,
 ): Promise<RetentionRunResponse> {
   const body: RunRetentionBody = {
     workspaceId: access.workspaceId,
     memberId: access.memberId,
+    requestId: input.requestId,
     ...(input.evidenceClass && input.evidenceClass !== "all" ? { evidenceClass: input.evidenceClass } : {}),
     ...(input.reason?.trim() ? { reason: input.reason.trim() } : {}),
   };
@@ -568,11 +569,13 @@ export async function releaseLegalHold(
   access: WorkspaceAccess,
   holdId: string,
   reason: string,
+  requestId: string,
   signal?: AbortSignal,
 ): Promise<LegalHoldResponse> {
   const body: ReleaseLegalHoldBody = {
     workspaceId: access.workspaceId,
     memberId: access.memberId,
+    requestId,
     reason: reason.trim(),
   };
   const { access: responseAccess, payload } = await requestRetentionJson(

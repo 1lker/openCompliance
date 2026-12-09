@@ -6,7 +6,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, type Ref } from "react";
 import type { Check, CheckSummary, WorkspaceAccess } from "../api";
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "../AuditorReview";
@@ -50,9 +50,12 @@ function CheckRedactionsRegion({
   onAccessChange?: (error?: ApiError) => void;
 }) {
   const [creating, setCreating] = useState(false);
-  const query = useQuery({
+  const query = useInfiniteQuery({
     queryKey: checkRedactionKeys.revision(access, checkId, revisionDigest),
-    queryFn: ({ signal }) => readCheckRevisionRedactions(access, checkId, revisionDigest, signal),
+    queryFn: ({ pageParam, signal }) =>
+      readCheckRevisionRedactions(access, checkId, revisionDigest, signal, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextBefore,
   });
 
   useEffect(() => {
@@ -61,7 +64,7 @@ function CheckRedactionsRegion({
     }
   }, [query.error, onAccessChange]);
 
-  const redactions = query.data?.redactions ?? [];
+  const redactions = query.data?.pages.flatMap((page) => page.redactions) ?? [];
 
   return (
     <>
@@ -83,49 +86,72 @@ function CheckRedactionsRegion({
       >
         {query.isPending ? (
           <RegionSkeleton label="Loading redacted derivatives" rows={2} />
-        ) : query.isError ? (
+        ) : query.isError && redactions.length === 0 ? (
           <Banner
             status="error"
             role="alert"
+            collapsible={false}
             title="Could not load redacted derivatives"
             description="Try loading redacted derivatives again."
             endContent={<Button label="Retry" variant="secondary" onClick={() => void query.refetch()} />}
           />
         ) : redactions.length > 0 ? (
-          <Rows aria-label="Check redacted derivatives">
-            {redactions.map((redaction) => (
-              <ListItem
-                key={redaction.id}
-                align="first-line"
-                label={(
-                  <InlineRow>
-                    <LifecycleText kind="retention" state="redacted" />
-                    <Text type="supporting" color="secondary">
-                      <DateText value={redaction.createdAt} withTime />
-                    </Text>
-                  </InlineRow>
-                )}
-                description={(
-                  <TightStack>
+          <ContentStack>
+            <Rows aria-label="Check redacted derivatives">
+              {redactions.map((redaction) => (
+                <ListItem
+                  key={redaction.id}
+                  align="first-line"
+                  label={(
                     <InlineRow>
-                      <Text type="supporting" color="secondary">Redacted digest</Text>
-                      <Identifier value={redaction.redactedDigest} label="redacted digest" />
+                      <LifecycleText kind="retention" state="redacted" />
+                      <Text type="supporting" color="secondary">
+                        <DateText value={redaction.createdAt} withTime />
+                      </Text>
                     </InlineRow>
-                    <InlineRow>
-                      <Text type="supporting" color="secondary">Original digest</Text>
-                      <Identifier value={redaction.originalDigest} label="original digest" />
-                    </InlineRow>
-                    <Text type="supporting" color="secondary">
-                      Redacted fields: {redaction.redactedFields.join(", ")}
-                    </Text>
-                    <Text color="secondary">
-                      Reason: {redaction.reason}
-                    </Text>
-                  </TightStack>
-                )}
+                  )}
+                  description={(
+                    <TightStack>
+                      <InlineRow>
+                        <Text type="supporting" color="secondary">Redacted digest</Text>
+                        <Identifier value={redaction.redactedDigest} label="redacted digest" />
+                      </InlineRow>
+                      <InlineRow>
+                        <Text type="supporting" color="secondary">Original digest</Text>
+                        <Identifier value={redaction.originalDigest} label="original digest" />
+                      </InlineRow>
+                      <Text type="supporting" color="secondary">
+                        Redacted fields: {redaction.redactedFields.join(", ")}
+                      </Text>
+                      <Text color="secondary">
+                        Reason: {redaction.reason}
+                      </Text>
+                    </TightStack>
+                  )}
+                />
+              ))}
+            </Rows>
+            {query.isFetchNextPageError && (
+              <Banner
+                status="error"
+                role="alert"
+                collapsible={false}
+                title="Could not load more redacted derivatives"
+                description="Try loading older redacted derivatives again."
+                endContent={<Button label="Retry" variant="secondary" onClick={() => void query.fetchNextPage()} />}
               />
-            ))}
-          </Rows>
+            )}
+            {query.hasNextPage && (
+              <Actions stretchBelow="narrow">
+                <Button
+                  label="Load more redacted derivatives"
+                  variant="secondary"
+                  isLoading={query.isFetchingNextPage}
+                  onClick={() => void query.fetchNextPage()}
+                />
+              </Actions>
+            )}
+          </ContentStack>
         ) : (
           <Text color="secondary">
             No redacted derivatives created for this revision yet. Redacted derivatives mask named fields while keeping the original receipt unchanged.

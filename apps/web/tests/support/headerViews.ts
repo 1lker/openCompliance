@@ -892,10 +892,11 @@ export async function routeOpenedCheck(page: Page, check: Check) {
     tombstonedAt: null,
     blockers: [],
   } satisfies components["schemas"]["RecordRetentionStatusResponse"] }));
-  await page.route("**/api/checks/*/revisions/*/redactions", (route) => route.fulfill({ json: {
+  await page.route("**/api/checks/*/revisions/*/redactions*", (route) => route.fulfill({ json: {
     access: operator,
     originalDigest: revisionDigest,
     redactions: [],
+    nextBefore: null,
   } satisfies components["schemas"]["CheckRedactionListResponse"] }));
 }
 

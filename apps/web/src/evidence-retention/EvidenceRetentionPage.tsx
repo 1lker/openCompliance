@@ -4,7 +4,8 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { useCallback, useId, useLayoutEffect, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import type { ApiError } from "../shared/apiError";
+import { useStableRequestId } from "../audit-engagements/useStableRequestId";
+import { apiErrorCode, type ApiError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { useActionToast } from "../ui/feedback";
 import { Page, TabPanel } from "../ui/layout";
@@ -100,6 +101,9 @@ export default function EvidenceRetentionPage({
   const [runDialogOpen, setRunDialogOpen] = useState(false);
   const [runReason, setRunReason] = useState("");
   const [runError, setRunError] = useState("");
+  const { getRequestId: getRunRequestId, rotateRequestId: rotateRunRequestId } = useStableRequestId(
+    JSON.stringify([route.evidenceClass, runReason.trim()]),
+  );
 
   const scopeError = isRetentionScopeFailure(overviewQuery.error)
     ? overviewQuery.error
@@ -137,6 +141,7 @@ export default function EvidenceRetentionPage({
   const canManageLegalHolds = overview?.canManageLegalHolds ?? false;
 
   function openRunDialog() {
+    rotateRunRequestId();
     setRunReason("");
     setRunError("");
     setRunDialogOpen(true);
@@ -158,11 +163,13 @@ export default function EvidenceRetentionPage({
     setRunError("");
     runMutation.mutate(
       {
+        requestId: getRunRequestId("ret-run"),
         evidenceClass: route.evidenceClass,
         reason: runReason.trim() || null,
       },
       {
         onSuccess: (result) => {
+          rotateRunRequestId();
           toast.done(
             `Retention run completed: ${result.deletedCount.toLocaleString()} deleted to tombstones, ${result.heldCount.toLocaleString()} held.`,
           );
@@ -176,6 +183,9 @@ export default function EvidenceRetentionPage({
             setRunReason("");
             setRunError("");
             return;
+          }
+          if (apiErrorCode(failure) === "request_id_reused") {
+            rotateRunRequestId();
           }
           setRunError(retentionErrorMessage(failure, "Retention run could not be completed. Try again."));
         },

@@ -1,7 +1,7 @@
 import { decodeSelfReported, isCheckStatus, isOptionalSelfReported, type Check, type Observation, type SelfReportedSource, type WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
-import { isPersonOf, peopleOf } from "../people/personRecord";
+import { isPersonOf, peopleOf, personOf } from "../people/personRecord";
 import { hrefForViewSearch } from "../routes/paths";
 import {
   isNonEmptyString,
@@ -13,6 +13,7 @@ import {
   isTimestamp,
 } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
+import type { PersonRecord } from "../ui/Person";
 import type {
   AuditEngagement,
   AuditFeedbackEvent,
@@ -83,13 +84,27 @@ export function isRedactionSummary(value: unknown): value is RedactionSummary {
     && isTimestamp(value.createdAt);
 }
 
-function isOptionalWithdrawalFields(record: Record<string, unknown>): boolean {
+export function isOptionalWithdrawalFields(record: Record<string, unknown>): boolean {
   return (record.withdrawnAt === undefined || record.withdrawnAt === null || isTimestamp(record.withdrawnAt))
     && (record.withdrawnByMemberId === undefined
       || record.withdrawnByMemberId === null
       || isNonEmptyString(record.withdrawnByMemberId))
     && (record.withdrawnByName === undefined || record.withdrawnByName === null || typeof record.withdrawnByName === "string")
+    && personOf(
+      record.withdrawnBy,
+      typeof record.withdrawnByMemberId === "string" ? record.withdrawnByMemberId : null,
+    ) !== undefined
     && (record.withdrawnReason === undefined || record.withdrawnReason === null || typeof record.withdrawnReason === "string");
+}
+
+export function withdrawnByPerson(item: {
+  withdrawnBy?: PersonRecord | null;
+  withdrawnByMemberId?: string | null;
+  withdrawnByName?: string | null;
+}): PersonRecord | null {
+  if (item.withdrawnBy) return item.withdrawnBy;
+  if (!item.withdrawnByMemberId) return null;
+  return { id: item.withdrawnByMemberId, displayName: item.withdrawnByName ?? "" };
 }
 
 /** A selection as the engagement detail sends it: with the title people know it by. */
