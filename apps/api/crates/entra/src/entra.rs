@@ -7,6 +7,7 @@ pub mod auth;
 pub mod collect;
 pub mod constants;
 pub mod essential_eight;
+pub mod m365;
 pub mod routes;
 pub mod rules;
 pub mod run;

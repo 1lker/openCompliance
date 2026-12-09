@@ -1,8 +1,11 @@
 import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
+import { DateText } from "../ui/DateText";
 import { views } from "../workspace-nav";
 import { notObservedReads, type NotObservedRead } from "./notObserved";
 import type { EntraConnection } from "./transport";
+import type { EntraDataFailure } from "./useEntraConnection";
 
 const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
 
@@ -59,11 +62,85 @@ function someNotObserved(reads: NotObservedRead[]) {
 }
 
 /**
- * The page's one banner, by priority: the connector is disconnected, else nothing was read from
- * Microsoft Graph, else some reads were refused or not read in full. What each read needs is a state
- * on its row of the Permissions list, so the banner never repeats it.
+ * The page's one banner, by priority: data load or refresh failures, the connector is disconnected,
+ * nothing was read from Microsoft Graph, else some reads were refused or not read in full. What
+ * each read needs is a state on its row of the Permissions list, so the banner never repeats it.
  */
-export default function EntraNotice({ connection }: { connection: EntraConnection }) {
+export default function EntraNotice({
+  connection,
+  dataFailure,
+}: {
+  connection: EntraConnection;
+  dataFailure: EntraDataFailure | null;
+}) {
+  if (dataFailure) {
+    const retryAction = (
+      <Button label="Retry" isLoading={dataFailure.retrying} onClick={dataFailure.retry} />
+    );
+    if (dataFailure.connectionRefetchFailed && dataFailure.testsLoadFailed) {
+      return (
+        <Banner
+          status="error"
+          role="alert"
+          title="Microsoft Entra ID data could not be refreshed and the tests catalog could not be loaded"
+          description={dataFailure.connectionLoadedAt
+            ? <>Showing connection results loaded at <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
+            : "Try again."}
+          endContent={retryAction}
+        />
+      );
+    }
+    if (dataFailure.connectionRefetchFailed && dataFailure.testsRefetchFailed) {
+      const loadedAt = dataFailure.connectionLoadedAt ?? dataFailure.testsLoadedAt;
+      return (
+        <Banner
+          status="warning"
+          role="status"
+          title="Microsoft Entra ID data and the tests catalog could not be refreshed"
+          description={loadedAt ? <>Showing results loaded at <DateText value={loadedAt} withTime />.</> : "Try again."}
+          endContent={retryAction}
+        />
+      );
+    }
+    if (dataFailure.connectionRefetchFailed) {
+      return (
+        <Banner
+          status="warning"
+          role="status"
+          title="Microsoft Entra ID data could not be refreshed"
+          description={dataFailure.connectionLoadedAt
+            ? <>Showing results loaded at <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
+            : "Try again."}
+          endContent={retryAction}
+        />
+      );
+    }
+    if (dataFailure.testsRefetchFailed) {
+      return (
+        <Banner
+          status="warning"
+          role="status"
+          title="The tests catalog could not be refreshed"
+          description={dataFailure.testsLoadedAt
+            ? <>Showing test results loaded at <DateText value={dataFailure.testsLoadedAt} withTime />.</>
+            : "Try again."}
+          endContent={retryAction}
+        />
+      );
+    }
+    if (dataFailure.testsLoadFailed) {
+      return (
+        <Banner
+          status="error"
+          role="alert"
+          title="The tests catalog could not be loaded"
+          description="Additional Microsoft Entra ID and Microsoft 365 tests could not be loaded. Try again."
+          endContent={retryAction}
+        />
+      );
+    }
+  }
+
   if (connection.disconnected) {
     return (
       <Banner

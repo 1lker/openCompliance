@@ -13492,6 +13492,31 @@
       ]
     },
     {
+      "rule": "microsoft-entra-id-m365-audit-log-activity",
+      "source": {
+        "file": "tests-microsoft-entra-id.json",
+        "test": "microsoft-entra-id-m365-audit-log-activity"
+      },
+      "review": "Evidences recent Microsoft Purview Unified Audit Log records across required Microsoft 365 workloads via Microsoft Graph GET /v1.0/security/auditLog/queries and .../records (under the app registration's authentication context). Directly evidences ISO/IEC 27001 logging (A.8.15) and DORA ICT logging and simplified logging obligations (RTS-1774-ART-12, RTS-1774-ART-34).",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.15"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-12",
+            "RTS-1774-ART-34"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "microsoft-entra-id-m365-backup-policies",
       "source": {
         "file": "tests-essential-eight.json",
@@ -13591,6 +13616,97 @@
           "edition": "2016-679-uk-2026-09-30",
           "requirements": [
             "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "microsoft-entra-id-m365-secure-score-controls",
+      "source": {
+        "file": "tests-microsoft-entra-id.json",
+        "test": "microsoft-entra-id-m365-secure-score-controls"
+      },
+      "review": "Evidences that required Microsoft Secure Score controls earn full points in a recent Microsoft Secure Score daily posture snapshot via GET /v1.0/security/secureScores?$top=1 and GET /v1.0/security/secureScoreControlProfiles. Directly evidences SOC 2 configuration monitoring (CC7.1), ISO/IEC 27001 configuration management (A.8.9), and NIS2 configuration monitoring (CIR-6.3.1).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.9"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.3.1"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "microsoft-entra-id-m365-security-alerts-triage",
+      "source": {
+        "file": "tests-microsoft-entra-id.json",
+        "test": "microsoft-entra-id-m365-security-alerts-triage"
+      },
+      "review": "Evidences that active Microsoft 365 and Defender XDR security alerts in configured severities are resolved within the workspace's configured maximum open age via Microsoft Graph GET /v1.0/security/alerts_v2. Directly evidences SOC 2 evaluation and resolution of raised security events within SLA (CC7.3); does not verify whether anomaly detection sensors or monitoring rules are active.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "microsoft-entra-id-m365-sharepoint-external-sharing",
+      "source": {
+        "file": "tests-microsoft-entra-id.json",
+        "test": "microsoft-entra-id-m365-sharepoint-external-sharing"
+      },
+      "review": "Evidences tenant-wide SharePoint and OneDrive external sharing restrictions, sharing domain allow-list or block-list enforcement, and legacy authentication protocol settings via Microsoft Graph GET /v1.0/admin/sharepoint/settings. Directly evidences SOC 2 logical access and transmission controls (CC6.1, CC6.7), ISO/IEC 27001 information access restriction and data leakage prevention (A.8.3, A.8.12), NIS2 access rights control (CIR-11.2.2), and DORA data/system security and access controls (RTS-1774-ART-11, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-35).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.3",
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33",
+            "RTS-1774-ART-35"
           ]
         }
       ]

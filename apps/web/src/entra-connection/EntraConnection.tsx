@@ -118,7 +118,17 @@ export default function EntraConnection({ access, onAccessChange }: {
 }) {
   const headingId = useId();
   const {
-    viewState, starting, savingSchedule, togglingConnection, retry, runNow, saveSchedule, setConnectionState,
+    viewState,
+    catalogEntries,
+    catalogState,
+    dataFailure,
+    starting,
+    savingSchedule,
+    togglingConnection,
+    retry,
+    runNow,
+    saveSchedule,
+    setConnectionState,
   } = useEntraConnection(access, onAccessChange);
   const [editingSchedule, setEditingSchedule] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
@@ -253,11 +263,15 @@ export default function EntraConnection({ access, onAccessChange }: {
       breadcrumbs={ENTRA_BREADCRUMBS}
       status={<ConnectorHealthText state={connection.disconnected ? "not_configured" : connection.health} />}
       actions={headerActions}
-      notice={<EntraNotice connection={connection} />}
+      notice={<EntraNotice connection={connection} dataFailure={dataFailure} />}
       facts={<EntraFacts connection={connection} />}
       overlays={overlays}
     >
-      <EntraResultRegion connection={connection} />
+      <EntraResultRegion
+        connection={connection}
+        catalogEntries={catalogEntries}
+        catalogState={catalogState}
+      />
       <EntraPermissions
         permissions={connection.permissions}
         description="The app registration reads with these application permissions. Microsoft answers a missing permission and a missing licence the same way, so a refused read names both."

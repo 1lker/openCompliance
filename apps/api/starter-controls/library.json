@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 45,
+  "version": 46,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -1578,7 +1578,8 @@
         "digitalocean-doks-sso-enforced@2",
         "mongodb-atlas-org-api-access-list-required@1",
         "mongodb-atlas-database-users-least-privilege@1",
-        "mongodb-atlas-org-users-allowed-domains@1"
+        "mongodb-atlas-org-users-allowed-domains@1",
+        "microsoft-entra-id-m365-sharepoint-external-sharing@1"
       ],
       "mappings": [
         {
@@ -2467,7 +2468,8 @@
         "mongodb-atlas-org-session-timeouts-and-support-access@2",
         "ado-advsec-secret-alerts-resolved@1",
         "bitbucket-workspace-2fa-required@1",
-        "bitbucket-members-2fa@1"
+        "bitbucket-members-2fa@1",
+        "microsoft-entra-id-m365-sharepoint-external-sharing@1"
       ],
       "mappings": [
         {
@@ -4268,7 +4270,8 @@
         "mongodb-atlas-supported-mongodb-version@1",
         "mongodb-atlas-resource-policy-compliance@1",
         "mongodb-atlas-cluster-termination-protection@1",
-        "mongodb-atlas-cluster-hardening-process-args@1"
+        "mongodb-atlas-cluster-hardening-process-args@1",
+        "microsoft-entra-id-m365-secure-score-controls@1"
       ],
       "mappings": [
         {
@@ -4555,7 +4558,8 @@
         "email-domain-dmarc-aggregate-report-address@1",
         "email-domain-dmarc-failure-report-address@1",
         "email-domain-dmarc-report-destination-authorised@1",
-        "email-domain-parked-domains-reject-mail@1"
+        "email-domain-parked-domains-reject-mail@1",
+        "microsoft-entra-id-m365-sharepoint-external-sharing@1"
       ],
       "mappings": [
         {
@@ -5121,7 +5125,8 @@
         "mongodb-atlas-project-ai-and-data-explorer-settings@1",
         "ado-public-projects-approved@1",
         "ado-advsec-scanning-enabled@1",
-        "bitbucket-repository-visibility-approved@1"
+        "bitbucket-repository-visibility-approved@1",
+        "microsoft-entra-id-m365-sharepoint-external-sharing@1"
       ],
       "mappings": [
         {
@@ -5543,7 +5548,10 @@
         "digitalocean-monitoring-alert-policies-active@2",
         "mongodb-atlas-control-plane-events-no-unremediated-weakening@1",
         "mongodb-atlas-security-alerts-configured-and-addressed@1",
-        "ado-auditing-on@1"
+        "ado-auditing-on@1",
+        "microsoft-entra-id-m365-security-alerts-triage@1",
+        "microsoft-entra-id-m365-secure-score-controls@1",
+        "microsoft-entra-id-m365-audit-log-activity@1"
       ],
       "mappings": [
         {
