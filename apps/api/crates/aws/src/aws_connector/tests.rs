@@ -63,6 +63,8 @@ type SsoCustomerManagedRefAnswers = HashMap<
     (String, String, String, Option<String>),
     Answer<Page<IdentityCenterCustomerManagedPolicyRef>>,
 >;
+type SsoProvisionedAccountAnswers =
+    HashMap<(String, String, String, Option<String>), Answer<Page<String>>>;
 type SsoAccountAssignmentAnswers = HashMap<
     (String, String, String, String, Option<String>),
     Answer<Page<IdentityCenterAssignment>>,
@@ -185,8 +187,7 @@ struct Fake {
     sso_managed_policies: SsoManagedPolicyAnswers,
     sso_inline_policy: HashMap<(String, String, String), Answer<Option<String>>>,
     sso_customer_managed_policy_refs: SsoCustomerManagedRefAnswers,
-    sso_provisioned_accounts:
-        HashMap<(String, String, String, Option<String>), Answer<Page<String>>>,
+    sso_provisioned_accounts: SsoProvisionedAccountAnswers,
     sso_account_assignments: SsoAccountAssignmentAnswers,
     identity_store_users:
         HashMap<(String, String, Option<String>), Answer<Page<IdentityCenterUser>>>,
