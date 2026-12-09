@@ -356,10 +356,22 @@ pub(crate) fn fit_check_result(
 
     observations.sort_by_key(priority);
     let summary_key = unique_summary_key(&observations);
+    let is_backupdr_vault_iam = ctx.rule.id == BACKUPDR_VAULT_IAM_CONTROLS.id;
+    let gap_count = observations
+        .iter()
+        .take_while(|obs| priority(obs) == Priority::Gap)
+        .count();
     let priority_count = observations
         .iter()
         .take_while(|obs| priority(obs) != Priority::PassingOrInfo)
         .count();
+    let min_non_starved = if priority_count > 0 {
+        gap_count + usize::from(priority_count > gap_count)
+    } else if !observations.is_empty() {
+        1
+    } else {
+        0
+    };
 
     let keeping = |kept: usize, judged_override: Option<&Value>| {
         let mut obs: Vec<Observation> = observations.iter().take(kept).cloned().collect();
@@ -405,29 +417,61 @@ pub(crate) fn fit_check_result(
         Some((low, keeping(low, judged_override)))
     };
 
+    let fit_trimmed_backupdr_vault_iam = |judged_value: &Value, keep_unapproved: usize| {
+        let trimmed_judged = essential_eight::trim_backupdr_vault_iam_judged(
+            judged_value,
+            settings.as_ref(),
+            keep_unapproved,
+        )?;
+        fit_observations(Some(&trimmed_judged))
+    };
+
     if let Some((kept, result)) = fit_observations(judged.as_ref()) {
         let starved = kept < priority_count || (kept == 0 && !observations.is_empty());
-        if !starved || ctx.rule.id != BACKUPDR_VAULT_IAM_CONTROLS.id {
+        if !starved || !is_backupdr_vault_iam {
             return result;
         }
-        if let Some(judged_value) = &judged
-            && let Some((trimmed_judged, _)) =
-                essential_eight::trim_backupdr_vault_iam_judged(judged_value, settings.as_ref(), 0)
-            && let Some((trimmed_kept, trimmed_result)) = fit_observations(Some(&trimmed_judged))
-            && trimmed_kept > kept
-        {
-            return trimmed_result;
+        if let Some(judged_value) = &judged {
+            if let Some((kept_1, result_1)) = fit_trimmed_backupdr_vault_iam(judged_value, 1) {
+                if kept_1 >= min_non_starved {
+                    if kept_1 > kept {
+                        return result_1;
+                    }
+                    return result;
+                }
+                if let Some((kept_0, result_0)) = fit_trimmed_backupdr_vault_iam(judged_value, 0)
+                    && kept_0 > kept_1.max(kept)
+                {
+                    return result_0;
+                }
+                if kept_1 > kept {
+                    return result_1;
+                }
+            } else if kept < min_non_starved
+                && let Some((kept_0, result_0)) = fit_trimmed_backupdr_vault_iam(judged_value, 0)
+                && kept_0 > kept
+            {
+                return result_0;
+            }
         }
         return result;
     }
 
-    if ctx.rule.id == BACKUPDR_VAULT_IAM_CONTROLS.id
-        && let Some(judged_value) = &judged
-        && let Some((trimmed_judged, _)) =
-            essential_eight::trim_backupdr_vault_iam_judged(judged_value, settings.as_ref(), 0)
-        && let Some((_, trimmed_result)) = fit_observations(Some(&trimmed_judged))
-    {
-        return trimmed_result;
+    if is_backupdr_vault_iam && let Some(judged_value) = &judged {
+        if let Some((kept_1, result_1)) = fit_trimmed_backupdr_vault_iam(judged_value, 1) {
+            if kept_1 >= min_non_starved {
+                return result_1;
+            }
+            if let Some((kept_0, result_0)) = fit_trimmed_backupdr_vault_iam(judged_value, 0)
+                && kept_0 > kept_1
+            {
+                return result_0;
+            }
+            return result_1;
+        }
+        if let Some((_, result_0)) = fit_trimmed_backupdr_vault_iam(judged_value, 0) {
+            return result_0;
+        }
     }
 
     export_too_large(
