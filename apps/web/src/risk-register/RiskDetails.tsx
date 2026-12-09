@@ -3,9 +3,9 @@ import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
+import { iso27001Href } from "../iso27001-isms/route";
 import { MemberPerson } from "../people/useMemberPeople";
 import { scopeKinds } from "../program-scope/transport";
-import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { Facts, InlineFacts, MachineText, Region, Rows, TightStack } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
@@ -41,7 +41,7 @@ export default function RiskDetails({ risk }: { risk: Risk }) {
         mark={{ kind: "framework", id: "iso-iec-27001" }}
         meta={annexACodes.length > 0 ? String(annexACodes.length) : undefined}
         actions={annexACodes.length > 0 ? (
-          <Link href={workspaceHref("iso27001-isms", { section: "soa" })} hasUnderline>
+          <Link href={iso27001Href({ section: "soa" })} hasUnderline>
             Open Statement of Applicability
           </Link>
         ) : undefined}

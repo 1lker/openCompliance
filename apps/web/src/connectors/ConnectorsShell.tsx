@@ -1,0 +1,353 @@
+import { useQuery } from "@tanstack/react-query";
+import { useCallback, useMemo, type ReactNode } from "react";
+import type { WorkspaceAccess } from "../api";
+import { emailDomainKeys } from "../email-domains/queries";
+import { emailDomainsHealth } from "../email-domains/text";
+import { loadEmailDomains, type EmailDomains } from "../email-domains/transport";
+import { googleCloudKeys } from "../google-cloud/queries";
+import { readConnection as readGoogleCloudConnection, type GoogleCloudConnection } from "../google-cloud/transport";
+import { workspaceHref } from "../routes/paths";
+import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
+import { sessionScopeKey } from "../shared/access";
+import { withRequestTimeout } from "../shared/timeouts";
+import { slackConnectionKeys } from "../slack-connection/queries";
+import { readSlackConnection, type SlackConnection } from "../slack-connection/transport";
+import { InnerNavLayout, type InnerNavGroup } from "../ui/layout/InnerNavLayout";
+import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
+import { Mark } from "../ui/marks/Mark";
+import { isRoleRestricted } from "../workspace-session/selectors";
+import type { WorkspaceView } from "../workspace-session/types";
+import { allowedConnectorTabs, ConnectorsTabs, type ConnectorTabView } from "./ConnectorsTabs";
+import { providerDisplay } from "./providerDisplay";
+import { isInventoryProvider, loadInventory, type Connector, type ConnectorProvider } from "./transport";
+
+export type { ConnectorTabView };
+
+const PROVIDER_VIEW = {
+  github: "github",
+  google_workspace: "google-workspace",
+  google_cloud: "google-cloud",
+  slack: "slack",
+  email_domain: "email-domains",
+  azure: "azure",
+  aws: "aws",
+  entra: "entra",
+  okta: "okta",
+  rippling: "rippling",
+  jumpcloud: "jumpcloud",
+  supabase: "supabase",
+  vercel: "vercel",
+  cloudflare: "cloudflare",
+  netlify: "netlify",
+  heroku: "heroku",
+  render: "render",
+  digitalocean: "digitalocean",
+  mongodb_atlas: "mongodb-atlas",
+  intune: "intune",
+  jamf_pro: "jamf-pro",
+  kandji: "kandji",
+  azure_devops: "azure-devops",
+  bitbucket: "bitbucket",
+  gitlab: "gitlab",
+  crowdstrike_falcon: "crowdstrike-falcon",
+  microsoft_defender_endpoint: "microsoft-defender-endpoint",
+  datadog: "datadog",
+  knowbe4: "knowbe4",
+  onepassword: "onepassword",
+  pagerduty: "pagerduty",
+  bamboohr: "bamboohr",
+  deel: "deel",
+  jira: "jira",
+  linear: "linear",
+} as const satisfies Record<ConnectorProvider, WorkspaceView>;
+
+export type ConnectorProviderView = (typeof PROVIDER_VIEW)[ConnectorProvider];
+export type ConnectorAreaView = ConnectorTabView | ConnectorProviderView;
+
+const PROVIDER_ORDER = Object.keys(providerDisplay) as ConnectorProvider[];
+
+const VIEW_TO_PROVIDER = new Map<string, ConnectorProvider>(
+  (Object.entries(PROVIDER_VIEW) as [ConnectorProvider, ConnectorProviderView][]).map(([provider, view]) => [
+    view,
+    provider,
+  ]),
+);
+
+const CONNECTOR_TAB_VIEWS: ReadonlySet<string> = new Set<ConnectorTabView>([
+  "connectors",
+  "connector-coverage",
+  "prowler-scans",
+]);
+
+const CONNECTOR_AREA_TAB_ORDER: readonly ConnectorTabView[] = [
+  "connectors",
+  "connector-coverage",
+  "prowler-scans",
+];
+
+const SHELL_STALE_TIME_MS = 60_000;
+const PROWLER_RECORD_PATH = /\/prowler-scans\/[^/]+/;
+
+export function isConnectorAreaView(view: WorkspaceView | undefined): view is ConnectorAreaView {
+  return view !== undefined && (CONNECTOR_TAB_VIEWS.has(view) || VIEW_TO_PROVIDER.has(view));
+}
+
+export function firstAllowedConnectorsAreaView(access: WorkspaceAccess | undefined): ConnectorTabView | undefined {
+  if (!access) return undefined;
+  return CONNECTOR_AREA_TAB_ORDER.find((candidate) => !isRoleRestricted(access, candidate));
+}
+
+export function firstAllowedConnectorsAreaHref(access: WorkspaceAccess | undefined): string | undefined {
+  const first = firstAllowedConnectorsAreaView(access);
+  return first ? workspaceHref(first) : undefined;
+}
+
+/**
+ * Area host for Connectors, Connector coverage, Prowler scans, and all 35 individual connector screens.
+ * - Full operator mode (non-demo, allowed to read `connectors`): renders the Connectors inner sidebar
+ *   ("All connectors" + connected connectors in `providerDisplay` order, always including the active
+ *   connector page during setup) and supplies area tabs & Evidence-down breadcrumbs via `PageHostProvider`.
+ * - Limited-role / demo mode: issues zero inventory or individual-connector API calls, omits the inner
+ *   sidebar, and provides area tabs (when >= 2 tabs are permitted) and breadcrumbs directly.
+ */
+export default function ConnectorsShell({
+  view,
+  children,
+}: {
+  view: ConnectorAreaView;
+  children: ReactNode;
+}): ReactNode {
+  const { access, locationHref, onNavigateSearch } = useWorkspaceRoute();
+  const canReadConnectors = Boolean(access && access.workspaceId !== "demo" && !isRoleRestricted(access, "connectors"));
+  const scopeKey = access ? sessionScopeKey(access) : (["signed-out"] as const);
+
+  const inventoryQuery = useQuery<Connector[]>({
+    queryKey: ["connectors-shell-inventory", ...scopeKey],
+    queryFn: async ({ signal }) => {
+      if (!access) return [];
+      try {
+        return await loadInventory(access, withRequestTimeout(signal));
+      } catch {
+        return [];
+      }
+    },
+    enabled: canReadConnectors,
+    retry: false,
+    staleTime: SHELL_STALE_TIME_MS,
+    meta: { shellBackground: true },
+  });
+
+  // Passively observe own-read provider caches populated by Connectors or each provider's own screen
+  // so we never issue duplicate requests on `/connectors`, `/google-cloud`, `/slack`, or `/email-domains`.
+  const cachedGoogleCloud = useQuery<GoogleCloudConnection | null>({
+    queryKey: access ? googleCloudKeys.connection(access) : (["connectors-shell-noop", "google-cloud"] as const),
+    queryFn: access
+      ? ({ signal }) => readGoogleCloudConnection(access, signal)
+      : () => Promise.resolve(null),
+    enabled: false,
+  });
+  const cachedSlack = useQuery<SlackConnection | null>({
+    queryKey: access ? slackConnectionKeys.connection(access) : (["connectors-shell-noop", "slack"] as const),
+    queryFn: access
+      ? ({ signal }) => readSlackConnection(signal)
+      : () => Promise.resolve(null),
+    enabled: false,
+  });
+  const cachedEmailDomains = useQuery<EmailDomains | null>({
+    queryKey: access ? emailDomainKeys.list(access) : (["connectors-shell-noop", "email-domains"] as const),
+    queryFn: access
+      ? ({ signal }) => loadEmailDomains(access, withRequestTimeout(signal))
+      : () => Promise.resolve(null),
+    enabled: false,
+  });
+
+  const bgGoogleCloud = useQuery<GoogleCloudConnection | null>({
+    queryKey: ["connectors-shell-google-cloud", ...scopeKey],
+    queryFn: async ({ signal }) => {
+      if (!access) return null;
+      try {
+        return await readGoogleCloudConnection(access, signal);
+      } catch {
+        return null;
+      }
+    },
+    enabled: canReadConnectors && view !== "google-cloud" && view !== "connectors" && cachedGoogleCloud.data == null,
+    retry: false,
+    staleTime: SHELL_STALE_TIME_MS,
+    meta: { shellBackground: true },
+  });
+
+  const bgSlack = useQuery<SlackConnection | null>({
+    queryKey: ["connectors-shell-slack", ...scopeKey],
+    queryFn: async ({ signal }) => {
+      if (!access) return null;
+      try {
+        return await readSlackConnection(signal);
+      } catch {
+        return null;
+      }
+    },
+    enabled: canReadConnectors && view !== "slack" && view !== "connectors" && cachedSlack.data == null,
+    retry: false,
+    staleTime: SHELL_STALE_TIME_MS,
+    meta: { shellBackground: true },
+  });
+
+  const bgEmailDomains = useQuery<EmailDomains | null>({
+    queryKey: ["connectors-shell-email-domains", ...scopeKey],
+    queryFn: async ({ signal }) => {
+      if (!access) return null;
+      try {
+        return await loadEmailDomains(access, withRequestTimeout(signal));
+      } catch {
+        return null;
+      }
+    },
+    enabled: canReadConnectors && view !== "email-domains" && view !== "connectors" && cachedEmailDomains.data == null,
+    retry: false,
+    staleTime: SHELL_STALE_TIME_MS,
+    meta: { shellBackground: true },
+  });
+
+  const googleCloudData = cachedGoogleCloud.data ?? bgGoogleCloud.data ?? null;
+  const slackData = cachedSlack.data ?? bgSlack.data ?? null;
+  const emailDomainsData = cachedEmailDomains.data ?? bgEmailDomains.data ?? null;
+
+  const activeProvider = VIEW_TO_PROVIDER.get(view);
+  const activeInnerId = activeProvider ?? "all";
+  const pathname = locationHref.split(/[?#]/, 1)[0] ?? "";
+  const isProwlerRecord = view === "prowler-scans" && PROWLER_RECORD_PATH.test(pathname);
+
+  const activeTabView: ConnectorTabView | undefined =
+    view === "connectors" || view === "connector-coverage" || (view === "prowler-scans" && !isProwlerRecord)
+      ? view
+      : undefined;
+
+  const allowedTabs = useMemo(() => allowedConnectorTabs(access), [access]);
+  const areaTabs = activeTabView && allowedTabs.length > 1
+    ? <ConnectorsTabs current={activeTabView} />
+    : undefined;
+
+  const areaBreadcrumbs = useMemo<readonly BreadcrumbSegment[]>(() => {
+    const firstAllowedHref = firstAllowedConnectorsAreaHref(access);
+    const connectorsParentHref =
+      firstAllowedHref && firstAllowedHref !== workspaceHref(view)
+        ? firstAllowedHref
+        : undefined;
+
+    if (view === "connectors") {
+      return [{ label: "Evidence" }, { label: "Connectors" }];
+    }
+    if (view === "connector-coverage") {
+      return [
+        { label: "Evidence" },
+        { label: "Connectors", href: connectorsParentHref },
+        { label: "Connector coverage" },
+      ];
+    }
+    if (view === "prowler-scans") {
+      if (isProwlerRecord) {
+        return [
+          { label: "Evidence" },
+          { label: "Connectors", href: connectorsParentHref },
+          { label: "Prowler scans", href: workspaceHref("prowler-scans") },
+        ];
+      }
+      return [
+        { label: "Evidence" },
+        { label: "Connectors", href: connectorsParentHref },
+        { label: "Prowler scans" },
+      ];
+    }
+    const provider = VIEW_TO_PROVIDER.get(view);
+    const providerLabel = provider ? providerDisplay[provider].label : view;
+    return [
+      { label: "Evidence" },
+      { label: "Connectors", href: connectorsParentHref ?? workspaceHref("connectors") },
+      { label: providerLabel },
+    ];
+  }, [access, isProwlerRecord, view]);
+
+  const groups = useMemo<readonly InnerNavGroup[]>(() => {
+    if (!canReadConnectors) return [];
+    const inventoryByProvider = new Map<ConnectorProvider, Connector>();
+    for (const item of inventoryQuery.data ?? []) {
+      inventoryByProvider.set(item.provider, item);
+    }
+
+    const connectedProviders = PROVIDER_ORDER.filter((provider) => {
+      if (provider === activeProvider) return true;
+      if (isInventoryProvider(provider)) {
+        return inventoryByProvider.get(provider)?.collection === "connected";
+      }
+      switch (provider) {
+        case "google_cloud":
+          return Boolean(googleCloudData && googleCloudData.configured && googleCloudData.health !== "not_configured");
+        case "slack":
+          return Boolean(slackData && slackData.configured && slackData.health !== "not_configured");
+        case "email_domain":
+          return Boolean(emailDomainsData && emailDomainsHealth(emailDomainsData) !== "not_configured");
+      }
+    });
+
+    const result: InnerNavGroup[] = [
+      {
+        id: "all",
+        items: [
+          {
+            id: "all",
+            label: "All connectors",
+            href: workspaceHref("connectors"),
+          },
+        ],
+      },
+    ];
+
+    if (connectedProviders.length > 0) {
+      result.push({
+        id: "connected",
+        title: "Connected",
+        items: connectedProviders.map((provider) => ({
+          id: provider,
+          label: providerDisplay[provider].label,
+          href: providerDisplay[provider].setup.href,
+          startContent: <Mark kind="connector" id={provider} inline>{null}</Mark>,
+        })),
+      });
+    }
+
+    return result;
+  }, [activeProvider, canReadConnectors, emailDomainsData, googleCloudData, inventoryQuery.data, slackData]);
+
+  const selectInner = useCallback(
+    (id: string) => {
+      if (id === "all") {
+        onNavigateSearch("?view=connectors");
+        return;
+      }
+      if (Object.hasOwn(PROVIDER_VIEW, id)) {
+        const targetView = PROVIDER_VIEW[id as ConnectorProvider];
+        onNavigateSearch(`?view=${targetView}`);
+      }
+    },
+    [onNavigateSearch],
+  );
+
+  return (
+    <PageHostProvider areaTabs={areaTabs} areaBreadcrumbs={areaBreadcrumbs}>
+      {canReadConnectors ? (
+        <InnerNavLayout
+          label="Connectors navigation"
+          heading="Connectors"
+          groups={groups}
+          activeId={activeInnerId}
+          onSelect={selectInner}
+        >
+          {children}
+        </InnerNavLayout>
+      ) : (
+        children
+      )}
+    </PageHostProvider>
+  );
+}

@@ -36,6 +36,8 @@ export type InnerNavGroup = {
   items: readonly InnerNavItem[];
 };
 
+export type InnerNavKind = "default" | "settings";
+
 export type InnerNavLayoutProps = {
   /** Accessible name for the `<LayoutPanel role="navigation">` landmark and `<Selector label>`. */
   label: string;
@@ -49,7 +51,9 @@ export type InnerNavLayoutProps = {
   activeId: string;
   /** Called when a section is chosen from the `< 1024 px` `Selector` (or when an item has no `href`). */
   onSelect: (id: string) => void;
-  /** List density: `"spacious"` for Settings (`[T:settings-sidebar:275]`), `"balanced"` default for others. */
+  /** Semantic sidebar kind (`"settings"` selects `"spacious"` density per `[T:settings-sidebar:275]`; `"default"` selects `"balanced"`). */
+  kind?: InnerNavKind;
+  /** Optional explicit list density override for internal `src/ui` callers. */
   density?: "compact" | "balanced" | "spacious";
   children: ReactNode;
 };
@@ -71,13 +75,15 @@ export function InnerNavLayout({
   groups,
   activeId,
   onSelect,
-  density = "balanced",
+  kind = "default",
+  density,
   children,
 }: InnerNavLayoutProps) {
   const isCompact = useIsCompact();
   const isNarrow = useIsNarrow();
   const panelRef = useRef<HTMLDivElement>(null);
   const groupIdPrefix = useId();
+  const resolvedDensity = density ?? (kind === "settings" ? "spacious" : "balanced");
 
   const nonEmptyGroups = useMemo(
     () => groups.filter((group) => group.items.length > 0),
@@ -190,7 +196,7 @@ export function InnerNavLayout({
                       </div>
                     )}
                     <List
-                      density={density}
+                      density={resolvedDensity}
                       aria-labelledby={groupTitleId}
                       aria-label={!groupTitleId && nonEmptyGroups.length === 1 ? label : undefined}
                     >

@@ -5,12 +5,14 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { ContentStack, Facts, Page, Region } from "../ui/layout";
+import { usePageHostContext } from "../ui/layout/PageHostContext";
+import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { useStatementDetail } from "./queries";
@@ -25,19 +27,31 @@ import type { Statement } from "./transport";
  * `Facts` strip, and a controls `RegisterTable` with `Pagination`.
  */
 export default function StatementDetail({
-  access, statementId, initialStatement, onAccessChange,
+  access,
+  statementId,
+  initialStatement,
+  onAccessChange,
+  listHref,
+  listLabel,
+  breadcrumbs,
 }: {
   access: WorkspaceAccess;
   statementId: string | null;
   initialStatement?: Statement;
   onAccessChange: (error?: ApiError) => void;
+  listHref?: string;
+  listLabel?: string;
+  breadcrumbs?: ReactNode;
 }) {
   const detail = useStatementDetail(access, statementId, onAccessChange, initialStatement);
+  const host = usePageHostContext();
   const heading = useRef<HTMLHeadingElement>(null);
   const focusedId = useRef<string | null>(null);
   const loaded = detail.data;
   const statement = loaded?.statement;
   const ready = Boolean(statement && !detail.unavailable && !detail.notFound);
+  const resolvedListHref = listHref ?? statementListHref();
+  const resolvedListLabel = listLabel ?? "Statement of Applicability";
 
   // Own the page header once the statement is loaded so the page has one h1 (the statement title).
   useOwnPageHeader(ready);
@@ -50,9 +64,9 @@ export default function StatementDetail({
     }
   }, [ready, statement]);
 
-  const crumbs = (label: string) => (
+  const crumbs = (label: string) => breadcrumbs ?? (
     <Breadcrumbs label="Statement navigation">
-      <BreadcrumbItem href={statementListHref()}>Statement of Applicability</BreadcrumbItem>
+      <BreadcrumbItem href={resolvedListHref}>{resolvedListLabel}</BreadcrumbItem>
       <BreadcrumbItem isCurrent>{label}</BreadcrumbItem>
     </Breadcrumbs>
   );
@@ -76,8 +90,8 @@ export default function StatementDetail({
         <EmptyState
           title="Statement not found"
           headingLevel={2}
-          description="It may not exist in this workspace. Choose a statement from Statement of Applicability."
-          actions={<Button label="Back to statements" variant="secondary" href={statementListHref()} />}
+          description={`It may not exist in this workspace. Choose a statement from ${resolvedListLabel}.`}
+          actions={<Button label="Back to statements" variant="secondary" href={resolvedListHref} />}
         />
       </Page>
     );
@@ -99,7 +113,10 @@ export default function StatementDetail({
     return (
       <Page type="record" hideHeader>
         <ContentStack>
-          {crumbs("Statement")}
+          <WayfindingBreadcrumbs
+            areaBreadcrumbs={host?.areaBreadcrumbs}
+            screenBreadcrumbs={crumbs("Statement")}
+          />
           <PageSkeleton kind="record" label="Loading applicability statement" />
         </ContentStack>
       </Page>

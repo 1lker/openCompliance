@@ -27,7 +27,17 @@ function isPlainLeftClick(event: MouseEvent) {
  * Summarizes the statement's facts and first controls, with `Open full record` and `Export statement` in the footer.
  */
 export default function StatementPeek({
-  access, statementId, initialStatement, onClose, onPrevious, onNext, hasNavigation, onOpenRecord, onAccessChange, onScopeError,
+  access,
+  statementId,
+  initialStatement,
+  onClose,
+  onPrevious,
+  onNext,
+  hasNavigation,
+  onOpenRecord,
+  onAccessChange,
+  onScopeError,
+  recordHref,
 }: {
   access: WorkspaceAccess;
   statementId: string;
@@ -39,8 +49,10 @@ export default function StatementPeek({
   onOpenRecord: (id: string) => void;
   onAccessChange: (error?: ApiError) => void;
   onScopeError: (failure: unknown) => void;
+  recordHref?: (id: string) => string;
 }) {
   const detail = useStatementDetail(access, statementId, onAccessChange, initialStatement);
+  const resolveRecordHref = recordHref ?? statementPageHref;
   const matchesStatement = detail.data?.statement.id === statementId;
   const statement = matchesStatement
     ? detail.statement
@@ -74,7 +86,7 @@ export default function StatementPeek({
           <Button
             label="Open full record"
             variant="secondary"
-            href={statementPageHref(statement.id)}
+            href={resolveRecordHref(statement.id)}
             onClick={(event) => handleOpenRecord(event, statement.id)}
           />
           {entries && (
@@ -157,7 +169,7 @@ export default function StatementPeek({
                 </Rows>
                 {detail.hasMore && (
                   <Link
-                    href={statementPageHref(statement.id)}
+                    href={resolveRecordHref(statement.id)}
                     hasUnderline
                     onClick={(event) => handleOpenRecord(event, statement.id)}
                   >

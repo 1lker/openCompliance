@@ -8,8 +8,8 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
+import { iso27001Href } from "../iso27001-isms/route";
 import { MemberPerson } from "../people/useMemberPeople";
-import { workspaceHref } from "../routes/paths";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useRecordTitle } from "../ui/documentTitle";
 import { ContentStack, Facts, InlineFacts, MachineText, Page, Region } from "../ui/layout";
@@ -200,7 +200,7 @@ export default function RiskRecordPage({
               mark={{ kind: "framework", id: "iso-iec-27001" }}
               meta={String(annexACodes.length)}
               actions={(
-                <Link href={workspaceHref("iso27001-isms", { section: "soa" })} hasUnderline>
+                <Link href={iso27001Href({ section: "soa" })} hasUnderline>
                   Open Statement of Applicability
                 </Link>
               )}

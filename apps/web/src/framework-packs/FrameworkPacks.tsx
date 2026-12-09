@@ -18,10 +18,11 @@ import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { starterKeys } from "../starter-controls/queries";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { ActivateFrameworksDialog, DeactivateFrameworkDialog } from "./ActivateFrameworksDialog";
 import { FrameworkCoverage, frameworkCoverageFactItems } from "./FrameworkCoverage";
-import GapView from "./GapView";
-import { parseMissingPart, readinessWords } from "./Readiness";
+import FrameworkPageShell from "./FrameworkPageShell";
+import { readinessWords } from "./Readiness";
 import { ActiveSince, OriginLabel, PackStatus, packHref } from "./pack-display";
 import { packKeys, packsQuery } from "./queries";
 import { packKey, parsePackKey, setActivation, type PackSummary } from "./transport";
@@ -34,7 +35,7 @@ import { Mark } from "../ui/marks/Mark";
 type Props = {
   access: WorkspaceAccess;
   search: string;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
   /** Opens the starter controls flow, as the requirement gaps offer it. */
   onAddStarter: () => void;
@@ -65,9 +66,15 @@ export default function FrameworkPacks({ access, search, onNavigateSearch, onAcc
   const selected = parsePackKey(params.get("pack"));
   if (selected) {
     return (
-      <GapView access={access} pack={selected} search={search} requirement={params.get("requirement")}
-        missing={parseMissingPart(params.get("missing"))} period={params.get("period")}
-        onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} onAddStarter={onAddStarter} additions={additions} />
+      <FrameworkPageShell
+        access={access}
+        pack={selected}
+        search={search}
+        onNavigateSearch={onNavigateSearch}
+        onAccessChange={onAccessChange}
+        onAddStarter={onAddStarter}
+        additions={additions}
+      />
     );
   }
   // A link that names a framework in a form no framework has says so, instead of showing the list as if none were named.
@@ -216,9 +223,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
 
   const name = (pack: PackSummary) => (
     <Mark kind="framework" id={pack.framework}>
-      {pack.active
-        ? <Text><Link href={packHref(pack)} hasUnderline>{pack.name}</Link></Text>
-        : <Text weight="semibold">{pack.name}</Text>}
+      <Text><Link href={packHref(pack)} hasUnderline>{pack.name}</Link></Text>
     </Mark>
   );
   const supporting = (pack: PackSummary) => (
