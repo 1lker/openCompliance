@@ -32,6 +32,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   const vm = useRiskRegister(access, onAccessChange);
   const { records } = vm;
   const canManage = reachesSection(access, "manageRisks");
+  const canDecideAcceptance = reachesSection(access, "decideRiskAcceptance");
   const canReadHistory = reachesSection(access, "riskHistory");
   const route = useMemo(() => parseRiskRoute(search), [search]);
   const openerId = useRef<string | undefined>(undefined);
@@ -234,11 +235,13 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
         <ContentStack>
           {records.page && (
             <EmptyState
-              title={canManage ? "No risks yet" : "No risks assigned to you"}
+              title={canManage ? "No risks yet" : canDecideAcceptance ? "No risks waiting for you" : "No risks assigned to you"}
               headingLevel={2}
               description={canManage
                 ? "Add a risk with its owner, likelihood, impact and how it is treated."
-                : "Risks where you are named as the risk owner appear here."}
+                : canDecideAcceptance
+                  ? "Risks with acceptance proposals or where you are named as the risk owner appear here."
+                  : "Risks where you are named as the risk owner appear here."}
             />
           )}
           {pageActions}

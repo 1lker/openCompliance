@@ -588,19 +588,21 @@ async fn a_contributor_sees_only_the_requests_and_tasks_assigned_to_them() {
 }
 
 /// One route of each capability group, for the boundary between presets.
-const BOUNDARY: [(&str, &str); 14] = [
+const BOUNDARY: [(&str, &str); 16] = [
     ("GET", "/members"),
     ("POST", "/members/{member_id}/role"),
     ("GET", "/connectors/inventory"),
     ("GET", "/connectors/entra"),
     ("GET", "/connectors/okta"),
     ("GET", "/program/policies/{id}"),
+    ("POST", "/program/policies/{id}/revisions"),
     ("GET", "/audit-engagements/{id}"),
     (
         "POST",
         "/program/policies/{id}/revisions/{revision}/publish",
     ),
     ("POST", "/vendors/{id}/approval"),
+    ("POST", "/vendors/{id}/revisions"),
     ("GET", "/controls/{id}/revisions"),
     ("POST", "/controls/{id}/manual-evidence"),
     ("POST", "/controls/{id}/reviews"),
@@ -931,7 +933,12 @@ const DEEL: &str = "/api/connectors/deel";
 const JIRA: &str = "/api/connectors/jira";
 const LINEAR: &str = "/api/connectors/linear";
 const REVIEWS: &str = "/api/controls/1/reviews";
+const POLICIES: &str = "/api/program/policies";
+const POLICY_REVIEW: &str = "/api/program/policies/1/revisions/1/review";
+const POLICY_PUBLISH: &str = "/api/program/policies/1/revisions/1/publish";
 const POLICY_TEMPLATES: &str = "/api/program/policies/templates";
+const VENDORS: &str = "/api/vendors";
+const VENDOR_APPROVAL: &str = "/api/vendors/1/approval";
 const VENDOR_QUESTIONS: &str = "/api/vendors/1/review-questions";
 const VENDOR_CATALOG: &str = "/api/vendors/catalog";
 const CUSTOM_RULE_CATALOG: &str = "/api/test-catalog/custom-rules";
@@ -950,7 +957,7 @@ const RELEASE_LEGAL_HOLD: &str = "/api/retention/legal-holds/1/release";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 138] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 155] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1380,6 +1387,30 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 138] = [
         RELEASE_LEGAL_HOLD,
         Pinned::Refused,
     ),
+    // An approval-only member reads Policies, Vendors and checks with exception proposals, and
+    // approves policies and vendors, without creating, editing or managing anything else.
+    (Preset::Approver, "GET", POLICIES, Pinned::Admitted),
+    (Preset::Approver, "POST", POLICY_REVIEW, Pinned::Admitted),
+    (Preset::Approver, "POST", POLICY_PUBLISH, Pinned::Admitted),
+    (Preset::Approver, "GET", VENDORS, Pinned::Admitted),
+    (Preset::Approver, "POST", VENDOR_APPROVAL, Pinned::Admitted),
+    (Preset::Approver, "GET", CHECK_SUMMARIES, Pinned::Admitted),
+    (Preset::Approver, "GET", CHECK_REVIEW, Pinned::Admitted),
+    (Preset::Approver, "POST", POLICIES, Pinned::Refused),
+    (Preset::Approver, "POST", VENDORS, Pinned::Refused),
+    (Preset::Approver, "GET", POLICY_TEMPLATES, Pinned::Refused),
+    (Preset::Approver, "GET", VENDOR_CATALOG, Pinned::Refused),
+    (Preset::Approver, "GET", VENDOR_QUESTIONS, Pinned::Refused),
+    (Preset::Approver, "GET", DUE_DATES, Pinned::Refused),
+    (Preset::Approver, "GET", TEST_CATALOG, Pinned::Refused),
+    (
+        Preset::Approver,
+        "GET",
+        RETENTION_OVERVIEW,
+        Pinned::Refused,
+    ),
+    (Preset::Approver, "POST", LEGAL_HOLDS, Pinned::Refused),
+    (Preset::Approver, "POST", VERIFY_FIX, Pinned::Refused),
 ];
 
 #[tokio::test]
@@ -2355,4 +2386,781 @@ async fn a_fix_recorded_before_the_split_keeps_its_task_closed() {
         ),
         "{read}"
     );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editing() {
+    let pool = pool().await;
+    let app = crate::app(state(pool.clone()), Path::new("unused"));
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let manager = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+    let foreign_manager =
+        sign_in_as(&pool, &app, &foreign_workspace, "noor", Role::Operator, &[]).await;
+
+    // An administrator creates an approval-only member with the Approver preset, who signs in
+    // and receives only approval:workspace.
+    let (status, added) = call(
+        &app,
+        Method::POST,
+        "/api/members",
+        &manager,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "add-approver-alex",
+            "newMemberId": "alex",
+            "displayName": "Alex Approver",
+            "contactEmail": null,
+            "role": "operator",
+            "presets": ["approver"],
+            "oidcSubject": null
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{added}");
+    assert_eq!(added["member"]["presets"], json!(["approver"]));
+    let access_code = added["accessCode"]["code"].as_str().unwrap();
+    let sign_in_response = app
+        .clone()
+        .oneshot(
+            Request::post("/api/session")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "code": access_code }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(sign_in_response.status(), StatusCode::NO_CONTENT);
+    let alex = sign_in_response
+        .headers()
+        .get(header::SET_COOKIE)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+    let (status, session) = call(&app, Method::GET, "/api/session", &alex, None).await;
+    assert_eq!(status, StatusCode::OK, "{session}");
+    assert_eq!(session["presets"], json!(["approver"]));
+    assert_eq!(
+        session["capabilities"],
+        json!([{"capability": "approval", "reach": "workspace"}])
+    );
+
+    let today_utc: chrono::NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let future_date = today_utc
+        .checked_add_days(chrono::Days::new(30))
+        .unwrap()
+        .to_string();
+    let future_ts = (chrono::Utc::now() + chrono::Duration::days(30)).to_rfc3339();
+
+    // Helper to seed an eligible failed check in a workspace.
+    let seed_failed_check = |ws: &str, check_id: &str| {
+        let pool = pool.clone();
+        let ws = ws.to_owned();
+        let check_id = check_id.to_owned();
+        async move {
+            sqlx::query(
+                "INSERT INTO checks
+                     (workspace_id, id, title, description, repository, checked_at, status, rule)
+                 VALUES ($1, $2, 'Main branch protection',
+                         'Main takes changes only through a reviewed pull request.',
+                         'northwind/payments', '2026-12-01T09:00:00Z', 'failed',
+                         'github.branch_protection@1')",
+            )
+            .bind(&ws)
+            .bind(&check_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO observations
+                     (workspace_id, id, check_id, label, detail, recorded_at, source)
+                 VALUES ($1, $2, $3, 'Branch rule', 'Main accepts direct pushes.',
+                         '2026-12-01T08:59:00Z', 'GitHub')",
+            )
+            .bind(&ws)
+            .bind(format!("{check_id}-obs"))
+            .bind(&check_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO connector_check_records
+                     (workspace_id, check_id, provider, rule_id, rule_version, target_id,
+                      target_name, coverage, coverage_reasons, record)
+                 VALUES ($1, $2, 'github', 'branch-protection', '1', $2, 'northwind/payments',
+                         'complete', '{}', '{}'::jsonb)",
+            )
+            .bind(&ws)
+            .bind(&check_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+
+    // 1. Policy submitted for approval (and a foreign-workspace policy for byte-identical 404).
+    let (status, created_policy) = call(
+        &app,
+        Method::POST,
+        "/api/program/policies",
+        &manager,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "pol-329",
+            "title": "Access control policy",
+            "content": "Review privileged access every quarter."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created_policy}");
+    let policy_id = created_policy["revision"]["policyId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, submitted) = call(
+        &app,
+        Method::POST,
+        &format!("/api/program/policies/{policy_id}/revisions/1/submit"),
+        &manager,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "pol-329-submit"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{submitted}");
+
+    let (status, foreign_policy_res) = call(
+        &app,
+        Method::POST,
+        "/api/program/policies",
+        &foreign_manager,
+        Some(json!({
+            "workspaceId": foreign_workspace,
+            "memberId": "noor",
+            "requestId": "foreign-pol-329",
+            "title": "Foreign policy",
+            "content": "Foreign content."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{foreign_policy_res}");
+    let foreign_policy_id = foreign_policy_res["revision"]["policyId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // 2. Proposed vendor with an examined review document (and a foreign-workspace vendor).
+    let (status, created_vendor) = call(
+        &app,
+        Method::POST,
+        "/api/vendors",
+        &manager,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "vendor-329",
+            "name": "Northwind Payments",
+            "service": "Hosted card processing",
+            "ownerMemberId": "priya",
+            "dataShared": "none",
+            "processingRole": "none",
+            "country": "Ireland"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created_vendor}");
+    let vendor_id = created_vendor["vendor"]["id"].as_str().unwrap().to_owned();
+    let report_doc_id = stored_document(&pool, &workspace, "vendor-report-329", "priya").await;
+    sqlx::query(
+        "INSERT INTO vendor_reviews
+             (workspace_id, vendor_id, vendor_revision, reviewed_on, reviewer_member_id,
+              report_document_id, report_version, decision, decision_notes)
+         VALUES ($1, $2, 1, $3, 'priya', $4, 1, 'continue', 'SOC 2 report examined.')",
+    )
+    .bind(&workspace)
+    .bind(vendor_id.parse::<i64>().unwrap())
+    .bind(today_utc)
+    .bind(report_doc_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, foreign_vendor_res) = call(
+        &app,
+        Method::POST,
+        "/api/vendors",
+        &foreign_manager,
+        Some(json!({
+            "workspaceId": foreign_workspace,
+            "memberId": "noor",
+            "requestId": "foreign-vendor-329",
+            "name": "Foreign Cloud",
+            "service": "Foreign hosting",
+            "ownerMemberId": "noor",
+            "dataShared": "none",
+            "processingRole": "none",
+            "country": "Ireland"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{foreign_vendor_res}");
+    let foreign_vendor_id = foreign_vendor_res["vendor"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // 3. Check exception proposal (plus an unrelated check in the same workspace and a foreign check).
+    let exc_check = "approver-exc-check";
+    let unrelated_check = "approver-unrelated-check";
+    let foreign_check = "approver-foreign-check";
+    seed_failed_check(&workspace, exc_check).await;
+    seed_failed_check(&workspace, unrelated_check).await;
+    seed_failed_check(&foreign_workspace, foreign_check).await;
+    let (status, check_review) = call(
+        &app,
+        Method::GET,
+        &format!("/api/checks/{exc_check}/review"),
+        &manager,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{check_review}");
+    let check_digest = check_review["evidenceRevisionDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, proposed_exc) = call(
+        &app,
+        Method::POST,
+        &format!("/api/checks/{exc_check}/exceptions"),
+        &manager,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "exc-329",
+            "evidenceRevisionDigest": check_digest,
+            "ownerMemberId": "priya",
+            "reasonCode": "RESIDUAL_RISK_WITHIN_APPETITE",
+            "reason": "Legacy release branch retiring next sprint.",
+            "expiresAt": future_ts,
+            "compensatingControl": null,
+            "riskId": null,
+            "renewsExceptionId": null
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{proposed_exc}");
+    let exception_id = proposed_exc["exception"]["id"].as_str().unwrap().to_owned();
+
+    // 4. Risk acceptance proposal (plus an unrelated risk in the same workspace and a foreign risk).
+    let (status, accepted_risk_res) = call(
+        &app,
+        Method::POST,
+        "/api/program/risks",
+        &manager,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "risk-acc-329",
+            "title": "Legacy TLS on internal collector",
+            "riskStatement": "Collector speaks TLS 1.2 on private VPC.",
+            "ownerMemberId": "priya",
+            "likelihood": "low",
+            "impact": "medium",
+            "treatment": {
+                "strategy": "accept",
+                "rationale": "Isolated on private network until Q3 upgrade."
+            }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{accepted_risk_res}");
+    let accepted_risk_id = accepted_risk_res["risk"]["id"].as_str().unwrap().to_owned();
+    let (status, proposed_acc) = call(
+        &app,
+        Method::POST,
+        &format!("/api/program/risks/{accepted_risk_id}/acceptances"),
+        &manager,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "risk-acc-prop-329",
+            "expectedRevision": 1,
+            "reasonCode": "RESIDUAL_RISK_WITHIN_APPETITE",
+            "reason": "Bounded blast radius inside private VPC.",
+            "reviewOn": future_date
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{proposed_acc}");
+    let acceptance_id = proposed_acc["risk"]["acceptance"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let (status, unrelated_risk_res) = call(
+        &app,
+        Method::POST,
+        "/api/program/risks",
+        &manager,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "risk-unrel-329",
+            "title": "Unrelated mitigated risk",
+            "riskStatement": "Mitigated elsewhere.",
+            "ownerMemberId": "priya",
+            "likelihood": "low",
+            "impact": "low",
+            "treatment": {
+                "strategy": "mitigate",
+                "rationale": "Mitigated by controls."
+            }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{unrelated_risk_res}");
+    let unrelated_risk_id = unrelated_risk_res["risk"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let (status, foreign_risk_res) = call(
+        &app,
+        Method::POST,
+        "/api/program/risks",
+        &foreign_manager,
+        Some(json!({
+            "workspaceId": foreign_workspace,
+            "memberId": "noor",
+            "requestId": "foreign-risk-329",
+            "title": "Foreign risk",
+            "riskStatement": "Foreign workspace.",
+            "ownerMemberId": "noor",
+            "likelihood": "low",
+            "impact": "low",
+            "treatment": {
+                "strategy": "accept",
+                "rationale": "Foreign."
+            }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{foreign_risk_res}");
+    let foreign_risk_id = foreign_risk_res["risk"]["id"].as_str().unwrap().to_owned();
+
+    // My work shows all three approval queue items to Alex and asks for nothing outside approval
+    // (plus owned residual risk acceptance).
+    let (status, queue) = call(&app, Method::GET, "/api/my-work", &alex, None).await;
+    assert_eq!(status, StatusCode::OK, "{queue}");
+    assert_eq!(
+        queue["asked"],
+        json!([
+            "exception_decision",
+            "policy_approval",
+            "risk_acceptance_decision",
+            "risk_owner_acceptance"
+        ]),
+        "{queue}"
+    );
+    let waiting: Vec<(&str, &str)> = queue["groups"]["waiting"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| {
+            (
+                item["kind"].as_str().unwrap(),
+                item["id"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert!(
+        waiting.contains(&("policy_approval", policy_id.as_str())),
+        "{queue}"
+    );
+    assert!(
+        waiting.contains(&("exception_decision", exception_id.as_str())),
+        "{queue}"
+    );
+    assert!(
+        waiting.contains(&("risk_acceptance_decision", accepted_risk_id.as_str())),
+        "{queue}"
+    );
+
+    // Policies: read-only access plus review & publish; editing and management stay 403;
+    // foreign-workspace policies return byte-identical 404.
+    for path in [
+        "/api/program/policies".to_owned(),
+        format!("/api/program/policies/{policy_id}"),
+        format!("/api/program/policies/{policy_id}/revisions"),
+        format!("/api/program/policies/{policy_id}/controls"),
+        format!("/api/program/policies/{policy_id}/timeline"),
+        format!("/api/program/policies/{policy_id}/distribution"),
+    ] {
+        let (status, body) = call(&app, Method::GET, &path, &alex, None).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
+    }
+    let (status, reviewed) = call(
+        &app,
+        Method::POST,
+        &format!("/api/program/policies/{policy_id}/revisions/1/review"),
+        &alex,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alex",
+            "requestId": "alex-pol-review",
+            "decision": "approved",
+            "reason": "Independent approval recorded."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reviewed}");
+    let (status, published) = call(
+        &app,
+        Method::POST,
+        &format!("/api/program/policies/{policy_id}/revisions/1/publish"),
+        &alex,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alex",
+            "requestId": "alex-pol-publish"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{published}");
+    let (status, _) = send(
+        &app,
+        Method::GET,
+        &format!("/api/program/policies/{policy_id}/revisions/1/export"),
+        &alex,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    for (method, path) in [
+        (Method::POST, "/api/program/policies".to_owned()),
+        (
+            Method::POST,
+            format!("/api/program/policies/{policy_id}/revisions"),
+        ),
+        (
+            Method::POST,
+            format!("/api/program/policies/{policy_id}/revisions/1/submit"),
+        ),
+        (Method::GET, "/api/program/policies/required".to_owned()),
+        (Method::GET, "/api/program/policies/templates".to_owned()),
+        (
+            Method::POST,
+            format!("/api/program/policies/{policy_id}/controls"),
+        ),
+        (
+            Method::PUT,
+            format!("/api/program/policies/{policy_id}/distribution/settings"),
+        ),
+    ] {
+        let body = (method != Method::GET).then(|| json!({}));
+        assert_eq!(
+            call(&app, method.clone(), &path, &alex, body).await,
+            wrong_role(),
+            "{method} {path}"
+        );
+    }
+    assert_eq!(
+        send(
+            &app,
+            Method::GET,
+            &format!("/api/program/policies/{foreign_policy_id}"),
+            &alex,
+            None,
+        )
+        .await,
+        send(
+            &app,
+            Method::GET,
+            "/api/program/policies/999999999",
+            &alex,
+            None,
+        )
+        .await
+    );
+
+    // Vendors: read-only access (including examined review documents) plus approval; editing and
+    // management stay 403; foreign-workspace vendors return byte-identical 404.
+    let (status, vendor_list) = call(&app, Method::GET, "/api/vendors", &alex, None).await;
+    assert_eq!(status, StatusCode::OK, "{vendor_list}");
+    assert_eq!(vendor_list["vendors"][0]["id"], vendor_id);
+    let (status, vendor_detail) = call(
+        &app,
+        Method::GET,
+        &format!("/api/vendors/{vendor_id}"),
+        &alex,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{vendor_detail}");
+    assert_eq!(
+        vendor_detail["reviews"][0]["report"]["documentId"],
+        report_doc_id.to_string(),
+        "{vendor_detail}"
+    );
+    assert_eq!(vendor_detail["reviews"][0]["documentsNotShared"], 0);
+    let (status, vendor_revs) = call(
+        &app,
+        Method::GET,
+        &format!("/api/vendors/{vendor_id}/revisions"),
+        &alex,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{vendor_revs}");
+    let (status, approved_vendor) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vendors/{vendor_id}/approval"),
+        &alex,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alex",
+            "requestId": "alex-vendor-approve",
+            "expectedRevision": 1,
+            "approvedOn": today_utc.to_string(),
+            "conditions": "Annual SOC 2 review required."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{approved_vendor}");
+    assert_eq!(approved_vendor["vendor"]["status"], "approved");
+    assert_eq!(approved_vendor["vendor"]["approvedBy"]["id"], "alex");
+    for (method, path) in [
+        (Method::POST, "/api/vendors".to_owned()),
+        (Method::POST, format!("/api/vendors/{vendor_id}/revisions")),
+        (Method::POST, format!("/api/vendors/{vendor_id}/tier")),
+        (Method::POST, format!("/api/vendors/{vendor_id}/use")),
+        (Method::POST, format!("/api/vendors/{vendor_id}/reviews")),
+        (Method::POST, format!("/api/vendors/{vendor_id}/offboarding")),
+        (Method::GET, "/api/vendors/catalog".to_owned()),
+        (
+            Method::GET,
+            format!("/api/vendors/{vendor_id}/review-questions"),
+        ),
+    ] {
+        let body = (method != Method::GET).then(|| json!({}));
+        assert_eq!(
+            call(&app, method.clone(), &path, &alex, body).await,
+            wrong_role(),
+            "{method} {path}"
+        );
+    }
+    assert_eq!(
+        send(
+            &app,
+            Method::GET,
+            &format!("/api/vendors/{foreign_vendor_id}"),
+            &alex,
+            None,
+        )
+        .await,
+        send(&app, Method::GET, "/api/vendors/999999999", &alex, None).await
+    );
+
+    // Check exceptions: Alex sees only checks with exception proposals, decides the pending
+    // exception, and receives byte-identical 404 on unrelated/foreign/missing checks.
+    let (status, summaries) = call(&app, Method::GET, "/api/check-summaries", &alex, None).await;
+    assert_eq!(status, StatusCode::OK, "{summaries}");
+    let listed_checks: Vec<&str> = summaries["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|check| check["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(listed_checks, [exc_check], "{summaries}");
+    for path in [
+        format!("/api/checks/{exc_check}"),
+        format!("/api/checks/{exc_check}/review"),
+        format!("/api/checks/{exc_check}/exceptions?evidenceRevisionDigest={check_digest}"),
+        format!("/api/checks/{exc_check}/exceptions/earlier"),
+        format!("/api/checks/{exc_check}/exceptions/{exception_id}/covered-runs"),
+    ] {
+        let (status, body) = call(&app, Method::GET, &path, &alex, None).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
+    }
+    let (status, decided_exc) = call(
+        &app,
+        Method::POST,
+        &format!("/api/checks/{exc_check}/exceptions/{exception_id}/decision"),
+        &alex,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alex",
+            "requestId": "alex-exc-decide",
+            "evidenceRevisionDigest": check_digest,
+            "decision": "approved",
+            "reason": "Acceptable while branch retires."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{decided_exc}");
+    assert_eq!(decided_exc["exception"]["state"], "approved");
+    let (status, after_decision) = call(
+        &app,
+        Method::GET,
+        &format!("/api/checks/{exc_check}"),
+        &alex,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{after_decision}");
+
+    let missing_check_404 = send(
+        &app,
+        Method::GET,
+        "/api/checks/missing-check-329",
+        &alex,
+        None,
+    )
+    .await;
+    assert_eq!(missing_check_404.0, StatusCode::NOT_FOUND);
+    for hidden in [unrelated_check, foreign_check] {
+        assert_eq!(
+            send(
+                &app,
+                Method::GET,
+                &format!("/api/checks/{hidden}"),
+                &alex,
+                None,
+            )
+            .await,
+            missing_check_404,
+            "check {hidden}"
+        );
+        assert_eq!(
+            send(
+                &app,
+                Method::GET,
+                &format!("/api/checks/{hidden}/review"),
+                &alex,
+                None,
+            )
+            .await,
+            send(
+                &app,
+                Method::GET,
+                "/api/checks/missing-check-329/review",
+                &alex,
+                None,
+            )
+            .await,
+            "review {hidden}"
+        );
+    }
+    for (method, path) in [
+        (Method::POST, format!("/api/checks/{exc_check}/exceptions")),
+        (
+            Method::POST,
+            format!("/api/checks/{exc_check}/exceptions/{exception_id}/retest"),
+        ),
+        (Method::POST, format!("/api/checks/{exc_check}/export")),
+        (Method::GET, "/api/remediations".to_owned()),
+    ] {
+        let body = (method != Method::GET).then(|| json!({}));
+        assert_eq!(
+            call(&app, method.clone(), &path, &alex, body).await,
+            wrong_role(),
+            "{method} {path}"
+        );
+    }
+
+    // Risk acceptances: Alex sees only risks with acceptance proposals (or owned by them),
+    // decides the pending acceptance, and receives byte-identical 404 on unrelated/foreign risks.
+    let (status, risk_list) = call(&app, Method::GET, "/api/program/risks", &alex, None).await;
+    assert_eq!(status, StatusCode::OK, "{risk_list}");
+    let listed_risks: Vec<&str> = risk_list["risks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|risk| risk["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(listed_risks, [accepted_risk_id.as_str()], "{risk_list}");
+    for path in [
+        format!("/api/program/risks/{accepted_risk_id}"),
+        format!("/api/program/risks/{accepted_risk_id}/treatment-controls"),
+        format!("/api/program/risks/{accepted_risk_id}/treatment-items"),
+    ] {
+        let (status, body) = call(&app, Method::GET, &path, &alex, None).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
+    }
+    let (status, decided_risk) = call(
+        &app,
+        Method::POST,
+        &format!("/api/program/risks/{accepted_risk_id}/acceptances/{acceptance_id}/decision"),
+        &alex,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alex",
+            "requestId": "alex-risk-acc-decide",
+            "decision": "approved",
+            "reason": "Within appetite until Q3 collector upgrade."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{decided_risk}");
+    assert_eq!(decided_risk["risk"]["acceptance"]["state"], "approved");
+
+    let missing_risk_404 = send(&app, Method::GET, "/api/program/risks/999999999", &alex, None).await;
+    assert_eq!(missing_risk_404.0, StatusCode::NOT_FOUND);
+    for hidden in [&unrelated_risk_id, &foreign_risk_id] {
+        assert_eq!(
+            send(
+                &app,
+                Method::GET,
+                &format!("/api/program/risks/{hidden}"),
+                &alex,
+                None,
+            )
+            .await,
+            missing_risk_404,
+            "risk {hidden}"
+        );
+    }
+    for (method, path) in [
+        (Method::POST, "/api/program/risks".to_owned()),
+        (
+            Method::GET,
+            format!("/api/program/risks/{accepted_risk_id}/revisions"),
+        ),
+        (
+            Method::POST,
+            format!("/api/program/risks/{accepted_risk_id}/revisions"),
+        ),
+        (
+            Method::POST,
+            format!("/api/program/risks/{accepted_risk_id}/acceptances"),
+        ),
+    ] {
+        let body = (method != Method::GET).then(|| json!({}));
+        assert_eq!(
+            call(&app, method.clone(), &path, &alex, body).await,
+            wrong_role(),
+            "{method} {path}"
+        );
+    }
+
+    // With all three approval items decided, Alex's waiting queue is empty.
+    let (status, queue_after) = call(&app, Method::GET, "/api/my-work", &alex, None).await;
+    assert_eq!(status, StatusCode::OK, "{queue_after}");
+    assert_eq!(queue_after["groups"]["waiting"]["total"], 0, "{queue_after}");
 }

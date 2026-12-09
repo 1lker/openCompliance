@@ -16,6 +16,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, DividerRows, InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { lacksViewCapability } from "../workspace-session/capabilities";
 import LinkControlsDrawer from "./LinkControlsDrawer";
 import { listPolicyControls, unlinkPolicyControl, type PolicyControlLink } from "./linksTransport";
 import { invalidateLinkReads, policyLinkKeys, reportAccessError, useLinkQuery } from "./queries";
@@ -23,10 +24,11 @@ import { RequirementCodes } from "./RequiredPolicies";
 import type { Policy } from "./transport";
 
 /** The controls a policy supports, with the requirements each is mapped to, and the links that were ended. */
-export default function PolicyControls({ access, policy, canWrite, onAccessChange }: {
+export default function PolicyControls({ access, policy, canWrite, canManage = true, onAccessChange }: {
   access: WorkspaceAccess;
   policy: Policy;
   canWrite: boolean;
+  canManage?: boolean;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const queryClient = useQueryClient();
@@ -69,9 +71,14 @@ export default function PolicyControls({ access, policy, canWrite, onAccessChang
     }
   }
 
+  const canOpenControls = !lacksViewCapability(access, "controls");
   const control = (link: PolicyControlLink) => (
     <TightStack>
-      <Link href={controlHref(link.controlId)} hasUnderline>{link.controlTitle}</Link>
+      {canOpenControls ? (
+        <Link href={controlHref(link.controlId)} hasUnderline>{link.controlTitle}</Link>
+      ) : (
+        <Text as="span" dir="auto">{link.controlTitle}</Text>
+      )}
       <RequirementCodes requirements={link.requirements} />
     </TightStack>
   );
@@ -89,7 +96,7 @@ export default function PolicyControls({ access, policy, canWrite, onAccessChang
   const wideColumns: TableColumn<PolicyControlLink>[] = [
     { key: "control", header: "Control", width: proportional(2, { minWidth: 220 }), renderCell: control },
     { key: "linked", header: "Linked", width: proportional(1, { minWidth: 200 }), renderCell: linked },
-    { key: "actions", header: "Actions", width: pixel(96), renderCell: menu },
+    ...(canManage ? [{ key: "actions", header: "Actions", width: pixel(96), renderCell: menu }] : []),
   ];
   const narrowColumns: TableColumn<PolicyControlLink>[] = [
     {
@@ -99,7 +106,7 @@ export default function PolicyControls({ access, policy, canWrite, onAccessChang
       renderCell: (link) => (
         <InlineRow justify="between" vAlign="start">
           <TightStack>{control(link)}{linked(link)}</TightStack>
-          {menu(link)}
+          {canManage && menu(link)}
         </InlineRow>
       ),
     },
@@ -108,10 +115,12 @@ export default function PolicyControls({ access, policy, canWrite, onAccessChang
   return (
     <Region
       title="Controls this policy supports"
-      actions={(
-        <Button label="Link controls" variant="secondary" isDisabled={!canWrite || retired || !links.data}
-          onClick={() => setLinking(true)} />
-      )}
+      actions={
+        canManage ? (
+          <Button label="Link controls" variant="secondary" isDisabled={!canWrite || retired || !links.data}
+            onClick={() => setLinking(true)} />
+        ) : undefined
+      }
     >
       <ContentStack>
         {links.status === "loading" && !links.data && (
@@ -124,7 +133,13 @@ export default function PolicyControls({ access, policy, canWrite, onAccessChang
         )}
         {links.data && current.length === 0 && (
           <EmptyState title="Not linked to a control" headingLevel={3} isCompact
-            description={retired ? "This policy is retired." : "Link the controls this policy supports. It then counts for the requirements they are mapped to."} />
+            description={
+              retired
+                ? "This policy is retired."
+                : canManage
+                  ? "Link the controls this policy supports. It then counts for the requirements they are mapped to."
+                  : "No controls are linked to this policy yet."
+            } />
         )}
         {current.length > 0 && (
           <RegisterTable
@@ -155,13 +170,15 @@ export default function PolicyControls({ access, policy, canWrite, onAccessChang
           </Region>
         )}
       </ContentStack>
-      <LinkControlsDrawer access={access} isOpen={linking}
-        start={{ policyId: policy.id, controls: [], linked: new Set(current.map((link) => link.controlId)) }}
-        onClose={() => setLinking(false)} onScopeFailure={links.rejectScope}
-        onLinked={(created) => {
-          setLinking(false);
-          toast.done(created.length === 1 ? `Linked to ${created[0]?.controlTitle ?? "the control"}.` : `Linked to ${created.length} controls.`);
-        }} />
+      {canManage && (
+        <LinkControlsDrawer access={access} isOpen={linking}
+          start={{ policyId: policy.id, controls: [], linked: new Set(current.map((link) => link.controlId)) }}
+          onClose={() => setLinking(false)} onScopeFailure={links.rejectScope}
+          onLinked={(created) => {
+            setLinking(false);
+            toast.done(created.length === 1 ? `Linked to ${created[0]?.controlTitle ?? "the control"}.` : `Linked to ${created.length} controls.`);
+          }} />
+      )}
     </Region>
   );
 }

@@ -354,7 +354,7 @@ export function workItemHref(item: WorkItem): string {
     case "insufficient_evidence":
       return item.checkId ? evidenceHref(item.checkId) : views.evidence.href;
     case "policy_approval":
-      return views.policies.href;
+      return workspaceHref("policies", { policy: item.id });
     case "control_owner":
       return scopedControlHref(item.id, item.revision ?? 1);
     case "risk_owner":

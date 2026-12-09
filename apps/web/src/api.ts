@@ -53,7 +53,7 @@ const validCoverageReasons: Record<CheckSource["coverageReasons"][number], true>
 const validRoles = new Set<string>(["operator", "reviewer", "tester", "participant"]);
 type Grant = components["schemas"]["Grant"];
 const validPresets = new Set<string>([
-  "administrator", "compliance_manager", "control_owner", "contributor",
+  "administrator", "compliance_manager", "control_owner", "contributor", "approver",
 ] satisfies components["schemas"]["Preset"][]);
 const validCapabilities = new Set<string>([
   "workspace_administration", "program_management", "contribution", "approval", "test_settings", "privacy", "legal_hold",

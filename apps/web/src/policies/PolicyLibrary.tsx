@@ -97,7 +97,13 @@ export default function PolicyLibrary({
   const { panel, records } = vm;
   const route = useMemo(() => parsePolicySearch(search), [search]);
   const onRequiredError = useMemo(() => reportAccessError(onAccessChange), [onAccessChange]);
-  const required = useLinkQuery(policyLinkKeys.required(access), (signal) => listRequiredPolicies(access, signal), onRequiredError);
+  const canManagePolicies = reachesSection(access, "managePolicies");
+  const required = useLinkQuery(
+    policyLinkKeys.required(access),
+    (signal) => listRequiredPolicies(access, signal),
+    onRequiredError,
+    canManagePolicies,
+  );
   const canUseTemplates = reachesSection(access, "policyTemplates");
   const templates = useLinkQuery(policyLinkKeys.templates(access), (signal) => listPolicyTemplates(access, signal), onRequiredError, canUseTemplates);
   const library = useLinkQuery(starterKeys.library(access), (signal) => readLibrary(access, signal), onRequiredError, canUseTemplates);
@@ -128,7 +134,7 @@ export default function PolicyLibrary({
 
   const rowRef = useCallback((id: string) => (button: HTMLButtonElement | null) => { rows.current.set(id, button); }, []);
   useLayoutEffect(() => {
-    if (panel.kind === "closed" && prior.current !== "closed" && prior.current !== "new") required.refetch();
+    if (canManagePolicies && panel.kind === "closed" && prior.current !== "closed" && prior.current !== "new") required.refetch();
     if (panel.kind === "closed" && prior.current !== "closed") {
       const row = opened.current ? rows.current.get(opened.current) : undefined;
       (row ?? newButton.current)?.focus();
@@ -136,7 +142,7 @@ export default function PolicyLibrary({
       newButton.current?.focus();
     }
     prior.current = panel.kind;
-  }, [panel.kind]);
+  }, [canManagePolicies, panel.kind]);
 
   const readyToOpenDeepLink = vm.canChoose && records.page !== undefined;
   // Honor URL deep-links (`/policies?policy=<id>&tab=<tab>&status=<status>`) and close the open
@@ -319,32 +325,38 @@ export default function PolicyLibrary({
     );
   }
 
-  const headerActions = (
+  const headerActions = canManagePolicies || canUseTemplates ? (
     <>
       {canUseTemplates && (
         <Button label="Start from template" variant="secondary" isDisabled={!vm.canChoose}
           onClick={(event) => openTemplates(event.currentTarget)} />
       )}
-      <Button label="New policy" variant="primary" ref={newButton} isDisabled={!vm.canChoose} onClick={vm.create} />
+      {canManagePolicies && (
+        <Button label="New policy" variant="primary" ref={newButton} isDisabled={!vm.canChoose} onClick={vm.create} />
+      )}
     </>
-  );
+  ) : undefined;
 
-  const overlays = (
+  const overlays = canManagePolicies || canUseTemplates ? (
     <>
-      <LinkControlsDrawer access={access} isOpen={linkStart !== undefined}
-        start={linkStart ?? { controls: [] }} onClose={() => setLinkStart(undefined)} onScopeFailure={required.rejectScope}
-        onLinked={(links) => {
-          setLinkStart(undefined);
-          toast.done(`${links[0]?.policy.title ?? "Policy"} linked to ${links.length === 1 ? links[0]?.controlTitle : `${links.length} controls`}.`);
-        }} />
-      <StarterControlsDrawer access={access} search={search} openOn={starterEntry === undefined ? undefined : "controls"}
-        entryId={starterEntry}
-        onClose={({ controlIds }) => {
-          if (starterEntry !== undefined && controlIds[0] !== undefined) setCreatedFromRow({ controlId: controlIds[0], entryId: starterEntry });
-          setStarterEntry(undefined);
-          required.refetch();
-        }}
-        onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+      {canManagePolicies && (
+        <>
+          <LinkControlsDrawer access={access} isOpen={linkStart !== undefined}
+            start={linkStart ?? { controls: [] }} onClose={() => setLinkStart(undefined)} onScopeFailure={required.rejectScope}
+            onLinked={(links) => {
+              setLinkStart(undefined);
+              toast.done(`${links[0]?.policy.title ?? "Policy"} linked to ${links.length === 1 ? links[0]?.controlTitle : `${links.length} controls`}.`);
+            }} />
+          <StarterControlsDrawer access={access} search={search} openOn={starterEntry === undefined ? undefined : "controls"}
+            entryId={starterEntry}
+            onClose={({ controlIds }) => {
+              if (starterEntry !== undefined && controlIds[0] !== undefined) setCreatedFromRow({ controlId: controlIds[0], entryId: starterEntry });
+              setStarterEntry(undefined);
+              required.refetch();
+            }}
+            onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+        </>
+      )}
       {canUseTemplates && (
         <TemplateDrawer access={access} isOpen={templateStart !== undefined} initialId={templateStart?.id}
           templates={templates} library={library} onClose={() => setTemplateStart(undefined)} onScopeFailure={required.rejectScope}
@@ -355,11 +367,11 @@ export default function PolicyLibrary({
             vm.open(draft.revision, `${draft.template.title} draft saved.`);
           }} />
       )}
-      {panel.kind === "new" && (
+      {canManagePolicies && panel.kind === "new" && (
         <PolicyDraftForm busy={vm.writing} error={vm.error} onCancel={vm.cancel} onSave={(draft) => vm.submit({ kind: "create", draft })} />
       )}
     </>
-  );
+  ) : undefined;
 
   return (
     <Page
@@ -368,24 +380,26 @@ export default function PolicyLibrary({
       actions={headerActions}
       overlays={overlays}
     >
-      <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? "Link policy" : "New policy"} hasPolicies={hasPolicies}
-        canAct={vm.canChoose && records.page !== undefined}
-        onAct={(row) => (hasPolicies ? setLinkStart({ controls: [{ id: row.controlId, title: row.controlTitle }] }) : vm.create())}
-        createdFromRow={createdFromRow}
-        templateOf={canUseTemplates ? templateOf : () => undefined}
-        onUseTemplate={(id, opener) => openTemplates(opener, id)}
-        onAddStarter={(entryId, opener) => {
-          // WebKit does not focus a clicked button, and the drawer returns focus to what had it.
-          opener.focus();
-          toast.clearFailures();
-          setStarterEntry(entryId);
-        }}
-        onRetry={required.refetch} />
+      {canManagePolicies && (
+        <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? "Link policy" : "New policy"} hasPolicies={hasPolicies}
+          canAct={vm.canChoose && records.page !== undefined}
+          onAct={(row) => (hasPolicies ? setLinkStart({ controls: [{ id: row.controlId, title: row.controlTitle }] }) : vm.create())}
+          createdFromRow={createdFromRow}
+          templateOf={canUseTemplates ? templateOf : () => undefined}
+          onUseTemplate={(id, opener) => openTemplates(opener, id)}
+          onAddStarter={(entryId, opener) => {
+            // WebKit does not focus a clicked button, and the drawer returns focus to what had it.
+            opener.focus();
+            toast.clearFailures();
+            setStarterEntry(entryId);
+          }}
+          onRetry={required.refetch} />
+      )}
       {/* All policies waits below the required policies' skeleton, so their rows arriving never push it down the page. */}
-      {requiredState.status !== "loading" && (
+      {(!canManagePolicies || requiredState.status !== "loading") && (
         <Region title="All policies" headingId="all-policies-heading">
           {records.page && (
-            <PolicyRegister policies={records.page.items} canOpen={vm.canChoose} onOpen={selectPolicy} rowRef={rowRef} />
+            <PolicyRegister policies={records.page.items} canOpen={vm.canChoose} canManage={canManagePolicies} onOpen={selectPolicy} rowRef={rowRef} />
           )}
           <ScopePageActions label="policies" status={records.status} hasOlder={cursor !== null}
             disabled={vm.writing || panel.kind === "new"} load={() => void records.load(cursor)} />

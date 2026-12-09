@@ -49,12 +49,24 @@ import type { VendorTask } from "./VendorDrawers";
 import { CertificateText, ReviewDue, VendorOwner, VendorStatusText } from "./VendorFacts";
 import { History } from "./VendorHistory";
 
-export function primaryTask(vendor: Vendor): VendorTask | null {
+export type VendorCapabilities = {
+  canManage: boolean;
+  canApprove: boolean;
+};
+
+export function primaryTask(
+  vendor: Vendor,
+  { canManage, canApprove }: VendorCapabilities = { canManage: true, canApprove: true },
+): VendorTask | null {
   if (vendor.status === "ended") return null;
-  if (!vendor.tier) return "tier";
-  if (vendor.status === "proposed") return "approve";
-  if (vendor.status === "approved") return "use";
-  return "review";
+  if (canManage) {
+    if (!vendor.tier) return "tier";
+    if (vendor.status === "proposed") return canApprove ? "approve" : null;
+    if (vendor.status === "approved") return "use";
+    return "review";
+  }
+  if (canApprove && vendor.status === "proposed") return "approve";
+  return null;
 }
 
 export const primaryLabels: Partial<Record<VendorTask, string>> = {
@@ -82,7 +94,8 @@ export function VendorRecord({
 }: VendorRecordProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const tabBase = useId();
-  const operator = access.role === "operator";
+  const canManage = reachesSection(access, "manageVendors");
+  const canApprove = reachesSection(access, "approveVendor");
   const detail = state.data;
   const vendorId = detail?.vendor.id;
   useRecordTitle(detail?.vendor.name);
@@ -130,8 +143,8 @@ export function VendorRecord({
   }
   const vendor = detail.vendor;
   const mark = vendorMark(vendor.catalogVendorId) ?? undefined;
-  const primary = operator ? primaryTask(vendor) : null;
-  const menu = operator && vendor.status !== "ended" ? [
+  const primary = primaryTask(vendor, { canManage, canApprove });
+  const menu = canManage && vendor.status !== "ended" ? [
     { label: "Edit details", onClick: () => onTask("edit") },
     ...(primary !== "tier" ? [{ label: "Answer tier questions", onClick: () => onTask("tier") }] : []),
     ...(primary !== "review" && vendor.tier ? [{ label: "Record review", onClick: () => onTask("review") }] : []),
@@ -208,18 +221,20 @@ function Reviews({ detail, access, item, onRecord, onSaved, onAccessChange }: {
   onSaved: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const operator = access.role === "operator";
+  const canManage = reachesSection(access, "manageVendors");
   if (detail.reviews.length === 0) {
     const ended = detail.vendor.status === "ended";
     const description = ended
       ? "No reviews were recorded before this vendor was offboarded."
       : detail.vendor.tier
         ? "A review records what was examined, the findings and the decision."
-        : "Answer the tier questions first; the tier sets what a review must examine.";
+        : canManage
+          ? "Answer the tier questions first; the tier sets what a review must examine."
+          : "Tier questions have not been answered yet.";
     return (
       <EmptyState headingLevel={2} title={ended ? "No reviews recorded" : "No reviews yet"}
         description={description}
-        actions={operator && !ended
+        actions={canManage && !ended
           ? <Button label={detail.vendor.tier ? "Record review" : "Answer questions"} variant="secondary" onClick={onRecord} /> : undefined} />
     );
   }

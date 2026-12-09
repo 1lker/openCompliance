@@ -188,6 +188,45 @@ test("operators change an operator's presets from the row menu", async ({ page }
   await expect(page.getByRole("menuitem", { name: "Change presets" })).toHaveCount(0);
 });
 
+test("operators add and assign the Approver preset", async ({ page }) => {
+  await mockSession(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  await mockDirectory(page, [owner, omar], writes);
+  await page.goto("/?view=members");
+  const table = page.getByRole("table", { name: "Workspace members" });
+
+  await page.getByRole("button", { name: "Add member", exact: true }).click();
+  const addDialog = page.getByRole("dialog", { name: "Add member" });
+  await addDialog.getByRole("textbox", { name: /Display name/ }).fill("Alex Approver");
+  await addDialog.getByRole("textbox", { name: /Member ID/ }).fill("alex");
+  await addDialog.getByRole("combobox", { name: /Role/ }).click();
+  await page.getByRole("option", { name: "Operator" }).click();
+  await addDialog.getByRole("checkbox", { name: /Administrator/ }).uncheck();
+  await addDialog.getByRole("checkbox", { name: /Compliance manager/ }).uncheck();
+  await addDialog.getByRole("checkbox", { name: /Approver/ }).check();
+  await addDialog.getByRole("button", { name: "Add member" }).click();
+  expect(writes[0]).toEqual({ path: "/api/members", body: {
+    workspaceId: operator.workspaceId, memberId: operator.memberId, newMemberId: "alex",
+    displayName: "Alex Approver", contactEmail: null, role: "operator", presets: ["approver"], oidcSubject: null, requestId,
+  } });
+  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Alex Approver" });
+  await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
+  await codeDialog.getByRole("button", { name: "Done" }).click();
+  await expect(table.getByRole("row").filter({ hasText: "Alex Approver" }).getByText("Approver", { exact: true })).toBeVisible();
+
+  await openMenu(page, "Omar Haddad");
+  await page.getByRole("menuitem", { name: "Change presets" }).click();
+  const presetDialog = page.getByRole("dialog", { name: "Change presets for Omar Haddad" });
+  await presetDialog.getByRole("checkbox", { name: /Control owner/ }).uncheck();
+  await presetDialog.getByRole("checkbox", { name: /Approver/ }).check();
+  await presetDialog.getByRole("button", { name: "Change presets" }).click();
+  await expect(presetDialog).toBeHidden();
+  expect(writes.at(-1)).toEqual({ path: "/api/members/omar/role", body: {
+    workspaceId: operator.workspaceId, memberId: operator.memberId, role: "operator",
+    presets: ["approver"], requestId,
+  } });
+});
+
 test("operators change a role in place and focus returns to the row menu", { tag: "@webkit" }, async ({ page }) => {
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];

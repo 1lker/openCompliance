@@ -298,9 +298,10 @@ pub(super) async fn require_readable_risk(
     member: &Member,
     id: i64,
 ) -> Result<(), AppError> {
-    let owner_scope = match member.risk_read_scope()? {
-        RiskReadScope::Workspace => None,
-        RiskReadScope::Owned(owner) => Some(owner),
+    let (owner_scope, include_acceptances) = match member.risk_read_scope()? {
+        RiskReadScope::Workspace => (None, false),
+        RiskReadScope::OwnedOrAcceptance(owner) => (Some(owner), true),
+        RiskReadScope::Owned(owner) => (Some(owner), false),
     };
     sqlx::query_scalar::<_, bool>(
         "SELECT true FROM program_risks risk
@@ -310,11 +311,20 @@ pub(super) async fn require_readable_risk(
              ORDER BY revision DESC LIMIT 1
          ) snapshot ON TRUE
          WHERE risk.workspace_id = $1 AND risk.id = $2
-           AND ($3::text IS NULL OR snapshot.owner_member_id = $3)",
+           AND (
+               $3::text IS NULL
+               OR snapshot.owner_member_id = $3
+               OR ($4 AND EXISTS (
+                   SELECT 1 FROM program_risk_acceptances acceptance
+                   WHERE (acceptance.workspace_id, acceptance.risk_id)
+                       = (risk.workspace_id, risk.id)
+               ))
+           )",
     )
     .bind(&member.workspace_id)
     .bind(id)
     .bind(owner_scope)
+    .bind(include_acceptances)
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)?

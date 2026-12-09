@@ -677,7 +677,7 @@ test("capabilities gate both proposing on an open risk and deciding a pending ac
     ...approver, memberId: "program-manager", presets: [], capabilities: [programManagement],
   } satisfies WorkspaceAccess;
   const approverOnly = {
-    ...approver, memberId: "approver-only", presets: [], capabilities: [approval],
+    ...approver, memberId: "approver-only", presets: ["approver"], capabilities: [approval],
   } satisfies WorkspaceAccess;
 
   for (const [access, offered] of [[programManager, 0], [approver, 1]] as const) {
@@ -687,9 +687,32 @@ test("capabilities gate both proposing on an open risk and deciding a pending ac
     await expect(section.getByRole("button", { name: "Decide acceptance", exact: true }), access.memberId).toHaveCount(offered);
     await expect(section.getByRole("button", { name: "Propose acceptance", exact: true }), access.memberId).toHaveCount(0);
   }
-  // Without program_management, an internal member who does not own risk 29 receives an empty list
-  // and 404 on direct read, with no proposal or decision actions shown and zero /revisions reads.
+  // An Approver-only member opens a risk with a pending acceptance read-only and decides it
+  // without program management actions or /revisions reads.
   let revisionReads = 0;
+  await page.unrouteAll();
+  await page.route("**/api/session", (route) => route.fulfill({ json: approverOnly }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(riskListPath, (route) => route.fulfill({ json: { access: approverOnly, risks: [proposed], nextBefore: null } }));
+  await page.route(riskDetailPath, (route) => route.fulfill({ json: { access: approverOnly, risk: proposed } }));
+  await page.route("**/api/program/risks/29/treatment-controls*", (route) =>
+    route.fulfill({ json: { access: approverOnly, links: [], nextBefore: null } }));
+  await page.route("**/api/program/risks/29/treatment-items*", (route) =>
+    route.fulfill({ json: { access: approverOnly, items: [], nextAfter: null } }));
+  await page.route(revisionsPath, (route) => {
+    revisionReads += 1;
+    return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+  });
+  await page.goto("/risk-register?risk=29&tab=acceptance");
+  await expect(page.getByRole("heading", { name: risk.title, level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Decide acceptance", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Propose acceptance" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Reassess" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "History" })).toHaveCount(0);
+  expect(revisionReads).toBe(0);
+
+  // Without program_management, an internal member who neither owns risk 29 nor has an acceptance
+  // proposal on it receives 404 on direct read, with no actions shown and zero /revisions reads.
   await page.unrouteAll();
   await page.route("**/api/session", (route) => route.fulfill({ json: approverOnly }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));

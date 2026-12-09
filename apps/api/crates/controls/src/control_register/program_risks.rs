@@ -356,7 +356,7 @@ pub struct ProgramRiskPage {
     get, path = "/api/program/risks", operation_id = "listProgramRisks",
     params(("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")),
     responses(
-        (status = 200, description = "Up to 30 retained risks readable by the active member, newest first (all workspace risks with program management; owned risks for other internal members)", body = ProgramRiskPage),
+        (status = 200, description = "Up to 30 retained risks readable by the active member, newest first (all workspace risks with program management; owned risks and risks with acceptance proposals with approval; owned risks for other internal members)", body = ProgramRiskPage),
         (status = 400, description = "Invalid page cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role not allowed", body = ApiError),
@@ -373,9 +373,10 @@ pub async fn list(
     let scope = member.risk_read_scope()?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
-    let owner_scope = match scope {
-        RiskReadScope::Workspace => None,
-        RiskReadScope::Owned(owner) => Some(owner),
+    let (owner_scope, include_acceptances) = match scope {
+        RiskReadScope::Workspace => (None, false),
+        RiskReadScope::OwnedOrAcceptance(owner) => (Some(owner), true),
+        RiskReadScope::Owned(owner) => (Some(owner), false),
     };
     let mut risks = sqlx::query_as::<_, ProgramRisk>(&format!(
         "SELECT {FIELDS} FROM (
@@ -388,7 +389,15 @@ pub async fn list(
              ) head ON TRUE
              WHERE risk.workspace_id=$1
                AND ($2::bigint IS NULL OR risk.id < $2)
-               AND ($4::text IS NULL OR head.owner_member_id = $4)
+               AND (
+                   $4::text IS NULL
+                   OR head.owner_member_id = $4
+                   OR ($5 AND EXISTS (
+                       SELECT 1 FROM program_risk_acceptances acceptance
+                       WHERE (acceptance.workspace_id, acceptance.risk_id)
+                           = (risk.workspace_id, risk.id)
+                   ))
+               )
              ORDER BY risk.id DESC LIMIT $3
          ) page
          JOIN program_risks risk ON (risk.workspace_id,risk.id)=($1,page.id)
@@ -403,6 +412,7 @@ pub async fn list(
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
     .bind(owner_scope)
+    .bind(include_acceptances)
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -441,9 +451,10 @@ pub async fn read(
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let scope = member.risk_read_scope()?;
     let id = positive_id(&id)?;
-    let owner_scope = match scope {
-        RiskReadScope::Workspace => None,
-        RiskReadScope::Owned(owner) => Some(owner),
+    let (owner_scope, include_acceptances) = match scope {
+        RiskReadScope::Workspace => (None, false),
+        RiskReadScope::OwnedOrAcceptance(owner) => (Some(owner), true),
+        RiskReadScope::Owned(owner) => (Some(owner), false),
     };
     let mut risk = sqlx::query_as::<_, ProgramRisk>(&format!(
         "SELECT {FIELDS} FROM program_risks risk
@@ -454,11 +465,20 @@ pub async fn read(
          ) snapshot ON TRUE
          {SCOPE_JOIN}
          WHERE risk.workspace_id=$1 AND risk.id=$2
-           AND ($3::text IS NULL OR snapshot.owner_member_id = $3)"
+           AND (
+               $3::text IS NULL
+               OR snapshot.owner_member_id = $3
+               OR ($4 AND EXISTS (
+                   SELECT 1 FROM program_risk_acceptances acceptance
+                   WHERE (acceptance.workspace_id, acceptance.risk_id)
+                       = (risk.workspace_id, risk.id)
+               ))
+           )"
     ))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(owner_scope)
+    .bind(include_acceptances)
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?

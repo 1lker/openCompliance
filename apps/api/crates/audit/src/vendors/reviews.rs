@@ -387,7 +387,7 @@ pub(super) async fn latest(
     .bind(&member.workspace_id)
     .bind(vendor_id)
     .bind(PAGE_SIZE as i64)
-    .bind(member.is_operator())
+    .bind(member.reads_workspace_vendors())
     .bind(&member.member_id)
     .fetch_all(connection)
     .await
@@ -408,7 +408,7 @@ async fn by_revision(
     .bind(&member.workspace_id)
     .bind(vendor_id)
     .bind(revision)
-    .bind(member.is_operator())
+    .bind(member.reads_workspace_vendors())
     .bind(&member.member_id)
     .fetch_optional(connection)
     .await

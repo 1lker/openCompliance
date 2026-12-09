@@ -165,6 +165,9 @@ pub enum Role {
 pub enum RiskReadScope<'a> {
     /// Program management reaches every risk in the workspace.
     Workspace,
+    /// Approval without program management reads risks they own or that have an acceptance
+    /// proposal (pending or decided).
+    OwnedOrAcceptance(&'a str),
     /// Any other internal member reads only risks whose latest revision names them as owner.
     Owned(&'a str),
 }
@@ -318,6 +321,23 @@ impl Member {
             .then_some(self.member_id.as_str())
     }
 
+    /// Approves policies, vendors, check exceptions and risk acceptances.
+    pub fn has_approval(&self) -> bool {
+        self.reach(Capability::Approval) == Some(Reach::Workspace)
+    }
+
+    /// Reads the workspace's vendor register and every examined document of a vendor review:
+    /// program management, contribution past assigned work, or approval.
+    pub fn reads_workspace_vendors(&self) -> bool {
+        self.is_operator() || self.has_approval()
+    }
+
+    /// Reads checks that carry an exception proposal without reading every workspace check:
+    /// an approval-only internal member.
+    pub fn exception_approval_scope(&self) -> bool {
+        !self.is_operator() && self.has_approval()
+    }
+
     /// Which risks this member may read from the risk register. Refuses external roles with
     /// `route_guard::WRONG_ROLE`.
     pub fn risk_read_scope(&self) -> Result<RiskReadScope<'_>, AppError> {
@@ -326,6 +346,8 @@ impl Member {
         }
         if self.reach(Capability::ProgramManagement) == Some(Reach::Workspace) {
             Ok(RiskReadScope::Workspace)
+        } else if self.has_approval() {
+            Ok(RiskReadScope::OwnedOrAcceptance(self.member_id.as_str()))
         } else {
             Ok(RiskReadScope::Owned(self.member_id.as_str()))
         }
@@ -1182,6 +1204,19 @@ mod tests {
     fn risk_read_scope_limits_non_managers_to_owned_risks_and_refuses_external_roles() {
         let manager = Member::new("ws", "mgr", Role::Operator, &[Preset::ComplianceManager]);
         assert_eq!(manager.risk_read_scope().unwrap(), RiskReadScope::Workspace);
+        assert!(manager.has_approval());
+        assert!(manager.reads_workspace_vendors());
+        assert!(!manager.exception_approval_scope());
+
+        let approver = Member::new("ws", "apr", Role::Operator, &[Preset::Approver]);
+        assert_eq!(
+            approver.risk_read_scope().unwrap(),
+            RiskReadScope::OwnedOrAcceptance("apr")
+        );
+        assert!(approver.has_approval());
+        assert!(approver.reads_workspace_vendors());
+        assert!(approver.exception_approval_scope());
+        assert!(!approver.is_operator());
 
         for (member_id, preset) in [
             ("owner", Preset::ControlOwner),
@@ -1193,11 +1228,16 @@ mod tests {
                 member.risk_read_scope().unwrap(),
                 RiskReadScope::Owned(member_id)
             );
+            assert!(!member.has_approval());
+            assert!(!member.exception_approval_scope());
         }
 
         for role in [Role::Reviewer, Role::Tester, Role::Participant] {
             let external = Member::new("ws", "ext", role, &[]);
             assert!(external.risk_read_scope().is_err());
+            assert!(!external.has_approval());
+            assert!(!external.reads_workspace_vendors());
+            assert!(!external.exception_approval_scope());
         }
     }
 }
