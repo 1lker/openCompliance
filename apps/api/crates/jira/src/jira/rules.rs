@@ -796,6 +796,16 @@ impl JudgedInputs {
         if !self.judged {
             return Some(ContractOutcome::InsufficientEvidence);
         }
+        if !normalized.has_approved_statuses() {
+            let rule_sum = self
+                .jsm_approval_tickets
+                .checked_add(self.workflow_transition_tickets)?;
+            let unclassified = self.sampled_tickets.checked_sub(rule_sum)?;
+            let forced_undecided = unclassified.checked_add(self.workflow_transition_tickets)?;
+            if forced_undecided > self.undecided {
+                return None;
+            }
+        }
         if self.self_approved > 0 || self.unapproved > 0 || self.approved_after_implementation > 0 {
             return Some(ContractOutcome::Failed);
         }
@@ -966,6 +976,30 @@ pub(crate) fn implementation_entries(
     Some(entries)
 }
 
+fn first_reopen_exit_between(
+    transitions: &[StatusTransition],
+    implemented_statuses: &BTreeSet<String>,
+    after_impl: DateTime<Utc>,
+    up_to_next_impl: DateTime<Utc>,
+) -> Option<DateTime<Utc>> {
+    transitions
+        .iter()
+        .filter(|transition| {
+            transition.created_at > after_impl
+                && transition.created_at <= up_to_next_impl
+                && transition
+                    .from_status
+                    .as_deref()
+                    .is_some_and(|from| implemented_statuses.contains(&normalize_token(from)))
+                && transition
+                    .to_status
+                    .as_deref()
+                    .is_none_or(|to| !implemented_statuses.contains(&normalize_token(to)))
+        })
+        .map(|transition| transition.created_at)
+        .min()
+}
+
 /// Returns true when the ticket has at least one implementation entry at or after
 /// `fetch_window_start` (or any entry if `fetch_window_start` is `None`). Used by `observe()` to
 /// decide whether to fetch JSM approvals and remote links.
@@ -1031,11 +1065,15 @@ fn approved_actors(record: &ApprovalRecord) -> Vec<&Actor> {
 
 enum JsmRecordEval<'a> {
     Pending,
-    Declined { completed_at: Option<DateTime<Utc>> },
+    Declined {
+        completed_at: Option<DateTime<Utc>>,
+        missing_created_at: bool,
+    },
     IndependentPreImpl { at: DateTime<Utc>, actor: &'a Actor },
     SelfApproved { at: DateTime<Utc>, actor: &'a Actor },
     IndependentPostImpl { at: DateTime<Utc>, actor: &'a Actor },
     MissingIdentity,
+    MissingCreatedAt,
 }
 
 enum JsmGateVerdict<'a> {
@@ -1065,11 +1103,13 @@ fn classify_jsm_record<'a>(
     record: &'a ApprovalRecord,
     requester_id: &str,
     implemented_at: DateTime<Utc>,
+    require_created_at: bool,
 ) -> JsmRecordEval<'a> {
     match record.final_decision {
         ApprovalDecision::Pending => JsmRecordEval::Pending,
         ApprovalDecision::Declined => JsmRecordEval::Declined {
             completed_at: record.completed_at,
+            missing_created_at: require_created_at && record.created_at.is_none(),
         },
         ApprovalDecision::Approved => {
             let Some(completed_at) = record.completed_at else {
@@ -1094,9 +1134,13 @@ fn classify_jsm_record<'a>(
 
             if completed_at <= implemented_at {
                 if let Some(&actor) = independent.first() {
-                    JsmRecordEval::IndependentPreImpl {
-                        at: completed_at,
-                        actor,
+                    if require_created_at && record.created_at.is_none() {
+                        JsmRecordEval::MissingCreatedAt
+                    } else {
+                        JsmRecordEval::IndependentPreImpl {
+                            at: completed_at,
+                            actor,
+                        }
                     }
                 } else {
                     JsmRecordEval::SelfApproved {
@@ -1123,10 +1167,11 @@ fn evaluate_jsm_gate<'a>(
     records: &[&'a ApprovalRecord],
     requester_id: &str,
     implemented_at: DateTime<Utc>,
+    require_created_at: bool,
 ) -> JsmGateVerdict<'a> {
     let evals: Vec<JsmRecordEval<'a>> = records
         .iter()
-        .map(|record| classify_jsm_record(record, requester_id, implemented_at))
+        .map(|rec| classify_jsm_record(rec, requester_id, implemented_at, require_created_at))
         .collect();
 
     let latest_valid: Option<(DateTime<Utc>, &'a Actor)> = evals
@@ -1167,7 +1212,7 @@ fn evaluate_jsm_gate<'a>(
     }
 
     let has_unsuperseded_declined = evals.iter().any(|eval| match *eval {
-        JsmRecordEval::Declined { completed_at } => {
+        JsmRecordEval::Declined { completed_at, .. } => {
             !matches!((completed_at, latest_valid), (Some(d_at), Some((v_at, _))) if v_at > d_at)
         }
         _ => false,
@@ -1205,6 +1250,22 @@ fn evaluate_jsm_gate<'a>(
         };
     }
 
+    if evals.iter().any(|eval| {
+        matches!(
+            eval,
+            JsmRecordEval::MissingCreatedAt
+                | JsmRecordEval::Declined {
+                    missing_created_at: true,
+                    ..
+                }
+        )
+    }) {
+        return JsmGateVerdict::ApproverIdentityMissing {
+            reason: "A Jira Service Management approval record on a reopened cycle lacks a createdDate timestamp, so creation after the prior implementation cannot be verified."
+                .to_owned(),
+        };
+    }
+
     let (at, actor) = latest_valid.expect("non-empty JSM gate without failures must be approved");
     JsmGateVerdict::Approved { at, actor }
 }
@@ -1222,6 +1283,7 @@ fn aggregate_cycle_outcomes(mut outcomes: Vec<CycleOutcome>) -> CycleOutcome {
         TicketStanding::SelfApproved,
         TicketStanding::Unapproved,
         TicketStanding::ApprovedAfterImplementation,
+        TicketStanding::UnreadableHistory,
         TicketStanding::ApproverIdentityMissing,
     ] {
         if let Some(pos) = outcomes.iter().position(|cycle| cycle.standing == target) {
@@ -1233,24 +1295,35 @@ fn aggregate_cycle_outcomes(mut outcomes: Vec<CycleOutcome>) -> CycleOutcome {
         .expect("at least one in-window implementation cycle must be evaluated")
 }
 
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum JsmGateKey {
+    Named(String),
+    Unnamed(usize),
+}
+
 fn evaluate_jsm_active_records(
     active_records: &[&ApprovalRecord],
     requester_id: &str,
     implemented_at: DateTime<Utc>,
+    require_created_at: bool,
 ) -> (TicketStanding, Option<Actor>, Option<DateTime<Utc>>, String) {
-    let mut gates: BTreeMap<Option<String>, Vec<&ApprovalRecord>> = BTreeMap::new();
-    for &record in active_records {
-        let gate_key = record
+    let mut gates: BTreeMap<JsmGateKey, Vec<&ApprovalRecord>> = BTreeMap::new();
+    for (index, &record) in active_records.iter().enumerate() {
+        let gate_key = match record
             .name
             .as_deref()
             .map(normalize_token)
-            .filter(|name| !name.is_empty());
+            .filter(|name| !name.is_empty())
+        {
+            Some(name) => JsmGateKey::Named(name),
+            None => JsmGateKey::Unnamed(index),
+        };
         gates.entry(gate_key).or_default().push(record);
     }
 
     let verdicts: Vec<JsmGateVerdict<'_>> = gates
         .values()
-        .map(|gate_records| evaluate_jsm_gate(gate_records, requester_id, implemented_at))
+        .map(|gate| evaluate_jsm_gate(gate, requester_id, implemented_at, require_created_at))
         .collect();
 
     if let Some((at, actor, reason)) = verdicts
@@ -1259,7 +1332,7 @@ fn evaluate_jsm_active_records(
             JsmGateVerdict::SelfApproved { at, actor, reason } => Some((*at, *actor, reason)),
             _ => None,
         })
-        .min_by_key(|(at, actor, _)| (*at, actor.account_id.as_str()))
+        .min_by_key(|&(at, actor, reason)| (at, actor.account_id.as_str(), reason.as_str()))
     {
         return (
             TicketStanding::SelfApproved,
@@ -1269,10 +1342,14 @@ fn evaluate_jsm_active_records(
         );
     }
 
-    if let Some(reason) = verdicts.iter().find_map(|verdict| match verdict {
-        JsmGateVerdict::Unapproved { reason } => Some(reason),
-        _ => None,
-    }) {
+    if let Some(reason) = verdicts
+        .iter()
+        .filter_map(|verdict| match verdict {
+            JsmGateVerdict::Unapproved { reason } => Some(reason),
+            _ => None,
+        })
+        .min()
+    {
         return (TicketStanding::Unapproved, None, None, reason.clone());
     }
 
@@ -1294,10 +1371,14 @@ fn evaluate_jsm_active_records(
         );
     }
 
-    if let Some(reason) = verdicts.iter().find_map(|verdict| match verdict {
-        JsmGateVerdict::ApproverIdentityMissing { reason } => Some(reason),
-        _ => None,
-    }) {
+    if let Some(reason) = verdicts
+        .iter()
+        .filter_map(|verdict| match verdict {
+            JsmGateVerdict::ApproverIdentityMissing { reason } => Some(reason),
+            _ => None,
+        })
+        .min()
+    {
         return (
             TicketStanding::ApproverIdentityMissing,
             None,
@@ -1329,8 +1410,27 @@ fn evaluate_jsm_cycle(
     requester_id: &str,
     cycle_impl: DateTime<Utc>,
     cycle_prior: Option<DateTime<Utc>>,
+    cycle_reopen: Option<DateTime<Utc>>,
     next_impl: Option<DateTime<Utc>>,
+    next_reopen: Option<DateTime<Utc>>,
 ) -> CycleOutcome {
+    if cycle_prior.is_some() && cycle_reopen.is_none() {
+        return CycleOutcome {
+            standing: TicketStanding::UnreadableHistory,
+            approver: None,
+            approval_at: None,
+            implemented_at: cycle_impl,
+            reason: "Ticket re-entered an implemented status without a recorded transition out of implemented statuses, so post-reopen approval cannot be verified."
+                .to_owned(),
+        };
+    }
+
+    let require_created_at = cycle_prior.is_some();
+    let from_earlier_cycle = |record: &ApprovalRecord| -> bool {
+        cycle_prior.is_some_and(|prior| record.created_at.is_some_and(|cr| cr <= prior))
+            || cycle_reopen.is_some_and(|at| record.completed_at.is_some_and(|co| co <= at))
+    };
+
     let unapproved_reason = || {
         if cycle_prior.is_some() && !records.is_empty() {
             "No Jira Service Management approval was recorded after the previous implementation before re-implementation."
@@ -1342,22 +1442,28 @@ fn evaluate_jsm_cycle(
 
     let (standing, approver, approval_at, reason) = match next_impl {
         Some(next_at) => {
-            let in_cycle_records: Vec<&ApprovalRecord> = records
+            let completed_upper = next_reopen.unwrap_or(cycle_impl);
+            let cycle_records: Vec<&ApprovalRecord> = records
                 .iter()
                 .filter(|record| {
-                    record.final_decision != ApprovalDecision::Pending
-                        && record.completed_at.is_some_and(|c| {
-                            cycle_prior.is_none_or(|prior_at| c > prior_at) && c <= cycle_impl
-                        })
+                    !from_earlier_cycle(record)
+                        && (record.created_at.is_some_and(|cr| cr <= cycle_impl)
+                            || record.completed_at.is_some_and(|co| co <= completed_upper))
                 })
                 .collect();
-            if !in_cycle_records.is_empty() {
-                evaluate_jsm_active_records(&in_cycle_records, requester_id, cycle_impl)
+            if !cycle_records.is_empty() {
+                evaluate_jsm_active_records(
+                    &cycle_records,
+                    requester_id,
+                    cycle_impl,
+                    require_created_at,
+                )
             } else {
                 let post_impl_approved: Vec<&ApprovalRecord> = records
                     .iter()
                     .filter(|record| {
-                        record.final_decision == ApprovalDecision::Approved
+                        !from_earlier_cycle(record)
+                            && record.final_decision == ApprovalDecision::Approved
                             && record
                                 .completed_at
                                 .is_some_and(|c| c > cycle_impl && c <= next_at)
@@ -1365,27 +1471,31 @@ fn evaluate_jsm_cycle(
                     })
                     .collect();
                 if !post_impl_approved.is_empty() {
-                    evaluate_jsm_active_records(&post_impl_approved, requester_id, cycle_impl)
+                    evaluate_jsm_active_records(
+                        &post_impl_approved,
+                        requester_id,
+                        cycle_impl,
+                        require_created_at,
+                    )
                 } else {
                     (TicketStanding::Unapproved, None, None, unapproved_reason())
                 }
             }
         }
         None => {
-            let active_records: Vec<&ApprovalRecord> = match cycle_prior {
-                Some(prior_at) => records
-                    .iter()
-                    .filter(|record| {
-                        record.final_decision == ApprovalDecision::Pending
-                            || record.completed_at.is_none_or(|c| c > prior_at)
-                    })
-                    .collect(),
-                None => records.iter().collect(),
-            };
+            let active_records: Vec<&ApprovalRecord> = records
+                .iter()
+                .filter(|record| !from_earlier_cycle(record))
+                .collect();
             if active_records.is_empty() {
                 (TicketStanding::Unapproved, None, None, unapproved_reason())
             } else {
-                evaluate_jsm_active_records(&active_records, requester_id, cycle_impl)
+                evaluate_jsm_active_records(
+                    &active_records,
+                    requester_id,
+                    cycle_impl,
+                    require_created_at,
+                )
             }
         }
     };
@@ -1401,15 +1511,32 @@ fn evaluate_jsm_cycle(
 
 fn evaluate_jsm_cycles(
     records: &[ApprovalRecord],
+    transitions: &[StatusTransition],
+    implemented_statuses: &BTreeSet<String>,
     requester_id: &str,
     entries: &[DateTime<Utc>],
     first_in_window_idx: usize,
 ) -> CycleOutcome {
     let outcomes: Vec<CycleOutcome> = (first_in_window_idx..entries.len())
         .map(|idx| {
+            let cycle_impl = entries[idx];
             let cycle_prior = idx.checked_sub(1).map(|prev| entries[prev]);
+            let cycle_reopen = cycle_prior.and_then(|prior| {
+                first_reopen_exit_between(transitions, implemented_statuses, prior, cycle_impl)
+            });
             let next_impl = entries.get(idx + 1).copied();
-            evaluate_jsm_cycle(records, requester_id, entries[idx], cycle_prior, next_impl)
+            let next_reopen = next_impl.and_then(|next| {
+                first_reopen_exit_between(transitions, implemented_statuses, cycle_impl, next)
+            });
+            evaluate_jsm_cycle(
+                records,
+                requester_id,
+                cycle_impl,
+                cycle_prior,
+                cycle_reopen,
+                next_impl,
+                next_reopen,
+            )
         })
         .collect();
     aggregate_cycle_outcomes(outcomes)
@@ -1511,7 +1638,10 @@ fn evaluate_workflow_cycle(
         .copied()
         .filter(|transition| {
             transition.created_at > cycle_impl
-                && next_impl.is_none_or(|next_at| transition.created_at <= next_at)
+                && next_impl.is_none_or(|next_at| {
+                    transition.created_at <= next_at
+                        && actor_id(transition.author.as_ref()).is_some()
+                })
         })
         .collect();
 
@@ -1661,9 +1791,15 @@ fn changelog_error_reason(error: SourceError) -> String {
 fn apply_remote_links(
     remote_links: &RemoteLinksFetch,
     coverage: Coverage,
+    require_fetched: bool,
 ) -> (Vec<LinkedPullRequest>, Coverage, bool) {
     match remote_links {
         RemoteLinksFetch::Ok { links } => (links.clone(), coverage, false),
+        RemoteLinksFetch::NotRequested if require_fetched => (
+            Vec::new(),
+            coverage.and(true, CoverageReason::SourceUnavailable),
+            false,
+        ),
         RemoteLinksFetch::NotRequested => (Vec::new(), coverage, false),
         RemoteLinksFetch::IssueLinkingDisabled => (Vec::new(), coverage, true),
         RemoteLinksFetch::Error { error } => (
@@ -1855,7 +1991,7 @@ fn evaluate_checked(
             }
             ChangelogFetch::Error { error } => {
                 let (linked_pull_requests, next, disabled) =
-                    apply_remote_links(&ticket.remote_links, coverage);
+                    apply_remote_links(&ticket.remote_links, coverage, false);
                 issue_linking_disabled |= disabled;
                 coverage = next.and(true, coverage_reason(*error));
                 checked_inc(&mut judged.sampled_tickets)?;
@@ -1897,7 +2033,7 @@ fn evaluate_checked(
             &implemented_set,
         ) else {
             let (linked_pull_requests, next, disabled) =
-                apply_remote_links(&ticket.remote_links, coverage);
+                apply_remote_links(&ticket.remote_links, coverage, false);
             issue_linking_disabled |= disabled;
             coverage = next.and(true, CoverageReason::SourceUnavailable);
             checked_inc(&mut judged.sampled_tickets)?;
@@ -1926,7 +2062,7 @@ fn evaluate_checked(
 
         if let Some(&future_ts) = entries.iter().find(|&&ts| ts > inputs.observed_at) {
             let (linked_pull_requests, next, disabled) =
-                apply_remote_links(&ticket.remote_links, coverage);
+                apply_remote_links(&ticket.remote_links, coverage, false);
             issue_linking_disabled |= disabled;
             coverage = next.and(true, CoverageReason::SourceUnavailable);
             checked_inc(&mut judged.sampled_tickets)?;
@@ -1958,7 +2094,7 @@ fn evaluate_checked(
         };
         let default_implemented_at = entries[first_in_window_idx];
         let (linked_pull_requests, next, disabled) =
-            apply_remote_links(&ticket.remote_links, coverage);
+            apply_remote_links(&ticket.remote_links, coverage, true);
         issue_linking_disabled |= disabled;
         coverage = next;
 
@@ -1991,8 +2127,17 @@ fn evaluate_checked(
         let (standing, approver, approval_at, implemented_at, reason) = match approval_rule {
             Some(ApprovalRule::JsmApprovalRecord) => match &ticket.approvals {
                 ApprovalFetch::Ok { records } => {
-                    let evaluated =
-                        evaluate_jsm_cycles(records, requester_id, &entries, first_in_window_idx);
+                    let evaluated = evaluate_jsm_cycles(
+                        records,
+                        &transitions,
+                        &implemented_set,
+                        requester_id,
+                        &entries,
+                        first_in_window_idx,
+                    );
+                    if evaluated.standing == TicketStanding::UnreadableHistory {
+                        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    }
                     (
                         evaluated.standing,
                         evaluated.approver,
@@ -2381,7 +2526,7 @@ pub fn result(
         facts.push(Observation {
             key: "issue-linking-disabled".to_owned(),
             label: "Issue linking disabled".to_owned(),
-            detail: "Jira Cloud returned HTTP 403 on GET /rest/api/3/issue/{key}/remotelink because Issue Linking is disabled on this site; linked pull requests were not collected while approval verification completed normally."
+            detail: "Jira Cloud returned HTTP 403 on GET /rest/api/3/issue/{key}/remotelink because Issue Linking is disabled on this site, so linked pull requests could not be read."
                 .to_owned(),
             source: SOURCE.to_owned(),
             observed_at: finished_at,

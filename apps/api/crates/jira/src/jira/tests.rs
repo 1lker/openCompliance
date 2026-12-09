@@ -4847,4 +4847,874 @@ fn multi_reopen_inside_window_evaluates_every_cycle_for_jsm_and_software() {
         jsm_unapp_then_missing.assessment.tickets[0].implemented_at,
         Some(t3)
     );
+
+    // Jira Software counterpart: unapproved first cycle + missing-author transition before
+    // re-implementation MUST report Unapproved (approver/approval_at None), matching JSM & Linear.
+    let sw_unapp_then_missing = Receipt::new(
+        Inputs {
+            observed_at: now,
+            queried: true,
+            listing_error: None,
+            missing_scopes: Vec::new(),
+            tickets: vec![ObservedTicket {
+                issue_id: "552".to_owned(),
+                key: "ENG-552".to_owned(),
+                project_key: "ENG".to_owned(),
+                project_type_key: Some("software".to_owned()),
+                issue_type: "Change".to_owned(),
+                title: "Unapproved first cycle then missing-author approval".to_owned(),
+                current_status: "Done".to_owned(),
+                created_at: Some(t1_pre - ChronoDuration::hours(2)),
+                updated_at: Some(t4),
+                requester: Some(alice.clone()),
+                changelog: ChangelogFetch::Ok {
+                    transitions: vec![
+                        StatusTransition {
+                            created_at: t3,
+                            from_status: Some("In Progress".to_owned()),
+                            to_status: Some("Done".to_owned()),
+                            author: Some(alice.clone()),
+                        },
+                        StatusTransition {
+                            created_at: reopen2,
+                            from_status: Some("Done".to_owned()),
+                            to_status: Some("In Progress".to_owned()),
+                            author: Some(alice.clone()),
+                        },
+                        StatusTransition {
+                            created_at: t3_5,
+                            from_status: Some("In Progress".to_owned()),
+                            to_status: Some("Approved".to_owned()),
+                            author: None,
+                        },
+                        StatusTransition {
+                            created_at: t4,
+                            from_status: Some("Approved".to_owned()),
+                            to_status: Some("Done".to_owned()),
+                            author: Some(alice),
+                        },
+                    ],
+                },
+                approvals: ApprovalFetch::NotRequested,
+                remote_links: RemoteLinksFetch::Ok { links: Vec::new() },
+            }],
+        },
+        &sw_settings,
+    );
+    assert_eq!(sw_unapp_then_missing.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        sw_unapp_then_missing.assessment.tickets[0].standing,
+        TicketStanding::Unapproved
+    );
+    assert_eq!(
+        sw_unapp_then_missing.assessment.tickets[0].implemented_at,
+        Some(t3)
+    );
+    assert_eq!(sw_unapp_then_missing.assessment.tickets[0].approver, None);
+    assert_eq!(
+        sw_unapp_then_missing.assessment.tickets[0].approval_at,
+        None
+    );
+    assert_eq!(
+        sw_unapp_then_missing.replay().unwrap(),
+        sw_unapp_then_missing.assessment
+    );
+}
+
+#[test]
+fn jsm_non_final_cycle_retains_late_declined_pending_and_undated_gates() {
+    let now = Utc.with_ymd_and_hms(2026, 12, 9, 16, 0, 0).unwrap();
+    let created = Utc.with_ymd_and_hms(2026, 12, 8, 8, 30, 0).unwrap();
+    let mgr_at = Utc.with_ymd_and_hms(2026, 12, 8, 9, 0, 0).unwrap();
+    let impl1 = Utc.with_ymd_and_hms(2026, 12, 8, 10, 0, 0).unwrap();
+    let cab_late = Utc.with_ymd_and_hms(2026, 12, 8, 10, 30, 0).unwrap();
+    let reopen = Utc.with_ymd_and_hms(2026, 12, 8, 11, 0, 0).unwrap();
+    let fresh_cr = Utc.with_ymd_and_hms(2026, 12, 8, 11, 0, 10).unwrap();
+    let undated_dec_at = Utc.with_ymd_and_hms(2026, 12, 8, 11, 0, 15).unwrap();
+    let fresh_co = Utc.with_ymd_and_hms(2026, 12, 8, 11, 0, 30).unwrap();
+    let impl2 = Utc.with_ymd_and_hms(2026, 12, 8, 11, 1, 0).unwrap();
+
+    let alice = rules::Actor {
+        account_id: REQUESTER_ID.to_owned(),
+        display_name: Some("Alice Chen".to_owned()),
+    };
+    let bob_id = "557058:app-bob-0003";
+    let priya_apr = approver(APPROVER_ID, "Priya Shah", ApprovalDecision::Approved);
+    let bob_apr = approver(bob_id, "Bob Lee", ApprovalDecision::Approved);
+    let bob_dec = approver(bob_id, "Bob Lee", ApprovalDecision::Declined);
+    let carol_apr = approver(
+        "557058:app-carol-0004",
+        "Carol Wu",
+        ApprovalDecision::Approved,
+    );
+    let settings = default_settings();
+
+    let eval_chg700 = |records: Vec<ApprovalRecord>| {
+        let receipt = Receipt::new(
+            Inputs {
+                observed_at: now,
+                queried: true,
+                listing_error: None,
+                missing_scopes: Vec::new(),
+                tickets: vec![ObservedTicket {
+                    issue_id: "700".to_owned(),
+                    key: "CHG-700".to_owned(),
+                    project_key: "CHG".to_owned(),
+                    project_type_key: Some("service_desk".to_owned()),
+                    issue_type: "Change".to_owned(),
+                    title: "Two-gate late-CAB reopen check".to_owned(),
+                    current_status: "Done".to_owned(),
+                    created_at: Some(created),
+                    updated_at: Some(impl2),
+                    requester: Some(alice.clone()),
+                    changelog: ChangelogFetch::Ok {
+                        transitions: vec![
+                            StatusTransition {
+                                created_at: impl1,
+                                from_status: Some("Open".to_owned()),
+                                to_status: Some("Done".to_owned()),
+                                author: Some(alice.clone()),
+                            },
+                            StatusTransition {
+                                created_at: reopen,
+                                from_status: Some("Done".to_owned()),
+                                to_status: Some("In Progress".to_owned()),
+                                author: Some(alice.clone()),
+                            },
+                            StatusTransition {
+                                created_at: impl2,
+                                from_status: Some("In Progress".to_owned()),
+                                to_status: Some("Done".to_owned()),
+                                author: Some(alice.clone()),
+                            },
+                        ],
+                    },
+                    approvals: ApprovalFetch::Ok { records },
+                    remote_links: RemoteLinksFetch::Ok { links: Vec::new() },
+                }],
+            },
+            &settings,
+        );
+        assert_eq!(receipt.replay().unwrap(), receipt.assessment);
+        receipt
+    };
+
+    let mgr_gate = approval_rec(
+        "g1-mgr",
+        Some("Manager"),
+        ApprovalDecision::Approved,
+        Some(created),
+        Some(mgr_at),
+        vec![priya_apr],
+    );
+    let cab_late_gate = approval_rec(
+        "g2-cab",
+        Some("CAB"),
+        ApprovalDecision::Approved,
+        Some(created),
+        Some(cab_late),
+        vec![bob_apr],
+    );
+    let fresh_cab = approval_rec(
+        "g3-cab-fresh",
+        Some("CAB"),
+        ApprovalDecision::Approved,
+        Some(fresh_cr),
+        Some(fresh_co),
+        vec![carol_apr],
+    );
+
+    // 1. CHG-700 two-gate late-CAB bypass without fresh Cycle 1 approval -> Failed (Unapproved).
+    let no_fresh = eval_chg700(vec![mgr_gate.clone(), cab_late_gate.clone()]);
+    assert_eq!(no_fresh.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        no_fresh.assessment.tickets[0].standing,
+        TicketStanding::Unapproved
+    );
+    assert_eq!(no_fresh.assessment.tickets[0].implemented_at, Some(impl2));
+
+    // 2. CHG-700 with fresh Cycle 1 approval -> Cycle 0 STILL fails (ApprovedAfterImplementation).
+    let with_fresh = eval_chg700(vec![mgr_gate.clone(), cab_late_gate, fresh_cab.clone()]);
+    assert_eq!(with_fresh.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        with_fresh.assessment.tickets[0].standing,
+        TicketStanding::ApprovedAfterImplementation
+    );
+    assert_eq!(with_fresh.assessment.tickets[0].implemented_at, Some(impl1));
+    assert_eq!(with_fresh.assessment.tickets[0].approval_at, Some(cab_late));
+    assert_eq!(
+        with_fresh.assessment.tickets[0]
+            .approver
+            .as_ref()
+            .map(|a| a.account_id.as_str()),
+        Some(bob_id)
+    );
+
+    // 3. Non-final Cycle 0 declined or pending gate is never superseded by fresh Cycle 1 approval.
+    for (label, gate0) in [
+        (
+            "non-final-declined",
+            approval_rec(
+                "d0",
+                Some("CAB"),
+                ApprovalDecision::Declined,
+                Some(created),
+                Some(mgr_at),
+                vec![bob_dec.clone()],
+            ),
+        ),
+        (
+            "non-final-pending",
+            approval_rec(
+                "p0",
+                Some("CAB"),
+                ApprovalDecision::Pending,
+                Some(created),
+                None,
+                Vec::new(),
+            ),
+        ),
+    ] {
+        let r = eval_chg700(vec![gate0, fresh_cab.clone()]);
+        assert_eq!(r.assessment.outcome, Outcome::Failed, "{label}");
+        assert_eq!(
+            r.assessment.tickets[0].standing,
+            TicketStanding::Unapproved,
+            "{label}"
+        );
+        assert_eq!(
+            r.assessment.tickets[0].implemented_at,
+            Some(impl1),
+            "{label}"
+        );
+    }
+
+    // 4. Undated Declined on reopened Cycle 1: never silently superseded to Passed, and stays
+    //    Failed (Unapproved) when unsuperseded.
+    let undated_declined = approval_rec(
+        "d-undated",
+        Some("CAB"),
+        ApprovalDecision::Declined,
+        None,
+        Some(undated_dec_at),
+        vec![bob_dec],
+    );
+    let superseded = eval_chg700(vec![mgr_gate.clone(), undated_declined.clone(), fresh_cab]);
+    assert_eq!(superseded.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        superseded.assessment.tickets[0].standing,
+        TicketStanding::ApproverIdentityMissing
+    );
+    assert_eq!(superseded.assessment.tickets[0].implemented_at, Some(impl2));
+
+    let unsuperseded = eval_chg700(vec![mgr_gate, undated_declined]);
+    assert_eq!(unsuperseded.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        unsuperseded.assessment.tickets[0].standing,
+        TicketStanding::Unapproved
+    );
+    assert_eq!(
+        unsuperseded.assessment.tickets[0].implemented_at,
+        Some(impl2)
+    );
+}
+
+#[test]
+fn jsm_pre_window_retroactive_approval_reopen_exit_and_created_at_bounds() {
+    let now = Utc.with_ymd_and_hms(2026, 12, 9, 16, 0, 0).unwrap();
+    let pre_created = Utc.with_ymd_and_hms(2026, 11, 1, 8, 30, 0).unwrap();
+    let prior_impl = Utc.with_ymd_and_hms(2026, 11, 1, 10, 0, 0).unwrap();
+    let post_prior_cr = Utc.with_ymd_and_hms(2026, 11, 1, 10, 15, 0).unwrap();
+    let retro_done = Utc.with_ymd_and_hms(2026, 11, 1, 10, 30, 0).unwrap();
+    let deployed_at = Utc.with_ymd_and_hms(2026, 11, 2, 10, 0, 0).unwrap();
+    let deployed_retro_cr = Utc.with_ymd_and_hms(2026, 11, 2, 10, 30, 0).unwrap();
+    let deployed_retro_co = Utc.with_ymd_and_hms(2026, 11, 2, 11, 0, 0).unwrap();
+    let reopen_at = Utc.with_ymd_and_hms(2026, 12, 5, 10, 0, 0).unwrap();
+    let reopen_app = Utc.with_ymd_and_hms(2026, 12, 5, 10, 30, 0).unwrap();
+    let reimpl_at = Utc.with_ymd_and_hms(2026, 12, 5, 11, 0, 0).unwrap();
+
+    let alice = rules::Actor {
+        account_id: REQUESTER_ID.to_owned(),
+        display_name: Some("Alice Chen".to_owned()),
+    };
+    let bob_apr = approver("557058:app-bob-0003", "Bob Lee", ApprovalDecision::Approved);
+    let settings = default_settings();
+
+    let eval_chg711 = |transitions: Vec<StatusTransition>,
+                       records: Vec<ApprovalRecord>,
+                       active_settings: &crate::test_settings::Settings| {
+        let receipt = Receipt::new(
+            Inputs {
+                observed_at: now,
+                queried: true,
+                listing_error: None,
+                missing_scopes: Vec::new(),
+                tickets: vec![ObservedTicket {
+                    issue_id: "711".to_owned(),
+                    key: "CHG-711".to_owned(),
+                    project_key: "CHG".to_owned(),
+                    project_type_key: Some("service_desk".to_owned()),
+                    issue_type: "Change".to_owned(),
+                    title: "Pre-window retroactive approval reopen check".to_owned(),
+                    current_status: "Done".to_owned(),
+                    created_at: Some(pre_created),
+                    updated_at: Some(reimpl_at),
+                    requester: Some(alice.clone()),
+                    changelog: ChangelogFetch::Ok { transitions },
+                    approvals: ApprovalFetch::Ok { records },
+                    remote_links: RemoteLinksFetch::Ok { links: Vec::new() },
+                }],
+            },
+            active_settings,
+        );
+        assert_eq!(receipt.replay().unwrap(), receipt.assessment);
+        receipt
+    };
+
+    let standard_transitions = vec![
+        StatusTransition {
+            created_at: prior_impl,
+            from_status: Some("Open".to_owned()),
+            to_status: Some("Done".to_owned()),
+            author: Some(alice.clone()),
+        },
+        StatusTransition {
+            created_at: reopen_at,
+            from_status: Some("Done".to_owned()),
+            to_status: Some("In Progress".to_owned()),
+            author: Some(alice.clone()),
+        },
+        StatusTransition {
+            created_at: reimpl_at,
+            from_status: Some("In Progress".to_owned()),
+            to_status: Some("Done".to_owned()),
+            author: Some(alice.clone()),
+        },
+    ];
+
+    // (i)-(iii) Pre-window retroactive approval and stale created_at / completed_at bounds fail.
+    for (label, created_at, completed_at) in [
+        ("chg-711-retro-pre-prior", Some(pre_created), Some(retro_done)),
+        (
+            "chg-711-retro-post-prior-pre-reopen",
+            Some(post_prior_cr),
+            Some(retro_done),
+        ),
+        (
+            "chg-711-created-pre-prior-completed-post-reopen",
+            Some(pre_created),
+            Some(reopen_app),
+        ),
+    ] {
+        let r = eval_chg711(
+            standard_transitions.clone(),
+            vec![approval_rec(
+                label,
+                Some("CAB"),
+                ApprovalDecision::Approved,
+                created_at,
+                completed_at,
+                vec![bob_apr.clone()],
+            )],
+            &settings,
+        );
+        assert_eq!(r.assessment.outcome, Outcome::Failed, "{label}");
+        assert_eq!(
+            r.assessment.tickets[0].standing,
+            TicketStanding::Unapproved,
+            "{label}"
+        );
+        assert_eq!(
+            r.assessment.tickets[0].implemented_at,
+            Some(reimpl_at),
+            "{label}"
+        );
+    }
+
+    // (iv) Consecutive implemented status transition (Done -> Deployed) is skipped when finding
+    //      reopen_at; approval before Deployed -> In Progress still fails as Unapproved.
+    let multi_impl_settings = settings_with(
+        Some(vec!["CHG"]),
+        Some(vec!["Change"]),
+        Some(vec!["Done", "Deployed"]),
+        Some(30),
+    );
+    let r_deployed = eval_chg711(
+        vec![
+            StatusTransition {
+                created_at: prior_impl,
+                from_status: Some("Open".to_owned()),
+                to_status: Some("Done".to_owned()),
+                author: Some(alice.clone()),
+            },
+            StatusTransition {
+                created_at: deployed_at,
+                from_status: Some("Done".to_owned()),
+                to_status: Some("Deployed".to_owned()),
+                author: Some(alice.clone()),
+            },
+            StatusTransition {
+                created_at: reopen_at,
+                from_status: Some("Deployed".to_owned()),
+                to_status: Some("In Progress".to_owned()),
+                author: Some(alice.clone()),
+            },
+            StatusTransition {
+                created_at: reimpl_at,
+                from_status: Some("In Progress".to_owned()),
+                to_status: Some("Done".to_owned()),
+                author: Some(alice.clone()),
+            },
+        ],
+        vec![approval_rec(
+            "retro-deployed",
+            Some("CAB"),
+            ApprovalDecision::Approved,
+            Some(deployed_retro_cr),
+            Some(deployed_retro_co),
+            vec![bob_apr.clone()],
+        )],
+        &multi_impl_settings,
+    );
+    assert_eq!(r_deployed.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        r_deployed.assessment.tickets[0].standing,
+        TicketStanding::Unapproved
+    );
+    assert_eq!(
+        r_deployed.assessment.tickets[0].implemented_at,
+        Some(reimpl_at)
+    );
+
+    // (v) Reopened cycle Approved record missing created_at fails closed (never Passed).
+    let r_no_cr = eval_chg711(
+        standard_transitions,
+        vec![approval_rec(
+            "missing-cr",
+            Some("CAB"),
+            ApprovalDecision::Approved,
+            None,
+            Some(reopen_app),
+            vec![bob_apr.clone()],
+        )],
+        &settings,
+    );
+    assert_eq!(r_no_cr.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        r_no_cr.assessment.tickets[0].standing,
+        TicketStanding::ApproverIdentityMissing
+    );
+    assert_eq!(
+        r_no_cr.assessment.tickets[0].implemented_at,
+        Some(reimpl_at)
+    );
+
+    // (vi) Missing intermediate reopen exit transition fails closed as UnreadableHistory +
+    //      SourceUnavailable (never Passed).
+    let r_no_exit = eval_chg711(
+        vec![
+            StatusTransition {
+                created_at: prior_impl,
+                from_status: Some("Open".to_owned()),
+                to_status: Some("Done".to_owned()),
+                author: Some(alice.clone()),
+            },
+            StatusTransition {
+                created_at: reimpl_at,
+                from_status: Some("In Progress".to_owned()),
+                to_status: Some("Done".to_owned()),
+                author: Some(alice.clone()),
+            },
+        ],
+        vec![approval_rec(
+            "retro-no-exit",
+            Some("CAB"),
+            ApprovalDecision::Approved,
+            Some(post_prior_cr),
+            Some(retro_done),
+            vec![bob_apr],
+        )],
+        &settings,
+    );
+    assert_eq!(r_no_exit.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(r_no_exit.assessment.coverage, CoverageState::Partial);
+    assert_eq!(
+        r_no_exit.assessment.coverage_reasons,
+        vec![CoverageReason::SourceUnavailable]
+    );
+    assert_eq!(
+        r_no_exit.assessment.tickets[0].standing,
+        TicketStanding::UnreadableHistory
+    );
+    assert_eq!(
+        r_no_exit.assessment.tickets[0].implemented_at,
+        Some(reimpl_at)
+    );
+    let res_no_exit = rules::result(
+        "northwind",
+        CLOUD_ID,
+        "Jira Cloud (northwind.atlassian.net)",
+        &r_no_exit.inputs,
+        &r_no_exit.assessment,
+        &settings,
+        now - ChronoDuration::seconds(5),
+    );
+    assert_eq!(
+        verify_portable("northwind", &res_no_exit),
+        Outcome::InsufficientEvidence
+    );
+}
+
+#[test]
+fn judged_inputs_rejects_decided_workflow_counts_without_approved_statuses() {
+    let now = Utc.with_ymd_and_hms(2026, 12, 9, 16, 0, 0).unwrap();
+
+    for (mode, approved_statuses) in [("unset", None), ("empty", Some(Vec::new()))] {
+        let settings = settings_with_approved(
+            Some(vec!["CHG", "ENG"]),
+            Some(vec!["Change"]),
+            approved_statuses,
+            Some(vec!["Done"]),
+            Some(30),
+        );
+        let params = Parameters::from_settings(&settings);
+
+        for (label, forged) in [
+            (
+                "forged-wf-unapproved",
+                JudgedInputs {
+                    judged: true,
+                    sampled_tickets: 1,
+                    approved: 0,
+                    self_approved: 0,
+                    unapproved: 1,
+                    approved_after_implementation: 0,
+                    undecided: 0,
+                    jsm_approval_tickets: 0,
+                    workflow_transition_tickets: 1,
+                },
+            ),
+            (
+                "forged-wf-approved",
+                JudgedInputs {
+                    judged: true,
+                    sampled_tickets: 1,
+                    approved: 1,
+                    self_approved: 0,
+                    unapproved: 0,
+                    approved_after_implementation: 0,
+                    undecided: 0,
+                    jsm_approval_tickets: 0,
+                    workflow_transition_tickets: 1,
+                },
+            ),
+            (
+                "forged-mixed-over-decided",
+                JudgedInputs {
+                    judged: true,
+                    sampled_tickets: 2,
+                    approved: 0,
+                    self_approved: 0,
+                    unapproved: 2,
+                    approved_after_implementation: 0,
+                    undecided: 0,
+                    jsm_approval_tickets: 1,
+                    workflow_transition_tickets: 1,
+                },
+            ),
+            (
+                "forged-unclassified-and-wf",
+                JudgedInputs {
+                    judged: true,
+                    sampled_tickets: 3,
+                    approved: 0,
+                    self_approved: 0,
+                    unapproved: 2,
+                    approved_after_implementation: 0,
+                    undecided: 1,
+                    jsm_approval_tickets: 1,
+                    workflow_transition_tickets: 1,
+                },
+            ),
+        ] {
+            assert!(forged.consistent(), "{mode}:{label}");
+            assert_eq!(forged.outcome(&params), None, "{mode}:{label}");
+            assert_eq!(
+                (JUDGE.judge)(&portable::Judged {
+                    settings: settings.clone(),
+                    judged: &serde_json::to_value(&forged).unwrap(),
+                    finished_at: now,
+                }),
+                None,
+                "{mode}:{label}"
+            );
+        }
+
+        // Valid mixed runs (JSM decided alongside undecided Software) remain accepted.
+        let valid_mixed_fail = JudgedInputs {
+            judged: true,
+            sampled_tickets: 2,
+            approved: 0,
+            self_approved: 0,
+            unapproved: 1,
+            approved_after_implementation: 0,
+            undecided: 1,
+            jsm_approval_tickets: 1,
+            workflow_transition_tickets: 1,
+        };
+        assert_eq!(
+            valid_mixed_fail.outcome(&params),
+            Some(ContractOutcome::Failed),
+            "{mode}:valid-mixed-fail"
+        );
+        assert_eq!(
+            (JUDGE.judge)(&portable::Judged {
+                settings: settings.clone(),
+                judged: &serde_json::to_value(&valid_mixed_fail).unwrap(),
+                finished_at: now,
+            }),
+            Some(ContractOutcome::Failed),
+            "{mode}:valid-mixed-fail"
+        );
+
+        let valid_mixed_pass = JudgedInputs {
+            judged: true,
+            sampled_tickets: 2,
+            approved: 1,
+            self_approved: 0,
+            unapproved: 0,
+            approved_after_implementation: 0,
+            undecided: 1,
+            jsm_approval_tickets: 1,
+            workflow_transition_tickets: 1,
+        };
+        assert_eq!(
+            valid_mixed_pass.outcome(&params),
+            Some(ContractOutcome::InsufficientEvidence),
+            "{mode}:valid-mixed-pass"
+        );
+        assert_eq!(
+            (JUDGE.judge)(&portable::Judged {
+                settings,
+                judged: &serde_json::to_value(&valid_mixed_pass).unwrap(),
+                finished_at: now,
+            }),
+            Some(ContractOutcome::InsufficientEvidence),
+            "{mode}:valid-mixed-pass"
+        );
+    }
+}
+
+#[test]
+fn jsm_unnamed_and_blank_records_use_distinct_gate_identities() {
+    let now = Utc.with_ymd_and_hms(2026, 12, 9, 16, 0, 0).unwrap();
+    let t08 = Utc.with_ymd_and_hms(2026, 12, 9, 8, 0, 0).unwrap();
+    let t09 = Utc.with_ymd_and_hms(2026, 12, 9, 9, 0, 0).unwrap();
+    let t10 = Utc.with_ymd_and_hms(2026, 12, 9, 10, 0, 0).unwrap();
+    let impl_at = Utc.with_ymd_and_hms(2026, 12, 9, 12, 0, 0).unwrap();
+
+    let priya_apr = approver(APPROVER_ID, "Priya Shah", ApprovalDecision::Approved);
+    let priya_dec = approver(APPROVER_ID, "Priya Shah", ApprovalDecision::Declined);
+
+    let unnamed_declined = approval_rec(
+        "u-dec",
+        None,
+        ApprovalDecision::Declined,
+        Some(t08),
+        Some(t09),
+        vec![priya_dec.clone()],
+    );
+    let unnamed_approved = approval_rec(
+        "u-apr",
+        None,
+        ApprovalDecision::Approved,
+        Some(t09),
+        Some(t10),
+        vec![priya_apr],
+    );
+
+    // Two unnamed (name: None) records never supersede each other in either API order.
+    let r_da = jsm_ticket_with_records(
+        now,
+        impl_at,
+        vec![unnamed_declined.clone(), unnamed_approved.clone()],
+    );
+    let r_ad = jsm_ticket_with_records(
+        now,
+        impl_at,
+        vec![unnamed_approved.clone(), unnamed_declined.clone()],
+    );
+    assert_eq!(r_da.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        r_da.assessment.tickets[0].standing,
+        TicketStanding::Unapproved
+    );
+    assert_eq!(r_da.assessment, r_ad.assessment);
+
+    // Blank name ("   ") declined record is also never superseded by an unnamed approved record.
+    let blank_declined = approval_rec(
+        "b-dec",
+        Some("   "),
+        ApprovalDecision::Declined,
+        Some(t08),
+        Some(t09),
+        vec![priya_dec],
+    );
+    let r_blank = jsm_ticket_with_records(now, impl_at, vec![blank_declined, unnamed_approved]);
+    assert_eq!(r_blank.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        r_blank.assessment.tickets[0].standing,
+        TicketStanding::Unapproved
+    );
+
+    // Mixed unnamed Pending + unnamed Declined yields identical Assessment in either API order.
+    let unnamed_pending = approval_rec(
+        "u-pen",
+        None,
+        ApprovalDecision::Pending,
+        Some(t08),
+        None,
+        Vec::new(),
+    );
+    let r_pd = jsm_ticket_with_records(
+        now,
+        impl_at,
+        vec![unnamed_pending.clone(), unnamed_declined.clone()],
+    );
+    let r_dp = jsm_ticket_with_records(now, impl_at, vec![unnamed_declined, unnamed_pending]);
+    assert_eq!(r_pd.assessment.outcome, Outcome::Failed);
+    assert_eq!(r_pd.assessment, r_dp.assessment);
+}
+
+#[test]
+fn narrowed_implemented_statuses_replay_fails_closed_when_remote_links_not_requested() {
+    let now = Utc.with_ymd_and_hms(2026, 12, 9, 16, 0, 0).unwrap();
+    let oct_cr = Utc.with_ymd_and_hms(2026, 10, 1, 8, 0, 0).unwrap();
+    let oct_app = Utc.with_ymd_and_hms(2026, 10, 1, 9, 0, 0).unwrap();
+    let oct_done = Utc.with_ymd_and_hms(2026, 10, 1, 10, 0, 0).unwrap();
+    let dec1_dep = Utc.with_ymd_and_hms(2026, 12, 1, 10, 0, 0).unwrap();
+    let dec2_cr = Utc.with_ymd_and_hms(2026, 12, 2, 8, 0, 0).unwrap();
+    let dec2_app = Utc.with_ymd_and_hms(2026, 12, 2, 9, 0, 0).unwrap();
+    let dec2_dep = Utc.with_ymd_and_hms(2026, 12, 2, 10, 0, 0).unwrap();
+
+    let alice = rules::Actor {
+        account_id: REQUESTER_ID.to_owned(),
+        display_name: Some("Alice Chen".to_owned()),
+    };
+    let priya = rules::Actor {
+        account_id: APPROVER_ID.to_owned(),
+        display_name: Some("Priya Shah".to_owned()),
+    };
+
+    let wide_settings = settings_with_approved(
+        Some(vec!["ENG"]),
+        Some(vec!["Change"]),
+        Some(vec!["Approved"]),
+        Some(vec!["Done", "Deployed"]),
+        Some(30),
+    );
+    let narrow_settings = settings_with_approved(
+        Some(vec!["ENG"]),
+        Some(vec!["Change"]),
+        Some(vec!["Approved"]),
+        Some(vec!["Deployed"]),
+        Some(30),
+    );
+
+    let inputs = Inputs {
+        observed_at: now,
+        queried: true,
+        listing_error: None,
+        missing_scopes: Vec::new(),
+        tickets: vec![
+            ObservedTicket {
+                issue_id: "801".to_owned(),
+                key: "ENG-1".to_owned(),
+                project_key: "ENG".to_owned(),
+                project_type_key: Some("software".to_owned()),
+                issue_type: "Change".to_owned(),
+                title: "Done pre-window, Deployed in-window without remotelink fetch".to_owned(),
+                current_status: "Deployed".to_owned(),
+                created_at: Some(oct_cr),
+                updated_at: Some(dec1_dep),
+                requester: Some(alice.clone()),
+                changelog: ChangelogFetch::Ok {
+                    transitions: vec![
+                        StatusTransition {
+                            created_at: oct_app,
+                            from_status: Some("Open".to_owned()),
+                            to_status: Some("Approved".to_owned()),
+                            author: Some(priya.clone()),
+                        },
+                        StatusTransition {
+                            created_at: oct_done,
+                            from_status: Some("Approved".to_owned()),
+                            to_status: Some("Done".to_owned()),
+                            author: Some(alice.clone()),
+                        },
+                        StatusTransition {
+                            created_at: dec1_dep,
+                            from_status: Some("Done".to_owned()),
+                            to_status: Some("Deployed".to_owned()),
+                            author: Some(alice.clone()),
+                        },
+                    ],
+                },
+                approvals: ApprovalFetch::NotRequested,
+                remote_links: RemoteLinksFetch::NotRequested,
+            },
+            ObservedTicket {
+                issue_id: "802".to_owned(),
+                key: "ENG-2".to_owned(),
+                project_key: "ENG".to_owned(),
+                project_type_key: Some("software".to_owned()),
+                issue_type: "Change".to_owned(),
+                title: "Deployed in-window with remotelink fetched".to_owned(),
+                current_status: "Deployed".to_owned(),
+                created_at: Some(dec2_cr),
+                updated_at: Some(dec2_dep),
+                requester: Some(alice.clone()),
+                changelog: ChangelogFetch::Ok {
+                    transitions: vec![
+                        StatusTransition {
+                            created_at: dec2_app,
+                            from_status: Some("Open".to_owned()),
+                            to_status: Some("Approved".to_owned()),
+                            author: Some(priya),
+                        },
+                        StatusTransition {
+                            created_at: dec2_dep,
+                            from_status: Some("Approved".to_owned()),
+                            to_status: Some("Deployed".to_owned()),
+                            author: Some(alice),
+                        },
+                    ],
+                },
+                approvals: ApprovalFetch::NotRequested,
+                remote_links: RemoteLinksFetch::Ok { links: Vec::new() },
+            },
+        ],
+    };
+
+    let receipt = Receipt::new(inputs, &wide_settings);
+    assert_eq!(receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(receipt.assessment.coverage, CoverageState::Complete);
+    assert_eq!(receipt.assessment.sampled_tickets, 1);
+    assert!(receipt.decided_under(&wide_settings));
+    assert_eq!(receipt.replay().unwrap(), receipt.assessment);
+
+    assert!(
+        receipt
+            .parameters
+            .covers(&Parameters::from_settings(&narrow_settings))
+    );
+    let replayed = receipt.replay_with_settings(&narrow_settings).unwrap();
+    assert_eq!(replayed.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(replayed.coverage, CoverageState::Partial);
+    assert_eq!(
+        replayed.coverage_reasons,
+        vec![CoverageReason::SourceUnavailable]
+    );
+    assert_eq!(replayed.sampled_tickets, 2);
+    assert!(!receipt.decided_under(&narrow_settings));
 }
