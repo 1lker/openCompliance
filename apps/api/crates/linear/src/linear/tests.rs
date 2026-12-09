@@ -3271,7 +3271,9 @@ fn multi_reopen_inside_window_evaluates_every_cycle() {
             }],
         };
         let receipt = Receipt::new(inputs, &settings);
-        let replayed = receipt.replay().expect("receipt must replay deterministically");
+        let replayed = receipt
+            .replay()
+            .expect("receipt must replay deterministically");
         assert_eq!(replayed, receipt.assessment);
         let check = rules::result(
             "northwind",
