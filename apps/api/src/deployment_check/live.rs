@@ -43,6 +43,7 @@ pub(crate) mod mongodb_atlas;
 pub(crate) mod netlify;
 mod oidc;
 pub(crate) mod okta;
+pub(crate) mod pagerduty;
 pub(crate) mod render;
 pub(crate) mod rippling;
 pub(crate) mod supabase;
@@ -117,6 +118,8 @@ pub(crate) enum ProbeId {
     CrowdstrikeFalconWorkspace,
     MicrosoftDefenderEndpointConnection,
     MicrosoftDefenderEndpointWorkspace,
+    PagerdutyConnection,
+    PagerdutyWorkspace,
     TlsCertificate,
     EvidenceDirectory,
     ClockSkew,
@@ -325,6 +328,7 @@ pub(crate) struct Target {
         Arc<crate::microsoft_defender_endpoint::Config>,
         microsoft_defender_endpoint::Issue,
     >,
+    pub(crate) pagerduty: ConnectorSetup<Arc<crate::pagerduty_connector::Config>, pagerduty::Issue>,
     pub(crate) evidence_directory: Option<PathBuf>,
     pub(crate) thresholds: Thresholds,
 }
@@ -365,6 +369,7 @@ impl Target {
             gitlab: gitlab::load(policy, shared_oidc),
             crowdstrike_falcon: crowdstrike_falcon::load(policy, shared_oidc),
             microsoft_defender_endpoint: microsoft_defender_endpoint::load(policy, shared_oidc),
+            pagerduty: pagerduty::load(policy, shared_oidc),
             evidence_directory: setting("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY").map(PathBuf::from),
             thresholds: Thresholds::from_environment(),
         }
@@ -422,6 +427,7 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         gitlab,
         crowdstrike_falcon,
         microsoft_defender_endpoint,
+        pagerduty,
         tls,
         evidence,
         clock,
@@ -463,6 +469,7 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         gitlab::probes(&target.gitlab, scope),
         crowdstrike_falcon::probes(&target.crowdstrike_falcon, scope),
         microsoft_defender_endpoint::probes(&target.microsoft_defender_endpoint, scope),
+        pagerduty::probes(&target.pagerduty, scope),
         tls::certificate(&target.origin, target.thresholds.tls_warning_days),
         evidence::directory(
             target.evidence_directory.as_deref(),
@@ -499,6 +506,7 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
     probes.extend(gitlab);
     probes.extend(crowdstrike_falcon);
     probes.extend(microsoft_defender_endpoint);
+    probes.extend(pagerduty);
     probes.extend(workspaces);
     probes.push(evidence);
     probes.push(clock);

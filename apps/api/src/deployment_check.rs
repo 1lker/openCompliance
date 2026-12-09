@@ -192,6 +192,19 @@ impl OptionalConfiguration {
             Self::Invalid
         }
     }
+
+    async fn pagerduty(
+        result: io::Result<Option<Arc<crate::pagerduty_connector::Config>>>,
+    ) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::pagerduty::secret_readable(config.credentials().file_path()).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
 }
 
 /// A lazy single-connection pool for the checks that read the database, when one is configured.
@@ -249,6 +262,7 @@ pub(crate) struct Report {
     gitlab: OptionalConfiguration,
     crowdstrike_falcon: OptionalConfiguration,
     microsoft_defender_endpoint: OptionalConfiguration,
+    pagerduty: OptionalConfiguration,
 }
 
 impl Report {
@@ -286,6 +300,7 @@ impl Report {
             && self.gitlab.valid()
             && self.crowdstrike_falcon.valid()
             && self.microsoft_defender_endpoint.valid()
+            && self.pagerduty.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
     }
@@ -421,8 +436,10 @@ pub(crate) async fn inspect() -> Report {
         jamf_pro,
         crowdstrike_falcon,
         microsoft_defender_endpoint,
+        pagerduty,
     ) = match runtime_access_configuration() {
         Ok(runtime) if runtime.seed_example => (
+            OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
@@ -487,6 +504,10 @@ pub(crate) async fn inspect() -> Report {
                     OptionalConfiguration::microsoft_defender_endpoint(
                         crate::microsoft_defender_endpoint::Config::load(&runtime.policy, oidc),
                     ),
+                    OptionalConfiguration::pagerduty(crate::pagerduty_connector::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
                 )
             }
             Err(_) => (
@@ -502,9 +523,11 @@ pub(crate) async fn inspect() -> Report {
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
             ),
         },
         Err(_) => (
+            OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
@@ -641,6 +664,7 @@ pub(crate) async fn inspect() -> Report {
         gitlab,
         crowdstrike_falcon,
         microsoft_defender_endpoint,
+        pagerduty,
     }
 }
 
@@ -790,6 +814,7 @@ mod tests {
             gitlab: OptionalConfiguration::Disabled,
             crowdstrike_falcon: OptionalConfiguration::Disabled,
             microsoft_defender_endpoint: OptionalConfiguration::Disabled,
+            pagerduty: OptionalConfiguration::Disabled,
         }
     }
 
@@ -1383,6 +1408,49 @@ mod tests {
                 &defender_cert_entries
             ))
             .await,
+            OptionalConfiguration::Configured
+        );
+    }
+
+    #[tokio::test]
+    async fn pagerduty_offline_checks_validate_settings_and_credential_files() {
+        let mut ready = base_report();
+        ready.pagerduty = OptionalConfiguration::Configured;
+        assert!(ready.ready());
+        let mut invalid = base_report();
+        invalid.pagerduty = OptionalConfiguration::Invalid;
+        assert!(!invalid.ready());
+
+        let policy =
+            AccessPolicy::new("https://compliance.northwind.example", false, false).unwrap();
+        assert_eq!(
+            OptionalConfiguration::pagerduty(crate::pagerduty_connector::Config::from_settings(
+                &policy,
+                true,
+                lookup(&[]),
+            ))
+            .await,
+            OptionalConfiguration::Disabled
+        );
+
+        let dir = tempfile::tempdir().unwrap();
+        let key_path = dir.path().join("pagerduty-api-key");
+        let entries = [
+            ("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE",
+                key_path.to_str().unwrap(),
+            ),
+        ];
+        let load_pd =
+            || crate::pagerduty_connector::Config::from_settings(&policy, true, lookup(&entries));
+        assert_eq!(
+            OptionalConfiguration::pagerduty(load_pd()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&key_path, "pagerduty-offline-api-key\n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::pagerduty(load_pd()).await,
             OptionalConfiguration::Configured
         );
     }

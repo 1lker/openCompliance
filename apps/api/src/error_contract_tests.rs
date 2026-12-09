@@ -1177,8 +1177,19 @@ impl TestHarness {
                 "2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356",
                 "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340",
                 synthetic_origin.clone(),
+                synthetic_origin.clone(),
+                crate::microsoft_defender_endpoint::FixtureCredentials::ClientSecret(
+                    secret_path.clone(),
+                ),
+            ),
+        ))
+        .layer(Extension(
+            crate::pagerduty_connector::Config::fixture_api_key(
+                &workspace,
+                crate::pagerduty_connector::auth::Region::Us,
+                Some("northwind"),
                 synthetic_origin,
-                crate::microsoft_defender_endpoint::FixtureCredentials::ClientSecret(secret_path),
+                secret_path,
             ),
         ));
 
@@ -2206,6 +2217,27 @@ async fn input_constraint_violations_return_4xx_across_modules() {
             table: "microsoft_defender_endpoint_check_schedules",
             method: Method::POST,
             path: "/api/connectors/microsoft-defender-endpoint/schedule",
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "intervalHours": 24,
+                "enabled": false
+            }),
+        },
+    )
+    .await;
+
+    // 28g. pagerduty / pagerduty_connector
+    assert_check_constraint_returns_400(
+        pool,
+        workspace,
+        app,
+        operator,
+        ConstraintCase {
+            module: "pagerduty_connector",
+            table: "pagerduty_check_schedules",
+            method: Method::POST,
+            path: "/api/connectors/pagerduty/schedule",
             body: json!({
                 "workspaceId": workspace,
                 "memberId": "priya",
@@ -3265,6 +3297,25 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
             check_expr: ws_reject.clone(),
             method: Method::POST,
             path: "/api/connectors/microsoft-defender-endpoint/runs",
+            cookie: operator,
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya"
+            }),
+            expected_code: "access_unavailable",
+        },
+    )
+    .await;
+    assert_constraint_returns_500_and_logs(
+        pool,
+        workspace,
+        app,
+        InternalConstraintCase {
+            label: "pagerduty_claim_now",
+            table: "pagerduty_check_schedules",
+            check_expr: ws_reject.clone(),
+            method: Method::POST,
+            path: "/api/connectors/pagerduty/runs",
             cookie: operator,
             body: json!({
                 "workspaceId": workspace,

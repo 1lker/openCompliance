@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 43,
+  "version": 44,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -6419,7 +6419,8 @@
       "reviewInterval": "yearly",
       "connectorTests": [
         "azure-defender-security-contact@1",
-        "azure-defender-alert-notifications@1"
+        "azure-defender-alert-notifications@1",
+        "pagerduty-service-oncall-coverage@1"
       ],
       "mappings": [
         {

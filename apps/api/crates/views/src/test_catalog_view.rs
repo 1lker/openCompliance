@@ -591,7 +591,7 @@ fn entry(
         Provider::CrowdstrikeFalcon => sources.crowdstrike_falcon_interval_hours,
         Provider::MicrosoftDefenderEndpoint => sources.microsoft_defender_endpoint_interval_hours,
         Provider::EmailDomain => sources.email_domain_interval_hours,
-        Provider::GoogleWorkspace | Provider::Slack => None,
+        Provider::GoogleWorkspace | Provider::Slack | Provider::Pagerduty => None,
     };
     let cadence = match interval {
         Some(interval_hours) => Cadence::Scheduled { interval_hours },

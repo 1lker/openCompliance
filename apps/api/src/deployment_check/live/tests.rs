@@ -878,6 +878,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         gitlab: ConnectorSetup::Disabled,
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        pagerduty: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -945,6 +946,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::GitlabConnection,
             ProbeId::CrowdstrikeFalconConnection,
             ProbeId::MicrosoftDefenderEndpointConnection,
+            ProbeId::PagerdutyConnection,
             ProbeId::ProwlerWorkspace,
             ProbeId::EvidenceDirectory,
             ProbeId::ClockSkew,
@@ -2615,6 +2617,7 @@ async fn intune_and_jamf_pro_workspace_probes_check_existence_and_scope() {
         gitlab: ConnectorSetup::Disabled,
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        pagerduty: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -3969,6 +3972,7 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
                 ),
             ]),
         ),
+        pagerduty: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -4023,5 +4027,129 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
         ProbeId::MicrosoftDefenderEndpointWorkspace,
         Status::Skipped,
         "database_unavailable",
+    );
+}
+
+#[tokio::test]
+async fn pagerduty_probe_reports_modes_invalid_settings_workspace_scope_and_no_secret_leaks() {
+    let policy = AccessPolicy::new("https://compliance.northwind.example", false, false).unwrap();
+    let demo_policy =
+        AccessPolicy::new("https://compliance.northwind.example", false, true).unwrap();
+
+    let disabled = pagerduty::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &pagerduty::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let demo = pagerduty::load_with(
+        &demo_policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &pagerduty::probes(&demo, Scope::Installation).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let no_oidc = pagerduty::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &pagerduty::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    let both_modes = pagerduty::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN", "northwind"),
+            ("OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE", "/run/secrets/key"),
+            ("OPEN_COMPLIANCE_PAGERDUTY_CLIENT_ID", "pd-client"),
+            (
+                "OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE",
+                "/run/secrets/secret",
+            ),
+        ]),
+    );
+    assert_probe(
+        &pagerduty::probes(&both_modes, Scope::Installation).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Failed,
+        "multiple_auth_modes",
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let key_file = dir.path().join("pagerduty-api-key");
+    let secret_value = "sentinel-pagerduty-api-key-never-print";
+    let key_setup = pagerduty::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE",
+                key_file.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &pagerduty::probes(&key_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+    std::fs::write(&key_file, format!("{secret_value}\n")).unwrap();
+    let ready = pagerduty::probes(&key_setup, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &ready[0],
+        ProbeId::PagerdutyConnection,
+        Status::Ok,
+        "api_key_configured",
+    );
+    let rendered = serde_json::to_string(&ready).unwrap();
+    assert!(!rendered.contains(secret_value));
+    assert!(!rendered.contains(key_file.to_str().unwrap()));
+
+    // Another workspace sees PagerDuty as not_enabled.
+    assert_probe(
+        &pagerduty::probes(&key_setup, Scope::Workspace("other")).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    // OAuth mode readable check.
+    let oauth_file = dir.path().join("pagerduty-oauth-secret");
+    std::fs::write(&oauth_file, "sentinel-oauth-secret-never-print\n").unwrap();
+    let oauth_setup = pagerduty::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_PAGERDUTY_REGION", "eu"),
+            ("OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN", "northwind-eu"),
+            ("OPEN_COMPLIANCE_PAGERDUTY_CLIENT_ID", "pd-client-eu"),
+            (
+                "OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE",
+                oauth_file.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &pagerduty::probes(&oauth_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Ok,
+        "oauth_configured",
     );
 }

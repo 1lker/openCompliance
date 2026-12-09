@@ -1,0 +1,932 @@
+//! Read-only calls to the PagerDuty REST API v2: classic offset pagination (`limit=100`,
+//! `offset`, `total=true`, 10,000-record ceiling) and cursor pagination (`limit=100`, `cursor`,
+//! `next_cursor`, `more`), bounded by the run deadline and shared rate-limit backoff constants.
+
+use std::{collections::HashSet, fmt, time::Duration};
+
+use chrono::{DateTime, Utc};
+use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
+use reqwest::{Client, StatusCode, header, redirect::Policy};
+use serde::Deserialize;
+use tokio::time::Instant;
+use url::Url;
+
+use super::{
+    auth::{
+        AuthHeader, CORE_OAUTH_SCOPES, Region, SCOPE_AUDIT_RECORDS, SecretValue, TokenFailure,
+        canonical_origin, request_oauth_token, wait_for_retry,
+    },
+    rules::{
+        EscalationPolicy, EscalationRule, EscalationTarget, Oncall, Schedule, Service, SourceError,
+        User, UserReference,
+    },
+};
+
+/// Maximum page size documented by PagerDuty REST API v2 pagination (`limit=100`).
+/// Reference: <https://docs.pagerduty.com/developer/pagination>
+pub const PAGE_LIMIT: u32 = 100;
+
+/// Classic pagination hard ceiling enforced by PagerDuty (`offset + limit <= 10,000`).
+/// Reference: <https://docs.pagerduty.com/developer/pagination>
+pub const CLASSIC_PAGINATION_MAX_RECORDS: u32 = 10_000;
+
+/// Required REST API v2 Accept header.
+const ACCEPT_V2: &str = "application/vnd.pagerduty+json;version=2";
+
+const SERVICES_PATH: &str = "/services";
+const ESCALATION_POLICIES_PATH: &str = "/escalation_policies";
+const SCHEDULES_PATH: &str = "/schedules";
+const ONCALLS_PATH: &str = "/oncalls";
+const USERS_PATH: &str = "/users";
+
+/// One paginated listing as far as it was read: the collected items and any error that stopped it.
+#[derive(Debug)]
+pub struct Listing<T> {
+    pub items: Vec<T>,
+    pub error: Option<SourceError>,
+}
+
+/// Decoded page of a PagerDuty classic offset-paginated endpoint.
+#[derive(Debug)]
+pub struct ClassicPage<T> {
+    pub items: Vec<T>,
+    pub more: bool,
+    pub total: Option<u64>,
+}
+
+/// Decoded page of a PagerDuty cursor-paginated endpoint.
+#[derive(Debug)]
+pub struct CursorPage<T> {
+    pub items: Vec<T>,
+    pub more: Option<bool>,
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ErrorEnvelope {
+    #[serde(default)]
+    error: Option<ErrorBody>,
+    #[serde(default)]
+    code: Option<i64>,
+    #[serde(default)]
+    message: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ErrorBody {
+    #[serde(default)]
+    code: Option<i64>,
+    #[serde(default)]
+    message: Option<String>,
+    #[serde(default)]
+    errors: Option<Vec<String>>,
+}
+
+#[derive(Deserialize)]
+struct RawReference {
+    id: String,
+    #[serde(default)]
+    summary: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawTypedReference {
+    id: String,
+    #[serde(default, rename = "type")]
+    kind: Option<String>,
+    #[serde(default)]
+    summary: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ServicesPage {
+    services: Vec<RawService>,
+    more: bool,
+    #[serde(default)]
+    total: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct RawService {
+    id: String,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    summary: Option<String>,
+    status: String,
+    #[serde(default)]
+    escalation_policy: Option<RawReference>,
+}
+
+#[derive(Deserialize)]
+struct EscalationPoliciesPage {
+    escalation_policies: Vec<RawEscalationPolicy>,
+    more: bool,
+    #[serde(default)]
+    total: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct RawEscalationPolicy {
+    id: String,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    summary: Option<String>,
+    #[serde(default)]
+    escalation_rules: Vec<RawEscalationRule>,
+}
+
+#[derive(Deserialize)]
+struct RawEscalationRule {
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    escalation_delay_in_minutes: Option<u32>,
+    #[serde(default)]
+    targets: Vec<RawEscalationTarget>,
+}
+
+#[derive(Deserialize)]
+struct RawEscalationTarget {
+    id: String,
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    summary: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct SchedulesPage {
+    schedules: Vec<RawSchedule>,
+    more: bool,
+    #[serde(default)]
+    total: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct RawSchedule {
+    id: String,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    summary: Option<String>,
+    #[serde(default)]
+    time_zone: Option<String>,
+    #[serde(default)]
+    users: Vec<RawReference>,
+}
+
+#[derive(Deserialize)]
+struct OncallsPage {
+    oncalls: Vec<RawOncall>,
+    more: bool,
+    #[serde(default)]
+    total: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct RawOncall {
+    #[serde(default)]
+    escalation_policy: Option<RawReference>,
+    #[serde(default)]
+    escalation_level: Option<u32>,
+    #[serde(default)]
+    schedule: Option<RawTypedReference>,
+    #[serde(default)]
+    user: Option<RawReference>,
+    #[serde(default)]
+    start: Option<DateTime<Utc>>,
+    #[serde(default)]
+    end: Option<DateTime<Utc>>,
+}
+
+#[derive(Deserialize)]
+struct UsersPage {
+    users: Vec<RawUser>,
+    more: bool,
+    #[serde(default)]
+    total: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct RawUser {
+    id: String,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    summary: Option<String>,
+    #[serde(default)]
+    email: Option<String>,
+    #[serde(default, rename = "role")]
+    user_role: Option<String>,
+}
+
+fn error_snippets(body: &[u8]) -> (Option<i64>, Vec<String>) {
+    let Ok(envelope) = serde_json::from_slice::<ErrorEnvelope>(body) else {
+        return (None, Vec::new());
+    };
+    let code = envelope
+        .error
+        .as_ref()
+        .and_then(|e| e.code)
+        .or(envelope.code);
+    let mut snippets = Vec::new();
+    if let Some(message) = envelope.message {
+        snippets.push(message.to_ascii_lowercase());
+    }
+    if let Some(err) = envelope.error {
+        if let Some(message) = err.message {
+            snippets.push(message.to_ascii_lowercase());
+        }
+        if let Some(errors) = err.errors {
+            for item in errors {
+                snippets.push(item.to_ascii_lowercase());
+            }
+        }
+    }
+    (code, snippets)
+}
+
+fn mentions_plan_gating(snippets: &[String]) -> bool {
+    const PHRASES: [&str; 5] = [
+        "missing account ability",
+        "not included in your plan",
+        "pricing plan",
+        "upgrade your plan",
+        "does not have the abilities",
+    ];
+    snippets
+        .iter()
+        .any(|text| PHRASES.iter().any(|phrase| text.contains(phrase)))
+}
+
+fn mentions_pagination_ceiling(snippets: &[String]) -> bool {
+    snippets.iter().any(|text| {
+        text.contains("offset")
+            && (text.contains("10000")
+                || text.contains("10,000")
+                || text.contains("limit")
+                || text.contains("exceed")
+                || text.contains("maximum"))
+    })
+}
+
+/// Classifies a non-200 PagerDuty REST API v2 HTTP status and body into a [`SourceError`].
+/// Reference: <https://docs.pagerduty.com/developer/errors>
+pub(crate) fn classify_http_error(status: StatusCode, body: &[u8]) -> SourceError {
+    let (code, snippets) = error_snippets(body);
+    if status == StatusCode::UNAUTHORIZED || matches!(code, Some(2006 | 2012)) {
+        return SourceError::Authentication;
+    }
+    if status == StatusCode::PAYMENT_REQUIRED || code == Some(2014) {
+        return SourceError::PlanNotIncluded;
+    }
+    if status == StatusCode::TOO_MANY_REQUESTS || code == Some(2020) {
+        return SourceError::RateLimited;
+    }
+    if status == StatusCode::FORBIDDEN {
+        return if mentions_plan_gating(&snippets) {
+            SourceError::PlanNotIncluded
+        } else {
+            SourceError::ScopeDenied
+        };
+    }
+    if status == StatusCode::BAD_REQUEST {
+        return if mentions_pagination_ceiling(&snippets) {
+            SourceError::PaginationGap
+        } else {
+            SourceError::InvalidResponse
+        };
+    }
+    SourceError::Unavailable
+}
+
+fn map_page_error(first: bool, error: SourceError) -> SourceError {
+    match error {
+        SourceError::Authentication
+        | SourceError::ScopeDenied
+        | SourceError::PlanNotIncluded
+        | SourceError::RateLimited => error,
+        other if first => other,
+        _ => SourceError::PaginationGap,
+    }
+}
+
+fn non_empty_id(value: &str) -> Option<String> {
+    let trimmed = value.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_owned())
+}
+
+fn oncall_dedup_key(oncall: &Oncall) -> Option<String> {
+    Some(format!(
+        "{}|{}|{}|{}|{}|{}",
+        oncall.escalation_policy_id.as_deref().unwrap_or(""),
+        oncall
+            .escalation_level
+            .map(|level| level.to_string())
+            .unwrap_or_default(),
+        oncall.schedule_id.as_deref().unwrap_or(""),
+        oncall.user_id.as_deref().unwrap_or(""),
+        oncall.start.map(|ts| ts.to_rfc3339()).unwrap_or_default(),
+        oncall.end.map(|ts| ts.to_rfc3339()).unwrap_or_default(),
+    ))
+}
+
+/// Read-only PagerDuty REST API v2 and OAuth 2.0 HTTP client.
+pub struct PagerdutyClient {
+    client: Client,
+    api_origin: Url,
+    token_origin: Url,
+    backoff_unit: Duration,
+}
+
+impl fmt::Debug for PagerdutyClient {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("PagerdutyClient")
+            .field("api_origin", &canonical_origin(&self.api_origin))
+            .field("token_origin", &canonical_origin(&self.token_origin))
+            .finish_non_exhaustive()
+    }
+}
+
+impl PagerdutyClient {
+    pub fn new(api_origin: Url, token_origin: Url) -> Result<Self, SourceError> {
+        let https_only = api_origin.scheme() == "https" && token_origin.scheme() == "https";
+        let client = Client::builder()
+            .https_only(https_only)
+            .redirect(Policy::none())
+            .timeout(REQUEST_TIMEOUT)
+            .user_agent("Open Compliance")
+            .build()
+            .map_err(|_| SourceError::Unavailable)?;
+        Ok(Self {
+            client,
+            api_origin,
+            token_origin,
+            backoff_unit: BACKOFF_UNIT,
+        })
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_backoff_unit(mut self, unit: Duration) -> Self {
+        self.backoff_unit = unit;
+        self
+    }
+
+    /// Obtains an OAuth 2.0 bearer token for the specified scopes.
+    pub async fn oauth_token(
+        &self,
+        region: Region,
+        subdomain: &str,
+        client_id: &str,
+        secret: &SecretValue,
+        scopes: &[&str],
+        deadline: Instant,
+    ) -> Result<AuthHeader, TokenFailure> {
+        request_oauth_token(
+            &self.client,
+            &self.token_origin,
+            region,
+            subdomain,
+            client_id,
+            secret,
+            scopes,
+            self.backoff_unit,
+            deadline,
+        )
+        .await
+    }
+
+    /// Obtains a short-lived bearer token carrying the seven core read-only scopes.
+    pub async fn core_oauth_token(
+        &self,
+        region: Region,
+        subdomain: &str,
+        client_id: &str,
+        secret: &SecretValue,
+        deadline: Instant,
+    ) -> Result<AuthHeader, TokenFailure> {
+        self.oauth_token(
+            region,
+            subdomain,
+            client_id,
+            secret,
+            &CORE_OAUTH_SCOPES,
+            deadline,
+        )
+        .await
+    }
+
+    /// Obtains an isolated bearer token for the optional plan-gated `audit_records.read` scope so
+    /// an OAuth app holding only the seven core scopes still completes Checks 1-3 cleanly.
+    pub async fn audit_oauth_token(
+        &self,
+        region: Region,
+        subdomain: &str,
+        client_id: &str,
+        secret: &SecretValue,
+        deadline: Instant,
+    ) -> Result<AuthHeader, TokenFailure> {
+        self.oauth_token(
+            region,
+            subdomain,
+            client_id,
+            secret,
+            &[SCOPE_AUDIT_RECORDS],
+            deadline,
+        )
+        .await
+    }
+
+    fn build_url(&self, path: &str, query: &[(&str, &str)]) -> Url {
+        let mut url = self.api_origin.clone();
+        url.set_path(path);
+        url.set_query(None);
+        url.set_fragment(None);
+        if !query.is_empty() {
+            let mut pairs = url.query_pairs_mut();
+            for (key, value) in query {
+                pairs.append_pair(key, value);
+            }
+        }
+        url
+    }
+
+    /// Performs one read-only GET against the PagerDuty REST API v2 with bounded 429 retries.
+    pub async fn get_json_bytes(
+        &self,
+        url: Url,
+        auth: &AuthHeader,
+        deadline: Instant,
+    ) -> Result<Vec<u8>, SourceError> {
+        let mut rate_limited = false;
+        let mut retries = 0u32;
+        loop {
+            let request = self
+                .client
+                .get(url.clone())
+                .header(header::ACCEPT, ACCEPT_V2)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::AUTHORIZATION, auth.header_value());
+            let response = match tokio::time::timeout_at(deadline, request.send()).await {
+                Ok(Ok(response)) => response,
+                Ok(Err(_)) => return Err(SourceError::Unavailable),
+                Err(_) if rate_limited => return Err(SourceError::RateLimited),
+                Err(_) => return Err(SourceError::Unavailable),
+            };
+            let status = response.status();
+            if status == StatusCode::OK {
+                return match tokio::time::timeout_at(deadline, response.bytes()).await {
+                    Ok(Ok(bytes)) => Ok(bytes.to_vec()),
+                    Err(_) if rate_limited => Err(SourceError::RateLimited),
+                    Ok(Err(_)) | Err(_) => Err(SourceError::Unavailable),
+                };
+            }
+            if status == StatusCode::TOO_MANY_REQUESTS {
+                rate_limited = true;
+                if retries > BACKOFF_DOUBLINGS {
+                    return Err(SourceError::RateLimited);
+                }
+                let wait = wait_for_retry(response.headers(), self.backoff_unit, retries);
+                if wait >= deadline.saturating_duration_since(Instant::now()) {
+                    return Err(SourceError::RateLimited);
+                }
+                tokio::time::sleep(wait).await;
+                retries += 1;
+                continue;
+            }
+            let body = tokio::time::timeout_at(deadline, response.bytes())
+                .await
+                .ok()
+                .and_then(Result::ok)
+                .unwrap_or_default();
+            return Err(classify_http_error(status, &body));
+        }
+    }
+
+    /// Reads every page of a classic offset-paginated endpoint (`limit=100`, `offset`, `total=true`)
+    /// enforcing fail-closed completeness invariants and the 10,000-record classic ceiling.
+    pub async fn paginate_classic<T, F, K>(
+        &self,
+        path: &str,
+        extra_query: &[(&str, &str)],
+        auth: &AuthHeader,
+        deadline: Instant,
+        parse_page: F,
+        dedup_key: K,
+    ) -> Listing<T>
+    where
+        F: Fn(&[u8]) -> Option<ClassicPage<T>>,
+        K: Fn(&T) -> Option<String>,
+    {
+        let mut offset: u32 = 0;
+        let mut collected = Vec::new();
+        let mut seen_keys = HashSet::new();
+        let mut raw_count: usize = 0;
+        let mut expected_total: Option<u64> = None;
+        let mut page_number = 0usize;
+
+        loop {
+            page_number += 1;
+            let first = page_number == 1;
+            let limit_str = PAGE_LIMIT.to_string();
+            let offset_str = offset.to_string();
+            let mut query: Vec<(&str, &str)> = Vec::with_capacity(extra_query.len() + 3);
+            query.push(("limit", &limit_str));
+            query.push(("offset", &offset_str));
+            query.push(("total", "true"));
+            query.extend_from_slice(extra_query);
+            let url = self.build_url(path, &query);
+
+            let bytes = match self.get_json_bytes(url, auth, deadline).await {
+                Ok(bytes) => bytes,
+                Err(error) => {
+                    return Listing {
+                        items: collected,
+                        error: Some(map_page_error(first, error)),
+                    };
+                }
+            };
+
+            let Some(page) = parse_page(&bytes) else {
+                return Listing {
+                    items: collected,
+                    error: Some(if first {
+                        SourceError::InvalidResponse
+                    } else {
+                        SourceError::PaginationGap
+                    }),
+                };
+            };
+
+            if let Some(total) = page.total {
+                if total > u64::from(CLASSIC_PAGINATION_MAX_RECORDS) {
+                    return Listing {
+                        items: collected,
+                        error: Some(SourceError::PaginationGap),
+                    };
+                }
+                expected_total = Some(total);
+            }
+
+            let page_len = page.items.len();
+            let Some(next_raw) = raw_count.checked_add(page_len) else {
+                return Listing {
+                    items: collected,
+                    error: Some(SourceError::PaginationGap),
+                };
+            };
+            raw_count = next_raw;
+
+            for item in page.items {
+                let Some(key) = dedup_key(&item) else {
+                    return Listing {
+                        items: collected,
+                        error: Some(if first {
+                            SourceError::InvalidResponse
+                        } else {
+                            SourceError::PaginationGap
+                        }),
+                    };
+                };
+                if seen_keys.insert(key) {
+                    collected.push(item);
+                }
+            }
+
+            if page.more {
+                if page_len == 0 {
+                    return Listing {
+                        items: collected,
+                        error: Some(SourceError::PaginationGap),
+                    };
+                }
+                let next_offset = u32::try_from(page_len)
+                    .ok()
+                    .and_then(|count| offset.checked_add(count));
+                match next_offset {
+                    Some(next) if next < CLASSIC_PAGINATION_MAX_RECORDS => {
+                        offset = next;
+                    }
+                    _ => {
+                        return Listing {
+                            items: collected,
+                            error: Some(SourceError::PaginationGap),
+                        };
+                    }
+                }
+            } else {
+                if expected_total.is_some_and(|total| {
+                    (collected.len() as u64) < total || (raw_count as u64) < total
+                }) {
+                    return Listing {
+                        items: collected,
+                        error: Some(SourceError::PaginationGap),
+                    };
+                }
+                return Listing {
+                    items: collected,
+                    error: None,
+                };
+            }
+        }
+    }
+
+    /// Reads every page of a cursor-paginated endpoint (`limit=100`, `cursor`, `next_cursor`,
+    /// optional `more`) with cursor-loop, blank-cursor, and `more==true && next_cursor==None`
+    /// guards bounded by `deadline`.
+    pub async fn paginate_cursor<T, F, K>(
+        &self,
+        path: &str,
+        extra_query: &[(&str, &str)],
+        auth: &AuthHeader,
+        deadline: Instant,
+        parse_page: F,
+        dedup_key: K,
+    ) -> Listing<T>
+    where
+        F: Fn(&[u8]) -> Option<CursorPage<T>>,
+        K: Fn(&T) -> Option<String>,
+    {
+        let mut cursor: Option<String> = None;
+        let mut seen_cursors = HashSet::new();
+        let mut seen_keys = HashSet::new();
+        let mut collected = Vec::new();
+        let mut page_number = 0usize;
+
+        loop {
+            page_number += 1;
+            let first = page_number == 1;
+            let limit_str = PAGE_LIMIT.to_string();
+            let mut query: Vec<(&str, &str)> = Vec::with_capacity(extra_query.len() + 2);
+            query.push(("limit", &limit_str));
+            query.extend_from_slice(extra_query);
+            if let Some(current) = cursor.as_deref() {
+                query.push(("cursor", current));
+            }
+            let url = self.build_url(path, &query);
+
+            let bytes = match self.get_json_bytes(url, auth, deadline).await {
+                Ok(bytes) => bytes,
+                Err(error) => {
+                    return Listing {
+                        items: collected,
+                        error: Some(map_page_error(first, error)),
+                    };
+                }
+            };
+
+            let Some(page) = parse_page(&bytes) else {
+                return Listing {
+                    items: collected,
+                    error: Some(if first {
+                        SourceError::InvalidResponse
+                    } else {
+                        SourceError::PaginationGap
+                    }),
+                };
+            };
+
+            for item in page.items {
+                let Some(key) = dedup_key(&item) else {
+                    return Listing {
+                        items: collected,
+                        error: Some(if first {
+                            SourceError::InvalidResponse
+                        } else {
+                            SourceError::PaginationGap
+                        }),
+                    };
+                };
+                if seen_keys.insert(key) {
+                    collected.push(item);
+                }
+            }
+
+            match page.next_cursor {
+                Some(next) => {
+                    if next.trim().is_empty() || !seen_cursors.insert(next.clone()) {
+                        return Listing {
+                            items: collected,
+                            error: Some(SourceError::PaginationGap),
+                        };
+                    }
+                    cursor = Some(next);
+                }
+                None => {
+                    if page.more == Some(true) {
+                        return Listing {
+                            items: collected,
+                            error: Some(SourceError::PaginationGap),
+                        };
+                    }
+                    return Listing {
+                        items: collected,
+                        error: None,
+                    };
+                }
+            }
+        }
+    }
+
+    /// Lists all PagerDuty services (`GET /services`, scope `services.read`).
+    pub async fn services(&self, auth: &AuthHeader, deadline: Instant) -> Listing<Service> {
+        self.paginate_classic(
+            SERVICES_PATH,
+            &[],
+            auth,
+            deadline,
+            |bytes| {
+                let page: ServicesPage = serde_json::from_slice(bytes).ok()?;
+                let items = page
+                    .services
+                    .into_iter()
+                    .map(|raw| Service {
+                        id: raw.id,
+                        name: raw.name,
+                        summary: raw.summary,
+                        status: raw.status,
+                        escalation_policy_id: raw
+                            .escalation_policy
+                            .as_ref()
+                            .map(|ep| ep.id.clone()),
+                        escalation_policy_summary: raw.escalation_policy.and_then(|ep| ep.summary),
+                    })
+                    .collect();
+                Some(ClassicPage {
+                    items,
+                    more: page.more,
+                    total: page.total,
+                })
+            },
+            |service| non_empty_id(&service.id),
+        )
+        .await
+    }
+
+    /// Lists all PagerDuty escalation policies (`GET /escalation_policies`, scope
+    /// `escalation_policies.read`).
+    pub async fn escalation_policies(
+        &self,
+        auth: &AuthHeader,
+        deadline: Instant,
+    ) -> Listing<EscalationPolicy> {
+        self.paginate_classic(
+            ESCALATION_POLICIES_PATH,
+            &[],
+            auth,
+            deadline,
+            |bytes| {
+                let page: EscalationPoliciesPage = serde_json::from_slice(bytes).ok()?;
+                let items = page
+                    .escalation_policies
+                    .into_iter()
+                    .map(|raw| EscalationPolicy {
+                        id: raw.id,
+                        name: raw.name,
+                        summary: raw.summary,
+                        escalation_rules: raw
+                            .escalation_rules
+                            .into_iter()
+                            .map(|rule| EscalationRule {
+                                id: rule.id,
+                                escalation_delay_in_minutes: rule.escalation_delay_in_minutes,
+                                targets: rule
+                                    .targets
+                                    .into_iter()
+                                    .map(|target| EscalationTarget {
+                                        id: target.id,
+                                        kind: target.kind,
+                                        summary: target.summary,
+                                    })
+                                    .collect(),
+                            })
+                            .collect(),
+                    })
+                    .collect();
+                Some(ClassicPage {
+                    items,
+                    more: page.more,
+                    total: page.total,
+                })
+            },
+            |policy| non_empty_id(&policy.id),
+        )
+        .await
+    }
+
+    /// Lists all PagerDuty v2 on-call schedules (`GET /schedules`, scope `schedules.read`).
+    pub async fn schedules(&self, auth: &AuthHeader, deadline: Instant) -> Listing<Schedule> {
+        self.paginate_classic(
+            SCHEDULES_PATH,
+            &[],
+            auth,
+            deadline,
+            |bytes| {
+                let page: SchedulesPage = serde_json::from_slice(bytes).ok()?;
+                let items = page
+                    .schedules
+                    .into_iter()
+                    .map(|raw| Schedule {
+                        id: raw.id,
+                        name: raw.name,
+                        summary: raw.summary,
+                        time_zone: raw.time_zone,
+                        users: raw
+                            .users
+                            .into_iter()
+                            .map(|user| UserReference {
+                                id: user.id,
+                                summary: user.summary,
+                            })
+                            .collect(),
+                    })
+                    .collect();
+                Some(ClassicPage {
+                    items,
+                    more: page.more,
+                    total: page.total,
+                })
+            },
+            |schedule| non_empty_id(&schedule.id),
+        )
+        .await
+    }
+
+    /// Lists active PagerDuty on-call entries at the current moment (`GET /oncalls` with `since`
+    /// and `until` omitted per PagerDuty OpenAPI v3 so PagerDuty evaluates current time `now`,
+    /// scope `oncalls.read`).
+    pub async fn oncalls(&self, auth: &AuthHeader, deadline: Instant) -> Listing<Oncall> {
+        self.paginate_classic(
+            ONCALLS_PATH,
+            &[],
+            auth,
+            deadline,
+            |bytes| {
+                let page: OncallsPage = serde_json::from_slice(bytes).ok()?;
+                let items = page
+                    .oncalls
+                    .into_iter()
+                    .map(|raw| Oncall {
+                        escalation_policy_id: raw
+                            .escalation_policy
+                            .as_ref()
+                            .map(|ep| ep.id.clone()),
+                        escalation_policy_summary: raw.escalation_policy.and_then(|ep| ep.summary),
+                        escalation_level: raw.escalation_level,
+                        schedule_id: raw.schedule.as_ref().map(|schedule| schedule.id.clone()),
+                        schedule_kind: raw
+                            .schedule
+                            .as_ref()
+                            .and_then(|schedule| schedule.kind.clone()),
+                        schedule_summary: raw.schedule.and_then(|schedule| schedule.summary),
+                        user_id: raw.user.as_ref().map(|user| user.id.clone()),
+                        user_summary: raw.user.and_then(|user| user.summary),
+                        start: raw.start,
+                        end: raw.end,
+                    })
+                    .collect();
+                Some(ClassicPage {
+                    items,
+                    more: page.more,
+                    total: page.total,
+                })
+            },
+            oncall_dedup_key,
+        )
+        .await
+    }
+
+    /// Lists all PagerDuty users (`GET /users`, scope `users.read`).
+    pub async fn users(&self, auth: &AuthHeader, deadline: Instant) -> Listing<User> {
+        self.paginate_classic(
+            USERS_PATH,
+            &[],
+            auth,
+            deadline,
+            |bytes| {
+                let page: UsersPage = serde_json::from_slice(bytes).ok()?;
+                let items = page
+                    .users
+                    .into_iter()
+                    .map(|raw| User {
+                        id: raw.id,
+                        name: raw.name,
+                        summary: raw.summary,
+                        email: raw.email,
+                        user_role: raw.user_role,
+                    })
+                    .collect();
+                Some(ClassicPage {
+                    items,
+                    more: page.more,
+                    total: page.total,
+                })
+            },
+            |user| non_empty_id(&user.id),
+        )
+        .await
+    }
+}

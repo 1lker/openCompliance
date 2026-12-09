@@ -31,7 +31,7 @@ use crate::{
     heroku_connector, intune, jamf_pro, jumpcloud_connector, microsoft_defender_endpoint,
     mongodb_atlas_connector,
     netlify::rules as netlify,
-    okta_connector, render_connector, rippling,
+    okta_connector, pagerduty_connector, render_connector, rippling,
     slack_connector::rules as slack,
     supabase::rules as supabase,
     test_settings::{Parameter, ParameterInput, RuleParameterInput, RuleParameters},
@@ -578,6 +578,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     gitlab::CATALOG[3],
     crowdstrike_falcon::CATALOG,
     microsoft_defender_endpoint::CATALOG,
+    pagerduty_connector::CATALOG[0],
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -620,6 +621,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::crowdstrike_falcon::RULE,
         crate::microsoft_defender_endpoint::RULE,
     ])
+    .chain(pagerduty_connector::RULES)
     .chain([slack::LEAVERS_DEACTIVATED])
     .chain(crate::jumpcloud_connector::rules::RULES)
     .chain(crate::jumpcloud_connector::rules::V1_RULES)
@@ -734,6 +736,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(ado::JUDGES)
         .chain(bitbucket::JUDGES)
         .chain(gitlab::JUDGES)
+        .chain(pagerduty_connector::JUDGES)
         .collect()
 }
 
