@@ -522,6 +522,34 @@ fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
             event.nonconformity_title.clone().unwrap_or_default(),
         );
     }
+    if let Some(title) = &event.iso27001_soa_title {
+        return (
+            "iso27001_soa",
+            event.audit_item_id.clone().unwrap_or_default(),
+            title.clone(),
+        );
+    }
+    if let Some(title) = &event.risk_snapshot_title {
+        return (
+            "risk_snapshot",
+            event.audit_item_id.clone().unwrap_or_default(),
+            title.clone(),
+        );
+    }
+    if let Some(title) = &event.risk_treatment_item_title {
+        return (
+            "risk_treatment_item",
+            event.audit_item_id.clone().unwrap_or_default(),
+            title.clone(),
+        );
+    }
+    if let Some(title) = &event.isms_objective_title {
+        return (
+            "isms_objective",
+            event.audit_item_id.clone().unwrap_or_default(),
+            title.clone(),
+        );
+    }
     if let Some(rule) = &event.custom_rule_title {
         return ("custom_rule", String::new(), rule.clone());
     }
@@ -727,6 +755,10 @@ mod tests {
             internal_audit_title: None,
             management_review_title: None,
             nonconformity_title: None,
+            iso27001_soa_title: None,
+            risk_snapshot_title: None,
+            risk_treatment_item_title: None,
+            isms_objective_title: None,
         }
     }
 

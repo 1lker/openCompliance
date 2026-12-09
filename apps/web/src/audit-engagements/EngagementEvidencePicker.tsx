@@ -398,6 +398,8 @@ export function EngagementEvidencePicker({
   held,
   refusals = EMPTY_REFUSALS,
   extraTrayItems = [],
+  replacementCount = 0,
+  trayExtraNote,
   submitting,
   onChangeBundle,
   onAddSelection,
@@ -419,6 +421,10 @@ export function EngagementEvidencePicker({
   held?: HeldEvidence;
   refusals?: ReadonlyMap<string, RecordPeriod>;
   extraTrayItems?: readonly TrayItem[];
+  /** Count of 0-slot replacement items included in `extraTrayItems` (e.g. replacing an already-held ISO 27001 SoA). */
+  replacementCount?: number;
+  /** Optional extra note appended to the selection tray status line. */
+  trayExtraNote?: string;
   submitting: boolean;
   onChangeBundle: (updater: (prev: EvidenceSelectionBundle) => EvidenceSelectionBundle) => void;
   onAddSelection?: (selection: AuditSelection, label?: string) => void;
@@ -577,9 +583,11 @@ export function EngagementEvidencePicker({
   const atLimit = totalCount >= MAX_ENGAGEMENT_SELECTIONS;
   const pickerLimit = Math.max(MAX_ENGAGEMENT_SELECTIONS - heldCount, 0);
   const pickerCount = Math.max(totalCount - heldCount, 0);
-  const traySelectedCount = Math.max(committedCount - heldCount, 0);
+  const traySelectedCount = Math.max(committedCount - heldCount, 0) + replacementCount;
+  const trayLimit = pickerLimit + replacementCount;
   const trayNoteParts: string[] = [];
   if (heldCount > 0) trayNoteParts.push(`${heldCount} already in this engagement`);
+  if (trayExtraNote) trayNoteParts.push(trayExtraNote);
   if (candidates.pendingCount > 0) {
     trayNoteParts.push(
       candidates.pendingCount === 1
@@ -1459,7 +1467,7 @@ export function EngagementEvidencePicker({
         <SelectionTray
           items={trayItems}
           count={traySelectedCount}
-          limit={pickerLimit}
+          limit={trayLimit}
           note={trayNote}
           isDisabled={submitting}
         />

@@ -23,6 +23,7 @@ const PAGING_PARAMETER = /^(limit|before|after[A-Za-z]*)$/;
 const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/audit-engagements/{id}": "an engagement pins at most 50 selections, its scope entries included; a pinned policy lists only its revisions in force on the engagement's dates; each scope entry carries its 30 newest in-scope periods; its fieldwork changes are the engagement's own record, which the handoff carries in full",
   "/api/audit-engagements/{id}/continuity": "every GitHub repository selected during the engagement's period, which the auditor reads in full, and the other connectors from the fixed set the release supports",
+  "/api/audit-engagements/{id}/iso-27001-soa": "the engagement's selected approved Statement of Applicability returns the fixed set of 93 ISO/IEC 27001:2022 Annex A control entries",
   "/api/checks/{id}/exceptions": "a check returns the newest page of the earlier exceptions of its rule and target; older ones page through /exceptions/earlier",
   "/api/connector-coverage": "the connectors and the tests of each are the fixed set the release ships; a framework appears once per active pack",
   "/api/connectors/google-cloud": "the projects are the configured ones or the organization's, which every run reads in full; each lists the fixed set of Google Cloud tests",
@@ -82,6 +83,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/prowler-imports/settings": "workspace Prowler import settings return the fixed list of verified Prowler releases supported by this build",
   "/api/prowler-imports/catalog": "the verified Prowler AWS check catalog and services list ship with the release and have a fixed size",
   "/api/prowler-imports/{id}": "one scan's expected-scope assessments are bounded by the checks, regions and services configured for that scan",
+  "/api/iso-27001/readiness": "workspace ISO 27001 ISMS readiness summary across the fixed 7 Clauses 4–10, 93 Annex A controls, active Reduce-risk traceability, open gaps and engagement reviewer dispositions",
 };
 
 /** Lists of one record's own history that have no page yet; each is a follow-up, not a precedent. */

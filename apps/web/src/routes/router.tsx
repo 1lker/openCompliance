@@ -255,6 +255,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     ),
     ...screenOptions("frameworks", () => import("./screens/FrameworksScreen")),
   });
+  const iso27001IsmsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["iso27001-isms"],
+    validateSearch: searchParams("section", "version", "entry", "snapshot", "domain", "risk", "gapKind", "engagementId"),
+    ...screenOptions("iso27001-isms", () => import("./screens/Iso27001IsmsScreen")),
+  });
   const googleWorkspaceRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["google-workspace"],
@@ -617,6 +623,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       changesRoute,
       changeDetailRoute,
       frameworksRoute,
+      iso27001IsmsRoute,
       googleWorkspaceRoute,
       googleCloudRoute,
       slackRoute,

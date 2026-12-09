@@ -1342,6 +1342,31 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
       imports: [],
       nextAfter: null,
     }],
+    ["/api/iso-27001/readiness", {
+      packActivated: false,
+      readiness: null,
+      soaSummary: {
+        latestApproved: null,
+        activeDraft: null,
+        approvedCount: 0,
+        canSeedFromAdopted: false,
+        adoptedIsoControlCount: 0,
+      },
+      riskSummary: {
+        methodDocumented: false,
+        methodUpdatedAt: null,
+        totalRisks: 0,
+        untreatedCount: 0,
+        acceptedWithoutApprovalCount: 0,
+        overdueTreatmentItemCount: 0,
+        latestSnapshot: null,
+        snapshotCount: 0,
+      },
+      clauses: [],
+      traceability: [],
+      gaps: [],
+      reviewerDispositions: [],
+    }],
   ];
   for (const [path, body] of pages) ok(path, { access: operator, ...body });
   ok("/api/workspace/setup-check", {

@@ -248,6 +248,8 @@ pub mod evidence_links;
 pub mod evidence_requests;
 pub mod evidence_schedule;
 pub mod framework_references;
+pub mod isms_objectives;
+pub mod iso27001_soa;
 pub mod manual_evidence;
 pub mod policies;
 pub mod policy_templates;

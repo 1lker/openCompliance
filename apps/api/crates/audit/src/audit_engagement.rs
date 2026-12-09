@@ -26,7 +26,10 @@ use crate::{
     check_review,
     check_review_store::{self as reviews, Receipt},
     checks::SelfReportedSource,
-    control_register::applicability_statements::StatementHeader,
+    control_register::{
+        applicability_statements::StatementHeader, iso27001_soa::Iso27001SoaHeader,
+        program_risks::snapshots::RiskAssessmentSnapshotHeader,
+    },
     errors::{self, conflict, invalid, not_found},
     external_findings::{RECORDED_BY, REPORT_COLUMNS, Report, report_files},
     github_store::{self, ReviewCapture},
@@ -75,11 +78,13 @@ pub mod github_window_sample;
 pub mod governance_records;
 pub mod handoff;
 pub mod handoff_history;
+pub mod iso27001_soa;
 pub mod manual_evidence;
 pub mod period;
 pub mod policies;
 pub mod policy_rosters;
 mod prowler;
+pub mod risk_snapshots;
 pub mod risks;
 pub mod team;
 
@@ -148,7 +153,11 @@ const ENGAGEMENT_FIELDS: &str = concat!(
     ") sp
        WHERE _e.workspace_id = e.workspace_id AND _e.id = e.id)
     + (SELECT count(*) FROM audit_engagement_policy_rosters pr
-       WHERE pr.workspace_id = e.workspace_id AND pr.engagement_id = e.id) AS review_items,
+       WHERE pr.workspace_id = e.workspace_id AND pr.engagement_id = e.id)
+    + (SELECT count(*) FROM audit_engagement_iso27001_soa s
+       WHERE s.workspace_id = e.workspace_id AND s.engagement_id = e.id)
+    + (SELECT count(*) FROM audit_engagement_risk_snapshots rs
+       WHERE rs.workspace_id = e.workspace_id AND rs.engagement_id = e.id) AS review_items,
     (SELECT count(*) FROM audit_engagement_checks c
      WHERE c.workspace_id = e.workspace_id AND c.engagement_id = e.id AND NOT EXISTS (
          SELECT 1 FROM audit_engagement_feedback f
@@ -173,7 +182,17 @@ const ENGAGEMENT_FIELDS: &str = concat!(
        WHERE pr.workspace_id = e.workspace_id AND pr.engagement_id = e.id AND NOT EXISTS (
            SELECT 1 FROM audit_engagement_feedback f
            WHERE f.workspace_id = pr.workspace_id AND f.engagement_id = pr.engagement_id AND f.kind = 'disposition'
-             AND f.policy_roster_id = pr.id)) AS items_to_review,
+             AND f.policy_roster_id = pr.id))
+    + (SELECT count(*) FROM audit_engagement_iso27001_soa s
+       WHERE s.workspace_id = e.workspace_id AND s.engagement_id = e.id AND NOT EXISTS (
+           SELECT 1 FROM audit_engagement_feedback f
+           WHERE f.workspace_id = s.workspace_id AND f.engagement_id = s.engagement_id AND f.kind = 'disposition'
+             AND f.iso27001_soa_version_id = s.soa_version_id))
+    + (SELECT count(*) FROM audit_engagement_risk_snapshots rs
+       WHERE rs.workspace_id = e.workspace_id AND rs.engagement_id = e.id AND NOT EXISTS (
+           SELECT 1 FROM audit_engagement_feedback f
+           WHERE f.workspace_id = rs.workspace_id AND f.engagement_id = rs.engagement_id AND f.kind = 'disposition'
+             AND f.risk_snapshot_id = rs.snapshot_id)) AS items_to_review,
     (SELECT p.display_name FROM audit_engagement_reviewers r
      JOIN workspace_member_profiles p ON (p.workspace_id, p.member_id) = (r.workspace_id, r.invited_by_member_id)
      WHERE r.workspace_id = e.workspace_id AND r.engagement_id = e.id AND r.member_id = $3) AS invited_by_display_name,
@@ -339,6 +358,15 @@ pub struct CreateAuditEngagement {
     /// shared 50-item limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     nonconformity_ids: Vec<String>,
+    /// Optional approved ISO/IEC 27001:2022 Statement of Applicability version, counted as one
+    /// selection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    iso27001_soa_version_id: Option<String>,
+    /// Frozen Risk Assessment Snapshot IDs, included in the shared 50-item limit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    risk_snapshot_ids: Vec<String>,
 }
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
@@ -371,9 +399,11 @@ pub struct AuditEngagement {
     active_reviewers: i64,
     /// Reviewers the operator removed.
     removed_reviewers: i64,
-    /// Selected checks, reports, pinned policies, and policy rosters that take a reviewer disposition.
+    /// Selected checks, external reports, pinned policies, policy rosters, ISO 27001 Statements of
+    /// Applicability, and frozen risk assessment snapshots that take a reviewer disposition.
     review_items: i64,
-    /// Selected checks, reports, pinned policies, and policy rosters with no disposition yet.
+    /// Selected checks, external reports, pinned policies, policy rosters, ISO 27001 Statements of
+    /// Applicability, and frozen risk assessment snapshots with no disposition yet.
     items_to_review: i64,
     /// Who invited the current member, when the current member is on the audit team.
     #[schema(required = true)]
@@ -520,13 +550,21 @@ pub struct AuditEngagementDetail {
     /// Nonconformities and corrective actions pinned at the revision current when each was added.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     nonconformities: Vec<governance_records::SelectedNonconformity>,
+    /// Selected approved ISO/IEC 27001:2022 Statement of Applicability version header.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    iso27001_soa: Option<Iso27001SoaHeader>,
+    /// Selected frozen Risk Assessment Snapshot headers, newest first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    risk_snapshots: Vec<RiskAssessmentSnapshotHeader>,
     review_summary: ReviewSummary,
 }
 
-/// The selected checks, external reports, pinned policies, and frozen policy rosters by the
-/// latest disposition the audit team recorded on each: `accepted`, `flagged` (follow-up requested
-/// or exception noted) or `waitingForReview` (none yet). Other kinds carry no disposition, so they
-/// are not counted.
+/// The selected checks, external reports, pinned policies, frozen policy rosters, ISO 27001
+/// Statements of Applicability, and frozen risk assessment snapshots by the latest disposition the
+/// audit team recorded on each: `accepted`, `flagged` (follow-up requested or exception noted) or
+/// `waitingForReview` (none yet). Other kinds carry no disposition, so they are not counted.
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewSummary {
@@ -573,7 +611,19 @@ async fn review_summary(
                      WHERE f.workspace_id = pr.workspace_id AND f.engagement_id = pr.engagement_id
                        AND f.kind = 'disposition' AND f.policy_roster_id = pr.id
                      ORDER BY f.id DESC LIMIT 1)
-             FROM audit_engagement_policy_rosters pr WHERE pr.workspace_id = $1 AND pr.engagement_id = $2)
+             FROM audit_engagement_policy_rosters pr WHERE pr.workspace_id = $1 AND pr.engagement_id = $2
+             UNION ALL
+             SELECT (SELECT f.disposition FROM audit_engagement_feedback f
+                     WHERE f.workspace_id = s.workspace_id AND f.engagement_id = s.engagement_id
+                       AND f.kind = 'disposition' AND f.iso27001_soa_version_id = s.soa_version_id
+                     ORDER BY f.id DESC LIMIT 1)
+             FROM audit_engagement_iso27001_soa s WHERE s.workspace_id = $1 AND s.engagement_id = $2
+             UNION ALL
+             SELECT (SELECT f.disposition FROM audit_engagement_feedback f
+                     WHERE f.workspace_id = rs.workspace_id AND f.engagement_id = rs.engagement_id
+                       AND f.kind = 'disposition' AND f.risk_snapshot_id = rs.snapshot_id
+                     ORDER BY f.id DESC LIMIT 1)
+             FROM audit_engagement_risk_snapshots rs WHERE rs.workspace_id = $1 AND rs.engagement_id = $2)
          SELECT count(*) FILTER (WHERE disposition = 'accepted') AS accepted,
                 count(*) FILTER (WHERE disposition IN ('follow_up_requested', 'exception_noted')) AS flagged,
                 count(*) FILTER (WHERE disposition IS NULL) AS waiting_for_review
@@ -705,6 +755,11 @@ pub async fn create(
     input.auditor_firm.clone_from(&attributes.auditor_firm);
     let statement_id = input
         .applicability_statement_id
+        .as_deref()
+        .map(positive_id)
+        .transpose()?;
+    let iso27001_soa_version_id = input
+        .iso27001_soa_version_id
         .as_deref()
         .map(positive_id)
         .transpose()?;
@@ -894,6 +949,17 @@ pub async fn create(
     {
         return Err(selection_unavailable());
     }
+    if let Some(soa_version_id) = iso27001_soa_version_id {
+        iso27001_soa::attach(&mut tx, &member, &engagement, soa_version_id).await?;
+    }
+    let risk_snapshot_ids = input
+        .risk_snapshot_ids
+        .iter()
+        .map(|id| positive_id(id))
+        .collect::<Result<Vec<_>, _>>()?;
+    if !risk_snapshots::attach_many(&mut tx, &member, &engagement, &risk_snapshot_ids).await? {
+        return Err(selection_unavailable());
+    }
     event(
         &mut tx,
         &member,
@@ -956,6 +1022,9 @@ pub async fn read(
         governance_records::selected_management_reviews(&mut tx, &engagement).await?;
     let mut nonconformities =
         governance_records::selected_nonconformities(&mut tx, &engagement).await?;
+    let mut iso27001_soa = iso27001_soa::header(&mut tx, &engagement).await?;
+    let risk_snapshots =
+        risk_snapshots::selected_headers(&mut tx, &engagement, member.role).await?;
     let reviewers = team::reviewers(&mut tx, &member, &engagement.id).await?;
     let review_summary = review_summary(&mut tx, &engagement).await?;
     if selections.len()
@@ -971,6 +1040,8 @@ pub async fn read(
         + internal_audits.len()
         + management_reviews.len()
         + nonconformities.len()
+        + usize::from(iso27001_soa.is_some())
+        + risk_snapshots.len()
         + engagement.scope_entries.as_ref().map_or(0, Vec::len)
         > MAX_SELECTIONS
     {
@@ -992,6 +1063,7 @@ pub async fn read(
     people::as_seen_by(member.role, &mut internal_audits);
     people::as_seen_by(member.role, &mut management_reviews);
     people::as_seen_by(member.role, &mut nonconformities);
+    people::as_seen_by(member.role, &mut iso27001_soa);
     Ok(Json(AuditEngagementDetail {
         access: member,
         engagement,
@@ -1009,6 +1081,8 @@ pub async fn read(
         internal_audits,
         management_reviews,
         nonconformities,
+        iso27001_soa,
+        risk_snapshots,
         review_summary,
     }))
 }
@@ -1510,7 +1584,9 @@ async fn pinned_records(
               + (SELECT count(*) FROM audit_engagement_risks WHERE workspace_id = $1 AND engagement_id = $2)
               + (SELECT count(*) FROM audit_engagement_internal_audits WHERE workspace_id = $1 AND engagement_id = $2)
               + (SELECT count(*) FROM audit_engagement_management_reviews WHERE workspace_id = $1 AND engagement_id = $2)
-              + (SELECT count(*) FROM audit_engagement_nonconformities WHERE workspace_id = $1 AND engagement_id = $2)",
+              + (SELECT count(*) FROM audit_engagement_nonconformities WHERE workspace_id = $1 AND engagement_id = $2)
+              + (SELECT count(*) FROM audit_engagement_iso27001_soa WHERE workspace_id = $1 AND engagement_id = $2)
+              + (SELECT count(*) FROM audit_engagement_risk_snapshots WHERE workspace_id = $1 AND engagement_id = $2)",
     )
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
@@ -1664,7 +1740,9 @@ pub fn validate(input: &mut CreateAuditEngagement) -> Result<(NaiveDate, NaiveDa
         + input.document_version_selections.len()
         + input.internal_audit_ids.len()
         + input.management_review_ids.len()
-        + input.nonconformity_ids.len();
+        + input.nonconformity_ids.len()
+        + usize::from(input.iso27001_soa_version_id.is_some())
+        + input.risk_snapshot_ids.len();
     if input.title.is_empty()
         || input.title.chars().count() > limits::TITLE_MAX
         || input.title.chars().any(char::is_control)
@@ -1726,6 +1804,10 @@ pub fn validate(input: &mut CreateAuditEngagement) -> Result<(NaiveDate, NaiveDa
     governance_records::normalize_ids(&mut input.internal_audit_ids)?;
     governance_records::normalize_ids(&mut input.management_review_ids)?;
     governance_records::normalize_ids(&mut input.nonconformity_ids)?;
+    if let Some(soa_id) = input.iso27001_soa_version_id.as_deref() {
+        input.iso27001_soa_version_id = Some(positive_id(soa_id)?.to_string());
+    }
+    governance_records::normalize_ids(&mut input.risk_snapshot_ids)?;
     if input.selections.windows(2).any(|pair| pair[0] == pair[1])
         || policy_ids.windows(2).any(|pair| pair[0] == pair[1])
         || input

@@ -24,6 +24,8 @@ pub const VIEWED_EVENT_KINDS: &[&str] = &[
     "audit_nonconformity_read",
     "audit_policy_read",
     "audit_policy_roster_read",
+    "audit_iso27001_soa_read",
+    "audit_risk_snapshot_read",
 ];
 
 /// Every `access_events.kind` admitted on main paired with its plain-English label.
@@ -557,6 +559,61 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("bamboohr_schedule_configured", "BambooHR schedule updated"),
     ("deel_collected", "Deel check run"),
     ("deel_schedule_configured", "Deel schedule updated"),
+    (
+        "iso27001_soa_draft_created",
+        "ISO 27001 Statement of Applicability draft created",
+    ),
+    (
+        "iso27001_soa_draft_updated",
+        "ISO 27001 Statement of Applicability draft updated",
+    ),
+    (
+        "iso27001_soa_approved",
+        "ISO 27001 Statement of Applicability approved",
+    ),
+    (
+        "iso27001_soa_exported",
+        "ISO 27001 Statement of Applicability exported",
+    ),
+    ("risk_method_updated", "Risk assessment method updated"),
+    (
+        "risk_treatment_item_created",
+        "Risk treatment plan item added",
+    ),
+    (
+        "risk_treatment_item_updated",
+        "Risk treatment plan item updated",
+    ),
+    ("risk_snapshot_created", "Risk assessment snapshot frozen"),
+    (
+        "risk_snapshot_exported",
+        "Risk assessment snapshot exported",
+    ),
+    ("isms_objective_recorded", "ISMS objective recorded"),
+    (
+        "audit_iso27001_soa_selected",
+        "ISO 27001 Statement of Applicability selected for audit",
+    ),
+    (
+        "audit_iso27001_soa_removed",
+        "ISO 27001 Statement of Applicability removed from audit",
+    ),
+    (
+        "audit_iso27001_soa_read",
+        "Selected ISO 27001 Statement of Applicability viewed",
+    ),
+    (
+        "audit_risk_snapshot_selected",
+        "Risk assessment snapshot selected for audit",
+    ),
+    (
+        "audit_risk_snapshot_removed",
+        "Risk assessment snapshot removed from audit",
+    ),
+    (
+        "audit_risk_snapshot_read",
+        "Selected risk assessment snapshot viewed",
+    ),
 ];
 
 /// Returns true when `kind` is a known `access_events.kind` value.
@@ -601,8 +658,7 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration =
-            include_str!("../../../../migrations/0174_bamboohr_and_deel_connectors.sql");
+        let migration = include_str!("../../../../migrations/0175_iso27001_isms_readiness.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");

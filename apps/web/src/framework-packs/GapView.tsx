@@ -37,6 +37,7 @@ import { ReadinessText } from "../ui/status/ReadinessText";
 import { DocumentsNotCollectedText } from "../ui/status/DocumentsNotCollectedText";
 import { FreshnessText } from "../ui/status/FreshnessText";
 import { PinnedChecksText } from "../ui/status/PinnedChecksText";
+import { StatusMark } from "../ui/status/StatusMark";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import {
@@ -126,13 +127,15 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
   }
   const node = (requirement: Requirement): TreeListItemData => {
     const nested = children.get(requirement.identifier);
+    const controlCount = requirement.controls.length;
+    const controlCountLabel = `${controlCount} ${controlCount === 1 ? "control" : "controls"}`;
     return {
       id: requirement.identifier,
       label: <Text><MachineText as="span">{requirement.identifier}</MachineText> {requirement.title}</Text>,
       endContent: requirement.state === "no_control" ? <CoverageText coverage="no_control" />
         : requirement.state === "mapped" && requirement.readiness
-          ? <ReadinessText state={requirement.readiness} detail={narrow ? undefined : <Text as="span" hasTabularNumbers>{requirement.controls.length} mapped</Text>} />
-          : requirement.state === "mapped" ? <Text type="supporting" hasTabularNumbers>{requirement.controls.length} mapped</Text>
+          ? <ReadinessText state={requirement.readiness} detail={narrow ? undefined : <Text as="span" hasTabularNumbers>{controlCountLabel}</Text>} />
+          : requirement.state === "mapped" ? <Text type="supporting" hasTabularNumbers>{controlCountLabel}</Text>
             : undefined,
       isSelected: requirement.identifier === selected,
       isExpanded: true,
@@ -151,7 +154,9 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
 function ControlEvidenceText({ control, inline = false }: { control: MappedControl; inline?: boolean }) {
   const { evidence } = control;
   if (!evidence || control.applicability === "excluded") return <Text type="supporting" color="secondary">Not counted</Text>;
-  const freshness = <FreshnessText state={evidence.freshness.state} date={evidence.freshness.date} />;
+  const freshness = evidence.evidenceNotDefined
+    ? <StatusMark form="attention" label="Evidence not defined" />
+    : <FreshnessText state={evidence.freshness.state} date={evidence.freshness.date} />;
   const documents = <DocumentsNotCollectedText count={evidence.documentsNotCollected} />;
   const checks = <PinnedChecksText {...evidence.checks} />;
   if (!inline) return <TightStack>{freshness}{documents}{checks}</TightStack>;
@@ -443,6 +448,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
       : readiness.isPending || readiness.isPlaceholderData ? <MissingListSkeleton part={missing} />
         : undefined;
 
+  const isIso27001 = pack.origin === "shipped" && pack.framework === "iso-iec-27001" && pack.edition === "2022";
   const headerPrimary = (
     <Button label="Map control" variant="primary"
       onClick={() => startMapping({ requirement: selected && selected.state !== "section" ? selected.identifier : null, controlId: null })} />
@@ -476,7 +482,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
       : []),
     { label: "Requirements", value: <Text hasTabularNumbers>{total}</Text> },
     { label: "No control", value: <Text hasTabularNumbers>{view.counts.noControl}</Text> },
-    { label: "Mapped", value: <Text hasTabularNumbers>{view.counts.mapped}</Text> },
+    { label: "Controls mapped", value: <Text hasTabularNumbers>{`${view.counts.mapped} of ${total} have a control`}</Text> },
   ];
 
   const requirementsRegion = (
@@ -656,12 +662,27 @@ export default function GapView({ access, pack, requirement, missing, period, se
         <TightStack>
           <OriginLabel pack={view.pack} />
           <PackLicenceTrigger pack={view.pack} onOpen={() => setLicenceOpen(true)} />
+          {isIso27001 && (
+            <Link href={workspaceHref("iso27001-isms")} hasUnderline>
+              Open ISO 27001 ISMS workspace
+            </Link>
+          )}
         </TightStack>
       ) : (
         <InlineRow>
           <OriginLabel pack={view.pack} />
           <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
           <PackLicenceTrigger pack={view.pack} onOpen={() => setLicenceOpen(true)} />
+          {isIso27001 && (
+            <>
+              <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
+              <Text type="supporting">
+                <Link href={workspaceHref("iso27001-isms")} type="inherit" hasUnderline>
+                  Open ISO 27001 ISMS workspace
+                </Link>
+              </Text>
+            </>
+          )}
         </InlineRow>
       )}
       overlays={overlays}

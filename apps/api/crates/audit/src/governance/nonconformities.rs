@@ -981,12 +981,17 @@ pub async fn create_from_engagement_feedback(
                 f.disposition::text AS disposition,
                 f.message,
                 f.recorded_at,
-                COALESCE(c.title, ef.title, f.check_id, f.finding_id) AS default_title
+                COALESCE(c.title, ef.title, soa.title, snap.title, f.check_id, f.finding_id)
+                    AS default_title
          FROM audit_engagement_feedback f
          LEFT JOIN checks c
            ON (c.workspace_id, c.id) = (f.workspace_id, f.check_id)
          LEFT JOIN external_findings ef
            ON (ef.workspace_id, ef.id) = (f.workspace_id, f.finding_id)
+         LEFT JOIN iso27001_soa_versions soa
+           ON (soa.workspace_id, soa.id) = (f.workspace_id, f.iso27001_soa_version_id)
+         LEFT JOIN program_risk_assessment_snapshots snap
+           ON (snap.workspace_id, snap.id) = (f.workspace_id, f.risk_snapshot_id)
          WHERE f.workspace_id = $1 AND f.engagement_id = $2 AND f.id = $3
          FOR SHARE OF f",
     )
