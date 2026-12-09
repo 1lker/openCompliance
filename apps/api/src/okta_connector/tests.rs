@@ -809,3 +809,214 @@ async fn the_connectors_screen_shows_only_the_runs_of_the_org_the_deployment_rea
     assert_eq!(old["lastAttemptAt"], "2026-12-01T09:00:00Z");
     assert_eq!(old["lastRunCoverage"], "complete");
 }
+
+/// Every Okta roster decision (expected, excluded, changed exclusion, removed) is kept in
+/// `okta_roster_decisions` with its account, reason, expiry, actor and timestamp, linked by ID
+/// from `access_events`, even after later decisions replace or remove the live roster row.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn every_okta_roster_decision_is_kept_with_details_and_linked_to_activity_events() {
+    let pool = pool().await;
+    let state = app_state(&pool);
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let priya = session(&pool, &workspace, "priya", Role::Operator).await;
+    let omar = session(&pool, &workspace, "omar", Role::Operator).await;
+    let outsider = session(&pool, &other_workspace, "outsider", Role::Operator).await;
+    let fake = FakeOkta::start().await;
+    let (_dir, key, _) = private_key();
+    let okta = Some(Config::fixture(&workspace, fake.origin.clone(), key));
+
+    // A run records the discovered accounts' logins so Activity can name accounts by login.
+    started(&state, &okta, &priya, &workspace, "priya")
+        .await
+        .unwrap();
+    recorded_run(&pool, &workspace).await;
+
+    let mut expect_priya = roster_change(&workspace, "priya", "expected");
+    expect_priya["reason"] = json!("Platform super admin");
+    decided(&state, &okta, &priya, PRIYA, expect_priya)
+        .await
+        .unwrap();
+
+    let mut first_exclusion = roster_change(&workspace, "priya", "excluded");
+    first_exclusion["reason"] = json!("Covers support until the new hire starts");
+    first_exclusion["expiresOn"] = json!("2999-01-31");
+    decided(&state, &okta, &priya, LENA, first_exclusion)
+        .await
+        .unwrap();
+
+    let mut changed_exclusion = roster_change(&workspace, "omar", "excluded");
+    changed_exclusion["reason"] = json!("Extended while onboarding finishes");
+    changed_exclusion["expiresOn"] = json!("2999-03-15");
+    decided(&state, &okta, &omar, LENA, changed_exclusion)
+        .await
+        .unwrap();
+
+    let mut remove_lena = roster_change(&workspace, "omar", "removed");
+    remove_lena["reason"] = json!("Support handover finished");
+    decided(&state, &okta, &omar, LENA, remove_lena)
+        .await
+        .unwrap();
+
+    decided(
+        &state,
+        &okta,
+        &priya,
+        PRIYA,
+        roster_change(&workspace, "priya", "removed"),
+    )
+    .await
+    .unwrap();
+
+    // Removing an already-removed entry or sending an invalid exclusion writes no decision row.
+    let (status, error) = decided(
+        &state,
+        &okta,
+        &priya,
+        LENA,
+        roster_change(&workspace, "priya", "removed"),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"], "roster_entry_not_found");
+
+    let mut bad_exclusion = roster_change(&workspace, "priya", "excluded");
+    bad_exclusion["reason"] = json!("   ");
+    bad_exclusion["expiresOn"] = json!("2999-01-31");
+    let (status, _) = decided(&state, &okta, &priya, LENA, bad_exclusion)
+        .await
+        .unwrap_err();
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Another workspace's operator cannot write decisions against this Okta connection.
+    let (status, _) = decided(
+        &state,
+        &okta,
+        &outsider,
+        LENA,
+        roster_change(&other_workspace, "outsider", "expected"),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Both live roster rows were deleted, while every historical decision stays intact.
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM okta_admin_roster WHERE workspace_id = $1",
+            &workspace
+        )
+        .await,
+        0
+    );
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM okta_roster_decisions WHERE workspace_id = $1",
+            &other_workspace
+        )
+        .await,
+        0
+    );
+
+    #[allow(clippy::type_complexity)]
+    let kept: Vec<(
+        i64,
+        String,
+        String,
+        Option<String>,
+        Option<chrono::NaiveDate>,
+        String,
+        chrono::DateTime<chrono::Utc>,
+    )> = sqlx::query_as(
+        "SELECT id, user_id, decision, reason, expires_on, decided_by_member_id, decided_at
+         FROM okta_roster_decisions
+         WHERE workspace_id = $1
+         ORDER BY id",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+
+    let expected_first_expiry = chrono::NaiveDate::from_ymd_opt(2999, 1, 31);
+    let expected_second_expiry = chrono::NaiveDate::from_ymd_opt(2999, 3, 15);
+    let summary: Vec<(&str, &str, Option<&str>, Option<chrono::NaiveDate>, &str)> = kept
+        .iter()
+        .map(|(_, user, decision, reason, expiry, actor, _)| {
+            (
+                user.as_str(),
+                decision.as_str(),
+                reason.as_deref(),
+                *expiry,
+                actor.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        vec![
+            (
+                PRIYA,
+                "expected",
+                Some("Platform super admin"),
+                None,
+                "priya"
+            ),
+            (
+                LENA,
+                "excluded",
+                Some("Covers support until the new hire starts"),
+                expected_first_expiry,
+                "priya"
+            ),
+            (
+                LENA,
+                "excluded",
+                Some("Extended while onboarding finishes"),
+                expected_second_expiry,
+                "omar"
+            ),
+            (
+                LENA,
+                "removed",
+                Some("Support handover finished"),
+                None,
+                "omar"
+            ),
+            (PRIYA, "removed", None, None, "priya"),
+        ]
+    );
+    assert!(kept.windows(2).all(|pair| pair[0].6 <= pair[1].6));
+
+    // Each Activity event points at its immutable okta_roster_decisions row ID.
+    let events: Vec<(String, Option<String>)> = sqlx::query_as(
+        "SELECT member_id, audit_item_id
+         FROM access_events
+         WHERE workspace_id = $1 AND kind = 'okta_roster_changed'
+         ORDER BY id",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let expected_events: Vec<(String, Option<String>)> = kept
+        .iter()
+        .map(|(id, _, _, _, _, actor, _)| (actor.clone(), Some(id.to_string())))
+        .collect();
+    assert_eq!(events, expected_events);
+
+    // Account logins observed during the run stay cached after roster removal.
+    let lena_login: Option<String> = sqlx::query_scalar(
+        "SELECT login FROM okta_admin_accounts WHERE workspace_id = $1 AND user_id = $2",
+    )
+    .bind(&workspace)
+    .bind(LENA)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(lena_login.as_deref(), Some("lena.novak@northwind.example"));
+}

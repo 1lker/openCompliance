@@ -447,6 +447,7 @@ pub async fn store_run(
     .bind(Json(receipt))
     .fetch_one(&mut *connection)
     .await?;
+    roster::record_accounts(&mut *connection, &config.workspace, &receipt.inputs.accounts).await?;
     if let Some(member) = member {
         access::event(
             connection,
