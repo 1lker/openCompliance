@@ -445,7 +445,7 @@ pub enum SubscriptionAccess {
     NotEnabled,
 }
 
-#[derive(Serialize, ToSchema)]
+#[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = AzureSubscriptionVerification)]
 pub struct SubscriptionCheck {
@@ -530,9 +530,41 @@ pub fn missing_permissions(effective: &Value, required: &[&str]) -> Vec<String> 
         .collect()
 }
 
-/// Reads each configured subscription and the identity's effective permissions there, and
-/// names what each subscription lacks.
-pub async fn verify_with(fetch: &impl Fetch, config: &Config) -> Vec<SubscriptionCheck> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GraphConsent {
+    /// Microsoft Graph `User.Read.All` probe succeeded with a `"value"` array.
+    Granted,
+    /// Microsoft Graph refused the read (missing `User.Read.All` admin consent).
+    Missing,
+    /// Microsoft Graph rejected the bearer token (expired/invalid credential, never missing permission).
+    CredentialExpired,
+    /// Microsoft Graph throttled the probe (HTTP 429 past retry budget/deadline).
+    RateLimited,
+    /// Microsoft Graph could not be reached or answered with an unexpected payload/error.
+    Unavailable,
+}
+
+#[derive(Debug)]
+pub struct VerificationChecks {
+    pub subscriptions: Vec<SubscriptionCheck>,
+    pub graph_consent: Option<GraphConsent>,
+}
+
+/// Probes Microsoft Graph v1.0 once to confirm `User.Read.All` tenant admin consent.
+pub async fn check_graph_consent(fetch: &impl Fetch) -> GraphConsent {
+    match fetch.get_graph(collect::graph_users_probe_url()).await {
+        Ok(body) if body["value"].is_array() => GraphConsent::Granted,
+        Ok(_) => GraphConsent::Unavailable,
+        Err(SourceError::PermissionDenied) => GraphConsent::Missing,
+        Err(SourceError::CredentialExpired) => GraphConsent::CredentialExpired,
+        Err(SourceError::RateLimited) => GraphConsent::RateLimited,
+        Err(_) => GraphConsent::Unavailable,
+    }
+}
+
+/// Reads each configured subscription, its effective ARM permissions, and (when at least one
+/// subscription is readable) Microsoft Graph `User.Read.All` tenant admin consent.
+pub async fn verify_checks_with(fetch: &impl Fetch, config: &Config) -> VerificationChecks {
     let required = rules::permissions();
     let mut checks = Vec::new();
     for id in &config.subscriptions {
@@ -563,12 +595,62 @@ pub async fn verify_with(fetch: &impl Fetch, config: &Config) -> Vec<Subscriptio
             permissions_read,
         });
     }
-    checks
+    let has_readable = checks
+        .iter()
+        .any(|check| check.access == SubscriptionAccess::Readable);
+    let graph_consent = if has_readable {
+        let consent = check_graph_consent(fetch).await;
+        for check in checks
+            .iter_mut()
+            .filter(|check| check.access == SubscriptionAccess::Readable)
+        {
+            match consent {
+                GraphConsent::Granted => {}
+                GraphConsent::Missing => {
+                    if !check
+                        .missing_permissions
+                        .iter()
+                        .any(|permission| permission == rules::GRAPH_USER_READ_ALL)
+                    {
+                        check
+                            .missing_permissions
+                            .push(rules::GRAPH_USER_READ_ALL.to_owned());
+                    }
+                }
+                GraphConsent::CredentialExpired
+                | GraphConsent::RateLimited
+                | GraphConsent::Unavailable => {
+                    check.permissions_read = false;
+                }
+            }
+        }
+        Some(consent)
+    } else {
+        None
+    };
+    VerificationChecks {
+        subscriptions: checks,
+        graph_consent,
+    }
+}
+
+/// Reads each configured subscription, its effective ARM permissions, and Microsoft Graph
+/// `User.Read.All` consent, naming what each subscription lacks.
+pub async fn verify_with(fetch: &impl Fetch, config: &Config) -> Vec<SubscriptionCheck> {
+    verify_checks_with(fetch, config).await.subscriptions
 }
 
 impl SubscriptionCheck {
     pub fn access(&self) -> SubscriptionAccess {
         self.access
+    }
+
+    pub fn missing_permissions(&self) -> &[String] {
+        &self.missing_permissions
+    }
+
+    pub fn permissions_read(&self) -> bool {
+        self.permissions_read
     }
 
     /// Whether the permissions were read and none is missing.
@@ -577,7 +659,27 @@ impl SubscriptionCheck {
     }
 }
 
-pub(crate) fn verified_health(subscriptions: &[SubscriptionCheck]) -> HealthChange {
+impl Verification {
+    pub fn new(
+        access: Member,
+        credential_source: CredentialSource,
+        credential: CredentialState,
+        health: HealthState,
+        subscriptions: Vec<SubscriptionCheck>,
+    ) -> Self {
+        Self {
+            access,
+            checked_at: Utc::now(),
+            credential_source,
+            credential,
+            health,
+            required_permissions: rules::all_permissions(),
+            subscriptions,
+        }
+    }
+}
+
+pub fn verified_health(subscriptions: &[SubscriptionCheck]) -> HealthChange {
     let missing = subscriptions
         .iter()
         .any(|check| !check.missing_permissions.is_empty());
@@ -631,10 +733,14 @@ async fn read_azure(config: &Config) -> Result<Reading, AppError> {
         schedule::client().map_err(|_| AppError::internal(ErrorCode::ConnectorUnavailable))?;
     Ok(
         match auth::token(&client, &config.tenant_id, &config.credentials).await {
-            Ok(token) => (
-                CredentialState::Accepted,
-                verify_with(&Arm::new(client, token), config).await,
-            ),
+            Ok(token) => {
+                let graph_token =
+                    auth::graph_token(&client, &config.tenant_id, &config.credentials).await;
+                (
+                    CredentialState::Accepted,
+                    verify_with(&Arm::with_graph(client, token, graph_token), config).await,
+                )
+            }
             Err(error) => (
                 match error {
                     AuthError::Unreadable => CredentialState::Unreadable,
@@ -722,15 +828,13 @@ async fn verify_reading_inner(
         .await
         .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(Verification {
-        access: member,
-        checked_at: Utc::now(),
-        credential_source: config.credentials.source(),
+    Ok(Json(Verification::new(
+        member,
+        config.credentials.source(),
         credential,
-        health: change.state,
-        required_permissions: rules::permissions(),
+        change.state,
         subscriptions,
-    }))
+    )))
 }
 
 #[derive(Serialize, ToSchema)]
