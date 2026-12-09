@@ -610,17 +610,20 @@ export default function SelectedRiskSnapshotsSection({
         />
       )}
 
-      <RiskSnapshotInspectorDrawer
-        access={access}
-        engagementId={engagementId}
-        header={inspectingHeader}
-        latestDisposition={inspectingHeader ? dispositionsBySnapshotId.get(inspectingHeader.id)?.[0] : undefined}
-        isOpen={Boolean(inspectingId && inspectingHeader)}
-        returnFocusFallbackRef={headingFallbackRef}
-        onClose={() => setInspectingId(null)}
-        onEngagementMissing={onEngagementMissing}
-        onAuthFailure={onAuthFailure}
-      />
+      {inspectingId && inspectingHeader && (
+        <RiskSnapshotInspectorDrawer
+          key={inspectingId}
+          access={access}
+          engagementId={engagementId}
+          header={inspectingHeader}
+          latestDisposition={dispositionsBySnapshotId.get(inspectingHeader.id)?.[0]}
+          isOpen
+          returnFocusFallbackRef={headingFallbackRef}
+          onClose={() => setInspectingId(null)}
+          onEngagementMissing={onEngagementMissing}
+          onAuthFailure={onAuthFailure}
+        />
+      )}
 
       {selecting && canManage && access.role === "operator" && (
         <SelectRiskSnapshotDrawer

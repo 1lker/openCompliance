@@ -86,14 +86,16 @@ function countEvidenceSelections(
     + riskSnapshotIds.length;
 }
 
+type LabeledSelection = { id: string; label: string };
+
 /**
  * Mounted only once the operator expands ISO 27001 records in the create drawer so opening Create
  * audit engagement never reads ISO 27001 SoA versions or frozen risk snapshots unless requested.
  */
 function CreateEngagementIso27001Choices({
   access,
-  iso27001SoaVersionId,
-  riskSnapshotIds,
+  selectedIsoSoa,
+  selectedRiskSnapshots,
   disabled,
   canAddOne,
   canFitSnapshots,
@@ -102,15 +104,20 @@ function CreateEngagementIso27001Choices({
   onAuthFailure,
 }: {
   access: WorkspaceAccess;
-  iso27001SoaVersionId: string | null;
-  riskSnapshotIds: string[];
+  selectedIsoSoa: LabeledSelection | null;
+  selectedRiskSnapshots: readonly LabeledSelection[];
   disabled: boolean;
   canAddOne: boolean;
   canFitSnapshots: (nextCount: number) => boolean;
-  onChangeSoa: (next: string | null) => void;
-  onChangeSnapshots: (next: string[]) => void;
+  onChangeSoa: (next: LabeledSelection | null) => void;
+  onChangeSnapshots: (next: LabeledSelection[]) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const iso27001SoaVersionId = selectedIsoSoa?.id ?? null;
+  const riskSnapshotIds = useMemo(
+    () => selectedRiskSnapshots.map((item) => item.id),
+    [selectedRiskSnapshots],
+  );
   const onAccessError = useCallback((failure: unknown) => {
     if (isAuthError(failure)) onAuthFailure(failure);
   }, [onAuthFailure]);
@@ -141,11 +148,13 @@ function CreateEngagementIso27001Choices({
     if (snapCursor !== null && snapshots.status === "ready" && !snapshots.busy) void loadSnap.current(snapCursor);
   }, [snapCursor, snapshots.status, snapshots.busy]);
 
-  const soaOptions = (soaVersions.page?.items ?? []).map((item) => ({
+  const soaItems = soaVersions.page?.items ?? [];
+  const snapshotItems = snapshots.page?.items ?? [];
+  const soaOptions = soaItems.map((item) => ({
     value: item.id,
     label: `Version ${item.versionNumber} · ${item.title}`,
   }));
-  const snapshotOptions = (snapshots.page?.items ?? []).map((item) => ({
+  const snapshotOptions = snapshotItems.map((item) => ({
     value: item.id,
     label: `${item.title} (${formatDate(item.capturedOn)}, ${item.riskCount} ${item.riskCount === 1 ? "risk" : "risks"})`,
   }));
@@ -168,9 +177,17 @@ function CreateEngagementIso27001Choices({
         placeholder={soaLoading ? "Loading approved versions…" : soaOptions.length > 0 ? "Choose an approved version" : "No approved versions yet"}
         options={soaOptions}
         value={iso27001SoaVersionId}
-        onChange={(next) => {
-          if (next && !iso27001SoaVersionId && !canAddOne) return;
-          onChangeSoa(next);
+        onChange={(nextId) => {
+          if (!nextId) {
+            onChangeSoa(null);
+            return;
+          }
+          if (!iso27001SoaVersionId && !canAddOne) return;
+          const matched = soaItems.find((item) => item.id === nextId);
+          const label = matched
+            ? `Version ${matched.versionNumber} · ${matched.title}`
+            : (selectedIsoSoa?.id === nextId ? selectedIsoSoa.label : `ISO 27001 SoA ${nextId}`);
+          onChangeSoa({ id: nextId, label });
         }}
         hasClear
         isOptional
@@ -189,9 +206,14 @@ function CreateEngagementIso27001Choices({
         placeholder={snapLoading ? "Loading frozen snapshots…" : snapshotOptions.length > 0 ? "Choose frozen snapshots" : "No frozen snapshots yet"}
         options={snapshotOptions}
         value={riskSnapshotIds}
-        onChange={(next) => {
-          if (next.length > riskSnapshotIds.length && !canFitSnapshots(next.length)) return;
-          onChangeSnapshots(next);
+        onChange={(nextIds) => {
+          if (nextIds.length > riskSnapshotIds.length && !canFitSnapshots(nextIds.length)) return;
+          const loadedById = new Map(snapshotItems.map((item) => [item.id, item.title]));
+          const existingById = new Map(selectedRiskSnapshots.map((item) => [item.id, item.label]));
+          onChangeSnapshots(nextIds.map((id) => ({
+            id,
+            label: loadedById.get(id) ?? existingById.get(id) ?? id,
+          })));
         }}
         isOptional
         isLoading={snapLoading}
@@ -253,8 +275,13 @@ function CreateEngagementForm({
   const [windowSample, setWindowSample] = useState<WindowSample>();
   const [pendingCheckCount, setPendingCheckCount] = useState(0);
   const [browsingIso27001, setBrowsingIso27001] = useState(false);
-  const [iso27001SoaVersionId, setIso27001SoaVersionId] = useState<string | null>(null);
-  const [riskSnapshotIds, setRiskSnapshotIds] = useState<string[]>([]);
+  const [selectedIsoSoa, setSelectedIsoSoa] = useState<LabeledSelection | null>(null);
+  const [selectedRiskSnapshots, setSelectedRiskSnapshots] = useState<LabeledSelection[]>([]);
+  const iso27001SoaVersionId = selectedIsoSoa?.id ?? null;
+  const riskSnapshotIds = useMemo(
+    () => selectedRiskSnapshots.map((item) => item.id),
+    [selectedRiskSnapshots],
+  );
   const pointInTime = isPointInTime(assurance.type);
   // Evidence of a point-in-time engagement is judged up to and including its as-of date; its
   // stored period is that one day.
@@ -474,6 +501,28 @@ function CreateEngagementForm({
       })),
     };
   }), [assurance.scopeEntries, refusedScopeById]);
+
+  const isoTrayItems: TrayItem[] = useMemo(() => [
+    ...(selectedIsoSoa
+      ? [{
+        key: `iso27001_soa:${selectedIsoSoa.id}`,
+        label: selectedIsoSoa.label,
+        detail: <Text type="supporting" color="secondary">ISO 27001 SoA</Text>,
+        onRemove: () => setSelectedIsoSoa(null),
+      } satisfies TrayItem]
+      : []),
+    ...selectedRiskSnapshots.map((snap): TrayItem => ({
+      key: `risk_snapshot:${snap.id}`,
+      label: snap.label,
+      detail: <Text type="supporting" color="secondary">Risk assessment snapshot</Text>,
+      onRemove: () => setSelectedRiskSnapshots((prev) => prev.filter((item) => item.id !== snap.id)),
+    })),
+  ], [selectedIsoSoa, selectedRiskSnapshots]);
+
+  const extraTrayItems = useMemo(
+    () => [...scopeTrayItems, ...isoTrayItems],
+    [isoTrayItems, scopeTrayItems],
+  );
 
   const windowFrom = pointInTime ? undefined : periodFrom;
   const windowValid = !windowSample || (windowFits(windowSample.window, windowFrom, periodUntil)
@@ -802,7 +851,7 @@ function CreateEngagementForm({
           selectionLabels={selectionLabels}
           committedCount={committedCount}
           refusals={refusals}
-          extraTrayItems={scopeTrayItems}
+          extraTrayItems={extraTrayItems}
           submitting={submitting}
           onChangeBundle={setPinned}
           onAddSelection={addSelection}
@@ -838,13 +887,13 @@ function CreateEngagementForm({
           {browsingIso27001 && (
             <CreateEngagementIso27001Choices
               access={access}
-              iso27001SoaVersionId={iso27001SoaVersionId}
-              riskSnapshotIds={riskSnapshotIds}
+              selectedIsoSoa={selectedIsoSoa}
+              selectedRiskSnapshots={selectedRiskSnapshots}
               disabled={submitting}
               canAddOne={effectiveCount < MAX_ENGAGEMENT_SELECTIONS}
               canFitSnapshots={(nextCount) => effectiveCount - riskSnapshotIds.length + nextCount <= MAX_ENGAGEMENT_SELECTIONS}
-              onChangeSoa={setIso27001SoaVersionId}
-              onChangeSnapshots={setRiskSnapshotIds}
+              onChangeSoa={setSelectedIsoSoa}
+              onChangeSnapshots={setSelectedRiskSnapshots}
               onAuthFailure={guardAccess}
             />
           )}

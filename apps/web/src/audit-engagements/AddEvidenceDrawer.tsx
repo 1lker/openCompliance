@@ -16,7 +16,8 @@ import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError"
 import { withRequestTimeout } from "../shared/timeouts";
 import { formatDate } from "../ui/format";
 import { Actions, ContentStack, InlineRow } from "../ui/layout";
-import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { FormDrawer, FormDrawerFooterContent } from "../ui/overlay/FormDrawer";
+import { SelectionTray, type TrayItem } from "../ui/pickers/RecordPicker";
 import { AsOfDateContext } from "./assurance";
 import {
   emptyEvidenceSelectionBundle,
@@ -113,16 +114,79 @@ function ReadFailure({ read, noun }: { read: { status: string; canRetry: boolean
       description="Reload the page to read them again." />;
 }
 
+type LabeledSelection = { id: string; label: string };
+
 /**
- * Mounted only once the operator expands ISO 27001 records so opening Add evidence for policies,
- * risks, or documents never reads ISO 27001 SoA versions or frozen risk snapshots unless requested.
+ * Mounted only when the engagement still has remaining slot capacity or already has pending
+ * snapshot selections, avoiding unnecessary `/api/program/risks/snapshots` reads at 50/50.
+ */
+function Iso27001RiskSnapshotSelector({
+  access,
+  heldRiskSnapshotIds,
+  selectedRiskSnapshots,
+  onChangeRiskSnapshots,
+  busy,
+  onAuthFailure,
+}: {
+  access: WorkspaceAccess;
+  heldRiskSnapshotIds: readonly string[];
+  selectedRiskSnapshots: readonly LabeledSelection[];
+  onChangeRiskSnapshots: (next: LabeledSelection[]) => void;
+  busy: boolean;
+  onAuthFailure: (error?: ApiError) => void;
+}) {
+  const readSnapshots = useCallback(
+    (before: string | null, signal: AbortSignal) => listRiskAssessmentSnapshots(access, before, signal),
+    [access],
+  );
+  const snapshots = useEveryRecord(assuranceChoiceKeys.riskSnapshots(access), readSnapshots, onAuthFailure);
+
+  const snapshotOptions = snapshots.items
+    .filter((item) => !heldRiskSnapshotIds.includes(item.id))
+    .map((item) => ({
+      value: item.id,
+      label: `${item.title} (${formatDate(item.capturedOn)}, ${item.riskCount} ${item.riskCount === 1 ? "risk" : "risks"})`,
+    }));
+  const selectedIds = useMemo(
+    () => selectedRiskSnapshots.map((item) => item.id),
+    [selectedRiskSnapshots],
+  );
+
+  return (
+    <>
+      <ReadFailure read={snapshots} noun="Risk assessment snapshots" />
+      <MultiSelector
+        label="Frozen risk assessment snapshots"
+        placeholder={snapshots.status !== "ready" || snapshotOptions.length > 0 ? "Choose frozen snapshots" : "No other frozen snapshots"}
+        options={snapshotOptions}
+        value={selectedIds}
+        onChange={(nextIds) => {
+          const loadedById = new Map(snapshots.items.map((item) => [item.id, item.title]));
+          const existingById = new Map(selectedRiskSnapshots.map((item) => [item.id, item.label]));
+          onChangeRiskSnapshots(nextIds.map((id) => ({
+            id,
+            label: loadedById.get(id) ?? existingById.get(id) ?? id,
+          })));
+        }}
+        isLoading={snapshots.status === "loading"}
+        isDisabled={busy || snapshots.status !== "ready"}
+      />
+    </>
+  );
+}
+
+/**
+ * Mounted only once the operator expands ISO 27001 records (or when a full engagement can still
+ * replace its existing ISO 27001 SoA) so opening Add evidence for policies, risks, or documents
+ * never reads ISO 27001 SoA versions or frozen risk snapshots unless requested.
  */
 function Iso27001EvidenceSelectors({
   access,
   heldIsoSoaVersionId,
   heldRiskSnapshotIds,
-  isoSoaVersionId,
-  riskSnapshotIds,
+  selectedIsoSoa,
+  selectedRiskSnapshots,
+  canAddSnapshots,
   onChangeIsoSoa,
   onChangeRiskSnapshots,
   busy,
@@ -131,10 +195,11 @@ function Iso27001EvidenceSelectors({
   access: WorkspaceAccess;
   heldIsoSoaVersionId: string | null;
   heldRiskSnapshotIds: readonly string[];
-  isoSoaVersionId: string | null;
-  riskSnapshotIds: string[];
-  onChangeIsoSoa: (next: string | null) => void;
-  onChangeRiskSnapshots: (next: string[]) => void;
+  selectedIsoSoa: LabeledSelection | null;
+  selectedRiskSnapshots: readonly LabeledSelection[];
+  canAddSnapshots: boolean;
+  onChangeIsoSoa: (next: LabeledSelection | null) => void;
+  onChangeRiskSnapshots: (next: LabeledSelection[]) => void;
   busy: boolean;
   onAuthFailure: (error?: ApiError) => void;
 }) {
@@ -142,22 +207,11 @@ function Iso27001EvidenceSelectors({
     (before: string | null, signal: AbortSignal) => listApprovedIso27001SoaVersions(access, before, signal),
     [access],
   );
-  const readSnapshots = useCallback(
-    (before: string | null, signal: AbortSignal) => listRiskAssessmentSnapshots(access, before, signal),
-    [access],
-  );
   const soaVersions = useEveryRecord(assuranceChoiceKeys.iso27001SoaVersions(access), readSoaVersions, onAuthFailure);
-  const snapshots = useEveryRecord(assuranceChoiceKeys.riskSnapshots(access), readSnapshots, onAuthFailure);
 
   const soaOptions = soaVersions.items
     .filter((item) => item.id !== heldIsoSoaVersionId)
     .map((item) => ({ value: item.id, label: `Version ${item.versionNumber} · ${item.title}` }));
-  const snapshotOptions = snapshots.items
-    .filter((item) => !heldRiskSnapshotIds.includes(item.id))
-    .map((item) => ({
-      value: item.id,
-      label: `${item.title} (${formatDate(item.capturedOn)}, ${item.riskCount} ${item.riskCount === 1 ? "risk" : "risks"})`,
-    }));
 
   return (
     <ContentStack>
@@ -168,22 +222,32 @@ function Iso27001EvidenceSelectors({
           ? (heldIsoSoaVersionId ? "Replace selected version" : "Choose an approved version")
           : "No other approved versions"}
         options={soaOptions}
-        value={isoSoaVersionId}
-        onChange={onChangeIsoSoa}
+        value={selectedIsoSoa?.id ?? null}
+        onChange={(nextId) => {
+          if (!nextId) {
+            onChangeIsoSoa(null);
+            return;
+          }
+          const matched = soaVersions.items.find((item) => item.id === nextId);
+          const label = matched
+            ? `Version ${matched.versionNumber} · ${matched.title}`
+            : (selectedIsoSoa?.id === nextId ? selectedIsoSoa.label : `ISO 27001 SoA ${nextId}`);
+          onChangeIsoSoa({ id: nextId, label });
+        }}
         hasClear
         isOptional
         isDisabled={busy || soaVersions.status !== "ready"}
       />
-      <ReadFailure read={snapshots} noun="Risk assessment snapshots" />
-      <MultiSelector
-        label="Frozen risk assessment snapshots"
-        placeholder={snapshots.status !== "ready" || snapshotOptions.length > 0 ? "Choose frozen snapshots" : "No other frozen snapshots"}
-        options={snapshotOptions}
-        value={riskSnapshotIds}
-        onChange={onChangeRiskSnapshots}
-        isLoading={snapshots.status === "loading"}
-        isDisabled={busy || snapshots.status !== "ready"}
-      />
+      {(canAddSnapshots || selectedRiskSnapshots.length > 0) && (
+        <Iso27001RiskSnapshotSelector
+          access={access}
+          heldRiskSnapshotIds={heldRiskSnapshotIds}
+          selectedRiskSnapshots={selectedRiskSnapshots}
+          onChangeRiskSnapshots={onChangeRiskSnapshots}
+          busy={busy}
+          onAuthFailure={onAuthFailure}
+        />
+      )}
     </ContentStack>
   );
 }
@@ -234,8 +298,8 @@ export default function AddEvidenceDrawer({
   const queryClient = useQueryClient();
   const [bundle, setBundle] = useState<EvidenceSelectionBundle>(emptyEvidenceSelectionBundle);
   const [browsingIso27001, setBrowsingIso27001] = useState(false);
-  const [isoSoaVersionId, setIsoSoaVersionId] = useState<string | null>(null);
-  const [riskSnapshotIds, setRiskSnapshotIds] = useState<string[]>([]);
+  const [selectedIsoSoa, setSelectedIsoSoa] = useState<LabeledSelection | null>(null);
+  const [selectedRiskSnapshots, setSelectedRiskSnapshots] = useState<LabeledSelection[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [refusedRecords, setRefusedRecords] = useState<readonly RecordPeriod[]>([]);
@@ -257,15 +321,40 @@ export default function AddEvidenceDrawer({
     + bundle.internalAudits.length
     + bundle.managementReviews.length
     + bundle.nonconformities.length;
-  const isoSoaNewSlots = isoSoaVersionId && !heldIsoSoaVersionId ? 1 : 0;
-  const isoSlots = isoSoaNewSlots + riskSnapshotIds.length;
+  const isoSoaNewSlots = selectedIsoSoa && !heldIsoSoaVersionId ? 1 : 0;
+  const isReplacingIsoSoa = selectedIsoSoa !== null && heldIsoSoaVersionId !== null;
+  const isoSlots = isoSoaNewSlots + selectedRiskSnapshots.length;
   const chosenSlots = standardChosen + isoSlots;
-  const hasAnySelection = standardChosen > 0 || isoSoaVersionId !== null || riskSnapshotIds.length > 0;
+  const hasAnySelection = standardChosen > 0 || selectedIsoSoa !== null || selectedRiskSnapshots.length > 0;
   const committedCount = heldCount + chosenSlots;
   const remainingCapacity = Math.max(MAX_ENGAGEMENT_SELECTIONS - heldCount, 0);
-  const engagementFull = remainingCapacity === 0;
+  const canAddNewRecords = remainingCapacity > 0;
+  const canReplaceIsoSoa = heldIsoSoaVersionId !== null;
+  const engagementFull = !canAddNewRecords && !canReplaceIsoSoa;
   const fits = (count: number) => heldCount + count <= MAX_ENGAGEMENT_SELECTIONS;
   const canSubmit = !engagementFull && hasAnySelection && committedCount <= MAX_ENGAGEMENT_SELECTIONS;
+  const showIso27001Selectors = browsingIso27001 || selectedIsoSoa !== null || selectedRiskSnapshots.length > 0 || !canAddNewRecords;
+
+  const isoTrayItems: TrayItem[] = useMemo(() => [
+    ...(selectedIsoSoa
+      ? [{
+        key: `iso27001_soa:${selectedIsoSoa.id}`,
+        label: selectedIsoSoa.label,
+        detail: (
+          <Text type="supporting" color="secondary">
+            {heldIsoSoaVersionId ? "Replaces ISO 27001 SoA" : "ISO 27001 SoA"}
+          </Text>
+        ),
+        onRemove: () => setSelectedIsoSoa(null),
+      } satisfies TrayItem]
+      : []),
+    ...selectedRiskSnapshots.map((snap): TrayItem => ({
+      key: `risk_snapshot:${snap.id}`,
+      label: snap.label,
+      detail: <Text type="supporting" color="secondary">Risk assessment snapshot</Text>,
+      onRemove: () => setSelectedRiskSnapshots((prev) => prev.filter((item) => item.id !== snap.id)),
+    })),
+  ], [heldIsoSoaVersionId, selectedIsoSoa, selectedRiskSnapshots]);
 
   const held = useMemo(() => ({
     policyIds: heldPolicyIds,
@@ -314,7 +403,7 @@ export default function AddEvidenceDrawer({
     let anyAdded = false;
     let committedSteps = 0;
     let committedIso = false;
-    const pendingSnapshots = [...riskSnapshotIds];
+    const pendingSnapshots = selectedRiskSnapshots.map((item) => item.id);
     try {
       if (standardChosen > 0) {
         const policyIds = bundle.policies.map(({ id }) => id);
@@ -336,13 +425,13 @@ export default function AddEvidenceDrawer({
         committedSteps += 1;
         setBundle(emptyEvidenceSelectionBundle());
       }
-      if (isoSoaVersionId) {
-        await selectEngagementIso27001Soa(engagement.id, access, isoSoaVersionId, controller.signal);
+      if (selectedIsoSoa) {
+        await selectEngagementIso27001Soa(engagement.id, access, selectedIsoSoa.id, controller.signal);
         if (controller.signal.aborted) return;
         anyAdded = true;
         committedIso = true;
         committedSteps += 1;
-        setIsoSoaVersionId(null);
+        setSelectedIsoSoa(null);
       }
       for (const snapshotId of pendingSnapshots) {
         await selectEngagementRiskSnapshot(engagement.id, access, snapshotId, controller.signal);
@@ -350,7 +439,7 @@ export default function AddEvidenceDrawer({
         anyAdded = true;
         committedIso = true;
         committedSteps += 1;
-        setRiskSnapshotIds((prev) => prev.filter((id) => id !== snapshotId));
+        setSelectedRiskSnapshots((prev) => prev.filter((item) => item.id !== snapshotId));
       }
       if (committedIso) {
         void invalidateIso27001ReadinessForEngagement(queryClient, access);
@@ -395,7 +484,7 @@ export default function AddEvidenceDrawer({
     }
   }
 
-  const browseIso27001Button = !browsingIso27001 && (
+  const browseIso27001Button = !showIso27001Selectors && (
     <Actions stretchBelow="narrow">
       <Button
         label="Browse ISO 27001 records"
@@ -416,13 +505,15 @@ export default function AddEvidenceDrawer({
       submitLabel="Add evidence"
       isSubmitting={busy}
       isSubmitDisabled={!canSubmit}
-      isDirty={hasAnySelection}
+      isDirty={!engagementFull && hasAnySelection}
       error={error || undefined}
       disabledReason={
         engagementFull
           ? `This engagement already holds ${MAX_ENGAGEMENT_SELECTIONS} records, the most it can hold.`
           : !hasAnySelection
-            ? "Choose at least one record to add."
+            ? (canAddNewRecords
+              ? "Choose at least one record to add."
+              : "Choose an approved ISO 27001 Statement of Applicability version to replace the current one.")
             : committedCount > MAX_ENGAGEMENT_SELECTIONS
               ? `An engagement can hold at most ${MAX_ENGAGEMENT_SELECTIONS} records.`
               : undefined
@@ -455,22 +546,48 @@ export default function AddEvidenceDrawer({
               />
             </ContentStack>
           )}
-          <AsOfDateContext.Provider value={engagement.asOfOn ?? undefined}>
-            <EngagementEvidencePicker
-              access={access}
-              mode="add"
-              periodFrom={engagement.periodFrom}
-              periodUntil={engagement.periodUntil}
-              bundle={bundle}
-              committedCount={committedCount}
-              heldCount={heldCount}
-              held={held}
-              refusals={refusals}
-              submitting={busy}
-              onChangeBundle={setBundle}
-              onAuthFailure={onAuthFailure}
-            />
-          </AsOfDateContext.Provider>
+          {canAddNewRecords ? (
+            <AsOfDateContext.Provider value={engagement.asOfOn ?? undefined}>
+              <EngagementEvidencePicker
+                access={access}
+                mode="add"
+                periodFrom={engagement.periodFrom}
+                periodUntil={engagement.periodUntil}
+                bundle={bundle}
+                committedCount={committedCount}
+                heldCount={heldCount}
+                held={held}
+                refusals={refusals}
+                extraTrayItems={isoTrayItems}
+                replacementCount={isReplacingIsoSoa ? 1 : 0}
+                trayExtraNote={isReplacingIsoSoa ? "SoA replacement uses existing slot" : undefined}
+                submitting={busy}
+                onChangeBundle={setBundle}
+                onAuthFailure={onAuthFailure}
+              />
+            </AsOfDateContext.Provider>
+          ) : (
+            <>
+              <Banner
+                status="info"
+                title={`This engagement already holds ${MAX_ENGAGEMENT_SELECTIONS} records`}
+                description="No additional records can be added, but you can still replace the selected ISO 27001 Statement of Applicability below."
+              />
+              <FormDrawerFooterContent>
+                <SelectionTray
+                  items={isoTrayItems}
+                  count={isoTrayItems.length}
+                  limit={1}
+                  note={
+                    isReplacingIsoSoa
+                      ? `${heldCount} already in this engagement · replacing existing SoA`
+                      : `${heldCount} already in this engagement`
+                  }
+                  isDisabled={busy}
+                />
+              </FormDrawerFooterContent>
+            </>
+          )}
           <Divider />
           <ContentStack as="section" aria-labelledby="add-evidence-iso27001-heading">
             <InlineRow justify="between">
@@ -480,23 +597,26 @@ export default function AddEvidenceDrawer({
               {browseIso27001Button}
             </InlineRow>
             <Text as="p" color="secondary">
-              Share an approved 93-control ISO/IEC 27001:2022 Statement of Applicability version or frozen risk assessment snapshots.
+              {canAddNewRecords
+                ? "Share an approved 93-control ISO/IEC 27001:2022 Statement of Applicability version or frozen risk assessment snapshots."
+                : "Replace the selected 93-control ISO/IEC 27001:2022 Statement of Applicability version using its existing slot."}
             </Text>
-            {browsingIso27001 && (
+            {showIso27001Selectors && (
               <Iso27001EvidenceSelectors
                 access={access}
                 heldIsoSoaVersionId={heldIsoSoaVersionId}
                 heldRiskSnapshotIds={heldRiskSnapshotIds}
-                isoSoaVersionId={isoSoaVersionId}
-                riskSnapshotIds={riskSnapshotIds}
+                selectedIsoSoa={selectedIsoSoa}
+                selectedRiskSnapshots={selectedRiskSnapshots}
+                canAddSnapshots={canAddNewRecords}
                 onChangeIsoSoa={(next) => {
                   const nextNewSlots = next && !heldIsoSoaVersionId ? 1 : 0;
-                  if (nextNewSlots > isoSoaNewSlots && !fits(standardChosen + nextNewSlots + riskSnapshotIds.length)) return;
-                  setIsoSoaVersionId(next);
+                  if (nextNewSlots > isoSoaNewSlots && !fits(standardChosen + nextNewSlots + selectedRiskSnapshots.length)) return;
+                  setSelectedIsoSoa(next);
                 }}
-                onChangeRiskSnapshots={(next) => setRiskSnapshotIds(
-                  next.length > riskSnapshotIds.length && !fits(standardChosen + isoSoaNewSlots + next.length)
-                    ? riskSnapshotIds
+                onChangeRiskSnapshots={(next) => setSelectedRiskSnapshots(
+                  next.length > selectedRiskSnapshots.length && !fits(standardChosen + isoSoaNewSlots + next.length)
+                    ? selectedRiskSnapshots
                     : next,
                 )}
                 busy={busy}

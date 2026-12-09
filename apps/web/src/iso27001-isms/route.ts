@@ -1,8 +1,12 @@
 import type { PackKey } from "../framework-packs/transport";
 import { isProgramRecordId } from "../program-scope/transport";
+import { isAnnexACode } from "../risk-register/transport";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
 import { isOneOf, isValidId } from "../shared/decoders";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import type { IsmsGapKind } from "./transport";
+
+export type Iso27001NavigateOptions = boolean | Pick<NavigateSearchOptions, "replace" | "unwindPeek">;
 
 export const ISO27001_PACK_KEY: PackKey = {
   origin: "shipped",
@@ -38,8 +42,6 @@ const GAP_KINDS: ReadonlySet<IsmsGapKind> = new Set([
   "treatment_item_overdue",
 ]);
 
-const ANNEX_A_ENTRY_PATTERN = /^A\.[5-8]\.[1-9][0-9]?$/;
-
 export interface Iso27001Route {
   section: Iso27001Section;
   version: string | null;
@@ -62,7 +64,7 @@ export function parseIso27001Route(search: string): Iso27001Route {
   const version = isProgramRecordId(rawVersion) ? rawVersion : null;
 
   const rawEntry = params.get("entry");
-  const entry = rawEntry && ANNEX_A_ENTRY_PATTERN.test(rawEntry) ? rawEntry : null;
+  const entry = isAnnexACode(rawEntry) ? rawEntry : null;
 
   const rawSnapshot = params.get("snapshot");
   const snapshot = isProgramRecordId(rawSnapshot) ? rawSnapshot : null;

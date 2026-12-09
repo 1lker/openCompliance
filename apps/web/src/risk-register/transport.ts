@@ -6,7 +6,7 @@ import type { components, paths } from "../generated/schema";
 import { peopleOf, type OptionalPeople } from "../people/personRecord";
 import { decodeScopeEntrySummary, isProgramRecordId, listProgramRecords } from "../program-scope/transport";
 import { ApiError } from "../shared/apiError";
-import { isNonNegativeSafeInteger, isRecord, isTimestamp, isTrimmedText, trimProgramText } from "../shared/decoders";
+import { isNonNegativeSafeInteger, isOneOf, isRecord, isTimestamp, isTrimmedText, trimProgramText } from "../shared/decoders";
 import { LINKED_ITEMS_MAX, REGISTER_PAGE_SIZE, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import type { FieldProblem } from "../ui/feedback";
 import {
@@ -115,7 +115,7 @@ export const ANNEX_A_CODES: readonly string[] = ANNEX_A_DOMAINS.flatMap(({ prefi
 const ANNEX_A_CODE_SET: ReadonlySet<string> = new Set(ANNEX_A_CODES);
 
 export function isAnnexACode(value: unknown): value is string {
-  return typeof value === "string" && ANNEX_A_CODE_SET.has(value);
+  return isOneOf(ANNEX_A_CODE_SET, value);
 }
 
 function compareAscii(left: string, right: string): number {

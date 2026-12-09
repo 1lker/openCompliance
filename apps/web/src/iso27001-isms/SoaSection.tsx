@@ -46,7 +46,7 @@ import {
   iso27001SoaListQuery,
   upsertSoaHeaderInCache,
 } from "./queries";
-import { iso27001Href, type AnnexADomain, type Iso27001Route } from "./route";
+import { iso27001Href, type AnnexADomain, type Iso27001NavigateOptions, type Iso27001Route } from "./route";
 import SoaApproveDialog from "./SoaApproveDialog";
 import SoaEntryDrawer from "./SoaEntryDrawer";
 import {
@@ -222,7 +222,7 @@ export default function SoaSection({
   newDraftRequested: boolean;
   approveRequested: boolean;
   onClearExternalRequests: () => void;
-  onNavigate: (next: Partial<Iso27001Route>, replace?: boolean) => void;
+  onNavigate: (next: Partial<Iso27001Route>, options?: Iso27001NavigateOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const queryClient = useQueryClient();
@@ -437,7 +437,7 @@ export default function SoaSection({
     event.preventDefault();
     event.currentTarget.focus();
     selectedTriggerRef.current = event.currentTarget;
-    onNavigate({ section: "soa", version: currentVersion?.id ?? route.version, entry: code });
+    onNavigate({ section: "soa", entry: code }, { replace: route.entry !== null });
   }
 
   function registerRowLink(code: string) {
@@ -461,7 +461,7 @@ export default function SoaSection({
         const href = iso27001Href({
           ...route,
           section: "soa",
-          version: currentVersion?.id ?? route.version,
+          version: route.version,
           entry: entry.annexACode,
         });
         return (
@@ -542,7 +542,7 @@ export default function SoaSection({
         const href = iso27001Href({
           ...route,
           section: "soa",
-          version: currentVersion?.id ?? route.version,
+          version: route.version,
           entry: entry.annexACode,
         });
         return (
@@ -968,14 +968,14 @@ export default function SoaSection({
 
       {selectedEntry && currentVersion && (
         <SoaEntryDrawer
-          key={`${currentVersion.id}:${currentVersion.revision}:${selectedEntry.annexACode}`}
+          key={`${currentVersion.id}:${selectedEntry.annexACode}`}
           access={access}
           version={currentVersion}
           entry={selectedEntry}
           canManage={canManageSoa}
           returnFocusFallbackRef={selectedTriggerRef}
           onSaved={(updated, message) => {
-            onNavigate({ section: "soa", entry: null }, true);
+            onNavigate({ section: "soa", entry: null }, { unwindPeek: true });
             queryClient.setQueryData(iso27001IsmsKeys.soaDetail(access, updated.version.id), updated);
             upsertSoaHeaderInCache(queryClient, access, updated.version);
             invalidateSoaQueries(queryClient, access, updated.version.id);
@@ -985,7 +985,7 @@ export default function SoaSection({
             void detailQuery.refetch();
             void versionsQuery.refetch();
           }}
-          onClose={() => onNavigate({ section: "soa", entry: null }, true)}
+          onClose={() => onNavigate({ section: "soa", entry: null }, { unwindPeek: true })}
           onAccessChange={onAccessChange}
         />
       )}

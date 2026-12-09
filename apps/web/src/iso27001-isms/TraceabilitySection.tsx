@@ -4,7 +4,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { controlHref, controlRecordHref } from "../controls/links";
 import { packHref } from "../framework-packs/pack-display";
 import { riskRecordHref } from "../risk-register/route";
@@ -35,7 +35,7 @@ import {
   formatRiskRating,
   traceGapLabel,
 } from "./labels";
-import { ISO27001_PACK_KEY, iso27001Href, type Iso27001Route } from "./route";
+import { ISO27001_PACK_KEY, iso27001Href, type Iso27001NavigateOptions, type Iso27001Route } from "./route";
 import type { TraceabilityRow } from "./transport";
 
 function totalEvidenceNodes(row: TraceabilityRow): number {
@@ -81,12 +81,31 @@ export default function TraceabilitySection({
 }: {
   rows: readonly TraceabilityRow[];
   route: Iso27001Route;
-  onNavigate: (next: Partial<Iso27001Route>, replace?: boolean) => void;
+  onNavigate: (next: Partial<Iso27001Route>, options?: Iso27001NavigateOptions) => void;
 }) {
+  const rowTriggerRefs = useRef<Map<string, HTMLElement>>(new Map());
+  const traceFocusFallbackRef = useRef<HTMLElement | null>(null);
   const selectedRow = useMemo(
     () => (route.risk ? rows.find((row) => row.riskId === route.risk) ?? null : null),
     [route.risk, rows],
   );
+
+  useEffect(() => {
+    if (selectedRow) {
+      traceFocusFallbackRef.current =
+        rowTriggerRefs.current.get(selectedRow.riskId)
+        ?? document.getElementById("iso27001-traceability-heading");
+    } else if (!traceFocusFallbackRef.current?.isConnected) {
+      traceFocusFallbackRef.current = document.getElementById("iso27001-traceability-heading");
+    }
+  }, [selectedRow]);
+
+  function registerRowTrigger(riskId: string) {
+    return (node: HTMLElement | null) => {
+      if (node) rowTriggerRefs.current.set(riskId, node);
+      else rowTriggerRefs.current.delete(riskId);
+    };
+  }
 
   const columns: TableColumn<TraceabilityRow>[] = [
     {
@@ -171,12 +190,14 @@ export default function TraceabilitySection({
       width: pixel(136),
       renderCell: (row) => (
         <Button
+          ref={registerRowTrigger(row.riskId)}
           label="Inspect"
           aria-label={`Inspect traceability chain for ${row.riskTitle}`}
           variant="ghost"
           onClick={(event) => {
             event.currentTarget.focus();
-            onNavigate({ section: "traceability", risk: row.riskId });
+            traceFocusFallbackRef.current = event.currentTarget;
+            onNavigate({ section: "traceability", risk: row.riskId }, { replace: route.risk !== null });
           }}
         />
       ),
@@ -193,6 +214,7 @@ export default function TraceabilitySection({
           <ItemLines
             lead={(
               <Link
+                ref={registerRowTrigger(row.riskId)}
                 href={iso27001Href({ ...route, section: "traceability", risk: row.riskId })}
                 hasUnderline
                 aria-current={route.risk === row.riskId ? "true" : undefined}
@@ -200,7 +222,8 @@ export default function TraceabilitySection({
                   if (!isPlainLinkClick(event)) return;
                   event.preventDefault();
                   event.currentTarget.focus();
-                  onNavigate({ section: "traceability", risk: row.riskId });
+                  traceFocusFallbackRef.current = event.currentTarget;
+                  onNavigate({ section: "traceability", risk: row.riskId }, { replace: route.risk !== null });
                 }}
               >
                 {row.riskTitle}
@@ -228,6 +251,8 @@ export default function TraceabilitySection({
     <>
       <Region
         title="Treatment-to-evidence traceability"
+        headingId="iso27001-traceability-heading"
+        isFocusTarget
         description="Live chain for every risk treated with Reduce (Mitigate): risk → linked controls → Annex A references with edition → in-force policies → evidence."
         actions={(
           <Link href={workspaceHref("risk-register")} hasUnderline>
@@ -260,8 +285,10 @@ export default function TraceabilitySection({
 
       {selectedRow && (
         <InfoDrawer
+          key={selectedRow.riskId}
           isOpen
-          onClose={() => onNavigate({ section: "traceability", risk: null }, true)}
+          onClose={() => onNavigate({ section: "traceability", risk: null }, { unwindPeek: true })}
+          returnFocusFallbackRef={traceFocusFallbackRef}
           wholeTimes
           title={selectedRow.riskTitle}
           subtitle={`Risk revision ${selectedRow.riskRevision} · Reduce (Mitigate)`}

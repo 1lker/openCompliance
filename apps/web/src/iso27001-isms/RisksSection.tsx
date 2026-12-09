@@ -43,7 +43,7 @@ import {
 } from "./queries";
 import RiskMethodDrawer from "./RiskMethodDrawer";
 import RiskSnapshotDrawer from "./RiskSnapshotDrawer";
-import { iso27001Href, type Iso27001Route } from "./route";
+import { iso27001Href, type Iso27001NavigateOptions, type Iso27001Route } from "./route";
 import {
   createRiskAssessmentSnapshot,
   exportRiskAssessmentSnapshot,
@@ -199,7 +199,7 @@ export default function RisksSection({
   canManageRisk: boolean;
   freezeRequested: boolean;
   onClearExternalRequests: () => void;
-  onNavigate: (next: Partial<Iso27001Route>, replace?: boolean) => void;
+  onNavigate: (next: Partial<Iso27001Route>, options?: Iso27001NavigateOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const queryClient = useQueryClient();
@@ -208,6 +208,8 @@ export default function RisksSection({
   const [freezeDialogOpen, setFreezeDialogOpen] = useState(false);
   const [exportingId, setExportingId] = useState<string | null>(null);
   const exportControllerRef = useRef<AbortController | null>(null);
+  const rowTriggerRefs = useRef<Map<string, HTMLElement>>(new Map());
+  const snapshotFocusFallbackRef = useRef<HTMLElement | null>(null);
   const scopeKey = `${access.workspaceId}:${access.memberId}`;
 
   useEffect(() => {
@@ -237,6 +239,23 @@ export default function RisksSection({
 
   const method = methodQuery.data?.method ?? null;
   const snapshots = snapshotsQuery.data ?? [];
+
+  useEffect(() => {
+    if (route.snapshot) {
+      snapshotFocusFallbackRef.current =
+        rowTriggerRefs.current.get(route.snapshot)
+        ?? document.getElementById("iso27001-risk-snapshots-heading");
+    } else if (!snapshotFocusFallbackRef.current?.isConnected) {
+      snapshotFocusFallbackRef.current = document.getElementById("iso27001-risk-snapshots-heading");
+    }
+  }, [route.snapshot, snapshots]);
+
+  function registerSnapshotTrigger(id: string) {
+    return (node: HTMLElement | null) => {
+      if (node) rowTriggerRefs.current.set(id, node);
+      else rowTriggerRefs.current.delete(id);
+    };
+  }
 
   async function handleExportSnapshot(id: string) {
     if (exportingId) return;
@@ -273,13 +292,15 @@ export default function RisksSection({
         <ItemLines
           lead={(
             <Link
+              ref={registerSnapshotTrigger(snap.id)}
               href={iso27001Href({ ...route, section: "risks", snapshot: snap.id })}
               aria-current={route.snapshot === snap.id ? "true" : undefined}
               onClick={(event) => {
                 if (!isPlainLinkClick(event)) return;
                 event.preventDefault();
                 event.currentTarget.focus();
-                onNavigate({ snapshot: snap.id });
+                snapshotFocusFallbackRef.current = event.currentTarget;
+                onNavigate({ snapshot: snap.id }, { replace: route.snapshot !== null });
               }}
             >
               {snap.title}
@@ -319,7 +340,8 @@ export default function RisksSection({
             variant="ghost"
             onClick={(event) => {
               event.currentTarget.focus();
-              onNavigate({ snapshot: snap.id });
+              snapshotFocusFallbackRef.current = event.currentTarget;
+              onNavigate({ snapshot: snap.id }, { replace: route.snapshot !== null });
             }}
           />
           <Button
@@ -341,12 +363,15 @@ export default function RisksSection({
         <ItemLines
           lead={(
             <Link
+              ref={registerSnapshotTrigger(snap.id)}
               href={iso27001Href({ ...route, section: "risks", snapshot: snap.id })}
+              aria-current={route.snapshot === snap.id ? "true" : undefined}
               onClick={(event) => {
                 if (!isPlainLinkClick(event)) return;
                 event.preventDefault();
                 event.currentTarget.focus();
-                onNavigate({ snapshot: snap.id });
+                snapshotFocusFallbackRef.current = event.currentTarget;
+                onNavigate({ snapshot: snap.id }, { replace: route.snapshot !== null });
               }}
             >
               {snap.title}
@@ -521,6 +546,8 @@ export default function RisksSection({
 
       <Region
         title="Frozen risk assessment snapshots"
+        headingId="iso27001-risk-snapshots-heading"
+        isFocusTarget
         description="Point-in-time immutable snapshots capturing the risk assessment method, inherent and residual ratings, treatments, treatment plan items, linked controls, and acceptances."
       >
         {snapshotsQuery.isLoading && !snapshotsQuery.data ? (
@@ -604,7 +631,7 @@ export default function RisksSection({
               snapshot: created,
             });
             invalidateRiskAssessmentQueries(queryClient, access);
-            onNavigate({ snapshot: created.id });
+            onNavigate({ snapshot: created.id }, { replace: route.snapshot !== null });
             toast.done("Risk assessment snapshot frozen.");
           }}
           onClose={() => setFreezeDialogOpen(false)}
@@ -614,11 +641,13 @@ export default function RisksSection({
 
       {route.snapshot && (
         <RiskSnapshotDrawer
+          key={route.snapshot}
           access={access}
           snapshotId={route.snapshot}
           exporting={exportingId === route.snapshot}
+          returnFocusFallbackRef={snapshotFocusFallbackRef}
           onExport={(id) => void handleExportSnapshot(id)}
-          onClose={() => onNavigate({ snapshot: null }, true)}
+          onClose={() => onNavigate({ snapshot: null }, { unwindPeek: true })}
           onAccessChange={onAccessChange}
         />
       )}

@@ -5,7 +5,6 @@ import type {
   IsmsReviewerTargetKind,
   RiskAcceptanceState,
   RiskLevel,
-  RiskTreatmentItemStatus,
   RiskTreatmentStrategy,
 } from "./transport";
 
@@ -53,12 +52,6 @@ export const RISK_STRATEGY_LABELS: Record<RiskTreatmentStrategy, string> = {
 export function riskStrategyLabel(strategy: RiskTreatmentStrategy | null | undefined): string {
   return strategy ? RISK_STRATEGY_LABELS[strategy] : "No treatment recorded";
 }
-
-export const TREATMENT_ITEM_STATUS_LABELS: Record<RiskTreatmentItemStatus, string> = {
-  open: "Open",
-  in_progress: "In progress",
-  completed: "Completed",
-};
 
 export const OBJECTIVE_STATUS_LABELS: Record<IsmsObjectiveStatus, string> = {
   active: "Active",

@@ -25,6 +25,7 @@ import {
   buildIso27001Search,
   ISO27001_DESCRIPTION,
   parseIso27001Route,
+  type Iso27001NavigateOptions,
   type Iso27001Route,
   type Iso27001Section,
 } from "./route";
@@ -64,7 +65,17 @@ export default function Iso27001IsmsWorkspace({
   const [addObjectiveRequested, setAddObjectiveRequested] = useState(false);
   const seedControllerRef = useRef<AbortController | null>(null);
   const seedRequestIdRef = useRef<string | null>(null);
+  const sectionRef = useRef(route.section);
+  sectionRef.current = route.section;
   const scopeKey = `${access.workspaceId}:${access.memberId}`;
+
+  const abortOverviewSeed = useCallback(() => {
+    if (seedControllerRef.current) {
+      seedControllerRef.current.abort();
+      seedControllerRef.current = null;
+    }
+    setSeedingSoa(false);
+  }, []);
 
   useEffect(() => {
     seedRequestIdRef.current = null;
@@ -75,10 +86,19 @@ export default function Iso27001IsmsWorkspace({
     };
   }, [scopeKey]);
 
+  useEffect(() => {
+    if (route.section !== "overview") {
+      abortOverviewSeed();
+    }
+  }, [route.section, abortOverviewSeed]);
+
   const navigate = useCallback(
-    (next: Partial<Iso27001Route>, replace = false) => {
+    (next: Partial<Iso27001Route>, options?: Iso27001NavigateOptions) => {
       const merged: Iso27001Route = { ...route, ...next };
       const section = merged.section;
+      if (sectionRef.current === "overview" && section !== "overview") {
+        abortOverviewSeed();
+      }
       const cleaned: Iso27001Route = {
         section,
         version: section === "soa" ? merged.version : null,
@@ -89,9 +109,12 @@ export default function Iso27001IsmsWorkspace({
         gapKind: section === "gaps" ? merged.gapKind : null,
         engagementId: merged.engagementId,
       };
-      onNavigateSearch(buildIso27001Search(cleaned), { replace, settled: true });
+      const navOptions: NavigateSearchOptions = typeof options === "boolean"
+        ? { replace: options, settled: true }
+        : { ...options, settled: true };
+      onNavigateSearch(buildIso27001Search(cleaned), navOptions);
     },
-    [onNavigateSearch, route],
+    [abortOverviewSeed, onNavigateSearch, route],
   );
 
   const clearExternalRequests = useCallback(() => {
@@ -126,15 +149,19 @@ export default function Iso27001IsmsWorkspace({
         requestId,
         controller.signal,
       );
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || sectionRef.current !== "overview") return;
       seedRequestIdRef.current = null;
       queryClient.setQueryData(iso27001IsmsKeys.soaDetail(access, created.version.id), created);
       upsertSoaHeaderInCache(queryClient, access, created.version);
       invalidateSoaQueries(queryClient, access, created.version.id);
+      if (seedControllerRef.current === controller) {
+        seedControllerRef.current = null;
+        setSeedingSoa(false);
+      }
       navigate({ section: "soa", version: created.version.id, entry: null });
       toast.done(`Draft v${created.version.versionNumber} seeded from adopted ISO controls.`);
     } catch (failure: unknown) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || sectionRef.current !== "overview") return;
       if (isAuthError(failure)) {
         seedRequestIdRef.current = null;
         onAccessChange(failure);
@@ -156,6 +183,10 @@ export default function Iso27001IsmsWorkspace({
       } else if (code === "iso27001_soa_draft_already_exists") {
         toast.failed("An active Statement of Applicability draft already exists.");
         invalidateSoaQueries(queryClient, access);
+        if (seedControllerRef.current === controller) {
+          seedControllerRef.current = null;
+          setSeedingSoa(false);
+        }
         navigate({ section: "soa" });
       } else {
         toast.failed("Could not seed the Statement of Applicability from adopted controls.");
@@ -163,7 +194,7 @@ export default function Iso27001IsmsWorkspace({
     } finally {
       if (seedControllerRef.current === controller) {
         seedControllerRef.current = null;
-        if (!controller.signal.aborted) setSeedingSoa(false);
+        setSeedingSoa(false);
       }
     }
   }, [access, navigate, onAccessChange, queryClient, seedingSoa, toast]);

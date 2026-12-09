@@ -3,7 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
@@ -38,6 +38,7 @@ export default function RiskSnapshotDrawer({
   access,
   snapshotId,
   exporting,
+  returnFocusFallbackRef,
   onExport,
   onClose,
   onAccessChange,
@@ -45,6 +46,7 @@ export default function RiskSnapshotDrawer({
   access: WorkspaceAccess;
   snapshotId: string;
   exporting: boolean;
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onExport: (id: string) => void;
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
@@ -65,6 +67,7 @@ export default function RiskSnapshotDrawer({
     <InfoDrawer
       isOpen
       onClose={onClose}
+      returnFocusFallbackRef={returnFocusFallbackRef}
       wholeTimes
       title={snapshot?.title ?? "Risk assessment snapshot"}
       subtitle={snapshot ? `Frozen on ${formatDate(snapshot.capturedOn)} · Immutable record` : undefined}

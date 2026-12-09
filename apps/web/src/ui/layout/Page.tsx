@@ -142,8 +142,8 @@ export function Page({
 
   // Keep the active tab cleanly visible clear of TabList's `<`/`>` scroll arrows on narrow viewports
   // (pin tabs clear of the right arrow left, pin the last tab or right-aligned tabs full right so the
-  // right arrow clears, center middle tabs), while keying on active tab / label / geometry and
-  // respecting manual pointer/touch/wheel scrolling so arrow clicks are never overridden.
+  // right arrow clears, center middle tabs), while guarding programmatic scrolls so manual wheel,
+  // touch, and arrow-button scrolling are never overridden until the active tab actually changes.
   useEffect(() => {
     if (!tabsContainer) return;
 
@@ -152,14 +152,40 @@ export function Page({
     let rafIds: number[] = [];
     let settleTimer: number | null = null;
     let lastAlignedKey = "";
-    let lastActiveIndex = -1;
+    let lastActiveTabKey: string | null = null;
     let userScrolled = false;
+    let isProgrammaticScroll = false;
+    let programmaticTargetLeft: number | null = null;
+    let programmaticRafIds: number[] = [];
 
     const isActiveTab = (tab: HTMLElement): boolean =>
       tab.getAttribute("aria-selected") === "true" ||
       tab.getAttribute("aria-current") === "true" ||
       tab.getAttribute("aria-current") === "page" ||
       tab.hasAttribute("data-selected");
+
+    const getActiveTabKey = (tab: HTMLElement, index: number): string =>
+      tab.getAttribute("data-tab-value") || tab.getAttribute("id") || String(index);
+
+    const findActiveTab = (): {
+      allTabs: HTMLElement[];
+      activeIndex: number;
+      activeTab: HTMLElement;
+      activeTabKey: string;
+    } | null => {
+      const allTabs = Array.from(tabsContainer.querySelectorAll<HTMLElement>(TAB_SELECTOR));
+      if (allTabs.length === 0) return null;
+      const activeIndex = allTabs.findIndex(isActiveTab);
+      if (activeIndex < 0) return null;
+      const activeTab = allTabs[activeIndex];
+      if (!activeTab) return null;
+      return {
+        allTabs,
+        activeIndex,
+        activeTab,
+        activeTabKey: getActiveTabKey(activeTab, activeIndex),
+      };
+    };
 
     const findScroller = (activeTab: HTMLElement): HTMLElement | null => {
       let current: HTMLElement | null = activeTab.parentElement;
@@ -172,30 +198,44 @@ export function Page({
       return null;
     };
 
-    const alignActiveTab = (force: boolean) => {
-      const allTabs = Array.from(tabsContainer.querySelectorAll<HTMLElement>(TAB_SELECTOR));
-      if (allTabs.length === 0) return;
-      const activeIndex = allTabs.findIndex(isActiveTab);
-      if (activeIndex < 0) return;
-      if (activeIndex !== lastActiveIndex) {
-        userScrolled = false;
-        lastActiveIndex = activeIndex;
-      }
-      if (userScrolled && !force) return;
+    const clearProgrammaticGuard = () => {
+      for (const id of programmaticRafIds) cancelAnimationFrame(id);
+      programmaticRafIds = [];
+      isProgrammaticScroll = false;
+      programmaticTargetLeft = null;
+    };
 
-      const active = allTabs[activeIndex];
-      if (!active) return;
-      const scroller = findScroller(active);
+    const clearScheduled = () => {
+      for (const id of rafIds) cancelAnimationFrame(id);
+      rafIds = [];
+      if (settleTimer !== null) {
+        window.clearTimeout(settleTimer);
+        settleTimer = null;
+      }
+    };
+
+    const alignActiveTab = (force: boolean) => {
+      const activeInfo = findActiveTab();
+      if (!activeInfo) return;
+      const { allTabs, activeIndex, activeTab, activeTabKey } = activeInfo;
+      if (activeTabKey !== lastActiveTabKey) {
+        userScrolled = false;
+        lastAlignedKey = "";
+        lastActiveTabKey = activeTabKey;
+      }
+      if (userScrolled) return;
+
+      const scroller = findScroller(activeTab);
       if (!scroller) return;
 
       const maxScroll = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
       if (maxScroll <= 1) return;
 
-      const stateKey = `${activeIndex}|${active.textContent ?? ""}|${Math.round(scroller.clientWidth)}|${Math.round(scroller.scrollWidth)}`;
+      const stateKey = `${activeTabKey}|${activeTab.textContent ?? ""}|${Math.round(scroller.clientWidth)}|${Math.round(scroller.scrollWidth)}`;
       if (!force && stateKey === lastAlignedKey) return;
 
       const scrollerRect = scroller.getBoundingClientRect();
-      const tabRect = active.getBoundingClientRect();
+      const tabRect = activeTab.getBoundingClientRect();
       const tabLeftInScroller = (tabRect.left - scrollerRect.left) + scroller.scrollLeft;
       const tabRightInScroller = tabLeftInScroller + tabRect.width;
 
@@ -210,20 +250,22 @@ export function Page({
       }
 
       if (Math.abs(scroller.scrollLeft - targetLeft) > 1) {
+        clearProgrammaticGuard();
+        isProgrammaticScroll = true;
         scroller.scrollTo({ left: targetLeft, behavior: "instant" });
         scroller.scrollLeft = targetLeft;
+        // Read back clamped/rounded scrollLeft after assignment so async scroll events match reliably.
+        programmaticTargetLeft = scroller.scrollLeft;
         scroller.dispatchEvent(new Event("scroll"));
+        programmaticRafIds.push(requestAnimationFrame(() => {
+          programmaticRafIds.push(requestAnimationFrame(() => {
+            programmaticRafIds = [];
+            isProgrammaticScroll = false;
+            programmaticTargetLeft = null;
+          }));
+        }));
       }
       lastAlignedKey = stateKey;
-    };
-
-    const clearScheduled = () => {
-      for (const id of rafIds) cancelAnimationFrame(id);
-      rafIds = [];
-      if (settleTimer !== null) {
-        window.clearTimeout(settleTimer);
-        settleTimer = null;
-      }
     };
 
     const scheduleAlign = (force = false) => {
@@ -239,19 +281,38 @@ export function Page({
       }, 150);
     };
 
-    const markUserScroll = (event: Event) => {
-      const target = event.target instanceof Element ? event.target : null;
-      // Clicking a tab selects it rather than manually scrolling the strip.
-      if (target?.closest(TAB_SELECTOR)) {
-        userScrolled = false;
+    const onScroll = (event: Event) => {
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (!target || !tabsContainer.contains(target) || target.scrollWidth <= target.clientWidth + 1) return;
+      if (
+        isProgrammaticScroll
+        && programmaticTargetLeft !== null
+        && Math.abs(target.scrollLeft - programmaticTargetLeft) <= 2
+      ) {
         return;
       }
+      clearProgrammaticGuard();
       userScrolled = true;
+      clearScheduled();
     };
 
-    tabsContainer.addEventListener("pointerdown", markUserScroll, { passive: true });
-    tabsContainer.addEventListener("wheel", markUserScroll, { passive: true });
-    tabsContainer.addEventListener("touchstart", markUserScroll, { passive: true });
+    const onWheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaX) > 0 || (event.shiftKey && Math.abs(event.deltaY) > 0)) {
+        clearProgrammaticGuard();
+        userScrolled = true;
+        clearScheduled();
+      }
+    };
+
+    const onTouchMove = () => {
+      clearProgrammaticGuard();
+      userScrolled = true;
+      clearScheduled();
+    };
+
+    tabsContainer.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    tabsContainer.addEventListener("wheel", onWheel, { passive: true });
+    tabsContainer.addEventListener("touchmove", onTouchMove, { passive: true });
 
     alignActiveTab(true);
     scheduleAlign(true);
@@ -263,7 +324,11 @@ export function Page({
             if (!targetEl) return false;
             return Boolean(targetEl.closest(TAB_SELECTOR) || targetEl.querySelector(TAB_SELECTOR));
           });
-          if (relevant) scheduleAlign(false);
+          if (!relevant) return;
+          const activeInfo = findActiveTab();
+          const activeChanged = activeInfo !== null && activeInfo.activeTabKey !== lastActiveTabKey;
+          if (userScrolled && !activeChanged) return;
+          scheduleAlign(false);
         })
       : null;
     mutationObserver?.observe(tabsContainer, {
@@ -275,19 +340,22 @@ export function Page({
     });
 
     const resizeObserver = typeof ResizeObserver !== "undefined"
-      ? new ResizeObserver(() => scheduleAlign(false))
+      ? new ResizeObserver(() => {
+          if (!userScrolled) scheduleAlign(false);
+        })
       : null;
     resizeObserver?.observe(tabsContainer);
 
     return () => {
+      clearProgrammaticGuard();
       clearScheduled();
-      tabsContainer.removeEventListener("pointerdown", markUserScroll);
-      tabsContainer.removeEventListener("wheel", markUserScroll);
-      tabsContainer.removeEventListener("touchstart", markUserScroll);
+      tabsContainer.removeEventListener("scroll", onScroll, { capture: true });
+      tabsContainer.removeEventListener("wheel", onWheel);
+      tabsContainer.removeEventListener("touchmove", onTouchMove);
       mutationObserver?.disconnect();
       resizeObserver?.disconnect();
     };
-  }, [tabsContainer, tabs]);
+  }, [tabsContainer]);
   const resolvedTitle = title ?? shell?.header?.title;
   const resolvedMark = mark !== undefined ? mark : (isRecord ? undefined : shell?.header?.mark);
   const resolvedDescription = description !== undefined ? description : (isRecord ? undefined : shell?.header?.description);
