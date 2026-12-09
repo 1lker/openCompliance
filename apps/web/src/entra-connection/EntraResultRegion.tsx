@@ -1,16 +1,19 @@
+import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { reasonText, testHref } from "../test-catalog/display";
+import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import { DateText } from "../ui/DateText";
 import { Facts, InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { EntraAccounts, EntraOtherHolders } from "./EntraAccounts";
 import type { EntraConnection, EntraEvidence, EntraResult } from "./transport";
+import type { EntraCatalogState } from "./useEntraConnection";
 
 const coverageKinds: Record<EntraResult["coverage"], Coverage> = {
   complete: "covered",
@@ -23,11 +26,76 @@ function partText({ satisfied, total }: EntraEvidence["capability"]) {
   return `${satisfied} of ${total} ${total === 1 ? "account" : "accounts"}`;
 }
 
+function timestampMs(value: string): number {
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
+}
+
+function latestScope(entry: TestCatalogEntry, tenantId: string | null): TestScopeState | undefined {
+  if (entry.scopes.length === 0) return undefined;
+  const scopes = tenantId === null
+    ? entry.scopes
+    : entry.scopes.filter((scope) => scope.targetId === tenantId);
+  if (scopes.length === 0) return undefined;
+  return [...scopes].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
+}
+
+type RowOutcome = {
+  result: CheckResult;
+  coverage: Coverage;
+  coverageReasons: CoverageReason[];
+  unsetSettings?: readonly string[];
+  checkedAt: string;
+  checkId: string | null;
+};
+
 type TestRow = {
   ruleId: string;
   title: string;
-  result: EntraResult | null;
+  outcome: RowOutcome | null;
 };
+
+function buildTestRows(
+  connection: EntraConnection,
+  catalogEntries?: readonly TestCatalogEntry[],
+): TestRow[] {
+  const primaryOutcome: RowOutcome | null = connection.result
+    ? {
+      result: connection.result.result,
+      coverage: coverageKinds[connection.result.coverage],
+      coverageReasons: connection.result.coverageReasons,
+      checkedAt: connection.result.checkedAt,
+      checkId: connection.result.checkId,
+    }
+    : null;
+  const rows: TestRow[] = [{
+    ruleId: connection.test.ruleId,
+    title: connection.test.title,
+    outcome: primaryOutcome,
+  }];
+  const seen = new Set<string>([connection.test.ruleId]);
+
+  for (const entry of catalogEntries ?? []) {
+    if (entry.provider !== "entra" || seen.has(entry.ruleId)) continue;
+    seen.add(entry.ruleId);
+    const scope = latestScope(entry, connection.tenantId);
+    rows.push({
+      ruleId: entry.ruleId,
+      title: entry.title,
+      outcome: scope
+        ? {
+          result: scope.result,
+          coverage: coverageKinds[scope.coverage],
+          coverageReasons: scope.coverageReasons,
+          unsetSettings: scope.unsetSettings,
+          checkedAt: scope.checkedAt,
+          checkId: scope.checkId,
+        }
+        : null,
+    });
+  }
+  return rows;
+}
 
 function AccountCounts({ evidence }: { evidence: EntraEvidence }) {
   return (
@@ -39,36 +107,48 @@ function AccountCounts({ evidence }: { evidence: EntraEvidence }) {
 }
 
 /** The Tests table (DESIGN.md pattern 18) and the accounts and role holders the latest run read. */
-export default function EntraResultRegion({ connection }: { connection: EntraConnection }) {
+export default function EntraResultRegion({
+  connection,
+  catalogEntries,
+  catalogState = "ready",
+  onRetryCatalog,
+}: {
+  connection: EntraConnection;
+  catalogEntries?: readonly TestCatalogEntry[];
+  catalogState?: EntraCatalogState;
+  onRetryCatalog?: () => void;
+}) {
   const { result } = connection;
   const running = connection.lastRun?.running ?? false;
-  const rows: TestRow[] = [{ ruleId: connection.test.ruleId, title: connection.test.title, result }];
+  const rows = buildTestRows(connection, catalogEntries);
 
   const resultCell = (row: TestRow) => (
-    row.result ? (
+    row.outcome ? (
       <TightStack>
-        <CheckResultBadge result={row.result.result} />
+        <CheckResultBadge result={row.outcome.result} />
         <CoverageText
-          coverage={coverageKinds[row.result.coverage]}
-          detail={row.result.coverageReasons.length > 0 ? reasonText(row.result.coverageReasons) : undefined}
+          coverage={row.outcome.coverage}
+          detail={row.outcome.coverageReasons.length > 0
+            ? reasonText(row.outcome.coverageReasons, row.outcome.unsetSettings)
+            : undefined}
         />
       </TightStack>
     ) : <CheckResultBadge result="not_run" />
   );
 
   const checkedTime = (row: TestRow) => (
-    row.result
-      ? <DateText value={row.result.checkedAt} withTime />
+    row.outcome
+      ? <DateText value={row.outcome.checkedAt} withTime />
       : running
         ? <LifecycleText kind="connector_run" state="running" />
         : null
   );
 
   const checkedCell = (row: TestRow) => (
-    row.result ? (
+    row.outcome ? (
       <TightStack>
-        <DateText value={row.result.checkedAt} withTime />
-        <Link href={evidenceHref(row.result.checkId)} hasUnderline>Open check</Link>
+        <DateText value={row.outcome.checkedAt} withTime />
+        {row.outcome.checkId && <Link href={evidenceHref(row.outcome.checkId)} hasUnderline>Open check</Link>}
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
   );
@@ -85,7 +165,7 @@ export default function EntraResultRegion({ connection }: { connection: EntraCon
           {time && <Text type="supporting" color="secondary">{time}</Text>}
           <InlineRow>
             {resultCell(row)}
-            {row.result && <Link href={evidenceHref(row.result.checkId)} hasUnderline>Open check</Link>}
+            {row.outcome?.checkId && <Link href={evidenceHref(row.outcome.checkId)} hasUnderline>Open check</Link>}
           </InlineRow>
         </TightStack>
       );
@@ -104,18 +184,23 @@ export default function EntraResultRegion({ connection }: { connection: EntraCon
   ];
 
   const scheduleOn = connection.schedule?.enabled ?? false;
+  const anyOutcome = rows.some((row) => row.outcome !== null);
   return (
     <>
       <Region
         title="Tests"
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
-        description={result === null
+        actions={catalogState === "error" && onRetryCatalog
+          ? <Button label="Retry tests" variant="secondary" onClick={onRetryCatalog} />
+          : undefined}
+        aria-busy={catalogState === "loading" || undefined}
+        description={!anyOutcome
           ? running
-            ? "The first run is in progress. The result appears here when it finishes."
+            ? "The first run is in progress. Results appear here when it finishes."
             : scheduleOn
-              ? "No result yet. The first scheduled run records a result for the tenant."
-              : "No result yet. Run now, or enable the schedule, to record a result for the tenant."
-          : "The latest result for the tenant. An account Microsoft could not read in full is insufficient evidence, not a pass."}
+              ? "No result yet. The first scheduled run records results for the tenant."
+              : "No result yet. Run now, or enable the schedule, to record results for the tenant."
+          : "The latest results for the tenant. Open a test to inspect its history or configure its settings; anything Microsoft could not read in full is insufficient evidence, not a pass."}
       >
         <RegisterTable
           kind="log"
@@ -125,6 +210,12 @@ export default function EntraResultRegion({ connection }: { connection: EntraCon
           columns={columns}
           narrowColumns={narrowColumns}
         />
+        {catalogState === "loading" && (
+          <Text color="secondary">Loading additional Entra ID and Microsoft 365 tests…</Text>
+        )}
+        {catalogState === "error" && (
+          <Text color="secondary">Additional Entra ID and Microsoft 365 tests could not be loaded.</Text>
+        )}
       </Region>
 
       {result?.evidence && (

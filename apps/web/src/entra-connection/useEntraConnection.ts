@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { setConnected } from "../connectors/transport";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { sessionScopeKey } from "../shared/access";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
+import type { TestCatalogEntry } from "../test-catalog/transport";
 import { useActionToast } from "../ui/feedback";
-import { entraConnectionKeys, entraRunRefetchInterval } from "./queries";
+import { entraConnectionKeys, entraRunRefetchInterval, entraTestsQuery } from "./queries";
 import {
   loadEntraConnection,
   runEntraTest,
@@ -21,11 +23,18 @@ export type EntraViewState =
   | { kind: "error" }
   | { kind: "ready"; connection: EntraConnection };
 
+export type EntraCatalogState = "loading" | "error" | "ready";
+
 export function useEntraConnection(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
   const queryClient = useQueryClient();
   const queryKey = entraConnectionKeys.connection(access);
   const keyRef = useRef(queryKey);
   keyRef.current = queryKey;
+  const testsKey = entraConnectionKeys.tests(access);
+  const testsKeyRef = useRef(testsKey);
+  testsKeyRef.current = testsKey;
+  const scopeId = sessionScopeKey(access).join("\0");
+  const activeScopeRef = useRef({ scopeId, connectionKey: queryKey, testsKey });
   const [unavailable, setUnavailable] = useState(false);
   const lifetime = useRef<AbortController | null>(null);
   const busy = useRef(false);
@@ -37,6 +46,10 @@ export function useEntraConnection(access: WorkspaceAccess, onAccessChange: (err
     enabled: !unavailable,
     refetchInterval: (current) => entraRunRefetchInterval(current.state.data),
   });
+  const data = unavailable ? undefined : query.data;
+  const configured = !unavailable && Boolean(data?.configured);
+  const testsQuery = useQuery(entraTestsQuery(access, configured));
+
   const runMutation = useMutation({ mutationFn: () => runEntraTest(access) });
   const scheduleMutation = useMutation({
     mutationFn: ({ schedule, signal }: { schedule: EntraScheduleRequest; signal: AbortSignal }) =>
@@ -53,6 +66,18 @@ export function useEntraConnection(access: WorkspaceAccess, onAccessChange: (err
     return () => controller.abort();
   }, [access]);
 
+  useLayoutEffect(() => {
+    const previous = activeScopeRef.current;
+    if (previous.scopeId !== scopeId) {
+      void queryClient.cancelQueries({ queryKey: previous.connectionKey, exact: true });
+      queryClient.removeQueries({ queryKey: previous.connectionKey, exact: true });
+      void queryClient.cancelQueries({ queryKey: previous.testsKey, exact: true });
+      queryClient.removeQueries({ queryKey: previous.testsKey, exact: true });
+      setUnavailable(false);
+      activeScopeRef.current = { scopeId, connectionKey: keyRef.current, testsKey: testsKeyRef.current };
+    }
+  }, [queryClient, scopeId]);
+
   /** A refused scope ends the screen; a sign-in or role change goes back to the workspace. */
   const rejectScope = useCallback((failure: unknown) => {
     if (!isScopeFailure(failure)) return false;
@@ -60,31 +85,62 @@ export function useEntraConnection(access: WorkspaceAccess, onAccessChange: (err
     setUnavailable(true);
     void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
     queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
+    void queryClient.cancelQueries({ queryKey: testsKeyRef.current, exact: true });
+    queryClient.removeQueries({ queryKey: testsKeyRef.current, exact: true });
     if (isAuthError(failure)) onAccessChange(failure);
     return true;
   }, [onAccessChange, queryClient]);
 
   const failure = query.error;
+  const testsFailure = testsQuery.error;
   useLayoutEffect(() => {
     if (failure) rejectScope(failure);
-  }, [failure, rejectScope]);
+    else if (testsFailure) rejectScope(testsFailure);
+  }, [failure, testsFailure, rejectScope]);
 
-  /** The server derives health, runs and the next run from every action; read the connection again. */
+  // Refresh the catalog when a polled run finishes so additional Entra ID and Microsoft 365 checks pick up fresh results.
+  const isRunning = data?.lastRun?.running ?? false;
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (wasRunning.current && !isRunning && configured) {
+      void queryClient.invalidateQueries({ queryKey: testsKeyRef.current, exact: true });
+    }
+    wasRunning.current = isRunning;
+  }, [configured, isRunning, queryClient]);
+
+  /** The server derives health, runs and the next run from every action; read the connection and tests again. */
   const refresh = useCallback(
-    () => queryClient.invalidateQueries({ queryKey: keyRef.current, exact: true }),
+    async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: keyRef.current, exact: true }),
+        queryClient.invalidateQueries({ queryKey: testsKeyRef.current, exact: true }),
+      ]);
+    },
     [queryClient],
   );
 
-  const data = unavailable ? undefined : query.data;
   const viewState: EntraViewState = unavailable
     ? { kind: "unavailable" }
     : data
       ? { kind: "ready", connection: data }
       : query.isError && !query.isFetching ? { kind: "error" } : { kind: "loading" };
 
+  const catalogEntries: TestCatalogEntry[] | undefined = unavailable ? undefined : testsQuery.data?.entries;
+  const catalogState: EntraCatalogState = !configured
+    ? "ready"
+    : testsQuery.data
+      ? "ready"
+      : testsQuery.isError && !testsQuery.isFetching
+        ? "error"
+        : "loading";
+
   const retry = useCallback(() => {
     void query.refetch();
   }, [query]);
+
+  const retryCatalog = useCallback(() => {
+    void testsQuery.refetch();
+  }, [testsQuery]);
 
   const runNow = useCallback(async () => {
     const signal = lifetime.current?.signal;
@@ -154,10 +210,13 @@ export function useEntraConnection(access: WorkspaceAccess, onAccessChange: (err
 
   return {
     viewState,
+    catalogEntries,
+    catalogState,
     starting: runMutation.isPending,
     savingSchedule: scheduleMutation.isPending,
     togglingConnection: connectionMutation.isPending,
     retry,
+    retryCatalog,
     runNow,
     saveSchedule,
     setConnectionState,

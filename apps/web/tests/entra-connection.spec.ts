@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { truncateMiddle } from "../src/ui/truncate";
@@ -10,8 +10,11 @@ type Connection = components["schemas"]["EntraConnection"];
 type Evidence = components["schemas"]["EntraEvidence"];
 type Account = components["schemas"]["EntraAccount"];
 type Holder = components["schemas"]["EntraRoleHolder"];
+type TestCatalog = components["schemas"]["TestCatalog"];
+type TestCatalogEntry = components["schemas"]["TestCatalogEntry"];
 
 const connectionPath = "**/api/connectors/entra";
+const catalogPath = "**/api/test-catalog";
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { workspaceId: "northwind", memberId: "marcus-lee", role: "reviewer" } satisfies WorkspaceAccess;
 
@@ -224,13 +227,21 @@ async function openNavigation(page: Page): Promise<Locator> {
   return drawer;
 }
 
-async function openConnection(page: Page, connection: Connection) {
+async function openConnection(
+  page: Page,
+  connection: Connection,
+  options?: { catalog?: TestCatalog | ((route: Route) => Promise<void> | void) },
+) {
   await mockSession(page, operator);
   let reads = 0;
   let current = connection;
   await page.route(connectionPath, (route) => {
     reads += 1;
     return route.fulfill({ json: current });
+  });
+  await page.route(catalogPath, (route) => {
+    if (typeof options?.catalog === "function") return options.catalog(route);
+    return route.fulfill({ json: options?.catalog ?? { access: operator, entries: [], unknown: [] } });
   });
   await page.goto("/entra");
   await expect(page.getByRole("heading", { name: "Microsoft Entra ID", level: 1 })).toBeVisible();
@@ -241,6 +252,8 @@ async function openConnection(page: Page, connection: Connection) {
     },
   };
 }
+
+const testsTable = (page: Page) => page.getByRole("table", { name: "Microsoft Entra ID tests" });
 
 const accountsTable = (page: Page) => page.getByRole("table", { name: "Selected accounts" });
 const holdersTable = (page: Page) => page.getByRole("table", { name: "Other role holders" });
@@ -1022,4 +1035,265 @@ test("is reached from Connectors for an operator, and is not offered to a review
   await expect(reviewerNavigation.getByRole("link", { name: "Microsoft Entra ID", exact: true })).toHaveCount(0);
   await expect(accountsTable(page)).toHaveCount(0);
   expect(reads).toBe(0);
+});
+
+function catalogEntry(overrides: Partial<TestCatalogEntry> & Pick<TestCatalogEntry, "ruleId" | "title">): TestCatalogEntry {
+  return {
+    provider: "entra",
+    version: `${overrides.ruleId}@1`,
+    state: "never_run",
+    connectorHealth: "degraded",
+    cadence: { kind: "scheduled", intervalHours: 24 },
+    resourceScope: "Tenant-wide Microsoft 365 configuration.",
+    howToFix: "Review the Microsoft 365 setting in the admin center.",
+    permissions: [],
+    requirements: [],
+    scopes: [],
+    versions: [],
+    ...overrides,
+  };
+}
+
+test("shows all Microsoft Entra ID and Microsoft 365 tests with outcomes, coverage reasons and check links", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
+  const entries: TestCatalogEntry[] = [
+    // Duplicate of primary rule must stay single and backed by connection.result.
+    catalogEntry({ ruleId: "microsoft-entra-id-admin-mfa", title: "Administrator MFA" }),
+    // Non-Entra entry must never appear on the Entra connection page.
+    catalogEntry({ provider: "github", ruleId: "github.change-approval", title: "Change approval" }),
+    catalogEntry({
+      ruleId: "microsoft-entra-id-m365-sharepoint-external-sharing",
+      title: "SharePoint and OneDrive external sharing restricted",
+      state: "run",
+      scopes: [
+        {
+          targetId: tenant,
+          targetName: tenant,
+          result: "failed",
+          coverage: "complete",
+          coverageReasons: [],
+          checkedAt: "2026-12-03T06:00:00Z",
+          lastCompleteRunAt: "2026-12-03T06:00:00Z",
+          checkId: "check-m365-sharepoint-old",
+          ruleVersion: "microsoft-entra-id-m365-sharepoint-external-sharing@1",
+          runReason: null,
+          versionKnown: true,
+        },
+        {
+          targetId: tenant,
+          targetName: tenant,
+          result: "passed",
+          coverage: "complete",
+          coverageReasons: [],
+          checkedAt: readAt,
+          lastCompleteRunAt: readAt,
+          checkId: "check-m365-sharepoint-latest",
+          ruleVersion: "microsoft-entra-id-m365-sharepoint-external-sharing@1",
+          runReason: null,
+          versionKnown: true,
+        },
+        {
+          targetId: "other-tenant-id",
+          targetName: "other-tenant-id",
+          result: "failed",
+          coverage: "complete",
+          coverageReasons: [],
+          checkedAt: "2026-12-05T06:00:00Z",
+          lastCompleteRunAt: "2026-12-05T06:00:00Z",
+          checkId: "check-other-tenant",
+          ruleVersion: "microsoft-entra-id-m365-sharepoint-external-sharing@1",
+          runReason: null,
+          versionKnown: true,
+        },
+      ],
+    }),
+    catalogEntry({
+      ruleId: "microsoft-entra-id-m365-security-alerts-triage",
+      title: "Microsoft 365 security alerts triaged within SLA",
+      state: "run",
+      scopes: [{
+        targetId: tenant,
+        targetName: tenant,
+        result: "insufficient_evidence",
+        coverage: "unknown",
+        coverageReasons: ["out_of_licence"],
+        checkedAt: readAt,
+        lastCompleteRunAt: null,
+        checkId: "check-m365-alerts-1",
+        ruleVersion: "microsoft-entra-id-m365-security-alerts-triage@1",
+        runReason: null,
+        versionKnown: true,
+      }],
+    }),
+    catalogEntry({
+      ruleId: "microsoft-entra-id-m365-secure-score-controls",
+      title: "Microsoft 365 Secure Score controls implemented",
+      state: "run",
+      scopes: [{
+        targetId: tenant,
+        targetName: tenant,
+        result: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        unsetSettings: ["Required Secure Score controls", "Maximum Secure Score age"],
+        checkedAt: readAt,
+        lastCompleteRunAt: null,
+        checkId: "check-m365-secure-score-1",
+        ruleVersion: "microsoft-entra-id-m365-secure-score-controls@1",
+        runReason: null,
+        versionKnown: true,
+      }],
+    }),
+    catalogEntry({
+      ruleId: "microsoft-entra-id-m365-audit-log-activity",
+      title: "Microsoft Purview Unified Audit Log activity observed",
+      state: "never_run",
+      scopes: [],
+    }),
+  ];
+
+  await openConnection(page, configured, { catalog: { access: operator, entries, unknown: [] } });
+  const table = testsTable(page);
+  // Header + primary Admin MFA + 4 M365 checks (duplicate Admin MFA and GitHub entry excluded).
+  await expect(table.getByRole("row")).toHaveCount(6);
+  await expect(table).not.toContainText("Change approval");
+
+  const sharepoint = rowOf(table, "SharePoint and OneDrive external sharing restricted");
+  await expect(sharepoint.getByRole("link", { name: "SharePoint and OneDrive external sharing restricted" }))
+    .toHaveAttribute("href", "/tests?rule=microsoft-entra-id-m365-sharepoint-external-sharing");
+  await expect(sharepoint).toContainText("Passed");
+  await expect(sharepoint).toContainText("Covered");
+  await expect(sharepoint.getByRole("link", { name: "Open check" }))
+    .toHaveAttribute("href", /\/evidence\?.*check=check-m365-sharepoint-latest/);
+
+  const alerts = rowOf(table, "Microsoft 365 security alerts triaged within SLA");
+  await expect(alerts.getByRole("link", { name: "Microsoft 365 security alerts triaged within SLA" }))
+    .toHaveAttribute("href", "/tests?rule=microsoft-entra-id-m365-security-alerts-triage");
+  await expect(alerts).toContainText("Insufficient evidence");
+  await expect(alerts).toContainText("Outside the provider licence");
+  await expect(alerts.getByRole("link", { name: "Open check" }))
+    .toHaveAttribute("href", /\/evidence\?.*check=check-m365-alerts-1/);
+
+  const secureScore = rowOf(table, "Microsoft 365 Secure Score controls implemented");
+  await expect(secureScore).toContainText("Insufficient evidence");
+  await expect(secureScore).toContainText("Required Secure Score controls and Maximum Secure Score age are not set");
+  await expect(secureScore.getByRole("link", { name: "Open check" }))
+    .toHaveAttribute("href", /\/evidence\?.*check=check-m365-secure-score-1/);
+
+  const auditLog = rowOf(table, "Microsoft Purview Unified Audit Log activity observed");
+  await expect(auditLog.getByRole("link", { name: "Microsoft Purview Unified Audit Log activity observed" }))
+    .toHaveAttribute("href", "/tests?rule=microsoft-entra-id-m365-audit-log-activity");
+  await expect(auditLog).toContainText("Not run");
+
+  // Keep Tests free of raw ISO timestamps and percentages, and keep page fact lists at 3.
+  const testsText = await section(page, "Tests").innerText();
+  expect(testsText).not.toMatch(/\d{4}-\d{2}-\d{2}T|%/);
+  const dlCounts = await page.getByRole("main").locator("dl").evaluateAll((lists) =>
+    lists.map((list) => list.querySelectorAll("dt").length));
+  expect(dlCounts).toHaveLength(3);
+
+  const viewportWidth = page.viewportSize()?.width ?? 1440;
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewportWidth);
+  await expectAccessible(page);
+});
+
+test("keeps Administrator MFA visible and retries when the test catalog cannot be loaded", async ({ page }) => {
+  let attempts = 0;
+  const sharepointEntry = catalogEntry({
+    ruleId: "microsoft-entra-id-m365-sharepoint-external-sharing",
+    title: "SharePoint and OneDrive external sharing restricted",
+    state: "never_run",
+  });
+  await openConnection(page, withEvidence({ registrationDetails: "read" }), {
+    catalog: (route) => {
+      attempts += 1;
+      if (attempts === 1) return route.fulfill({ status: 500, json: { error: "internal_error" } });
+      return route.fulfill({ json: { access: operator, entries: [sharepointEntry], unknown: [] } });
+    },
+  });
+
+  const tests = section(page, "Tests");
+  await expect(rowOf(testsTable(page), "Administrator MFA")).toBeVisible();
+  // Error state adds a heading-row Retry action and zero extra banners.
+  await expect(banners(page)).toHaveCount(0);
+  const retryButton = tests.getByRole("button", { name: "Retry tests" });
+  await expect(retryButton).toBeVisible();
+  await retryButton.click();
+
+  await expect(rowOf(testsTable(page), "SharePoint and OneDrive external sharing restricted")).toBeVisible();
+  await expect(tests.getByRole("button", { name: "Retry tests" })).toHaveCount(0);
+  expect(attempts).toBe(2);
+  await expectAccessible(page);
+});
+
+test("withdraws the connection screen when the test catalog returns 403 or 401", async ({ page }) => {
+  await openConnection(page, configured, {
+    catalog: (route) => route.fulfill({ status: 403, json: { error: "forbidden" } }),
+  });
+  await expect(testsTable(page)).toHaveCount(0);
+  await expect(accountsTable(page)).toHaveCount(0);
+  await expect(permissionList(page)).toHaveCount(0);
+  await expect(banners(page)).toHaveCount(1);
+
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await mockSession(page, operator);
+  await page.route(connectionPath, (route) => route.fulfill({ json: configured }));
+  await page.route(catalogPath, (route) => route.fulfill({ status: 401, json: { error: "unauthorized" } }));
+  await page.goto("/entra");
+  await expect(page.getByRole("heading", { name: /Sign in/i, level: 1 })).toBeVisible();
+  await expect(testsTable(page)).toHaveCount(0);
+});
+
+test("lists optional Microsoft 365 permissions with their unlock reasons and licence requirements", { tag: "@narrow" }, async ({ page }) => {
+  const m365Permissions: Connection["permissions"] = [
+    {
+      permission: "SharePointTenantSettings.Read.All",
+      unlocks: "SharePoint and OneDrive tenant external sharing capability, domain restrictions, and legacy protocol settings",
+      licence: "Microsoft 365 plan with SharePoint Online",
+    },
+    {
+      permission: "SecurityAlert.Read.All",
+      unlocks: "Active Microsoft Defender XDR and Microsoft 365 security alerts",
+      licence: "Microsoft Defender XDR / Microsoft 365 Defender",
+    },
+    {
+      permission: "SecurityEvents.Read.All",
+      unlocks: "Microsoft Secure Score snapshots and control profiles",
+      licence: "Microsoft 365 tenant with Microsoft Secure Score",
+    },
+    {
+      permission: "AuditLogsQuery-Exchange.Read.All",
+      unlocks: "Microsoft Purview Unified Audit Log search queries and Exchange audit records",
+      licence: "Microsoft Purview Audit (Standard: 180-day default, off by default on Business plans; Premium: 1-year default on E5/Purview Suite); global cloud only",
+    },
+    {
+      permission: "AuditLogsQuery-SharePoint.Read.All",
+      unlocks: "Microsoft Purview Unified Audit Log search queries and SharePoint audit records",
+      licence: "Microsoft Purview Audit (Standard: 180-day default, off by default on Business plans; Premium: 1-year default on E5/Purview Suite); global cloud only",
+    },
+    {
+      permission: "AuditLogsQuery-OneDrive.Read.All",
+      unlocks: "Microsoft Purview Unified Audit Log search queries and OneDrive audit records",
+      licence: "Microsoft Purview Audit (Standard: 180-day default, off by default on Business plans; Premium: 1-year default on E5/Purview Suite); global cloud only",
+    },
+    {
+      permission: "AuditLogsQuery-Entra.Read.All",
+      unlocks: "Microsoft Purview Unified Audit Log search queries and Microsoft Entra ID audit records",
+      licence: "Microsoft Purview Audit (Standard: 180-day default, off by default on Business plans; Premium: 1-year default on E5/Purview Suite); global cloud only",
+    },
+  ];
+
+  await openConnection(page, { ...notConfigured, permissions: [...permissions, ...m365Permissions] });
+  const list = permissionList(page);
+  await expect(list.getByRole("listitem")).toHaveCount(permissions.length + m365Permissions.length);
+
+  for (const item of m365Permissions) {
+    const row = permissionRow(page, item.permission);
+    await expect(row).toBeVisible();
+    await expect(row).toContainText(item.unlocks);
+    await expect(row).toContainText(item.licence!);
+  }
+
+  const viewportWidth = page.viewportSize()?.width ?? 1440;
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewportWidth);
+  await expectAccessible(page);
 });
