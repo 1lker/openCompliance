@@ -586,14 +586,15 @@ export default function ControlProwlerEvidence({
               capability="Prowler report import"
               consequence="Single-check Prowler reports cannot be attached to this control yet. Results already kept stay readable below."
               access={access}
-              headingLevel={subsectionLevel}
+              headingLevel={3}
             />
           )}
 
           {vm.attachAvailability?.kind === "read_only_history" && (
             <Banner
               status="info"
-              isDismissable
+              collapsible={false}
+              isDismissable={!vm.attachAvailability.canReturnToCurrent}
               role="status"
               title="Read-only scanner history"
               description={

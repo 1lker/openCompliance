@@ -1,5 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -16,6 +14,7 @@ import {
   InlineFact,
   InlineFacts,
   ItemLines,
+  PageFailure,
   Region,
   Rows,
   TightStack,
@@ -160,12 +159,12 @@ export function DsrDetailRetentionSection({
         <TightStack>
           <Heading level={3}>Audit timeline</Heading>
           {currentCursor !== null && eventsQuery.isError && (
-            <Banner
-              status="warning"
-              role="status"
-              title={<Heading level={4}>Could not load older audit events</Heading>}
+            <PageFailure
+              kind="refresh"
+              headingLevel={3}
+              title="Could not load older audit events"
               description="Try loading this page of events again."
-              endContent={<Button label="Retry" variant="secondary" onClick={() => void eventsQuery.refetch()} />}
+              onRetry={() => void eventsQuery.refetch()}
             />
           )}
           {events.length === 0 ? (

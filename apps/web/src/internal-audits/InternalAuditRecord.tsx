@@ -516,7 +516,6 @@ export default function InternalAuditRecord({
                         <Button
                           label="Raise nonconformity"
                           variant="ghost"
-                          size="sm"
                           onClick={() => onRaiseNonconformity(detail, finding)}
                         />
                       ) : undefined}

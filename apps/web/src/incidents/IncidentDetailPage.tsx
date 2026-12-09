@@ -678,7 +678,6 @@ function DetailsTab({
                         <MoreMenu
                           label={`More actions for ${pin.title}`}
                           alignment="end"
-                          size="sm"
                           isDisabled={unpinningId === pin.engagementId}
                           items={[
                             {
@@ -798,7 +797,6 @@ function DetailsTab({
                           <MoreMenu
                             label={`More actions for ${item.title}`}
                             alignment="end"
-                            size="sm"
                             items={[
                               {
                                 id: "complete",

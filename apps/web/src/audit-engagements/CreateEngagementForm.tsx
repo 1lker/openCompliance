@@ -748,7 +748,7 @@ function CreateEngagementForm({
         } else if (error.code === "invalid_access_window") {
           setSubmitError("The access window must start on or before its last day, and the last day cannot be in the past.");
         } else if (error.code === "access_window_too_long") {
-          setSubmitError("This access window is longer than this deployment allows. Choose an earlier last day.");
+          setSubmitError("This access window is longer than this server allows. Choose an earlier last day.");
         } else if (error.status === 404) {
           setSubmitError("The reviewer, framework pack, a scope entry or a selected record is unavailable in this workspace.");
         } else if (error.status === 400) {

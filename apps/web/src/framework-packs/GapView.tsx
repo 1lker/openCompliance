@@ -189,7 +189,7 @@ function MappedControls({ requirement, onMap }: {
         aria-labelledby="framework-mapped-heading"
         data={rows}
         idKey="controlId"
-        emptyState={<EmptyState title="No control mapped" isCompact headingLevel={4}
+        emptyState={<EmptyState title="No control mapped" isCompact headingLevel={3}
           description={requirement.notAdopted.length > 0
             ? `Not adopted from the starter set: ${requirement.notAdopted.map((entry) => entry.title).join(", ")}. Map a control to cover this requirement.`
             : "Map a control to cover this requirement."} />}

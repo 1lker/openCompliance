@@ -1,13 +1,12 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
+import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
-import type { MouseEvent } from "react";
+import { useId, type MouseEvent } from "react";
 import { FrameworkCoverage } from "../framework-packs/FrameworkCoverage";
 import { packHref } from "../framework-packs/pack-display";
 import type { PackSummary } from "../framework-packs/transport";
 import { MemberPerson } from "../people/useMemberPeople";
-import { ContentStack, TightStack } from "../ui/layout";
+import { ContentStack, PageFailure, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import type { PersonRecord } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -27,21 +26,21 @@ export function StarterReview({ created, owner, packs, onLeave, isLoading, hasFa
   hasFailed: boolean;
   onRetry: () => void;
 }) {
+  const headingId = useId();
   return (
     <ContentStack>
       {created && (
         <TightStack>
-          <Text as="p" weight="semibold">{created.count === 1 ? "1 control created" : `${created.count} controls created`}</Text>
+          <Text type="label">{created.count === 1 ? "1 control created" : `${created.count} controls created`}</Text>
           <Text type="supporting">Owner</Text>
           <MemberPerson person={owner} />
           <Text color="secondary">You can change the owner on each control.</Text>
         </TightStack>
       )}
-      <ContentStack as="section" aria-label="Requirements with a control">
-        <Text weight="semibold">Requirements with a control</Text>
+      <ContentStack as="section" aria-labelledby={headingId}>
+        <Heading level={3} accessibilityLevel={2} id={headingId}>Requirements with a control</Heading>
         {hasFailed ? (
-          <Banner status="error" role="alert" title="Could not load the frameworks."
-            endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />} />
+          <PageFailure kind="load" title="Could not load the frameworks." onRetry={onRetry} />
         ) : isLoading ? (
           <RegionSkeleton label="Loading the frameworks" rows={2} />
         ) : packs.map((pack) => (
