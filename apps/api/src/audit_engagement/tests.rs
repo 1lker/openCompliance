@@ -1303,6 +1303,7 @@ mod assurance;
 mod candidates;
 mod document_versions;
 mod handoff_package;
+mod iso27001_scoping;
 mod period;
 mod policy_evidence;
 mod prowler;

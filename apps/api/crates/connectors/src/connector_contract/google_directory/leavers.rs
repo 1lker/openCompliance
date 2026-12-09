@@ -320,12 +320,14 @@ fn not_judged(
 /// what it judged. Each person who left is one observation, failures first. When the export of
 /// every person would not fit, the most that fit are listed and one more observation counts the
 /// rest; the summary counts every person.
-pub fn leavers_result(
+pub fn leavers_result<'a>(
     run: &Run<'_>,
     reading: &Reading,
-    roster: Option<&Recorded>,
+    roster: impl Into<crate::hr_roster::LatestRef<'a>>,
     settings: &Settings,
 ) -> CheckResult {
+    let roster = roster.into();
+    let single_roster = roster.single();
     let customer = run.customer;
     let not_judged_description = format!(
         "The accounts of the people who left could not be judged in Google Workspace {customer}."
@@ -337,22 +339,29 @@ pub fn leavers_result(
                 run,
                 Coverage::interrupted(false, reason(*error)),
                 run.gap("evidence-gap", LEAVERS_SUSPENDED.permissions, *error),
-                roster,
+                single_roster,
                 settings,
                 not_judged_description,
             );
         }
     };
-    let Some(recorded) = roster.filter(|recorded| recorded.roster.complete) else {
+    let Some(recorded) = single_roster.filter(|recorded| recorded.roster.complete) else {
+        let description = match roster {
+            crate::hr_roster::LatestRef::Multiple(providers) => format!(
+                "The accounts of the people who left could not be judged in Google Workspace {customer}: {}",
+                crate::hr_roster::multiple_sources_detail(providers)
+            ),
+            _ => format!(
+                "The accounts of the people who left could not be judged in Google Workspace {customer}: no people roster was read in full."
+            ),
+        };
         return not_judged(
             run,
             Coverage::interrupted(false, CoverageReason::SourceUnavailable),
             shared::missing_roster_gap(roster, run.finished_at),
-            roster,
+            single_roster,
             settings,
-            format!(
-                "The accounts of the people who left could not be judged in Google Workspace {customer}: no people roster was read in full."
-            ),
+            description,
         );
     };
     let source = shared::source_name(recorded.provider);

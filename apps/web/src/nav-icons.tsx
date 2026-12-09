@@ -8,6 +8,7 @@ export {
   FrameworksIcon,
   IncidentsIcon,
   InternalAuditsIcon,
+  Iso27001IsmsIcon,
   MembersIcon,
   MigrationsIcon,
   NotificationsIcon,

@@ -20,6 +20,7 @@ test.describe("Workflow navigation", () => {
         title: "Controls & governance",
         keys: [
           "controls", "program-scope", "risk-register", "incidents", "vendors", "changes", "applicability-statements", "policies", "frameworks",
+          "iso27001-isms",
           "data-subject-requests",
           "processing-activities",
           "vulnerabilities",

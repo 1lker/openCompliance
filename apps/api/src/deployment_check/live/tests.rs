@@ -879,6 +879,14 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         gitlab: ConnectorSetup::Disabled,
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        datadog: ConnectorSetup::Disabled,
+        knowbe4: ConnectorSetup::Disabled,
+        onepassword: ConnectorSetup::Disabled,
+        pagerduty: ConnectorSetup::Disabled,
+        bamboohr: ConnectorSetup::Disabled,
+        deel: ConnectorSetup::Disabled,
+        jira: ConnectorSetup::Disabled,
+        linear: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -947,6 +955,14 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::GitlabConnection,
             ProbeId::CrowdstrikeFalconConnection,
             ProbeId::MicrosoftDefenderEndpointConnection,
+            ProbeId::DatadogConnection,
+            ProbeId::Knowbe4Connection,
+            ProbeId::OnepasswordConnection,
+            ProbeId::PagerdutyConnection,
+            ProbeId::BamboohrConnection,
+            ProbeId::DeelConnection,
+            ProbeId::JiraConnection,
+            ProbeId::LinearConnection,
             ProbeId::ProwlerWorkspace,
             ProbeId::EvidenceDirectory,
             ProbeId::ClockSkew,
@@ -2618,6 +2634,14 @@ async fn intune_and_jamf_pro_workspace_probes_check_existence_and_scope() {
         gitlab: ConnectorSetup::Disabled,
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        datadog: ConnectorSetup::Disabled,
+        knowbe4: ConnectorSetup::Disabled,
+        onepassword: ConnectorSetup::Disabled,
+        pagerduty: ConnectorSetup::Disabled,
+        bamboohr: ConnectorSetup::Disabled,
+        deel: ConnectorSetup::Disabled,
+        jira: ConnectorSetup::Disabled,
+        linear: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -3980,6 +4004,14 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
                 ),
             ]),
         ),
+        datadog: ConnectorSetup::Disabled,
+        knowbe4: ConnectorSetup::Disabled,
+        onepassword: ConnectorSetup::Disabled,
+        pagerduty: ConnectorSetup::Disabled,
+        bamboohr: ConnectorSetup::Disabled,
+        deel: ConnectorSetup::Disabled,
+        jira: ConnectorSetup::Disabled,
+        linear: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -4200,6 +4232,14 @@ async fn kandji_workspace_probe_checks_existence_and_scope() {
         gitlab: ConnectorSetup::Disabled,
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        datadog: ConnectorSetup::Disabled,
+        knowbe4: ConnectorSetup::Disabled,
+        onepassword: ConnectorSetup::Disabled,
+        pagerduty: ConnectorSetup::Disabled,
+        bamboohr: ConnectorSetup::Disabled,
+        deel: ConnectorSetup::Disabled,
+        jira: ConnectorSetup::Disabled,
+        linear: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -4236,5 +4276,1460 @@ async fn kandji_workspace_probe_checks_existence_and_scope() {
         ProbeId::KandjiWorkspace,
         Status::Skipped,
         "database_unavailable",
+    );
+}
+
+#[tokio::test]
+async fn datadog_probe_reports_configured_missing_setting_unreadable_and_workspace_scope() {
+    let policy = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let api_file = dir.path().join("datadog-api-key");
+    let app_file = dir.path().join("datadog-app-key");
+    let api_sentinel = "datadog-probe-api-sentinel-111";
+    let app_sentinel = "datadog-probe-app-sentinel-222";
+
+    let disabled = datadog::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &datadog::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::DatadogConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let full = [
+        ("OPEN_COMPLIANCE_DATADOG_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_DATADOG_SITE", "datadoghq.eu"),
+        (
+            "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE",
+            api_file.to_str().unwrap(),
+        ),
+        (
+            "OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE",
+            app_file.to_str().unwrap(),
+        ),
+    ];
+
+    let public_demo = datadog::load_with(&demo, true, lookup(&full));
+    assert_probe(
+        &datadog::probes(&public_demo, Scope::Installation).await[0],
+        ProbeId::DatadogConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let no_oidc = datadog::load_with(&policy, false, lookup(&full));
+    assert_probe(
+        &datadog::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::DatadogConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    let bad_site = datadog::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_DATADOG_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_DATADOG_SITE", "https://evil.example"),
+            (
+                "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE",
+                api_file.to_str().unwrap(),
+            ),
+            (
+                "OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE",
+                app_file.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &datadog::probes(&bad_site, Scope::Installation).await[0],
+        ProbeId::DatadogConnection,
+        Status::Failed,
+        "site_missing",
+    );
+    // Another workspace sees byte-identical not_enabled even when misconfigured.
+    assert_probe(
+        &datadog::probes(&bad_site, Scope::Workspace("other")).await[0],
+        ProbeId::DatadogConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let configured = datadog::load_with(&policy, true, lookup(&full));
+    assert_probe(
+        &datadog::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::DatadogConnection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+    std::fs::write(&api_file, format!("{api_sentinel}\n")).unwrap();
+    assert_probe(
+        &datadog::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::DatadogConnection,
+        Status::Failed,
+        "app_key_unreadable",
+    );
+    std::fs::write(&app_file, format!("{app_sentinel}\n")).unwrap();
+    let ready = datadog::probes(&configured, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &ready[0],
+        ProbeId::DatadogConnection,
+        Status::Ok,
+        "configured",
+    );
+    let serialized = serde_json::to_string(&ready).unwrap();
+    assert!(!serialized.contains(api_sentinel));
+    assert!(!serialized.contains(app_sentinel));
+    assert_probe(
+        &datadog::probes(&configured, Scope::Workspace("other")).await[0],
+        ProbeId::DatadogConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+}
+
+#[tokio::test]
+async fn knowbe4_probe_reports_configured_missing_setting_unreadable_and_workspace_scope() {
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo_policy =
+        crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let key_path = directory.path().join("knowbe4-api-key");
+    let key_file = key_path.to_str().unwrap();
+
+    // Disabled -> skipped not_enabled.
+    let disabled = knowbe4::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &knowbe4::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::Knowbe4Connection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    // Public demo and missing shared OIDC fail with clear codes.
+    let public_demo = knowbe4::load_with(
+        &demo_policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &knowbe4::probes(&public_demo, Scope::Installation).await[0],
+        ProbeId::Knowbe4Connection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let no_oidc = knowbe4::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &knowbe4::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::Knowbe4Connection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    for (settings, expected_code) in [
+        (
+            vec![(
+                "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
+                "https://us.api.knowbe4.com",
+            )],
+            "workspace_missing",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_KNOWBE4_BASE_URL", "https://evil.example"),
+                ("OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE", key_file),
+            ],
+            "base_url_missing",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
+                    "https://us.api.knowbe4.com",
+                ),
+            ],
+            "api_key_file_missing",
+        ),
+    ] {
+        let setup = knowbe4::load_with(&policy, true, lookup(&settings));
+        assert_probe(
+            &knowbe4::probes(&setup, Scope::Installation).await[0],
+            ProbeId::Knowbe4Connection,
+            Status::Failed,
+            expected_code,
+        );
+    }
+
+    // Invalid configuration bound to another workspace reads as not_enabled.
+    let other_invalid = knowbe4::load_with(
+        &policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &knowbe4::probes(&other_invalid, Scope::Workspace("other")).await[0],
+        ProbeId::Knowbe4Connection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let configured = knowbe4::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
+                "https://eu.api.knowbe4.com",
+            ),
+            ("OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE", key_file),
+        ]),
+    );
+
+    // Missing, blank, and multiline API key files fail closed as api_key_unreadable.
+    assert_probe(
+        &knowbe4::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::Knowbe4Connection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+    std::fs::write(&key_path, "  \n").unwrap();
+    assert_probe(
+        &knowbe4::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::Knowbe4Connection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+    std::fs::write(&key_path, "line1\nline2").unwrap();
+    assert_probe(
+        &knowbe4::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::Knowbe4Connection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+
+    // Readable API key passes for owning workspace and reads as not_enabled for another workspace.
+    let sentinel = "kb4-probe-sentinel-secret-must-not-leak";
+    std::fs::write(&key_path, format!("{sentinel}\n")).unwrap();
+    let sink = Sink::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(sink.clone())
+        .with_max_level(tracing::Level::TRACE)
+        .finish();
+    let ready = knowbe4::probes(&configured, Scope::Workspace("northwind"))
+        .with_subscriber(subscriber)
+        .await;
+    assert_probe(
+        &ready[0],
+        ProbeId::Knowbe4Connection,
+        Status::Ok,
+        "configured",
+    );
+    assert!(
+        ready[0]
+            .hint
+            .unwrap()
+            .contains("OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE")
+    );
+    let serialized = serde_json::to_string(&Report::new(ready)).unwrap();
+    let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
+    assert!(!serialized.contains(sentinel));
+    assert!(!logs.contains(sentinel));
+
+    assert_probe(
+        &knowbe4::probes(&configured, Scope::Workspace("other")).await[0],
+        ProbeId::Knowbe4Connection,
+        Status::Skipped,
+        "not_enabled",
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn knowbe4_workspace_probe_checks_existence_and_scope() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let existing = crate::access::random_token().unwrap();
+    let missing = crate::access::random_token().unwrap();
+    sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+        .bind(&existing)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let directory = tempfile::tempdir().unwrap();
+    let key_file = directory.path().join("knowbe4-key");
+    std::fs::write(&key_file, "knowbe4-workspace-probe-secret\n").unwrap();
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+
+    let target = |workspace: &str| Target {
+        origin: "http://127.0.0.1:3000".to_owned(),
+        public_demo: false,
+        oidc: Setup::Disabled,
+        github: Setup::Disabled,
+        google: Setup::Disabled,
+        google_cloud: Setup::Disabled,
+        aws: Ok(None),
+        prowler_workspace: Setup::Disabled,
+        azure: Setup::Disabled,
+        entra: ConnectorSetup::Disabled,
+        okta: ConnectorSetup::Disabled,
+        rippling: ConnectorSetup::Disabled,
+        jumpcloud: ConnectorSetup::Disabled,
+        supabase: ConnectorSetup::Disabled,
+        vercel: ConnectorSetup::Disabled,
+        cloudflare: ConnectorSetup::Disabled,
+        netlify: ConnectorSetup::Disabled,
+        heroku: ConnectorSetup::Disabled,
+        render: ConnectorSetup::Disabled,
+        digitalocean: ConnectorSetup::Disabled,
+        mongodb_atlas: ConnectorSetup::Disabled,
+        intune: ConnectorSetup::Disabled,
+        jamf_pro: ConnectorSetup::Disabled,
+        kandji: ConnectorSetup::Disabled,
+        azure_devops: ConnectorSetup::Disabled,
+        bitbucket: ConnectorSetup::Disabled,
+        gitlab: ConnectorSetup::Disabled,
+        crowdstrike_falcon: ConnectorSetup::Disabled,
+        microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        datadog: ConnectorSetup::Disabled,
+        knowbe4: knowbe4::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", workspace),
+                (
+                    "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
+                    "https://us.api.knowbe4.com",
+                ),
+                (
+                    "OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE",
+                    key_file.to_str().unwrap(),
+                ),
+            ]),
+        ),
+        onepassword: ConnectorSetup::Disabled,
+        pagerduty: ConnectorSetup::Disabled,
+        bamboohr: ConnectorSetup::Disabled,
+        deel: ConnectorSetup::Disabled,
+        jira: ConnectorSetup::Disabled,
+        linear: ConnectorSetup::Disabled,
+        evidence_directory: None,
+        thresholds: Thresholds::from_environment(),
+    };
+
+    let present =
+        database::connector_workspaces(Some(&pool), &target(&existing), Scope::Installation).await;
+    assert_eq!(present.len(), 1);
+    assert_probe(
+        &present[0],
+        ProbeId::Knowbe4Workspace,
+        Status::Ok,
+        "workspace_exists",
+    );
+
+    let absent =
+        database::connector_workspaces(Some(&pool), &target(&missing), Scope::Installation).await;
+    assert_eq!(absent.len(), 1);
+    assert_probe(
+        &absent[0],
+        ProbeId::Knowbe4Workspace,
+        Status::Failed,
+        "workspace_missing",
+    );
+
+    let other_scope =
+        database::connector_workspaces(Some(&pool), &target(&existing), Scope::Workspace(&missing))
+            .await;
+    assert!(other_scope.is_empty());
+
+    let no_db = database::connector_workspaces(None, &target(&existing), Scope::Installation).await;
+    assert_eq!(no_db.len(), 1);
+    assert_probe(
+        &no_db[0],
+        ProbeId::Knowbe4Workspace,
+        Status::Skipped,
+        "database_unavailable",
+    );
+}
+
+#[tokio::test]
+async fn onepassword_probe_reports_configured_missing_setting_unreadable_and_workspace_scope() {
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo_policy =
+        crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let secret_path = directory.path().join("onepassword-secret");
+    let secret_file = secret_path.to_str().unwrap();
+
+    let disabled = onepassword::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &onepassword::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let demo = onepassword::load_with(
+        &demo_policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &onepassword::probes(&demo, Scope::Installation).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let no_oidc = onepassword::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &onepassword::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    for (settings, expected_code) in [
+        (
+            vec![(
+                "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+                "https://api.1password.com",
+            )],
+            "workspace_missing",
+        ),
+        (
+            vec![("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind")],
+            "base_url_missing",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+                    "https://api.1password.com",
+                ),
+            ],
+            "account_id_missing",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+                    "https://api.1password.com",
+                ),
+                (
+                    "OPEN_COMPLIANCE_ONEPASSWORD_ACCOUNT_ID",
+                    "WX52YXL2MVEPBK43P3R4XMWKXI",
+                ),
+            ],
+            "client_id_missing",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+                    "https://api.1password.com",
+                ),
+                (
+                    "OPEN_COMPLIANCE_ONEPASSWORD_ACCOUNT_ID",
+                    "WX52YXL2MVEPBK43P3R4XMWKXI",
+                ),
+                ("OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID", "op-client-id"),
+            ],
+            "client_secret_file_missing",
+        ),
+    ] {
+        let setup = onepassword::load_with(&policy, true, lookup(&settings));
+        assert_probe(
+            &onepassword::probes(&setup, Scope::Installation).await[0],
+            ProbeId::OnepasswordConnection,
+            Status::Failed,
+            expected_code,
+        );
+    }
+
+    let other_invalid = onepassword::load_with(
+        &policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &onepassword::probes(&other_invalid, Scope::Workspace("other")).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let configured = onepassword::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+                "https://api.1password.com",
+            ),
+            (
+                "OPEN_COMPLIANCE_ONEPASSWORD_ACCOUNT_ID",
+                "WX52YXL2MVEPBK43P3R4XMWKXI",
+            ),
+            ("OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID", "op-client-id"),
+            (
+                "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE",
+                secret_file,
+            ),
+        ]),
+    );
+
+    assert_probe(
+        &onepassword::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+    std::fs::write(&secret_path, "  \n").unwrap();
+    assert_probe(
+        &onepassword::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+    std::fs::write(&secret_path, "line1\nline2").unwrap();
+    assert_probe(
+        &onepassword::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+
+    let secret_sentinel = "onepassword-live-probe-secret-sentinel";
+    std::fs::write(&secret_path, format!("{secret_sentinel}\n")).unwrap();
+    let ready = onepassword::probes(&configured, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &ready[0],
+        ProbeId::OnepasswordConnection,
+        Status::Ok,
+        "configured",
+    );
+    assert!(
+        ready[0]
+            .hint
+            .unwrap()
+            .contains("OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE")
+    );
+    assert!(
+        !serde_json::to_string(&ready)
+            .unwrap()
+            .contains(secret_sentinel)
+    );
+    assert_probe(
+        &onepassword::probes(&configured, Scope::Workspace("other")).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+}
+
+#[tokio::test]
+async fn pagerduty_probe_reports_modes_invalid_settings_workspace_scope_and_no_secret_leaks() {
+    let policy = AccessPolicy::new("https://compliance.northwind.example", false, false).unwrap();
+    let demo_policy = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+
+    let disabled = pagerduty::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &pagerduty::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let demo = pagerduty::load_with(
+        &demo_policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &pagerduty::probes(&demo, Scope::Installation).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let no_oidc = pagerduty::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &pagerduty::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    let both_modes = pagerduty::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN", "northwind"),
+            ("OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE", "/run/secrets/key"),
+            ("OPEN_COMPLIANCE_PAGERDUTY_CLIENT_ID", "pd-client"),
+            (
+                "OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE",
+                "/run/secrets/secret",
+            ),
+        ]),
+    );
+    assert_probe(
+        &pagerduty::probes(&both_modes, Scope::Installation).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Failed,
+        "multiple_auth_modes",
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let key_file = dir.path().join("pagerduty-api-key");
+    let secret_value = "sentinel-pagerduty-api-key-never-print";
+    let key_setup = pagerduty::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE",
+                key_file.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &pagerduty::probes(&key_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+    std::fs::write(&key_file, format!("{secret_value}\n")).unwrap();
+    let ready = pagerduty::probes(&key_setup, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &ready[0],
+        ProbeId::PagerdutyConnection,
+        Status::Ok,
+        "api_key_configured",
+    );
+    let rendered = serde_json::to_string(&ready).unwrap();
+    assert!(!rendered.contains(secret_value));
+    assert!(!rendered.contains(key_file.to_str().unwrap()));
+
+    // Another workspace sees PagerDuty as not_enabled.
+    assert_probe(
+        &pagerduty::probes(&key_setup, Scope::Workspace("other")).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    // OAuth mode readable check.
+    let oauth_file = dir.path().join("pagerduty-oauth-secret");
+    std::fs::write(&oauth_file, "sentinel-oauth-secret-never-print\n").unwrap();
+    let oauth_setup = pagerduty::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_PAGERDUTY_REGION", "eu"),
+            ("OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN", "northwind-eu"),
+            ("OPEN_COMPLIANCE_PAGERDUTY_CLIENT_ID", "pd-client-eu"),
+            (
+                "OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE",
+                oauth_file.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &pagerduty::probes(&oauth_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Ok,
+        "oauth_configured",
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn pagerduty_workspace_probe_reports_existence_cross_workspace_and_no_db() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let existing = crate::access::random_token().unwrap();
+    let missing = crate::access::random_token().unwrap();
+    sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+        .bind(&existing)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let directory = tempfile::tempdir().unwrap();
+    let key_file = directory.path().join("pagerduty-api-key");
+    std::fs::write(&key_file, "pagerduty-workspace-probe-secret\n").unwrap();
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+
+    let target = |workspace: &str| Target {
+        origin: "http://127.0.0.1:3000".to_owned(),
+        public_demo: false,
+        oidc: Setup::Disabled,
+        github: Setup::Disabled,
+        google: Setup::Disabled,
+        google_cloud: Setup::Disabled,
+        aws: Ok(None),
+        prowler_workspace: Setup::Disabled,
+        azure: Setup::Disabled,
+        entra: ConnectorSetup::Disabled,
+        okta: ConnectorSetup::Disabled,
+        rippling: ConnectorSetup::Disabled,
+        jumpcloud: ConnectorSetup::Disabled,
+        supabase: ConnectorSetup::Disabled,
+        vercel: ConnectorSetup::Disabled,
+        cloudflare: ConnectorSetup::Disabled,
+        netlify: ConnectorSetup::Disabled,
+        heroku: ConnectorSetup::Disabled,
+        render: ConnectorSetup::Disabled,
+        digitalocean: ConnectorSetup::Disabled,
+        mongodb_atlas: ConnectorSetup::Disabled,
+        intune: ConnectorSetup::Disabled,
+        jamf_pro: ConnectorSetup::Disabled,
+        kandji: ConnectorSetup::Disabled,
+        azure_devops: ConnectorSetup::Disabled,
+        bitbucket: ConnectorSetup::Disabled,
+        gitlab: ConnectorSetup::Disabled,
+        crowdstrike_falcon: ConnectorSetup::Disabled,
+        microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        datadog: ConnectorSetup::Disabled,
+        knowbe4: ConnectorSetup::Disabled,
+        onepassword: ConnectorSetup::Disabled,
+        pagerduty: pagerduty::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", workspace),
+                (
+                    "OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE",
+                    key_file.to_str().unwrap(),
+                ),
+            ]),
+        ),
+        bamboohr: ConnectorSetup::Disabled,
+        deel: ConnectorSetup::Disabled,
+        jira: ConnectorSetup::Disabled,
+        linear: ConnectorSetup::Disabled,
+        evidence_directory: None,
+        thresholds: Thresholds::from_environment(),
+    };
+
+    let present =
+        database::connector_workspaces(Some(&pool), &target(&existing), Scope::Installation).await;
+    assert_eq!(present.len(), 1);
+    assert_probe(
+        &present[0],
+        ProbeId::PagerdutyWorkspace,
+        Status::Ok,
+        "workspace_exists",
+    );
+
+    let own_scope = database::connector_workspaces(
+        Some(&pool),
+        &target(&existing),
+        Scope::Workspace(&existing),
+    )
+    .await;
+    assert_eq!(own_scope.len(), 1);
+    assert_probe(
+        &own_scope[0],
+        ProbeId::PagerdutyWorkspace,
+        Status::Ok,
+        "workspace_exists",
+    );
+
+    let absent =
+        database::connector_workspaces(Some(&pool), &target(&missing), Scope::Installation).await;
+    assert_eq!(absent.len(), 1);
+    assert_probe(
+        &absent[0],
+        ProbeId::PagerdutyWorkspace,
+        Status::Failed,
+        "workspace_missing",
+    );
+
+    let other_scope =
+        database::connector_workspaces(Some(&pool), &target(&existing), Scope::Workspace(&missing))
+            .await;
+    assert!(other_scope.is_empty());
+
+    let no_db = database::connector_workspaces(None, &target(&existing), Scope::Installation).await;
+    assert_eq!(no_db.len(), 1);
+    assert_probe(
+        &no_db[0],
+        ProbeId::PagerdutyWorkspace,
+        Status::Skipped,
+        "database_unavailable",
+    );
+}
+
+#[tokio::test]
+async fn bamboohr_probe_reports_dual_credentials_both_modes_unreadable_and_workspace_scope() {
+    let policy = AccessPolicy::new("https://compliance.example", false, false).unwrap();
+    let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let key_file = dir.path().join("bamboohr-key");
+    let token_file = dir.path().join("bamboohr-token");
+    let key_secret = "bamboohr-live-probe-key-sentinel-9a8b7c";
+    let token_secret = "bamboohr-live-probe-token-sentinel-1d2e3f";
+
+    let disabled = bamboohr::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &bamboohr::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::BamboohrConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+    assert_probe(
+        &bamboohr::probes(
+            &bamboohr::load_with(
+                &demo,
+                true,
+                lookup(&[("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind")]),
+            ),
+            Scope::Installation,
+        )
+        .await[0],
+        ProbeId::BamboohrConnection,
+        Status::Failed,
+        "public_demo",
+    );
+    assert_probe(
+        &bamboohr::probes(
+            &bamboohr::load_with(
+                &policy,
+                false,
+                lookup(&[("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind")]),
+            ),
+            Scope::Installation,
+        )
+        .await[0],
+        ProbeId::BamboohrConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+    assert_probe(
+        &bamboohr::probes(
+            &bamboohr::load_with(
+                &policy,
+                true,
+                lookup(&[
+                    ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
+                    ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "bad.host"),
+                    (
+                        "OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE",
+                        key_file.to_str().unwrap(),
+                    ),
+                ]),
+            ),
+            Scope::Installation,
+        )
+        .await[0],
+        ProbeId::BamboohrConnection,
+        Status::Failed,
+        "subdomain_invalid",
+    );
+    // Dedicated Issue when both credential files are set.
+    let dual = bamboohr::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
+            (
+                "OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE",
+                key_file.to_str().unwrap(),
+            ),
+            (
+                "OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE",
+                token_file.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &bamboohr::probes(&dual, Scope::Workspace("northwind")).await[0],
+        ProbeId::BamboohrConnection,
+        Status::Failed,
+        "multiple_credential_files",
+    );
+    assert_probe(
+        &bamboohr::probes(&dual, Scope::Workspace("other")).await[0],
+        ProbeId::BamboohrConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    // API key mode: missing -> invalid (colon) -> valid -> workspace isolation.
+    let key_setup = bamboohr::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
+            (
+                "OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE",
+                key_file.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &bamboohr::probes(&key_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::BamboohrConnection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+    std::fs::write(&key_file, "bad:key\n").unwrap();
+    assert_probe(
+        &bamboohr::probes(&key_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::BamboohrConnection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+    std::fs::write(&key_file, format!("{key_secret}\n")).unwrap();
+    let ok_key = bamboohr::probes(&key_setup, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &ok_key[0],
+        ProbeId::BamboohrConnection,
+        Status::Ok,
+        "api_key_configured",
+    );
+    assert!(!serde_json::to_string(&ok_key).unwrap().contains(key_secret));
+    assert_probe(
+        &bamboohr::probes(&key_setup, Scope::Workspace("other")).await[0],
+        ProbeId::BamboohrConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    // OAuth access token mode: missing -> valid.
+    let token_setup = bamboohr::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
+            (
+                "OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE",
+                token_file.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &bamboohr::probes(&token_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::BamboohrConnection,
+        Status::Failed,
+        "access_token_unreadable",
+    );
+    std::fs::write(&token_file, format!("{token_secret}\n")).unwrap();
+    let ok_token = bamboohr::probes(&token_setup, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &ok_token[0],
+        ProbeId::BamboohrConnection,
+        Status::Ok,
+        "access_token_configured",
+    );
+    assert!(
+        !serde_json::to_string(&ok_token)
+            .unwrap()
+            .contains(token_secret)
+    );
+}
+
+#[tokio::test]
+async fn deel_probe_reports_missing_unreadable_valid_and_workspace_scope() {
+    let policy = AccessPolicy::new("https://compliance.example", false, false).unwrap();
+    let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let token_file = dir.path().join("deel-token");
+    let token_secret = "deel-live-probe-token-sentinel-4f5e6d";
+
+    let disabled = deel::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &deel::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::DeelConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+    assert_probe(
+        &deel::probes(
+            &deel::load_with(
+                &demo,
+                true,
+                lookup(&[("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind")]),
+            ),
+            Scope::Installation,
+        )
+        .await[0],
+        ProbeId::DeelConnection,
+        Status::Failed,
+        "public_demo",
+    );
+    assert_probe(
+        &deel::probes(
+            &deel::load_with(
+                &policy,
+                false,
+                lookup(&[("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind")]),
+            ),
+            Scope::Installation,
+        )
+        .await[0],
+        ProbeId::DeelConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+    assert_probe(
+        &deel::probes(
+            &deel::load_with(
+                &policy,
+                true,
+                lookup(&[("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind")]),
+            ),
+            Scope::Workspace("northwind"),
+        )
+        .await[0],
+        ProbeId::DeelConnection,
+        Status::Failed,
+        "token_file_missing",
+    );
+
+    let setup = deel::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_DEEL_TOKEN_FILE",
+                token_file.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &deel::probes(&setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::DeelConnection,
+        Status::Failed,
+        "token_unreadable",
+    );
+    std::fs::write(&token_file, format!("{token_secret}\n")).unwrap();
+    let ok = deel::probes(&setup, Scope::Workspace("northwind")).await;
+    assert_probe(&ok[0], ProbeId::DeelConnection, Status::Ok, "configured");
+    assert!(!serde_json::to_string(&ok).unwrap().contains(token_secret));
+    assert_probe(
+        &deel::probes(&setup, Scope::Workspace("other")).await[0],
+        ProbeId::DeelConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+}
+
+#[tokio::test]
+async fn hr_probes_fail_when_multiple_hr_connectors_target_same_workspace_and_respect_scope() {
+    let policy = AccessPolicy::new("https://compliance.example", false, false).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let rip_file = dir.path().join("rippling-token");
+    let bhr_file = dir.path().join("bamboohr-key");
+    let deel_file = dir.path().join("deel-token");
+    std::fs::write(&rip_file, "rippling-token-value\n").unwrap();
+    std::fs::write(&bhr_file, "bamboohr-key-value\n").unwrap();
+    std::fs::write(&deel_file, "deel-token-value\n").unwrap();
+
+    let load_rip = |ws: &str| {
+        rippling::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_RIPPLING_WORKSPACE", ws),
+                (
+                    "OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE",
+                    rip_file.to_str().unwrap(),
+                ),
+            ]),
+        )
+    };
+    let load_bhr = |ws: &str| {
+        bamboohr::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", ws),
+                ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE",
+                    bhr_file.to_str().unwrap(),
+                ),
+            ]),
+        )
+    };
+    let load_deel = |ws: &str| {
+        deel::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_DEEL_WORKSPACE", ws),
+                (
+                    "OPEN_COMPLIANCE_DEEL_TOKEN_FILE",
+                    deel_file.to_str().unwrap(),
+                ),
+            ]),
+        )
+    };
+
+    // 1. All 4 same-workspace conflict combinations fail with code "multiple_hr_sources" and name
+    //    the exact conflicting connectors and setting prefixes.
+    let rip_nw = load_rip("northwind");
+    let bhr_nw = load_bhr("northwind");
+    let deel_nw = load_deel("northwind");
+    let off_rip = ConnectorSetup::Disabled;
+    let off_bhr = ConnectorSetup::Disabled;
+    let off_deel = ConnectorSetup::Disabled;
+
+    for (name, r, b, d, expected_names) in [
+        (
+            "rippling+bamboohr",
+            &rip_nw,
+            &bhr_nw,
+            &off_deel,
+            &["OPEN_COMPLIANCE_RIPPLING_*", "OPEN_COMPLIANCE_BAMBOOHR_*"][..],
+        ),
+        (
+            "rippling+deel",
+            &rip_nw,
+            &off_bhr,
+            &deel_nw,
+            &["OPEN_COMPLIANCE_RIPPLING_*", "OPEN_COMPLIANCE_DEEL_*"],
+        ),
+        (
+            "bamboohr+deel",
+            &off_rip,
+            &bhr_nw,
+            &deel_nw,
+            &["OPEN_COMPLIANCE_BAMBOOHR_*", "OPEN_COMPLIANCE_DEEL_*"],
+        ),
+        (
+            "all-three",
+            &rip_nw,
+            &bhr_nw,
+            &deel_nw,
+            &[
+                "OPEN_COMPLIANCE_RIPPLING_*",
+                "OPEN_COMPLIANCE_BAMBOOHR_*",
+                "OPEN_COMPLIANCE_DEEL_*",
+            ],
+        ),
+    ] {
+        let mut rp = rippling::probes(r, Scope::Workspace("northwind")).await;
+        let mut bp = bamboohr::probes(b, Scope::Workspace("northwind")).await;
+        let mut dp = deel::probes(d, Scope::Workspace("northwind")).await;
+        apply_hr_workspace_conflicts(
+            r,
+            b,
+            d,
+            Scope::Workspace("northwind"),
+            &mut rp,
+            &mut bp,
+            &mut dp,
+        );
+        for (setup_ready, probe, id) in [
+            (
+                matches!(r, ConnectorSetup::Ready(_)),
+                &rp[0],
+                ProbeId::RipplingConnection,
+            ),
+            (
+                matches!(b, ConnectorSetup::Ready(_)),
+                &bp[0],
+                ProbeId::BamboohrConnection,
+            ),
+            (
+                matches!(d, ConnectorSetup::Ready(_)),
+                &dp[0],
+                ProbeId::DeelConnection,
+            ),
+        ] {
+            if setup_ready {
+                assert_probe(probe, id, Status::Failed, "multiple_hr_sources");
+                let hint = probe.hint.expect("conflict hint");
+                for expected in expected_names {
+                    assert!(
+                        hint.contains(expected),
+                        "{name}: hint missing {expected}: {hint}"
+                    );
+                }
+            } else {
+                assert_probe(probe, id, Status::Skipped, "not_enabled");
+            }
+        }
+    }
+
+    // 2. Scope isolation: another workspace ("other") never sees "northwind"'s HR conflict.
+    let mut rp_other = rippling::probes(&rip_nw, Scope::Workspace("other")).await;
+    let mut bp_other = bamboohr::probes(&bhr_nw, Scope::Workspace("other")).await;
+    let mut dp_other = deel::probes(&off_deel, Scope::Workspace("other")).await;
+    apply_hr_workspace_conflicts(
+        &rip_nw,
+        &bhr_nw,
+        &off_deel,
+        Scope::Workspace("other"),
+        &mut rp_other,
+        &mut bp_other,
+        &mut dp_other,
+    );
+    assert_probe(
+        &rp_other[0],
+        ProbeId::RipplingConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+    assert_probe(
+        &bp_other[0],
+        ProbeId::BamboohrConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+    assert_probe(
+        &dp_other[0],
+        ProbeId::DeelConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    // 3. Different workspaces in the same deployment remain Ok.
+    let rip_a = load_rip("ws-a");
+    let bhr_b = load_bhr("ws-b");
+    let deel_c = load_deel("ws-c");
+    let mut rp_all = rippling::probes(&rip_a, Scope::Installation).await;
+    let mut bp_all = bamboohr::probes(&bhr_b, Scope::Installation).await;
+    let mut dp_all = deel::probes(&deel_c, Scope::Installation).await;
+    apply_hr_workspace_conflicts(
+        &rip_a,
+        &bhr_b,
+        &deel_c,
+        Scope::Installation,
+        &mut rp_all,
+        &mut bp_all,
+        &mut dp_all,
+    );
+    assert_probe(
+        &rp_all[0],
+        ProbeId::RipplingConnection,
+        Status::Ok,
+        "configured",
+    );
+    assert_probe(
+        &bp_all[0],
+        ProbeId::BamboohrConnection,
+        Status::Ok,
+        "api_key_configured",
+    );
+    assert_probe(
+        &dp_all[0],
+        ProbeId::DeelConnection,
+        Status::Ok,
+        "configured",
+    );
+}
+
+#[tokio::test]
+async fn jira_probe_reports_configured_missing_setting_unreadable_and_workspace_scope() {
+    let policy = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let mut approval = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    approval.approval_example = true;
+
+    let disabled = jira::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &jira::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::JiraConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let cloud_id = crate::jira::test_support::CLOUD_ID;
+    let demo_setup = jira::load_with(
+        &demo,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_JIRA_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &jira::probes(&demo_setup, Scope::Installation).await[0],
+        ProbeId::JiraConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let approval_setup = jira::load_with(
+        &approval,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_JIRA_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &jira::probes(&approval_setup, Scope::Installation).await[0],
+        ProbeId::JiraConnection,
+        Status::Failed,
+        "approval_example",
+    );
+
+    let no_oidc = jira::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_JIRA_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &jira::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::JiraConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let token_path = dir.path().join("jira-token");
+    let entries = [
+        ("OPEN_COMPLIANCE_JIRA_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_JIRA_CLOUD_ID", cloud_id),
+        (
+            "OPEN_COMPLIANCE_JIRA_TOKEN_FILE",
+            token_path.to_str().unwrap(),
+        ),
+    ];
+    let setup = jira::load_with(&policy, true, lookup(&entries));
+    assert_probe(
+        &jira::probes(&setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::JiraConnection,
+        Status::Failed,
+        "token_unreadable",
+    );
+
+    std::fs::write(&token_path, "valid-jira-token-123\n").unwrap();
+    assert_probe(
+        &jira::probes(&setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::JiraConnection,
+        Status::Ok,
+        "configured",
+    );
+    assert_probe(
+        &jira::probes(&setup, Scope::Workspace("other")).await[0],
+        ProbeId::JiraConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+}
+
+#[tokio::test]
+async fn linear_probe_reports_configured_personal_api_key_unreadable_and_workspace_scope() {
+    let policy = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let mut approval = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    approval.approval_example = true;
+
+    let disabled = linear::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &linear::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::LinearConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let demo_setup = linear::load_with(
+        &demo,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &linear::probes(&demo_setup, Scope::Installation).await[0],
+        ProbeId::LinearConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let approval_setup = linear::load_with(
+        &approval,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &linear::probes(&approval_setup, Scope::Installation).await[0],
+        ProbeId::LinearConnection,
+        Status::Failed,
+        "approval_example",
+    );
+
+    let no_oidc = linear::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &linear::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::LinearConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let token_path = dir.path().join("linear-token");
+    let entries = [
+        ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", "northwind"),
+        (
+            "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE",
+            token_path.to_str().unwrap(),
+        ),
+    ];
+    let setup = linear::load_with(&policy, true, lookup(&entries));
+    assert_probe(
+        &linear::probes(&setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::LinearConnection,
+        Status::Failed,
+        "token_unreadable",
+    );
+
+    std::fs::write(&token_path, "lin_api_rejected_rw_key\n").unwrap();
+    assert_probe(
+        &linear::probes(&setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::LinearConnection,
+        Status::Failed,
+        "personal_api_key_rejected",
+    );
+
+    std::fs::write(&token_path, "valid-linear-oauth-token-123\n").unwrap();
+    assert_probe(
+        &linear::probes(&setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::LinearConnection,
+        Status::Ok,
+        "configured",
+    );
+    assert_probe(
+        &linear::probes(&setup, Scope::Workspace("other")).await[0],
+        ProbeId::LinearConnection,
+        Status::Skipped,
+        "not_enabled",
     );
 }

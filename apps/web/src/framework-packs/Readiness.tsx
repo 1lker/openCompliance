@@ -33,6 +33,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { PeriodCoverageText } from "../ui/status/PeriodCoverageText";
 import { PolicyGapText } from "../ui/status/PolicyGapText";
 import { ReadinessText } from "../ui/status/ReadinessText";
+import { StatusMark } from "../ui/status/StatusMark";
 import { packHref } from "./pack-display";
 import type { AuditPeriod, ControlPeriods, FrameworkReadiness, PackKey, ReadinessFigure, ReadinessReading } from "./transport";
 
@@ -435,12 +436,16 @@ export function MissingList({ pack, part, readiness, onClose }: {
             key: "freshness", header: "Evidence",
             renderCell: (row) => (
               <TightStack>
-                <FreshnessText state={row.freshness.state} date={row.freshness.date} />
+                {row.evidenceNotDefined
+                  ? <StatusMark form="attention" label="Evidence not defined" />
+                  : <FreshnessText state={row.freshness.state} date={row.freshness.date} />}
                 <DocumentsNotCollectedText count={row.documentsNotCollected} />
               </TightStack>
             ),
             renderPieces: (row) => [
-              <FreshnessText key="freshness" state={row.freshness.state} date={row.freshness.date} size="supporting" />,
+              row.evidenceNotDefined
+                ? <StatusMark key="freshness" form="attention" label="Evidence not defined" size="supporting" />
+                : <FreshnessText key="freshness" state={row.freshness.state} date={row.freshness.date} size="supporting" />,
               row.documentsNotCollected > 0 && <DocumentsNotCollectedText key="documents" count={row.documentsNotCollected} size="supporting" />,
             ],
           },

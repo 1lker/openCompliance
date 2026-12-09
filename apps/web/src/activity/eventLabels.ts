@@ -73,6 +73,22 @@ const labels = new Map<string, string>([
   ["handoff_signing_key_rotated", "Handoff signing key rotated"],
   ["audit_manual_evidence_read", "Pinned manual evidence viewed"],
   ["audit_report_read", "Pinned external report viewed"],
+  ["iso27001_soa_draft_created", "ISO 27001 Statement of Applicability draft created"],
+  ["iso27001_soa_draft_updated", "ISO 27001 Statement of Applicability draft updated"],
+  ["iso27001_soa_approved", "ISO 27001 Statement of Applicability approved"],
+  ["iso27001_soa_exported", "ISO 27001 Statement of Applicability exported"],
+  ["risk_method_updated", "Risk assessment method updated"],
+  ["risk_treatment_item_created", "Risk treatment plan item added"],
+  ["risk_treatment_item_updated", "Risk treatment plan item updated"],
+  ["risk_snapshot_created", "Risk assessment snapshot frozen"],
+  ["risk_snapshot_exported", "Risk assessment snapshot exported"],
+  ["isms_objective_recorded", "ISMS objective recorded"],
+  ["audit_iso27001_soa_selected", "ISO 27001 Statement of Applicability selected for audit"],
+  ["audit_iso27001_soa_removed", "ISO 27001 Statement of Applicability removed from audit"],
+  ["audit_iso27001_soa_read", "Selected ISO 27001 Statement of Applicability viewed"],
+  ["audit_risk_snapshot_selected", "Risk assessment snapshot selected for audit"],
+  ["audit_risk_snapshot_removed", "Risk assessment snapshot removed from audit"],
+  ["audit_risk_snapshot_read", "Selected risk assessment snapshot viewed"],
   ["evidence_exported", "Evidence exported"],
   ["evidence_read", "Evidence viewed"],
   ["external_finding_created", "External finding created"],
@@ -117,6 +133,18 @@ const labels = new Map<string, string>([
   ["crowdstrike_falcon_schedule_configured", "CrowdStrike Falcon schedule updated"],
   ["microsoft_defender_endpoint_collected", "Microsoft Defender for Endpoint check run"],
   ["microsoft_defender_endpoint_schedule_configured", "Microsoft Defender for Endpoint schedule updated"],
+  ["datadog_collected", "Datadog check run"],
+  ["datadog_schedule_configured", "Datadog schedule updated"],
+  ["knowbe4_collected", "KnowBe4 check run"],
+  ["knowbe4_schedule_configured", "KnowBe4 schedule updated"],
+  ["onepassword_collected", "1Password check run"],
+  ["onepassword_schedule_configured", "1Password schedule updated"],
+  ["pagerduty_collected", "PagerDuty check run"],
+  ["pagerduty_schedule_configured", "PagerDuty schedule updated"],
+  ["jira_collected", "Jira Cloud check run"],
+  ["jira_schedule_configured", "Jira Cloud schedule updated"],
+  ["linear_collected", "Linear check run"],
+  ["linear_schedule_configured", "Linear schedule updated"],
   ["oidc_identity_linked", "Identity linked"],
   ["oidc_policy_invalidated", "Sign-in sessions ended by identity provider policy change"],
   ["sign_in_throttled", "Sign-in attempts throttled"],
@@ -129,6 +157,10 @@ const labels = new Map<string, string>([
   ["prowler_scan_source_downloaded", "Prowler scan source downloaded"],
   ["rippling_collected", "Rippling check run"],
   ["rippling_schedule_configured", "Rippling schedule updated"],
+  ["bamboohr_collected", "BambooHR check run"],
+  ["bamboohr_schedule_configured", "BambooHR schedule updated"],
+  ["deel_collected", "Deel check run"],
+  ["deel_schedule_configured", "Deel schedule updated"],
   ["supabase_collected", "Supabase check run"],
   ["supabase_schedule_configured", "Supabase schedule updated"],
   ["vercel_collected", "Vercel check run"],
@@ -281,6 +313,8 @@ export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
   "audit_internal_audit_read",
   "audit_management_review_read",
   "audit_nonconformity_read",
+  "audit_iso27001_soa_read",
+  "audit_risk_snapshot_read",
 ]);
 
 /** Event type choices for the Activity filter bar, sorted alphabetically by plain-English label. */
@@ -562,6 +596,12 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
       link: recordLinkFor("custom_rule", event.customRuleId, event),
     });
   }
+  if (event.iso27001SoaTitle !== null) named.push({ label: "ISO 27001 SoA", value: event.iso27001SoaTitle });
+  if (event.riskSnapshotTitle !== null) named.push({ label: "Risk snapshot", value: event.riskSnapshotTitle });
+  if (event.riskTreatmentItemTitle !== null) {
+    named.push({ label: "Treatment plan item", value: event.riskTreatmentItemTitle });
+  }
+  if (event.ismsObjectiveTitle !== null) named.push({ label: "ISMS objective", value: event.ismsObjectiveTitle });
   if (event.apiTokenName !== null) {
     named.push({
       label: "API token",
@@ -603,7 +643,11 @@ export function idTargets(event: ActivityEvent): IdTarget[] {
     || event.dsrRef !== null
     || event.internalAuditTitle !== null
     || event.managementReviewTitle !== null
-    || event.nonconformityTitle !== null;
+    || event.nonconformityTitle !== null
+    || event.iso27001SoaTitle !== null
+    || event.riskSnapshotTitle !== null
+    || event.riskTreatmentItemTitle !== null
+    || event.ismsObjectiveTitle !== null;
   return targets.flatMap(([label, field, isPrimaryRecord]): IdTarget[] => {
     const value = event[field];
     if (value === null || named.has(field)) return [];

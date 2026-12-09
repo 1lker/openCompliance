@@ -73,6 +73,8 @@ import {
   ReviewerFeedbackForms,
   type FeedbackDrawerKind,
 } from "./ReviewerFeedbackForms";
+import SelectedIsoSoaSection from "./SelectedIsoSoaSection";
+import SelectedRiskSnapshotsSection from "./SelectedRiskSnapshotsSection";
 import SetAuditTypeDialog from "./SetAuditTypeDialog";
 import type {
   AuditFeedbackEvent,
@@ -253,6 +255,8 @@ export function EngagementDetailSheet({
   }, [onRevoked, refreshDetail]);
   const team = useEngagementTeam({ access, engagementId, onChanged: handleTeamChanged, onAuthFailure });
   const manualInspector = useRef<((target: ManualFeedbackTarget) => void) | null>(null);
+  const isoSoaInspector = useRef<(() => void) | null>(null);
+  const riskSnapshotInspector = useRef<((snapshotId: string) => void) | null>(null);
   function captureInspectOpener(): HTMLElement | null {
     const clicked = lastClickedButtonRef.current;
     lastClickedButtonRef.current = null;
@@ -303,6 +307,14 @@ export function EngagementDetailSheet({
       case "policy_roster":
         openPolicyRosterInspect(target.policyRosterId);
         break;
+      case "iso27001_soa":
+        clearActiveDrawers();
+        isoSoaInspector.current?.();
+        break;
+      case "risk_snapshot":
+        clearActiveDrawers();
+        riskSnapshotInspector.current?.(target.snapshotId);
+        break;
       case "check":
       case "report":
         onSelectItem(target);
@@ -313,7 +325,9 @@ export function EngagementDetailSheet({
     detail?.selections.length
     || detail?.manualEvidenceSelections?.length
     || detail?.policies?.length
-    || detail?.policyRosters?.length,
+    || detail?.policyRosters?.length
+    || detail?.iso27001Soa
+    || detail?.riskSnapshots?.length,
   );
   const {
     entries: feedbackEntries,
@@ -380,6 +394,28 @@ export function EngagementDetailSheet({
     }
     return map;
   }, [engagementNonconformities.items]);
+
+  const isoSoaDispositions = useMemo(() => {
+    const soaId = detail?.iso27001Soa?.id;
+    if (!soaId) return [];
+    return feedbackEntries.filter(
+      (entry) => entry.kind === "disposition"
+        && entry.selection.kind === "iso27001_soa"
+        && entry.selection.soaVersionId === soaId,
+    );
+  }, [detail?.iso27001Soa?.id, feedbackEntries]);
+
+  const riskSnapshotDispositions = useMemo(() => {
+    const map = new Map<string, AuditFeedbackEvent[]>();
+    for (const entry of feedbackEntries) {
+      if (entry.kind === "disposition" && entry.selection.kind === "risk_snapshot") {
+        const list = map.get(entry.selection.snapshotId) ?? [];
+        list.push(entry);
+        map.set(entry.selection.snapshotId, list);
+      }
+    }
+    return map;
+  }, [feedbackEntries]);
 
   const prowlerChecks = useMemo(() => {
     if (!detail) return [];
@@ -471,9 +507,23 @@ export function EngagementDetailSheet({
   const leadReviewer = access.role === "reviewer"
     && detail.reviewers.some((reviewer) => reviewer.memberId === access.memberId && reviewer.lead && reviewer.removedAt === null);
   const canReadPinned = operator || (access.role === "reviewer" && !revoked);
+  const selectedIsoSoa = canReadPinned ? detail.iso27001Soa : undefined;
+  const selectedRiskSnapshots = canReadPinned ? detail.riskSnapshots ?? [] : [];
+  const isIso27001Engagement = engagement.assuranceType === "iso27001_stage1"
+    || engagement.assuranceType === "iso27001_stage2"
+    || engagement.assuranceType === "iso27001_surveillance"
+    || engagement.frameworkPack?.framework === "iso-iec-27001";
+  const canReviewSelections = access.role === "reviewer" && !locked;
   const pinnedPolicies = canReadPinned ? detail.policies ?? [] : [];
   const pinnedPolicyRosters = canReadPinned ? detail.policyRosters ?? [] : [];
-  const titles = selectionTitles(selections, detail.manualEvidenceSelections, pinnedPolicies, pinnedPolicyRosters);
+  const titles = selectionTitles(
+    selections,
+    detail.manualEvidenceSelections,
+    pinnedPolicies,
+    pinnedPolicyRosters,
+    selectedIsoSoa,
+    selectedRiskSnapshots,
+  );
   const menuItems = [
     ...(operator && !locked && !isAuditTypeStated(engagement.assuranceType)
       ? [{ label: "Set audit type", onClick: () => { clearActiveDrawers(); setSettingType(true); } }] : []),
@@ -501,7 +551,8 @@ export function EngagementDetailSheet({
   const documentVersions = canReadPinned ? detail.documentVersions ?? [] : [];
   const nonPolicyEvidenceCount = selections.length + manualSelections.length + prowlerEvidence.length + documentVersions.length;
   const totalEvidenceCount = nonPolicyEvidenceCount + pinnedPolicies.length + pinnedPolicyRosters.length;
-  const evidenceShown = (!pinnedStatement && !detail.githubWindowSample) || totalEvidenceCount > 0;
+  const evidenceShown = (!pinnedStatement && !detail.githubWindowSample && !selectedIsoSoa && selectedRiskSnapshots.length === 0)
+    || totalEvidenceCount > 0;
   const canAddEvidence = operator && !locked;
   const heldPolicyIds = [...new Set(pinnedPolicies.map((policy) => policy.policyId))];
   const heldFrozenPolicyCount = pinnedPolicies.filter((policy) => policy.frozen).length;
@@ -712,10 +763,13 @@ export function EngagementDetailSheet({
           heldInternalAuditIds={(detail.internalAudits ?? []).map((item) => item.id)}
           heldManagementReviewIds={(detail.managementReviews ?? []).map((item) => item.id)}
           heldNonconformityIds={(detail.nonconformities ?? []).map((item) => item.id)}
+          heldIsoSoaVersionId={selectedIsoSoa?.id ?? null}
+          heldRiskSnapshotIds={selectedRiskSnapshots.map((item) => item.id)}
           heldCount={nonPolicyEvidenceCount
             + heldPolicyCount + pinnedPolicyRosters.length
             + (detail.risks?.length ?? 0) + (engagement.scopeEntries?.length ?? 0)
             + (detail.vendorIds?.length ?? 0) + (pinnedStatement ? 1 : 0) + (detail.githubWindowSample ? 1 : 0)
+            + (selectedIsoSoa ? 1 : 0) + selectedRiskSnapshots.length
             + (detail.internalAudits?.length ?? 0) + (detail.managementReviews?.length ?? 0)
             + (detail.nonconformities?.length ?? 0)}
           onAdded={(added) => {
@@ -724,6 +778,7 @@ export function EngagementDetailSheet({
             toast.done(added ? "Evidence added to the engagement" : "The engagement already held this evidence");
             window.requestAnimationFrame(() => addEvidenceButton.current?.focus());
           }}
+          onPartialCommit={refreshDetail}
           onEngagementMissing={() => {
             setAddingEvidence(false);
             refreshDetail();
@@ -1119,6 +1174,40 @@ export function EngagementDetailSheet({
           engagementId={engagement.id}
           periodState={engagement.periodState}
           loadedAt={detailLoadedAt}
+          onAuthFailure={onAuthFailure}
+        />
+      )}
+
+      {(selectedIsoSoa || (canAddEvidence && isIso27001Engagement)) && (
+        <SelectedIsoSoaSection
+          key={`iso-soa:${engagement.id}:${selectedIsoSoa?.id ?? "none"}`}
+          access={access}
+          engagementId={engagement.id}
+          soa={selectedIsoSoa}
+          dispositions={isoSoaDispositions}
+          canManage={canAddEvidence}
+          canReview={canReviewSelections}
+          inspectorRef={isoSoaInspector}
+          onChanged={refreshDetail}
+          onFeedbackCommitted={() => { refreshLedger(); refreshDetail(); }}
+          onEngagementMissing={refreshDetail}
+          onAuthFailure={onAuthFailure}
+        />
+      )}
+
+      {(selectedRiskSnapshots.length > 0 || (canAddEvidence && isIso27001Engagement)) && (
+        <SelectedRiskSnapshotsSection
+          key={`risk-snapshots:${engagement.id}`}
+          access={access}
+          engagementId={engagement.id}
+          snapshots={selectedRiskSnapshots}
+          dispositionsBySnapshotId={riskSnapshotDispositions}
+          canManage={canAddEvidence}
+          canReview={canReviewSelections}
+          inspectorRef={riskSnapshotInspector}
+          onChanged={refreshDetail}
+          onFeedbackCommitted={() => { refreshLedger(); refreshDetail(); }}
+          onEngagementMissing={refreshDetail}
           onAuthFailure={onAuthFailure}
         />
       )}

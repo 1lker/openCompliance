@@ -407,7 +407,7 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
         (settings, roster)
     };
     let results =
-        github_tests::run::collect(connection, &repositories, &settings, roster.as_ref()).await;
+        github_tests::run::collect_latest(connection, &repositories, &settings, &roster).await;
     let mut tx = state.pool.begin().await?;
     if !oidc_store::require_current_policy(&mut tx, generation).await?
         || !schedules::lock_claim(&mut tx, &job).await?

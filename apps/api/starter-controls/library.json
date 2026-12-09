@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 46,
+  "version": 52,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -910,7 +910,9 @@
         "bitbucket-approvals-required-to-merge@1",
         "gitlab-merged-mr-approved@1",
         "gitlab-approval-rule-on-production-branch@2",
-        "gitlab-author-and-committers-cannot-approve@1"
+        "gitlab-author-and-committers-cannot-approve@1",
+        "jira.change-and-access-approvals@1",
+        "linear.change-and-access-approvals@1"
       ],
       "mappings": [
         {
@@ -1238,6 +1240,9 @@
       "scope": "Everyone who works for the organization, including contractors.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "knowbe4-training-completion@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -1412,7 +1417,10 @@
         "mongodb-atlas-leavers-removed@1",
         "mongodb-atlas-inactive-users-and-stale-invites@1",
         "ado-users-linked-to-current-people@1",
-        "bitbucket-accounts-linked-to-current-people@1"
+        "bitbucket-accounts-linked-to-current-people@1",
+        "onepassword-enrolment-and-leavers@1",
+        "bamboohr.roster-complete@1",
+        "deel.roster-complete@1"
       ],
       "mappings": [
         {
@@ -2750,7 +2758,9 @@
         "gitlab-merged-mr-approved@1",
         "gitlab-approval-rule-on-production-branch@2",
         "gitlab-author-and-committers-cannot-approve@1",
-        "gitlab-approvals-reset-on-push@1"
+        "gitlab-approvals-reset-on-push@1",
+        "jira.change-and-access-approvals@1",
+        "linear.change-and-access-approvals@1"
       ],
       "mappings": [
         {
@@ -5554,7 +5564,9 @@
         "ado-auditing-on@1",
         "microsoft-entra-id-m365-security-alerts-triage@1",
         "microsoft-entra-id-m365-secure-score-controls@1",
-        "microsoft-entra-id-m365-audit-log-activity@1"
+        "microsoft-entra-id-m365-audit-log-activity@1",
+        "datadog-log-retention-archives-and-detection-rules@1",
+        "pagerduty-audit-trail-available@1"
       ],
       "mappings": [
         {
@@ -6427,7 +6439,9 @@
       "reviewInterval": "yearly",
       "connectorTests": [
         "azure-defender-security-contact@1",
-        "azure-defender-alert-notifications@1"
+        "azure-defender-alert-notifications@1",
+        "pagerduty-service-oncall-coverage@1",
+        "pagerduty-incident-acknowledgement-and-resolution@1"
       ],
       "mappings": [
         {
@@ -6855,7 +6869,8 @@
         }
       ],
       "connectorTests": [
-        "mongodb-atlas-security-alerts-configured-and-addressed@1"
+        "mongodb-atlas-security-alerts-configured-and-addressed@1",
+        "pagerduty-post-incident-reviews-completed@1"
       ]
     },
     {
@@ -7103,7 +7118,8 @@
       "connectorTests": [
         "vercel-audit-log-drain-enabled-and-healthy@1",
         "heroku-enterprise-audit-archives-retained@1",
-        "digitalocean-log-export-configured@2"
+        "digitalocean-log-export-configured@2",
+        "datadog-log-retention-archives-and-detection-rules@1"
       ],
       "mappings": [
         {
@@ -10872,6 +10888,10 @@
       "scope": "Production infrastructure, identity, DNS, networking and SaaS administration consoles.",
       "evidenceType": "record",
       "reviewInterval": "quarterly",
+      "connectorTests": [
+        "jira.change-and-access-approvals@1",
+        "linear.change-and-access-approvals@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",

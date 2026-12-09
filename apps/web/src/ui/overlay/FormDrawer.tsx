@@ -8,12 +8,13 @@ import { SizeProvider, type ElementSize } from "@astryxdesign/core/SizeContext";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import {
-  createContext, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject, type SyntheticEvent,
+  createContext, useCallback, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject, type SyntheticEvent,
 } from "react";
 import { createPortal } from "react-dom";
 import { clearToasts } from "../feedback";
 import { Actions } from "../layout/Actions";
 import "../ui.css";
+import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 import { WIDE_DRAWER_MIN_WIDTH_REM } from "./widths";
 
 /** Our own checks and messages run on submit, so the browser's native bubbles stay out of the way. VStack types no form attributes. */
@@ -40,7 +41,8 @@ export function FormDrawerFooterContent({ children }: { children: ReactNode }) {
  */
 export function FormDrawer({
   title, subtitle, size = "default", isOpen = true, onClose, onSubmit, submitLabel, cancelLabel = "Cancel", isSubmitting,
-  isDirty, error, disabledReason, isSubmitDisabled = false, secondaryActions, controlSize, onFormChange, formRef, children,
+  isDirty, error, disabledReason, isSubmitDisabled = false, secondaryActions, controlSize, onFormChange, formRef,
+  returnFocusFallbackRef, children,
 }: {
   title: string;
   subtitle?: string;
@@ -68,13 +70,21 @@ export function FormDrawer({
   onFormChange?: () => void;
   /** The form element, for a caller that moves focus to a field inside it. */
   formRef?: RefObject<HTMLFormElement | null>;
+  /** Fallback element to receive focus when closing if the opener is gone or came from a transient menu. */
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
 }) {
   const [confirming, setConfirming] = useState(false);
   /** A link followed while input had changed: it is followed once the operator discards the input. */
   const leaving = useRef<{ link: HTMLAnchorElement; discarded: boolean } | null>(null);
+  const dialogElRef = useRef<HTMLDialogElement | null>(null);
   const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null);
   const blocked = Boolean(disabledReason) || isSubmitDisabled;
+  useRestoreOverlayFocus(isOpen, returnFocusFallbackRef, dialogElRef);
+  const setFormNode = useCallback((node: HTMLElement | null) => {
+    if (formRef) formRef.current = node instanceof HTMLFormElement ? node : null;
+    dialogElRef.current = node?.closest<HTMLDialogElement>("dialog") ?? null;
+  }, [formRef]);
   useEffect(() => {
     if (isOpen) clearToasts();
     else setConfirming(false);
@@ -117,7 +127,7 @@ export function FormDrawer({
   return (
     <Drawer isOpen={isOpen} label={title} purpose="form" side="end" width={size === "wide" ? `max(50%, ${WIDE_DRAWER_MIN_WIDTH_REM}rem)` : undefined}
       experimental={{ isFullWidthOnMobile: true }} onOpenChange={(open) => { if (!open) requestClose(); }}>
-      <VStack as="form" ref={formRef} height="100%" onSubmit={submit} onChange={onFormChange} onClickCapture={guardLink} {...noValidate}>
+      <VStack as="form" ref={setFormNode} height="100%" onSubmit={submit} onChange={onFormChange} onClickCapture={guardLink} {...noValidate}>
         <SizeProvider value={controlSize ?? null}>
           <Layout
             header={<DrawerHeader title={title} subtitle={subtitle} hasDivider onOpenChange={isSubmitting ? undefined : requestClose} />}

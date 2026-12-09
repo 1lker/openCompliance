@@ -1,5 +1,4 @@
--- Kandji (Iru) joins the providers a connector check, connection health and the inventory can
--- name, and both Kandji (Iru) and JumpCloud MDM can record shared device rosters.
+-- PagerDuty joins the providers a connector check, connection health and the inventory can name.
 ALTER TABLE connector_check_records DROP CONSTRAINT connector_check_records_provider_check;
 ALTER TABLE connector_check_records ADD CONSTRAINT connector_check_records_provider_check
     CHECK (provider IN (
@@ -7,9 +6,12 @@ ALTER TABLE connector_check_records ADD CONSTRAINT connector_check_records_provi
         'entra', 'okta', 'rippling', 'jumpcloud',
         'supabase', 'vercel', 'cloudflare', 'netlify',
         'heroku', 'render', 'digitalocean', 'mongodb_atlas',
-        'intune', 'jamf_pro', 'kandji',
+        'intune', 'jamf_pro',
         'azure_devops', 'bitbucket', 'gitlab',
-        'crowdstrike_falcon', 'microsoft_defender_endpoint'
+        'crowdstrike_falcon', 'microsoft_defender_endpoint', 'datadog',
+        'knowbe4',
+        'onepassword',
+        'pagerduty'
     ));
 ALTER TABLE connector_health_events DROP CONSTRAINT connector_health_events_provider_check;
 ALTER TABLE connector_health_events ADD CONSTRAINT connector_health_events_provider_check
@@ -18,9 +20,12 @@ ALTER TABLE connector_health_events ADD CONSTRAINT connector_health_events_provi
         'entra', 'okta', 'rippling', 'jumpcloud',
         'supabase', 'vercel', 'cloudflare', 'netlify',
         'heroku', 'render', 'digitalocean', 'mongodb_atlas',
-        'intune', 'jamf_pro', 'kandji',
+        'intune', 'jamf_pro',
         'azure_devops', 'bitbucket', 'gitlab',
-        'crowdstrike_falcon', 'microsoft_defender_endpoint'
+        'crowdstrike_falcon', 'microsoft_defender_endpoint', 'datadog',
+        'knowbe4',
+        'onepassword',
+        'pagerduty'
     ));
 ALTER TABLE connector_inventory DROP CONSTRAINT connector_inventory_provider_check;
 ALTER TABLE connector_inventory ADD CONSTRAINT connector_inventory_provider_check
@@ -28,19 +33,20 @@ ALTER TABLE connector_inventory ADD CONSTRAINT connector_inventory_provider_chec
         'github', 'google_workspace', 'google_cloud', 'azure', 'aws', 'entra', 'okta', 'rippling',
         'jumpcloud', 'supabase', 'vercel', 'cloudflare', 'netlify',
         'heroku', 'render', 'digitalocean', 'mongodb_atlas',
-        'intune', 'jamf_pro', 'kandji',
+        'intune', 'jamf_pro',
         'azure_devops', 'bitbucket', 'gitlab',
-        'crowdstrike_falcon', 'microsoft_defender_endpoint'
+        'crowdstrike_falcon', 'microsoft_defender_endpoint', 'datadog',
+        'knowbe4',
+        'onepassword',
+        'pagerduty'
     ));
 
--- Kandji (Iru) and JumpCloud MDM join the device connectors that record shared device rosters.
-ALTER TABLE device_rosters DROP CONSTRAINT device_rosters_provider_check;
-ALTER TABLE device_rosters ADD CONSTRAINT device_rosters_provider_check
-    CHECK (provider IN ('rippling', 'intune', 'jamf_pro', 'kandji', 'jumpcloud'));
-
--- The schedule of the Kandji (Iru) check of a workspace, as an operator saved it, and the lease of
--- the run in progress. No scheduled run starts until an operator enables the schedule.
-CREATE TABLE kandji_check_schedules (
+-- The schedule of the PagerDuty connector checks of a workspace, as an operator saved it, and the
+-- lease of the run in progress. No scheduled run starts until an operator enables the schedule.
+-- Run now takes the lease through the same row, so a workspace that never saved a schedule has a
+-- row with no interval. Every claim raises claim_fence, and only the run holding the newest claim
+-- may record.
+CREATE TABLE pagerduty_check_schedules (
     workspace_id text PRIMARY KEY REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
     interval_hours integer CHECK (interval_hours BETWEEN 1 AND 168),
     enabled boolean NOT NULL DEFAULT false,
@@ -54,28 +60,28 @@ CREATE TABLE kandji_check_schedules (
     CHECK (interval_hours IS NOT NULL OR NOT enabled)
 );
 
--- One run of the Kandji (Iru) connector: the FileVault check it recorded and the receipt that
--- replays offline. The receipt holds no API bearer tokens or FileVault recovery keys.
-CREATE TABLE kandji_runs (
+-- One run of the PagerDuty connector checks: its check IDs, completion state, and full receipt
+-- that replays offline. The receipt holds no API key, OAuth client secret, or bearer token.
+CREATE TABLE pagerduty_runs (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
-    api_host text NOT NULL,
+    target_id text NOT NULL,
     trigger text NOT NULL CHECK (trigger IN ('scheduled', 'manual')),
     requested_by_member_id text,
     started_at timestamptz NOT NULL,
     finished_at timestamptz NOT NULL,
-    outcome text NOT NULL CHECK (outcome IN ('passed', 'failed', 'insufficient_evidence')),
     complete boolean NOT NULL,
-    failure text CHECK (failure IN ('secret_unreadable', 'token_refused', 'unavailable')),
-    check_id text NOT NULL,
+    failure text CHECK (failure IN ('secret_unreadable', 'token_refused', 'rate_limited', 'token_unavailable')),
+    service_coverage_check_id text NOT NULL,
+    incident_timings_check_id text,
+    post_incident_reviews_check_id text,
+    audit_trail_check_id text,
     receipt jsonb NOT NULL CHECK (jsonb_typeof(receipt) = 'object'),
     CHECK ((trigger = 'manual') = (requested_by_member_id IS NOT NULL)),
     CHECK (failure IS NULL OR NOT complete)
 );
-CREATE INDEX kandji_runs_latest ON kandji_runs (workspace_id, api_host, id DESC);
+CREATE INDEX pagerduty_runs_latest ON pagerduty_runs (workspace_id, id DESC);
 
--- Restate access_events_kind_check with the exact union of every kind on main plus Kandji (Iru)
--- connector events.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
     'access_issued', 'access_revoked', 'signed_in', 'signed_out', 'evidence_read',
@@ -175,4 +181,8 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'policy_acknowledgement_reassigned', 'policy_acknowledgement_reminded',
     'policy_audience_group_updated', 'policy_directory_exclusion_recorded',
     'audit_policy_read', 'audit_policy_roster_read', 'audit_policy_access_denied',
-    'kandji_collected', 'kandji_schedule_configured'));
+    'datadog_collected', 'datadog_schedule_configured',
+    'knowbe4_collected', 'knowbe4_schedule_configured',
+    'onepassword_collected', 'onepassword_schedule_configured',
+    'pagerduty_collected', 'pagerduty_schedule_configured'
+));

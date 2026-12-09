@@ -259,12 +259,13 @@ impl RunHealth {
 /// Every result of one run, ready to record, along with connection health signals collected
 /// directly from GitHub reads (keeping installation-level auth failures separate from missing
 /// permissions, and excluding per-repository plan or feature coverage gaps).
-pub(crate) async fn collect_with_status(
+pub(crate) async fn collect_with_status<'a>(
     connection: &Connection,
     repositories: &[SelectedRepository],
     settings: &RunSettings,
-    roster: Option<&hr_roster::Recorded>,
+    roster: impl Into<hr_roster::LatestRef<'a>>,
 ) -> (RunHealth, Vec<CheckResult>) {
+    let roster = roster.into();
     let started_at = Utc::now();
     let transport = connection.transport();
     let described = match connection.credentials() {
@@ -393,6 +394,19 @@ pub async fn collect(
         .1
 }
 
+/// Same as [`collect`], accepting the full [`hr_roster::Latest`] state so multi-HR conflicts fail
+/// closed.
+pub async fn collect_latest(
+    connection: &Connection,
+    repositories: &[SelectedRepository],
+    settings: &RunSettings,
+    roster: &hr_roster::Latest,
+) -> Vec<CheckResult> {
+    collect_with_status(connection, repositories, settings, roster)
+        .await
+        .1
+}
+
 /// Every organization rule's result on the installation's organization, in
 /// [`ORGANIZATION_RULES`] order. The organization and each kind of account have `limit` to be
 /// read: one that runs out of time is recorded as insufficient evidence and leaves the others
@@ -416,7 +430,7 @@ pub async fn organization(
         installation,
         selected_repositories,
         settings,
-        roster,
+        hr_roster::LatestRef::from(roster),
         started_at,
         limit,
     )
@@ -432,7 +446,7 @@ async fn organization_with_health(
     installation: &Installation,
     selected_repositories: &[SelectedRepository],
     settings: &RunSettings,
-    roster: Option<&hr_roster::Recorded>,
+    roster: hr_roster::LatestRef<'_>,
     started_at: DateTime<Utc>,
     limit: Duration,
 ) -> (RunHealth, Vec<CheckResult>) {

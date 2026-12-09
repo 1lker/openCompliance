@@ -8,6 +8,7 @@ pub mod api_status;
 pub mod connector_coverage;
 pub mod connector_inventory_routes;
 pub mod custom_rule_view;
+pub mod iso27001_isms;
 pub mod my_work;
 pub mod needs_attention;
 pub mod notifications;
@@ -28,12 +29,15 @@ use open_compliance_cloudflare::cloudflare;
 use open_compliance_connectors::{
     checks, connector_contract, connector_inventory, device_roster, test_settings,
 };
-use open_compliance_controls::{check_review, control_register, framework_packs, test_catalog};
+use open_compliance_controls::{
+    check_review, check_review_store, control_register, framework_packs, test_catalog,
+};
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, api_tokens, capabilities, config, errors,
-    limits, oidc_provider, page_cursor, people, route_guard, validation,
+    limits, oidc_provider, page_cursor, people, route_guard, valid_id, validation,
 };
 use open_compliance_crowdstrike_falcon::crowdstrike_falcon;
+use open_compliance_datadog::datadog;
 use open_compliance_digitalocean::digitalocean_connector;
 use open_compliance_entra::entra;
 use open_compliance_github::{github_inventory, github_repositories, github_routes, github_tests};
@@ -41,15 +45,20 @@ use open_compliance_gitlab::gitlab;
 use open_compliance_google::google_routes;
 use open_compliance_google_cloud::google_cloud;
 use open_compliance_heroku::heroku_connector;
-use open_compliance_hr::rippling;
+use open_compliance_hr::{bamboohr, deel, rippling};
 use open_compliance_intune::intune;
 use open_compliance_jamf_pro::jamf_pro;
+use open_compliance_jira::jira;
 use open_compliance_jumpcloud::jumpcloud_connector;
 use open_compliance_kandji::kandji;
+use open_compliance_knowbe4::knowbe4;
+use open_compliance_linear::linear;
 use open_compliance_microsoft_defender_endpoint::microsoft_defender_endpoint;
 use open_compliance_mongodb_atlas::mongodb_atlas_connector;
 use open_compliance_netlify::netlify;
 use open_compliance_okta::okta_connector;
+use open_compliance_onepassword::onepassword;
+use open_compliance_pagerduty::pagerduty_connector;
 use open_compliance_remediation::remediation_tasks;
 use open_compliance_render::render_connector;
 use open_compliance_supabase::supabase;

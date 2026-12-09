@@ -1,6 +1,6 @@
 import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useState, type ReactNode } from "react";
+import { isValidElement, useEffect, useState, type ReactNode } from "react";
 import { useIsNarrow } from "../breakpoints";
 import {
   HeaderAreasContext,
@@ -41,6 +41,72 @@ const CONTENT_WIDTH_BY_TYPE: Record<PageType, number | undefined> = {
   settings: 960,
   form: 640,
 };
+
+const TAB_SELECTOR = '[role="tab"], [data-tab-value]';
+const TAB_STOP_SELECTOR = '[role="tab"], [data-tab-value], [data-tab-menu]';
+
+function getActiveTabValue(tabs: ReactNode): string | undefined {
+  if (!isValidElement<{ value?: unknown; current?: unknown }>(tabs)) return undefined;
+  if (typeof tabs.props.value === "string") return tabs.props.value;
+  if (typeof tabs.props.current === "string") return tabs.props.current;
+  return undefined;
+}
+
+function findActiveTab(container: HTMLElement, activeValue: string | undefined): HTMLElement | null {
+  const tabs = container.querySelectorAll<HTMLElement>(TAB_SELECTOR);
+  if (activeValue !== undefined) {
+    for (const tab of tabs) {
+      if (tab.getAttribute("data-tab-value") === activeValue) return tab;
+    }
+  }
+  for (const tab of tabs) {
+    if (
+      tab.getAttribute("aria-selected") === "true" ||
+      tab.getAttribute("aria-current") === "true" ||
+      tab.getAttribute("aria-current") === "page" ||
+      tab.hasAttribute("data-selected")
+    ) {
+      return tab;
+    }
+  }
+  return null;
+}
+
+function findTabStrip(container: HTMLElement, activeTab: HTMLElement): HTMLElement | null {
+  let current: HTMLElement | null = activeTab.parentElement;
+  while (current && current !== container) {
+    if (current.scrollWidth > current.clientWidth + 1) return current;
+    current = current.parentElement;
+  }
+  return activeTab.parentElement && activeTab.parentElement !== container ? activeTab.parentElement : null;
+}
+
+function isFocusOnAnotherTab(container: HTMLElement, activeTab: HTMLElement): boolean {
+  const focused = document.activeElement;
+  if (!(focused instanceof Element) || !container.contains(focused)) return false;
+  const focusedStop = focused.closest(TAB_STOP_SELECTOR);
+  return focusedStop !== null && focusedStop !== activeTab;
+}
+
+function measureScrollArrowInsets(container: HTMLElement, stripRect: DOMRect): { start: number; end: number } {
+  const stripMid = (stripRect.left + stripRect.right) / 2;
+  let start = 0;
+  let end = 0;
+  for (const button of container.querySelectorAll<HTMLButtonElement>("button")) {
+    if (button.closest(TAB_STOP_SELECTOR)) continue;
+    const rect = button.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) continue;
+    const style = getComputedStyle(button);
+    if (style.display === "none" || style.visibility === "hidden") continue;
+    if ((rect.left + rect.right) / 2 < stripMid) {
+      start = Math.max(start, rect.right - stripRect.left);
+    } else {
+      end = Math.max(end, stripRect.right - rect.left);
+    }
+  }
+  const fallback = Math.max(start, end);
+  return { start: start || fallback, end: end || fallback };
+}
 
 export type PageProps = Partial<PageHeaderProps> & {
   /** Page type deciding frame and `contentWidth` (LAYOUT-SPEC §2). */
@@ -107,6 +173,7 @@ export function Page({
   const isRecord = type === "record";
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
   const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
+  const [tabsContainer, setTabsContainer] = useState<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!bodyEl || !scrollEl || type === "split" || isAutoHeight) {
@@ -138,6 +205,131 @@ export function Page({
       resizeObserver?.disconnect();
     };
   }, [bodyEl, scrollEl, type, isAutoHeight]);
+
+  const activeTabValue = getActiveTabValue(tabs);
+
+  // Align an overflowing tab strip on mount and active-tab changes, measuring clearance from the
+  // visible scroll arrows' own bounds. Resize realignment runs only when the strip is still at the
+  // recorded scroll position and keyboard focus is not on another tab.
+  useEffect(() => {
+    if (!tabsContainer) return;
+    const activeTab = findActiveTab(tabsContainer, activeTabValue);
+    if (!activeTab) return;
+    const strip = findTabStrip(tabsContainer, activeTab);
+    if (!strip) return;
+
+    const isOverflowing = () => strip.scrollWidth > strip.clientWidth + 1;
+    let rafId: number | null = null;
+    let recordedScrollLeft: number | null = null;
+    let wasOverflowing = isOverflowing();
+    let lastClientWidth = wasOverflowing ? strip.clientWidth : 0;
+    let lastScrollWidth = wasOverflowing ? strip.scrollWidth : 0;
+    let lastTabWidth = wasOverflowing ? activeTab.offsetWidth : 0;
+
+    const cancelFrame = () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    };
+
+    const resetOverflowState = () => {
+      wasOverflowing = false;
+      recordedScrollLeft = null;
+      lastClientWidth = 0;
+      lastScrollWidth = 0;
+      lastTabWidth = 0;
+    };
+
+    const isAtRecordedPosition = () =>
+      recordedScrollLeft !== null
+      && Math.abs(strip.scrollLeft - Math.min(recordedScrollLeft, strip.scrollWidth - strip.clientWidth)) <= 1;
+
+    const align = (checkRecordedPosition: boolean) => {
+      rafId = null;
+      if (!isOverflowing()) {
+        resetOverflowState();
+        return;
+      }
+      if (isFocusOnAnotherTab(tabsContainer, activeTab)) return;
+      if (checkRecordedPosition && !isAtRecordedPosition()) return;
+
+      const maxScroll = strip.scrollWidth - strip.clientWidth;
+      const stripRect = strip.getBoundingClientRect();
+      const tabRect = activeTab.getBoundingClientRect();
+      const { start, end } = measureScrollArrowInsets(tabsContainer, stripRect);
+      const tabLeft = tabRect.left - stripRect.left + strip.scrollLeft;
+      const tabRight = tabLeft + tabRect.width;
+
+      let targetLeft: number;
+      if (activeTab === strip.firstElementChild || (end > 0 && tabRight <= stripRect.width - end)) {
+        targetLeft = 0;
+      } else if (activeTab === strip.lastElementChild || (start > 0 && tabLeft >= maxScroll + start)) {
+        targetLeft = maxScroll;
+      } else {
+        const safeCenter = (start + stripRect.width - end) / 2;
+        targetLeft = Math.max(0, Math.min(maxScroll, tabLeft + tabRect.width / 2 - safeCenter));
+      }
+
+      if (Math.abs(strip.scrollLeft - targetLeft) > 1) {
+        if (typeof strip.scrollTo === "function") {
+          strip.scrollTo({ left: targetLeft, behavior: "instant" });
+        } else {
+          strip.scrollLeft = targetLeft;
+        }
+        strip.dispatchEvent(new Event("scroll"));
+      }
+      lastClientWidth = strip.clientWidth;
+      lastScrollWidth = strip.scrollWidth;
+      lastTabWidth = activeTab.offsetWidth;
+      recordedScrollLeft = strip.scrollLeft;
+    };
+
+    const scheduleAlign = (checkRecordedPosition: boolean) => {
+      cancelFrame();
+      rafId = requestAnimationFrame(() => align(checkRecordedPosition));
+    };
+
+    if (wasOverflowing) {
+      scheduleAlign(false);
+    }
+
+    const resizeObserver = typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(() => {
+          if (!isOverflowing()) {
+            resetOverflowState();
+            cancelFrame();
+            return;
+          }
+          const clientWidth = strip.clientWidth;
+          const scrollWidth = strip.scrollWidth;
+          const tabWidth = activeTab.offsetWidth;
+          const sizeChanged =
+            clientWidth !== lastClientWidth
+            || scrollWidth !== lastScrollWidth
+            || tabWidth !== lastTabWidth;
+          lastClientWidth = clientWidth;
+          lastScrollWidth = scrollWidth;
+          lastTabWidth = tabWidth;
+          if (!wasOverflowing) {
+            wasOverflowing = true;
+            scheduleAlign(false);
+            return;
+          }
+          if (sizeChanged && !isFocusOnAnotherTab(tabsContainer, activeTab) && isAtRecordedPosition()) {
+            scheduleAlign(true);
+          }
+        })
+      : null;
+
+    resizeObserver?.observe(strip);
+    resizeObserver?.observe(activeTab);
+
+    return () => {
+      cancelFrame();
+      resizeObserver?.disconnect();
+    };
+  }, [tabsContainer, activeTabValue]);
   const resolvedTitle = title ?? shell?.header?.title;
   const resolvedMark = mark !== undefined ? mark : (isRecord ? undefined : shell?.header?.mark);
   const resolvedDescription = description !== undefined ? description : (isRecord ? undefined : shell?.header?.description);
@@ -165,7 +357,7 @@ export function Page({
           headingRef={headingRef}
           areaRefs={areaRefs}
         />
-        {tabs}
+        {tabs && <div ref={setTabsContainer} className="oc-page-tabs">{tabs}</div>}
         {toolbar}
       </VStack>
     </LayoutHeader>

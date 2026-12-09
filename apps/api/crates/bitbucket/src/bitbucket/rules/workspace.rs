@@ -362,6 +362,7 @@ fn empty_judged(collection: &Collection) -> serde_json::Value {
         serde_json::to_value(AccountsLinkedJudged {
             hr_roster_state: HrRosterState::Missing,
             hr_provider: None,
+            hr_roster_conflicts: Vec::new(),
             members_complete: false,
             email_lookup_complete: false,
             total_members: 0,
@@ -1130,6 +1131,7 @@ enum HrRosterState {
     Missing,
     Incomplete,
     Empty,
+    Multiple,
     Ready,
 }
 
@@ -1151,6 +1153,8 @@ enum MemberHrMatch {
 struct AccountsLinkedJudged {
     hr_roster_state: HrRosterState,
     hr_provider: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    hr_roster_conflicts: Vec<Provider>,
     members_complete: bool,
     email_lookup_complete: bool,
     total_members: u64,
@@ -1169,7 +1173,7 @@ fn evaluate_accounts_linked_judged(
     payload: &AccountsLinkedJudged,
     settings: &Settings,
 ) -> Option<Outcome> {
-    if payload.hr_roster_state != HrRosterState::Ready {
+    if !payload.hr_roster_conflicts.is_empty() || payload.hr_roster_state != HrRosterState::Ready {
         return Some(Outcome::InsufficientEvidence);
     }
     let accounted = payload
@@ -1221,18 +1225,20 @@ fn judge_accounts_linked(judged: &Judged<'_>) -> Option<Outcome> {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn evaluate_accounts_linked(
+pub(crate) fn evaluate_accounts_linked<'a>(
     workspace: &str,
     bb_workspace: &str,
     bb_workspace_name: &str,
     members: &[WorkspaceMember],
     members_failure: Option<&CallFailure>,
     member_emails_failure: Option<&CallFailure>,
-    hr_roster: Option<&hr_roster::Recorded>,
+    hr_roster: impl Into<hr_roster::LatestRef<'a>>,
     settings: &Settings,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
+    let hr_roster = hr_roster.into();
+    let single_roster = hr_roster.single();
     let mut coverage = Coverage::complete();
     if let Some(failure) = members_failure {
         coverage = coverage.and(!members.is_empty(), failure.error.coverage_reason());
@@ -1241,19 +1247,26 @@ pub(crate) fn evaluate_accounts_linked(
         coverage = coverage.and(!members.is_empty(), failure.error.coverage_reason());
     }
 
-    let (hr_roster_state, hr_provider) = match hr_roster {
-        None => (HrRosterState::Missing, None),
-        Some(recorded) if !recorded.roster.complete => (
+    let (hr_roster_state, hr_provider, hr_roster_conflicts) = match hr_roster {
+        hr_roster::LatestRef::None => (HrRosterState::Missing, None, Vec::new()),
+        hr_roster::LatestRef::Multiple(providers) => {
+            coverage = coverage.and(false, CoverageReason::SourceUnavailable);
+            (HrRosterState::Multiple, None, providers.to_vec())
+        }
+        hr_roster::LatestRef::One(recorded) if !recorded.roster.complete => (
             HrRosterState::Incomplete,
             Some(recorded.provider.as_str().to_owned()),
+            Vec::new(),
         ),
-        Some(recorded) if recorded.roster.people.is_empty() => (
+        hr_roster::LatestRef::One(recorded) if recorded.roster.people.is_empty() => (
             HrRosterState::Empty,
             Some(recorded.provider.as_str().to_owned()),
+            Vec::new(),
         ),
-        Some(recorded) => (
+        hr_roster::LatestRef::One(recorded) => (
             HrRosterState::Ready,
             Some(recorded.provider.as_str().to_owned()),
+            Vec::new(),
         ),
     };
 
@@ -1262,7 +1275,7 @@ pub(crate) fn evaluate_accounts_linked(
         unique_members.insert(normalize_id(&member.uuid), member);
     }
 
-    let hr_has_any_email = hr_roster.is_some_and(|recorded| {
+    let hr_has_any_email = single_roster.is_some_and(|recorded| {
         recorded.roster.people.iter().any(|person| {
             person
                 .key(MatchKey::WorkEmail)
@@ -1292,7 +1305,7 @@ pub(crate) fn evaluate_accounts_linked(
                 .or(member.email.as_deref())
                 .unwrap_or(member.uuid.as_str());
 
-            let (hr_match, matched_person_id) = match (hr_roster, member.email.as_deref()) {
+            let (hr_match, matched_person_id) = match (single_roster, member.email.as_deref()) {
                 (Some(recorded), Some(email)) => {
                     let norm_email = normalize_id(email);
                     let matches: Vec<&hr_roster::Person> = recorded
@@ -1444,6 +1457,7 @@ pub(crate) fn evaluate_accounts_linked(
     let payload = AccountsLinkedJudged {
         hr_roster_state,
         hr_provider: hr_provider.clone(),
+        hr_roster_conflicts,
         members_complete: members_failure.is_none(),
         email_lookup_complete,
         total_members: unique_members.len() as u64,
@@ -1489,6 +1503,7 @@ pub(crate) fn evaluate_accounts_linked(
 
     let hr_detail = match hr_roster_state {
         HrRosterState::Missing => "No HR people source is connected in Open Compliance yet; connect an HR connector so Bitbucket members can be matched to current people.".to_owned(),
+        HrRosterState::Multiple => hr_roster::multiple_sources_detail(&payload.hr_roster_conflicts),
         HrRosterState::Incomplete => format!(
             "Latest HR roster from {} was not read in full; accounts cannot be judged against a partial roster.",
             hr_provider.as_deref().unwrap_or("HR connector")

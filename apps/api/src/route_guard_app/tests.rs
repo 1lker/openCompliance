@@ -826,7 +826,7 @@ fn guard_bypasses(source: &str) -> BTreeSet<usize> {
 
 /// A module file of each crate of the API, relative to `apps/api`. The walk must find every one,
 /// and every crate in `crates/` must have one here, so a crate the walk misses fails the check.
-const KNOWN_FILES: [&str; 38] = [
+const KNOWN_FILES: [&str; 44] = [
     "src/route_guard_app.rs",
     "crates/audit/src/vendors.rs",
     "crates/aws/src/aws_connector.rs",
@@ -838,6 +838,7 @@ const KNOWN_FILES: [&str; 38] = [
     "crates/controls/src/control_register.rs",
     "crates/core/src/access.rs",
     "crates/crowdstrike-falcon/src/crowdstrike_falcon.rs",
+    "crates/datadog/src/datadog.rs",
     "crates/digitalocean/src/digitalocean_connector.rs",
     "crates/email-domain/src/email_domain.rs",
     "crates/entra/src/entra.rs",
@@ -852,13 +853,18 @@ const KNOWN_FILES: [&str; 38] = [
     "crates/identity/src/members.rs",
     "crates/intune/src/intune.rs",
     "crates/jamf-pro/src/jamf_pro.rs",
+    "crates/jira/src/jira.rs",
     "crates/jumpcloud/src/jumpcloud_connector.rs",
     "crates/kandji/src/kandji.rs",
+    "crates/knowbe4/src/knowbe4.rs",
+    "crates/linear/src/linear.rs",
     "crates/microsoft-defender-endpoint/src/microsoft_defender_endpoint.rs",
     "crates/migrations/src/lib.rs",
     "crates/mongodb-atlas/src/mongodb_atlas_connector.rs",
     "crates/netlify/src/netlify.rs",
     "crates/okta/src/okta_connector.rs",
+    "crates/onepassword/src/onepassword.rs",
+    "crates/pagerduty/src/pagerduty_connector.rs",
     "crates/remediation/src/remediation_tasks.rs",
     "crates/render/src/render_connector.rs",
     "crates/slack/src/slack_connector.rs",

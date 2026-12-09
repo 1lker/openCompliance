@@ -783,7 +783,7 @@ Each run keeps a receipt with everything the rule read: the roster and exclusion
 
 ## Rippling setup
 
-The Rippling connector reads one Rippling company's people roster and the devices Rippling IT manages. From the roster it lists the joiners and leavers of any period an operator chooses, and it runs two checks: from the devices, every managed, active device on a platform in scope reports its disk encrypted and has synced with device management recently; from the workers, every worker who left has an end date recorded. It reads with an API token that holds only read scopes and writes nothing to Rippling. Each run also records the roster in the common people roster of the workspace, which the people tests of other connectors read, such as the Google Workspace leaver test; a run that read the roster in part records it as read in part, so those tests decide nothing until a later run reads it in full.
+The Rippling connector reads one Rippling company's people roster and the devices Rippling IT manages. From the roster it lists the joiners and leavers of any period an operator chooses, and it runs two checks: from the devices, every managed, active device on a platform in scope reports its disk encrypted and has synced with device management recently; from the workers, every worker who left has an end date recorded. It reads with an API token that holds only read scopes and writes nothing to Rippling. Each run also records the roster in the common people roster of the workspace, which the people tests of other connectors read, such as the Google Workspace leaver test; a run that read the roster in part records it as read in part, so those tests decide nothing until a later run reads it in full. Only one HR connector (Rippling, BambooHR, or Deel) may be configured per workspace at a time: configuring two HR connectors for the same workspace is refused at startup, and if two non-disconnected HR providers have rosters recorded for a workspace, every downstream check fails closed (`insufficient_evidence`) until the unused HR connector is disconnected on **Connectors**.
 
 ### Create the API token
 
@@ -2442,3 +2442,453 @@ Open Compliance inspects token scopes via `GET /api/v4/personal_access_tokens/se
 - **Token expiry warning:** Each run checks `expires_at` from `GET /api/v4/personal_access_tokens/self` ([personal access tokens API](https://docs.gitlab.com/api/personal_access_tokens/#self-inform)) and records a connector health warning whenever the token expires within the connection's `tokenExpiryWarningDays` setting (`0..=400`, bounded by GitLab's documented maximum access-token lifetime) or before the next scheduled run, without changing check outcomes.
 - **Published API limits:** Open Compliance uses offset pagination up to `per_page=100` following consecutive `x-next-page` / `Link` `rel="next"` headers ([GitLab REST API pagination](https://docs.gitlab.com/api/rest/)). GitLab.com Free enforces 5,000 requests per hour and 100 requests per minute per authenticated user ([GitLab.com rate limits](https://docs.gitlab.com/user/gitlab_com/rate_limits/)); Self-Managed limits are set by the instance administrator. On HTTP 429 or HTTP 401, Open Compliance stops the read immediately and records `insufficient_evidence` (`rate_limit` / `authentication`, never passing partial listings).
 - **Operator parameters and retrospective approvals:** `emergency_label`, `retrospective_approval_days`, and `required_approvals` start unset with no defaults; leaving `required_approvals` unset causes `gitlab-approval-rule-on-production-branch` to record `insufficient_evidence` naming `required_approvals`. On save, `required_approvals` enforces GitLab's documented range of `1..=100` required approvals (`min >= 1`, `max <= 100`, `min <= max`). Retrospective approvals for emergency merge requests require a well-formed GitLab username read for that project that is not the MR author, can be replaced by a later valid approval, and fail `gitlab-merged-mr-approved` (`failed`) if still missing when `retrospective_approval_days` passes. (`tokenExpiryWarningDays` is a connection/schedule setting rather than a test parameter.)
+
+## BambooHR setup
+
+The BambooHR connector reads one BambooHR company's unfiltered employee directory (`GET /api/v1/employees?fields=workEmail,hireDate,terminationDate,departmentName,reportsToId&page[limit]=2500`), publishes the people roster to the workspace's shared HR roster (`hr_rosters`) for all downstream offboarding and account-linking checks, lists joiners and leavers for any period an operator chooses, and runs **BambooHR people roster is complete and current** (`bamboohr.roster-complete@1`). It issues read-only `GET` requests only, keeps zero personal PII (`homeEmail`, `birthDate`, `addressLine1`, `payRate`, `ssn`), requires shared OIDC sign-in, and is unavailable in public demo mode.
+
+### Single active HR source
+
+Open Compliance supports strictly **one active HR source per workspace** (Rippling, BambooHR, or Deel). Configuring two or more HR connectors for the same workspace is refused at startup and reported by `check-deployment` and **Setup check**. If two non-disconnected HR providers have rows in `hr_rosters` for the same workspace, every downstream offboarding and account-linking check fails closed (`insufficient_evidence`) until the unused HR provider is disconnected — it never picks one over the other. Merging populations across two simultaneously active HR systems is not supported.
+
+To switch HR providers for a workspace:
+1. Either disconnect the old HR connector on **Connectors** first, **or** replace (do not leave both sets of) the server's `OPEN_COMPLIANCE_{RIPPLING,BAMBOOHR,DEEL}_*` environment variables with the new HR connector's settings before restarting (leaving two HR connectors configured for the same workspace refuses startup).
+2. Connect and run the new HR connector.
+3. If the previous HR connector was not disconnected before swapping server settings, open **Connectors** and click **Disconnect** on the previous HR connector (Open Compliance keeps any unconfigured HR provider that still has an active roster row disconnectable on **Connectors** until cleared). Once disconnected, downstream checks immediately read only the new active HR roster.
+
+### Credentials, scopes, and read-only verification
+
+BambooHR supports two mutually exclusive authentication modes — configure strictly one:
+
+- **API key (`OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE`):** Sent as HTTP Basic Auth (`Authorization: Basic base64("{api_key}:x")`). API keys must not contain `:`, whitespace, newlines, or control characters.
+- **OAuth 2.0 access token (`OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE`):** Sent as `Authorization: Bearer {access_token}`.
+
+Setting both credential file variables at the same time is refused at startup and reported by `check-deployment --live` and **Setup check**.
+
+| Scope | Status | What it lets the connector read |
+| --- | --- | --- |
+| `employee` | Required today | Each employee's ID, status, hire date, termination date, work email, department, job title, and manager (`GET /api/v1/employees`). |
+| `offline_access` | Optional (OAuth refresh only) | Keeps OAuth authorization renewable without manual re-consent; not used with an API key. |
+| `training` | Optional (future) | Employee training completion records; not requested by the people roster check today. |
+| `onboarding` | Optional (future) | New-hire packet and onboarding status; not requested by the people roster check today. |
+| `user` | Optional (future) | BambooHR user accounts; not requested by the people roster check today. |
+
+- **Read-only access-level caveat:** BambooHR's API documentation still lists plain `employee` on write endpoints (`POST /api/v1/employees/{id}`), and an API key inherits its BambooHR user's access level. Create a **dedicated BambooHR service user** with a **custom View-only access level** granting view access to every required roster field (`status`, `hireDate`, `terminationDate`, `workEmail`, `departmentName`, `jobTitleName`, `reportsToId`) and **no Edit permissions** on any employee field. Before production use, verify in your BambooHR tenant that employee update requests using this credential return HTTP `403` while `GET /api/v1/employees` succeeds.
+- **Plan note:** BambooHR offers `Core`, `Pro`, and `Elite` plans; BambooHR does not publish a minimum plan tier for Open API access. Confirm Open API entitlement with BambooHR if your tenant returns HTTP `403` or `404`.
+
+### Connect the server
+
+Put only the API key or OAuth access token in a server file readable by the app container's UID 10001 and mount it read-only. The file is read fresh at the start of every run so credential rotation needs no restart.
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE` | Private workspace ID that owns the BambooHR connector (never `demo`). |
+| `OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN` | BambooHR company subdomain (letters, digits, and hyphens only; used to build `https://{subdomain}.bamboohr.com`). |
+| `OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE` | Path to a readable server file holding the BambooHR API key (mutually exclusive with `OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE`). With Docker Compose and `compose.bamboohr.yaml`, set this in `.env` to the host path. |
+| `OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE` | Path to a readable server file holding the BambooHR OAuth 2.0 Bearer access token (mutually exclusive with `OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE`). |
+
+```sh
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.bamboohr.yaml run --rm --no-deps app check-deployment
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.bamboohr.yaml up -d
+```
+
+### People roster, restricted fields, and offline replay
+
+Each run reads the full cursor-paged listing (`page[limit]=2500`, following `meta.page.nextCursor` via `page[after]`, capped at 1,000 pages and the run lease deadline). If any employee row reports one of the 8 watched fields (`employeeId`, `status`, `hireDate`, `terminationDate`, `workEmail`, `departmentName`, `jobTitleName`, `reportsToId`) in `_restrictedFields`, the run stops with `insufficient_evidence` (`missing_permission`) and marks the roster incomplete; unwatched fields such as `photoUrl` are ignored. Empty listings (`0` employees), pagination gaps, cursor loops, and listings returning fewer distinct employees than `max(meta.total)` also record `insufficient_evidence` and mark the roster incomplete so downstream offboarding checks never decide on partial or empty data.
+
+Every run stores a full receipt (`bamboohr_runs.receipt`, with no credentials or personal PII) that replays offline, and exports a portable `open-compliance.connector-check.v1` check record verified by `open-compliance-api verify-connector-check`.
+
+## Deel setup
+
+The Deel connector reads one Deel organization's unfiltered people directory (`GET /rest/people?offset={offset}` against `https://api.letsdeel.com`), publishes the people roster to the workspace's shared HR roster (`hr_rosters`) for all downstream offboarding and account-linking checks, lists joiners and leavers for any period an operator chooses, and runs **Deel people roster is complete and current** (`deel.roster-complete@1`). It issues read-only `GET` requests only, discards all personal PII (`personal` email addresses, `birth_date`, `addresses`, `payment`, `nationalities`, `additional_details`) immediately at decode time, requires shared OIDC sign-in, and is unavailable in public demo mode.
+
+### Single active HR source
+
+Open Compliance supports strictly **one active HR source per workspace** (Rippling, BambooHR, or Deel). Configuring two or more HR connectors for the same workspace is refused at startup and reported by `check-deployment` and **Setup check**. If two non-disconnected HR providers have rows in `hr_rosters` for the same workspace, every downstream offboarding and account-linking check fails closed (`insufficient_evidence`) until the unused HR provider is disconnected — it never picks one over the other. Merging populations across two simultaneously active HR systems is not supported.
+
+To switch HR providers for a workspace:
+1. Either disconnect the old HR connector on **Connectors** first, **or** replace (do not leave both sets of) the server's `OPEN_COMPLIANCE_{RIPPLING,BAMBOOHR,DEEL}_*` environment variables with the new HR connector's settings before restarting (leaving two HR connectors configured for the same workspace refuses startup).
+2. Connect and run the new HR connector.
+3. If the previous HR connector was not disconnected before swapping server settings, open **Connectors** and click **Disconnect** on the previous HR connector (Open Compliance keeps any unconfigured HR provider that still has an active roster row disconnectable on **Connectors** until cleared). Once disconnected, downstream checks immediately read only the new active HR roster.
+
+### Organization API token, Read-only preset scopes, and CDD requirements
+
+Create an **Organization API token** in Deel Developer Center using the **`Read-only`** preset (Organization tokens survive staff turnover and keep immutable scopes):
+
+| Scope | Status | What it lets the connector read |
+| --- | --- | --- |
+| `people:read` | Required today | Lists every person in the organization with status, start and completion dates, work email, manager, department, and job title (`GET /rest/people`). |
+| `worker:read` | Required today | Required alongside `people:read` by `GET /rest/people` to read worker records. |
+| `contracts:read` | Included in `Read-only` preset (future) | Signed worker and client contracts; not read by the people roster check today. |
+| `screenings:read` | Included in `Read-only` preset (future) | Identity verification (KYC) and AML screening records; not read by the people roster check today. |
+
+- **Customer Due Diligence (CDD) requirement:** Creating Deel API tokens requires a completed **Customer Due Diligence (CDD)** check for the organization and the `developer_center.manage` permission. If Deel returns HTTP `403` when creating a token, contact your Deel representative to confirm CDD completion.
+- **Privacy toggles:** Enable **Hide compensation data** when generating the token. Do **not** enable **Hide personally identifiable information** — hiding work emails causes the connector to detect redacted or omitted work emails and mark the roster incomplete (`insufficient_evidence`).
+- **Token expiry:** Deel Organization API tokens default to a **90-day expiry**. Rotate the token file before expiry (the server reads the file fresh on every run so rotation needs no restart).
+
+### Connect the server
+
+Put only the Organization API token in a server file readable by the app container's UID 10001 and mount it read-only.
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_DEEL_WORKSPACE` | Private workspace ID that owns the Deel connector (never `demo`). |
+| `OPEN_COMPLIANCE_DEEL_TOKEN_FILE` | Path to a readable server file holding the Deel Organization API token. With Docker Compose and `compose.deel.yaml`, set this in `.env` to the host path. |
+
+```sh
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.deel.yaml run --rm --no-deps app check-deployment
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.deel.yaml up -d
+```
+
+### Rate limits, offset pagination, and offline replay
+
+Deel enforces **5 requests per second per organization** (rolling 1-second window) and does not return rate-limit headers on HTTP `429`. Open Compliance spaces consecutive page requests by at least 200 ms and retries HTTP `429` with `Retry-After` if present or exponential backoff within the run lease deadline.
+
+Each run reads the full offset-paged listing (`GET /rest/people?offset={offset}`, sending `X-Version: 2026-01-01` and omitting `limit` so Deel applies its server page size, capped at 1,000 pages and the run lease deadline) and verifies `max(page.total_rows)` across all pages. Redaction sentinels (`***`, `[REDACTED]`, `REDACTED`), population-wide omission of required roster keys across every person, empty listings (`0` people), pagination gaps, and listings returning fewer distinct people than `max(page.total_rows)` record `insufficient_evidence` and mark the roster incomplete so downstream offboarding checks never decide on partial or empty data.
+
+Every run stores a full receipt (`deel_runs.receipt`, with no API token or personal PII) that replays offline, and exports a portable `open-compliance.connector-check.v1` check record verified by `open-compliance-api verify-connector-check`.
+
+## Datadog setup
+
+The Datadog connector reads one Datadog organization over HTTPS using an Organization API Key (`DD-API-KEY`) and a service-account Application Key (`DD-APPLICATION-KEY`) stored in regular files on the server, and runs **Datadog log retention, archives and detection rules** (`datadog-log-retention-archives-and-detection-rules@1`). It issues strictly HTTP `GET` requests, disables redirects so credentials can never cross origins, refuses untrusted hosts outside Datadog's nine official sites, and writes nothing to Datadog. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the connector refuses to start without shared OIDC sign-in or in public demo mode.
+
+### Create a read-only service account and keys
+
+1. Sign in to Datadog as an administrator and open **Organization Settings > Service Accounts > + New Service Account** (for example `open-compliance-read-only`).
+2. Create and assign a custom read-only role granting **only** the four permissions in [Datadog permissions](#datadog-permissions) below, **or** if you assign the built-in **`Datadog Read Only Role`**, you **must** scope the Application Key in step 3 to only those four permissions. By default, **`Datadog Read Only Role`** grants `logs_read_data` and `logs_read_index_data` (raw log read access), so never use it with an unscoped Application Key; Open Compliance reads only index configuration, archive metadata, detection rule metadata, and monitor metadata, and never reads raw log payloads.
+3. Open **Organization Settings > Application Keys** (or the service account's **Application Keys** tab), create a new Application Key owned by the service account, and scope it strictly to only the four permissions in [Datadog permissions](#datadog-permissions) below (mandatory whenever using `Datadog Read Only Role` so `logs_read_data` and `logs_read_index_data` stay inaccessible).
+4. Open **Organization Settings > API Keys** and create or select an Organization API Key for Open Compliance.
+5. Save each key alone in its own private regular file on the server readable only by the app container's UID 10001 (mode `0400` or `0600`), for example `/secure/open-compliance/datadog-api-key` and `/secure/open-compliance/datadog-app-key`. Open Compliance never accepts Datadog keys in a browser or HTTP request body, reads both files fresh at run time (so rotating either key requires no server restart), and never persists or logs key contents.
+
+### Datadog settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_DATADOG_WORKSPACE` | The private workspace that owns the Datadog connector (`demo` is refused). |
+| `OPEN_COMPLIANCE_DATADOG_SITE` | One of Datadog's nine official site parameters (see table below); Open Compliance maps it deterministically to `https://api.<site>`. |
+| `OPEN_COMPLIANCE_DATADOG_API_KEY_FILE` | Server-side path to a regular file holding only the Datadog Organization API Key (`DD-API-KEY`). |
+| `OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE` | Server-side path to a regular file holding only the Datadog service-account Application Key (`DD-APPLICATION-KEY`). |
+
+### Supported Datadog sites
+
+| Site label | `OPEN_COMPLIANCE_DATADOG_SITE` | API origin |
+| --- | --- | --- |
+| `US1` | `datadoghq.com` | `https://api.datadoghq.com` |
+| `US3` | `us3.datadoghq.com` | `https://api.us3.datadoghq.com` |
+| `US5` | `us5.datadoghq.com` | `https://api.us5.datadoghq.com` |
+| `EU1` | `datadoghq.eu` | `https://api.datadoghq.eu` |
+| `AP1` | `ap1.datadoghq.com` | `https://api.ap1.datadoghq.com` |
+| `AP2` | `ap2.datadoghq.com` | `https://api.ap2.datadoghq.com` |
+| `UK1` | `uk1.datadoghq.com` | `https://api.uk1.datadoghq.com` |
+| `US1-FED` | `ddog-gov.com` | `https://api.ddog-gov.com` |
+| `US2-FED` | `us2.ddog-gov.com` | `https://api.us2.ddog-gov.com` |
+
+### Datadog permissions
+
+| Permission | Endpoint | What it lets the connector read | When missing |
+| --- | --- | --- | --- |
+| `logs_read_config` | `GET /api/v1/logs/config/indexes` | Read log index names, filters, Standard and Flex Logs retention days, and daily rate-limit status without reading raw log contents. | Check records `insufficient_evidence` (`missing_permission`) naming `logs_read_config`; connection health becomes degraded. |
+| `logs_read_archives` | `GET /api/v2/logs/config/archives` | Read configured log archive destinations (S3, Azure Blob, GCS), queries, and archive delivery health state (`WORKING`, `FAILING`, `UNKNOWN`). Archive `integration` credentials are dropped during decoding and never stored. | Check records `insufficient_evidence` (`missing_permission`) naming `logs_read_archives`; connection health becomes degraded. |
+| `security_monitoring_rules_read` | `GET /api/v2/security_monitoring/rules` | List Cloud SIEM security detection rules, enabled states, rule types, and case severities. | Check records `insufficient_evidence` (`missing_permission`) naming `security_monitoring_rules_read`; connection health becomes degraded. |
+| `monitors_read` | `GET /api/v1/monitor` | List Datadog alerting monitors (including log, audit, and event alert monitors), active/muted status, and overall alert state. | Check records `insufficient_evidence` (`missing_permission`) naming `monitors_read`; connection health becomes degraded. |
+
+Raw log read permissions (`logs_read_data`, `logs_read_index_data`) are never requested by Open Compliance. Because Datadog's built-in **`Datadog Read Only Role`** grants both `logs_read_data` and `logs_read_index_data` by default, use a custom role with only the four permissions above or scope the Application Key strictly to those four permissions so raw log events stay unreadable.
+
+### Test settings, schedule, troubleshooting and disconnect
+
+- **Required log retention period (`min_log_retention_days`):** Set this parameter on the **Datadog log retention, archives and detection rules** test's **Settings** page under **Tests**. It starts unset with no invented default; while unset (and no definitive failure such as missing archives or zero detection rules is observed), the check records `insufficient_evidence` (`setting_not_set`) without degrading connection health. Per Datadog's Logs Indexes schema, `num_flex_logs_retention_days` is the **total** retention across Standard and Flex tiers (not additive with `num_retention_days`), so Open Compliance evaluates each index's effective retention as `max(num_retention_days, num_flex_logs_retention_days)`.
+- **Unlicensed Cloud SIEM vs Log Management (`HTTP 404` / entitlement `403`):** If the organization does not have Cloud SIEM provisioned and page 0 of `GET /api/v2/security_monitoring/rules` returns HTTP `404` or an entitlement `403`, Open Compliance treats Cloud SIEM detection rules as empty (`0`) without recording `out_of_licence` or degrading connection health, and lets readable log, audit, or event alert monitors decide (`passed` when at least one is active, `failed` when none are active, or `insufficient_evidence` if monitors could not be read). A mid-pagination `404` on page `> 0` still records `pagination_gap`. Unlicensed Log Management indexes or archives (`GET /api/v1/logs/config/indexes` or `GET /api/v2/logs/config/archives` returning `404` or entitlement `403`) continue to record `insufficient_evidence` (`out_of_licence`) and degraded health.
+- **Revoked or invalid keys vs missing permissions:** Each run first validates `DD-API-KEY` with `GET /api/v1/validate`. HTTP `401` or auth-failure `403` records `Revoked` health (`credentials_refused`) without reporting false missing RBAC permissions. Because `GET /api/v1/validate` verifies only `DD-API-KEY`, if all four resource endpoints return bare `403 {"errors": ["Forbidden"]}` with no permission text, Open Compliance conservatively classifies the run as `Revoked` (`credentials_refused`) rather than assuming missing RBAC scopes; check both the Application Key's active status and its role/key scopes if this occurs.
+- **Rate limits and pagination:** On HTTP `429`, the client honors `X-RateLimit-Reset` first, then `Retry-After`, falling back to bounded exponential backoff within the run's lease deadline. Mid-pagination errors, duplicate IDs, or truncated pages record `insufficient_evidence` (`pagination_gap`), never `passed`.
+- **Schedule, disconnect and offline replay:** Start a manual run via `POST /api/connectors/datadog/runs` or configure a 1–168 hour recurring schedule via `POST /api/connectors/datadog/schedule`. Disconnecting `datadog` on **Connectors** (`POST /api/connectors/inventory/datadog/disconnect`) stops manual runs, schedule enablement, and scheduled runs immediately while preserving historical checks and receipts; reconnecting restores collection. Every run records a full receipt and portable connector check (`POST /api/checks/{id}/connector-record`) that replays deterministically offline with `open-compliance-api verify-connector-check <file> <sha256:digest>`.
+
+## KnowBe4 setup
+
+The KnowBe4 connector reads one KnowBe4 KSAT console over HTTPS using the read-only **KnowBe4 Reporting API**, joins non-archived training enrolments against the workspace's latest recorded HR people roster, and runs the **Every active person completed security awareness training within the required window** check (`knowbe4-training-completion@1`). All 24 endpoints on the KnowBe4 Reporting API are `GET`-only; Open Compliance never writes to KnowBe4. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the connector refuses to start without shared sign-in and is unavailable in public demo mode.
+
+### Subscription requirement and Reporting API token
+
+1. Confirm your KnowBe4 KSAT subscription is on **Platinum**, **Diamond**, **SAT Foundation**, or **SAT Advanced**. The KnowBe4 Reporting API is only included on those plans; lower plans refuse Reporting API requests with HTTP `403`, which records `insufficient_evidence` (`out_of_licence`).
+2. In the KnowBe4 KSAT console, go to **Account Settings** > **Account Integrations** > **API** > **Reporting API**, enable Reporting API access, and copy the **Reporting API** Bearer token.
+3. **Never use a User Event API key.** KnowBe4 issues a separate write-capable User Event API key (`POST /v1/events`); Open Compliance only authenticates with the read-only Reporting API Bearer token and issues strictly `GET` requests:
+
+   | Endpoint | What it lets the connector read |
+   | --- | --- |
+   | `GET /v1/account` | Console name, subscription level, and account metadata. |
+   | `GET /v1/users?cursor=0&per_page=500` | Active and archived KnowBe4 users (`id`, `email`, `aliases`, `status`, `department`) so active accounts match HR work emails and archived accounts never cause false duplicates. |
+   | `GET /v1/training/campaigns?exclude_percentages=true&cursor=0&per_page=500` | Training campaigns (`campaign_id`, `name`, `status`) so `Cancelled` campaigns are ignored. |
+   | `GET /v1/training/enrollments?exclude_archived_users=true&include_campaign_id=true&include_store_purchase_id=true&include_employee_number=true&cursor=0&per_page=500` | Training enrolment records (`enrollment_id`, `user`, `campaign_id`, `campaign_name`, `module_name`, `status`, `enrollment_date`, `completion_date`) for non-archived users. |
+
+The Reporting API Bearer token stays in memory for each run only. It is never stored in PostgreSQL, logged, returned in HTTP responses, or written to receipts or checks, and redirects are disabled (`reqwest::redirect::Policy::none()`) so the `Authorization` header can never be forwarded elsewhere.
+
+### Connect the server
+
+Store only the Reporting API Bearer token in a file on the server readable by the app container's UID 10001 (mode `0400` or `0600`) and mount it read-only. The file is read fresh at the start of each run, so rotating the token by replacing the file needs no restart.
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_KNOWBE4_WORKSPACE` | The workspace that owns the connector (never `demo`). |
+| `OPEN_COMPLIANCE_KNOWBE4_BASE_URL` | One of the five official KnowBe4 HTTPS regional Reporting API origins with no path, query, fragment, port, or userinfo: `https://us.api.knowbe4.com` (US), `https://eu.api.knowbe4.com` (EU), `https://ca.api.knowbe4.com` (CA), `https://uk.api.knowbe4.com` (UK), or `https://de.api.knowbe4.com` (DE). |
+| `OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE` | The container path of the file holding the KnowBe4 Reporting API Bearer token. |
+
+An operator starts a manual run with `POST /api/connectors/knowbe4/runs` and saves a recurring schedule of 1 to 168 hours with `POST /api/connectors/knowbe4/schedule`. Nothing runs on a schedule until an operator enables it. Disconnecting `knowbe4` in the connector inventory (`POST /api/connectors/inventory/knowbe4/disconnect`) stops manual and scheduled runs immediately while preserving all historical runs, checks, and receipts; `POST /api/connectors/inventory/knowbe4/reconnect` allows runs again.
+
+### HR roster prerequisite and test settings
+
+This connector reads no HR system directly. Each run reads the latest people roster recorded for the same workspace by an HR connector (such as Rippling; see [Rippling setup](#rippling-setup)). Without a recorded roster, when the latest roster is incomplete, or when no active people exist on the roster, the run records `insufficient_evidence` naming why.
+
+Active HR people are matched case-insensitively by work email against active KnowBe4 users (`email` and `aliases`), falling back to non-cancelled enrolment emails when a user is absent from `/v1/users`. `Cancelled` campaigns are ignored. Any `Past Due` non-cancelled enrolment fails the person regardless of other completions; unrecognized enrolment statuses, expired completions alongside undated completions, missing work emails, collisions across multiple active people/users, or anonymized KnowBe4 consoles stay undecided (`insufficient_evidence`) rather than passing. Onboarding grace applies only to newly hired people with zero completions yet and never excuses `Past Due` or expired completions. Unmatched active HR people and unmatched active KnowBe4 users (with their HR status when known) are reported separately on the KnowBe4 screen.
+
+Configure the three parameters for `knowbe4-training-completion@1` on the test's **Settings** page under **Tests**. Because no single compliance framework mandates one universal training window or onboarding grace period, all three start unset:
+
+| Setting | Parameter name | Meaning | Default |
+| --- | --- | --- | --- |
+| Training completion window | `trainingWindowDays` (`training_window_days`) | Maximum whole days (`>= 1`) since a person's most recent qualifying training completion for it to count as current. | None (unset until an operator sets it) |
+| Onboarding grace period | `onboardingGraceDays` (`onboarding_grace_days`) | Whole days (`>= 0`) after an active person's HR start date before an uncompleted hire fails; `0` means due the day after their start date. | None (unset until an operator sets it) |
+| Excluded work emails | `excludedEmails` (`excluded_emails`) | Work email addresses of active people approved as exempt or out of scope for training. | None (unset until an operator sets it or confirms none) |
+
+### Pagination, rate limits, health and replay
+
+- Every list endpoint uses KnowBe4 cursor pagination (`cursor=0&per_page=500`, never legacy `page=` offset pagination) and follows next-cursor headers, same-origin `Link: rel="next"`, or JSON envelope cursors until complete. Repeated cursors, cross-origin or wrong-path `Link` URLs, full 500-item pages omitting a next cursor, and mid-pagination errors fail closed as `insufficient_evidence` (`pagination_gap`), never a pass.
+- KnowBe4 publishes Reporting API limits of up to **4 requests per second**, **2,000 requests per day**, and a burst limit of 50 requests per minute. On HTTP `429`, Open Compliance retries up to its backoff budget honoring `Retry-After` when present and records `insufficient_evidence` (`rate_limit`) if throttling persists.
+- HTTP `401` marks connection health `revoked` without reporting a missing permission. HTTP `403` indicating an excluded plan/subscription records `out_of_licence`; any other HTTP `403` records `missing_permission`.
+- Each run stores a full receipt (including the HR roster snapshot read when the run started) and records a portable connector check mapped to the **Security awareness training** (`awareness-training`) starter control. Both replay deterministically offline within the 64 KiB portable check export budget (see [Replay a connector check](#replay-a-connector-check)).
+
+## 1Password setup
+
+The 1Password connector lists active and suspended 1Password users and 120-day MFA and sign-in audit event metadata through a read-only OAuth 2.0 API client, joins them against the workspace's latest recorded HR people roster, and runs the **1Password workforce enrolment and leaver suspension** check (`onepassword-enrolment-and-leavers@1`). It requires **1Password Business** or **1Password Enterprise Password Manager** (not 1Password Teams), calls only read endpoints (`POST /v1/oauth/token`, `GET /v1/accounts/{account}/users`, and `GET /v3/accounts/{account}/audit-events`), and writes nothing to 1Password. **No vault item contents, concealed fields, or secrets are ever requested, read, or stored.** Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the connector refuses to start without shared sign-in and is unavailable in public demo mode.
+
+### Create the OAuth 2.0 API client
+
+1. In your 1Password Business or Enterprise admin console, create a dedicated OAuth 2.0 client-credentials app for Open Compliance and note your 26-character uppercase alphanumeric **Account ID** (for example `WX52YXL2MVEPBK43P3R4XMWKXI`), **Client ID**, and **Client Secret**.
+2. Grant only the following two read-only scopes:
+
+   | Scope | UI label | What it lets the connector read |
+   | --- | --- | --- |
+   | `users.view` | View users | Lists active and suspended 1Password users (`GET /v1/accounts/{account}/users`) to match active workforce enrolment and confirm leaver suspension against the HR people roster. |
+   | `audit-events.view` | View audit events | Reads 1Password audit events (`GET /v3/accounts/{account}/audit-events`, 120-day lookback) for per-person MFA and sign-in event metadata; no vault item contents or secrets are read or stored. |
+
+   Never grant any user-management, group-management, or vault-item write or read scope.
+
+Each run exchanges the client ID and client secret at `POST {base_url}/v1/oauth/token` using HTTP Basic authentication only (`grant_type=client_credentials`) for a short-lived bearer token (15-minute lifetime, `900` seconds). Tokens stay in memory for that run only. Neither the client secret nor any bearer access token is stored in PostgreSQL, written to logs, returned in HTTP responses, or recorded in receipts or checks.
+
+### Connect the server
+
+Store only the client secret in a file on the server readable by the app container's UID 10001 (mode `0400` or `0600`) and mount it read-only. The file is read fresh at the start of each run so rotating the secret by replacing the file needs no restart.
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE` | The workspace that owns the connector (never `demo`). |
+| `OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL` | One of the four official 1Password regional HTTPS origins, with no path: `https://api.1password.com` (`1Password.com (US)`), `https://api.1password.ca` (`1Password.ca (CA)`), `https://api.1password.eu` (`1Password.eu (EU)`), or `https://api.ent.1password.com` (`ent.1password.com (Enterprise)`). |
+| `OPEN_COMPLIANCE_ONEPASSWORD_ACCOUNT_ID` | Your 26-character uppercase alphanumeric 1Password Account ID (`A-Z0-9`). |
+| `OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID` | The 1Password OAuth client ID (no whitespace or `:`). |
+| `OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE` | The container path of the file holding the 1Password OAuth client secret. |
+
+An operator starts a manual run with `POST /api/connectors/onepassword/runs` and saves a recurring schedule of 1 to 168 hours with `POST /api/connectors/onepassword/schedule`. Nothing runs on a schedule until an operator enables it. Disconnecting `onepassword` in the connector inventory (`POST /api/connectors/inventory/onepassword/disconnect`) stops manual and scheduled runs immediately while preserving all historical runs, checks, and receipts; `POST /api/connectors/inventory/onepassword/reconnect` allows runs again.
+
+### HR people roster prerequisite, SCIM caveat, and test settings
+
+This connector reads no HR system directly. Each run reads the latest HR people roster recorded for the same workspace by an HR connector such as Rippling (see [Rippling setup](#rippling-setup)). Without a recorded roster, or when the latest roster is incomplete, the run records insufficient evidence naming why while leaving 1Password connection health `verified`.
+
+- **SCIM automated provisioning caveat:** 1Password does not support the Users API (`GET /v1/accounts/{account}/users`) on accounts that use SCIM automated provisioning. When 1Password returns a SCIM/precondition refusal (`failed_precondition`, `unimplemented`, or a provisioning error), Open Compliance records `insufficient_evidence` explaining the SCIM limitation rather than passing or failing.
+- **Unmatched 1Password accounts and MFA-disable events:** 1Password accounts whose normalized email matches no HR roster entry and MFA-disable audit events are recorded transparently in the run receipt, check observations, and the 1Password connection screen for visibility only and do not change `@1` pass/fail.
+
+Configure the operator parameter for `onepassword-enrolment-and-leavers@1` on the test's **Settings** page under **Tests**:
+
+| Setting | Parameter name | Meaning | Default |
+| --- | --- | --- | --- |
+| Leaver grace days | `leaverGraceDays` (`leaver_grace_days`) | Whole number of days after a leaver's HR end date before an active 1Password account fails this check. | None (unset until an operator sets it) |
+
+### Errors, health and replay
+
+- Missing `users.view` or `audit-events.view` records insufficient evidence naming the missing scope and marks connection health degraded (`missing_permission`).
+- Invalid, expired, or revoked client credentials (HTTP `401`, OAuth `unauthorized_client`, or an empty-body HTTP `403` from Events API v3) mark connection health revoked and never report a missing permission.
+- HTTP `429` responses retry using `Retry-After` when present or exponential backoff within the run's retry budget; throttling beyond the budget, mid-pagination failures, repeated cursors, or empty `{}` user listings record insufficient evidence, never a pass.
+- Each run keeps a full receipt (including the HR people roster snapshot read when the run started and 120-day MFA and sign-in event metadata) and records a portable connector check mapped to the **Access removal for leavers and movers** (`leavers-and-movers`) starter control. Both replay offline to the same outcome (see [Replay a connector check](#replay-a-connector-check)).
+
+## PagerDuty setup
+
+The PagerDuty connector reads one PagerDuty account over HTTPS (supporting both **US** and **EU** service regions) and runs four automated checks:
+
+- **PagerDuty services have active on-call schedules and escalation policies** (`pagerduty-service-oncall-coverage@1`)
+- **PagerDuty incidents record acknowledgement and resolution times** (`pagerduty-incident-acknowledgement-and-resolution@1`)
+- **PagerDuty major incidents have completed post-incident reviews and follow-ups** (`pagerduty-post-incident-reviews-completed@1`)
+- **PagerDuty account audit trail is enabled and readable** (`pagerduty-audit-trail-available@1`)
+
+It sends only read-only `GET` requests to the PagerDuty REST API v2 and writes nothing to PagerDuty. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the connector refuses to start without shared sign-in and is unavailable in public demo mode.
+
+### Authentication modes and server configuration
+
+Open Compliance supports two mutually exclusive server-side credential modes (setting both is refused at startup). Credentials are read fresh from server secret files at the start of each run so key rotation requires no restart. Secrets, API keys, OAuth client secrets, and bearer tokens stay in memory only and are **never** accepted in browser payloads or HTTP request bodies, and are **never** written to logs, error messages, database receipts, exported checks, or setup probes.
+
+| Setting | Mode | Value |
+| --- | --- | --- |
+| `OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE` | Both | Private workspace ID that owns the PagerDuty connector (required; never `demo`). |
+| `OPEN_COMPLIANCE_PAGERDUTY_REGION` | Both | Optional PagerDuty service region: `us` (default, `https://api.pagerduty.com`) or `eu` (`https://api.eu.pagerduty.com`). See [PagerDuty Service Regions](https://docs.pagerduty.com/get-started/service-regions). |
+| `OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN` | Required for OAuth; optional label for API key | PagerDuty account subdomain (`[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?`, forming `https://<subdomain>.pagerduty.com` in US or `https://<subdomain>.eu.pagerduty.com` in EU). |
+| `OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE` | Mode A: Read-only General Access API key | Container path of an operator-managed regular file (readable only by UID 10001, mode `0400` or `0600`) holding a **Read-only** General Access REST API key (`Authorization: Token token=<key>`). Never use a full-access write key. |
+| `OPEN_COMPLIANCE_PAGERDUTY_CLIENT_ID` | Mode B: Scoped OAuth 2.0 Private App | Client ID of a PagerDuty Scoped OAuth (`client_credentials`) Private App. |
+| `OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE` | Mode B: Scoped OAuth 2.0 Private App | Container path of an operator-managed regular file (readable only by UID 10001, mode `0400` or `0600`) holding the OAuth app client secret. |
+
+#### Mode A — Read-only General Access REST API key
+
+1. In PagerDuty, go to **Integrations** > **API Access Keys** and choose **Create New API Key** ([PagerDuty API Access Keys](https://docs.pagerduty.com/account-admin/api-access-keys)).
+2. Check **Read-only API Key** (never create a full-access key for Open Compliance).
+3. Place the key in a file outside the repository readable only by UID 10001 and set `OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE`, optional `OPEN_COMPLIANCE_PAGERDUTY_REGION` / `OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN`, and `OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE`.
+
+#### Mode B — Scoped OAuth 2.0 Private App (`client_credentials`)
+
+1. In PagerDuty, go to **Integrations** > **App Registration** and create a **Private App** with **OAuth 2.0** (`client_credentials`) ([PagerDuty Private Apps](https://docs.pagerduty.com/developer/private-apps)).
+2. Grant only the read-only scopes listed in the table below (never grant `.write` scopes).
+3. Each run requests a short-lived bearer token from `POST https://identity.pagerduty.com/oauth/token` (shared by both US and EU regions) using `scope=as_account-<region>.<subdomain>` plus the six core read-only scopes (`services.read`, `escalation_policies.read`, `schedules.read`, `oncalls.read`, `users.read`, `incidents.read`), and makes **separate, isolated** token requests for the optional plan-gated `incident_reviews.read` and `audit_records.read` scopes so a plan or app lacking either scope never blocks other PagerDuty checks. Returned OAuth token `scope` fields are verified before calling PagerDuty endpoints.
+4. Store the client secret in a server secret file readable only by UID 10001 and set `OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE`, `OPEN_COMPLIANCE_PAGERDUTY_REGION`, `OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN`, `OPEN_COMPLIANCE_PAGERDUTY_CLIENT_ID`, and `OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE`.
+
+### Read-only scopes and why each is needed
+
+| Scope | Required or optional | Endpoint(s) read | Why Open Compliance needs it |
+| --- | --- | --- | --- |
+| `services.read` | Core | `GET /services` | List all enabled services and their assigned escalation policies for service on-call coverage. |
+| `escalation_policies.read` | Core | `GET /escalation_policies` | Verify every enabled service's escalation policy targets an on-call schedule (v2 `schedule_reference` or v3 `schedule_v3_reference`) rather than only direct users. |
+| `schedules.read` | Core | `GET /schedules` | Verify v2 on-call schedules referenced by escalation policies exist in the account. |
+| `oncalls.read` | Core | `GET /oncalls` | Confirm at least one responder is actively on call at the observation time for each service's escalation policy and schedule. |
+| `users.read` | Core | `GET /users` | Resolve responder names for active on-call assignments. |
+| `incidents.read` | Core | `GET /incidents`, `GET /incidents/{id}/log_entries?is_overview=true` | List incidents in the configured lookback window and read overview log entries (`acknowledge_log_entry` and `resolve_log_entry`) to verify acknowledgement and resolution timestamps. |
+| `incident_reviews.read` | Optional (plan-gated) | `GET /incidents/reviews`, `GET /incidents/reviews/action_items` | Verify every resolved major incident has a completed Post-Incident Review and all follow-up action items closed. |
+| `audit_records.read` | Optional (plan-gated) | `GET /audit/records` | Verify whether PagerDuty's Admin Audit Records API is included on the account's plan and readable. |
+
+### Plan availability and Post-Incident Reviews EOL notice
+
+- **REST API v2 core endpoints** (`/services`, `/escalation_policies`, `/schedules`, `/oncalls`, `/users`, `/incidents`, `/incidents/{id}/log_entries`): available on all PagerDuty plans.
+- **Post-Incident Reviews** (`/incidents/reviews`, `/incidents/reviews/action_items`): included on PagerDuty **Professional, Business, and Enterprise Incident Management** plans, and on **PD Reliability Platform** plans (not included on Free). Legacy PagerDuty Postmortems reached end-of-life on **31 October 2026** and the standalone Jeli UI reaches end-of-life on **22 December 2026** ([Post-Incident Reviews and Postmortems](https://docs.pagerduty.com/incident-management/incidents/post-incident-reviews-and-postmortems)); Open Compliance reads exclusively from `/incidents/reviews` and `/incidents/reviews/action_items`. When the connected PagerDuty plan does not include Post-Incident Reviews (HTTP `402`, error code `2014`, or plan-gating `403`), `pagerduty-post-incident-reviews-completed@1` records **`insufficient_evidence`** (`out_of_licence`) stating `"Post-incident reviews are not on this PagerDuty plan."` — never a pass. If an OAuth app omits optional `incident_reviews.read`, Check 3 records **`insufficient_evidence`** (`missing_permission`) while Checks 1, 2, and 4 still complete normally.
+- **Audit Trail** (`/audit/records`): included on PagerDuty **Business, Enterprise for Incident Management, and legacy Digital Operations** plans (not included on Free or Professional plans) ([Audit Records API](https://docs.pagerduty.com/developer/audit-records-api)). When the connected plan does not include Audit Trail (HTTP `402`, error code `2014`, or plan-gating `403`), `pagerduty-audit-trail-available@1` records **`insufficient_evidence`** (`out_of_licence`) stating `"Audit trail is not on this PagerDuty plan."` — never a pass. If an OAuth app omits optional `audit_records.read`, Check 4 records **`insufficient_evidence`** (`missing_permission`) while Checks 1–3 still complete normally.
+
+### Operator test settings
+
+Configure PagerDuty rule parameters on each test's **Settings** page under **Tests** (never as deployment environment variables):
+
+| Rule | Setting key | Meaning and documented bounds | Default |
+| --- | --- | --- | --- |
+| `pagerduty-incident-acknowledgement-and-resolution`, `pagerduty-post-incident-reviews-completed` | `incident_lookback_days` | Whole number of days of incidents and reviews examined in each run (`1` to `180` days). | **30 days**, from PagerDuty's [REST API v2 `GET /incidents` reference](https://docs.pagerduty.com/developer/api/reference) (1-month default range; 6-month maximum). |
+| `pagerduty-post-incident-reviews-completed` | `major_incident_priorities` | PagerDuty priority names (for example `P1`, `SEV1`, matched case-insensitively against `priority.name` falling back to `priority.summary`) classifying resolved incidents as major incidents. | None: unset or confirmed empty uses PagerDuty's built-in `urgency == "high"`. |
+
+### Scheduling, pagination, rate limits, and offline replay
+
+- **Scheduling and on-demand runs:** Nothing runs on a schedule until an operator enables it on the **PagerDuty** screen (`POST /api/connectors/pagerduty/schedule`, 1 to 168 hours). Choose **Run now** (`POST /api/connectors/pagerduty/runs`) for an on-demand run.
+- **Pagination and rate limits:** Classic offset endpoints send `limit=100`, `offset`, and `total=true`; exceeding PagerDuty's 10,000-record classic ceiling, truncating below `total`, or returning an empty page with `more: true` fails closed as `insufficient_evidence` (`pagination_gap`). Cursor endpoints (`/incidents/reviews`, `/incidents/reviews/action_items`, `/audit/records`) guard against repeated/blank cursors and `more: true` with no cursor. On HTTP `429` (PagerDuty documents 960 requests/min per token/key), the connector waits using `ratelimit-reset` or `Retry-After` (or exponential backoff) within the run deadline and fails closed as `rate_limit` if throttling persists.
+- **Offline replay and secret hygiene:** Every run saves a complete receipt in PostgreSQL with all normalized inputs (no keys, client secrets, or bearer tokens) and records four portable checks with compact judged inputs that stay within the 64 KiB export limit and verify offline (see [Replay a connector check](#replay-a-connector-check)). Open **Setup check** as a workspace operator to verify **PagerDuty connection** and **PagerDuty workspace** without exposing secret contents.
+
+## Jira Cloud setup
+
+The Jira Cloud and Jira Service Management connector reads one Atlassian Cloud site over HTTPS through the official Atlassian API gateway (`https://api.atlassian.com/ex/jira/{cloudId}`) and evaluates `jira.change-and-access-approvals@1`: every sampled change or access request implemented within the audit period must receive independent approval by someone other than the requester before reaching an implemented status. The project's Jira Cloud `projectTypeKey` decides which approval rule applies per ticket: Jira Service Management (`service_desk`) projects use JSM approval records exclusively and never fall back to workflow transitions, while other Jira project types (such as Jira Software `software`, `business`, or `product_discovery`) use native workflow status transitions into operator-configured `approved_statuses`. It issues strictly read-only HTTP `GET` requests, reads metadata fields only (never issue descriptions or comments), requires shared OIDC sign-in, and is unavailable in public demo or approval example modes.
+
+### Deployment settings and authentication
+
+Credentials stay in an operator-managed regular file on the server (at most 64 KiB, opened non-blocking without following symlinks) and are read fresh on every run so rotating a token file needs no server restart. Tokens never enter browser payloads, PostgreSQL, logs, checks, or receipts.
+
+Two read-only Atlassian token modes work against the same `https://api.atlassian.com/ex/jira/{cloudId}` gateway and classic scopes:
+
+- **Atlassian Scoped API Token (recommended for unattended/scheduled runs):** Create a scoped API token for a dedicated read-only Atlassian user with only the required scopes below (valid up to 1 year), put the token in the file named by `OPEN_COMPLIANCE_JIRA_TOKEN_FILE`, and set `OPEN_COMPLIANCE_JIRA_ACCOUNT_EMAIL` to that Atlassian account's email address. Open Compliance sends `Authorization: Basic base64(email:token)`.
+- **Atlassian OAuth 2.0 (3LO) Bearer token:** Leave `OPEN_COMPLIANCE_JIRA_ACCOUNT_EMAIL` unset and store a read-only OAuth 2.0 access token in `OPEN_COMPLIANCE_JIRA_TOKEN_FILE`. Open Compliance sends `Authorization: Bearer <token>`. Note that Atlassian OAuth 2.0 3LO access tokens expire after 1 hour, so unattended schedules require external token refresh or a Scoped API Token.
+
+| Setting | Required | Purpose |
+| --- | --- | --- |
+| `OPEN_COMPLIANCE_JIRA_WORKSPACE` | Yes (when enabled) | Private workspace ID that owns the Jira Cloud connector |
+| `OPEN_COMPLIANCE_JIRA_CLOUD_ID` | Yes (when enabled) | Atlassian Cloud ID UUID (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`); all API calls route exclusively to `https://api.atlassian.com/ex/jira/{cloudId}` |
+| `OPEN_COMPLIANCE_JIRA_TOKEN_FILE` | Yes (when enabled) | Path to an operator-managed regular file (at most 64 KiB) holding the read-only Atlassian Scoped API Token or OAuth 2.0 access token |
+| `OPEN_COMPLIANCE_JIRA_ACCOUNT_EMAIL` | Optional | Atlassian account email for HTTP Basic authentication with a Scoped API Token; omit for OAuth 2.0 Bearer authentication |
+| `OPEN_COMPLIANCE_JIRA_SITE_URL` | Optional | Display-only Jira Cloud site origin (`https://<subdomain>.atlassian.net` with no path, query, or fragment) used for human-readable target labels; never used as an API target |
+
+### Required scopes, Jira permissions, and JSM plan notes
+
+Never grant write or admin scopes (`write:jira-work`, `manage:jira-project`, `manage:jira-configuration`, or `write:servicedesk-request`).
+
+| Scope | Access | Why Open Compliance needs it |
+| --- | --- | --- |
+| `read:jira-work` | Read-only (`GET`) | Search issues in configured projects (`GET /rest/api/3/search/jql`, metadata fields only including `project.projectTypeKey`), read native status transition history (`GET /rest/api/3/issue/{key}/changelog`), and read remote pull request links (`GET /rest/api/3/issue/{key}/remotelink`) |
+| `read:servicedesk-request` | Read-only (`GET`, `service_desk` projects only) | Read Jira Service Management approval records (`GET /rest/servicedeskapi/request/{key}/approval`: `finalDecision`, `approvers`, `createdDate`, and `completedDate`); never requested and not required when no `service_desk` project is in scope |
+| `read:jira-user` | Read-only (`GET`) | Read requester and approver account identities (`accountId` and `displayName`) on issues, changelogs, and approval records so separation of duties is verified on immutable account IDs rather than display names |
+
+In addition to token scopes, the dedicated read-only Atlassian user needs these Jira permissions:
+
+- **Browse projects** (labeled **Browse spaces** in newer Jira UI) on every configured project; without it, Jira silently omits issues.
+- **Issue security level** access for every security level applied to change or access tickets; otherwise Jira silently omits secured tickets.
+- **Customer-request view permission** on Jira Service Management (`service_desk`) projects so `/rest/servicedeskapi/request/{key}/approval` is readable.
+- **Project-type rule selection and JSM plan note:** Each ticket's Jira Cloud `projectTypeKey` decides the rule:
+  - **`service_desk` projects (Jira Service Management):** Use `/rest/servicedeskapi/request/{key}/approval` exclusively and never fall back to workflow status transitions. Atlassian's published pricing places JSM Change Management on **JSM Premium** or **Enterprise** (behaviour of `/approval` on JSM Free or Standard plans is undocumented and may return HTTP `404`, which fails closed to `insufficient_evidence` / `approval_record_unavailable`).
+  - **Other Jira project types (`software`, `business`, `product_discovery`):** Skip `/rest/servicedeskapi/request/{key}/approval` completely (so pure Jira Software sites never need `read:servicedesk-request`) and verify native workflow status transitions (`fieldId == "status"`, `fieldtype == "jira"`) into `approved_statuses`. If `approved_statuses` is unset or empty when a non-`service_desk` ticket is sampled, the ticket records `setting_not_set` (`insufficient_evidence`).
+  - **Missing `projectTypeKey`:** Fails closed to `insufficient_evidence` (`unreadable_approval`, `source_unavailable`) and degrades connection health.
+
+### Test settings
+
+Configure parameters for `jira.change-and-access-approvals@1` on the test's **Settings** page under **Tests**. Every parameter starts unset (`default: None`):
+
+| Setting | Key | Meaning | When unset |
+| --- | --- | --- | --- |
+| Jira project keys | `project_keys` | Project keys (for example `CHG`, `IT`) to sample (`[A-Za-z][A-Za-z0-9_]*`, max 64 chars, case-insensitive) | `insufficient_evidence` (`setting_not_set`) |
+| Change and access issue types | `issue_types` | Issue type names (for example `Change`, `Access Request`); confirming **None** includes all issue types in the configured projects | `insufficient_evidence` (`setting_not_set`) |
+| Approved statuses | `approved_statuses` | Workflow statuses marking approval for non-`service_desk` projects (for example `Approved`); must be disjoint from `implemented_statuses` | Allowed for `service_desk`-only sites; `insufficient_evidence` (`setting_not_set`) if any non-`service_desk` ticket is sampled or if overlapping `implemented_statuses` |
+| Implemented statuses | `implemented_statuses` | Workflow statuses marking implementation (for example `Done`, `Implemented`); must be disjoint from `approved_statuses` | `insufficient_evidence` (`setting_not_set`) |
+| Audit period in days | `lookback_days` | Positive whole number of days back from the run time (`1..=65535`) | `insufficient_evidence` (`setting_not_set`) |
+
+### Error classification, pagination, and offline replay
+
+- **Evaluation precedence:** On `service_desk` projects, every JSM approval gate must end independently approved (`finalDecision == "approved"`, `completedDate <= implemented_at`, approving `accountId != requester.accountId`); a `declined` record is superseded only by a strictly later independent `approved` record on the same gate, while `pending`, `self_approved`, post-implementation, undated `declined`, or missing-identity records are never superseded. On non-`service_desk` projects, the latest pre-implementation native status transition into `approved_statuses` (`fromString != toString`) must be authored by an account with `accountId != requester.accountId`. Reopened tickets re-implemented inside the audit window require a fresh approval strictly after the prior implementation. Self-approvals, unapproved tickets, and post-implementation approvals all **fail**. Zero sampled tickets in the audit period stay `insufficient_evidence` because missing **Browse projects** or issue security levels silently hide tickets.
+- **Error classification:** HTTP `401` marks connection health `revoked` with `source_unavailable` (never `missing_permission`). HTTP `403` marks health `degraded` with `missing_permission` naming the refused scope (`read:jira-work` or `read:servicedesk-request`), except when another call in the same run already proved that scope granted (per-issue `403`s fail closed as `source_unavailable` without reporting an already-proven scope missing). HTTP `404` on `/approval` records `approval_record_unavailable` (`source_unavailable`), and HTTP `404` on `/remotelink` fails closed (`source_unavailable`, `degraded`). HTTP `429` retries honoring `Retry-After` or exponential backoff within the run deadline before recording `rate_limit`. Contradictory pagination flags, repeated `nextPageToken` cycles, `size != values.len()`, missing `isLast`/`isLastPage`, unknown `finalDecision` values, or deadline expiry all fail closed (`pagination_gap` / `insufficient_evidence`).
+- **Linked pull requests and disabled Issue Linking:** Remote links matching pull/merge request paths (`/pull/`, `/merge_requests/`, `/pull-requests/`, `/pullrequest/`) are sanitized to `https` only, refusing URLs with `userinfo` and stripping query strings and fragments before storage. When global Jira **Issue Linking** is disabled on the site and `/remotelink` returns Jira's HTTP `403` issue-linking-disabled response, Open Compliance records an informational `issue-linking-disabled` observation, keeps connection health `verified`, does not report `read:jira-work` missing, and completes approval verification normally.
+- **Offline replay:** Every run stores a normalized receipt in `jira_runs.receipt` (no tokens, descriptions, or comments) and a compact portable check record (`<= 64 KiB`) pinned to `change-approval`, `separation-of-duties`, and `non-code-change-management`. Both `Receipt::replay()` and `POST /api/checks/{id}/connector-record` (`portable::verify_judged`) reproduce the exact verdict offline, including which approval rule decided each ticket.
+
+## Linear setup
+
+The Linear connector reads one Linear workspace over HTTPS through Linear's official GraphQL endpoint (`https://api.linear.app/graphql`) and evaluates `linear.change-and-access-approvals@1`: every sampled change or access request implemented within the audit period must have an independent workflow state transition (`IssueHistory`) into an operator-configured approved state by someone other than the issue creator before entering an implemented state. It issues strictly read-only GraphQL queries (zero mutations), reads metadata fields only (never issue descriptions, comments, or user emails), requires shared OIDC sign-in, and is unavailable in public demo or approval example modes.
+
+### Deployment settings and authentication
+
+Credentials stay in an operator-managed regular file on the server (at most 64 KiB, opened non-blocking without following symlinks) and are read fresh on every run so rotating a token file needs no server restart. Tokens never enter browser payloads, PostgreSQL, logs, checks, or receipts.
+
+- **OAuth 2.0 (`read` scope) bearer token only — recommended `client_credentials` (`actor=app`) with external rotation:** Open Compliance sends `Authorization: Bearer <token>` using the token read fresh from `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` on every run (no server restart needed after rotation). Under Linear's OAuth 2.0 token lifetimes (migrated April 1, 2026):
+  - **`client_credentials` (`actor=app`) app tokens (recommended for unattended/scheduled runs):** Valid for **30 days**; mint a `read`-scope app token and rotate it externally into `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` before expiry. Private-team access for `actor=app` tokens is granted on the OAuth app's details page in Linear rather than via individual user team membership.
+  - **Authorization-code user tokens:** Access tokens expire after **24 hours** (with **30-day** rotating refresh tokens), so unattended schedules require external refresh into `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` at least daily.
+- **Personal API Keys (`lin_api_...`) are explicitly refused:** Open Compliance requires OAuth 2.0 `Authorization: Bearer <token>` tokens. Linear Personal API Keys use a different header format (`Authorization: <key>` without `Bearer`) and their scopes cannot be checked from the key string, so `lin_api_` keys are rejected during token validation and setup checks before any network request is made.
+
+| Setting | Required | Purpose |
+| --- | --- | --- |
+| `OPEN_COMPLIANCE_LINEAR_WORKSPACE` | Yes (when enabled) | Private workspace ID that owns the Linear connector |
+| `OPEN_COMPLIANCE_LINEAR_ORGANIZATION` | Yes (when enabled) | Linear workspace `urlKey` slug (lowercase ASCII letters, digits, and hyphens, max 64 chars); verified case-insensitively against `organization.urlKey` on every run so a misdirected token never reads another organization |
+| `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` | Yes (when enabled) | Path to an operator-managed regular file (at most 64 KiB) holding the read-only Linear OAuth 2.0 (`read` scope) bearer access token (`lin_api_` keys are refused) |
+
+### Required scope, workflow model, and plan notes
+
+Never grant write or admin scopes (`write`, `issues:create`, `comments:create`, or `admin`).
+
+| Scope | Access | Why Open Compliance needs it |
+| --- | --- | --- |
+| `read` | Read-only GraphQL (`POST /graphql`, queries only) | Verify workspace identity (`organization.urlKey`), list accessible teams (`teams`), list active and archived issues and labels in configured teams (`issues` with `includeArchived: true`), read per-issue workflow state transitions (`IssueHistory`), and read linked pull request attachments (`attachments`) |
+
+Plan and coverage notes:
+
+- **Plan support:** GraphQL read access (`read` scope) works on **every Linear plan including Free**. Linear's workspace Audit Log (`auditEntries`, 90-day retention) requires **Linear Enterprise** and is not queried by this check.
+- **State-transition approval model:** Linear has no native approval object, so approvals are verified from `IssueHistory` transitions where `fromState != toState`, `toState` matches `approved_states`, `createdAt <= implemented_at`, and `actor.id != creator.id`.
+- **Private teams:** Private teams are invisible to Linear's API unless the OAuth app has been granted access to those private teams on its app details page (for `client_credentials` / `actor=app` tokens) or the authorizing user belongs to those teams (for authorization-code tokens). Open Compliance resolves every configured `team_keys` entry against accessible `teams` before querying issues; any missing or hidden private team fails closed to `insufficient_evidence` (`missing_permission`).
+
+### Test settings
+
+Configure parameters for `linear.change-and-access-approvals@1` on the test's **Settings** page under **Tests**. Every parameter starts unset (`default: None`):
+
+| Setting | Key | Meaning | When unset |
+| --- | --- | --- | --- |
+| Linear team keys | `team_keys` | Team keys (for example `ENG`, `SEC`) to sample (`[A-Za-z0-9_-]+`, max 64 chars, case-insensitive) | `insufficient_evidence` (`setting_not_set`) |
+| Change and access issue labels | `ticket_labels` | Issue label names (for example `change`, `access-request`); confirming **None** includes all issues in the configured teams | `insufficient_evidence` (`setting_not_set`) |
+| Approved workflow states | `approved_states` | Workflow state names marking approval (for example `Approved`); must be disjoint from `implemented_states` | `insufficient_evidence` (`setting_not_set`) |
+| Implemented workflow states | `implemented_states` | Workflow state names marking implementation (for example `Done`, `Deployed`); must be disjoint from `approved_states` | `insufficient_evidence` (`setting_not_set`) |
+| Audit period in days | `lookback_days` | Positive whole number of days back from the run time (`1..=65535`) | `insufficient_evidence` (`setting_not_set`) |
+
+### Error classification, pagination, and offline replay
+
+- **Evaluation precedence:** All issue, label, history, and attachment queries pass `includeArchived: true` so archived implemented issues within the audit window are evaluated. A sampled implemented issue passes only when `approved_states` and `implemented_states` are disjoint and the latest pre-implementation `IssueHistory` transition into `approved_states` (`fromState != toState`, `createdAt <= implemented_at`) was authored by a non-empty `actor.id != creator.id`. Reopened issues re-implemented inside the audit window require a fresh approval transition strictly after the prior implementation. Self-approvals (including after rework), missing approval transitions, and post-implementation approvals all **fail**. Missing `creator.id`, missing `actor.id` on the latest pre-implementation approval transition, overlapping `approved_states`/`implemented_states`, hidden/missing teams, organization mismatch, or zero sampled issues stay `insufficient_evidence`.
+- **Error classification:** HTTP `401`, GraphQL `AUTHENTICATION_ERROR`, rejected `lin_api_` keys, or `organization.urlKey` mismatch mark connection health `revoked` with `source_unavailable` (never `missing_permission`). HTTP `403`, GraphQL `FORBIDDEN`, or inaccessible private teams mark health `degraded` with `missing_permission`. HTTP `429` or GraphQL `RATELIMITED` retry honoring `Retry-After`, `X-RateLimit-Requests-Reset`, `X-RateLimit-Complexity-Reset`, or exponential backoff within the run deadline before recording `rate_limit`. Any unexpected GraphQL `errors` array, missing/empty/repeated `endCursor` when `hasNextPage == true`, or deadline expiry fails closed (`insufficient_evidence`).
+- **Linked pull requests:** Attachments with PR `sourceType` (`github`, `gitlab`, `bitbucket`, `azure_devops`) or pull/merge request URL paths (`/pull/`, `/merge_requests/`, `/pull-requests/`, `/pullrequest/`) are sanitized to `https` only, refusing URLs with `userinfo` and stripping query strings and fragments before storage.
+- **Offline replay:** Every run stores a normalized receipt in `linear_runs.receipt` (no tokens, descriptions, comments, or emails) and a compact portable check record (`<= 64 KiB`) pinned to `change-approval`, `separation-of-duties`, and `non-code-change-management`. Both `Receipt::replay()` and `POST /api/checks/{id}/connector-record` (`portable::verify_judged`) reproduce the exact verdict offline.

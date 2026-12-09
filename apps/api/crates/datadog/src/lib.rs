@@ -1,0 +1,10 @@
+//! Datadog connector: a read-only API client reads log indexes and retention periods, log archive
+//! destinations and states, Cloud SIEM security monitoring rules, and alerting monitors on demand
+//! and on the schedule an operator enables. It uses `core` and `connectors`.
+
+pub mod datadog;
+
+use open_compliance_connectors::{connector_contract, connector_inventory, test_settings};
+use open_compliance_core::{
+    ApiError, AppError, AppState, ErrorCode, access, config, errors, valid_id,
+};

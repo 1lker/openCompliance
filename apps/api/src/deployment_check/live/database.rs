@@ -224,6 +224,38 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let datadog = match &target.datadog {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let knowbe4 = match &target.knowbe4 {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let onepassword = match &target.onepassword {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let pagerduty = match &target.pagerduty {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let bamboohr = match &target.bamboohr {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let deel = match &target.deel {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let jira = match &target.jira {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let linear = match &target.linear {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let mut probes = Vec::new();
     for (id, workspace) in [
         (ProbeId::GithubWorkspace, github),
@@ -253,6 +285,14 @@ pub(super) async fn connector_workspaces(
             ProbeId::MicrosoftDefenderEndpointWorkspace,
             microsoft_defender_endpoint,
         ),
+        (ProbeId::DatadogWorkspace, datadog),
+        (ProbeId::Knowbe4Workspace, knowbe4),
+        (ProbeId::OnepasswordWorkspace, onepassword),
+        (ProbeId::PagerdutyWorkspace, pagerduty),
+        (ProbeId::BamboohrWorkspace, bamboohr),
+        (ProbeId::DeelWorkspace, deel),
+        (ProbeId::JiraWorkspace, jira),
+        (ProbeId::LinearWorkspace, linear),
     ] {
         if let Some(workspace) = workspace.filter(|workspace| scope.includes(workspace)) {
             probes.push(workspace_resolves(pool, id, workspace).await);

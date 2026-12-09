@@ -1508,6 +1508,8 @@ pub struct JudgedUsersLinked {
     pub hr_source: Option<String>,
     pub hr_roster_complete: bool,
     pub hr_roster_empty: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hr_conflicting_providers: Vec<Provider>,
     pub leaver_count: usize,
     pub ambiguous_count: usize,
     pub other_status_count: usize,
@@ -1591,19 +1593,23 @@ fn user_label(principal_name: Option<&str>, mail_address: Option<&str>, id: &str
 /// Joins Azure DevOps user entitlements with the workspace's latest HR people roster (if any),
 /// returning compact [`JudgedUsersLinked`] plus per-user observation findings (leavers, ambiguous,
 /// unmapped status).
-pub(crate) fn build_judged_users_linked(
+pub(crate) fn build_judged_users_linked<'a>(
     entitlements_complete: bool,
     reported_total: Option<usize>,
     users: &[UserEntitlement],
-    hr: Option<&hr_roster::Recorded>,
+    hr: impl Into<hr_roster::LatestRef<'a>>,
 ) -> (JudgedUsersLinked, Vec<(String, String)>) {
-    let (hr_source, hr_roster_complete, hr_roster_empty) = match hr {
-        Some(recorded) => (
+    let hr = hr.into();
+    let single_hr = hr.single();
+    let (hr_source, hr_roster_complete, hr_roster_empty, hr_conflicting_providers) = match hr {
+        hr_roster::LatestRef::One(recorded) => (
             Some(recorded.provider.as_str().to_owned()),
             recorded.roster.complete,
             recorded.roster.people.is_empty(),
+            Vec::new(),
         ),
-        None => (None, false, true),
+        hr_roster::LatestRef::None => (None, false, true, Vec::new()),
+        hr_roster::LatestRef::Multiple(providers) => (None, false, true, providers.to_vec()),
     };
 
     let mut active_count: usize = 0;
@@ -1619,7 +1625,7 @@ pub(crate) fn build_judged_users_linked(
             continue;
         }
         active_count = active_count.saturating_add(1);
-        let hr_match = match hr {
+        let hr_match = match single_hr {
             Some(recorded) if recorded.roster.complete => {
                 match_user_to_roster(user, &recorded.roster)
             }
@@ -1676,6 +1682,7 @@ pub(crate) fn build_judged_users_linked(
             hr_source,
             hr_roster_complete,
             hr_roster_empty,
+            hr_conflicting_providers,
             leaver_count,
             ambiguous_count,
             other_status_count,
@@ -1737,6 +1744,13 @@ pub fn evaluate_users_linked(
                 "user entitlements listing was truncated ({} of {} reported users received)",
                 judged.listed_count, total
             ),
+        ));
+    }
+    if !judged.hr_conflicting_providers.is_empty() {
+        return Some((
+            Outcome::InsufficientEvidence,
+            Vec::new(),
+            hr_roster::multiple_sources_detail(&judged.hr_conflicting_providers),
         ));
     }
     if judged.hr_source.is_none() {
@@ -1825,7 +1839,9 @@ pub(crate) fn users_linked_check(
             Vec::new(),
             "user count arithmetic overflowed".to_owned(),
         ));
-    let coverage = if outcome == Outcome::InsufficientEvidence
+    let coverage = if !judged.hr_conflicting_providers.is_empty() {
+        coverage.and(false, CoverageReason::SourceUnavailable)
+    } else if outcome == Outcome::InsufficientEvidence
         && settings
             .names(PARAM_APPROVED_SERVICE_IDENTITIES.key)
             .is_none()

@@ -1,5 +1,11 @@
 import { DateInput, type DateInputProps } from "@astryxdesign/core/DateInput";
+import { isControlDate } from "../controls/transport";
 import { formatDate } from "./format";
+
+/** Converts a validated calendar ISO date string (`YYYY-MM-DD`) into an Astryx `DateField` value. */
+export function toDateValue(value: string): DateInputProps["value"] {
+  return isControlDate(value) ? (value as DateInputProps["value"]) : undefined;
+}
 
 /**
  * Astryx DateInput with the product's date format fixed. DateInput shows

@@ -452,6 +452,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/{id}/iso-27001-soa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAuditEngagementIso27001Soa"];
+        put: operations["selectEngagementIso27001Soa"];
+        post?: never;
+        delete: operations["removeEngagementIso27001Soa"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}/policies/{policy_id}/revisions/{revision}": {
         parameters: {
             query?: never;
@@ -623,6 +639,38 @@ export interface paths {
         put?: never;
         post: operations["revokeAuditEngagement"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit-engagements/{id}/risk-snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["selectEngagementRiskSnapshot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit-engagements/{id}/risk-snapshots/{snapshot_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAuditEngagementRiskSnapshot"];
+        put?: never;
+        post?: never;
+        delete: operations["removeEngagementRiskSnapshot"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1380,6 +1428,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/bamboohr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readBamboohrConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/bamboohr/joiners-and-leavers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listBamboohrJoinersAndLeavers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/bamboohr/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runBamboohrCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/bamboohr/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scheduleBamboohrCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/bitbucket": {
         parameters: {
             query?: never;
@@ -1598,6 +1710,118 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["configureCrowdstrikeFalconSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/datadog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readDatadogConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/datadog/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runDatadogNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/datadog/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["configureDatadogSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/deel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readDeelConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/deel/joiners-and-leavers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listDeelJoinersAndLeavers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/deel/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runDeelCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/deel/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scheduleDeelCheck"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2564,6 +2788,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/jira": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readJiraConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/jira/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runJiraNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/jira/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["configureJiraSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/jumpcloud": {
         parameters: {
             query?: never;
@@ -2660,14 +2932,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/connectors/kandji": {
+    "/api/connectors/knowbe4": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["readKandjiConnection"];
+        get: operations["readKnowbe4Connection"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2676,7 +2948,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/connectors/kandji/runs": {
+    "/api/connectors/knowbe4/runs": {
         parameters: {
             query?: never;
             header?: never;
@@ -2685,14 +2957,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["runKandjiCheck"];
+        post: operations["runKnowbe4Now"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/connectors/kandji/schedule": {
+    "/api/connectors/knowbe4/schedule": {
         parameters: {
             query?: never;
             header?: never;
@@ -2701,7 +2973,55 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["scheduleKandjiCheck"];
+        post: operations["configureKnowbe4Schedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/linear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readLinearConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/linear/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runLinearNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/linear/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["configureLinearSchedule"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2958,6 +3278,102 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["scheduleOktaCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/onepassword": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readOnepasswordConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/onepassword/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runOnepasswordNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/onepassword/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["configureOnepasswordSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/pagerduty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPagerdutyConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/pagerduty/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runPagerdutyNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/pagerduty/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["configurePagerdutySchedule"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4852,6 +5268,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/iso-27001/objectives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listIsmsObjectives"];
+        put?: never;
+        post: operations["createIsmsObjective"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/iso-27001/objectives/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateIsmsObjective"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/iso-27001/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readIso27001IsmsReadiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/iso-27001/soa-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listIso27001SoaVersions"];
+        put?: never;
+        post: operations["createIso27001SoaDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/iso-27001/soa-versions/seed-from-adopted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["seedIso27001SoaFromAdopted"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/iso-27001/soa-versions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getIso27001SoaVersion"];
+        put: operations["updateIso27001SoaDraft"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/iso-27001/soa-versions/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["approveIso27001SoaVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/iso-27001/soa-versions/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["exportIso27001SoaVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/management-reviews": {
         parameters: {
             query?: never;
@@ -6185,6 +6729,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/risks/method": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getRiskAssessmentMethod"];
+        put: operations["upsertRiskAssessmentMethod"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/risks/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRiskAssessmentSnapshots"];
+        put?: never;
+        post: operations["createRiskAssessmentSnapshot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/risks/snapshots/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getRiskAssessmentSnapshot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/risks/snapshots/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["exportRiskAssessmentSnapshot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/risks/{id}/acceptances": {
         parameters: {
             query?: never;
@@ -6275,6 +6883,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["unlinkRiskTreatmentControl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/risks/{id}/treatment-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRiskTreatmentItems"];
+        put?: never;
+        post: operations["createRiskTreatmentItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/risks/{id}/treatment-items/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateRiskTreatmentItem"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7785,6 +8425,10 @@ export interface components {
             incidentTitle?: string | null;
             /** @description Title of an internal audit, management review, or nonconformity event. */
             internalAuditTitle?: string | null;
+            /** @description Title of the Clause 6.2 ISMS objective an event is about. */
+            ismsObjectiveTitle?: string | null;
+            /** @description Title of the ISO/IEC 27001:2022 Statement of Applicability version an event is about. */
+            iso27001SoaTitle?: string | null;
             kind: string;
             managementReviewTitle?: string | null;
             /** @description The recorded member by display name. */
@@ -7818,8 +8462,12 @@ export interface components {
             riskAcceptance?: null | components["schemas"]["ActivityRiskAcceptance"];
             /** @description The risk a risk acceptance event is about. */
             riskId?: string | null;
+            /** @description Title of the frozen Risk Assessment Snapshot an event is about. */
+            riskSnapshotTitle?: string | null;
             /** @description The title of the risk revision the acceptance is for. */
             riskTitle?: string | null;
+            /** @description Title of the risk treatment plan item an event is about. */
+            riskTreatmentItemTitle?: string | null;
             role?: null | components["schemas"]["Role"];
             signInThrottle?: null | components["schemas"]["ActivitySignInThrottle"];
             /** @description Title of the applicability statement the event is about. */
@@ -8270,6 +8918,16 @@ export interface components {
             note?: string | null;
             requestId: string;
         };
+        ApproveIso27001Soa: {
+            approvalNote?: string | null;
+            /** Format: int32 */
+            expectedRevision: number;
+            memberId: string;
+            requestId: string;
+            /** @description Required when the approver is the last draft editor; rejected when the approver is independent. */
+            singleOperator?: boolean;
+            workspaceId: string;
+        };
         ApproveVendor: components["schemas"]["VendorRevisionBinding"] & {
             /** Format: date */
             approvedOn: string;
@@ -8569,7 +9227,8 @@ export interface components {
             invitedByDisplayName: string | null;
             /**
              * Format: int64
-             * @description Selected checks, reports, pinned policies, and policy rosters with no disposition yet.
+             * @description Selected checks, external reports, pinned policies, policy rosters, ISO 27001 Statements of
+             *     Applicability, and frozen risk assessment snapshots with no disposition yet.
              */
             itemsToReview: number;
             lifecycle?: null | components["schemas"]["Lifecycle"];
@@ -8588,7 +9247,8 @@ export interface components {
             removedReviewers: number;
             /**
              * Format: int64
-             * @description Selected checks, reports, pinned policies, and policy rosters that take a reviewer disposition.
+             * @description Selected checks, external reports, pinned policies, policy rosters, ISO 27001 Statements of
+             *     Applicability, and frozen risk assessment snapshots that take a reviewer disposition.
              */
             reviewItems: number;
             /** Format: date-time */
@@ -8610,6 +9270,7 @@ export interface components {
             githubWindowSample?: null | components["schemas"]["GitHubWindowSample"];
             /** @description Internal audits pinned at the revision current when each was added. */
             internalAudits?: components["schemas"]["SelectedInternalAudit"][];
+            iso27001Soa?: null | components["schemas"]["Iso27001SoaHeader"];
             /** @description Management reviews pinned at the revision current when each was added. */
             managementReviews?: components["schemas"]["SelectedManagementReview"][];
             manualEvidenceSelections?: components["schemas"]["PinnedManualEvidence"][];
@@ -8626,6 +9287,8 @@ export interface components {
             reviewSummary: components["schemas"]["ReviewSummary"];
             /** @description The audit team. Reviewers see the current team; operators also see removed reviewers. */
             reviewers: components["schemas"]["EngagementReviewer"][];
+            /** @description Selected frozen Risk Assessment Snapshot headers, newest first. */
+            riskSnapshots?: components["schemas"]["RiskAssessmentSnapshotHeader"][];
             /** @description Risks at the revision pinned when each was added, with their acceptance, by risk ID. */
             risks?: components["schemas"]["SelectedRisk"][];
             selections: components["schemas"]["PinnedSelection"][];
@@ -9172,6 +9835,132 @@ export interface components {
             /** @description Every permission the shipped tests read with. */
             requiredPermissions: string[];
             subscriptions: components["schemas"]["AzureSubscriptionVerification"][];
+        };
+        /** @description Assessment stored in the receipt and returned on the connection view. */
+        BamboohrAssessment: {
+            /** Format: int32 */
+            active: number;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** Format: int32 */
+            leavers: number;
+            /** Format: int32 */
+            leaversWithoutEndDate: number;
+            /** Format: int32 */
+            notStarted: number;
+            /** Format: int32 */
+            other: number;
+            outcome: components["schemas"]["BamboohrOutcome"];
+            people: components["schemas"]["BamboohrPersonResult"][];
+            /** Format: int32 */
+            peopleWithMissingFields: number;
+            rosterComplete: boolean;
+            /** Format: int32 */
+            totalPeople: number;
+        };
+        BamboohrConnection: {
+            access: components["schemas"]["Member"];
+            /** @description Whether this workspace has a BambooHR company configured in the deployment settings. */
+            configured: boolean;
+            credentialSource: null | components["schemas"]["BamboohrCredentialSource"];
+            /** @description True when the connector was disconnected on the Connectors screen. */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["BamboohrRun"];
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            roster: null | components["schemas"]["HrRoster"];
+            /** @description Whether a run is currently in progress. */
+            running: boolean;
+            schedule: null | components["schemas"]["BamboohrSchedule"];
+            scopes: components["schemas"]["BamboohrScope"][];
+            /** @description Configured BambooHR company subdomain; null when unconfigured. */
+            subdomain: string | null;
+        };
+        /**
+         * @description Which BambooHR authentication mode is configured on the server.
+         * @enum {string}
+         */
+        BamboohrCredentialSource: "api_key" | "access_token";
+        /** @description The joiners and leavers of a period, for the member who asked. */
+        BamboohrJoinersAndLeavers: {
+            access: components["schemas"]["Member"];
+            /** @description People whose start date falls in the period, earliest first. */
+            joiners: components["schemas"]["HrPerson"][];
+            /** @description People whose end date falls in the period, earliest first. */
+            leavers: components["schemas"]["HrPerson"][];
+        };
+        /**
+         * @description A required roster field missing or unrecognized on a BambooHR person record.
+         * @enum {string}
+         */
+        BamboohrMissingField: "status" | "start_date" | "work_email";
+        BamboohrOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /** @enum {string} */
+        BamboohrOutcome: "passed" | "failed" | "insufficient_evidence";
+        /** @description Evaluation of one deduplicated BambooHR employee. */
+        BamboohrPersonResult: {
+            /** Format: date */
+            endDate: string | null;
+            id: string;
+            missingFields: components["schemas"]["BamboohrMissingField"][];
+            sourceStatus: string;
+            /** Format: date */
+            startDate: string | null;
+            status: components["schemas"]["HrPersonStatus"];
+            workEmail: string | null;
+        };
+        BamboohrRun: {
+            assessment: components["schemas"]["BamboohrAssessment"];
+            checkId: string;
+            failure: null | components["schemas"]["BamboohrRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            outcome: components["schemas"]["BamboohrOutcome"];
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["BamboohrRunTrigger"];
+        };
+        /**
+         * @description Why a run read nothing before reaching BambooHR or on page 1.
+         * @enum {string}
+         */
+        BamboohrRunFailure: "credential_unreadable" | "credential_refused";
+        /**
+         * @description Who started a run.
+         * @enum {string}
+         */
+        BamboohrRunTrigger: "scheduled" | "manual";
+        /** @description The workspace's schedule as an operator saved it. */
+        BamboohrSchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs.
+             */
+            intervalHours: number;
+        };
+        BamboohrScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
+        BamboohrScope: {
+            /**
+             * @description Whether the latest run's listing was allowed under the scope; null before the first run,
+             *     for optional scopes not requested today, or when the credential was unreadable or refused.
+             */
+            granted: boolean | null;
+            purpose: string;
+            scope: string;
         };
         Binding: {
             evidenceRevisionDigest: string;
@@ -10058,6 +10847,19 @@ export interface components {
         };
         /** @enum {string} */
         Classification: "internal" | "confidential" | "restricted";
+        ClauseMetric: {
+            /** Format: int64 */
+            count: number;
+            key: string;
+            label: string;
+        };
+        ClauseRegisterLink: {
+            /** Format: int64 */
+            count: number;
+            label: string;
+            section?: string | null;
+            view: string;
+        };
         CloseChangeRequest: {
             note?: string | null;
             requestId: string;
@@ -10474,7 +11276,7 @@ export interface components {
             secretReference: components["schemas"]["ConnectorSecretReference"];
         };
         /** @enum {string} */
-        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling" | "jumpcloud" | "supabase" | "vercel" | "cloudflare" | "netlify" | "heroku" | "render" | "digitalocean" | "mongodb_atlas" | "intune" | "jamf_pro" | "kandji" | "azure_devops" | "bitbucket" | "gitlab" | "crowdstrike_falcon" | "microsoft_defender_endpoint";
+        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling" | "jumpcloud" | "supabase" | "vercel" | "cloudflare" | "netlify" | "heroku" | "render" | "digitalocean" | "mongodb_atlas" | "intune" | "jamf_pro" | "azure_devops" | "bitbucket" | "gitlab" | "crowdstrike_falcon" | "microsoft_defender_endpoint" | "datadog" | "knowbe4" | "onepassword" | "pagerduty" | "bamboohr" | "deel" | "jira" | "linear";
         ConnectorResourceCheck: {
             /** @description Read permissions the credential must grant when a permission is missing. */
             missingPermissions: string[];
@@ -10581,6 +11383,11 @@ export interface components {
              * @description Active required evidence documents that are missing or stale.
              */
             documentsNotCollected: number;
+            /**
+             * @description True when an applicable control has zero active evidence items, zero pinned checks, and
+             *     no evidence ever provided.
+             */
+            evidenceNotDefined?: boolean;
             freshness: components["schemas"]["Freshness"];
         };
         ControlEvidenceReadiness: {
@@ -10666,6 +11473,11 @@ export interface components {
              * @description Active required evidence documents that are missing or stale.
              */
             documentsNotCollected: number;
+            /**
+             * @description True when the applicable control has zero active evidence items, zero pinned checks, and
+             *     no evidence ever provided.
+             */
+            evidenceNotDefined?: boolean;
             freshness: components["schemas"]["Freshness"];
             owner: null | components["schemas"]["PersonRef"];
             /** @description Identifiers of the requirements the control is mapped to, in pack order. */
@@ -11048,6 +11860,11 @@ export interface components {
             githubWindowSample?: null | components["schemas"]["PinGitHubWindowSample"];
             /** @description Internal audits pinned at their current revision, included in the shared 50-item limit. */
             internalAuditIds?: string[];
+            /**
+             * @description Optional approved ISO/IEC 27001:2022 Statement of Applicability version, counted as one
+             *     selection.
+             */
+            iso27001SoaVersionId?: string | null;
             /** @description Management reviews pinned at their current revision, included in the shared 50-item limit. */
             managementReviewIds?: string[];
             /** @description Manual metadata selections share the 50-item limit with selections. */
@@ -11081,6 +11898,8 @@ export interface components {
             requestId: string;
             /** @description Optional lead reviewer, an existing reviewer member. More reviewers are invited from the engagement. */
             reviewerMemberId?: string | null;
+            /** @description Frozen Risk Assessment Snapshot IDs, included in the shared 50-item limit. */
+            riskSnapshotIds?: string[];
             /** @description Program scope entries of this workspace, included in the shared 50-item limit. */
             scopeEntryIds?: string[];
             /** @description Selected check revisions and external reports. */
@@ -11251,6 +12070,28 @@ export interface components {
             title: string;
             workspaceId: string;
         };
+        CreateIsmsObjective: {
+            description: string;
+            linkedControlIds?: string[];
+            measurementMethod: string;
+            memberId: string;
+            ownerMemberId: string;
+            requestId: string;
+            status?: components["schemas"]["IsmsObjectiveStatus"];
+            /** Format: date */
+            targetOn: string;
+            title: string;
+            workspaceId: string;
+        };
+        CreateIso27001SoaDraft: {
+            /** @description Optional earlier version ID in the same workspace to clone all 93 entries from. */
+            copyFromVersionId?: string | null;
+            memberId: string;
+            requestId: string;
+            /** @description Optional title (1..=160 chars after trimming; defaults to standard ISO 27001:2022 SoA title). */
+            title?: string | null;
+            workspaceId: string;
+        };
         CreateManagementReview: {
             attendees?: components["schemas"]["ReviewAttendee"][];
             decisions?: components["schemas"]["ManagementReviewDecision"][];
@@ -11411,11 +12252,15 @@ export interface components {
             workspaceId: string;
         };
         CreateProgramRisk: {
+            /** @description Optional validated ISO/IEC 27001:2022 Annex A identifiers (`A.5.1`-`A.8.34`). */
+            annexACodes?: string[];
             impact?: null | components["schemas"]["RiskLevel"];
             likelihood?: null | components["schemas"]["RiskLevel"];
             memberId: string;
             ownerMemberId: string;
             requestId: string;
+            residualImpact?: null | components["schemas"]["RiskLevel"];
+            residualLikelihood?: null | components["schemas"]["RiskLevel"];
             /** @description Up to 2,000 characters after trimming. */
             riskStatement: string;
             /** @description Up to 30 program scope entry IDs. */
@@ -11423,6 +12268,25 @@ export interface components {
             /** @description Up to 160 characters after trimming. */
             title: string;
             treatment?: null | components["schemas"]["RiskTreatment"];
+            workspaceId: string;
+        };
+        CreateRiskAssessmentSnapshot: {
+            memberId: string;
+            notes?: string | null;
+            requestId: string;
+            title: string;
+            workspaceId: string;
+        };
+        CreateRiskTreatmentItem: {
+            controlId?: string | null;
+            description?: string | null;
+            /** Format: date */
+            dueOn: string;
+            memberId: string;
+            ownerMemberId: string;
+            requestId: string;
+            status?: components["schemas"]["RiskTreatmentItemStatus"];
+            title: string;
             workspaceId: string;
         };
         CreateScopeEntry: {
@@ -11928,6 +12792,204 @@ export interface components {
         };
         /** @enum {string} */
         DatabaseCheck: "ok" | "unavailable";
+        /** @description Per-archive finding exposed on the connection view and stored in the receipt. */
+        DatadogArchiveFinding: {
+            destinationTarget: string;
+            destinationType: string;
+            id: string;
+            name: string;
+            query: string;
+            state: components["schemas"]["DatadogArchiveState"];
+        };
+        /**
+         * @description Delivery state of a Datadog log archive (`GET /api/v2/logs/config/archives`).
+         * @enum {string}
+         */
+        DatadogArchiveState: "working" | "working_auth_legacy" | "failing" | "unknown";
+        /** @description Full Datadog assessment stored in the receipt and returned on the connection view. */
+        DatadogAssessment: {
+            /** Format: int32 */
+            activeLogMonitors: number;
+            /** Format: int32 */
+            activeMonitorsTotal: number;
+            archives: components["schemas"]["DatadogArchiveFinding"][];
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            detectionRules: components["schemas"]["DatadogDetectionRuleSummary"][];
+            /** Format: int32 */
+            enabledDetectionRulesTotal: number;
+            /** Format: int32 */
+            enabledSecurityRules: number;
+            /** Format: int32 */
+            failingArchives: number;
+            indexes: components["schemas"]["DatadogIndexFinding"][];
+            /** Format: int32 */
+            indexesMeetingRetention: number;
+            /** Format: int32 */
+            indexesShortRetention: number;
+            /** Format: int32 */
+            indexesTotal: number;
+            /** Format: int32 */
+            indexesWithoutRetention: number;
+            missingParameters: string[];
+            missingPermissions: string[];
+            outcome: components["schemas"]["DatadogOutcome"];
+            /** Format: int32 */
+            requiredRetentionDays: number | null;
+            severityCounts: components["schemas"]["DatadogSeverityCounts"];
+            sourcesWithoutArchive: string[];
+            sourcesWithoutRetention: string[];
+            /** Format: int32 */
+            unknownArchives: number;
+            /** Format: int32 */
+            workingArchives: number;
+        };
+        DatadogConnection: {
+            access: components["schemas"]["Member"];
+            /** @description Whether this workspace has a Datadog site connected in deployment settings. */
+            configured: boolean;
+            /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["DatadogRun"];
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            /** @description Current operator parameters resolved from the test's settings; null where unset. */
+            parameters: components["schemas"]["DatadogParameters"];
+            permissions: components["schemas"]["DatadogPermission"][];
+            /** @description Whether a run currently holds the schedule lease. */
+            running: boolean;
+            schedule: null | components["schemas"]["DatadogSchedule"];
+            /** @description The connected Datadog site parameter, such as `datadoghq.com` or `datadoghq.eu`. */
+            site: string | null;
+        };
+        /**
+         * @description Whether a summarized detection rule came from Cloud SIEM or Datadog Monitors.
+         * @enum {string}
+         */
+        DatadogDetectionRuleSource: "security_monitoring" | "monitor";
+        /** @description Enabled detection rule or active log/security monitor summary. */
+        DatadogDetectionRuleSummary: {
+            highestSeverity: string | null;
+            id: string;
+            name: string;
+            ruleType: string;
+            severities: string[];
+            source: components["schemas"]["DatadogDetectionRuleSource"];
+        };
+        /**
+         * @description Explicit read outcome of one Datadog API endpoint on a recorded run.
+         * @enum {string}
+         */
+        DatadogEndpointReadStatus: "readable" | "not_licensed" | "truncated" | "unreadable";
+        /** @description Explicit per-endpoint read statuses for the four Datadog API endpoints read on a run. */
+        DatadogEndpointStatuses: {
+            archives: components["schemas"]["DatadogEndpointReadStatus"];
+            indexes: components["schemas"]["DatadogEndpointReadStatus"];
+            monitors: components["schemas"]["DatadogEndpointReadStatus"];
+            securityRules: components["schemas"]["DatadogEndpointReadStatus"];
+        };
+        /** @description Per-index retention finding exposed on the connection view and stored in the receipt. */
+        DatadogIndexFinding: {
+            /** Format: int64 */
+            effectiveRetentionDays: number | null;
+            filterQuery: string | null;
+            /** Format: int64 */
+            flexRetentionDays: number | null;
+            isRateLimited: boolean;
+            name: string;
+            /** Format: int64 */
+            standardRetentionDays: number | null;
+            standing: components["schemas"]["DatadogIndexStanding"];
+        };
+        /**
+         * @description Retention standing of one Datadog log index.
+         * @enum {string}
+         */
+        DatadogIndexStanding: "meets_retention" | "short_retention" | "no_retention" | "unset_threshold";
+        DatadogOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /**
+         * @description Rule outcome mirrored onto the Datadog connection API.
+         * @enum {string}
+         */
+        DatadogOutcome: "passed" | "failed" | "insufficient_evidence";
+        /** @description Operator settings resolved for [`PARAMETERS`]. `min_log_retention_days` starts unset (`None`). */
+        DatadogParameters: {
+            /**
+             * Format: int32
+             * @description Minimum whole number of days Datadog log indexes must retain logs; null while unset.
+             */
+            minLogRetentionDays: number | null;
+        };
+        /** @description One read-only Datadog permission required by the connector and its observed grant status. */
+        DatadogPermission: {
+            /**
+             * @description Whether the latest run's endpoint call was allowed under this permission; null before the
+             *     first run or when authentication, licensing, or network errors prevented checking it.
+             */
+            granted: boolean | null;
+            permission: string;
+            purpose: string;
+        };
+        DatadogRun: {
+            assessment: components["schemas"]["DatadogAssessment"];
+            checkId: string;
+            endpointStatus: components["schemas"]["DatadogEndpointStatuses"];
+            failure: null | components["schemas"]["DatadogRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            outcome: components["schemas"]["DatadogOutcome"];
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["DatadogRunTrigger"];
+        };
+        /**
+         * @description Why a run failed before reading Datadog endpoints.
+         * @enum {string}
+         */
+        DatadogRunFailure: "secret_unreadable" | "credentials_refused" | "rate_limited" | "source_unavailable";
+        /**
+         * @description Who started a run.
+         * @enum {string}
+         */
+        DatadogRunTrigger: "scheduled" | "manual";
+        /** @description The workspace's Datadog schedule as an operator saved it. */
+        DatadogSchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs.
+             */
+            intervalHours: number;
+        };
+        DatadogScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
+        /** @description Severity counts across enabled detection rules and active log/security alert monitors. */
+        DatadogSeverityCounts: {
+            /** Format: int32 */
+            critical: number;
+            /** Format: int32 */
+            high: number;
+            /** Format: int32 */
+            info: number;
+            /** Format: int32 */
+            low: number;
+            /** Format: int32 */
+            medium: number;
+            /** Format: int32 */
+            other: number;
+        };
         DecideCheckDraft: components["schemas"]["DraftBinding"] & {
             decision: components["schemas"]["DraftDecision"];
             /** @description Required to edit; optional when approving with changes. */
@@ -12007,6 +13069,124 @@ export interface components {
             coversFrom?: string | null;
             /** Format: date */
             coversTo?: string | null;
+        };
+        /** @description Assessment stored in the receipt and returned on the connection view. */
+        DeelAssessment: {
+            /** Format: int32 */
+            active: number;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** Format: int32 */
+            leavers: number;
+            /** Format: int32 */
+            leaversWithoutEndDate: number;
+            /** Format: int32 */
+            notStarted: number;
+            /** Format: int32 */
+            other: number;
+            outcome: components["schemas"]["DeelOutcome"];
+            people: components["schemas"]["DeelPersonResult"][];
+            /** Format: int32 */
+            peopleWithMissingFields: number;
+            rosterComplete: boolean;
+            /** Format: int32 */
+            totalPeople: number;
+        };
+        DeelConnection: {
+            access: components["schemas"]["Member"];
+            /** @description Whether this workspace has a Deel organization configured in the deployment settings. */
+            configured: boolean;
+            /** @description True when the connector was disconnected on the Connectors screen. */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["DeelRun"];
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            roster: null | components["schemas"]["HrRoster"];
+            /** @description Whether a run is currently in progress. */
+            running: boolean;
+            schedule: null | components["schemas"]["DeelSchedule"];
+            scopes: components["schemas"]["DeelScope"][];
+        };
+        /** @description The joiners and leavers of a period, for the member who asked. */
+        DeelJoinersAndLeavers: {
+            access: components["schemas"]["Member"];
+            /** @description People whose start date falls in the period, earliest first. */
+            joiners: components["schemas"]["HrPerson"][];
+            /** @description People whose end date falls in the period, earliest first. */
+            leavers: components["schemas"]["HrPerson"][];
+        };
+        /**
+         * @description A required roster field missing or unrecognized on a Deel person record.
+         * @enum {string}
+         */
+        DeelMissingField: "status" | "start_date" | "work_email";
+        DeelOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /** @enum {string} */
+        DeelOutcome: "passed" | "failed" | "insufficient_evidence";
+        /** @description Evaluation of one deduplicated Deel person. */
+        DeelPersonResult: {
+            /** Format: date */
+            endDate: string | null;
+            id: string;
+            missingFields: components["schemas"]["DeelMissingField"][];
+            sourceStatus: string;
+            /** Format: date */
+            startDate: string | null;
+            status: components["schemas"]["HrPersonStatus"];
+            workEmail: string | null;
+        };
+        DeelRun: {
+            assessment: components["schemas"]["DeelAssessment"];
+            checkId: string;
+            failure: null | components["schemas"]["DeelRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            outcome: components["schemas"]["DeelOutcome"];
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["DeelRunTrigger"];
+        };
+        /**
+         * @description Why a run read nothing before reaching Deel or on page 1.
+         * @enum {string}
+         */
+        DeelRunFailure: "token_unreadable" | "token_refused";
+        /**
+         * @description Who started a run.
+         * @enum {string}
+         */
+        DeelRunTrigger: "scheduled" | "manual";
+        /** @description The workspace's schedule as an operator saved it. */
+        DeelSchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs.
+             */
+            intervalHours: number;
+        };
+        DeelScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
+        DeelScope: {
+            /**
+             * @description Whether the latest run's listing was allowed under the scope; null before the first run,
+             *     for preset scopes not requested today, or when the token was unreadable or refused.
+             */
+            granted: boolean | null;
+            purpose: string;
+            scope: string;
         };
         Delivery: {
             /** Format: int32 */
@@ -12660,7 +13840,7 @@ export interface components {
             /** Format: int32 */
             revisionNumber: number;
         };
-        DispositionSelection: components["schemas"]["AuditSelection"] | components["schemas"]["PolicyFeedbackTarget"];
+        DispositionSelection: components["schemas"]["AuditSelection"] | components["schemas"]["Iso27001FeedbackTarget"] | components["schemas"]["PolicyFeedbackTarget"];
         Document: {
             classification: components["schemas"]["Classification"];
             /** Format: date-time */
@@ -13294,6 +14474,10 @@ export interface components {
             recordedAt: string;
             selection: null | components["schemas"]["EngagementItemSelection"];
         };
+        EngagementIso27001SoaResponse: {
+            access: components["schemas"]["Member"];
+            iso27001Soa: components["schemas"]["Iso27001SoaHeader"];
+        };
         EngagementItemSelection: {
             checkId: string;
             evidenceRevisionDigest: string;
@@ -13337,6 +14521,10 @@ export interface components {
             removedByDisplayName: string | null;
             /** @description Whether the reviewer has signed in at least once. In OIDC mode the invitation completes then. */
             signedIn: boolean;
+        };
+        EngagementRiskSnapshotResponse: {
+            access: components["schemas"]["Member"];
+            snapshot: components["schemas"]["RiskAssessmentSnapshotHeader"];
         };
         /**
          * @description Where an engagement stands for its audit team. Checked in this order: completed, access
@@ -13532,7 +14720,7 @@ export interface components {
          * @description Every machine-readable error code returned by the Open Compliance API.
          * @enum {string}
          */
-        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "access_ended" | "access_unavailable" | "access_window_too_long" | "already_accepted" | "already_anonymised" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_selection_limit" | "automated_rule_unknown" | "aware_at_required" | "aws_account_mismatch" | "aws_assume_role_failed" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_devops_not_configured" | "azure_devops_rate_limited" | "azure_devops_run_in_progress" | "azure_devops_unavailable" | "azure_run_in_progress" | "backfill_scope_changed" | "bitbucket_not_configured" | "bitbucket_rate_limited" | "bitbucket_run_in_progress" | "bitbucket_run_unavailable" | "bitbucket_scope_denied" | "bitbucket_seal_failed" | "bitbucket_token_refused" | "bitbucket_token_unreadable" | "bitbucket_unavailable" | "bitbucket_workspace_already_connected" | "bitbucket_workspace_not_found" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "cloudflare_run_in_progress" | "collection_paused" | "collection_unavailable" | "conflict" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_unchanged" | "corrective_action_required" | "credential_refused" | "credential_unreadable" | "crowdstrike_falcon_run_in_progress" | "csv_has_invalid_rows" | "custom_endpoint_not_allowed" | "decision_reasoning_required" | "delay_reason_required" | "different_organization_connected" | "digitalocean_connection_changed" | "digitalocean_missing_account_scope" | "digitalocean_plan_restricted" | "digitalocean_run_in_progress" | "digitalocean_run_superseded" | "digitalocean_run_unavailable" | "digitalocean_seal_unavailable" | "digitalocean_target_changed" | "digitalocean_token_refused" | "digitalocean_token_unreadable" | "digitalocean_unavailable" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "encryption_secret_required" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_unavailable" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exclusion_rationale_required" | "exercise_flag_immutable" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "false_positive_already_decided" | "false_positive_pending" | "follow_up_already_completed" | "follow_up_resolved" | "framework_pack_not_active" | "github_code_refused" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "gitlab_base_url_forbidden" | "gitlab_plan_unavailable" | "gitlab_project_unreachable" | "gitlab_rate_limited" | "gitlab_run_failed" | "gitlab_run_in_progress" | "gitlab_scope_denied" | "gitlab_target_conflict" | "gitlab_token_file_unreadable" | "gitlab_token_refused" | "gitlab_token_scope_must_be_read_api_only" | "gitlab_token_unreadable" | "gitlab_unavailable" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "heroku_connection_changed" | "heroku_run_in_progress" | "heroku_run_superseded" | "heroku_run_unavailable" | "heroku_scope_missing" | "heroku_seal_unavailable" | "heroku_token_refused" | "heroku_token_unreadable" | "heroku_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "import_too_large" | "in_scope_from_before_retirement" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "intune_run_in_progress" | "invalid_access_window" | "invalid_audit_log_lookback_days" | "invalid_auditing_policy_confirmed" | "invalid_azure_devops_request" | "invalid_backfill_run" | "invalid_bitbucket_request" | "invalid_client_id" | "invalid_collection_window" | "invalid_control_list" | "invalid_credential_secret" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_endpoint_url" | "invalid_enterprise_manager_bounds" | "invalid_eol_warning_days" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_expiry_warning_days" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_gitlab_connection" | "invalid_gitlab_project" | "invalid_gitlab_project_decision" | "invalid_gitlab_schedule" | "invalid_google_consent" | "invalid_initial_backup_grace_hours" | "invalid_jumpcloud_connection" | "invalid_leaver_grace_days" | "invalid_lookback_days" | "invalid_max_absolute_session_timeout_seconds" | "invalid_max_backup_age_hours" | "invalid_max_credential_age_days" | "invalid_max_droplet_backup_age_days" | "invalid_max_finding_age_days" | "invalid_max_idle_session_timeout_seconds" | "invalid_max_microvm_token_lifetime_days" | "invalid_max_open_alert_age_days" | "invalid_max_pending_invitation_days" | "invalid_max_pending_invite_days" | "invalid_max_restore_test_age_days" | "invalid_max_scan_age_days" | "invalid_max_secret_age_days" | "invalid_max_secret_validity_hours" | "invalid_max_snapshot_age_hours" | "invalid_max_spaces_key_age_days" | "invalid_max_ssh_key_age_days" | "invalid_max_token_age_days" | "invalid_max_unused_secret_days" | "invalid_max_user_inactivity_days" | "invalid_max_volume_snapshot_age_days" | "invalid_min_admins" | "invalid_min_allowed_cidr_prefix_length" | "invalid_min_allowed_prefix_length" | "invalid_min_archive_months" | "invalid_min_cert_days_remaining" | "invalid_min_certificate_validity_days" | "invalid_min_ipv4_prefix_length" | "invalid_min_log_retention_days" | "invalid_min_org_owners" | "invalid_min_recovery_window_days" | "invalid_min_restore_window_days" | "invalid_min_rsa_key_bits" | "invalid_min_snapshot_retention_days" | "invalid_minimum_approver_count" | "invalid_minimum_tls_protocol" | "invalid_mongodb_atlas_request" | "invalid_observation" | "invalid_org_audit_log_lookback_days" | "invalid_organization" | "invalid_pack" | "invalid_pause_date" | "invalid_production_branch" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_required_approvals" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_retrospective_approval" | "invalid_retrospective_approval_reason" | "invalid_retrospective_approver" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_stale_credential_grace_days" | "invalid_state_transition" | "invalid_team_admin_bounds" | "invalid_tenant_id" | "invalid_test_setting" | "invalid_timestamp_order" | "invalid_verification_grace_hours" | "invalid_window" | "jamf_pro_run_in_progress" | "jumpcloud_api_key_refused" | "jumpcloud_api_key_unreadable" | "jumpcloud_missing_scope" | "jumpcloud_org_id_required" | "jumpcloud_organization_not_found" | "jumpcloud_run_in_progress" | "jumpcloud_run_unavailable" | "jumpcloud_seal_unavailable" | "jumpcloud_unavailable" | "kandji_run_in_progress" | "last_operator" | "lead_reviewer_required" | "library_changed" | "link_already_ended" | "malformed_csv" | "managed_identity_config_is_operator_only" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_exists" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "microsoft_defender_endpoint_run_in_progress" | "migration_failed" | "missing_permission" | "missing_required_columns" | "mongodb_atlas_credentials_refused" | "mongodb_atlas_not_connected" | "mongodb_atlas_permission_denied" | "mongodb_atlas_plan_not_included" | "mongodb_atlas_rate_limited" | "mongodb_atlas_run_in_progress" | "mongodb_atlas_run_superseded" | "mongodb_atlas_run_unavailable" | "mongodb_atlas_seal_unavailable" | "mongodb_atlas_unavailable" | "netlify_run_in_progress" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_found" | "not_risk_owner" | "note_required" | "notifications_not_configured" | "okta_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "out_of_scope_reason_required" | "out_of_scope_reason_too_long" | "pack_edition_exists" | "pack_inactive" | "pause_interval_overlaps" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_access_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_audience_group_exists" | "policy_audience_required" | "policy_distribution_due_date_required" | "policy_exclusion_already_active" | "policy_has_placeholders" | "policy_recipient_closed" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_not_in_force" | "policy_revision_unavailable" | "prompt_required" | "prowler_account_locked" | "prowler_account_managed_by_aws_connector" | "prowler_account_mismatch" | "prowler_account_not_configured" | "prowler_check_record_failed" | "prowler_count_overflow" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_report_empty" | "prowler_report_malformed" | "prowler_report_too_large" | "prowler_report_truncated" | "prowler_schema_mismatch" | "prowler_scope_mismatch" | "prowler_source_unavailable" | "prowler_storage_unavailable" | "prowler_suggestion_invalid" | "rate_limited" | "rationale_required" | "reason_required" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "render_connection_changed" | "render_org_audit_pair_required" | "render_org_audit_token_file_unreadable" | "render_org_audit_token_refused" | "render_owner_not_found" | "render_plan_not_included" | "render_rate_limited" | "render_run_in_progress" | "render_run_superseded" | "render_run_unavailable" | "render_scope_missing" | "render_seal_unavailable" | "render_token_file_unreadable" | "render_token_refused" | "render_unavailable" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "seal_failed" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_method_unavailable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_entries" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "suggestion_already_decided" | "suggestion_requirement_unmappable" | "supabase_run_in_progress" | "tenant_and_client_required" | "text_required" | "tier_required" | "token_seal_failed" | "token_unavailable" | "too_many_controls" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unsupported_for_provider" | "unsupported_media_type" | "unsupported_prowler_provider" | "unsupported_prowler_report" | "unsupported_prowler_version" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vercel_run_in_progress" | "vulnerability_already_open" | "vulnerability_not_open";
+        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "access_ended" | "access_unavailable" | "access_window_too_long" | "already_accepted" | "already_anonymised" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_selection_limit" | "automated_rule_unknown" | "aware_at_required" | "aws_account_mismatch" | "aws_assume_role_failed" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_devops_not_configured" | "azure_devops_rate_limited" | "azure_devops_run_in_progress" | "azure_devops_unavailable" | "azure_run_in_progress" | "backfill_scope_changed" | "bamboohr_run_in_progress" | "bitbucket_not_configured" | "bitbucket_rate_limited" | "bitbucket_run_in_progress" | "bitbucket_run_unavailable" | "bitbucket_scope_denied" | "bitbucket_seal_failed" | "bitbucket_token_refused" | "bitbucket_token_unreadable" | "bitbucket_unavailable" | "bitbucket_workspace_already_connected" | "bitbucket_workspace_not_found" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "cloudflare_run_in_progress" | "collection_paused" | "collection_unavailable" | "conflict" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_unchanged" | "corrective_action_required" | "credential_refused" | "credential_unreadable" | "crowdstrike_falcon_run_in_progress" | "csv_has_invalid_rows" | "custom_endpoint_not_allowed" | "datadog_run_in_progress" | "decision_reasoning_required" | "deel_run_in_progress" | "delay_reason_required" | "different_organization_connected" | "digitalocean_connection_changed" | "digitalocean_missing_account_scope" | "digitalocean_plan_restricted" | "digitalocean_run_in_progress" | "digitalocean_run_superseded" | "digitalocean_run_unavailable" | "digitalocean_seal_unavailable" | "digitalocean_target_changed" | "digitalocean_token_refused" | "digitalocean_token_unreadable" | "digitalocean_unavailable" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "encryption_secret_required" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_unavailable" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exclusion_rationale_required" | "exercise_flag_immutable" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "false_positive_already_decided" | "false_positive_pending" | "follow_up_already_completed" | "follow_up_resolved" | "framework_pack_not_active" | "github_code_refused" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "gitlab_base_url_forbidden" | "gitlab_plan_unavailable" | "gitlab_project_unreachable" | "gitlab_rate_limited" | "gitlab_run_failed" | "gitlab_run_in_progress" | "gitlab_scope_denied" | "gitlab_target_conflict" | "gitlab_token_file_unreadable" | "gitlab_token_refused" | "gitlab_token_scope_must_be_read_api_only" | "gitlab_token_unreadable" | "gitlab_unavailable" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "heroku_connection_changed" | "heroku_run_in_progress" | "heroku_run_superseded" | "heroku_run_unavailable" | "heroku_scope_missing" | "heroku_seal_unavailable" | "heroku_token_refused" | "heroku_token_unreadable" | "heroku_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "import_too_large" | "in_scope_from_before_retirement" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "intune_run_in_progress" | "invalid_access_window" | "invalid_audit_log_lookback_days" | "invalid_auditing_policy_confirmed" | "invalid_azure_devops_request" | "invalid_backfill_run" | "invalid_bitbucket_request" | "invalid_client_id" | "invalid_collection_window" | "invalid_control_list" | "invalid_credential_secret" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_endpoint_url" | "invalid_enterprise_manager_bounds" | "invalid_eol_warning_days" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_expiry_warning_days" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_gitlab_connection" | "invalid_gitlab_project" | "invalid_gitlab_project_decision" | "invalid_gitlab_schedule" | "invalid_google_consent" | "invalid_initial_backup_grace_hours" | "invalid_jumpcloud_connection" | "invalid_leaver_grace_days" | "invalid_lookback_days" | "invalid_max_absolute_session_timeout_seconds" | "invalid_max_backup_age_hours" | "invalid_max_credential_age_days" | "invalid_max_droplet_backup_age_days" | "invalid_max_finding_age_days" | "invalid_max_idle_session_timeout_seconds" | "invalid_max_microvm_token_lifetime_days" | "invalid_max_open_alert_age_days" | "invalid_max_pending_invitation_days" | "invalid_max_pending_invite_days" | "invalid_max_restore_test_age_days" | "invalid_max_scan_age_days" | "invalid_max_secret_age_days" | "invalid_max_secret_validity_hours" | "invalid_max_snapshot_age_hours" | "invalid_max_spaces_key_age_days" | "invalid_max_ssh_key_age_days" | "invalid_max_token_age_days" | "invalid_max_unused_secret_days" | "invalid_max_user_inactivity_days" | "invalid_max_volume_snapshot_age_days" | "invalid_min_admins" | "invalid_min_allowed_cidr_prefix_length" | "invalid_min_allowed_prefix_length" | "invalid_min_archive_months" | "invalid_min_cert_days_remaining" | "invalid_min_certificate_validity_days" | "invalid_min_ipv4_prefix_length" | "invalid_min_log_retention_days" | "invalid_min_org_owners" | "invalid_min_recovery_window_days" | "invalid_min_restore_window_days" | "invalid_min_rsa_key_bits" | "invalid_min_snapshot_retention_days" | "invalid_minimum_approver_count" | "invalid_minimum_tls_protocol" | "invalid_mongodb_atlas_request" | "invalid_observation" | "invalid_org_audit_log_lookback_days" | "invalid_organization" | "invalid_pack" | "invalid_pause_date" | "invalid_production_branch" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_required_approvals" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_retrospective_approval" | "invalid_retrospective_approval_reason" | "invalid_retrospective_approver" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_stale_credential_grace_days" | "invalid_state_transition" | "invalid_team_admin_bounds" | "invalid_tenant_id" | "invalid_test_setting" | "invalid_timestamp_order" | "invalid_verification_grace_hours" | "invalid_window" | "iso27001_no_adopted_controls" | "iso27001_soa_draft_already_exists" | "iso27001_soa_incomplete" | "iso27001_soa_justification_required" | "iso27001_soa_not_approved" | "iso27001_soa_not_draft" | "jamf_pro_run_in_progress" | "jira_run_in_progress" | "jumpcloud_api_key_refused" | "jumpcloud_api_key_unreadable" | "jumpcloud_missing_scope" | "jumpcloud_org_id_required" | "jumpcloud_organization_not_found" | "jumpcloud_run_in_progress" | "jumpcloud_run_unavailable" | "jumpcloud_seal_unavailable" | "jumpcloud_unavailable" | "knowbe4_run_in_progress" | "last_operator" | "lead_reviewer_required" | "library_changed" | "linear_run_in_progress" | "link_already_ended" | "malformed_csv" | "managed_identity_config_is_operator_only" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_exists" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "microsoft_defender_endpoint_run_in_progress" | "migration_failed" | "missing_permission" | "missing_required_columns" | "mongodb_atlas_credentials_refused" | "mongodb_atlas_not_connected" | "mongodb_atlas_permission_denied" | "mongodb_atlas_plan_not_included" | "mongodb_atlas_rate_limited" | "mongodb_atlas_run_in_progress" | "mongodb_atlas_run_superseded" | "mongodb_atlas_run_unavailable" | "mongodb_atlas_seal_unavailable" | "mongodb_atlas_unavailable" | "netlify_run_in_progress" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_found" | "not_risk_owner" | "note_required" | "notifications_not_configured" | "okta_run_in_progress" | "onepassword_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "out_of_scope_reason_required" | "out_of_scope_reason_too_long" | "pack_edition_exists" | "pack_inactive" | "pagerduty_run_in_progress" | "pause_interval_overlaps" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_access_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_audience_group_exists" | "policy_audience_required" | "policy_distribution_due_date_required" | "policy_exclusion_already_active" | "policy_has_placeholders" | "policy_recipient_closed" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_not_in_force" | "policy_revision_unavailable" | "prompt_required" | "prowler_account_locked" | "prowler_account_managed_by_aws_connector" | "prowler_account_mismatch" | "prowler_account_not_configured" | "prowler_check_record_failed" | "prowler_count_overflow" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_report_empty" | "prowler_report_malformed" | "prowler_report_too_large" | "prowler_report_truncated" | "prowler_schema_mismatch" | "prowler_scope_mismatch" | "prowler_source_unavailable" | "prowler_storage_unavailable" | "prowler_suggestion_invalid" | "rate_limited" | "rationale_required" | "reason_required" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "render_connection_changed" | "render_org_audit_pair_required" | "render_org_audit_token_file_unreadable" | "render_org_audit_token_refused" | "render_owner_not_found" | "render_plan_not_included" | "render_rate_limited" | "render_run_in_progress" | "render_run_superseded" | "render_run_unavailable" | "render_scope_missing" | "render_seal_unavailable" | "render_token_file_unreadable" | "render_token_refused" | "render_unavailable" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "seal_failed" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_method_unavailable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_entries" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "suggestion_already_decided" | "suggestion_requirement_unmappable" | "supabase_run_in_progress" | "tenant_and_client_required" | "text_required" | "tier_required" | "token_seal_failed" | "token_unavailable" | "too_many_controls" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unsupported_for_provider" | "unsupported_media_type" | "unsupported_prowler_provider" | "unsupported_prowler_report" | "unsupported_prowler_version" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vercel_run_in_progress" | "vulnerability_already_open" | "vulnerability_not_open";
         EvidenceAcceptance: {
             evidenceRequestId: string;
             /**
@@ -14259,7 +15447,15 @@ export interface components {
             periodUntil: string;
             workspaceId: string;
         };
+        ExportIso27001SoaRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
         ExportRequest: {
+            workspaceId: string;
+        };
+        ExportRiskSnapshotRequest: {
+            memberId: string;
             workspaceId: string;
         };
         ExportStatementRequest: {
@@ -14310,7 +15506,7 @@ export interface components {
          * @enum {string}
          */
         FalsePositiveState: "pending" | "confirmed" | "rejected";
-        FeedbackSelection: components["schemas"]["AuditSelection"] | components["schemas"]["ManualFeedbackTarget"] | components["schemas"]["PolicyFeedbackTarget"];
+        FeedbackSelection: components["schemas"]["AuditSelection"] | components["schemas"]["ManualFeedbackTarget"] | components["schemas"]["Iso27001FeedbackTarget"] | components["schemas"]["PolicyFeedbackTarget"];
         FieldChange: {
             /** @description The library text the control was adopted or last updated from. */
             adopted: string;
@@ -14544,6 +15740,67 @@ export interface components {
          * @enum {string}
          */
         FreshnessState: "current" | "due_soon" | "stale" | "never_provided";
+        FrozenLinkedControl: {
+            annexACitations: string[];
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            controlTitle: string;
+        };
+        FrozenRiskEntry: {
+            acceptance: null | components["schemas"]["RiskAcceptance"];
+            annexACodes: string[];
+            impact: null | components["schemas"]["RiskLevel"];
+            likelihood: null | components["schemas"]["RiskLevel"];
+            linkedControls: components["schemas"]["FrozenLinkedControl"][];
+            owner: components["schemas"]["PersonRef"];
+            ownerAcceptance: null | components["schemas"]["FrozenRiskOwnerAcceptance"];
+            ownerMemberId: string;
+            residualImpact: null | components["schemas"]["RiskLevel"];
+            residualLikelihood: null | components["schemas"]["RiskLevel"];
+            riskId: string;
+            /** Format: int32 */
+            riskRevision: number;
+            riskStatement: string;
+            scopeEntries: components["schemas"]["FrozenScopeEntry"][];
+            title: string;
+            treatment: null | components["schemas"]["RiskTreatment"];
+            treatmentItems: components["schemas"]["FrozenTreatmentItem"][];
+        };
+        /**
+         * @description Frozen copy of the risk owner's acceptance (ISO/IEC 27001:2022 6.1.3 f) with `NamesPeople`
+         *     support so reviewer reads strip internal membership status.
+         */
+        FrozenRiskOwnerAcceptance: {
+            /** Format: date-time */
+            acceptedAt: string;
+            acceptedBy: components["schemas"]["PersonRef"];
+            acceptedByMemberId: string;
+            /** Format: int32 */
+            riskRevision: number;
+        };
+        FrozenScopeEntry: {
+            id: string;
+            kind: components["schemas"]["FrozenScopeKind"];
+            name: string;
+        };
+        /** @enum {string} */
+        FrozenScopeKind: "system" | "entity" | "environment";
+        FrozenTreatmentItem: {
+            /** Format: date-time */
+            completedAt: string | null;
+            controlId: string | null;
+            controlTitle: string | null;
+            description: string | null;
+            /** Format: date */
+            dueOn: string;
+            id: string;
+            overdueAsOfCapture: boolean;
+            owner: components["schemas"]["PersonRef"];
+            ownerMemberId: string;
+            status: components["schemas"]["RiskTreatmentItemStatus"];
+            title: string;
+        };
         GapView: {
             access: components["schemas"]["Member"];
             /** @description Counts over the whole pack, independent of the filters. */
@@ -15348,6 +16605,7 @@ export interface components {
             githubWindowSample?: null | components["schemas"]["GitHubWindowSample"];
             /** @description Selected internal audits at their pinned revisions. */
             internalAudits?: components["schemas"]["SelectedInternalAudit"][];
+            iso27001Soa?: null | components["schemas"]["Iso27001SoaExport"];
             /** @description Selected management reviews at their pinned revisions. */
             managementReviews?: components["schemas"]["SelectedManagementReview"][];
             manualEvidence?: components["schemas"]["SelectedManualEvidence"][];
@@ -15362,6 +16620,11 @@ export interface components {
             policyRosters?: components["schemas"]["HandoffPolicyRoster"][];
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
             reports: components["schemas"]["Report"][];
+            /**
+             * @description Selected frozen Risk Assessment Snapshots, newest first. People are named without their
+             *     membership status.
+             */
+            riskSnapshots?: components["schemas"]["RiskAssessmentSnapshot"][];
             /**
              * @description Selected risks at their pinned revisions with their acceptance: proposer, reason code,
              *     rationale and review date, and once decided the approver and whether they approved it
@@ -16432,6 +17695,215 @@ export interface components {
             accessCode?: null | components["schemas"]["OneTimeCode"];
             reviewer: components["schemas"]["EngagementReviewer"];
         };
+        IsmsClauseStatus: {
+            clause: string;
+            links: components["schemas"]["ClauseRegisterLink"][];
+            metrics: components["schemas"]["ClauseMetric"][];
+            readinessState: null | components["schemas"]["RequirementReadiness"];
+            title: string;
+        };
+        IsmsGap: {
+            detail: string;
+            id: string;
+            kind: components["schemas"]["IsmsGapKind"];
+            referenceCode: string | null;
+            secondaryId?: string | null;
+            severity: components["schemas"]["IsmsGapSeverity"];
+            targetId: string;
+            targetKind: string;
+            title: string;
+        };
+        /** @enum {string} */
+        IsmsGapKind: "annex_a_unlinked" | "annex_a_evidence_not_defined" | "annex_a_evidence_missing_or_stale" | "annex_a_check_failed" | "required_policy_not_in_force" | "risk_no_treatment" | "risk_accepted_unapproved" | "treatment_item_overdue";
+        /** @enum {string} */
+        IsmsGapSeverity: "high" | "medium";
+        IsmsObjective: {
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: components["schemas"]["PersonRef"];
+            createdByMemberId: string;
+            description: string;
+            id: string;
+            linkedControlIds: string[];
+            measurementMethod: string;
+            owner: components["schemas"]["PersonRef"];
+            ownerActive: boolean;
+            ownerMemberId: string;
+            /** Format: int32 */
+            revision: number;
+            status: components["schemas"]["IsmsObjectiveStatus"];
+            /** Format: date */
+            targetOn: string;
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+            updatedBy: components["schemas"]["PersonRef"];
+            updatedByMemberId: string;
+        };
+        IsmsObjectivePage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            objectives: components["schemas"]["IsmsObjective"][];
+        };
+        IsmsObjectiveResponse: {
+            access: components["schemas"]["Member"];
+            objective: components["schemas"]["IsmsObjective"];
+        };
+        /** @enum {string} */
+        IsmsObjectiveStatus: "active" | "met" | "retired";
+        IsmsReviewerDisposition: {
+            assuranceType: string;
+            disposition: components["schemas"]["RecordedDisposition"];
+            engagementId: string;
+            engagementTitle: string;
+            rationale: string | null;
+            /** Format: date-time */
+            recordedAt: string;
+            reviewer: components["schemas"]["PersonRef"];
+            targetId: string;
+            targetKind: components["schemas"]["IsmsReviewerTargetKind"];
+            targetTitle: string;
+        };
+        /** @enum {string} */
+        IsmsReviewerTargetKind: "iso27001_soa" | "risk_snapshot";
+        Iso27001FeedbackTarget: {
+            /** @enum {string} */
+            kind: "iso27001_soa";
+            soaVersionId: string;
+        } | {
+            /** @enum {string} */
+            kind: "risk_snapshot";
+            snapshotId: string;
+        };
+        Iso27001IsmsReadinessResponse: {
+            access: components["schemas"]["Member"];
+            clauses: components["schemas"]["IsmsClauseStatus"][];
+            gaps: components["schemas"]["IsmsGap"][];
+            packActivated: boolean;
+            readiness: null | components["schemas"]["Iso27001ReadinessMetrics"];
+            reviewerDispositions: components["schemas"]["IsmsReviewerDisposition"][];
+            riskSummary: components["schemas"]["Iso27001RiskSummary"];
+            soaSummary: components["schemas"]["Iso27001SoaSummary"];
+            traceability: components["schemas"]["TraceabilityRow"][];
+        };
+        Iso27001ReadinessMetrics: {
+            annexASummary: components["schemas"]["RequirementSubsetSummary"];
+            /** Format: date-time */
+            asOf: string;
+            clausesSummary: components["schemas"]["RequirementSubsetSummary"];
+            /** Format: int64 */
+            evidenceNotDefinedCount: number;
+            figure: components["schemas"]["ReadinessFigure"];
+            /** Format: date */
+            judgedOn: string;
+        };
+        Iso27001RiskSummary: {
+            /** Format: int64 */
+            acceptedWithoutApprovalCount: number;
+            latestSnapshot: null | components["schemas"]["RiskAssessmentSnapshotHeader"];
+            methodDocumented: boolean;
+            /** Format: date-time */
+            methodUpdatedAt: string | null;
+            /** Format: int64 */
+            overdueTreatmentItemCount: number;
+            /** Format: int64 */
+            snapshotCount: number;
+            /** Format: int64 */
+            totalRisks: number;
+            /** Format: int64 */
+            untreatedCount: number;
+        };
+        Iso27001SoaDetail: {
+            access: components["schemas"]["Member"];
+            entries: components["schemas"]["Iso27001SoaEntry"][];
+            version: components["schemas"]["Iso27001SoaHeader"];
+        };
+        Iso27001SoaEntry: {
+            annexACode: string;
+            annexATitle: string;
+            applicable: boolean;
+            domain: string;
+            implementationStatus: null | components["schemas"]["ImplementationStatus"];
+            justification: string | null;
+            linkedControls: components["schemas"]["SoaLinkedControl"][];
+            /** Format: int32 */
+            position: number;
+            suggestedExclusion: null | components["schemas"]["SuggestedExclusion"];
+        };
+        Iso27001SoaEntryPatch: {
+            annexACode: string;
+            applicable: boolean;
+            /** @description When true (or whenever `applicable` is false), clears any attached suggested exclusion. */
+            clearSuggestedExclusion?: boolean;
+            implementationStatus?: null | components["schemas"]["ImplementationStatus"];
+            /** @description Optional rationale/justification (up to 1,000 chars after trimming; whitespace normalized to null). */
+            justification?: string | null;
+            /** @description When present, replaces the row's linked controls with these workspace control IDs (up to 30). */
+            linkedControlIds?: string[] | null;
+        };
+        Iso27001SoaExport: {
+            entries: components["schemas"]["Iso27001SoaEntry"][];
+            /** Format: int32 */
+            formatVersion: number;
+            version: components["schemas"]["Iso27001SoaHeader"];
+        };
+        Iso27001SoaHeader: {
+            /** Format: int32 */
+            applicableCount: number;
+            approvalNote: string | null;
+            /** Format: date-time */
+            approvedAt: string | null;
+            approvedBy: null | components["schemas"]["PersonRef"];
+            approvedByMemberId: string | null;
+            contentDigest: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: components["schemas"]["PersonRef"];
+            createdByMemberId: string;
+            edition: string;
+            /** Format: int32 */
+            excludedCount: number;
+            id: string;
+            /** Format: int32 */
+            implementedCount: number;
+            /** Format: int32 */
+            inProgressCount: number;
+            /** Format: int32 */
+            missingJustificationCount: number;
+            /** Format: int32 */
+            notImplementedCount: number;
+            /** Format: int32 */
+            revision: number;
+            seededFromAdopted: boolean;
+            singleOperator: boolean;
+            status: components["schemas"]["Iso27001SoaStatus"];
+            title: string;
+            /** Format: int32 */
+            unlinkedApplicableCount: number;
+            /** Format: date-time */
+            updatedAt: string;
+            updatedBy: components["schemas"]["PersonRef"];
+            updatedByMemberId: string;
+            /** Format: int32 */
+            versionNumber: number;
+        };
+        Iso27001SoaPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            versions: components["schemas"]["Iso27001SoaHeader"][];
+        };
+        /** @enum {string} */
+        Iso27001SoaStatus: "draft" | "approved";
+        /** @description Summary of the workspace's ISO 27001 Statements of Applicability for the ISMS overview. */
+        Iso27001SoaSummary: {
+            activeDraft: null | components["schemas"]["Iso27001SoaHeader"];
+            /** Format: int64 */
+            adoptedIsoControlCount: number;
+            /** Format: int64 */
+            approvedCount: number;
+            canSeedFromAdopted: boolean;
+            latestApproved: null | components["schemas"]["Iso27001SoaHeader"];
+        };
         JamfProAntimalwareAssessment: {
             computers: components["schemas"]["JamfProAntimalwareComputerResult"][];
             coverage: components["schemas"]["ConnectorCoverage"];
@@ -16611,6 +18083,187 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        /** @description An Atlassian user account identity (immutable `accountId` plus display name). */
+        JiraActor: {
+            accountId: string;
+            displayName: string | null;
+        };
+        /**
+         * @description Which approval rule evaluated a sampled Jira ticket, determined by its project's
+         *     `projectTypeKey` (`service_desk` vs other Jira project types).
+         * @enum {string}
+         */
+        JiraApprovalRule: "jsm_approval_record" | "workflow_status_transition";
+        /** @description Full assessment stored in the receipt and returned on the Jira connection view. */
+        JiraAssessment: {
+            /** Format: int32 */
+            approved: number;
+            /** Format: int32 */
+            approvedAfterImplementation: number;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /**
+             * @description True when Jira Cloud returned HTTP 403 on `/remotelink` because global Issue Linking is
+             *     disabled on the site.
+             */
+            issueLinkingDisabled?: boolean;
+            /** @description Parameter keys of unset or invalid settings blocking deciding. */
+            missingParameters: string[];
+            outcome: components["schemas"]["JiraOutcome"];
+            /** Format: int32 */
+            sampledTickets: number;
+            /** Format: int32 */
+            selfApproved: number;
+            tickets: components["schemas"]["JiraTicketResult"][];
+            /** @description Sorted keys of sampled tickets that failed approval checks. */
+            ticketsWithoutApproval: string[];
+            /** Format: int32 */
+            unapproved: number;
+            /** Format: int32 */
+            undecided: number;
+        };
+        /**
+         * @description Which Atlassian authentication mode is configured for this deployment.
+         * @enum {string}
+         */
+        JiraAuthMode: "scoped_api_token" | "oauth_bearer";
+        JiraConnection: {
+            access: components["schemas"]["Member"];
+            authMode: null | components["schemas"]["JiraAuthMode"];
+            /** @description Canonical lowercase Atlassian Cloud ID UUID. */
+            cloudId: string | null;
+            /** @description Whether this workspace has a Jira Cloud site connected in deployment settings. */
+            configured: boolean;
+            /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["JiraRun"];
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            /** @description Current operator parameters resolved from the test's settings; null where unset. */
+            parameters: components["schemas"]["JiraParameters"];
+            /** @description Whether a run currently holds the schedule lease. */
+            running: boolean;
+            schedule: null | components["schemas"]["JiraSchedule"];
+            scopes: components["schemas"]["JiraScope"][];
+            /** @description Optional display-only Jira Cloud site URL (`https://<subdomain>.atlassian.net`). */
+            siteUrl: string | null;
+        };
+        /** @description Sanitized HTTPS link to a pull or merge request read from `/remotelink`. */
+        JiraLinkedPullRequest: {
+            title: string | null;
+            url: string;
+        };
+        JiraOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /**
+         * @description Outcome of a Jira approval check run.
+         * @enum {string}
+         */
+        JiraOutcome: "passed" | "failed" | "insufficient_evidence";
+        /** @description Normalized operator parameters for [`PARAMETERS`]. All parameters start unset (`None`). */
+        JiraParameters: {
+            /**
+             * @description Normalized lowercase approved workflow statuses for non-Service Management projects
+             *     (`None` while unset; must be disjoint from `implemented_statuses`).
+             */
+            approvedStatuses: string[] | null;
+            /** @description Normalized lowercase implemented workflow statuses (`None` while unset). */
+            implementedStatuses: string[] | null;
+            /** @description Normalized lowercase issue type names (`None` while unset; `Some([])` includes all types). */
+            issueTypes: string[] | null;
+            /**
+             * Format: int32
+             * @description Audit period in positive whole days (`1..=65535`); null while unset.
+             */
+            lookbackDays: number | null;
+            /** @description Normalized lowercase Jira project keys (`None` while unset). */
+            projectKeys: string[] | null;
+        };
+        JiraRun: {
+            assessment: components["schemas"]["JiraAssessment"];
+            checkId: string;
+            failure: null | components["schemas"]["JiraRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            outcome: components["schemas"]["JiraOutcome"];
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["JiraRunTrigger"];
+        };
+        /**
+         * @description Why a run failed at token load or authentication/transport before completing collection.
+         * @enum {string}
+         */
+        JiraRunFailure: "token_unreadable" | "token_refused" | "rate_limited" | "unavailable";
+        /**
+         * @description Who started a Jira Cloud run.
+         * @enum {string}
+         */
+        JiraRunTrigger: "scheduled" | "manual";
+        /** @description The workspace's Jira Cloud schedule as an operator saved it. */
+        JiraSchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs.
+             */
+            intervalHours: number;
+        };
+        JiraScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
+        JiraScope: {
+            /**
+             * @description Whether the latest run observed this scope succeed (`true`), refused (`false`), or did not
+             *     exercise it (`null`).
+             */
+            granted: boolean | null;
+            purpose: string;
+            scope: string;
+        };
+        /** @description One status transition read from `GET /rest/api/3/issue/{key}/changelog`. */
+        JiraStatusTransition: {
+            author: null | components["schemas"]["JiraActor"];
+            /** Format: date-time */
+            createdAt: string;
+            fromStatus: string | null;
+            toStatus: string | null;
+        };
+        /** @description Per-ticket evaluation result stored in the receipt and returned by `GET /api/connectors/jira`. */
+        JiraTicketResult: {
+            /** Format: date-time */
+            approvalAt: string | null;
+            approvalRule: null | components["schemas"]["JiraApprovalRule"];
+            approver: null | components["schemas"]["JiraActor"];
+            currentStatus: string;
+            /** Format: date-time */
+            implementedAt: string | null;
+            issueId: string;
+            issueType: string;
+            key: string;
+            linkedPullRequests: components["schemas"]["JiraLinkedPullRequest"][];
+            projectKey: string;
+            reason: string;
+            requester: null | components["schemas"]["JiraActor"];
+            standing: components["schemas"]["JiraTicketStanding"];
+            title: string;
+            transitions: components["schemas"]["JiraStatusTransition"][];
+        };
+        /**
+         * @description What the rule established for one sampled ticket.
+         * @enum {string}
+         */
+        JiraTicketStanding: "approved" | "self_approved" | "unapproved" | "approved_after_implementation" | "approval_record_unavailable" | "unreadable_history" | "unreadable_approval" | "missing_requester" | "approver_identity_missing" | "setting_not_set";
         /** @description One administrator returned by `GET /api/v2/providers/{provider_id}/administrators`. */
         JumpcloudAdministrator: {
             email: string | null;
@@ -16619,33 +18272,12 @@ export interface components {
             roleName: string | null;
             suspended: boolean;
         };
-        /**
-         * @description Combined assessment of JumpCloud critical tests from one run's inputs.
-         *     Historical pre-MDM `jumpcloud-receipt@1` rows carry `disk_encryption: None` and
-         *     `disk_encryption_detail: None`.
-         */
+        /** @description Combined assessment of all four JumpCloud critical tests from one run's inputs. */
         JumpcloudAssessment: {
             adminMfa: components["schemas"]["JumpcloudRuleSummary"];
             directoryInsights: components["schemas"]["JumpcloudRuleSummary"];
-            diskEncryption?: null | components["schemas"]["JumpcloudRuleSummary"];
-            diskEncryptionDetail?: null | components["schemas"]["JumpcloudDiskEncryptionAssessment"];
             leavers: components["schemas"]["JumpcloudRuleSummary"];
             usersMfa: components["schemas"]["JumpcloudRuleSummary"];
-        };
-        /** @description One Windows BitLocker row returned by `GET /api/v2/systeminsights/bitlocker_info`. */
-        JumpcloudBitlockerVolume: {
-            collectionTime: string | null;
-            /** Format: int64 */
-            conversionStatus: number | null;
-            deviceId: string | null;
-            driveLetter: string | null;
-            encryptionMethod: string | null;
-            /** Format: int64 */
-            percentageEncrypted: number | null;
-            persistentVolumeId: string | null;
-            /** Format: int64 */
-            protectionStatus: number | null;
-            systemId: string;
         };
         /**
          * @description Request body for `POST /api/connectors/jumpcloud/connect`. Contains no secret: the API key is
@@ -16702,79 +18334,6 @@ export interface components {
         JumpcloudDirectoryInsightsStatus: {
             enabled: boolean | null;
         };
-        /** @description Detailed fleet disk-encryption assessment embedded in `Assessment::disk_encryption_detail`. */
-        JumpcloudDiskEncryptionAssessment: {
-            coverage: components["schemas"]["ConnectorCoverage"];
-            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
-            devices: components["schemas"]["JumpcloudDiskEncryptionDeviceResult"][];
-            /** Format: int32 */
-            encrypted: number;
-            /** Format: int32 */
-            inScope: number;
-            /** Format: int32 */
-            keyNotEscrowed: number;
-            /** Format: int32 */
-            missingEncryptionReport: number;
-            /** Format: int32 */
-            missingFromRoster: number;
-            missingParameters: string[];
-            /** Format: int32 */
-            notEncrypted: number;
-            outcome: components["schemas"]["JumpcloudOutcome"];
-            reason: string;
-            /** Format: int32 */
-            undecided: number;
-        };
-        /** @description Per-device disk encryption receipt record for `jumpcloud.disk-encryption`. */
-        JumpcloudDiskEncryptionDeviceResult: {
-            /** @description Agent online indicator from `/api/systems` (display only; never excludes sleeping laptops). */
-            active: boolean | null;
-            collectionTime: string | null;
-            displayName: string | null;
-            fdeActive: boolean | null;
-            hostname: string | null;
-            keyPresent: boolean | null;
-            /** Format: date-time */
-            lastContact: string | null;
-            os: string | null;
-            osVersion: string | null;
-            outcome: null | components["schemas"]["JumpcloudOutcome"];
-            platform: components["schemas"]["DeviceRosterPlatform"];
-            reason: string;
-            serialNumber: string | null;
-            standing: components["schemas"]["JumpcloudDiskEncryptionStanding"];
-            systemId: string;
-        };
-        /**
-         * @description What `jumpcloud.disk-encryption` established for one device.
-         * @enum {string}
-         */
-        JumpcloudDiskEncryptionStanding: "encrypted" | "not_encrypted" | "key_not_escrowed" | "missing_encryption_report" | "missing_from_roster" | "missing_serial" | "checkin_stale" | "undecided_state" | "platform_unknown" | "not_decided" | "out_of_scope";
-        /** @description One osquery disk-encryption row returned by `GET /api/v2/systeminsights/disk_encryption`. */
-        JumpcloudDiskEncryptionVolume: {
-            collectionTime: string | null;
-            /** Format: int64 */
-            encrypted: number | null;
-            encryptionStatus: string | null;
-            name: string | null;
-            systemId: string;
-            uuid: string | null;
-            volumeType: string | null;
-        };
-        /** @description One managed system returned by `GET /api/systems` (no secret or recovery-key fields). */
-        JumpcloudManagedSystem: {
-            /** @description Agent online indicator (telemetry/display only; never excludes sleeping laptops). */
-            active: boolean | null;
-            displayName: string | null;
-            fde: null | components["schemas"]["JumpcloudSystemFde"];
-            hostname: string | null;
-            id: string;
-            /** Format: date-time */
-            lastContact: string | null;
-            os: string | null;
-            osVersion: string | null;
-            serialNumber: string | null;
-        };
         /** @description Per-factor enrolment status from `systemuserreturn.mfaEnrollment`. */
         JumpcloudMfaEnrollment: {
             jcGoStatus: string | null;
@@ -16795,15 +18354,9 @@ export interface components {
              */
             administrators: components["schemas"]["JumpcloudAdministrator"][] | null;
             administratorsError: null | components["schemas"]["JumpcloudSourceError"];
-            bitlockerError?: null | components["schemas"]["JumpcloudSourceError"];
-            /** @description Windows BitLocker rows returned by `GET /api/v2/systeminsights/bitlocker_info`. */
-            bitlockerVolumes?: components["schemas"]["JumpcloudBitlockerVolume"][];
-            diskEncryptionError?: null | components["schemas"]["JumpcloudSourceError"];
-            /** @description Snapshot of `jumpcloud.disk-encryption` operator settings at run start. */
-            diskEncryptionSettings?: components["schemas"]["TestSetting"][];
-            /** @description macOS / Linux disk encryption rows returned by `GET /api/v2/systeminsights/disk_encryption`. */
-            diskEncryptionVolumes?: components["schemas"]["JumpcloudDiskEncryptionVolume"][];
             hrRoster: null | components["schemas"]["JumpcloudPeopleRoster"];
+            /** @description Conflicting active HR providers when two or more non-disconnected HR sources had rosters. */
+            hrRosterConflicts?: components["schemas"]["ConnectorProvider"][];
             insightsError: null | components["schemas"]["JumpcloudSourceError"];
             /** @description Event count returned by `POST /insights/directory/v1/events/count` over the 90-day window. */
             insightsEventCount: number | null;
@@ -16820,9 +18373,6 @@ export interface components {
             providerId: string | null;
             /** Format: date-time */
             startedAt: string;
-            /** @description Managed systems returned by `GET /api/systems`. Empty on pre-MDM receipts. */
-            systems?: components["schemas"]["JumpcloudManagedSystem"][];
-            systemsError?: null | components["schemas"]["JumpcloudSourceError"];
             users: components["schemas"]["JumpcloudSystemUser"][];
             usersError: null | components["schemas"]["JumpcloudSourceError"];
             /** @description Snapshot of `jumpcloud.users-mfa-configured` operator settings at run start. */
@@ -16849,7 +18399,7 @@ export interface components {
             provider: components["schemas"]["ConnectorProvider"];
             roster: components["schemas"]["HrRoster"];
         };
-        /** @description The stored record of one JumpCloud run: its inputs and rule assessments. */
+        /** @description The stored record of one JumpCloud run: its inputs and the four rule assessments. */
         JumpcloudReceipt: {
             assessment: components["schemas"]["JumpcloudAssessment"];
             inputs: components["schemas"]["JumpcloudObservedInputs"];
@@ -16910,7 +18460,7 @@ export interface components {
             /**
              * @description Whether the latest run succeeded under this scope; null before the first run, when the
              *     scope does not apply (e.g. `providers.readonly` on a single-org tenant), when the API key
-             *     was refused (HTTP 401), or when Directory Insights or System Insights returned HTTP 402.
+             *     was refused (HTTP 401), or when Directory Insights returned HTTP 402.
              */
             granted: boolean | null;
             purpose: string;
@@ -16921,14 +18471,6 @@ export interface components {
          * @enum {string}
          */
         JumpcloudSourceError: "authentication" | "scope_denied" | "payment_required" | "not_found" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response";
-        /**
-         * @description Full-disk encryption summary returned on `GET /api/systems` (`system.fde`).
-         *     Never holds recovery key material.
-         */
-        JumpcloudSystemFde: {
-            active: boolean | null;
-            keyPresent: boolean | null;
-        };
         /** @description One system user returned by `GET /api/systemusers` (no secret or credential fields). */
         JumpcloudSystemUser: {
             activated: boolean;
@@ -16957,122 +18499,142 @@ export interface components {
             exclusionDays: number | null;
             exclusionUntil: string | null;
         };
-        KandjiConnection: {
+        /** @description Full assessment stored in the receipt and returned on the KnowBe4 connection view. */
+        Knowbe4Assessment: {
+            accountName: string | null;
+            /** @description True when KnowBe4 returned anonymized or unidentifiable user/enrolment records. */
+            anonymizedConsole: boolean;
+            /** Format: int32 */
+            campaignsObserved: number;
+            /** Format: int32 */
+            cancelledCampaignsIgnored: number;
+            /** Format: int32 */
+            completed: number;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** Format: int32 */
+            excluded: number;
+            /** Format: int32 */
+            inScope: number;
+            /** Format: int32 */
+            incomplete: number;
+            /** @description Research names of unset parameters that block deciding. */
+            missingParameters: string[];
+            /** Format: int32 */
+            notEnrolled: number;
+            outcome: components["schemas"]["Knowbe4Outcome"];
+            /** Format: int32 */
+            overdue: number;
+            people: components["schemas"]["Knowbe4PersonResult"][];
+            /** @description Whether the latest HR people roster was read in full. */
+            rosterComplete: boolean;
+            /** @description Human-readable name of the HR connector that supplied the people roster, if any. */
+            rosterSource: string | null;
+            sourceError: null | components["schemas"]["Knowbe4SourceError"];
+            subscriptionLevel: string | null;
+            /** Format: int32 */
+            undecided: number;
+            unmatchedKnowbe4Users: components["schemas"]["Knowbe4UnmatchedUser"][];
+            unmatchedRosterPeople: components["schemas"]["Knowbe4UnmatchedRosterPerson"][];
+            /** Format: int32 */
+            withinOnboardingGrace: number;
+        };
+        Knowbe4Connection: {
             access: components["schemas"]["Member"];
-            /** @description The Kandji (Iru) tenant API hostname, such as `northwind.api.kandji.io`. */
-            apiHost: string | null;
-            /** @description Whether this workspace has a Kandji (Iru) tenant configured in deployment settings. */
+            /** @description The console's KnowBe4 regional Reporting API base URL, such as `https://us.api.knowbe4.com`. */
+            baseUrl: string | null;
+            /** @description Whether this workspace has a KnowBe4 console connected in deployment settings. */
             configured: boolean;
-            /**
-             * @description True when the connector was disconnected in the inventory: scheduled runs stop and Run now
-             *     is refused until it is reconnected.
-             */
+            /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            /** @description Human-readable reason when `health` is degraded or revoked; null otherwise. */
-            healthReason: string | null;
-            latestRun: null | components["schemas"]["KandjiRun"];
+            latestRun: null | components["schemas"]["Knowbe4Run"];
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
              */
             nextRunAt: string | null;
-            parameters: components["schemas"]["KandjiFileVaultParameters"];
-            permissions: components["schemas"]["KandjiPermission"][];
-            /** @description Whether a run is currently in progress. */
+            /** @description Current operator parameters resolved from the test's settings; null where unset. */
+            parameters: components["schemas"]["Knowbe4Parameters"];
+            /** @description Regional identifier (`us`, `eu`, `ca`, `uk`, `de`). */
+            regionLabel: string | null;
+            /** @description Whether a run currently holds the schedule lease. */
             running: boolean;
-            schedule: null | components["schemas"]["KandjiSchedule"];
+            schedule: null | components["schemas"]["Knowbe4Schedule"];
+            scopes: components["schemas"]["Knowbe4Scope"][];
         };
-        KandjiFileVaultAssessment: {
-            computers: components["schemas"]["KandjiFileVaultComputerResult"][];
-            coverage: components["schemas"]["ConnectorCoverage"];
-            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
-            /** Format: int32 */
-            encrypted: number;
-            /** Format: int32 */
-            inScope: number;
-            /** Format: int32 */
-            keyNotEscrowed: number;
-            /** Format: int32 */
-            missingEncryptionReport: number;
-            /** Format: int32 */
-            missingFromRoster: number;
-            missingParameters: string[];
-            /** Format: int32 */
-            notEncrypted: number;
-            outcome: components["schemas"]["KandjiOutcome"];
-            reason: string;
-            /** Format: int32 */
-            undecided: number;
-        };
-        /** @description Per-device FileVault receipt record. */
-        KandjiFileVaultComputerResult: {
-            blueprintId: string | null;
-            blueprintName: string | null;
-            deviceFamily: string | null;
-            deviceId: string;
-            filevaultEnabled: boolean | null;
-            keyEscrowed: boolean | null;
-            keyType: string | null;
-            /** Format: date-time */
-            lastCheckin: string | null;
-            name: string | null;
-            osVersion: string | null;
-            outcome: null | components["schemas"]["KandjiOutcome"];
-            reason: string;
-            serialNumber: string | null;
-            standing: components["schemas"]["KandjiFileVaultStanding"];
-            userEmail: string | null;
-        };
-        /** @description Normalized operator parameters for `kandji.filevault-enabled`. */
-        KandjiFileVaultParameters: {
-            excludedBlueprintIds: string[];
-            /** Format: int32 */
-            maxDaysSinceLastCheckin: number | null;
-        };
-        /**
-         * @description What `kandji.filevault-enabled` established for one device.
-         * @enum {string}
-         */
-        KandjiFileVaultStanding: "encrypted" | "not_encrypted" | "key_not_escrowed" | "missing_encryption_report" | "missing_from_roster" | "missing_serial" | "checkin_stale" | "state_unknown" | "platform_unknown" | "management_unknown" | "not_decided" | "out_of_scope";
-        KandjiOperatorRequest: {
+        Knowbe4OperatorRequest: {
             memberId: string;
             workspaceId: string;
         };
         /** @enum {string} */
-        KandjiOutcome: "passed" | "failed" | "insufficient_evidence";
-        KandjiPermission: {
+        Knowbe4Outcome: "passed" | "failed" | "insufficient_evidence";
+        /** @description Operator settings resolved for [`PARAMETERS`]. All parameters start unset (`None`). */
+        Knowbe4Parameters: {
+            /** @description Normalized excluded work emails (`None` while unset; `Some([])` when confirmed none). */
+            excludedEmails: string[] | null;
             /**
-             * @description Whether the latest run was allowed under the permission; null before the first run, or when
-             *     the run failed before Kandji (Iru) answered on that endpoint.
+             * Format: int32
+             * @description Whole days of new-hire onboarding grace (`>= 0`); null while unset.
              */
-            granted: boolean | null;
-            permission: string;
-            purpose: string;
-        };
-        KandjiRun: {
-            checkId: string;
-            failure: null | components["schemas"]["KandjiRunFailure"];
-            filevault: components["schemas"]["KandjiFileVaultAssessment"];
-            /** Format: date-time */
-            finishedAt: string;
-            outcome: components["schemas"]["KandjiOutcome"];
-            /** Format: date-time */
-            startedAt: string;
-            trigger: components["schemas"]["KandjiRunTrigger"];
+            onboardingGraceDays: number | null;
+            /**
+             * Format: int32
+             * @description Maximum whole days (`>= 1`) since completion; null while unset.
+             */
+            trainingWindowDays: number | null;
         };
         /**
-         * @description Why a run could not authenticate or reach Kandji (Iru).
+         * @description Per-person training evaluation result stored in the full DB receipt and shown on the KnowBe4
+         *     connection page.
+         */
+        Knowbe4PersonResult: {
+            campaignName: string | null;
+            department: string | null;
+            /** Format: int32 */
+            enrollmentCount: number;
+            enrollmentStatus: string | null;
+            knowbe4Status: string | null;
+            /** Format: int64 */
+            knowbe4UserId: number | null;
+            /** Format: date-time */
+            latestCompletionAt: string | null;
+            moduleName: string | null;
+            reason: string;
+            rosterPersonId: string;
+            standing: components["schemas"]["Knowbe4PersonStanding"];
+            /** Format: date */
+            startDate: string | null;
+            workEmail: string | null;
+        };
+        /**
+         * @description What the training completion rule established for one active HR person.
          * @enum {string}
          */
-        KandjiRunFailure: "secret_unreadable" | "token_refused" | "unavailable";
+        Knowbe4PersonStanding: "completed" | "within_onboarding_grace" | "overdue" | "incomplete" | "not_enrolled" | "completion_date_unknown" | "unknown_status" | "no_work_email" | "ambiguous" | "not_decided" | "excluded";
+        Knowbe4Run: {
+            assessment: components["schemas"]["Knowbe4Assessment"];
+            checkId: string;
+            failure: null | components["schemas"]["Knowbe4RunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            outcome: components["schemas"]["Knowbe4Outcome"];
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["Knowbe4RunTrigger"];
+        };
+        /**
+         * @description Why a run failed before calling KnowBe4.
+         * @enum {string}
+         */
+        Knowbe4RunFailure: "secret_unreadable";
         /**
          * @description Who started a run.
          * @enum {string}
          */
-        KandjiRunTrigger: "scheduled" | "manual";
-        /** @description The workspace's schedule as an operator saved it. */
-        KandjiSchedule: {
+        Knowbe4RunTrigger: "scheduled" | "manual";
+        /** @description The workspace's KnowBe4 schedule as an operator saved it. */
+        Knowbe4Schedule: {
             enabled: boolean;
             /**
              * Format: int32
@@ -17080,12 +18642,49 @@ export interface components {
              */
             intervalHours: number;
         };
-        KandjiScheduleRequest: {
+        Knowbe4ScheduleRequest: {
             enabled: boolean;
             /** Format: int32 */
             intervalHours: number;
             memberId: string;
             workspaceId: string;
+        };
+        Knowbe4Scope: {
+            /**
+             * @description Whether the latest run's Reporting API reads were permitted; null before the first run or
+             *     when authentication failed before KnowBe4 answered on permissions.
+             */
+            granted: boolean | null;
+            purpose: string;
+            scope: string;
+        };
+        /**
+         * @description Why reading KnowBe4's Reporting API did not finish cleanly.
+         * @enum {string}
+         */
+        Knowbe4SourceError: "authentication" | "access_denied" | "out_of_licence" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response";
+        /**
+         * @description Non-excluded active HR person who matched no active KnowBe4 user and no non-cancelled
+         *     enrolment.
+         */
+        Knowbe4UnmatchedRosterPerson: {
+            /** Format: int64 */
+            archivedKnowbe4UserId: number | null;
+            department: string | null;
+            rosterPersonId: string;
+            standing: components["schemas"]["Knowbe4PersonStanding"];
+            /** Format: date */
+            startDate: string | null;
+            workEmail: string | null;
+        };
+        /** @description Active KnowBe4 user whose email and aliases matched no active HR roster person. */
+        Knowbe4UnmatchedUser: {
+            department: string | null;
+            email: string | null;
+            hrRosterStatus: null | components["schemas"]["HrPersonStatus"];
+            status: string | null;
+            /** Format: int64 */
+            userId: number;
         };
         LibraryEntry: {
             /** @description Identifier of the shipped automated rule that checks this control. */
@@ -17135,6 +18734,164 @@ export interface components {
          * @enum {string}
          */
         Lifecycle: "planned" | "fieldwork" | "closed";
+        /** @description A Linear user account identity (immutable `id` plus display `name`; email is never stored). */
+        LinearActor: {
+            id: string;
+            name: string | null;
+        };
+        /** @description Full assessment stored in the receipt and returned on the Linear connection view. */
+        LinearAssessment: {
+            /** Format: int32 */
+            approved: number;
+            /** Format: int32 */
+            approvedAfterImplementation: number;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** @description Parameter keys of unset or invalid settings blocking deciding. */
+            missingParameters: string[];
+            outcome: components["schemas"]["LinearOutcome"];
+            /** Format: int32 */
+            sampledTickets: number;
+            /** Format: int32 */
+            selfApproved: number;
+            tickets: components["schemas"]["LinearTicketResult"][];
+            /** @description Sorted identifiers of sampled issues that failed approval checks. */
+            ticketsWithoutApproval: string[];
+            /** Format: int32 */
+            unapproved: number;
+            /** Format: int32 */
+            undecided: number;
+        };
+        LinearConnection: {
+            access: components["schemas"]["Member"];
+            /** @description Whether this workspace has a Linear organization connected in deployment settings. */
+            configured: boolean;
+            /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["LinearRun"];
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            /** @description Canonical lowercase Linear organization `urlKey` slug; null while unconfigured. */
+            organization: string | null;
+            /** @description Current operator parameters resolved from the test's settings; null where unset. */
+            parameters: components["schemas"]["LinearParameters"];
+            /** @description Whether a run currently holds the schedule lease. */
+            running: boolean;
+            schedule: null | components["schemas"]["LinearSchedule"];
+            scopes: components["schemas"]["LinearScope"][];
+        };
+        /** @description Sanitized HTTPS link to a pull or merge request read from Linear `attachments`. */
+        LinearLinkedPullRequest: {
+            title: string | null;
+            url: string;
+        };
+        LinearOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /**
+         * @description Outcome of a Linear approval check run.
+         * @enum {string}
+         */
+        LinearOutcome: "passed" | "failed" | "insufficient_evidence";
+        /** @description Normalized operator parameters for [`PARAMETERS`]. All parameters start unset (`None`). */
+        LinearParameters: {
+            /** @description Normalized lowercase approved workflow states (`None` while unset). */
+            approvedStates: string[] | null;
+            /** @description Normalized lowercase implemented workflow states (`None` while unset). */
+            implementedStates: string[] | null;
+            /**
+             * Format: int32
+             * @description Audit period in positive whole days (`1..=65535`); null while unset.
+             */
+            lookbackDays: number | null;
+            /** @description Normalized lowercase Linear team keys (`None` while unset). */
+            teamKeys: string[] | null;
+            /** @description Normalized lowercase issue label names (`None` while unset; `Some([])` includes all issues). */
+            ticketLabels: string[] | null;
+        };
+        LinearRun: {
+            assessment: components["schemas"]["LinearAssessment"];
+            checkId: string;
+            failure: null | components["schemas"]["LinearRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            outcome: components["schemas"]["LinearOutcome"];
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["LinearRunTrigger"];
+        };
+        /**
+         * @description Why a run failed at token load or authentication/transport before completing collection.
+         * @enum {string}
+         */
+        LinearRunFailure: "token_unreadable" | "token_refused" | "rate_limited" | "unavailable";
+        /**
+         * @description Who started a Linear run.
+         * @enum {string}
+         */
+        LinearRunTrigger: "scheduled" | "manual";
+        /** @description The workspace's Linear schedule as an operator saved it. */
+        LinearSchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs.
+             */
+            intervalHours: number;
+        };
+        LinearScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
+        LinearScope: {
+            /**
+             * @description Whether the latest run observed this scope succeed (`true`), refused (`false`), or did not
+             *     exercise it (`null`).
+             */
+            granted: boolean | null;
+            purpose: string;
+            scope: string;
+        };
+        /** @description One workflow state transition read from Linear `IssueHistory`. */
+        LinearStateTransition: {
+            actor: null | components["schemas"]["LinearActor"];
+            /** Format: date-time */
+            createdAt: string;
+            fromState: string | null;
+            toState: string | null;
+        };
+        /** @description Per-issue evaluation result stored in the receipt and returned by `GET /api/connectors/linear`. */
+        LinearTicketResult: {
+            /** Format: date-time */
+            approvalAt: string | null;
+            approver: null | components["schemas"]["LinearActor"];
+            currentState: string;
+            identifier: string;
+            /** Format: date-time */
+            implementedAt: string | null;
+            issueId: string;
+            labels: string[];
+            linkedPullRequests: components["schemas"]["LinearLinkedPullRequest"][];
+            reason: string;
+            requester: null | components["schemas"]["LinearActor"];
+            standing: components["schemas"]["LinearTicketStanding"];
+            teamKey: string;
+            title: string;
+            transitions: components["schemas"]["LinearStateTransition"][];
+        };
+        /**
+         * @description What the rule established for one sampled Linear issue.
+         * @enum {string}
+         */
+        LinearTicketStanding: "approved" | "self_approved" | "unapproved" | "approved_after_implementation" | "unreadable_history" | "missing_requester" | "approver_identity_missing";
         LinkItemDocument: components["schemas"]["WriteBinding"] & {
             documentId: string;
             /**
@@ -18227,6 +19984,7 @@ export interface components {
             groups?: components["schemas"]["MongodbAtlasGroupData"][];
             groupsError?: null | components["schemas"]["MongodbAtlasSourceError"];
             hrRoster?: null | components["schemas"]["HrRoster"];
+            hrRosterConflicts?: components["schemas"]["ConnectorProvider"][];
             hrRosterProvider?: null | components["schemas"]["ConnectorProvider"];
             mfaEvents?: components["schemas"]["MongodbAtlasActivityEvent"][];
             mfaEventsError?: null | components["schemas"]["MongodbAtlasSourceError"];
@@ -19102,6 +20860,186 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
         };
+        /** @description Full assessment stored in the receipt and returned on the connection view. */
+        OnepasswordAssessment: {
+            /** Format: int64 */
+            accountMfaDisabledEvents: number;
+            /** Format: int32 */
+            activeEnrolled: number;
+            /** Format: int32 */
+            activeMissingOrSuspended: number;
+            /** Format: int32 */
+            activePeople: number;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** Format: int64 */
+            eventsScanned: number;
+            /** Format: int32 */
+            leaversActivePastGrace: number;
+            /** Format: int32 */
+            leaversSatisfied: number;
+            /** Format: int32 */
+            leaversTotal: number;
+            /** Format: int32 */
+            leaversWithinGrace: number;
+            /** Format: int32 */
+            lookbackDays: number;
+            /** Format: int64 */
+            mfaEventsTotal: number;
+            /** @description CamelCase names of unset parameters that block deciding (empty whenever outcome is Failed). */
+            missingParameters: string[];
+            outcome: components["schemas"]["OnepasswordOutcome"];
+            people: components["schemas"]["OnepasswordPersonResult"][];
+            rosterComplete: boolean;
+            rosterSource: string | null;
+            scimUnsupported: boolean;
+            /** Format: int64 */
+            signInEventsTotal: number;
+            /** Format: int32 */
+            undecided: number;
+            unmatchedAccounts: components["schemas"]["OnepasswordUnmatchedAccount"][];
+            /** Format: int32 */
+            unmatchedAccountsCount: number;
+        };
+        OnepasswordConnection: {
+            access: components["schemas"]["Member"];
+            /** @description The 26-character 1Password Account ID. */
+            accountId: string | null;
+            /** @description The 1Password regional HTTPS API base URL (for example `https://api.1password.com`). */
+            baseUrl: string | null;
+            /** @description Whether this workspace has a 1Password account connected in deployment settings. */
+            configured: boolean;
+            /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["OnepasswordRun"];
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            /** @description Current operator parameters resolved from the test's settings; null where unset. */
+            parameters: components["schemas"]["OnepasswordParameters"];
+            /** @description Whether a run currently holds the schedule lease. */
+            running: boolean;
+            schedule: null | components["schemas"]["OnepasswordSchedule"];
+            scopes: components["schemas"]["OnepasswordScope"][];
+        };
+        /**
+         * @description Why a run failed before reading 1Password endpoints.
+         * @enum {string}
+         */
+        OnepasswordFailure: "secret_unreadable" | "token_refused" | "rate_limited" | "token_unavailable";
+        OnepasswordOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /** @enum {string} */
+        OnepasswordOutcome: "passed" | "failed" | "insufficient_evidence";
+        /** @description Operator settings resolved for [`PARAMETERS`]. Starts unset (`None`). */
+        OnepasswordParameters: {
+            /**
+             * Format: int32
+             * @description Whole days after a leaver's HR end date before an active 1Password account fails; null while unset.
+             */
+            leaverGraceDays: number | null;
+        };
+        /** @description Per-person enrolment and leaver suspension result stored in the assessment. */
+        OnepasswordPersonResult: {
+            /** Format: date */
+            endDate: string | null;
+            events: components["schemas"]["OnepasswordUserEventMetadata"];
+            hrStatus: components["schemas"]["HrPersonStatus"];
+            matchedUserId: string | null;
+            personId: string;
+            reason: string;
+            standing: components["schemas"]["OnepasswordPersonStanding"];
+            vaultDisplayName: string | null;
+            vaultEmail: string | null;
+            vaultRawState: string | null;
+            vaultState: null | components["schemas"]["OnepasswordVaultState"];
+            workEmail: string | null;
+        };
+        /**
+         * @description What the rule established for one person on the HR people roster.
+         * @enum {string}
+         */
+        OnepasswordPersonStanding: "active_enrolled" | "active_no_vault_account" | "active_vault_suspended" | "leaver_no_account" | "leaver_suspended" | "leaver_active_after_grace" | "leaver_within_grace" | "leaver_grace_not_set" | "leaver_no_end_date" | "no_work_email" | "ambiguous" | "vault_state_unknown" | "not_started" | "roster_status_unknown";
+        OnepasswordRun: {
+            assessment: components["schemas"]["OnepasswordAssessment"];
+            checkId: string;
+            failure: null | components["schemas"]["OnepasswordFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            outcome: components["schemas"]["OnepasswordOutcome"];
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["OnepasswordRunTrigger"];
+        };
+        /**
+         * @description Who started a run.
+         * @enum {string}
+         */
+        OnepasswordRunTrigger: "scheduled" | "manual";
+        /** @description The workspace's 1Password schedule as an operator saved it. */
+        OnepasswordSchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs.
+             */
+            intervalHours: number;
+        };
+        OnepasswordScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
+        OnepasswordScope: {
+            /**
+             * @description Whether the latest run proved this scope granted or missing; null before the first run,
+             *     when token issuance failed, or when an unrelated error left scope status unknown.
+             */
+            granted: boolean | null;
+            purpose: string;
+            scope: string;
+        };
+        /** @description A 1Password user whose normalized email matches zero entries on the HR people roster. */
+        OnepasswordUnmatchedAccount: {
+            /** Format: date-time */
+            createTime: string | null;
+            displayName: string | null;
+            email: string;
+            events: components["schemas"]["OnepasswordUserEventMetadata"];
+            rawState: string | null;
+            state: components["schemas"]["OnepasswordVaultState"];
+            userId: string;
+        };
+        /** @description Per-user 120-day sign-in and MFA audit event metadata (zero vault item contents or secrets). */
+        OnepasswordUserEventMetadata: {
+            /** Format: int64 */
+            failedMfaSignInCount: number;
+            lastMfaEventAction: string | null;
+            /** Format: date-time */
+            lastMfaEventAt: string | null;
+            /** Format: date-time */
+            lastMfaSignInAt: string | null;
+            /** Format: date-time */
+            lastSignInAt: string | null;
+            /** Format: int64 */
+            mfaEventCount: number;
+            /** Format: int64 */
+            mfaSignInCount: number;
+            /** Format: int64 */
+            signInCount: number;
+        };
+        /**
+         * @description Flat wire representation of a 1Password user's account state.
+         * @enum {string}
+         */
+        OnepasswordVaultState: "active" | "suspended" | "unknown";
         OpenEvidenceRequest: {
             assigneeMemberId: string;
             controlId: string;
@@ -19255,6 +21193,334 @@ export interface components {
             /** @description The edition as the source names it, when the pack gives it apart from `edition`. */
             sourceEdition?: string | null;
             sourceNote: string;
+        };
+        /** @description Assessment of Rule 4 (`pagerduty-audit-trail-available`). */
+        PagerdutyAuditTrailAssessment: {
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** Format: date-time */
+            latestExecutionTime: string | null;
+            outcome: components["schemas"]["PagerdutyOutcome"];
+            /** @description True when the PagerDuty Audit Records API is gated by the account's plan tier. */
+            planGated: boolean;
+            /** Format: int32 */
+            recordCount: number;
+            summary: string;
+        };
+        /**
+         * @description Which server-side credential mode authenticates PagerDuty API calls.
+         * @enum {string}
+         */
+        PagerdutyAuthMode: "api_key" | "oauth_app";
+        PagerdutyConnection: {
+            access: components["schemas"]["Member"];
+            authMode: null | components["schemas"]["PagerdutyAuthMode"];
+            /** @description Whether this workspace has a PagerDuty account connected in deployment settings. */
+            configured: boolean;
+            /**
+             * @description Static display hint describing where the server reads the credential; never a raw host
+             *     filesystem path or secret value.
+             */
+            credentialSource: string | null;
+            /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            healthReason: null | components["schemas"]["ConnectorCoverageReason"];
+            latestRun: null | components["schemas"]["PagerdutyRun"];
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            parameters: components["schemas"]["PagerdutyParameters"];
+            region: null | components["schemas"]["PagerdutyRegion"];
+            /** @description Whether a run currently holds the schedule lease. */
+            running: boolean;
+            schedule: null | components["schemas"]["PagerdutySchedule"];
+            scopes: components["schemas"]["PagerdutyScope"][];
+            subdomain: string | null;
+            targetId: string | null;
+        };
+        /**
+         * @description Joined per-incident timing, post-incident review, and follow-up row surfaced on
+         *     `GET /api/connectors/pagerduty` for the PagerDuty connection screen.
+         */
+        PagerdutyIncidentOverviewRow: {
+            /** Format: date-time */
+            acknowledgedAt: string | null;
+            /** Format: int32 */
+            actionItemsCompleted: number;
+            /** Format: int32 */
+            actionItemsTotal: number;
+            /** Format: date-time */
+            createdAt: string;
+            incidentId: string;
+            /** Format: int64 */
+            incidentNumber: number | null;
+            majorIncident: boolean;
+            priorityName: string | null;
+            reason: string;
+            /** Format: date-time */
+            resolvedAt: string | null;
+            /** Format: date-time */
+            reviewCompletedAt: string | null;
+            reviewStatus: null | components["schemas"]["PagerdutyReviewCheckStatus"];
+            serviceName: string | null;
+            status: string;
+            /** Format: int64 */
+            timeToAcknowledgeSeconds: number | null;
+            /** Format: int64 */
+            timeToResolveSeconds: number | null;
+            timingStatus: null | components["schemas"]["PagerdutyIncidentTimingStatus"];
+            title: string;
+            urgency: string;
+        };
+        /** @description Evaluation detail of one PagerDuty incident in Rule 2. */
+        PagerdutyIncidentTimingRow: {
+            /** Format: date-time */
+            acknowledgedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            incidentId: string;
+            /** Format: int64 */
+            incidentNumber: number | null;
+            priorityName: string | null;
+            reason: string;
+            /** Format: date-time */
+            resolvedAt: string | null;
+            serviceName: string | null;
+            status: string;
+            /** Format: int64 */
+            timeToAcknowledgeSeconds: number | null;
+            /** Format: int64 */
+            timeToResolveSeconds: number | null;
+            timingStatus: components["schemas"]["PagerdutyIncidentTimingStatus"];
+            title: string;
+            urgency: string;
+        };
+        /**
+         * @description Lifecycle timestamp status of one PagerDuty incident in Rule 2.
+         * @enum {string}
+         */
+        PagerdutyIncidentTimingStatus: "recorded" | "open_acknowledged" | "open_unacknowledged" | "missing_lifecycle_timestamps";
+        /** @description Assessment of Rule 2 (`pagerduty-incident-acknowledgement-and-resolution`). */
+        PagerdutyIncidentTimingsAssessment: {
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            incidents: components["schemas"]["PagerdutyIncidentTimingRow"][];
+            integrityError: string | null;
+            /** Format: int32 */
+            lookbackDays: number;
+            /** Format: int32 */
+            missingLifecycleTimestamps: number;
+            /** Format: int32 */
+            openAcknowledged: number;
+            /** Format: int32 */
+            openUnacknowledged: number;
+            outcome: components["schemas"]["PagerdutyOutcome"];
+            /** Format: int32 */
+            recordedResolved: number;
+            /** Format: int32 */
+            totalIncidents: number;
+            /** Format: date-time */
+            windowFrom: string | null;
+        };
+        PagerdutyOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /**
+         * @description Check outcome stored on a PagerDuty assessment.
+         * @enum {string}
+         */
+        PagerdutyOutcome: "passed" | "failed" | "insufficient_evidence";
+        /**
+         * @description Operator parameters resolved for PagerDuty rules (Rules 1 and 4 require none; Rules 2-3 use
+         *     `incident_lookback_days` and optional `major_incident_priorities`).
+         */
+        PagerdutyParameters: {
+            /**
+             * Format: int32
+             * @description Lookback window in days for Rule 2 incident acknowledgement and resolution (1-180, default 30).
+             */
+            incidentLookbackDays: number | null;
+            /**
+             * @description Optional normalized major-incident priority names; null or empty uses PagerDuty's built-in
+             *     `urgency == "high"`.
+             */
+            majorIncidentPriorities: string[] | null;
+            /**
+             * Format: int32
+             * @description Lookback window in days for Rule 3 post-incident reviews (1-180, default 30).
+             */
+            reviewLookbackDays: number | null;
+        };
+        /** @description Evaluation detail of one resolved major PagerDuty incident in Rule 3. */
+        PagerdutyPostIncidentReviewRow: {
+            /** Format: int32 */
+            actionItemsCompleted: number;
+            /** Format: int32 */
+            actionItemsTotal: number;
+            /** Format: date-time */
+            createdAt: string;
+            incidentId: string;
+            /** Format: int64 */
+            incidentNumber: number | null;
+            priorityName: string | null;
+            reason: string;
+            /** Format: date-time */
+            resolvedAt: string | null;
+            /** Format: date-time */
+            reviewCompletedAt: string | null;
+            reviewId: string | null;
+            reviewStatus: string | null;
+            status: components["schemas"]["PagerdutyReviewCheckStatus"];
+            title: string;
+            urgency: string;
+        };
+        /** @description Assessment of Rule 3 (`pagerduty-post-incident-reviews-completed`). */
+        PagerdutyPostIncidentReviewsAssessment: {
+            /** Format: int32 */
+            completedReviews: number;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            incidents: components["schemas"]["PagerdutyPostIncidentReviewRow"][];
+            /** Format: int32 */
+            incompleteFollowUps: number;
+            /** Format: int32 */
+            incompleteReviews: number;
+            integrityError: string | null;
+            /** Format: int32 */
+            lookbackDays: number;
+            /** Format: int32 */
+            majorIncidents: number;
+            /** Format: int32 */
+            missingReviews: number;
+            outcome: components["schemas"]["PagerdutyOutcome"];
+            /** @description True when Post-Incident Reviews are gated by the PagerDuty account's plan tier. */
+            planGated: boolean;
+            /** Format: date-time */
+            windowFrom: string | null;
+        };
+        /**
+         * @description PagerDuty service region (`us` or `eu`).
+         * @enum {string}
+         */
+        PagerdutyRegion: "us" | "eu";
+        /**
+         * @description Review and follow-up compliance status of one resolved major PagerDuty incident in Rule 3.
+         * @enum {string}
+         */
+        PagerdutyReviewCheckStatus: "completed" | "missing_review" | "review_incomplete" | "follow_ups_incomplete";
+        PagerdutyRun: {
+            auditTrail: components["schemas"]["PagerdutyAuditTrailAssessment"];
+            auditTrailCheckId: string | null;
+            complete: boolean;
+            failure: null | components["schemas"]["PagerdutyRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            incidentTimings: components["schemas"]["PagerdutyIncidentTimingsAssessment"];
+            incidentTimingsCheckId: string | null;
+            incidents: components["schemas"]["PagerdutyIncidentOverviewRow"][];
+            postIncidentReviews: components["schemas"]["PagerdutyPostIncidentReviewsAssessment"];
+            postIncidentReviewsCheckId: string | null;
+            serviceCoverage: components["schemas"]["PagerdutyServiceCoverageAssessment"];
+            serviceCoverageCheckId: string;
+            /** Format: date-time */
+            startedAt: string;
+            tests: components["schemas"]["PagerdutyTestSummary"][];
+            trigger: components["schemas"]["PagerdutyRunTrigger"];
+        };
+        /**
+         * @description Why a run failed before reading PagerDuty resources.
+         * @enum {string}
+         */
+        PagerdutyRunFailure: "secret_unreadable" | "token_refused" | "rate_limited" | "token_unavailable";
+        /**
+         * @description Who started a run.
+         * @enum {string}
+         */
+        PagerdutyRunTrigger: "scheduled" | "manual";
+        /** @description The workspace's PagerDuty schedule as an operator saved it. */
+        PagerdutySchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs.
+             */
+            intervalHours: number;
+        };
+        PagerdutyScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
+        PagerdutyScope: {
+            /**
+             * @description Whether the latest run succeeded under this scope; null before the first run, when the
+             *     endpoint is plan-gated, or when authentication failed before reading endpoints.
+             */
+            granted: boolean | null;
+            /** @description True when the underlying PagerDuty feature depends on the account's plan tier. */
+            planGated: boolean;
+            purpose: string;
+            scope: string;
+            state: components["schemas"]["PagerdutyScopeState"];
+        };
+        /**
+         * @description Live permission state of one PagerDuty scope observed during the latest run.
+         * @enum {string}
+         */
+        PagerdutyScopeState: "granted" | "missing" | "plan_gated" | "unchecked";
+        /** @description Assessment of Rule 1 (`pagerduty-service-oncall-coverage`). */
+        PagerdutyServiceCoverageAssessment: {
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** Format: int32 */
+            coveredServices: number;
+            /** Format: int32 */
+            disabledServices: number;
+            /** Format: int32 */
+            enabledServices: number;
+            /** Format: int32 */
+            missingEscalationPolicyServices: number;
+            /** Format: int32 */
+            noActiveOncallServices: number;
+            /** Format: int32 */
+            noScheduleServices: number;
+            outcome: components["schemas"]["PagerdutyOutcome"];
+            services: components["schemas"]["PagerdutyServiceCoverageRow"][];
+            /** Format: int32 */
+            totalServices: number;
+        };
+        /** @description Evaluation detail of one enabled PagerDuty service. */
+        PagerdutyServiceCoverageRow: {
+            currentResponderId: string | null;
+            currentResponderName: string | null;
+            escalationPolicyId: string | null;
+            escalationPolicyName: string | null;
+            reason: string;
+            scheduleId: string | null;
+            scheduleName: string | null;
+            serviceId: string;
+            serviceName: string;
+            serviceStatus: string;
+            status: components["schemas"]["PagerdutyServiceCoverageStatus"];
+        };
+        /**
+         * @description Coverage status of one enabled PagerDuty service.
+         * @enum {string}
+         */
+        PagerdutyServiceCoverageStatus: "covered" | "missing_escalation_policy" | "no_schedule" | "no_active_oncall";
+        PagerdutyTestSummary: {
+            checkId: string | null;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            outcome: components["schemas"]["PagerdutyOutcome"];
+            ruleId: string;
+            title: string;
         };
         /** @enum {string} */
         ParticipantAcknowledgementState: "pending" | "overdue" | "acknowledged";
@@ -20203,7 +22469,7 @@ export interface components {
             status: components["schemas"]["Status"];
         };
         /** @enum {string} */
-        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "entra_connection" | "entra_workspace" | "okta_connection" | "okta_workspace" | "rippling_connection" | "rippling_workspace" | "jumpcloud_connection" | "jumpcloud_workspace" | "supabase_connection" | "supabase_workspace" | "vercel_connection" | "vercel_workspace" | "cloudflare_connection" | "cloudflare_workspace" | "netlify_connection" | "netlify_workspace" | "heroku_connection" | "heroku_workspace" | "render_connection" | "render_workspace" | "digitalocean_connection" | "digitalocean_workspace" | "mongodb_atlas_connection" | "mongodb_atlas_workspace" | "intune_connection" | "intune_workspace" | "jamf_pro_connection" | "jamf_pro_workspace" | "kandji_connection" | "kandji_workspace" | "azure_devops_connection" | "azure_devops_workspace" | "bitbucket_connection" | "bitbucket_workspace" | "gitlab_connection" | "gitlab_workspace" | "crowdstrike_falcon_connection" | "crowdstrike_falcon_workspace" | "microsoft_defender_endpoint_connection" | "microsoft_defender_endpoint_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
+        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "entra_connection" | "entra_workspace" | "okta_connection" | "okta_workspace" | "rippling_connection" | "rippling_workspace" | "jumpcloud_connection" | "jumpcloud_workspace" | "supabase_connection" | "supabase_workspace" | "vercel_connection" | "vercel_workspace" | "cloudflare_connection" | "cloudflare_workspace" | "netlify_connection" | "netlify_workspace" | "heroku_connection" | "heroku_workspace" | "render_connection" | "render_workspace" | "digitalocean_connection" | "digitalocean_workspace" | "mongodb_atlas_connection" | "mongodb_atlas_workspace" | "intune_connection" | "intune_workspace" | "jamf_pro_connection" | "jamf_pro_workspace" | "azure_devops_connection" | "azure_devops_workspace" | "bitbucket_connection" | "bitbucket_workspace" | "gitlab_connection" | "gitlab_workspace" | "crowdstrike_falcon_connection" | "crowdstrike_falcon_workspace" | "microsoft_defender_endpoint_connection" | "microsoft_defender_endpoint_workspace" | "datadog_connection" | "datadog_workspace" | "knowbe4_connection" | "knowbe4_workspace" | "onepassword_connection" | "onepassword_workspace" | "pagerduty_connection" | "pagerduty_workspace" | "bamboohr_connection" | "bamboohr_workspace" | "deel_connection" | "deel_workspace" | "jira_connection" | "jira_workspace" | "linear_connection" | "linear_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
         /** @enum {string} */
         ProblemCode: "malformed_file" | "unsupported_format_version" | "unknown_field" | "field_not_in_format_version" | "missing_field" | "duplicate_field" | "invalid_field" | "unknown_policy_need" | "duplicate_policy" | "unknown_starter_control" | "unknown_policy_requirement" | "policy_names_section" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row" | "no_controls" | "invalid_objective" | "invalid_scope" | "invalid_review_interval" | "unknown_requirement" | "ambiguous_requirement";
         /** @description One processing activity revision (current or historical). */
@@ -20362,6 +22628,7 @@ export interface components {
         ProcessingRole: "none" | "processor" | "subprocessor";
         ProgramRisk: {
             acceptance: null | components["schemas"]["RiskAcceptance"];
+            annexACodes?: string[];
             /** Format: date-time */
             createdAt: string;
             createdBy: components["schemas"]["PersonRef"];
@@ -20376,6 +22643,8 @@ export interface components {
             ownerAcceptance: null | components["schemas"]["RiskOwnerAcceptance"];
             ownerActive: boolean;
             ownerMemberId: string;
+            residualImpact?: null | components["schemas"]["RiskLevel"];
+            residualLikelihood?: null | components["schemas"]["RiskLevel"];
             /** Format: date-time */
             revisedAt: string;
             revisedBy: components["schemas"]["PersonRef"];
@@ -20386,6 +22655,7 @@ export interface components {
             scopeEntries: components["schemas"]["RiskScopeEntry"][];
             title: string;
             treatment: null | components["schemas"]["RiskTreatment"];
+            treatmentItemCounts?: components["schemas"]["TreatmentItemCounts"];
         };
         ProgramRiskPage: {
             access: components["schemas"]["Member"];
@@ -21648,6 +23918,7 @@ export interface components {
             /** @description Stored Render owner ID expected by this connection (never substituted with another owner). */
             expectedOwnerId?: string | null;
             hrRoster?: null | components["schemas"]["HrRoster"];
+            hrRosterConflicts?: components["schemas"]["ConnectorProvider"][];
             hrRosterProvider?: null | components["schemas"]["ConnectorProvider"];
             keyValue?: components["schemas"]["RenderKeyValueInstance"][];
             keyValueError?: null | components["schemas"]["RenderSourceError"];
@@ -22288,6 +24559,18 @@ export interface components {
         };
         /** @enum {string} */
         RequirementState: "no_control" | "mapped" | "section";
+        RequirementSubsetSummary: {
+            /** Format: int64 */
+            dueSoon: number;
+            /** Format: int64 */
+            met: number;
+            /** Format: int64 */
+            notApplicable: number;
+            /** Format: int64 */
+            notMet: number;
+            /** Format: int64 */
+            total: number;
+        };
         ResolveFollowUpRequest: components["schemas"]["Binding"] & {
             resolutionNote?: string | null;
         };
@@ -22462,10 +24745,10 @@ export interface components {
          */
         ReviewState: "not_scheduled" | "upcoming" | "due_soon" | "overdue";
         /**
-         * @description The selected checks, external reports, pinned policies, and frozen policy rosters by the
-         *     latest disposition the audit team recorded on each: `accepted`, `flagged` (follow-up requested
-         *     or exception noted) or `waitingForReview` (none yet). Other kinds carry no disposition, so they
-         *     are not counted.
+         * @description The selected checks, external reports, pinned policies, frozen policy rosters, ISO 27001
+         *     Statements of Applicability, and frozen risk assessment snapshots by the latest disposition the
+         *     audit team recorded on each: `accepted`, `flagged` (follow-up requested or exception noted) or
+         *     `waitingForReview` (none yet). Other kinds carry no disposition, so they are not counted.
          */
         ReviewSummary: {
             /** Format: int64 */
@@ -22589,6 +24872,7 @@ export interface components {
             workspaceId: string;
         };
         ReviseProgramRisk: {
+            annexACodes?: string[];
             /** Format: int32 */
             expectedRevision: number;
             impact?: null | components["schemas"]["RiskLevel"];
@@ -22596,6 +24880,8 @@ export interface components {
             memberId: string;
             ownerMemberId: string;
             requestId: string;
+            residualImpact?: null | components["schemas"]["RiskLevel"];
+            residualLikelihood?: null | components["schemas"]["RiskLevel"];
             /** @description Up to 2,000 characters after trimming. */
             riskStatement: string;
             /** @description Up to 30 program scope entry IDs. */
@@ -22810,6 +25096,57 @@ export interface components {
          * @enum {string}
          */
         RiskAcceptanceState: "pending" | "approved" | "review_due" | "rejected" | "lapsed" | "superseded";
+        RiskAssessmentMethod: {
+            acceptanceCriteria: string;
+            impactCriteria: components["schemas"]["RiskScaleCriteria"];
+            likelihoodCriteria: components["schemas"]["RiskScaleCriteria"];
+            ratingMatrixNote: string;
+            reviewCadenceNote: string;
+            /** Format: int32 */
+            revision: number;
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+            updatedBy: components["schemas"]["PersonRef"];
+            updatedByMemberId: string;
+        };
+        RiskAssessmentMethodResponse: {
+            access: components["schemas"]["Member"];
+            method: null | components["schemas"]["RiskAssessmentMethod"];
+        };
+        RiskAssessmentSnapshot: components["schemas"]["RiskAssessmentSnapshotHeader"] & {
+            method: null | components["schemas"]["RiskAssessmentMethod"];
+            risks: components["schemas"]["FrozenRiskEntry"][];
+        };
+        RiskAssessmentSnapshotExport: {
+            /** Format: int32 */
+            formatVersion: number;
+            snapshot: components["schemas"]["RiskAssessmentSnapshot"];
+        };
+        RiskAssessmentSnapshotHeader: {
+            /** Format: date-time */
+            capturedAt: string;
+            capturedBy: components["schemas"]["PersonRef"];
+            capturedByMemberId: string;
+            /** Format: date */
+            capturedOn: string;
+            contentDigest: string;
+            hasMethod: boolean;
+            id: string;
+            notes: string | null;
+            /** Format: int32 */
+            riskCount: number;
+            title: string;
+        };
+        RiskAssessmentSnapshotPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            snapshots: components["schemas"]["RiskAssessmentSnapshotHeader"][];
+        };
+        RiskAssessmentSnapshotResponse: {
+            access: components["schemas"]["Member"];
+            snapshot: components["schemas"]["RiskAssessmentSnapshot"];
+        };
         RiskException: {
             checkId: string;
             checkTitle: string;
@@ -22834,6 +25171,11 @@ export interface components {
              */
             riskRevision: number;
         };
+        RiskScaleCriteria: {
+            high: string;
+            low: string;
+            medium: string;
+        };
         RiskScopeEntry: {
             id: string;
             kind: components["schemas"]["ScopeKind"];
@@ -22844,6 +25186,44 @@ export interface components {
             rationale: string;
             strategy: components["schemas"]["RiskTreatmentStrategy"];
         };
+        RiskTreatmentItem: {
+            /** Format: date-time */
+            completedAt: string | null;
+            controlId: string | null;
+            controlTitle: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: components["schemas"]["PersonRef"];
+            createdByMemberId: string;
+            description: string | null;
+            /** Format: date */
+            dueOn: string;
+            id: string;
+            overdue: boolean;
+            owner: components["schemas"]["PersonRef"];
+            ownerActive: boolean;
+            ownerMemberId: string;
+            /** Format: int32 */
+            revision: number;
+            riskId: string;
+            status: components["schemas"]["RiskTreatmentItemStatus"];
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+            updatedBy: components["schemas"]["PersonRef"];
+            updatedByMemberId: string;
+        };
+        RiskTreatmentItemPage: {
+            access: components["schemas"]["Member"];
+            items: components["schemas"]["RiskTreatmentItem"][];
+            nextAfter: string | null;
+        };
+        RiskTreatmentItemResponse: {
+            access: components["schemas"]["Member"];
+            item: components["schemas"]["RiskTreatmentItem"];
+        };
+        /** @enum {string} */
+        RiskTreatmentItemStatus: "open" | "in_progress" | "completed";
         /** @enum {string} */
         RiskTreatmentStrategy: "mitigate" | "accept" | "avoid" | "transfer";
         RiskVendorFinding: {
@@ -23167,15 +25547,28 @@ export interface components {
          * @enum {string}
          */
         ScopeStatus: "pending" | "active" | "retiring" | "retired";
+        SeedIso27001SoaFromAdopted: {
+            memberId: string;
+            requestId: string;
+            /** @description Optional title (1..=160 chars after trimming). */
+            title?: string | null;
+            workspaceId: string;
+        };
         SelectDsrEngagement: {
             engagementId: string;
             memberId: string;
             workspaceId: string;
         };
+        SelectEngagementIso27001Soa: components["schemas"]["EngagementActor"] & {
+            soaVersionId: string;
+        };
         SelectEngagementProcessingExport: {
             exportId: string;
             memberId: string;
             workspaceId: string;
+        };
+        SelectEngagementRiskSnapshot: components["schemas"]["EngagementActor"] & {
+            snapshotId: string;
         };
         /** @description Request body for `POST /api/vulnerabilities/{id}/reviewer-selections`. */
         SelectVulnerabilityForEngagement: {
@@ -23709,6 +26102,22 @@ export interface components {
             outcome: string;
             ruleId: string;
         };
+        SoaLinkedControl: {
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            controlTitle: string;
+            /**
+             * @description Populated ONLY on operator-viewed draft SoA versions; always absent on approved versions,
+             *     reviewer reads, exports, and content digests.
+             */
+            evidenceDefined?: boolean | null;
+            /**
+             * @description Populated ONLY on operator-viewed draft SoA versions; always absent on approved versions,
+             *     reviewer reads, exports, and content digests.
+             */
+            readinessState?: string | null;
+        };
         /** @enum {string} */
         SourceCoverage: "complete";
         /**
@@ -23878,6 +26287,15 @@ export interface components {
              */
             recordedAt: string;
             title: string;
+        };
+        /**
+         * @description Operator-reviewable exclusion suggestion attached during `seed-from-adopted`.
+         *     Entries ALWAYS start `applicable = true` with a blank justification until an operator
+         *     explicitly confirms exclusion and writes the workspace's own justification.
+         */
+        SuggestedExclusion: {
+            starterControlId: string;
+            starterControlTitle: string;
         };
         /** @description Summary of one recorded check in a Supabase run. */
         SupabaseCheckSummary: {
@@ -24384,6 +26802,88 @@ export interface components {
         };
         /** @enum {string} */
         TimelineEntryKind: "detection" | "triage" | "containment" | "investigation" | "breach_assessment" | "notification" | "eradication" | "recovery" | "communication" | "correction" | "state_change" | "closure" | "note";
+        TraceAnnexACode: {
+            code: string;
+            edition: string;
+            source: components["schemas"]["TraceAnnexASource"];
+        };
+        /** @enum {string} */
+        TraceAnnexASource: "pack" | "citation";
+        TraceCheckEvidence: {
+            checkId: string;
+            /** Format: date-time */
+            checkedAt: string;
+            result: components["schemas"]["CheckStatus"];
+            title: string;
+        };
+        TraceControlEvidence: {
+            checks: components["schemas"]["TraceCheckEvidence"][];
+            documents: components["schemas"]["TraceDocumentEvidence"][];
+            manualEvidence: components["schemas"]["TraceManualEvidence"][];
+            requiredItems: components["schemas"]["TraceEvidenceItem"][];
+        };
+        TraceControlNode: {
+            annexACodes: components["schemas"]["TraceAnnexACode"][];
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            controlTitle: string;
+            evidence: components["schemas"]["TraceControlEvidence"];
+            evidenceDefined: boolean;
+            inForcePolicies: components["schemas"]["TracePolicyVersion"][];
+            owner: null | components["schemas"]["PersonRef"];
+        };
+        TraceDocumentEvidence: {
+            documentId: string;
+            /** Format: date */
+            evidenceOn: string;
+            title: string;
+            /** Format: int32 */
+            version: number;
+        };
+        TraceEvidenceItem: {
+            id: string;
+            name: string;
+            state: components["schemas"]["EvidenceItemState"];
+        };
+        TraceManualEvidence: {
+            controlId: string;
+            /** Format: date */
+            evidenceOn: string;
+            id: string;
+            title: string;
+        };
+        TracePolicyVersion: {
+            /** Format: date */
+            effectiveFrom: string;
+            policyId: string;
+            /** Format: int32 */
+            revision: number;
+            title: string;
+        };
+        TraceTreatmentItem: {
+            /** Format: date */
+            dueOn: string;
+            id: string;
+            overdue: boolean;
+            owner: components["schemas"]["PersonRef"];
+            status: components["schemas"]["RiskTreatmentItemStatus"];
+            title: string;
+        };
+        TraceabilityRow: {
+            controls: components["schemas"]["TraceControlNode"][];
+            inherentImpact: null | components["schemas"]["RiskLevel"];
+            inherentLikelihood: null | components["schemas"]["RiskLevel"];
+            residualImpact: null | components["schemas"]["RiskLevel"];
+            residualLikelihood: null | components["schemas"]["RiskLevel"];
+            riskId: string;
+            /** Format: int32 */
+            riskRevision: number;
+            riskTitle: string;
+            traceGaps: string[];
+            treatmentItems: components["schemas"]["TraceTreatmentItem"][];
+            treatmentRationale: string | null;
+        };
         TreatmentControlLink: {
             controlId: string;
             /** Format: int32 */
@@ -24412,6 +26912,18 @@ export interface components {
         TreatmentControlResponse: {
             access: components["schemas"]["Member"];
             link: components["schemas"]["TreatmentControlLink"];
+        };
+        TreatmentItemCounts: {
+            /** Format: int64 */
+            completed: number;
+            /** Format: int64 */
+            inProgress: number;
+            /** Format: int64 */
+            open: number;
+            /** Format: int64 */
+            overdue: number;
+            /** Format: int64 */
+            total: number;
         };
         /** @description One Trust Center disclosure record for an evidence document version, as operators see it. */
         TrustCenterDocument: {
@@ -24616,6 +27128,29 @@ export interface components {
             severityTiers: components["schemas"]["UpdateSeverityTierInput"][];
             workspaceId: string;
         };
+        UpdateIsmsObjective: {
+            description: string;
+            /** Format: int32 */
+            expectedRevision: number;
+            /** @description When present, replaces linked controls (up to 30); when absent, keeps existing links. */
+            linkedControlIds?: string[] | null;
+            measurementMethod: string;
+            memberId: string;
+            ownerMemberId: string;
+            status: components["schemas"]["IsmsObjectiveStatus"];
+            /** Format: date */
+            targetOn: string;
+            title: string;
+            workspaceId: string;
+        };
+        UpdateIso27001SoaDraft: {
+            entries?: components["schemas"]["Iso27001SoaEntryPatch"][];
+            /** Format: int32 */
+            expectedRevision: number;
+            memberId: string;
+            title?: string | null;
+            workspaceId: string;
+        };
         UpdatePolicyDistributionSettings: {
             /**
              * Format: int32
@@ -24660,6 +27195,19 @@ export interface components {
             expectedChecks?: string[];
             expectedRegions?: string[];
             expectedServices?: string[];
+        };
+        UpdateRiskTreatmentItem: {
+            controlId?: string | null;
+            description?: string | null;
+            /** Format: date */
+            dueOn: string;
+            /** Format: int32 */
+            expectedRevision: number;
+            memberId: string;
+            ownerMemberId: string;
+            status: components["schemas"]["RiskTreatmentItemStatus"];
+            title: string;
+            workspaceId: string;
         };
         UpdateSeverityTierInput: {
             criteria: string;
@@ -24766,6 +27314,21 @@ export interface components {
             processorControllerInformedAt?: string | null;
             requestId: string;
             riskToIndividuals?: null | components["schemas"]["BreachRiskLevel"];
+            workspaceId: string;
+        };
+        UpsertRiskAssessmentMethod: {
+            acceptanceCriteria: string;
+            /**
+             * Format: int32
+             * @description `0` or omitted when documenting the method for the first time; current `revision` (>= 1) on updates.
+             */
+            expectedRevision?: number | null;
+            impactCriteria: components["schemas"]["RiskScaleCriteria"];
+            likelihoodCriteria: components["schemas"]["RiskScaleCriteria"];
+            memberId: string;
+            ratingMatrixNote: string;
+            reviewCadenceNote: string;
+            title: string;
             workspaceId: string;
         };
         Vendor: {
@@ -27800,6 +30363,221 @@ export interface operations {
             };
         };
     };
+    getAuditEngagementIso27001Soa: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Frozen approved ISO/IEC 27001:2022 Statement of Applicability selected for the engagement */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Iso27001SoaDetail"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement or selected ISO 27001 SoA unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Selected SoA could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    selectEngagementIso27001Soa: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelectEngagementIso27001Soa"];
+            };
+        };
+        responses: {
+            /** @description Selected ISO 27001 SoA version replaced or already selected */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementIso27001SoaResponse"];
+                };
+            };
+            /** @description Approved ISO 27001 SoA version selected for the engagement */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementIso27001SoaResponse"];
+                };
+            };
+            /** @description Invalid SoA version ID or payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, role or actor binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement or SoA version unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description SoA version is a draft, engagement is closed/revoked, selection already has feedback, or engagement exceeds 50 selections */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Selection could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    removeEngagementIso27001Soa: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Selected ISO 27001 SoA version removed from the engagement */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement or selected SoA version unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement is closed/revoked or selected SoA already has feedback */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Selection could not be removed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getAuditEngagementPolicy: {
         parameters: {
             query?: never;
@@ -28676,6 +31454,243 @@ export interface operations {
             };
             /** @description Engagement unavailable in this scope */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    selectEngagementRiskSnapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelectEngagementRiskSnapshot"];
+            };
+        };
+        responses: {
+            /** @description Snapshot was already selected for the engagement */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementRiskSnapshotResponse"];
+                };
+            };
+            /** @description Frozen risk assessment snapshot selected for the engagement */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementRiskSnapshotResponse"];
+                };
+            };
+            /** @description Invalid snapshot ID or payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, role or actor binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement or snapshot unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement is closed/revoked or would exceed 50 selections */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Selection could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getAuditEngagementRiskSnapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+                /** @description Selected risk snapshot ID */
+                snapshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Frozen risk assessment snapshot selected for the engagement */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskAssessmentSnapshotResponse"];
+                };
+            };
+            /** @description Invalid snapshot ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement or selected snapshot unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Selected snapshot could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    removeEngagementRiskSnapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+                /** @description Selected risk snapshot ID */
+                snapshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Selected risk snapshot removed from the engagement */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid snapshot ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement or selected snapshot unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement is closed/revoked or selected snapshot already has feedback */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Selection could not be removed */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -32464,6 +35479,288 @@ export interface operations {
             };
         };
     };
+    readBamboohrConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's BambooHR connection, scopes, latest run, and people roster */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BamboohrConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listBamboohrJoinersAndLeavers: {
+        parameters: {
+            query: {
+                /** @description The first day of the period. */
+                from: string;
+                /** @description The last day of the period, on or after the first. */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people whose start or end date falls in the period, from the roster of the latest run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BamboohrJoinersAndLeavers"];
+                };
+            };
+            /** @description Invalid period */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No BambooHR company is connected to this workspace, or no run has read a roster yet */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The latest run did not read a complete non-empty roster, so it lists nobody (roster_incomplete) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The roster could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runBamboohrCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BamboohrOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it ends */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BamboohrConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No BambooHR company is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (bamboohr_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    scheduleBamboohrCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BamboohrScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; the connection with it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BamboohrConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No BambooHR company is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     readBitbucketConnection: {
         parameters: {
             query?: never;
@@ -33313,6 +36610,491 @@ export interface operations {
                 };
             };
             /** @description No CrowdStrike Falcon tenant is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readDatadogConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's Datadog connection, permissions, current parameters and latest run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatadogConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runDatadogNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatadogOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it ends */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatadogConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Datadog site is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (datadog_run_in_progress), collection is paused (collection_paused), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    configureDatadogSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatadogScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; returns the updated connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatadogConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Datadog site is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readDeelConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's Deel connection, scopes, latest run, and people roster */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeelConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listDeelJoinersAndLeavers: {
+        parameters: {
+            query: {
+                /** @description The first day of the period. */
+                from: string;
+                /** @description The last day of the period, on or after the first. */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people whose start or end date falls in the period, from the roster of the latest run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeelJoinersAndLeavers"];
+                };
+            };
+            /** @description Invalid period */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Deel organization is connected to this workspace, or no run has read a roster yet */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The latest run did not read a complete non-empty roster, so it lists nobody (roster_incomplete) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The roster could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runDeelCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeelOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it ends */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeelConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Deel organization is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (deel_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    scheduleDeelCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeelScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; the connection with it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeelConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Deel organization is connected to this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -36785,7 +40567,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira or linear */
                 provider: string;
             };
             cookie?: never;
@@ -36844,7 +40626,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira or linear */
                 provider: string;
             };
             cookie?: never;
@@ -36903,7 +40685,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira or linear */
                 provider: string;
             };
             cookie?: never;
@@ -36975,7 +40757,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira or linear */
                 provider: string;
             };
             cookie?: never;
@@ -37056,7 +40838,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira or linear */
                 provider: string;
             };
             cookie?: never;
@@ -37322,6 +41104,209 @@ export interface operations {
             };
         };
     };
+    readJiraConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's Jira Cloud connection, scopes, current parameters and latest run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JiraConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runJiraNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JiraOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it ends */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JiraConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Jira Cloud site is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (jira_run_in_progress), collection is paused on a restored installation (collection_paused), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    configureJiraSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JiraScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; returns the updated connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JiraConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Jira Cloud site is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     readJumpcloudConnection: {
         parameters: {
             query?: never;
@@ -37539,7 +41524,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description All five JumpCloud tests ran and recorded checks and an offline-replayable receipt */
+            /** @description All four JumpCloud tests ran and recorded checks and an offline-replayable receipt */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -37747,7 +41732,7 @@ export interface operations {
             };
         };
     };
-    readKandjiConnection: {
+    readKnowbe4Connection: {
         parameters: {
             query?: never;
             header?: never;
@@ -37756,13 +41741,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The workspace's Kandji (Iru) connection, required permissions, current check parameters, and latest run assessment */
+            /** @description The workspace's KnowBe4 connection, permissions, current parameters and latest run */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["KandjiConnection"];
+                    "application/json": components["schemas"]["Knowbe4Connection"];
                 };
             };
             /** @description A session is required; or a current session is required */
@@ -37794,7 +41779,7 @@ export interface operations {
             };
         };
     };
-    runKandjiCheck: {
+    runKnowbe4Now: {
         parameters: {
             query?: never;
             header?: never;
@@ -37803,7 +41788,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["KandjiOperatorRequest"];
+                "application/json": components["schemas"]["Knowbe4OperatorRequest"];
             };
         };
         responses: {
@@ -37813,7 +41798,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["KandjiConnection"];
+                    "application/json": components["schemas"]["Knowbe4Connection"];
                 };
             };
             /** @description Invalid request */
@@ -37843,7 +41828,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No Kandji (Iru) tenant is connected to this workspace */
+            /** @description No KnowBe4 console is connected to this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -37852,7 +41837,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A run is already in progress (kandji_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description A run is already in progress (knowbe4_run_in_progress), collection is paused (collection_paused), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -37872,7 +41857,7 @@ export interface operations {
             };
         };
     };
-    scheduleKandjiCheck: {
+    configureKnowbe4Schedule: {
         parameters: {
             query?: never;
             header?: never;
@@ -37881,17 +41866,17 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["KandjiScheduleRequest"];
+                "application/json": components["schemas"]["Knowbe4ScheduleRequest"];
             };
         };
         responses: {
-            /** @description The schedule is saved; the connection with it */
+            /** @description The schedule is saved; returns the updated connection */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["KandjiConnection"];
+                    "application/json": components["schemas"]["Knowbe4Connection"];
                 };
             };
             /** @description Invalid request or schedule interval */
@@ -37921,7 +41906,210 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No Kandji (Iru) tenant is connected to this workspace */
+            /** @description No KnowBe4 console is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readLinearConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's Linear connection, scopes, current parameters and latest run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinearConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runLinearNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinearOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it ends */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinearConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Linear organization is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (linear_run_in_progress), collection is paused on a restored installation (collection_paused), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    configureLinearSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinearScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; returns the updated connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinearConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Linear organization is connected to this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -39028,6 +43216,412 @@ export interface operations {
                 };
             };
             /** @description No Okta org is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readOnepasswordConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's 1Password connection, scopes, current parameters and latest run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnepasswordConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runOnepasswordNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnepasswordOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it ends */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnepasswordConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No 1Password account is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (onepassword_run_in_progress), the connector is disconnected in the inventory (connector_disconnected), or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    configureOnepasswordSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnepasswordScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; returns the updated connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnepasswordConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No 1Password account is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readPagerdutyConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's PagerDuty connection, scopes, current parameters and latest run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagerdutyConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runPagerdutyNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PagerdutyOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it ends */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagerdutyConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No PagerDuty account is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (pagerduty_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    configurePagerdutySchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PagerdutyScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; returns the updated connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagerdutyConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No PagerDuty account is connected to this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -50097,6 +54691,858 @@ export interface operations {
             };
         };
     };
+    listIsmsObjectives: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 Clause 6.2 ISMS objectives, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IsmsObjectivePage"];
+                };
+            };
+            /** @description Invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description ISMS objectives could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createIsmsObjective: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIsmsObjective"];
+            };
+        };
+        responses: {
+            /** @description Original objective for an identical retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IsmsObjectiveResponse"];
+                };
+            };
+            /** @description Clause 6.2 ISMS objective recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IsmsObjectiveResponse"];
+                };
+            };
+            /** @description Invalid fields or identifiers */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, role or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace, owner or linked control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused with different contents */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description ISMS objective could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateIsmsObjective: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ISMS objective ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIsmsObjective"];
+            };
+        };
+        responses: {
+            /** @description ISMS objective updated with bumped revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IsmsObjectiveResponse"];
+                };
+            };
+            /** @description Invalid fields or revision */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, role or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Objective, owner or linked control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Expected revision changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description ISMS objective could not be updated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readIso27001IsmsReadiness: {
+        parameters: {
+            query?: {
+                /** @description Optional audit engagement ID in this workspace to scope external reviewer dispositions */
+                engagementId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unified ISO/IEC 27001:2022 ISMS readiness overview, Clauses 4-10 live register links, treatment-to-evidence traceability, unified gaps and separate reviewer dispositions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Iso27001IsmsReadinessResponse"];
+                };
+            };
+            /** @description Invalid engagementId query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Requested engagement unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description ISO 27001 ISMS readiness could not be computed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listIso27001SoaVersions: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 ISO/IEC 27001:2022 SoA version headers, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Iso27001SoaPage"];
+                };
+            };
+            /** @description Invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description SoA versions could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createIso27001SoaDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIso27001SoaDraft"];
+            };
+        };
+        responses: {
+            /** @description Original draft for an identical retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Iso27001SoaDetail"];
+                };
+            };
+            /** @description New 93-control ISO 27001 SoA draft created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Iso27001SoaDetail"];
+                };
+            };
+            /** @description Invalid title, version ID or request ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, role or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace or source version unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A draft already exists or request ID was reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description SoA draft could not be created */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    seedIso27001SoaFromAdopted: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeedIso27001SoaFromAdopted"];
+            };
+        };
+        responses: {
+            /** @description Original seeded draft for an identical retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Iso27001SoaDetail"];
+                };
+            };
+            /** @description Draft seeded across all 93 Annex A controls from adopted ISO controls */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Iso27001SoaDetail"];
+                };
+            };
+            /** @description Invalid title or request ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, role or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No ISO controls adopted, draft already exists, or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Seeded draft could not be created */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getIso27001SoaVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description SoA version ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ISO/IEC 27001:2022 SoA version header and all 93 Annex A entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Iso27001SoaDetail"];
+                };
+            };
+            /** @description Invalid SoA version ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description SoA version unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description SoA version could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateIso27001SoaDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Draft SoA version ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIso27001SoaDraft"];
+            };
+        };
+        responses: {
+            /** @description Updated draft SoA version with bumped revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Iso27001SoaDetail"];
+                };
+            };
+            /** @description Invalid Annex A code, rationale, title or revision */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, role or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description SoA version or linked control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Version is already approved or revision changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description SoA draft could not be updated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    approveIso27001SoaVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Draft SoA version ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveIso27001Soa"];
+            };
+        };
+        responses: {
+            /** @description Draft approved and frozen as an immutable dated SoA version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Iso27001SoaDetail"];
+                };
+            };
+            /** @description Incomplete SoA, excluded control missing justification, or invalid singleOperator flag */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, role, session binding or independent approver required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description SoA version unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Version is not a draft, revision changed, or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description SoA version could not be approved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportIso27001SoaVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Approved SoA version ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportIso27001SoaRequest"];
+            };
+        };
+        responses: {
+            /** @description Canonical JSON attachment of the approved 93-control ISO 27001 SoA */
+            200: {
+                headers: {
+                    /** @description Version-based attachment filename */
+                    "Content-Disposition"?: string;
+                    /** @description SHA-256 hex digest of the frozen SoA content */
+                    "X-Content-Digest"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Iso27001SoaExport"];
+                };
+            };
+            /** @description Invalid actor binding or SoA version ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, role or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description SoA version unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only approved SoA versions may be exported */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Export exceeds 8 MiB limit */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description SoA export or activity could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listManagementReviews: {
         parameters: {
             query?: {
@@ -58155,6 +63601,439 @@ export interface operations {
             };
         };
     };
+    getRiskAssessmentMethod: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Documented workspace risk assessment method, or null when not yet saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskAssessmentMethodResponse"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk assessment method could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    upsertRiskAssessmentMethod: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertRiskAssessmentMethod"];
+            };
+        };
+        responses: {
+            /** @description Risk assessment method recorded with current revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskAssessmentMethodResponse"];
+                };
+            };
+            /** @description Invalid method criteria or expected revision */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, role or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Expected revision changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk assessment method could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listRiskAssessmentSnapshots: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 frozen risk assessment snapshot headers, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskAssessmentSnapshotPage"];
+                };
+            };
+            /** @description Invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk assessment snapshots could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createRiskAssessmentSnapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRiskAssessmentSnapshot"];
+            };
+        };
+        responses: {
+            /** @description Original frozen snapshot for an identical retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskAssessmentSnapshotResponse"];
+                };
+            };
+            /** @description Frozen dated risk assessment snapshot recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskAssessmentSnapshotResponse"];
+                };
+            };
+            /** @description Invalid title, notes or request ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, role or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused with different title or notes */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Snapshot payload exceeds the 8 MiB export bound */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk assessment snapshot could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getRiskAssessmentSnapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk assessment snapshot ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Full immutable frozen risk assessment snapshot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskAssessmentSnapshotResponse"];
+                };
+            };
+            /** @description Invalid snapshot ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Snapshot unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Snapshot could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportRiskAssessmentSnapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk assessment snapshot ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportRiskSnapshotRequest"];
+            };
+        };
+        responses: {
+            /** @description Canonical JSON attachment of the frozen risk assessment snapshot */
+            200: {
+                headers: {
+                    /** @description ID-based attachment filename */
+                    "Content-Disposition"?: string;
+                    /** @description SHA-256 hex digest of the frozen snapshot content */
+                    "X-Content-Digest"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskAssessmentSnapshotExport"];
+                };
+            };
+            /** @description Invalid actor binding or snapshot ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, role or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Snapshot unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Snapshot exceeds 8 MiB export limit */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Snapshot export or activity could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     proposeRiskAcceptance: {
         parameters: {
             query?: never;
@@ -58813,6 +64692,250 @@ export interface operations {
                 };
             };
             /** @description The treatment control could not be unlinked */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listRiskTreatmentItems: {
+        parameters: {
+            query?: {
+                /** @description Use nextAfter from the preceding page */
+                after?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 treatment plan items for the risk, ordered by due date ascending */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskTreatmentItemPage"];
+                };
+            };
+            /** @description Invalid risk ID or page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Treatment plan items could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createRiskTreatmentItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRiskTreatmentItem"];
+            };
+        };
+        responses: {
+            /** @description Original treatment plan item for an identical retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskTreatmentItemResponse"];
+                };
+            };
+            /** @description Treatment plan item recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskTreatmentItemResponse"];
+                };
+            };
+            /** @description Invalid fields or identifiers */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, role or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk, owner or linked control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused with different contents */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Treatment plan item could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateRiskTreatmentItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+                /** @description Treatment plan item ID */
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRiskTreatmentItem"];
+            };
+        };
+        responses: {
+            /** @description Treatment plan item updated with bumped revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskTreatmentItemResponse"];
+                };
+            };
+            /** @description Invalid fields, identifiers or revision */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, role or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk, item, owner or linked control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Expected revision changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Treatment plan item could not be updated */
             500: {
                 headers: {
                     [name: string]: unknown;

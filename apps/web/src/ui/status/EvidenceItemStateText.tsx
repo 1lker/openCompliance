@@ -31,9 +31,13 @@ export function EvidenceItemStateText({ state, required, evidenceOn, dueOn, size
         />
       );
     case "due_soon":
-      return <DueText date={dueOn} state="due_soon" size={size} />;
+      return dueOn
+        ? <DueText date={dueOn} state="due_soon" size={size} />
+        : <StatusMark form="progress" label="Due soon" size={size} />;
     case "stale":
-      return <DueText date={evidenceOn} state="stale" size={size} />;
+      return evidenceOn
+        ? <DueText date={evidenceOn} state="stale" size={size} />
+        : <StatusMark form="attention" label="Stale" size={size} />;
     case "not_applicable":
       return <StatusMark form="plain" label="Not applicable" size={size} />;
     default:

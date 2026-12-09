@@ -4402,3 +4402,40 @@ fn pre_pr_v1_render_receipts_and_bundles_replay_identically_and_reject_tampering
         );
     }
 }
+
+#[test]
+fn render_leavers_and_members_linked_fail_closed_on_multiple_hr_sources_and_replay_legacy_receipts()
+{
+    // 1. Legacy receipt JSON without `hrRosterConflicts` deserializes and replays identically.
+    let legacy = Receipt::new(compliant_inputs());
+    let legacy_json = serde_json::to_value(&legacy).unwrap();
+    assert!(legacy_json["inputs"].get("hrRosterConflicts").is_none());
+    let restored: Receipt = serde_json::from_value(legacy_json).unwrap();
+    assert_eq!(restored.replay(), legacy);
+
+    // 2. Multiple active HR sources fail closed on BOTH render-leavers-removed AND
+    //    render-members-linked-to-people, and replay cleanly offline.
+    let mut conflict = compliant_inputs();
+    conflict.hr_roster = None;
+    conflict.hr_roster_provider = None;
+    conflict.hr_roster_conflicts = vec![Provider::Bamboohr, Provider::Deel];
+    for rule_id in [
+        super::rules::LEAVERS_REMOVED.id,
+        super::rules::MEMBERS_LINKED_TO_PEOPLE.id,
+    ] {
+        let check = check_of(&conflict, rule_id);
+        assert_eq!(check.outcome(), Outcome::InsufficientEvidence, "{rule_id}");
+        assert_eq!(
+            check.collection().coverage.reasons(),
+            &[CoverageReason::SourceUnavailable],
+            "{rule_id}"
+        );
+        assert!(
+            check.description().contains("BambooHR and Deel")
+                && check.description().contains("Disconnect"),
+            "{rule_id}: {}",
+            check.description()
+        );
+    }
+    assert_replays_all(&conflict);
+}

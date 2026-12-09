@@ -166,6 +166,18 @@ mod rippling {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_hr::bamboohr`, with the BambooHR tests that drive the router.
+mod bamboohr {
+    pub(crate) use open_compliance_hr::bamboohr::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_hr::deel`, with the Deel tests that drive the router.
+mod deel {
+    pub(crate) use open_compliance_hr::deel::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_jumpcloud::jumpcloud_connector`, with the JumpCloud tests that call handlers
 /// through the router's helper.
 mod jumpcloud_connector {
@@ -275,6 +287,43 @@ mod crowdstrike_falcon {
 /// Defender for Endpoint tests that drive the router.
 mod microsoft_defender_endpoint {
     pub(crate) use open_compliance_microsoft_defender_endpoint::microsoft_defender_endpoint::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_datadog::datadog`, with the Datadog tests that drive the router.
+mod datadog {
+    pub(crate) use open_compliance_datadog::datadog::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_knowbe4::knowbe4`, with the KnowBe4 tests that drive the router.
+mod knowbe4 {
+    pub(crate) use open_compliance_knowbe4::knowbe4::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_onepassword::onepassword`, with the 1Password tests that drive the router.
+mod onepassword {
+    pub(crate) use open_compliance_onepassword::onepassword::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_pagerduty::pagerduty_connector`, with the PagerDuty tests that drive the
+/// router.
+mod pagerduty_connector {
+    pub(crate) use open_compliance_pagerduty::pagerduty_connector::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_jira::jira`, with the Jira Cloud + JSM tests that drive the router.
+mod jira {
+    pub(crate) use open_compliance_jira::jira::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_linear::linear`, with the Linear tests that drive the router.
+mod linear {
+    pub(crate) use open_compliance_linear::linear::*;
     #[cfg(test)]
     mod tests;
 }
@@ -604,8 +653,8 @@ use open_compliance_identity::oidc_routes;
 #[cfg(test)]
 use open_compliance_views::test_catalog_view;
 use open_compliance_views::{
-    connector_inventory_routes, needs_attention, policy_reminders, test_catalog_routes,
-    test_settings_routes,
+    connector_inventory_routes, iso27001_isms, needs_attention, policy_reminders,
+    test_catalog_routes, test_settings_routes,
 };
 
 use access::{AccessPolicy, Role};
@@ -1036,6 +1085,32 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         microsoft_defender_endpoint::routes::read,
         microsoft_defender_endpoint::routes::run_now,
         microsoft_defender_endpoint::routes::configure_schedule,
+        datadog::routes::read,
+        datadog::routes::run_now,
+        datadog::routes::configure_schedule,
+        knowbe4::routes::read,
+        knowbe4::routes::run_now,
+        knowbe4::routes::configure_schedule,
+        onepassword::routes::read,
+        onepassword::routes::run_now,
+        onepassword::routes::configure_schedule,
+        pagerduty_connector::routes::read,
+        pagerduty_connector::routes::run_now,
+        pagerduty_connector::routes::configure_schedule,
+        bamboohr::routes::read,
+        bamboohr::routes::joiners_and_leavers,
+        bamboohr::routes::run_now,
+        bamboohr::routes::configure_schedule,
+        deel::routes::read,
+        deel::routes::joiners_and_leavers,
+        deel::routes::run_now,
+        deel::routes::configure_schedule,
+        jira::routes::read,
+        jira::routes::run_now,
+        jira::routes::configure_schedule,
+        linear::routes::read,
+        linear::routes::run_now,
+        linear::routes::configure_schedule,
         control_register::reviews::list,
         remediation_tasks::control_reviews::record,
         control_register::reviews::set_interval,
@@ -1183,7 +1258,33 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         prowler_imports::routes::download_source,
         prowler_imports::routes::list_framework_suggestions,
         prowler_imports::routes::decide_framework_suggestion,
-        prowler_imports::routes::list_control_findings
+        prowler_imports::routes::list_control_findings,
+        control_register::iso27001_soa::routes::list,
+        control_register::iso27001_soa::routes::create,
+        control_register::iso27001_soa::routes::seed_from_adopted,
+        control_register::iso27001_soa::routes::detail,
+        control_register::iso27001_soa::routes::update,
+        control_register::iso27001_soa::routes::approve,
+        control_register::iso27001_soa::export::download,
+        control_register::isms_objectives::list,
+        control_register::isms_objectives::create,
+        control_register::isms_objectives::update,
+        control_register::program_risks::method::read,
+        control_register::program_risks::method::upsert,
+        control_register::program_risks::treatment_items::list,
+        control_register::program_risks::treatment_items::create,
+        control_register::program_risks::treatment_items::update,
+        control_register::program_risks::snapshots::list,
+        control_register::program_risks::snapshots::create,
+        control_register::program_risks::snapshots::detail,
+        control_register::program_risks::snapshots::export_download,
+        audit_engagement::iso27001_soa::select,
+        audit_engagement::iso27001_soa::remove,
+        audit_engagement::iso27001_soa::read,
+        audit_engagement::risk_snapshots::select,
+        audit_engagement::risk_snapshots::remove,
+        audit_engagement::risk_snapshots::read,
+        iso27001_isms::read
     ),
     components(schemas(
         ops_health::Health,
@@ -1479,6 +1580,8 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(connection) = github.as_deref() {
         github_inventory::load_at_startup(&pool, connection).await?;
     }
+    let (rippling, bamboohr, deel) =
+        open_compliance_hr::load_hr_connectors(&access, access.oidc.is_some())?;
     if seed_demo {
         checks::seed_demo(&pool).await?;
     }
@@ -1573,7 +1676,6 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let okta_schedule = okta
         .clone()
         .map(|config| tokio::spawn(okta_connector::schedule(state.pool.clone(), config)));
-    let rippling = rippling::Config::load(&state.access, state.oidc.is_some())?;
     let rippling_schedule = rippling
         .clone()
         .map(|config| tokio::spawn(rippling::schedule(state.pool.clone(), config)));
@@ -1652,6 +1754,36 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let pool = state.pool.clone();
         tokio::spawn(microsoft_defender_endpoint::schedule(pool, config))
     });
+    let datadog = datadog::Config::load(&state.access, state.oidc.is_some())?;
+    let datadog_schedule = datadog
+        .clone()
+        .map(|config| tokio::spawn(datadog::schedule(state.pool.clone(), config)));
+    let knowbe4 = knowbe4::Config::load(&state.access, state.oidc.is_some())?;
+    let knowbe4_schedule = knowbe4
+        .clone()
+        .map(|config| tokio::spawn(knowbe4::schedule(state.pool.clone(), config)));
+    let onepassword = onepassword::Config::load(&state.access, state.oidc.is_some())?;
+    let onepassword_schedule = onepassword
+        .clone()
+        .map(|config| tokio::spawn(onepassword::schedule(state.pool.clone(), config)));
+    let pagerduty = pagerduty_connector::Config::load(&state.access, state.oidc.is_some())?;
+    let pagerduty_schedule = pagerduty
+        .clone()
+        .map(|config| tokio::spawn(pagerduty_connector::schedule(state.pool.clone(), config)));
+    let bamboohr_schedule = bamboohr
+        .clone()
+        .map(|config| tokio::spawn(bamboohr::schedule(state.pool.clone(), config)));
+    let deel_schedule = deel
+        .clone()
+        .map(|config| tokio::spawn(deel::schedule(state.pool.clone(), config)));
+    let jira = jira::Config::load(&state.access, state.oidc.is_some())?;
+    let jira_schedule = jira
+        .clone()
+        .map(|config| tokio::spawn(jira::schedule(state.pool.clone(), config)));
+    let linear = linear::Config::load(&state.access, state.oidc.is_some())?;
+    let linear_schedule = linear
+        .clone()
+        .map(|config| tokio::spawn(linear::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -1779,6 +1911,30 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = defender {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = datadog {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = knowbe4 {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = onepassword {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = pagerduty {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = bamboohr {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = deel {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = jira {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = linear {
+        router = router.layer(Extension(config));
+    }
     let result = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
@@ -1899,6 +2055,38 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = defender_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = datadog_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = knowbe4_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = onepassword_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = pagerduty_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = bamboohr_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = deel_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = jira_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = linear_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -2715,6 +2903,119 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(ADMINISTER),
                 microsoft_defender_endpoint::routes::configure_schedule,
             ),
+        )
+        .route(
+            "/connectors/datadog",
+            route_guard::get(Members(ADMINISTER), datadog::routes::read),
+        )
+        .route(
+            "/connectors/datadog/runs",
+            route_guard::post_collecting(Members(ADMINISTER), datadog::routes::run_now),
+        )
+        .route(
+            "/connectors/datadog/schedule",
+            route_guard::post(Members(ADMINISTER), datadog::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/knowbe4",
+            route_guard::get(Members(ADMINISTER), knowbe4::routes::read),
+        )
+        .route(
+            "/connectors/knowbe4/runs",
+            route_guard::post_collecting(Members(ADMINISTER), knowbe4::routes::run_now),
+        )
+        .route(
+            "/connectors/knowbe4/schedule",
+            route_guard::post(Members(ADMINISTER), knowbe4::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/onepassword",
+            route_guard::get(Members(ADMINISTER), onepassword::routes::read),
+        )
+        .route(
+            "/connectors/onepassword/runs",
+            route_guard::post_collecting(Members(ADMINISTER), onepassword::routes::run_now),
+        )
+        .route(
+            "/connectors/onepassword/schedule",
+            route_guard::post(
+                Members(ADMINISTER),
+                onepassword::routes::configure_schedule,
+            ),
+        )
+        .route(
+            "/connectors/pagerduty",
+            route_guard::get(Members(ADMINISTER), pagerduty_connector::routes::read),
+        )
+        .route(
+            "/connectors/pagerduty/runs",
+            route_guard::post_collecting(
+                Members(ADMINISTER),
+                pagerduty_connector::routes::run_now,
+            ),
+        )
+        .route(
+            "/connectors/pagerduty/schedule",
+            route_guard::post(
+                Members(ADMINISTER),
+                pagerduty_connector::routes::configure_schedule,
+            ),
+        )
+        .route(
+            "/connectors/bamboohr",
+            route_guard::get(Members(ADMINISTER), bamboohr::routes::read),
+        )
+        .route(
+            "/connectors/bamboohr/joiners-and-leavers",
+            route_guard::get(Members(ADMINISTER), bamboohr::routes::joiners_and_leavers),
+        )
+        .route(
+            "/connectors/bamboohr/runs",
+            route_guard::post_collecting(Members(ADMINISTER), bamboohr::routes::run_now),
+        )
+        .route(
+            "/connectors/bamboohr/schedule",
+            route_guard::post(Members(ADMINISTER), bamboohr::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/deel",
+            route_guard::get(Members(ADMINISTER), deel::routes::read),
+        )
+        .route(
+            "/connectors/deel/joiners-and-leavers",
+            route_guard::get(Members(ADMINISTER), deel::routes::joiners_and_leavers),
+        )
+        .route(
+            "/connectors/deel/runs",
+            route_guard::post_collecting(Members(ADMINISTER), deel::routes::run_now),
+        )
+        .route(
+            "/connectors/deel/schedule",
+            route_guard::post(Members(ADMINISTER), deel::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/jira",
+            route_guard::get(Members(ADMINISTER), jira::routes::read),
+        )
+        .route(
+            "/connectors/jira/runs",
+            route_guard::post_collecting(Members(ADMINISTER), jira::routes::run_now),
+        )
+        .route(
+            "/connectors/jira/schedule",
+            route_guard::post(Members(ADMINISTER), jira::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/linear",
+            route_guard::get(Members(ADMINISTER), linear::routes::read),
+        )
+        .route(
+            "/connectors/linear/runs",
+            route_guard::post_collecting(Members(ADMINISTER), linear::routes::run_now),
+        )
+        .route(
+            "/connectors/linear/schedule",
+            route_guard::post(Members(ADMINISTER), linear::routes::configure_schedule),
         )
         .route(
             "/connectors/inventory",
@@ -5219,6 +5520,172 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             route_guard::get(
                 Members(OWN_CONTROLS),
                 prowler_imports::routes::list_control_findings,
+            ),
+        )
+        .route(
+            "/iso-27001/readiness",
+            route_guard::get(Members(MANAGE_PROGRAM), iso27001_isms::read),
+        )
+        .route(
+            "/iso-27001/soa-versions",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::iso27001_soa::list,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                control_register::iso27001_soa::create,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
+        )
+        .route(
+            "/iso-27001/soa-versions/seed-from-adopted",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::iso27001_soa::seed_from_adopted,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/iso-27001/soa-versions/{id}",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::iso27001_soa::detail,
+            )
+            .put(
+                Members(MANAGE_PROGRAM),
+                control_register::iso27001_soa::update,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_3M)),
+        )
+        .route(
+            "/iso-27001/soa-versions/{id}/approve",
+            route_guard::post(
+                Members(APPROVE),
+                control_register::iso27001_soa::approve,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/iso-27001/soa-versions/{id}/export",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::iso27001_soa::export::download,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/iso-27001/objectives",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::isms_objectives::list,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                control_register::isms_objectives::create,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/iso-27001/objectives/{id}",
+            route_guard::put(
+                Members(MANAGE_PROGRAM),
+                control_register::isms_objectives::update,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/program/risks/method",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::method::read,
+            )
+            .put(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::method::upsert,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
+        )
+        .route(
+            "/program/risks/{id}/treatment-items",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::treatment_items::list,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::treatment_items::create,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/program/risks/{id}/treatment-items/{item_id}",
+            route_guard::put(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::treatment_items::update,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/program/risks/snapshots",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::snapshots::list,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::snapshots::create,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/program/risks/snapshots/{id}",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::snapshots::detail,
+            ),
+        )
+        .route(
+            "/program/risks/snapshots/{id}/export",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::snapshots::export_download,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/audit-engagements/{id}/iso-27001-soa",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                audit_engagement::iso27001_soa::read,
+            )
+            .put(
+                Members(MANAGE_PROGRAM),
+                audit_engagement::iso27001_soa::select,
+            )
+            .delete(
+                Members(MANAGE_PROGRAM),
+                audit_engagement::iso27001_soa::remove,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/audit-engagements/{id}/risk-snapshots",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                audit_engagement::risk_snapshots::select,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/audit-engagements/{id}/risk-snapshots/{snapshot_id}",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                audit_engagement::risk_snapshots::read,
+            )
+            .delete(
+                Members(MANAGE_PROGRAM),
+                audit_engagement::risk_snapshots::remove,
             ),
         )
 }

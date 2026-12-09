@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
@@ -10,6 +11,7 @@ import { Actions } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Region } from "../ui/Region";
 import { feedbackSelectionKey, isValidFeedbackText } from "./helpers";
+import { invalidateIso27001ReadinessForEngagement } from "./queries";
 import { recordAuditEngagementFeedback } from "./transport";
 import {
   EngagementApiError,
@@ -21,9 +23,19 @@ import { useStableRequestId } from "./useStableRequestId";
 
 export type FeedbackDrawerKind = "disposition" | "follow_up" | null;
 
+type SharedFeedbackProps = {
+  access: WorkspaceAccess;
+  engagementId: string;
+  selection: DispositionSelection;
+  onCommitted: () => void;
+  onEngagementMissing: () => void;
+  onAuthFailure: (error?: ApiError) => void;
+};
+
 /**
  * Controlled sibling `FormDrawer`s for recording a reviewer disposition or opening a follow-up
- * question on a pinned check, external report, policy version, or dated acknowledgement roster.
+ * question on a pinned check, external report, policy version, dated acknowledgement roster,
+ * ISO 27001 Statement of Applicability, or frozen risk assessment snapshot.
  */
 export function ReviewerFeedbackDrawers({
   access,
@@ -35,18 +47,13 @@ export function ReviewerFeedbackDrawers({
   onCommitted,
   onEngagementMissing,
   onAuthFailure,
-}: {
-  access: WorkspaceAccess;
-  engagementId: string;
-  selection: DispositionSelection;
+}: SharedFeedbackProps & {
   selectionLabel?: string;
   activeDrawer: FeedbackDrawerKind;
   onClose: () => void;
-  onCommitted: () => void;
-  onEngagementMissing: () => void;
-  onAuthFailure: (error?: ApiError) => void;
 }) {
   const toast = useActionToast();
+  const queryClient = useQueryClient();
   const [disposition, setDisposition] = useState<RecordedDisposition>("accepted");
   const [rationale, setRationale] = useState("");
   const [dispositionBusy, setDispositionBusy] = useState(false);
@@ -148,6 +155,7 @@ export function ReviewerFeedbackDrawers({
       dispositionToken.rotateRequestId();
       closeDisposition();
       toast.done("Disposition recorded.");
+      void invalidateIso27001ReadinessForEngagement(queryClient, access);
       onCommitted();
     } catch (error: unknown) {
       if (signal.aborted) return;
@@ -198,6 +206,7 @@ export function ReviewerFeedbackDrawers({
       followUpToken.rotateRequestId();
       closeFollowUp();
       toast.done("Follow-up opened.");
+      void invalidateIso27001ReadinessForEngagement(queryClient, access);
       onCommitted();
     } catch (error: unknown) {
       if (signal.aborted) return;
@@ -222,12 +231,19 @@ export function ReviewerFeedbackDrawers({
   }
 
   const isPolicyTarget = selection.kind === "policy_version" || selection.kind === "policy_roster";
+  const isIsoTarget = selection.kind === "iso27001_soa" || selection.kind === "risk_snapshot";
   const dispositionSubtitle = isPolicyTarget
     ? (selectionLabel ? `Bound to ${selectionLabel}.` : "Bound to this pinned policy record.")
-    : "Tracked separately from automated check outcomes and bound to this pinned revision.";
+    : isIsoTarget
+      ? (selectionLabel
+          ? `Tracked separately from organisational status for ${selectionLabel}.`
+          : "Tracked separately from organisational status and bound to this selected record.")
+      : "Tracked separately from automated check outcomes and bound to this pinned revision.";
   const followUpSubtitle = isPolicyTarget
     ? (selectionLabel ? `Ask the operator for clarification on ${selectionLabel}.` : "Ask the operator for clarification on this pinned policy record.")
-    : "Ask the operator for clarification on this selected item.";
+    : isIsoTarget
+      ? (selectionLabel ? `Ask the operator for clarification on ${selectionLabel}.` : "Ask the operator for clarification on this selected item.")
+      : "Ask the operator for clarification on this selected item.";
 
   return (
     <>
@@ -292,6 +308,59 @@ export function ReviewerFeedbackDrawers({
           rows={4}
         />
       </FormDrawer>
+    </>
+  );
+}
+
+/**
+ * Inline reviewer disposition and follow-up controls + drawers for ISO 27001 Statement of Applicability
+ * versions and frozen Risk Assessment Snapshots, without duplicating the page-level reviewer feedback heading.
+ */
+export function ReviewerFeedbackActions({
+  access,
+  engagementId,
+  selection,
+  subjectLabel,
+  buttonVariant = "secondary",
+  onCommitted,
+  onEngagementMissing,
+  onAuthFailure,
+}: SharedFeedbackProps & {
+  subjectLabel?: string;
+  buttonVariant?: "secondary" | "ghost";
+}) {
+  const [activeDrawer, setActiveDrawer] = useState<FeedbackDrawerKind>(null);
+  const item = feedbackSelectionKey(selection);
+
+  useEffect(() => {
+    setActiveDrawer(null);
+  }, [engagementId, item]);
+
+  return (
+    <>
+      <Button
+        label="Record disposition"
+        aria-label={subjectLabel ? `Record disposition for ${subjectLabel}` : undefined}
+        variant={buttonVariant}
+        onClick={() => setActiveDrawer("disposition")}
+      />
+      <Button
+        label="Open follow-up"
+        aria-label={subjectLabel ? `Open follow-up for ${subjectLabel}` : undefined}
+        variant={buttonVariant}
+        onClick={() => setActiveDrawer("follow_up")}
+      />
+      <ReviewerFeedbackDrawers
+        access={access}
+        engagementId={engagementId}
+        selection={selection}
+        selectionLabel={subjectLabel}
+        activeDrawer={activeDrawer}
+        onClose={() => setActiveDrawer(null)}
+        onCommitted={onCommitted}
+        onEngagementMissing={onEngagementMissing}
+        onAuthFailure={onAuthFailure}
+      />
     </>
   );
 }

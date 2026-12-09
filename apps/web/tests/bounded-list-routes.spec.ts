@@ -23,6 +23,7 @@ const PAGING_PARAMETER = /^(limit|before|after[A-Za-z]*)$/;
 const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/audit-engagements/{id}": "an engagement pins at most 50 selections, its scope entries included; a pinned policy lists only its revisions in force on the engagement's dates; each scope entry carries its 30 newest in-scope periods; its fieldwork changes are the engagement's own record, which the handoff carries in full",
   "/api/audit-engagements/{id}/continuity": "every GitHub repository selected during the engagement's period, which the auditor reads in full, and the other connectors from the fixed set the release supports",
+  "/api/audit-engagements/{id}/iso-27001-soa": "the engagement's selected approved Statement of Applicability returns the fixed set of 93 ISO/IEC 27001:2022 Annex A control entries",
   "/api/checks/{id}/exceptions": "a check returns the newest page of the earlier exceptions of its rule and target; older ones page through /exceptions/earlier",
   "/api/connector-coverage": "the connectors and the tests of each are the fixed set the release ships; a framework appears once per active pack",
   "/api/connectors/google-cloud": "the projects are the configured ones or the organization's, which every run reads in full; each lists the fixed set of Google Cloud tests",
@@ -54,6 +55,16 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/connectors/kandji": "the permissions are the fixed shipped Kandji (Iru) set; the latest run lists the tenant's managed Macs, which every run reads in full",
   "/api/connectors/crowdstrike-falcon": "the scopes are the fixed shipped CrowdStrike Falcon set; the latest run lists the managed computers evaluated against the workspace's device roster and any unmatched Falcon hosts, which every run reads in full",
   "/api/connectors/microsoft-defender-endpoint": "the permissions are the fixed shipped Microsoft Defender for Endpoint set; the latest run lists the managed computers evaluated against the workspace's device roster and any unmatched Defender machines, which every run reads in full",
+  "/api/connectors/datadog": "the permissions are the fixed shipped Datadog set; the latest run lists the connected site's log indexes, log archives and active detection rules, which every run reads in full",
+  "/api/connectors/knowbe4": "the scopes are the fixed shipped KnowBe4 Reporting API read endpoints; the latest run lists active HR people evaluated for training completion and any unmatched HR people or KnowBe4 users, which every run reads in full",
+  "/api/connectors/onepassword": "the scopes are the fixed shipped 1Password set; the latest run lists the workforce enrolment and leaver results and any unmatched 1Password accounts, which every run reads in full",
+  "/api/connectors/pagerduty": "the scopes are the fixed shipped PagerDuty set; the latest run lists the account's services, lookback-window incidents, post-incident reviews and audit trail summary, which every run reads in full",
+  "/api/connectors/bamboohr": "the scopes are the fixed documented BambooHR set; the roster and latest assessment hold the company's employees, which every run reads in full",
+  "/api/connectors/bamboohr/joiners-and-leavers": "the joiners and leavers of a period are drawn from the latest BambooHR roster, which every run reads in full",
+  "/api/connectors/deel": "the scopes are the fixed documented Deel Read-only preset set; the roster and latest assessment hold the organization's people, which every run reads in full",
+  "/api/connectors/deel/joiners-and-leavers": "the joiners and leavers of a period are drawn from the latest Deel roster, which every run reads in full",
+  "/api/connectors/jira": "the scopes are the fixed shipped Jira Cloud set; the latest run lists the sampled change and access tickets evaluated within the configured audit period, which every run reads in full",
+  "/api/connectors/linear": "the scopes are the fixed shipped Linear set; the latest run lists the sampled change and access issues evaluated within the configured audit period, which every run reads in full",
   "/api/example/roster": "the bundled example workspace has a fixed roster",
   "/api/vendors/catalog": "the starter vendor catalog ships with the product and has a fixed size",
   "/api/vendors/{id}": "a vendor returns its 30 newest reviews and the first page of its revisions; older ones page through /revisions",
@@ -75,6 +86,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/prowler-imports/settings": "workspace Prowler import settings return the fixed list of verified Prowler releases supported by this build",
   "/api/prowler-imports/catalog": "the verified Prowler AWS check catalog and services list ship with the release and have a fixed size",
   "/api/prowler-imports/{id}": "one scan's expected-scope assessments are bounded by the checks, regions and services configured for that scan",
+  "/api/iso-27001/readiness": "workspace ISO 27001 ISMS readiness summary across the fixed 7 Clauses 4–10, 93 Annex A controls, active Reduce-risk traceability, open gaps and engagement reviewer dispositions",
 };
 
 /** Lists of one record's own history that have no page yet; each is a follow-up, not a precedent. */

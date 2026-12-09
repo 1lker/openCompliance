@@ -505,6 +505,7 @@ async fn restored_install_pauses_collection_blocks_provider_requests_and_confirm
             kandji_due_while_paused,
             "2026-01-01T00:00:00Z".parse::<DateTime<Utc>>().unwrap()
         );
+        assert!(crate::knowbe4::claim_due(&pool, &workspace).await.unwrap().is_none());
         let dns = crate::email_domain::system_resolver();
         assert!(
             !crate::email_domain::schedule::run_once(&pool, dns.as_ref())
@@ -585,6 +586,14 @@ async fn restored_install_pauses_collection_blocks_provider_requests_and_confirm
             gitlab: ConnectorSetup::Disabled,
             crowdstrike_falcon: ConnectorSetup::Disabled,
             microsoft_defender_endpoint: ConnectorSetup::Disabled,
+            datadog: ConnectorSetup::Disabled,
+            knowbe4: ConnectorSetup::Disabled,
+            onepassword: ConnectorSetup::Disabled,
+            pagerduty: ConnectorSetup::Disabled,
+            bamboohr: ConnectorSetup::Disabled,
+            deel: ConnectorSetup::Disabled,
+            jira: ConnectorSetup::Disabled,
+            linear: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds {
                 tls_warning_days: Threshold::Unset,
@@ -2097,6 +2106,14 @@ async fn paused_live_check_preserves_workspace_scoping_and_invalid_config_failur
             gitlab: ConnectorSetup::Disabled,
             crowdstrike_falcon: ConnectorSetup::Disabled,
             microsoft_defender_endpoint: ConnectorSetup::Disabled,
+            datadog: ConnectorSetup::Disabled,
+            knowbe4: ConnectorSetup::Disabled,
+            onepassword: ConnectorSetup::Disabled,
+            pagerduty: ConnectorSetup::Disabled,
+            bamboohr: ConnectorSetup::Disabled,
+            deel: ConnectorSetup::Disabled,
+            jira: ConnectorSetup::Disabled,
+            linear: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds {
                 tls_warning_days: Threshold::Unset,
@@ -2225,6 +2242,14 @@ async fn live_check_fails_closed_on_missing_pool_db_error_pre_0157_pending_resto
             gitlab: ConnectorSetup::Disabled,
             crowdstrike_falcon: ConnectorSetup::Disabled,
             microsoft_defender_endpoint: ConnectorSetup::Disabled,
+            datadog: ConnectorSetup::Disabled,
+            knowbe4: ConnectorSetup::Disabled,
+            onepassword: ConnectorSetup::Disabled,
+            pagerduty: ConnectorSetup::Disabled,
+            bamboohr: ConnectorSetup::Disabled,
+            deel: ConnectorSetup::Disabled,
+            jira: ConnectorSetup::Disabled,
+            linear: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds {
                 tls_warning_days: Threshold::Unset,

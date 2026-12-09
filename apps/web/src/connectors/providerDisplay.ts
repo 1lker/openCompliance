@@ -160,6 +160,50 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
       guideAnchor: "microsoft-defender-for-endpoint-setup",
     },
   },
+  datadog: {
+    label: "Datadog",
+    resources: "Site",
+    setup: { href: workspaceHref("datadog"), label: "Open Datadog", guideAnchor: "datadog-setup" },
+  },
+  knowbe4: {
+    label: "KnowBe4",
+    resources: "Account",
+    setup: {
+      href: workspaceHref("knowbe4"),
+      label: "Open KnowBe4",
+      guideAnchor: "knowbe4-setup",
+    },
+  },
+  onepassword: {
+    label: "1Password",
+    resources: "Account",
+    setup: { href: workspaceHref("onepassword"), label: "Open 1Password", guideAnchor: "1password-setup" },
+  },
+  pagerduty: {
+    label: "PagerDuty",
+    resources: "Account and services",
+    setup: { href: workspaceHref("pagerduty"), label: "Open PagerDuty", guideAnchor: "pagerduty-setup" },
+  },
+  bamboohr: {
+    label: "BambooHR",
+    resources: "Company",
+    setup: { href: workspaceHref("bamboohr"), label: "Open BambooHR", guideAnchor: "bamboohr-setup" },
+  },
+  deel: {
+    label: "Deel",
+    resources: "Organization",
+    setup: { href: workspaceHref("deel"), label: "Open Deel", guideAnchor: "deel-setup" },
+  },
+  jira: {
+    label: "Jira Cloud",
+    resources: "Site and projects",
+    setup: { href: workspaceHref("jira"), label: "Open Jira Cloud", guideAnchor: "jira-cloud-setup" },
+  },
+  linear: {
+    label: "Linear",
+    resources: "Workspace and teams",
+    setup: { href: workspaceHref("linear"), label: "Open Linear", guideAnchor: "linear-setup" },
+  },
 };
 
 /** The connector whose own screen is at this address; that screen's title carries the connector's mark. */

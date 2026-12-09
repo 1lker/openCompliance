@@ -910,6 +910,8 @@ pub struct Inputs {
     pub observed_at: DateTime<Utc>,
     pub settings: RecordedSettings,
     pub hr_roster: Option<RosterSnapshot>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hr_roster_conflicts: Vec<Provider>,
     pub team: Option<TeamInfo>,
     pub team_error: Option<SourceError>,
     pub members: Vec<TeamMember>,
@@ -1726,13 +1728,6 @@ fn judge_leavers(judged: &Judged<'_>) -> Option<ContractOutcome> {
     Some(inputs.outcome(grace, judged.finished_at.date_naive()))
 }
 
-fn hr_source_name(provider: Provider) -> &'static str {
-    match provider {
-        Provider::Rippling => "Rippling",
-        other => other.as_str(),
-    }
-}
-
 fn eval_leavers_removed(
     ctx: &EvalContext<'_>,
     inputs: &Inputs,
@@ -1796,6 +1791,17 @@ fn eval_leavers_removed(
             )],
         );
     }
+    if !inputs.hr_roster_conflicts.is_empty() {
+        return not_judged(
+            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            vec![ctx.observation(
+                "evidence-gap-roster",
+                "Evidence gap",
+                crate::hr_roster::multiple_sources_detail(&inputs.hr_roster_conflicts),
+                "Open Compliance people roster",
+            )],
+        );
+    }
     let Some(snapshot) = inputs
         .hr_roster
         .as_ref()
@@ -1808,7 +1814,7 @@ fn eval_leavers_removed(
             }
             Some(snapshot) => format!(
                 "The latest people roster from {} on {} was not read in full. Run the HR connector again and rerun Vercel checks.",
-                hr_source_name(snapshot.provider),
+                crate::hr_roster::source_name(snapshot.provider),
                 snapshot.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
             ),
         };
@@ -1983,7 +1989,7 @@ fn eval_leavers_removed(
         coverage = coverage.and(!by_email.is_empty(), CoverageReason::SourceUnavailable);
     }
     let outcome = leaver_verdict(evaluated.iter().map(|leaver| leaver.standing));
-    let source_hr = hr_source_name(snapshot.provider);
+    let source_hr = crate::hr_roster::source_name(snapshot.provider);
     let count = |target: LeaverStanding| {
         evaluated
             .iter()

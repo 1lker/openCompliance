@@ -317,6 +317,14 @@ pub struct Connector {
     actions: Actions,
 }
 
+impl Connector {
+    /// Marks a disconnected response as unconfigured when no server settings remain (for example,
+    /// after disconnecting an unconfigured HR provider that still had an active roster row).
+    pub fn mark_unconfigured(&mut self) {
+        self.collection = CollectionState::NotConfigured;
+    }
+}
+
 /// The bootstrap a provider starts from: environment settings read at start.
 pub struct Bootstrap {
     pub provider: Provider,
