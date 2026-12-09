@@ -250,6 +250,18 @@ pub fn source_name(provider: Provider) -> &'static str {
     }
 }
 
+/// Whether `provider` writes managed-device rows to the shared `device_rosters` table.
+pub fn is_provider(provider: Provider) -> bool {
+    matches!(
+        provider,
+        Provider::Rippling
+            | Provider::Intune
+            | Provider::JamfPro
+            | Provider::Kandji
+            | Provider::Jumpcloud
+    )
+}
+
 /// Enforces the persistence invariant before writing: an incomplete roster holds no devices, and
 /// a complete roster keeps its devices sorted deterministically by `id`.
 fn stored_roster(roster: &Roster) -> Roster {
@@ -562,6 +574,28 @@ pub(crate) fn compose(mut rows: Vec<(Provider, bool, Roster)>) -> Option<Recorde
             .then_with(|| a.0.as_str().cmp(b.0.as_str()))
     });
 
+    let mut ambiguous_serials: BTreeSet<String> = BTreeSet::new();
+    let mut ambiguous_aads: BTreeSet<String> = BTreeSet::new();
+    for (_, _, roster) in &rows {
+        let mut seen_serials: BTreeSet<String> = BTreeSet::new();
+        let mut seen_aads: BTreeSet<String> = BTreeSet::new();
+        for device in &roster.devices {
+            if let Some(serial) = device.serial_number.as_deref().and_then(normalize_serial)
+                && !seen_serials.insert(serial.clone())
+            {
+                ambiguous_serials.insert(serial);
+            }
+            if let Some(aad) = device
+                .entra_device_id
+                .as_deref()
+                .and_then(normalize_entra_device_id)
+                && !seen_aads.insert(aad.clone())
+            {
+                ambiguous_aads.insert(aad);
+            }
+        }
+    }
+
     let mut merged: Vec<Option<(BTreeSet<&'static str>, Device)>> = Vec::new();
     let mut by_serial: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     let mut by_aad: BTreeMap<String, Vec<usize>> = BTreeMap::new();
@@ -576,10 +610,16 @@ pub(crate) fn compose(mut rows: Vec<(Provider, bool, Roster)>) -> Option<Recorde
                 .entra_device_id
                 .as_deref()
                 .and_then(normalize_entra_device_id);
+            let lookup_serial = norm_serial
+                .as_deref()
+                .filter(|serial| !ambiguous_serials.contains(*serial));
+            let lookup_aad = norm_aad
+                .as_deref()
+                .filter(|aad| !ambiguous_aads.contains(*aad));
 
             let serial_match = unique_compatible_match(
                 &by_serial,
-                norm_serial.as_deref(),
+                lookup_serial,
                 &merged,
                 provider_slug,
                 norm_serial.as_deref(),
@@ -587,7 +627,7 @@ pub(crate) fn compose(mut rows: Vec<(Provider, bool, Roster)>) -> Option<Recorde
             );
             let aad_match = unique_compatible_match(
                 &by_aad,
-                norm_aad.as_deref(),
+                lookup_aad,
                 &merged,
                 provider_slug,
                 norm_serial.as_deref(),
@@ -615,11 +655,13 @@ pub(crate) fn compose(mut rows: Vec<(Provider, bool, Roster)>) -> Option<Recorde
                         let merged_serial = target_device
                             .serial_number
                             .as_deref()
-                            .and_then(normalize_serial);
+                            .and_then(normalize_serial)
+                            .filter(|serial| !ambiguous_serials.contains(serial));
                         let merged_aad = target_device
                             .entra_device_id
                             .as_deref()
-                            .and_then(normalize_entra_device_id);
+                            .and_then(normalize_entra_device_id)
+                            .filter(|aad| !ambiguous_aads.contains(aad));
                         rewrite_index(&mut by_serial, other_idx, target_idx);
                         rewrite_index(&mut by_aad, other_idx, target_idx);
                         register_index(&mut by_serial, merged_serial, target_idx);
@@ -633,8 +675,16 @@ pub(crate) fn compose(mut rows: Vec<(Provider, bool, Roster)>) -> Option<Recorde
                                 ..device
                             },
                         )));
-                        register_index(&mut by_serial, norm_serial, new_idx);
-                        register_index(&mut by_aad, norm_aad, new_idx);
+                        register_index(
+                            &mut by_serial,
+                            norm_serial.filter(|serial| !ambiguous_serials.contains(serial)),
+                            new_idx,
+                        );
+                        register_index(
+                            &mut by_aad,
+                            norm_aad.filter(|aad| !ambiguous_aads.contains(aad)),
+                            new_idx,
+                        );
                     }
                 }
                 (Some(target_idx), _) | (None, Some(target_idx)) => {
@@ -644,11 +694,13 @@ pub(crate) fn compose(mut rows: Vec<(Provider, bool, Roster)>) -> Option<Recorde
                     let merged_serial = target_device
                         .serial_number
                         .as_deref()
-                        .and_then(normalize_serial);
+                        .and_then(normalize_serial)
+                        .filter(|serial| !ambiguous_serials.contains(serial));
                     let merged_aad = target_device
                         .entra_device_id
                         .as_deref()
-                        .and_then(normalize_entra_device_id);
+                        .and_then(normalize_entra_device_id)
+                        .filter(|aad| !ambiguous_aads.contains(aad));
                     register_index(&mut by_serial, merged_serial, target_idx);
                     register_index(&mut by_aad, merged_aad, target_idx);
                 }
@@ -661,8 +713,16 @@ pub(crate) fn compose(mut rows: Vec<(Provider, bool, Roster)>) -> Option<Recorde
                             ..device
                         },
                     )));
-                    register_index(&mut by_serial, norm_serial, new_idx);
-                    register_index(&mut by_aad, norm_aad, new_idx);
+                    register_index(
+                        &mut by_serial,
+                        norm_serial.filter(|serial| !ambiguous_serials.contains(serial)),
+                        new_idx,
+                    );
+                    register_index(
+                        &mut by_aad,
+                        norm_aad.filter(|aad| !ambiguous_aads.contains(aad)),
+                        new_idx,
+                    );
                 }
             }
         }
@@ -1470,5 +1530,251 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(blocked_bridge.roster.devices.len(), 3);
+    }
+
+    #[test]
+    fn compose_refuses_within_provider_duplicate_keys_regardless_of_snapshot_order() {
+        let t1 = Utc.with_ymd_and_hms(2026, 12, 8, 8, 0, 0).unwrap();
+        let t2 = Utc.with_ymd_and_hms(2026, 12, 8, 9, 0, 0).unwrap();
+        let t3 = Utc.with_ymd_and_hms(2026, 12, 8, 10, 0, 0).unwrap();
+
+        let make_device = |id: &str, serial: Option<&str>, aad: Option<&str>| Device {
+            id: id.to_owned(),
+            serial_number: serial.map(str::to_owned),
+            hostname: Some(format!("{id}.corp.example")),
+            entra_device_id: aad.map(str::to_owned),
+            platform: Platform::Windows,
+            source_platform: Some("Windows".to_owned()),
+        };
+
+        // 1. Duplicate serial in Kandji vs single Intune in both `as_of` orders.
+        let kandji_dups = vec![
+            make_device("k-1", Some("  dup-1  "), None),
+            make_device("k-2", Some("  dup-1  "), None),
+        ];
+        let intune_single = vec![make_device(
+            "i-1",
+            Some("DUP-1"),
+            Some("11110000-0000-4000-8000-000000000001"),
+        )];
+
+        let kandji_newer = compose(vec![
+            (
+                Provider::Kandji,
+                true,
+                Roster {
+                    as_of: t2,
+                    complete: true,
+                    devices: kandji_dups.clone(),
+                },
+            ),
+            (
+                Provider::Intune,
+                true,
+                Roster {
+                    as_of: t1,
+                    complete: true,
+                    devices: intune_single.clone(),
+                },
+            ),
+        ])
+        .unwrap();
+        let ids: Vec<&str> = kandji_newer
+            .roster
+            .devices
+            .iter()
+            .map(|d| d.id.as_str())
+            .collect();
+        assert_eq!(ids, vec!["intune:i-1", "kandji:k-1", "kandji:k-2"]);
+
+        let intune_newer = compose(vec![
+            (
+                Provider::Intune,
+                true,
+                Roster {
+                    as_of: t2,
+                    complete: true,
+                    devices: intune_single,
+                },
+            ),
+            (
+                Provider::Kandji,
+                true,
+                Roster {
+                    as_of: t1,
+                    complete: true,
+                    devices: kandji_dups,
+                },
+            ),
+        ])
+        .unwrap();
+        assert_eq!(intune_newer.roster.devices.len(), 3);
+        let reversed_ids: Vec<&str> = intune_newer
+            .roster
+            .devices
+            .iter()
+            .map(|d| d.id.as_str())
+            .collect();
+        assert_eq!(reversed_ids, vec!["intune:i-1", "kandji:k-1", "kandji:k-2"]);
+
+        // 2. Duplicate Entra device ID in Rippling vs single Intune in both `as_of` orders.
+        let rippling_aad_dups = vec![
+            make_device(
+                "r-1",
+                None,
+                Some("  EEEE0000-0000-4000-8000-000000000001  "),
+            ),
+            make_device("r-2", None, Some("eeee0000-0000-4000-8000-000000000001")),
+        ];
+        let intune_aad_single = vec![make_device(
+            "i-1",
+            None,
+            Some("eeee0000-0000-4000-8000-000000000001"),
+        )];
+
+        for (rippling_as_of, intune_as_of) in [(t2, t1), (t1, t2)] {
+            let composed = compose(vec![
+                (
+                    Provider::Rippling,
+                    true,
+                    Roster {
+                        as_of: rippling_as_of,
+                        complete: true,
+                        devices: rippling_aad_dups.clone(),
+                    },
+                ),
+                (
+                    Provider::Intune,
+                    true,
+                    Roster {
+                        as_of: intune_as_of,
+                        complete: true,
+                        devices: intune_aad_single.clone(),
+                    },
+                ),
+            ])
+            .unwrap();
+            assert_eq!(composed.roster.devices.len(), 3);
+        }
+
+        // 3. 3-MDM symmetry: Intune (1) + Jamf Pro (1) + Kandji (2) sharing DUP-3M emit 4 devices
+        //    regardless of snapshot ordering.
+        for (intune_t, jamf_t, kandji_t) in [(t3, t2, t1), (t2, t1, t3)] {
+            let composed = compose(vec![
+                (
+                    Provider::Intune,
+                    true,
+                    Roster {
+                        as_of: intune_t,
+                        complete: true,
+                        devices: vec![make_device("i-3m", Some("DUP-3M"), None)],
+                    },
+                ),
+                (
+                    Provider::JamfPro,
+                    true,
+                    Roster {
+                        as_of: jamf_t,
+                        complete: true,
+                        devices: vec![make_device("j-3m", Some("DUP-3M"), None)],
+                    },
+                ),
+                (
+                    Provider::Kandji,
+                    true,
+                    Roster {
+                        as_of: kandji_t,
+                        complete: true,
+                        devices: vec![
+                            make_device("k-3m-1", Some("DUP-3M"), None),
+                            make_device("k-3m-2", Some("DUP-3M"), None),
+                        ],
+                    },
+                ),
+            ])
+            .unwrap();
+            assert_eq!(composed.roster.devices.len(), 4);
+        }
+
+        // 4. Mixed-key invariant: duplicate OEM serial "0" with distinct Entra IDs merges
+        //    symmetrically via unique Entra ID when compatible, and still refuses conflicting
+        //    raw serial numbers via `keys_compatible`.
+        let e1 = "aaaa0000-0000-4000-8000-000000000001";
+        let e2 = "aaaa0000-0000-4000-8000-000000000002";
+        let intune_mixed = vec![
+            make_device("i-1", Some("0"), Some(e1)),
+            make_device("i-2", Some("0"), Some(e2)),
+        ];
+        for (intune_t, rippling_t) in [(t2, t1), (t1, t2)] {
+            let compatible = compose(vec![
+                (
+                    Provider::Intune,
+                    true,
+                    Roster {
+                        as_of: intune_t,
+                        complete: true,
+                        devices: intune_mixed.clone(),
+                    },
+                ),
+                (
+                    Provider::Rippling,
+                    true,
+                    Roster {
+                        as_of: rippling_t,
+                        complete: true,
+                        devices: vec![make_device("r-1", Some("0"), Some(e1))],
+                    },
+                ),
+            ])
+            .unwrap();
+            assert_eq!(compatible.roster.devices.len(), 2);
+
+            let conflicting = compose(vec![
+                (
+                    Provider::Intune,
+                    true,
+                    Roster {
+                        as_of: intune_t,
+                        complete: true,
+                        devices: intune_mixed.clone(),
+                    },
+                ),
+                (
+                    Provider::Rippling,
+                    true,
+                    Roster {
+                        as_of: rippling_t,
+                        complete: true,
+                        devices: vec![make_device("r-conflict", Some("REAL-SN"), Some(e1))],
+                    },
+                ),
+            ])
+            .unwrap();
+            assert_eq!(conflicting.roster.devices.len(), 3);
+        }
+
+        // 5. `is_provider` identifies exactly the five device-roster providers.
+        for provider in [
+            Provider::Rippling,
+            Provider::Intune,
+            Provider::JamfPro,
+            Provider::Kandji,
+            Provider::Jumpcloud,
+        ] {
+            assert!(
+                is_provider(provider),
+                "{provider:?} must be a roster provider"
+            );
+        }
+        for provider in [
+            Provider::Github,
+            Provider::CrowdstrikeFalcon,
+            Provider::MicrosoftDefenderEndpoint,
+        ] {
+            assert!(
+                !is_provider(provider),
+                "{provider:?} must not be a roster provider"
+            );
+        }
     }
 }

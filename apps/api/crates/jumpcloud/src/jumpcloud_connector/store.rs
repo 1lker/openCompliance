@@ -158,12 +158,19 @@ pub(crate) struct NewConnection<'a> {
 }
 
 /// Stores or replaces the workspace's JumpCloud connection and raises `claim_fence` so any
-/// in-flight run from an earlier connection records nothing.
+/// in-flight run from an earlier connection records nothing. Returns the previously connected
+/// `org_id`, if any.
 pub(crate) async fn connect(
     connection: &mut PgConnection,
     member: &crate::access::Member,
     new: NewConnection<'_>,
-) -> Result<(), sqlx::Error> {
+) -> Result<Option<String>, sqlx::Error> {
+    let previous_org_id = sqlx::query_scalar::<_, String>(
+        "SELECT org_id FROM jumpcloud_connections WHERE workspace_id = $1 FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .fetch_optional(&mut *connection)
+    .await?;
     let org_name = bounded_org_name(new.org_name, new.org_id);
     sqlx::query(
         "INSERT INTO jumpcloud_connections
@@ -201,7 +208,7 @@ pub(crate) async fn connect(
     .bind(&member.member_id)
     .execute(connection)
     .await?;
-    Ok(())
+    Ok(previous_org_id)
 }
 
 /// Locks the connection and returns whether it is still the one with `claim_fence`.

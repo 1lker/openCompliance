@@ -25,7 +25,9 @@ use open_compliance_azure::azure;
 use open_compliance_azure_devops::azure_devops;
 use open_compliance_bitbucket::bitbucket;
 use open_compliance_cloudflare::cloudflare;
-use open_compliance_connectors::{checks, connector_contract, connector_inventory, test_settings};
+use open_compliance_connectors::{
+    checks, connector_contract, connector_inventory, device_roster, test_settings,
+};
 use open_compliance_controls::{check_review, control_register, framework_packs, test_catalog};
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, api_tokens, capabilities, config, errors,

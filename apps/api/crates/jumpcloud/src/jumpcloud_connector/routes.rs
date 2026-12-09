@@ -502,7 +502,7 @@ pub async fn connect(
     {
         return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     }
-    store::connect(
+    let previous_org_id = store::connect(
         &mut tx,
         &member,
         NewConnection {
@@ -517,6 +517,11 @@ pub async fn connect(
     )
     .await
     .map_err(errors::database_input)?;
+    if previous_org_id.as_deref() != Some(org_id.as_str()) {
+        device_roster::remove(&mut tx, &member.workspace_id, Provider::Jumpcloud)
+            .await
+            .map_err(errors::database_unavailable)?;
+    }
     health::record_change(
         &mut tx,
         &member.workspace_id,

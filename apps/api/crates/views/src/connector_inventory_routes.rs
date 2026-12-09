@@ -22,7 +22,7 @@ use crate::{
         secret_reference::{self, ReferenceError},
         store,
     },
-    crowdstrike_falcon, digitalocean_connector, entra, errors,
+    crowdstrike_falcon, device_roster, digitalocean_connector, entra, errors,
     github_inventory::{self as github, ResourceCheck},
     github_routes::{self, ActiveKey, Connection},
     gitlab, google_routes, heroku_connector, intune, jamf_pro, jumpcloud_connector, kandji,
@@ -1323,22 +1323,29 @@ async fn set_connected(
             .await
             .map_err(errors::database_unavailable)?;
             bootstrap.has_connection = false;
-        } else if row.disconnected_at.is_none() != connected {
-            store::set_connected(
-                &mut tx,
-                &member.workspace_id,
-                bootstrap.provider,
-                connected,
-                &member.member_id,
-            )
-            .await
-            .map_err(errors::database_unavailable)?;
-            event(
-                &mut tx,
-                &member,
-                if connected { RECONNECTED } else { DISCONNECTED },
-            )
-            .await?;
+        } else {
+            if row.disconnected_at.is_none() != connected {
+                store::set_connected(
+                    &mut tx,
+                    &member.workspace_id,
+                    bootstrap.provider,
+                    connected,
+                    &member.member_id,
+                )
+                .await
+                .map_err(errors::database_unavailable)?;
+                event(
+                    &mut tx,
+                    &member,
+                    if connected { RECONNECTED } else { DISCONNECTED },
+                )
+                .await?;
+            }
+            if !connected && device_roster::is_provider(bootstrap.provider) {
+                device_roster::remove(&mut tx, &member.workspace_id, bootstrap.provider)
+                    .await
+                    .map_err(errors::database_unavailable)?;
+            }
         }
     }
     let mut connector = describe(&mut tx, &member.workspace_id, &bootstrap)
