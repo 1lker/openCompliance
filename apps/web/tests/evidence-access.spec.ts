@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import { expect, test, type Page } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
+import { expectOneToastOnly, notifications } from "./support/toast";
 
 const project = process.env.OPEN_COMPLIANCE_ACCESS_TEST_PROJECT;
 
@@ -138,7 +139,8 @@ test("export stays bound to the workspace shown after the shared cookie changes"
   expect(staleExport.request().postDataJSON()).toEqual({ workspaceId: "alpha" });
   expect(staleExport.status()).toBe(404);
   expect(staleExport.headers()["content-disposition"]).toBeUndefined();
-  await expect(page.getByRole("alert").filter({ hasText: "Could not download this evidence." })).toBeVisible();
+  await expect(notifications(page).getByText("Could not download this evidence.", { exact: true })).toBeVisible();
+  await expectOneToastOnly(page);
   const mismatch = await page.request.post("/api/checks/shared/export", {
     headers, data: { workspaceId: "alpha" },
   });

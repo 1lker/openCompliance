@@ -4,6 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { paths } from "../src/generated/schema";
 import { routeChecks } from "./support/checkRoutes";
+import { expectOneToastOnly, notifications } from "./support/toast";
 
 type ReviewResponse =
   paths["/api/checks/{id}/review"]["get"]["responses"][200]["content"]["application/json"];
@@ -122,13 +123,14 @@ test("keeps bundle access scoped and sanitizes unavailable responses", async ({ 
 
   session = "authenticated";
   await page.reload();
-  const feedback = page.getByRole("alert").filter({ hasText: "Could not download this verification bundle." });
+  const failureMessage = "Could not download this verification bundle.";
   for (const failure of [403, 404]) {
     status = failure;
     const response = page.waitForResponse(bundlePath);
     await openAndClickBundle(page);
     expect((await response).status()).toBe(failure);
-    await expect(feedback).toBeVisible();
+    await expect(notifications(page).getByText(failureMessage, { exact: true })).toBeVisible();
+    await expectOneToastOnly(page);
     await expect(page.getByText("Private diagnostic fixture")).toHaveCount(0);
     expect(downloads).toBe(0);
   }
