@@ -11400,7 +11400,8 @@ export interface components {
             reviewDueOn?: string | null;
             /**
              * Format: int32
-             * @description Months between reviews; null when the control has none, and on an older revision.
+             * @description Months between reviews recorded on this revision; null when the control has none or on an
+             *     older legacy revision written before review intervals were stored in each revision.
              */
             reviewIntervalMonths?: number | null;
             reviewState?: null | components["schemas"]["ReviewState"];
@@ -11515,6 +11516,13 @@ export interface components {
             before: null | components["schemas"]["PersonRef"];
             /** @enum {string} */
             field: "evidence_assignee";
+        } | {
+            /** Format: int32 */
+            after: number | null;
+            /** Format: int32 */
+            before: number | null;
+            /** @enum {string} */
+            field: "review_interval_months";
         };
         /** @description An applicable control without current evidence. */
         ControlGap: {
@@ -48438,7 +48446,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Review interval saved; the schedule after it */
+            /** @description Review interval saved (recording a new revision when changed); the schedule after it */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -48476,6 +48484,15 @@ export interface operations {
             };
             /** @description Control unavailable in this scope */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control reached the revision limit */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

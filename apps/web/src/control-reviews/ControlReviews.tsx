@@ -267,7 +267,14 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
   async function saveInterval(months: number | null) {
     setError("");
     try {
-      scheduleChanged(await interval.mutateAsync({ months, signal: withRequestTimeout() }));
+      const signal = withRequestTimeout();
+      const next = await interval.mutateAsync({ months, signal });
+      if (next.revision > control.revision) {
+        const latest = await onReloadControl(signal);
+        if (latest) onControlChange(latest);
+      } else {
+        scheduleChanged(next);
+      }
       close();
       toast.done("Review interval saved.");
     } catch (failure) {

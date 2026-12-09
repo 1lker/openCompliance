@@ -24174,7 +24174,7 @@
         },
         "responses": {
           "200": {
-            "description": "Review interval saved; the schedule after it",
+            "description": "Review interval saved (recording a new revision when changed); the schedule after it",
             "content": {
               "application/json": {
                 "schema": {
@@ -24215,6 +24215,16 @@
           },
           "404": {
             "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Control reached the revision limit",
             "content": {
               "application/json": {
                 "schema": {
@@ -66794,7 +66804,7 @@
                   "null"
                 ],
                 "format": "int32",
-                "description": "Months between reviews; null when the control has none, and on an older revision."
+                "description": "Months between reviews recorded on this revision; null when the control has none or on an\nolder legacy revision written before review intervals were stored in each revision."
               },
               "reviewState": {
                 "oneOf": [
@@ -67262,6 +67272,36 @@
                 "type": "string",
                 "enum": [
                   "evidence_assignee"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32"
+              },
+              "before": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "review_interval_months"
                 ]
               }
             }
