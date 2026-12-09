@@ -1468,7 +1468,7 @@ test(
     await expect(systemsList).toContainText("Omar Haddad");
     await expect(page.getByText("0 of 2 system tasks closed")).toBeVisible();
     await expect(page.getByText("Request accepted and system tasks opened")).toBeVisible();
-    expect(await recordsInWordsViolations(page)).toEqual([]);
+    expect(recordsInWordsViolations(await page.locator("body").innerText(), "dsr-detail")).toEqual([]);
 
     // Accessibility check on the accepted DSR page with linked tasks.
     const a11y = await scanAccessibility(page, (axe) =>
