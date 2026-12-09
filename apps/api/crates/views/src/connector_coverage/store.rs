@@ -206,7 +206,9 @@ async fn progress(
                         .iter()
                         .map(|scope| unread_from_scope(provider, kind, configured, scope))
                         .collect(),
-                    Scopes::UnlistedOrg { org, run_failure, .. } => {
+                    Scopes::UnlistedOrg {
+                        org, run_failure, ..
+                    } => {
                         let mut items: Vec<UnreadScope> = partial
                             .iter()
                             .map(|scope| {

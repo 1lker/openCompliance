@@ -64,7 +64,11 @@ impl Scopes<'_> {
         match self {
             Self::Recorded | Self::Unlisted => true,
             Self::Only(scopes) => scopes.contains(target),
-            Self::UnlistedOrg { known, org, run_failure } => {
+            Self::UnlistedOrg {
+                known,
+                org,
+                run_failure,
+            } => {
                 if run_failure.is_some() {
                     known.contains(target) && target != *org
                 } else {
