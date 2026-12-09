@@ -5,6 +5,7 @@
 pub mod critical;
 pub mod defender_alerts;
 pub mod essential_eight;
+pub mod server_log_alerts;
 
 pub use critical::{
     CATALOG_NSG_NO_ALL_PORTS, CATALOG_RBAC_NO_DISABLED_ACCOUNTS, CATALOG_RBAC_NO_GUEST_OWNERS,
@@ -14,6 +15,10 @@ pub use critical::{
 };
 pub use defender_alerts::{
     CATALOG as CATALOG_DEFENDER_ALERTS_TIMELY_TRIAGE, RULE as DEFENDER_ALERTS_TIMELY_TRIAGE,
+};
+pub use server_log_alerts::{
+    CATALOG as CATALOG_MONITOR_SERVER_LOG_COLLECTION_AND_ALERTS,
+    RULE as MONITOR_SERVER_LOG_COLLECTION_AND_ALERTS,
 };
 pub use essential_eight::{
     BACKUP_COVERAGE_AND_JOBS, BACKUP_COVERAGE_AND_JOBS_V1, BACKUP_RESTORE_JOBS,
@@ -34,7 +39,7 @@ pub use essential_eight::{
     VM_OS_VERSION_AND_EOL_V2,
 };
 
-pub const PARAMETERS: [crate::test_settings::RuleParameters; 10] = [
+pub const PARAMETERS: [crate::test_settings::RuleParameters; 11] = [
     essential_eight::PARAMETERS[0],
     essential_eight::PARAMETERS[1],
     essential_eight::PARAMETERS[2],
@@ -45,6 +50,7 @@ pub const PARAMETERS: [crate::test_settings::RuleParameters; 10] = [
     essential_eight::PARAMETERS[7],
     essential_eight::PARAMETERS[8],
     defender_alerts::PARAMETERS,
+    server_log_alerts::PARAMETERS,
 ];
 
 pub const PARAMETER_INPUTS: &[crate::test_settings::RuleParameterInput] = &[
@@ -64,7 +70,7 @@ pub const PARAMETER_INPUTS: &[crate::test_settings::RuleParameterInput] = &[
     defender_alerts::PARAMETER_INPUTS[4],
 ];
 
-pub const JUDGES: [crate::connector_contract::portable::Judge; 10] = [
+pub const JUDGES: [crate::connector_contract::portable::Judge; 11] = [
     essential_eight::JUDGES[0],
     essential_eight::JUDGES[1],
     essential_eight::JUDGES[2],
@@ -75,6 +81,7 @@ pub const JUDGES: [crate::connector_contract::portable::Judge; 10] = [
     essential_eight::JUDGES[7],
     essential_eight::JUDGES[8],
     defender_alerts::JUDGE,
+    server_log_alerts::JUDGE,
 ];
 
 use chrono::{DateTime, Utc};
@@ -207,7 +214,7 @@ pub const ACTIVITY_LOG_EXPORTED: RuleIdentity = rule(
 );
 
 /// Every shipped Azure test, in the order the connection screen lists them.
-pub const RULES: [RuleIdentity; 30] = [
+pub const RULES: [RuleIdentity; 31] = [
     DEFENDER_PLANS,
     SECURITY_CONTACT,
     ALERT_NOTIFICATIONS,
@@ -238,6 +245,7 @@ pub const RULES: [RuleIdentity; 30] = [
     SQL_AUDITING_ENABLED,
     SQL_TDE_ENABLED,
     DEFENDER_ALERTS_TIMELY_TRIAGE,
+    MONITOR_SERVER_LOG_COLLECTION_AND_ALERTS,
 ];
 
 /// Every Azure Resource Manager permission a run reads with: the subscription itself and each
@@ -298,7 +306,7 @@ pub(super) const fn version(
 }
 
 /// The catalog entries of the Azure tests, listed in the shipped test catalog.
-pub const CATALOG: [CatalogRule; 30] = [
+pub const CATALOG: [CatalogRule; 31] = [
     CatalogRule {
         rule: DEFENDER_PLANS,
         resource_scope: "The Defender for Cloud pricing configuration of each configured Azure subscription.",
@@ -450,6 +458,7 @@ pub const CATALOG: [CatalogRule; 30] = [
     CATALOG_SQL_AUDITING_ENABLED,
     CATALOG_SQL_TDE_ENABLED,
     CATALOG_DEFENDER_ALERTS_TIMELY_TRIAGE,
+    CATALOG_MONITOR_SERVER_LOG_COLLECTION_AND_ALERTS,
 ];
 
 /// What one rule found in one subscription.
@@ -1193,11 +1202,19 @@ fn evaluate(
                 defender_alerts::unreadable_replay(&e8_settings.defender_alerts);
             eval.settings = Some(settings);
             eval.judged = Some(judged);
+        } else if rule.id == MONITOR_SERVER_LOG_COLLECTION_AND_ALERTS.id {
+            let (settings, judged) =
+                server_log_alerts::unreadable_replay(&e8_settings.server_log_alerts);
+            eval.settings = Some(settings);
+            eval.judged = Some(judged);
         }
         return eval;
     }
     if rule.id == DEFENDER_ALERTS_TIMELY_TRIAGE.id {
         return defender_alerts::evaluate(snapshot, &e8_settings.defender_alerts, as_of);
+    }
+    if rule.id == MONITOR_SERVER_LOG_COLLECTION_AND_ALERTS.id {
+        return server_log_alerts::evaluate(snapshot, &e8_settings.server_log_alerts, as_of);
     }
     if let Some(eval) = essential_eight::evaluate(rule, snapshot, e8_settings, as_of) {
         return eval;

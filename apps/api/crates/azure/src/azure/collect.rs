@@ -243,6 +243,7 @@ pub(crate) struct Snapshot {
     /// Data Collection Rules referenced by VM associations outside the subscription's own DCR
     /// listing (e.g. a centralized Management subscription), keyed by lowercased ARM resource ID.
     pub(crate) referenced_dcrs: HashMap<String, Result<Value, SourceError>>,
+    pub(crate) scheduled_query_rules: Listing,
     pub(crate) role_definitions: Listing,
     pub(crate) recovery_vaults: RecoveryVaults,
     pub(crate) backup_vaults: BackupVaults,
@@ -280,6 +281,7 @@ impl Snapshot {
             guest_config_assignments: Listing::default(),
             data_collection_rules: Listing::default(),
             referenced_dcrs: HashMap::new(),
+            scheduled_query_rules: Listing::default(),
             role_definitions: Listing::default(),
             recovery_vaults: RecoveryVaults::default(),
             backup_vaults: BackupVaults::default(),
@@ -795,6 +797,14 @@ pub(crate) async fn snapshot_for_run(
         url("Microsoft.Authorization/roleDefinitions", PERMISSIONS_API),
     )
     .await;
+    let scheduled_query_rules = list_all(
+        fetch,
+        url(
+            "Microsoft.Insights/scheduledQueryRules",
+            super::rules::server_log_alerts::SCHEDULED_QUERY_RULES_API,
+        ),
+    )
+    .await;
 
     let rsvs = list_all(
         fetch,
@@ -1071,6 +1081,7 @@ pub(crate) async fn snapshot_for_run(
         guest_config_assignments,
         data_collection_rules,
         referenced_dcrs,
+        scheduled_query_rules,
         role_definitions,
         recovery_vaults: RecoveryVaults {
             vaults: rsvs,

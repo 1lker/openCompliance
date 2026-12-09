@@ -4448,6 +4448,24 @@
       ]
     },
     {
+      "rule": "azure-monitor-server-log-collection-and-alerts",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "azure_monitor_server_log_collection_and_alerts"
+      },
+      "review": "Evidences that running Azure Windows and Linux VMs (segmented into internet-facing for ISM-1906 and non-internet-facing for ISM-1907) route required security event logs via local or cross-subscription Azure Monitor Data Collection Rules to Log Analytics workspaces covered by active workspace-scoped Scheduled Query Rules notifying an Action Group or operator-declared Microsoft Sentinel / external SIEM workspaces. Provides partial automated evidence for Essential Eight timely analysis of internet-facing and non-internet-facing server event logs (ISM-1906, ISM-1907); Microsoft Sentinel analytics rule inspection, KQL log-content queries, and human SOC review remain manual evidence.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1906",
+            "ISM-1907"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "azure-nsg-no-all-ports-from-internet",
       "source": {
         "file": "tests-azure.json",

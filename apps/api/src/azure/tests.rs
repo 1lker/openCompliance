@@ -465,6 +465,7 @@ fn compliant() -> Recorded {
                             "Microsoft-Windows-AppLocker/MSI and Script!*",
                             "Microsoft-Windows-AppLocker/Packaged app-Execution!*",
                             "Microsoft-Windows-PowerShell/Operational!*",
+                            "Security!*",
                             "Security!*[System[(EventID=4688)]]"
                         ]
                     }],
@@ -494,6 +495,23 @@ fn compliant() -> Recorded {
             "id": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleDefinitions/{OWNER_ROLE_GUID}"),
             "name": OWNER_ROLE_GUID,
             "properties": { "roleName": "Owner", "type": "BuiltInRole" }
+        }]),
+    );
+    recorded.list(
+        "Microsoft.Insights/scheduledQueryRules",
+        rules::server_log_alerts::SCHEDULED_QUERY_RULES_API,
+        json!([{
+            "id": format!("/subscriptions/{SUBSCRIPTION}/resourceGroups/northwind-ops/providers/Microsoft.Insights/scheduledQueryRules/server-security-alerts"),
+            "name": "server-security-alerts",
+            "properties": {
+                "enabled": true,
+                "scopes": ["/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-ops/providers/Microsoft.OperationalInsights/workspaces/northwind-logs"],
+                "evaluationFrequency": "PT5M",
+                "windowSize": "PT15M",
+                "actions": {
+                    "actionGroups": ["/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-ops/providers/Microsoft.Insights/actionGroups/secops"]
+                }
+            }
         }]),
     );
     let default_role_assignments = json!({
@@ -680,6 +698,7 @@ fn essential_eight_settings() -> EssentialEightSettings {
         .with_backup_soft_delete_min_days(14)
         .with_require_backup_mua(false)
         .with_defender_alert_slas("High", "24", None, None, None)
+        .with_server_log_alert_rules(&["server-security-alerts"])
 }
 
 fn config(parameters: Parameters) -> Config {

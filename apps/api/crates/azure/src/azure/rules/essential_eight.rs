@@ -1008,6 +1008,7 @@ pub struct EssentialEightSettings {
     pub backup_resilience: Settings,
     pub online_runtimes: Settings,
     pub defender_alerts: Settings,
+    pub server_log_alerts: Settings,
 }
 
 impl EssentialEightSettings {
@@ -1024,6 +1025,7 @@ impl EssentialEightSettings {
             backup_resilience: Settings::defaults(PARAMETERS[6].parameters),
             online_runtimes: Settings::defaults(PARAMETERS[7].parameters),
             defender_alerts: Settings::defaults(super::defender_alerts::PARAMETERS.parameters),
+            server_log_alerts: Settings::defaults(super::server_log_alerts::PARAMETERS.parameters),
         }
     }
 
@@ -1058,6 +1060,12 @@ impl EssentialEightSettings {
                 &mut *connection,
                 workspace,
                 &super::defender_alerts::PARAMETERS,
+            )
+            .await?,
+            server_log_alerts: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &super::server_log_alerts::PARAMETERS,
             )
             .await?,
         })
@@ -1315,6 +1323,17 @@ impl EssentialEightSettings {
                 },
             );
         }
+        self
+    }
+
+    pub fn with_server_log_alert_rules(mut self, patterns: &[&str]) -> Self {
+        self.server_log_alerts = self.server_log_alerts.with_for(
+            super::server_log_alerts::PARAMETERS.parameters,
+            super::server_log_alerts::REQUIRED_SCHEDULED_QUERY_RULES.key,
+            SettingValue::Names {
+                names: patterns.iter().map(|pattern| (*pattern).to_owned()).collect(),
+            },
+        );
         self
     }
 }

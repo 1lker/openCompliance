@@ -5545,6 +5545,7 @@
         "google-cloud.cloud-logging-app-control-events@2",
         "aws-cloudwatch-app-control-event-logging@2",
         "azure-monitor-dcr-windows-event-logging@1",
+        "azure-monitor-server-log-collection-and-alerts@1",
         "google-cloud.audit-logs-data-access@1",
         "azure-sql-auditing-enabled@1",
         "jumpcloud.directory-insights-enabled@1",

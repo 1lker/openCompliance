@@ -1861,6 +1861,10 @@ mod tests {
             ("azure-unsupported-online-service-runtimes", &["ISM-1905"]),
             ("azure-defender-alerts-timely-triage", &["ISM-1228"]),
             (
+                "azure-monitor-server-log-collection-and-alerts",
+                &["ISM-1906", "ISM-1907"],
+            ),
+            (
                 "microsoft-entra-id-backup-role-assignment-controls",
                 &[
                     "ISM-1705", "ISM-1706", "ISM-1707", "ISM-1812", "ISM-1813", "ISM-1814",
@@ -1907,7 +1911,9 @@ mod tests {
         // Excluded manual/non-automatable ISM controls and unautomated E8-CC cross-cutting
         // controls must not be directly mapped by any shipped test.
         let pack = catalogue::find("au-essential-eight", "2023-11-ism-2026.09.4").unwrap();
-        let automated_e8_cc: BTreeSet<&str> = ["ISM-1228"].into_iter().collect();
+        let automated_e8_cc: BTreeSet<&str> = ["ISM-1228", "ISM-1906", "ISM-1907"]
+            .into_iter()
+            .collect();
         let mut forbidden: BTreeSet<&str> =
             ["ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703"]
                 .into_iter()
@@ -1933,7 +1939,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(e8_covered.len(), 44, "{e8_covered:?}");
+        assert_eq!(e8_covered.len(), 46, "{e8_covered:?}");
 
         // Keep requirements.json strictly ordered by rule identifier so each connector's entries
         // remain within its own block for clean merges.
@@ -2066,13 +2072,13 @@ mod tests {
             .filter(|supported| supported.framework == E8)
             .map(|supported| supported.identifier.to_owned())
             .collect();
-        assert_eq!(tested_e8.len(), 44, "{tested_e8:?}");
+        assert_eq!(tested_e8.len(), 46, "{tested_e8:?}");
 
         // Manual-only and out-of-scope controls (ISM-1810, ISM-1582, ISM-1676, ISM-1890,
         // ISM-1703, and unautomated E8-CC) remain unmapped.
         for excluded in [
             "ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703", "ISM-0109", "ISM-0123",
-            "ISM-0140", "ISM-1807", "ISM-1808", "ISM-1815", "ISM-1819", "ISM-1906", "ISM-1907",
+            "ISM-0140", "ISM-1807", "ISM-1808", "ISM-1815", "ISM-1819",
         ] {
             assert!(!tested_e8.contains(excluded), "{excluded} must stay manual");
         }
