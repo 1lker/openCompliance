@@ -38,7 +38,7 @@ pub struct NotificationAndAlertCounts {
 }
 
 /// Every connector provider in deterministic catalog order.
-pub const ALL_PROVIDERS: [Provider; 27] = [
+pub const ALL_PROVIDERS: [Provider; 32] = [
     Provider::Github,
     Provider::GoogleWorkspace,
     Provider::GoogleCloud,
@@ -66,6 +66,11 @@ pub const ALL_PROVIDERS: [Provider; 27] = [
     Provider::CrowdstrikeFalcon,
     Provider::MicrosoftDefenderEndpoint,
     Provider::Datadog,
+    Provider::Knowbe4,
+    Provider::Onepassword,
+    Provider::Pagerduty,
+    Provider::Bamboohr,
+    Provider::Deel,
 ];
 
 fn clamp_non_negative(value: f64) -> f64 {
@@ -822,6 +827,133 @@ pub async fn connector_snapshots(
                     AND inv.provider = 'datadog'
                     AND inv.disconnected_at IS NOT NULL
               )
+        ),
+        knowbe4_sched AS (
+            SELECT s.workspace_id,
+                   s.next_due_at,
+                   s.lease_until,
+                   (SELECT min(r.started_at)
+                    FROM knowbe4_runs r
+                    WHERE r.workspace_id = s.workspace_id
+                      AND NOT r.complete
+                      AND r.id > COALESCE(
+                          (SELECT max(done.id)
+                           FROM knowbe4_runs done
+                           WHERE done.workspace_id = s.workspace_id AND done.complete),
+                          0
+                      )) AS failed_since
+            FROM knowbe4_check_schedules s
+            WHERE s.enabled
+              AND s.next_due_at IS NOT NULL
+              AND s.workspace_id <> $1
+              AND NOT EXISTS (
+                  SELECT 1 FROM connector_inventory inv
+                  WHERE inv.workspace_id = s.workspace_id
+                    AND inv.provider = 'knowbe4'
+                    AND inv.disconnected_at IS NOT NULL
+              )
+        ),
+        onepassword_sched AS (
+            SELECT s.workspace_id,
+                   s.next_due_at,
+                   s.lease_until,
+                   (SELECT min(r.started_at)
+                    FROM onepassword_runs r
+                    WHERE r.workspace_id = s.workspace_id
+                      AND NOT r.complete
+                      AND r.id > COALESCE(
+                          (SELECT max(done.id)
+                           FROM onepassword_runs done
+                           WHERE done.workspace_id = s.workspace_id AND done.complete),
+                          0
+                      )) AS failed_since
+            FROM onepassword_check_schedules s
+            WHERE s.enabled
+              AND s.next_due_at IS NOT NULL
+              AND s.workspace_id <> $1
+              AND NOT EXISTS (
+                  SELECT 1 FROM connector_inventory inv
+                  WHERE inv.workspace_id = s.workspace_id
+                    AND inv.provider = 'onepassword'
+                    AND inv.disconnected_at IS NOT NULL
+              )
+        ),
+        pagerduty_sched AS (
+            SELECT s.workspace_id,
+                   s.next_due_at,
+                   s.lease_until,
+                   (SELECT min(r.started_at)
+                    FROM pagerduty_runs r
+                    WHERE r.workspace_id = s.workspace_id
+                      AND NOT r.complete
+                      AND r.id > COALESCE(
+                          (SELECT max(done.id)
+                           FROM pagerduty_runs done
+                           WHERE done.workspace_id = s.workspace_id AND done.complete),
+                          0
+                      )) AS failed_since
+            FROM pagerduty_check_schedules s
+            WHERE s.enabled
+              AND s.next_due_at IS NOT NULL
+              AND s.workspace_id <> $1
+              AND NOT EXISTS (
+                  SELECT 1 FROM connector_inventory inv
+                  WHERE inv.workspace_id = s.workspace_id
+                    AND inv.provider = 'pagerduty'
+                    AND inv.disconnected_at IS NOT NULL
+              )
+        ),
+        bamboohr_sched AS (
+            SELECT s.workspace_id,
+                   s.next_due_at,
+                   s.lease_until,
+                   (SELECT min(r.started_at)
+                    FROM bamboohr_runs r
+                    WHERE r.workspace_id = s.workspace_id
+                      AND (NOT r.complete OR NOT r.roster_complete)
+                      AND r.id > COALESCE(
+                          (SELECT max(done.id)
+                           FROM bamboohr_runs done
+                           WHERE done.workspace_id = s.workspace_id
+                             AND done.complete AND done.roster_complete),
+                          0
+                      )) AS failed_since
+            FROM bamboohr_check_schedules s
+            WHERE s.enabled
+              AND s.next_due_at IS NOT NULL
+              AND s.workspace_id <> $1
+              AND NOT EXISTS (
+                  SELECT 1 FROM connector_inventory inv
+                  WHERE inv.workspace_id = s.workspace_id
+                    AND inv.provider = 'bamboohr'
+                    AND inv.disconnected_at IS NOT NULL
+              )
+        ),
+        deel_sched AS (
+            SELECT s.workspace_id,
+                   s.next_due_at,
+                   s.lease_until,
+                   (SELECT min(r.started_at)
+                    FROM deel_runs r
+                    WHERE r.workspace_id = s.workspace_id
+                      AND (NOT r.complete OR NOT r.roster_complete)
+                      AND r.id > COALESCE(
+                          (SELECT max(done.id)
+                           FROM deel_runs done
+                           WHERE done.workspace_id = s.workspace_id
+                             AND done.complete AND done.roster_complete),
+                          0
+                      )) AS failed_since
+            FROM deel_check_schedules s
+            WHERE s.enabled
+              AND s.next_due_at IS NOT NULL
+              AND s.workspace_id <> $1
+              AND NOT EXISTS (
+                  SELECT 1 FROM connector_inventory inv
+                  WHERE inv.workspace_id = s.workspace_id
+                    AND inv.provider = 'deel'
+                    AND inv.disconnected_at IS NOT NULL
+              )
         )
         SELECT 'github'::text AS provider,
                COALESCE((
@@ -1486,6 +1618,137 @@ pub async fn connector_snapshots(
                 WHERE workspace_id <> $1 AND NOT complete),
                (SELECT count(*)
                 FROM datadog_sched
+                WHERE next_due_at <= statement_timestamp()
+                  AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
+
+        UNION ALL
+
+        SELECT 'knowbe4'::text,
+               COALESCE((
+                   SELECT max(GREATEST(
+                       0.0::double precision,
+                       EXTRACT(EPOCH FROM (statement_timestamp() - next_due_at))::double precision,
+                       COALESCE(
+                           EXTRACT(EPOCH FROM (statement_timestamp() - failed_since))::double precision,
+                           0.0::double precision
+                       )
+                   ))
+                   FROM knowbe4_sched
+               ), 0.0::double precision),
+               COALESCE(EXTRACT(EPOCH FROM (
+                   SELECT max(finished_at) FROM knowbe4_runs WHERE workspace_id <> $1 AND complete
+               ))::double precision, 0.0::double precision),
+               (SELECT count(*) FROM knowbe4_runs WHERE workspace_id <> $1 AND NOT complete),
+               (SELECT count(*)
+                FROM knowbe4_sched
+                WHERE next_due_at <= statement_timestamp()
+                  AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
+
+        UNION ALL
+
+        SELECT 'onepassword'::text,
+               COALESCE((
+                   SELECT max(GREATEST(
+                       0.0::double precision,
+                       EXTRACT(EPOCH FROM (statement_timestamp() - next_due_at))::double precision,
+                       COALESCE(
+                           EXTRACT(EPOCH FROM (statement_timestamp() - failed_since))::double precision,
+                           0.0::double precision
+                       )
+                   ))
+                   FROM onepassword_sched
+               ), 0.0::double precision),
+               COALESCE(EXTRACT(EPOCH FROM (
+                   SELECT max(finished_at)
+                   FROM onepassword_runs
+                   WHERE workspace_id <> $1 AND complete
+               ))::double precision, 0.0::double precision),
+               (SELECT count(*)
+                FROM onepassword_runs
+                WHERE workspace_id <> $1 AND NOT complete),
+               (SELECT count(*)
+                FROM onepassword_sched
+                WHERE next_due_at <= statement_timestamp()
+                  AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
+
+        UNION ALL
+
+        SELECT 'pagerduty'::text,
+               COALESCE((
+                   SELECT max(GREATEST(
+                       0.0::double precision,
+                       EXTRACT(EPOCH FROM (statement_timestamp() - next_due_at))::double precision,
+                       COALESCE(
+                           EXTRACT(EPOCH FROM (statement_timestamp() - failed_since))::double precision,
+                           0.0::double precision
+                       )
+                   ))
+                   FROM pagerduty_sched
+               ), 0.0::double precision),
+               COALESCE(EXTRACT(EPOCH FROM (
+                   SELECT max(finished_at)
+                   FROM pagerduty_runs
+                   WHERE workspace_id <> $1 AND complete
+               ))::double precision, 0.0::double precision),
+               (SELECT count(*)
+                FROM pagerduty_runs
+                WHERE workspace_id <> $1 AND NOT complete),
+               (SELECT count(*)
+                FROM pagerduty_sched
+                WHERE next_due_at <= statement_timestamp()
+                  AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
+
+        UNION ALL
+
+        SELECT 'bamboohr'::text,
+               COALESCE((
+                   SELECT max(GREATEST(
+                       0.0::double precision,
+                       EXTRACT(EPOCH FROM (statement_timestamp() - next_due_at))::double precision,
+                       COALESCE(
+                           EXTRACT(EPOCH FROM (statement_timestamp() - failed_since))::double precision,
+                           0.0::double precision
+                       )
+                   ))
+                   FROM bamboohr_sched
+               ), 0.0::double precision),
+               COALESCE(EXTRACT(EPOCH FROM (
+                   SELECT max(finished_at)
+                   FROM bamboohr_runs
+                   WHERE workspace_id <> $1 AND complete AND roster_complete
+               ))::double precision, 0.0::double precision),
+               (SELECT count(*)
+                FROM bamboohr_runs
+                WHERE workspace_id <> $1 AND (NOT complete OR NOT roster_complete)),
+               (SELECT count(*)
+                FROM bamboohr_sched
+                WHERE next_due_at <= statement_timestamp()
+                  AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
+
+        UNION ALL
+
+        SELECT 'deel'::text,
+               COALESCE((
+                   SELECT max(GREATEST(
+                       0.0::double precision,
+                       EXTRACT(EPOCH FROM (statement_timestamp() - next_due_at))::double precision,
+                       COALESCE(
+                           EXTRACT(EPOCH FROM (statement_timestamp() - failed_since))::double precision,
+                           0.0::double precision
+                       )
+                   ))
+                   FROM deel_sched
+               ), 0.0::double precision),
+               COALESCE(EXTRACT(EPOCH FROM (
+                   SELECT max(finished_at)
+                   FROM deel_runs
+                   WHERE workspace_id <> $1 AND complete AND roster_complete
+               ))::double precision, 0.0::double precision),
+               (SELECT count(*)
+                FROM deel_runs
+                WHERE workspace_id <> $1 AND (NOT complete OR NOT roster_complete)),
+               (SELECT count(*)
+                FROM deel_sched
                 WHERE next_due_at <= statement_timestamp()
                   AND (lease_until IS NULL OR lease_until <= statement_timestamp()))",
     )

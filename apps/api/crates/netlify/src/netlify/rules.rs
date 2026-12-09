@@ -1071,6 +1071,8 @@ pub struct Inputs {
     pub members_error: Option<SourceError>,
     #[schema(required = true)]
     pub hr_roster: Option<HrRosterInput>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hr_roster_conflicts: Vec<Provider>,
     pub audit_events: Vec<AuditEvent>,
     #[schema(required = true)]
     pub audit_error: Option<SourceError>,
@@ -2172,19 +2174,12 @@ fn judge_leavers(judged: &Judged<'_>) -> Option<ContractOutcome> {
     Some(inputs.outcome(grace, judged.finished_at.date_naive()))
 }
 
-fn hr_provider_name(provider: Provider) -> &'static str {
-    match provider {
-        Provider::Rippling => "Rippling",
-        other => other.as_str(),
-    }
-}
-
 fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>) -> CheckResult {
     let settings = inputs.settings_for(&LEAVERS_PARAMETERS);
     let observed_at = inputs.observed_at;
     let not_judged = |coverage: Coverage, mut facts: Vec<Observation>, description: String| {
         if let Some(hr) = &inputs.hr_roster {
-            let source = hr_provider_name(hr.provider);
+            let source = hr_roster::source_name(hr.provider);
             let leavers = hr
                 .roster
                 .people
@@ -2259,14 +2254,32 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
         );
     }
 
+    if !inputs.hr_roster_conflicts.is_empty() {
+        let detail = hr_roster::multiple_sources_detail(&inputs.hr_roster_conflicts);
+        return not_judged(
+            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            vec![obs(
+                "evidence-gap-roster",
+                "Evidence gap",
+                detail.clone(),
+                "Open Compliance people roster",
+                observed_at,
+            )],
+            format!(
+                "Leaver removal could not be judged for Netlify team {}: {detail}",
+                inputs.account_slug
+            ),
+        );
+    }
+
     let Some(hr) = inputs.hr_roster.as_ref().filter(|hr| hr.roster.complete) else {
         let detail = match &inputs.hr_roster {
             None => "No HR connector has recorded a people roster for this workspace yet. Connect an HR system such as Rippling, run it, and run this check again.".to_owned(),
             Some(recorded) => format!(
                 "The latest people roster from {} on {} was not read in full, so it lists nobody. Run {} again once it reads the complete roster.",
-                hr_provider_name(recorded.provider),
+                hr_roster::source_name(recorded.provider),
                 when(Some(recorded.roster.as_of)),
-                hr_provider_name(recorded.provider),
+                hr_roster::source_name(recorded.provider),
             ),
         };
         return not_judged(
@@ -2306,7 +2319,7 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
         );
     }
 
-    let source = hr_provider_name(hr.provider);
+    let source = hr_roster::source_name(hr.provider);
     let grace = settings.days(LEAVER_GRACE_DAYS.key).map(u32::from);
     let today = observed_at.date_naive();
 

@@ -63,6 +63,11 @@ const connectorMarkIds: Readonly<Record<string, string>> = {
   crowdstrike: "crowdstrike_falcon",
   "microsoft-defender-for-endpoint": "microsoft_defender_endpoint",
   datadog: "datadog",
+  knowbe4: "knowbe4",
+  "1password": "onepassword",
+  pagerduty: "pagerduty",
+  bamboohr: "bamboohr",
+  deel: "deel",
 };
 
 /**

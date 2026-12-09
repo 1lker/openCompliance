@@ -37,7 +37,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
                 "heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled",
                 "intune":"disabled","jamfPro":"disabled",
                 "encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled",
-                "crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled"
+                "crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled","knowbe4":"disabled","onepassword":"disabled","pagerduty":"disabled","bamboohr":"disabled","deel":"disabled"
             })
         )
     );
@@ -65,7 +65,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
             "heroku":"not_checked","render":"not_checked","digitalocean":"not_checked","mongodbAtlas":"not_checked",
             "intune":"not_checked","jamfPro":"not_checked",
             "encryptionSecret":"disabled","azureDevops":"not_checked","bitbucket":"not_checked","gitlab":"not_checked",
-            "crowdstrikeFalcon":"not_checked","microsoftDefenderEndpoint":"not_checked","datadog":"not_checked"
+            "crowdstrikeFalcon":"not_checked","microsoftDefenderEndpoint":"not_checked","datadog":"not_checked","knowbe4":"not_checked","onepassword":"not_checked","pagerduty":"not_checked","bamboohr":"not_checked","deel":"not_checked"
         })
     );
     assert_eq!(
@@ -120,7 +120,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
             "heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled",
             "intune":"disabled","jamfPro":"disabled",
             "encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled",
-            "crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled"
+            "crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled","knowbe4":"disabled","onepassword":"disabled","pagerduty":"disabled","bamboohr":"disabled","deel":"disabled"
         })
     );
     assert_eq!(
@@ -503,8 +503,8 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     read("incompatible", 1);
 }
 
-const OFFLINE_PREVIEW: &str = r#"{"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled","evidenceStore":"disabled","database":"unavailable","azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled","supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled","heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled","intune":"disabled","jamfPro":"disabled","encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled","crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled"}"#;
-const OFFLINE_INVALID_ACCESS: &str = r#"{"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked","evidenceStore":"disabled","database":"unavailable","azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked","supabase":"not_checked","vercel":"not_checked","cloudflare":"not_checked","netlify":"not_checked","heroku":"not_checked","render":"not_checked","digitalocean":"not_checked","mongodbAtlas":"not_checked","intune":"not_checked","jamfPro":"not_checked","encryptionSecret":"disabled","azureDevops":"not_checked","bitbucket":"not_checked","gitlab":"not_checked","crowdstrikeFalcon":"not_checked","microsoftDefenderEndpoint":"not_checked","datadog":"not_checked"}"#;
+const OFFLINE_PREVIEW: &str = r#"{"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled","evidenceStore":"disabled","database":"unavailable","azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled","supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled","heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled","intune":"disabled","jamfPro":"disabled","encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled","crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled","knowbe4":"disabled","onepassword":"disabled","pagerduty":"disabled","bamboohr":"disabled","deel":"disabled"}"#;
+const OFFLINE_INVALID_ACCESS: &str = r#"{"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked","evidenceStore":"disabled","database":"unavailable","azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked","supabase":"not_checked","vercel":"not_checked","cloudflare":"not_checked","netlify":"not_checked","heroku":"not_checked","render":"not_checked","digitalocean":"not_checked","mongodbAtlas":"not_checked","intune":"not_checked","jamfPro":"not_checked","encryptionSecret":"disabled","azureDevops":"not_checked","bitbucket":"not_checked","gitlab":"not_checked","crowdstrikeFalcon":"not_checked","microsoftDefenderEndpoint":"not_checked","datadog":"not_checked","knowbe4":"not_checked","onepassword":"not_checked","pagerduty":"not_checked","bamboohr":"not_checked","deel":"not_checked"}"#;
 const LIVE_SECRET: &str = "sentinel-client-secret-that-must-never-be-printed";
 
 fn run(args: &[&str], database: Option<&str>, settings: &[(&str, &str)]) -> (i32, String, String) {
@@ -2018,4 +2018,148 @@ fn heroku_render_digitalocean_and_mongodb_atlas_offline_checks_validate_secret_f
     ]);
     assert_eq!(bad_ids["render"], "invalid");
     assert_eq!(bad_ids["mongodbAtlas"], "invalid");
+}
+
+#[test]
+fn knowbe4_offline_check_validates_settings_and_api_key_file_without_leaking_secret() {
+    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
+    let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
+    drop(provider);
+    let store = tempfile::tempdir().unwrap();
+    fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let key_file = directory.path().join("knowbe4-reporting-api-key");
+    let secret = "cli-knowbe4-reporting-token-sentinel-must-not-print";
+
+    let run_offline = |extra: &[(&str, &str)]| {
+        let mut settings = oidc_settings(&issuer, store.path().to_str().unwrap(), "fixture-acr");
+        settings.extend_from_slice(extra);
+        let (exit, stdout, stderr) = run(&["check-deployment"], None, &settings);
+        assert_eq!(stderr, "");
+        assert!(!stdout.contains(secret));
+        (exit, serde_json::from_str::<Value>(&stdout).unwrap())
+    };
+
+    let full = [
+        ("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
+            "https://us.api.knowbe4.com",
+        ),
+        (
+            "OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE",
+            key_file.to_str().unwrap(),
+        ),
+    ];
+
+    // Missing file on disk -> invalid.
+    assert_eq!(run_offline(&full).1["knowbe4"], "invalid");
+
+    // Non-official region URL -> invalid even when file exists.
+    fs::write(&key_file, format!("{secret}\n")).unwrap();
+    assert_eq!(
+        run_offline(&[
+            ("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_KNOWBE4_BASE_URL", "https://evil.example"),
+            (
+                "OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE",
+                key_file.to_str().unwrap(),
+            ),
+        ])
+        .1["knowbe4"],
+        "invalid"
+    );
+
+    // Blank/multiline file -> invalid.
+    fs::write(&key_file, "line1\nline2\n").unwrap();
+    assert_eq!(run_offline(&full).1["knowbe4"], "invalid");
+
+    // Valid file + OIDC -> configured, zero secret leak.
+    fs::write(&key_file, format!("{secret}\n")).unwrap();
+    assert_eq!(run_offline(&full).1["knowbe4"], "configured");
+
+    // Valid file without shared OIDC -> invalid.
+    let (exit, stdout, stderr) = run(&["check-deployment"], None, &full);
+    assert_eq!(exit, 1);
+    assert_eq!(stderr, "");
+    assert!(!stdout.contains(secret));
+    let preview: Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(preview["knowbe4"], "invalid");
+}
+
+#[test]
+fn offline_check_marks_same_workspace_hr_connector_conflicts_invalid_and_allows_distinct_workspaces()
+ {
+    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
+    let issuer = format!("http://{}/fixture", provider.local_addr().unwrap());
+    let store = tempfile::tempdir().unwrap();
+    fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let secrets = tempfile::tempdir().unwrap();
+    let rip_file = secrets.path().join("rippling-token");
+    let bhr_file = secrets.path().join("bamboohr-key");
+    let deel_file = secrets.path().join("deel-token");
+    fs::write(&rip_file, "rippling-fixture-token\n").unwrap();
+    fs::write(&bhr_file, "bamboohr-fixture-key\n").unwrap();
+    fs::write(&deel_file, "deel-fixture-token\n").unwrap();
+
+    let run_offline = |extra: &[(&str, &str)]| {
+        let mut settings = oidc_settings(&issuer, store.path().to_str().unwrap(), "fixture-acr");
+        settings.extend_from_slice(extra);
+        check(None, &settings)
+    };
+
+    // Single HR provider is configured.
+    let (_, single) = run_offline(&[
+        ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
+        (
+            "OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE",
+            bhr_file.to_str().unwrap(),
+        ),
+    ]);
+    assert_eq!(single["bamboohr"], "configured");
+    assert_eq!(single["rippling"], "disabled");
+    assert_eq!(single["deel"], "disabled");
+
+    // Two HR providers for the same workspace are both reported invalid and exit 1.
+    let (exit, conflict) = run_offline(&[
+        ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
+        (
+            "OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE",
+            bhr_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_DEEL_TOKEN_FILE",
+            deel_file.to_str().unwrap(),
+        ),
+    ]);
+    assert_eq!(exit, 1);
+    assert_eq!(conflict["bamboohr"], "invalid");
+    assert_eq!(conflict["deel"], "invalid");
+    assert_eq!(conflict["rippling"], "disabled");
+
+    // Distinct workspaces in one deployment remain configured.
+    let (_, distinct) = run_offline(&[
+        ("OPEN_COMPLIANCE_RIPPLING_WORKSPACE", "ws-a"),
+        (
+            "OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE",
+            rip_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "ws-b"),
+        ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
+        (
+            "OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE",
+            bhr_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_DEEL_WORKSPACE", "ws-c"),
+        (
+            "OPEN_COMPLIANCE_DEEL_TOKEN_FILE",
+            deel_file.to_str().unwrap(),
+        ),
+    ]);
+    assert_eq!(distinct["rippling"], "configured");
+    assert_eq!(distinct["bamboohr"], "configured");
+    assert_eq!(distinct["deel"], "configured");
 }

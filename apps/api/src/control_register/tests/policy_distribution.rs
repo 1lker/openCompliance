@@ -7937,3 +7937,151 @@ async fn sync_people_reopens_group_rejoiners_only_while_active_in_unarchived_sou
         "{bob_mine_after}"
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn sync_people_fails_closed_when_multiple_active_hr_rosters_exist_until_unused_provider_is_disconnected()
+ {
+    let f = Fixture::new().await;
+    let today = f.today_utc().await;
+    let left_day = today - Days::new(2);
+
+    // Pre-sync workspace members so subsequent sync counts reflect only HR roster effects.
+    let (status, initial_sync) = call(
+        &f.app,
+        &format!("{AUDIENCE}/people/sync"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "multi-hr-initial",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{initial_sync}");
+    assert!(initial_sync["hrProvider"].is_null(), "{initial_sync}");
+
+    // Seed two active (non-disconnected) complete HR rosters for the same workspace.
+    let rippling_roster = json!({
+        "asOf": Utc::now().to_rfc3339(),
+        "complete": true,
+        "people": [
+            {
+                "id": "rip-1",
+                "status": "active",
+                "sourceStatus": "ACTIVE",
+                "startDate": (today - Days::new(30)).format("%Y-%m-%d").to_string(),
+                "endDate": null,
+                "workEmail": "rip-only@northwind.example",
+                "managerId": null,
+                "department": "Engineering",
+                "title": "Engineer",
+            }
+        ],
+    });
+    let bamboohr_roster = json!({
+        "asOf": Utc::now().to_rfc3339(),
+        "complete": true,
+        "people": [
+            {
+                "id": "bhr-1",
+                "status": "active",
+                "sourceStatus": "Active",
+                "startDate": (today - Days::new(20)).format("%Y-%m-%d").to_string(),
+                "endDate": null,
+                "workEmail": "bhr-only@northwind.example",
+                "managerId": null,
+                "department": "Security",
+                "title": "Analyst",
+            },
+            {
+                "id": "bhr-2",
+                "status": "leaver",
+                "sourceStatus": "Inactive",
+                "startDate": (today - Days::new(90)).format("%Y-%m-%d").to_string(),
+                "endDate": left_day.format("%Y-%m-%d").to_string(),
+                "workEmail": "bhr-left@northwind.example",
+                "managerId": null,
+                "department": "Security",
+                "title": "Former Analyst",
+            }
+        ],
+    });
+    for (provider, roster) in [("rippling", rippling_roster), ("bamboohr", bamboohr_roster)] {
+        sqlx::query(
+            "INSERT INTO hr_rosters (workspace_id, provider, as_of, complete, roster)
+             VALUES ($1, $2, statement_timestamp(), true, $3)",
+        )
+        .bind(&f.workspace)
+        .bind(provider)
+        .bind(roster)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    }
+
+    // With two active HR sources, sync fails closed on HR: neither roster is applied.
+    let (status, conflicted_sync) = call(
+        &f.app,
+        &format!("{AUDIENCE}/people/sync"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "multi-hr-conflict",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{conflicted_sync}");
+    assert!(conflicted_sync["hrProvider"].is_null(), "{conflicted_sync}");
+    assert_eq!(conflicted_sync["addedCount"], 0, "{conflicted_sync}");
+    assert_eq!(
+        conflicted_sync["leaversClosedCount"], 0,
+        "{conflicted_sync}"
+    );
+    let hr_people_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM policy_directory_people
+         WHERE workspace_id = $1 AND external_ref IS NOT NULL",
+    )
+    .bind(&f.workspace)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(hr_people_count, 0);
+
+    // Disconnect Rippling -> BambooHR becomes the single active HR source and syncs cleanly.
+    sqlx::query(
+        "INSERT INTO connector_inventory
+             (workspace_id, provider, resources, disconnected_by_member_id, disconnected_at, updated_by_member_id)
+         VALUES ($1, 'rippling', ARRAY['company'], 'operator', statement_timestamp(), 'operator')",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    let (status, resolved_sync) = call(
+        &f.app,
+        &format!("{AUDIENCE}/people/sync"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "multi-hr-resolved",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{resolved_sync}");
+    assert_eq!(resolved_sync["hrProvider"], "bamboohr", "{resolved_sync}");
+    assert_eq!(resolved_sync["addedCount"], 1, "{resolved_sync}");
+    let synced_refs: Vec<String> = sqlx::query_scalar(
+        "SELECT external_ref FROM policy_directory_people
+         WHERE workspace_id = $1 AND external_ref IS NOT NULL
+         ORDER BY external_ref",
+    )
+    .bind(&f.workspace)
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(synced_refs, vec!["bamboohr:bhr-1".to_owned()]);
+}

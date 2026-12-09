@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 122] {
+fn writers() -> [Writer; 132] {
     [
         Writer {
             name: "record a remediation fix",
@@ -458,6 +458,76 @@ fn writers() -> [Writer; 122] {
             path: "/api/connectors/datadog/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("datadog_schedule_configured"),
+        },
+        Writer {
+            name: "run the KnowBe4 check",
+            method: Method::POST,
+            path: "/api/connectors/knowbe4/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("knowbe4_collected"),
+        },
+        Writer {
+            name: "configure the KnowBe4 schedule",
+            method: Method::POST,
+            path: "/api/connectors/knowbe4/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("knowbe4_schedule_configured"),
+        },
+        Writer {
+            name: "run the 1Password check",
+            method: Method::POST,
+            path: "/api/connectors/onepassword/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("onepassword_collected"),
+        },
+        Writer {
+            name: "configure the 1Password schedule",
+            method: Method::POST,
+            path: "/api/connectors/onepassword/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("onepassword_schedule_configured"),
+        },
+        Writer {
+            name: "run the PagerDuty checks",
+            method: Method::POST,
+            path: "/api/connectors/pagerduty/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("pagerduty_collected"),
+        },
+        Writer {
+            name: "configure the PagerDuty schedule",
+            method: Method::POST,
+            path: "/api/connectors/pagerduty/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("pagerduty_schedule_configured"),
+        },
+        Writer {
+            name: "run the BambooHR check",
+            method: Method::POST,
+            path: "/api/connectors/bamboohr/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("bamboohr_collected"),
+        },
+        Writer {
+            name: "configure the BambooHR schedule",
+            method: Method::POST,
+            path: "/api/connectors/bamboohr/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("bamboohr_schedule_configured"),
+        },
+        Writer {
+            name: "run the Deel check",
+            method: Method::POST,
+            path: "/api/connectors/deel/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("deel_collected"),
+        },
+        Writer {
+            name: "configure the Deel schedule",
+            method: Method::POST,
+            path: "/api/connectors/deel/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("deel_schedule_configured"),
         },
         Writer {
             name: "record a control review",

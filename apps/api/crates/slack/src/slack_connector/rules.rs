@@ -455,13 +455,13 @@ impl Reading<'_> {
 
     /// The leaver deactivation test for this reading, joined with the latest people roster an HR
     /// connector recorded for `workspace` and judged with `settings`.
-    pub fn leavers_result(
+    pub fn leavers_result<'a>(
         &self,
         workspace: &str,
-        roster: Option<&hr_roster::Recorded>,
+        roster: impl Into<hr_roster::LatestRef<'a>>,
         settings: &test_settings::Settings,
     ) -> CheckResult {
-        super::leavers::leavers_result(self, workspace, roster, settings)
+        super::leavers::leavers_result(self, workspace, roster.into(), settings)
     }
 
     /// The first error of any listing the run read: a run with one is not complete, and the

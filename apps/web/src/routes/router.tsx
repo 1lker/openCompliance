@@ -417,6 +417,36 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("datadog", () => import("./screens/DatadogScreen")),
   });
+  const knowBe4Route = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.knowbe4,
+    validateSearch: searchParams(),
+    ...screenOptions("knowbe4", () => import("./screens/KnowBe4Screen")),
+  });
+  const onePasswordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.onepassword,
+    validateSearch: searchParams(),
+    ...screenOptions("onepassword", () => import("./screens/OnePasswordScreen")),
+  });
+  const pagerDutyRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.pagerduty,
+    validateSearch: searchParams(),
+    ...screenOptions("pagerduty", () => import("./screens/PagerDutyScreen")),
+  });
+  const bamboohrRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.bamboohr,
+    validateSearch: searchParams(),
+    ...screenOptions("bamboohr", () => import("./screens/BambooHRScreen")),
+  });
+  const deelRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.deel,
+    validateSearch: searchParams(),
+    ...screenOptions("deel", () => import("./screens/DeelScreen")),
+  });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
@@ -620,6 +650,11 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       crowdStrikeFalconRoute,
       microsoftDefenderEndpointRoute,
       datadogRoute,
+      knowBe4Route,
+      onePasswordRoute,
+      pagerDutyRoute,
+      bamboohrRoute,
+      deelRoute,
       setupCheckRoute,
       migrationsRoute,
       connectorsRoute,

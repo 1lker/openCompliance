@@ -86,6 +86,9 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   crowdstrike_falcon: ({ resources }) => count(resources.length, "tenant", "tenants"),
   microsoft_defender_endpoint: ({ resources }) => count(resources.length, "tenant", "tenants"),
   datadog: ({ resources }) => (resources.length > 0 ? count(resources.length, "site", "sites") : providerDisplay.datadog.resources),
+  knowbe4: ({ resources }) => (resources.length > 0 ? count(resources.length, "account", "accounts") : providerDisplay.knowbe4.resources),
+  onepassword: ({ resources }) => count(resources.length, "account", "accounts"),
+  pagerduty: ({ resources }) => count(resources.length, "account", "accounts"),
   // The AWS account comes first; the Regions follow, and none configured means every enabled Region.
   aws: ({ resources }) => (resources.length <= 1 ? "Every enabled Region" : count(resources.length - 1, "Region", "Regions")),
   supabase: ({ resources }) => count(resources.length, "organization", "organizations"),
@@ -109,6 +112,9 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
     resources.length > 1 ? `${resources[0]} · ${count(resources.length - 1, "project", "projects")}`
       : resources[0] ?? providerDisplay.gitlab.resources
   ),
+  bamboohr: ({ resources }) => (resources.length > 0 ? count(resources.length, "company", "companies") : providerDisplay.bamboohr.resources),
+  // Deel's settings name no organization, so the inventory lists its fixed target.
+  deel: () => providerDisplay.deel.resources,
 };
 
 /** The one line under a connector's name: what it reads. */

@@ -2433,3 +2433,227 @@ async fn activity_export_enforces_workspace_isolation_digests_notice_validation_
     let cross_csv = String::from_utf8(cross_csv_bytes).unwrap();
     assert_eq!(cross_csv.lines().count(), 1, "header only: {cross_csv}");
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn activity_filters_and_exports_onepassword_connector_events() {
+    fn kinds_of(body: &Value) -> Vec<&str> {
+        body["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|event| event["kind"].as_str().unwrap())
+            .collect()
+    }
+
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+    sqlx::query("DELETE FROM access_events WHERE workspace_id = $1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, occurred_at)
+         VALUES ($1, 'owner', 'onepassword_collected', '2026-12-04T10:00:00Z'),
+                ($1, 'owner', 'onepassword_schedule_configured', '2026-12-05T11:00:00Z'),
+                ($1, 'owner', 'signed_in', '2026-12-06T12:00:00Z')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    for kind in ["onepassword_collected", "onepassword_schedule_configured"] {
+        let (status, page) = get(&app, &format!("{ACTIVITY}?kind={kind}"), Some(&owner)).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        assert_eq!(kinds_of(&page), vec![kind]);
+    }
+
+    let expected = vec!["onepassword_schedule_configured", "onepassword_collected"];
+
+    let (status, connectors) = get(
+        &app,
+        &format!("{ACTIVITY}?recordType=connector"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{connectors}");
+    assert_eq!(kinds_of(&connectors), expected);
+
+    let (status, searched) = get(&app, &format!("{ACTIVITY}?q=1Password"), Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{searched}");
+    assert_eq!(kinds_of(&searched), expected);
+
+    let kinds = "onepassword_collected,onepassword_schedule_configured";
+    let (status, headers, csv_bytes) = get_raw(
+        &app,
+        &format!("/api/workspace/activity/export?format=csv&kind={kinds}"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        headers[header::CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("text/csv")
+    );
+    let csv = String::from_utf8(csv_bytes).unwrap();
+    let lines: Vec<&str> = csv.lines().collect();
+    assert_eq!(lines.len(), 3, "header + 2 1Password rows: {csv}");
+    let rows: Vec<Vec<&str>> = lines
+        .iter()
+        .skip(1)
+        .map(|line| line.split(',').collect())
+        .collect();
+    let csv_kinds: Vec<&str> = rows.iter().map(|row| row[2]).collect();
+    assert_eq!(csv_kinds, expected);
+    for row in &rows {
+        let kind = row[2];
+        let action = row[3];
+        assert!(action.contains("1Password"), "unexpected action: {action}");
+        assert_ne!(action, "Recorded activity");
+        assert_ne!(action, kind);
+    }
+    assert_ne!(rows[0][3], rows[1][3]);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn bamboohr_and_deel_activity_kinds_filter_search_and_export_cleanly() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+
+    for kind in [
+        "bamboohr_collected",
+        "bamboohr_schedule_configured",
+        "deel_collected",
+        "deel_schedule_configured",
+    ] {
+        sqlx::query(
+            "INSERT INTO access_events (workspace_id, member_id, kind)
+             VALUES ($1, 'owner', $2)",
+        )
+        .bind(&workspace)
+        .bind(kind)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    // Individual ?kind= filters succeed (HTTP 200, never 400).
+    for kind in [
+        "bamboohr_collected",
+        "bamboohr_schedule_configured",
+        "deel_collected",
+        "deel_schedule_configured",
+    ] {
+        let (status, body) = get(&app, &format!("{ACTIVITY}?kind={kind}"), Some(&owner)).await;
+        assert_eq!(status, StatusCode::OK, "{kind}: {body}");
+        let events = body["events"].as_array().unwrap();
+        assert_eq!(events.len(), 1, "{kind}: {body}");
+        assert_eq!(events[0]["kind"], kind);
+    }
+
+    // ?recordType=connector includes all four BambooHR and Deel events.
+    let (status, body) = get(
+        &app,
+        &format!("{ACTIVITY}?recordType=connector"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let connector_kinds: Vec<&str> = body["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["kind"].as_str().unwrap())
+        .collect();
+    for kind in [
+        "bamboohr_collected",
+        "bamboohr_schedule_configured",
+        "deel_collected",
+        "deel_schedule_configured",
+    ] {
+        assert!(
+            connector_kinds.contains(&kind),
+            "missing {kind} in recordType=connector: {connector_kinds:?}"
+        );
+    }
+
+    // Free-text ?q=BambooHR and ?q=Deel find both collected and schedule events via EVENT_LABELS.
+    for (query, expected) in [
+        (
+            "BambooHR",
+            ["bamboohr_collected", "bamboohr_schedule_configured"],
+        ),
+        ("Deel", ["deel_collected", "deel_schedule_configured"]),
+    ] {
+        let (status, body) = get(&app, &format!("{ACTIVITY}?q={query}"), Some(&owner)).await;
+        assert_eq!(status, StatusCode::OK, "{query}: {body}");
+        let matched: Vec<&str> = body["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["kind"].as_str().unwrap())
+            .collect();
+        for kind in expected {
+            assert!(
+                matched.contains(&kind),
+                "q={query} missed {kind}: {matched:?}"
+            );
+        }
+    }
+
+    // CSV export carries plain labels in the `action` column rather than "Recorded activity".
+    let (status, _, bytes) = get_raw(
+        &app,
+        "/api/workspace/activity/export?format=csv&recordType=connector",
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let exported_csv = String::from_utf8(bytes).unwrap();
+    let rows: Vec<Vec<&str>> = exported_csv
+        .lines()
+        .skip(1)
+        .map(|line| line.split(',').collect())
+        .collect();
+    for (kind, label) in [
+        ("bamboohr_collected", "BambooHR check run"),
+        ("bamboohr_schedule_configured", "BambooHR schedule updated"),
+        ("deel_collected", "Deel check run"),
+        ("deel_schedule_configured", "Deel schedule updated"),
+    ] {
+        let row = rows
+            .iter()
+            .find(|cols| cols.get(2) == Some(&kind))
+            .unwrap_or_else(|| panic!("missing {kind} in CSV export: {exported_csv}"));
+        assert_eq!(row[3], label, "{kind}");
+    }
+}

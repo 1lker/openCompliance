@@ -543,6 +543,22 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ),
     ("datadog_collected", "Datadog check run"),
     ("datadog_schedule_configured", "Datadog schedule updated"),
+    ("knowbe4_collected", "KnowBe4 check run"),
+    ("knowbe4_schedule_configured", "KnowBe4 schedule updated"),
+    ("onepassword_collected", "1Password check run"),
+    (
+        "onepassword_schedule_configured",
+        "1Password schedule updated",
+    ),
+    ("pagerduty_collected", "PagerDuty check run"),
+    (
+        "pagerduty_schedule_configured",
+        "PagerDuty schedule updated",
+    ),
+    ("bamboohr_collected", "BambooHR check run"),
+    ("bamboohr_schedule_configured", "BambooHR schedule updated"),
+    ("deel_collected", "Deel check run"),
+    ("deel_schedule_configured", "Deel schedule updated"),
     (
         "iso27001_soa_draft_created",
         "ISO 27001 Statement of Applicability draft created",
@@ -642,7 +658,7 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = include_str!("../../../../migrations/0171_iso27001_isms_readiness.sql");
+        let migration = include_str!("../../../../migrations/0175_iso27001_isms_readiness.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");

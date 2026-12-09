@@ -453,6 +453,245 @@ export const connections = {
       },
     },
   },
+  knowbe4: {
+    path: "**/api/connectors/knowbe4",
+    notSetUp: {
+      access: operator, configured: false, baseUrl: null, regionLabel: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false,
+      scopes: [
+        { scope: "GET /v1/account", purpose: "Read KnowBe4 console metadata and subscription plan tier.", granted: null },
+        { scope: "GET /v1/users", purpose: "List active and archived KnowBe4 users to match against HR work emails.", granted: null },
+        { scope: "GET /v1/training/campaigns", purpose: "List training campaigns so cancelled campaigns are excluded.", granted: null },
+        { scope: "GET /v1/training/enrollments", purpose: "List non-archived user training enrolments and completion timestamps.", granted: null },
+      ],
+      parameters: { trainingWindowDays: null, onboardingGraceDays: null, excludedEmails: null },
+      latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, baseUrl: "https://us.api.knowbe4.com", regionLabel: "us", health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      scopes: [
+        { scope: "GET /v1/account", purpose: "Read KnowBe4 console metadata and subscription plan tier.", granted: true },
+        { scope: "GET /v1/users", purpose: "List active and archived KnowBe4 users to match against HR work emails.", granted: true },
+        { scope: "GET /v1/training/campaigns", purpose: "List training campaigns so cancelled campaigns are excluded.", granted: true },
+        { scope: "GET /v1/training/enrollments", purpose: "List non-archived user training enrolments and completion timestamps.", granted: true },
+      ],
+      parameters: { trainingWindowDays: 365, onboardingGraceDays: 30, excludedEmails: [] },
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
+        outcome: "passed", failure: null, checkId: "check-knowbe4-1",
+        assessment: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          sourceError: null, anonymizedConsole: false, accountName: "Northwind Trading", subscriptionLevel: "Diamond",
+          rosterSource: "Rippling", rosterComplete: true, campaignsObserved: 1, cancelledCampaignsIgnored: 0,
+          inScope: 1, completed: 1, withinOnboardingGrace: 0, overdue: 0, incomplete: 0, notEnrolled: 0, undecided: 0, excluded: 0,
+          people: [], unmatchedRosterPeople: [], unmatchedKnowbe4Users: [],
+        },
+      },
+    },
+  },
+  onepassword: {
+    path: "**/api/connectors/onepassword",
+    notSetUp: {
+      access: operator, configured: false, accountId: null, baseUrl: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false,
+      scopes: [
+        {
+          scope: "users.view",
+          purpose: "List active and suspended 1Password users to match active workforce enrolment and confirm leaver suspension against the HR people roster.",
+          granted: null,
+        },
+        {
+          scope: "audit-events.view",
+          purpose: "Read 1Password audit events (120-day lookback) for per-person MFA and sign-in event metadata; no vault item contents or secrets are read or stored.",
+          granted: null,
+        },
+      ],
+      parameters: { leaverGraceDays: null },
+      latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, accountId: "WX52YXL2MVEPBK43P3R4XMWKXI", baseUrl: "https://api.1password.com",
+      health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      scopes: [
+        {
+          scope: "users.view",
+          purpose: "List active and suspended 1Password users to match active workforce enrolment and confirm leaver suspension against the HR people roster.",
+          granted: true,
+        },
+        {
+          scope: "audit-events.view",
+          purpose: "Read 1Password audit events (120-day lookback) for per-person MFA and sign-in event metadata; no vault item contents or secrets are read or stored.",
+          granted: true,
+        },
+      ],
+      parameters: { leaverGraceDays: 7 },
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
+        outcome: "passed", failure: null, checkId: "check-onepassword-1",
+        assessment: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          rosterSource: "Rippling", rosterComplete: true, scimUnsupported: false,
+          lookbackDays: 120, eventsScanned: 12, mfaEventsTotal: 2, signInEventsTotal: 10, accountMfaDisabledEvents: 0,
+          activePeople: 1, activeEnrolled: 1, activeMissingOrSuspended: 0,
+          leaversTotal: 0, leaversSatisfied: 0, leaversActivePastGrace: 0, leaversWithinGrace: 0,
+          undecided: 0, unmatchedAccountsCount: 0, people: [], unmatchedAccounts: [],
+        },
+      },
+    },
+  },
+  pagerduty: {
+    path: "**/api/connectors/pagerduty",
+    notSetUp: {
+      access: operator, configured: false, region: null, subdomain: null, authMode: null, targetId: null,
+      credentialSource: null, health: "not_configured", healthReason: null, disconnected: false,
+      schedule: null, nextRunAt: null, running: false,
+      scopes: [
+        { scope: "services.read", purpose: "List PagerDuty services and their assigned escalation policies.", granted: null, state: "unchecked", planGated: false },
+        { scope: "escalation_policies.read", purpose: "Read escalation policies to verify each active service targets an on-call schedule.", granted: null, state: "unchecked", planGated: false },
+        { scope: "schedules.read", purpose: "Read on-call schedules referenced by escalation policies.", granted: null, state: "unchecked", planGated: false },
+        { scope: "oncalls.read", purpose: "Verify an active on-call responder is currently on call for each service schedule.", granted: null, state: "unchecked", planGated: false },
+        { scope: "users.read", purpose: "Resolve responder names and details for active on-call assignments.", granted: null, state: "unchecked", planGated: false },
+        { scope: "incidents.read", purpose: "List incidents and overview log entries to verify acknowledgement and resolution times.", granted: null, state: "unchecked", planGated: false },
+        { scope: "incident_reviews.read", purpose: "Read post-incident reviews and follow-up action items for resolved major incidents.", granted: null, state: "unchecked", planGated: true },
+        { scope: "audit_records.read", purpose: "Optional scope to check whether the PagerDuty account audit trail API is available on this plan.", granted: null, state: "unchecked", planGated: true },
+      ],
+      parameters: { incidentLookbackDays: 30, reviewLookbackDays: 30, majorIncidentPriorities: null },
+      latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, region: "us", subdomain: "northwind", authMode: "oauth_app",
+      targetId: "https://northwind.pagerduty.com", credentialSource: "OAuth client secret file on the server",
+      health: "verified", healthReason: null, disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      scopes: [
+        { scope: "services.read", purpose: "List PagerDuty services and their assigned escalation policies.", granted: true, state: "granted", planGated: false },
+        { scope: "escalation_policies.read", purpose: "Read escalation policies to verify each active service targets an on-call schedule.", granted: true, state: "granted", planGated: false },
+        { scope: "schedules.read", purpose: "Read on-call schedules referenced by escalation policies.", granted: true, state: "granted", planGated: false },
+        { scope: "oncalls.read", purpose: "Verify an active on-call responder is currently on call for each service schedule.", granted: true, state: "granted", planGated: false },
+        { scope: "users.read", purpose: "Resolve responder names and details for active on-call assignments.", granted: true, state: "granted", planGated: false },
+        { scope: "incidents.read", purpose: "List incidents and overview log entries to verify acknowledgement and resolution times.", granted: true, state: "granted", planGated: false },
+        { scope: "incident_reviews.read", purpose: "Read post-incident reviews and follow-up action items for resolved major incidents.", granted: true, state: "granted", planGated: true },
+        { scope: "audit_records.read", purpose: "Optional scope to check whether the PagerDuty account audit trail API is available on this plan.", granted: true, state: "granted", planGated: true },
+      ],
+      parameters: { incidentLookbackDays: 30, reviewLookbackDays: 30, majorIncidentPriorities: null },
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
+        complete: true, failure: null,
+        serviceCoverageCheckId: "check-pagerduty-services-1",
+        incidentTimingsCheckId: "check-pagerduty-timings-1",
+        postIncidentReviewsCheckId: "check-pagerduty-reviews-1",
+        auditTrailCheckId: "check-pagerduty-audit-1",
+        tests: [
+          { ruleId: "pagerduty-service-oncall-coverage", title: "PagerDuty services have active on-call schedules and escalation policies", outcome: "passed", coverage: "complete", coverageReasons: [], checkId: "check-pagerduty-services-1" },
+          { ruleId: "pagerduty-incident-acknowledgement-and-resolution", title: "PagerDuty incidents record acknowledgement and resolution times", outcome: "passed", coverage: "complete", coverageReasons: [], checkId: "check-pagerduty-timings-1" },
+          { ruleId: "pagerduty-post-incident-reviews-completed", title: "PagerDuty major incidents have completed post-incident reviews and follow-ups", outcome: "passed", coverage: "complete", coverageReasons: [], checkId: "check-pagerduty-reviews-1" },
+          { ruleId: "pagerduty-audit-trail-available", title: "PagerDuty account audit trail is enabled and readable", outcome: "passed", coverage: "complete", coverageReasons: [], checkId: "check-pagerduty-audit-1" },
+        ],
+        serviceCoverage: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], totalServices: 1, enabledServices: 1,
+          disabledServices: 0, coveredServices: 1, missingEscalationPolicyServices: 0, noScheduleServices: 0,
+          noActiveOncallServices: 0,
+          services: [{
+            serviceId: "PSVC1", serviceName: "Payments API", serviceStatus: "active",
+            escalationPolicyId: "PEP1", escalationPolicyName: "Payments Primary",
+            scheduleId: "PSCH1", scheduleName: "Payments On-Call",
+            currentResponderId: "PUSR1", currentResponderName: "Priya Shah",
+            status: "covered", reason: "Active responder on call.",
+          }],
+        },
+        incidentTimings: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], windowFrom: "2026-11-05T09:00:00Z",
+          lookbackDays: 30, totalIncidents: 0, recordedResolved: 0, openAcknowledged: 0, openUnacknowledged: 0,
+          missingLifecycleTimestamps: 0, integrityError: null, incidents: [],
+        },
+        postIncidentReviews: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], windowFrom: "2026-11-05T09:00:00Z",
+          lookbackDays: 30, majorIncidents: 0, completedReviews: 0, missingReviews: 0, incompleteReviews: 0,
+          incompleteFollowUps: 0, planGated: false, integrityError: null, incidents: [],
+        },
+        auditTrail: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], recordCount: 12,
+          latestExecutionTime: "2026-12-05T08:45:00Z", planGated: false,
+          summary: "Audit trail is enabled and readable (12 records read).",
+        },
+        incidents: [],
+      },
+    },
+  },
+  bamboohr: {
+    path: "**/api/connectors/bamboohr",
+    notSetUp: {
+      access: operator, configured: false, subdomain: null, credentialSource: null,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      scopes: [{ scope: "employee", purpose: "Required today: read employee roster fields.", granted: null }],
+      latestRun: null, roster: null,
+    },
+    connected: {
+      access: operator, configured: true, subdomain: "northwind", credentialSource: "api_key",
+      health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-09T09:00:00Z", running: false,
+      scopes: [{ scope: "employee", purpose: "Required today: read employee roster fields.", granted: true }],
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-08T08:59:30Z", finishedAt: "2026-12-08T09:00:00Z",
+        outcome: "passed", failure: null, checkId: "check-bamboohr-1",
+        assessment: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], rosterComplete: true,
+          totalPeople: 1, active: 1, leavers: 0, notStarted: 0, other: 0,
+          peopleWithMissingFields: 0, leaversWithoutEndDate: 0,
+          people: [{
+            id: "emp-1", status: "active", sourceStatus: "Active",
+            startDate: "2026-01-12", endDate: null, workEmail: "ana@northwind.example", missingFields: [],
+          }],
+        },
+      },
+      roster: {
+        asOf: "2026-12-08T09:00:00Z", complete: true,
+        people: [{
+          id: "emp-1", status: "active", sourceStatus: "Active",
+          startDate: "2026-01-12", endDate: null, workEmail: "ana@northwind.example",
+          managerId: null, department: "Engineering", title: "Engineer",
+        }],
+      },
+    },
+  },
+  deel: {
+    path: "**/api/connectors/deel",
+    notSetUp: {
+      access: operator, configured: false,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      scopes: [{ scope: "people:read", purpose: "Required today: lists people in the organization.", granted: null }],
+      latestRun: null, roster: null,
+    },
+    connected: {
+      access: operator, configured: true,
+      health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-09T09:00:00Z", running: false,
+      scopes: [{ scope: "people:read", purpose: "Required today: lists people in the organization.", granted: true }],
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-08T08:59:30Z", finishedAt: "2026-12-08T09:00:00Z",
+        outcome: "passed", failure: null, checkId: "check-deel-1",
+        assessment: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], rosterComplete: true,
+          totalPeople: 1, active: 1, leavers: 0, notStarted: 0, other: 0,
+          peopleWithMissingFields: 0, leaversWithoutEndDate: 0,
+          people: [{
+            id: "deel-1", status: "active", sourceStatus: "active",
+            startDate: "2026-01-15", endDate: null, workEmail: "nina@northwind.example", missingFields: [],
+          }],
+        },
+      },
+      roster: {
+        asOf: "2026-12-08T09:00:00Z", complete: true,
+        people: [{
+          id: "deel-1", status: "active", sourceStatus: "active",
+          startDate: "2026-01-15", endDate: null, workEmail: "nina@northwind.example",
+          managerId: null, department: "Platform", title: "Engineer",
+        }],
+      },
+    },
+  },
   jumpcloud: {
     path: "**/api/connectors/jumpcloud",
     notSetUp: {
@@ -1185,6 +1424,11 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   ok(connPath(connections.crowdstrikeFalcon.path), connections.crowdstrikeFalcon.notSetUp);
   ok(connPath(connections.microsoftDefenderEndpoint.path), connections.microsoftDefenderEndpoint.notSetUp);
   ok(connPath(connections.datadog.path), connections.datadog.notSetUp);
+  ok(connPath(connections.knowbe4.path), connections.knowbe4.notSetUp);
+  ok(connPath(connections.onepassword.path), connections.onepassword.notSetUp);
+  ok(connPath(connections.pagerduty.path), connections.pagerduty.notSetUp);
+  ok(connPath(connections.bamboohr.path), connections.bamboohr.notSetUp);
+  ok(connPath(connections.deel.path), connections.deel.notSetUp);
   ok(connPath(connections.slack.path), connections.slack.notConnected);
   ok("/api/email-domains", emailDomains.empty);
   ok("/api/connectors/google-workspace/status", googleWorkspace.notConnected.status);

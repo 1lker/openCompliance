@@ -432,13 +432,13 @@ pub(crate) async fn collect_for_stored(
     config: &Config,
     workspace: &str,
     stored: &StoredConnection,
-    hr_roster: Option<hr_roster::Recorded>,
+    hr_roster: hr_roster::Latest,
     deadline: Instant,
 ) -> Collected {
     let token = config
         .seal
         .open(workspace, &stored.target_id, &stored.sealed_token);
-    collect_with_token(
+    collect_with_token_latest(
         config.heroku(),
         &stored.target_id,
         &stored.target_name,
@@ -452,6 +452,7 @@ pub(crate) async fn collect_for_stored(
 
 /// Pure network collection helper taking an opened `Option<&AccessToken>` (testable directly without
 /// PostgreSQL).
+#[cfg(test)]
 pub(crate) async fn collect_with_token(
     heroku: &Heroku,
     target_id: &str,
@@ -461,15 +462,42 @@ pub(crate) async fn collect_with_token(
     token: Option<&AccessToken>,
     deadline: Instant,
 ) -> Collected {
+    let latest = match hr_roster {
+        Some(recorded) => hr_roster::Latest::One(recorded),
+        None => hr_roster::Latest::None,
+    };
+    collect_with_token_latest(
+        heroku,
+        target_id,
+        target_name,
+        parameters,
+        latest,
+        token,
+        deadline,
+    )
+    .await
+}
+
+async fn collect_with_token_latest(
+    heroku: &Heroku,
+    target_id: &str,
+    target_name: &str,
+    parameters: Parameters,
+    hr_roster: hr_roster::Latest,
+    token: Option<&AccessToken>,
+    deadline: Instant,
+) -> Collected {
     let started_at = Utc::now();
     let mut inputs = Inputs::empty(started_at);
     inputs.target_id = target_id.to_owned();
     inputs.target_name = target_name.to_owned();
     inputs.parameters = parameters.normalized();
-    if let Some(recorded) = hr_roster {
+    let (single_roster, conflicts) = hr_roster.into_parts();
+    if let Some(recorded) = single_roster {
         inputs.hr_roster = Some(recorded.roster);
         inputs.hr_roster_provider = Some(recorded.provider);
     }
+    inputs.hr_roster_conflicts = conflicts;
 
     let Some(token) = token else {
         inputs.account_error = Some(SourceError::Authentication);

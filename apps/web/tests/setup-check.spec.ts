@@ -604,9 +604,9 @@ test("lists Azure DevOps, Bitbucket Cloud and GitLab probes with their marks, co
   await expect(connectors.getByRole("listitem").filter({ hasText: "GitLab connector workspace" })).toBeVisible();
 });
 
-test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, and Datadog probes with their marks, connection states and setting names", async ({ page }) => {
+test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Password, PagerDuty, BambooHR, and Deel probes with their marks, connection states and setting names", async ({ page }) => {
   await mockSession(page, operator);
-  const probes: Probe[] = [
+  const connectorProbes: Probe[] = [
     ...working,
     { id: "crowdstrike_falcon_connection", status: "ok", code: "crowdstrike_falcon_configured" },
     { id: "crowdstrike_falcon_workspace", status: "ok", code: "workspace_exists" },
@@ -624,8 +624,38 @@ test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, and Datadog pro
       hint: "Set OPEN_COMPLIANCE_DATADOG_API_KEY_FILE and OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE before restarting.",
     },
     { id: "datadog_workspace", status: "ok", code: "workspace_exists" },
+    {
+      id: "knowbe4_connection",
+      status: "failed",
+      code: "api_key_unreadable",
+      hint: "Check OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE names a readable file on the server.",
+    },
+    { id: "knowbe4_workspace", status: "ok", code: "workspace_exists" },
+    {
+      id: "onepassword_connection",
+      status: "failed",
+      code: "client_secret_unreadable",
+      hint: "Check OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE names a readable file on the server.",
+    },
+    { id: "onepassword_workspace", status: "ok", code: "workspace_exists" },
+    {
+      id: "pagerduty_connection",
+      status: "failed",
+      code: "secret_unreadable",
+      hint: "Check OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE names a readable secret file before restarting.",
+    },
+    { id: "pagerduty_workspace", status: "ok", code: "workspace_exists" },
+    { id: "bamboohr_connection", status: "ok", code: "bamboohr_configured" },
+    { id: "bamboohr_workspace", status: "ok", code: "workspace_exists" },
+    {
+      id: "deel_connection",
+      status: "failed",
+      code: "missing_setting",
+      hint: "Set OPEN_COMPLIANCE_DEEL_TOKEN_FILE before restarting.",
+    },
+    { id: "deel_workspace", status: "skipped", code: "not_configured" },
   ];
-  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(probes, "fix_failed_probes") }));
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(connectorProbes, "fix_failed_probes") }));
   await page.goto("/setup-check");
 
   const connectors = page.getByRole("list", { name: "Connectors items" });
@@ -655,4 +685,48 @@ test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, and Datadog pro
   const datadogWorkspace = connectors.getByRole("listitem").filter({ hasText: "Datadog connector workspace" });
   await expect(datadogWorkspace.locator('[data-status-form="on"]')).toBeVisible();
   await expect(datadogWorkspace.locator("[data-mark]")).toHaveCount(1);
+
+  const knowbe4 = connectors.getByRole("listitem").filter({ hasText: "KnowBe4 connection" });
+  await expect(knowbe4.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(knowbe4.locator("[data-mark]")).toHaveCount(1);
+  await expect(knowbe4.locator("code", { hasText: "OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE" })).toHaveCount(1);
+
+  const knowbe4Workspace = connectors.getByRole("listitem").filter({ hasText: "KnowBe4 connector workspace" });
+  await expect(knowbe4Workspace.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(knowbe4Workspace.locator("[data-mark]")).toHaveCount(1);
+
+  const onePassword = connectors.getByRole("listitem").filter({ hasText: "1Password connection" });
+  await expect(onePassword.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(onePassword.locator("[data-mark]")).toHaveCount(1);
+  await expect(onePassword.locator("code", { hasText: "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE" })).toHaveCount(1);
+
+  const onePasswordWorkspace = connectors.getByRole("listitem").filter({ hasText: "1Password connector workspace" });
+  await expect(onePasswordWorkspace.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(onePasswordWorkspace.locator("[data-mark]")).toHaveCount(1);
+
+  const pagerduty = connectors.getByRole("listitem").filter({ hasText: "PagerDuty connection" });
+  await expect(pagerduty.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(pagerduty.locator("[data-mark]")).toHaveCount(1);
+  await expect(pagerduty.locator("code", { hasText: "OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE" })).toHaveCount(1);
+
+  const pagerdutyWorkspace = connectors.getByRole("listitem").filter({ hasText: "PagerDuty connector workspace" });
+  await expect(pagerdutyWorkspace.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(pagerdutyWorkspace.locator("[data-mark]")).toHaveCount(1);
+
+  const bamboohr = connectors.getByRole("listitem").filter({ hasText: "BambooHR connection" });
+  await expect(bamboohr.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(bamboohr.locator("[data-mark]")).toHaveCount(1);
+
+  const bamboohrWorkspace = connectors.getByRole("listitem").filter({ hasText: "BambooHR connector workspace" });
+  await expect(bamboohrWorkspace.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(bamboohrWorkspace.locator("[data-mark]")).toHaveCount(1);
+
+  const deel = connectors.getByRole("listitem").filter({ hasText: "Deel connection" });
+  await expect(deel.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(deel.locator("[data-mark]")).toHaveCount(1);
+  await expect(deel.locator("code", { hasText: "OPEN_COMPLIANCE_DEEL_TOKEN_FILE" })).toHaveCount(1);
+
+  const deelWorkspace = connectors.getByRole("listitem").filter({ hasText: "Deel connector workspace" });
+  await expect(deelWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
+  await expect(deelWorkspace.locator("[data-mark]")).toHaveCount(1);
 });

@@ -166,6 +166,18 @@ mod rippling {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_hr::bamboohr`, with the BambooHR tests that drive the router.
+mod bamboohr {
+    pub(crate) use open_compliance_hr::bamboohr::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_hr::deel`, with the Deel tests that drive the router.
+mod deel {
+    pub(crate) use open_compliance_hr::deel::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_jumpcloud::jumpcloud_connector`, with the JumpCloud tests that call handlers
 /// through the router's helper.
 mod jumpcloud_connector {
@@ -274,6 +286,25 @@ mod microsoft_defender_endpoint {
 /// `open_compliance_datadog::datadog`, with the Datadog tests that drive the router.
 mod datadog {
     pub(crate) use open_compliance_datadog::datadog::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_knowbe4::knowbe4`, with the KnowBe4 tests that drive the router.
+mod knowbe4 {
+    pub(crate) use open_compliance_knowbe4::knowbe4::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_onepassword::onepassword`, with the 1Password tests that drive the router.
+mod onepassword {
+    pub(crate) use open_compliance_onepassword::onepassword::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_pagerduty::pagerduty_connector`, with the PagerDuty tests that drive the
+/// router.
+mod pagerduty_connector {
+    pub(crate) use open_compliance_pagerduty::pagerduty_connector::*;
     #[cfg(test)]
     mod tests;
 }
@@ -1035,6 +1066,23 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         datadog::routes::read,
         datadog::routes::run_now,
         datadog::routes::configure_schedule,
+        knowbe4::routes::read,
+        knowbe4::routes::run_now,
+        knowbe4::routes::configure_schedule,
+        onepassword::routes::read,
+        onepassword::routes::run_now,
+        onepassword::routes::configure_schedule,
+        pagerduty_connector::routes::read,
+        pagerduty_connector::routes::run_now,
+        pagerduty_connector::routes::configure_schedule,
+        bamboohr::routes::read,
+        bamboohr::routes::joiners_and_leavers,
+        bamboohr::routes::run_now,
+        bamboohr::routes::configure_schedule,
+        deel::routes::read,
+        deel::routes::joiners_and_leavers,
+        deel::routes::run_now,
+        deel::routes::configure_schedule,
         control_register::reviews::list,
         remediation_tasks::control_reviews::record,
         control_register::reviews::set_interval,
@@ -1504,6 +1552,8 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(connection) = github.as_deref() {
         github_inventory::load_at_startup(&pool, connection).await?;
     }
+    let (rippling, bamboohr, deel) =
+        open_compliance_hr::load_hr_connectors(&access, access.oidc.is_some())?;
     if seed_demo {
         checks::seed_demo(&pool).await?;
     }
@@ -1598,7 +1648,6 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let okta_schedule = okta
         .clone()
         .map(|config| tokio::spawn(okta_connector::schedule(state.pool.clone(), config)));
-    let rippling = rippling::Config::load(&state.access, state.oidc.is_some())?;
     let rippling_schedule = rippling
         .clone()
         .map(|config| tokio::spawn(rippling::schedule(state.pool.clone(), config)));
@@ -1677,6 +1726,24 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let datadog_schedule = datadog
         .clone()
         .map(|config| tokio::spawn(datadog::schedule(state.pool.clone(), config)));
+    let knowbe4 = knowbe4::Config::load(&state.access, state.oidc.is_some())?;
+    let knowbe4_schedule = knowbe4
+        .clone()
+        .map(|config| tokio::spawn(knowbe4::schedule(state.pool.clone(), config)));
+    let onepassword = onepassword::Config::load(&state.access, state.oidc.is_some())?;
+    let onepassword_schedule = onepassword
+        .clone()
+        .map(|config| tokio::spawn(onepassword::schedule(state.pool.clone(), config)));
+    let pagerduty = pagerduty_connector::Config::load(&state.access, state.oidc.is_some())?;
+    let pagerduty_schedule = pagerduty
+        .clone()
+        .map(|config| tokio::spawn(pagerduty_connector::schedule(state.pool.clone(), config)));
+    let bamboohr_schedule = bamboohr
+        .clone()
+        .map(|config| tokio::spawn(bamboohr::schedule(state.pool.clone(), config)));
+    let deel_schedule = deel
+        .clone()
+        .map(|config| tokio::spawn(deel::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -1804,6 +1871,21 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = datadog {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = knowbe4 {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = onepassword {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = pagerduty {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = bamboohr {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = deel {
+        router = router.layer(Extension(config));
+    }
     let result = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
@@ -1924,6 +2006,26 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = datadog_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = knowbe4_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = onepassword_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = pagerduty_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = bamboohr_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = deel_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -2740,6 +2842,83 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/datadog/schedule",
             route_guard::post(Members(ADMINISTER), datadog::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/knowbe4",
+            route_guard::get(Members(ADMINISTER), knowbe4::routes::read),
+        )
+        .route(
+            "/connectors/knowbe4/runs",
+            route_guard::post_collecting(Members(ADMINISTER), knowbe4::routes::run_now),
+        )
+        .route(
+            "/connectors/knowbe4/schedule",
+            route_guard::post(Members(ADMINISTER), knowbe4::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/onepassword",
+            route_guard::get(Members(ADMINISTER), onepassword::routes::read),
+        )
+        .route(
+            "/connectors/onepassword/runs",
+            route_guard::post_collecting(Members(ADMINISTER), onepassword::routes::run_now),
+        )
+        .route(
+            "/connectors/onepassword/schedule",
+            route_guard::post(
+                Members(ADMINISTER),
+                onepassword::routes::configure_schedule,
+            ),
+        )
+        .route(
+            "/connectors/pagerduty",
+            route_guard::get(Members(ADMINISTER), pagerduty_connector::routes::read),
+        )
+        .route(
+            "/connectors/pagerduty/runs",
+            route_guard::post_collecting(
+                Members(ADMINISTER),
+                pagerduty_connector::routes::run_now,
+            ),
+        )
+        .route(
+            "/connectors/pagerduty/schedule",
+            route_guard::post(
+                Members(ADMINISTER),
+                pagerduty_connector::routes::configure_schedule,
+            ),
+        )
+        .route(
+            "/connectors/bamboohr",
+            route_guard::get(Members(ADMINISTER), bamboohr::routes::read),
+        )
+        .route(
+            "/connectors/bamboohr/joiners-and-leavers",
+            route_guard::get(Members(ADMINISTER), bamboohr::routes::joiners_and_leavers),
+        )
+        .route(
+            "/connectors/bamboohr/runs",
+            route_guard::post_collecting(Members(ADMINISTER), bamboohr::routes::run_now),
+        )
+        .route(
+            "/connectors/bamboohr/schedule",
+            route_guard::post(Members(ADMINISTER), bamboohr::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/deel",
+            route_guard::get(Members(ADMINISTER), deel::routes::read),
+        )
+        .route(
+            "/connectors/deel/joiners-and-leavers",
+            route_guard::get(Members(ADMINISTER), deel::routes::joiners_and_leavers),
+        )
+        .route(
+            "/connectors/deel/runs",
+            route_guard::post_collecting(Members(ADMINISTER), deel::routes::run_now),
+        )
+        .route(
+            "/connectors/deel/schedule",
+            route_guard::post(Members(ADMINISTER), deel::routes::configure_schedule),
         )
         .route(
             "/connectors/inventory",

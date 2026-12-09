@@ -278,11 +278,7 @@ pub(crate) fn eval_all_members_mfa_or_sso(ctx: &EvalContext<'_>) -> CheckResult 
 }
 
 fn hr_provider_label(provider: Option<Provider>) -> &'static str {
-    match provider {
-        Some(Provider::Rippling) => "Rippling",
-        Some(other) => other.as_str(),
-        None => "HR roster",
-    }
+    provider.map_or("HR roster", crate::hr_roster::source_name)
 }
 
 /// Rule 3: `heroku-leavers-removed`
@@ -297,6 +293,24 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
     ];
     let mut facts = Vec::new();
     let mut coverage = Coverage::complete();
+
+    if !inputs.hr_roster_conflicts.is_empty() {
+        let detail = crate::hr_roster::multiple_sources_detail(&inputs.hr_roster_conflicts);
+        facts.push(ctx.obs(
+            "evidence-gap-hr-roster",
+            "Multiple HR sources",
+            detail.clone(),
+            "Open Compliance HR people roster",
+        ));
+        return ctx.finish(
+            LEAVERS_REMOVED,
+            scope,
+            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Outcome::InsufficientEvidence,
+            facts,
+            detail,
+        );
+    }
 
     let Some(roster) = inputs.hr_roster.as_ref().filter(|roster| roster.complete) else {
         let detail = match &inputs.hr_roster {

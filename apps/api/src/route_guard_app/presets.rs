@@ -420,6 +420,29 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/datadog"),
         (Method::POST, "/api/connectors/datadog/runs"),
         (Method::POST, "/api/connectors/datadog/schedule"),
+        (Method::GET, "/api/connectors/knowbe4"),
+        (Method::POST, "/api/connectors/knowbe4/runs"),
+        (Method::POST, "/api/connectors/knowbe4/schedule"),
+        (Method::GET, "/api/connectors/onepassword"),
+        (Method::POST, "/api/connectors/onepassword/runs"),
+        (Method::POST, "/api/connectors/onepassword/schedule"),
+        (Method::GET, "/api/connectors/pagerduty"),
+        (Method::POST, "/api/connectors/pagerduty/runs"),
+        (Method::POST, "/api/connectors/pagerduty/schedule"),
+        (Method::GET, "/api/connectors/bamboohr"),
+        (
+            Method::GET,
+            "/api/connectors/bamboohr/joiners-and-leavers?from=2026-01-01&to=2026-03-31",
+        ),
+        (Method::POST, "/api/connectors/bamboohr/runs"),
+        (Method::POST, "/api/connectors/bamboohr/schedule"),
+        (Method::GET, "/api/connectors/deel"),
+        (
+            Method::GET,
+            "/api/connectors/deel/joiners-and-leavers?from=2026-01-01&to=2026-03-31",
+        ),
+        (Method::POST, "/api/connectors/deel/runs"),
+        (Method::POST, "/api/connectors/deel/schedule"),
         (Method::GET, "/api/members"),
         (Method::POST, "/api/members"),
         (Method::GET, "/api/audit-engagements"),
@@ -889,6 +912,11 @@ const BITBUCKET: &str = "/api/connectors/bitbucket";
 const GITLAB: &str = "/api/connectors/gitlab";
 const CROWDSTRIKE_FALCON: &str = "/api/connectors/crowdstrike-falcon";
 const MICROSOFT_DEFENDER_ENDPOINT: &str = "/api/connectors/microsoft-defender-endpoint";
+const KNOWBE4: &str = "/api/connectors/knowbe4";
+const ONEPASSWORD: &str = "/api/connectors/onepassword";
+const PAGERDUTY: &str = "/api/connectors/pagerduty";
+const BAMBOOHR: &str = "/api/connectors/bamboohr";
+const DEEL: &str = "/api/connectors/deel";
 const REVIEWS: &str = "/api/controls/1/reviews";
 const POLICY_TEMPLATES: &str = "/api/program/policies/templates";
 const VENDOR_QUESTIONS: &str = "/api/vendors/1/review-questions";
@@ -905,7 +933,7 @@ const CHECK_REVIEW: &str = "/api/checks/absent/review";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 98] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 113] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1101,6 +1129,31 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 98] = [
         MICROSOFT_DEFENDER_ENDPOINT,
         Pinned::Refused,
     ),
+    // And KnowBe4.
+    (Preset::Administrator, "GET", KNOWBE4, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", KNOWBE4, Pinned::Refused),
+    (Preset::Contributor, "GET", KNOWBE4, Pinned::Refused),
+    // And 1Password.
+    (Preset::Administrator, "GET", ONEPASSWORD, Pinned::Admitted),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        ONEPASSWORD,
+        Pinned::Refused,
+    ),
+    (Preset::Contributor, "GET", ONEPASSWORD, Pinned::Refused),
+    // And PagerDuty.
+    (Preset::Administrator, "GET", PAGERDUTY, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", PAGERDUTY, Pinned::Refused),
+    (Preset::Contributor, "GET", PAGERDUTY, Pinned::Refused),
+    // And BambooHR.
+    (Preset::Administrator, "GET", BAMBOOHR, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", BAMBOOHR, Pinned::Refused),
+    (Preset::Contributor, "GET", BAMBOOHR, Pinned::Refused),
+    // And Deel.
+    (Preset::Administrator, "GET", DEEL, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", DEEL, Pinned::Refused),
+    (Preset::Contributor, "GET", DEEL, Pinned::Refused),
     // A control's reviews are read with the control: by whoever reads controls.
     (Preset::Administrator, "GET", REVIEWS, Pinned::Refused),
     (Preset::ControlOwner, "GET", REVIEWS, Pinned::Admitted),

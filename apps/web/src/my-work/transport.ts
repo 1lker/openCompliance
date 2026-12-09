@@ -129,6 +129,11 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   crowdstrike_falcon: "crowdstrike-falcon",
   microsoft_defender_endpoint: "microsoft-defender-endpoint",
   datadog: "datadog",
+  knowbe4: "knowbe4",
+  onepassword: "onepassword",
+  pagerduty: "pagerduty",
+  bamboohr: "bamboohr",
+  deel: "deel",
 };
 
 /** The response does not describe the signed-in member's own queue. */

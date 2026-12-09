@@ -1185,10 +1185,31 @@ impl TestHarness {
         ))
         .layer(Extension(crate::datadog::Config::fixture(
             &workspace,
-            synthetic_origin,
+            synthetic_origin.clone(),
             secret_path.clone(),
-            secret_path,
-        )));
+            secret_path.clone(),
+        )))
+        .layer(Extension(crate::knowbe4::Config::fixture(
+            &workspace,
+            synthetic_origin.clone(),
+            secret_path.clone(),
+        )))
+        .layer(Extension(crate::onepassword::Config::fixture(
+            &workspace,
+            synthetic_origin.clone(),
+            "WX52YXL2MVEPBK43P3R4XMWKXI",
+            "onepassword-fixture-client-id",
+            secret_path.clone(),
+        )))
+        .layer(Extension(
+            crate::pagerduty_connector::Config::fixture_api_key(
+                &workspace,
+                crate::pagerduty_connector::auth::Region::Us,
+                Some("northwind"),
+                synthetic_origin,
+                secret_path,
+            ),
+        ));
 
         let operator = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &PRESETS).await;
         let reviewer = sign_in_as(&pool, &app, &workspace, "auditor", Role::Reviewer, &[]).await;
@@ -2235,6 +2256,69 @@ async fn input_constraint_violations_return_4xx_across_modules() {
             table: "datadog_check_schedules",
             method: Method::POST,
             path: "/api/connectors/datadog/schedule",
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "intervalHours": 24,
+                "enabled": false
+            }),
+        },
+    )
+    .await;
+
+    // 28h. knowbe4 / knowbe4
+    assert_check_constraint_returns_400(
+        pool,
+        workspace,
+        app,
+        operator,
+        ConstraintCase {
+            module: "knowbe4",
+            table: "knowbe4_check_schedules",
+            method: Method::POST,
+            path: "/api/connectors/knowbe4/schedule",
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "intervalHours": 24,
+                "enabled": false
+            }),
+        },
+    )
+    .await;
+
+    // 28i. onepassword
+    assert_check_constraint_returns_400(
+        pool,
+        workspace,
+        app,
+        operator,
+        ConstraintCase {
+            module: "onepassword",
+            table: "onepassword_check_schedules",
+            method: Method::POST,
+            path: "/api/connectors/onepassword/schedule",
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "intervalHours": 24,
+                "enabled": false
+            }),
+        },
+    )
+    .await;
+
+    // 28j. pagerduty / pagerduty_connector
+    assert_check_constraint_returns_400(
+        pool,
+        workspace,
+        app,
+        operator,
+        ConstraintCase {
+            module: "pagerduty_connector",
+            table: "pagerduty_check_schedules",
+            method: Method::POST,
+            path: "/api/connectors/pagerduty/schedule",
             body: json!({
                 "workspaceId": workspace,
                 "memberId": "priya",
@@ -3313,6 +3397,63 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
             check_expr: ws_reject.clone(),
             method: Method::POST,
             path: "/api/connectors/datadog/runs",
+            cookie: operator,
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya"
+            }),
+            expected_code: "access_unavailable",
+        },
+    )
+    .await;
+    assert_constraint_returns_500_and_logs(
+        pool,
+        workspace,
+        app,
+        InternalConstraintCase {
+            label: "knowbe4_claim_now",
+            table: "knowbe4_check_schedules",
+            check_expr: ws_reject.clone(),
+            method: Method::POST,
+            path: "/api/connectors/knowbe4/runs",
+            cookie: operator,
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya"
+            }),
+            expected_code: "access_unavailable",
+        },
+    )
+    .await;
+    assert_constraint_returns_500_and_logs(
+        pool,
+        workspace,
+        app,
+        InternalConstraintCase {
+            label: "onepassword_claim_now",
+            table: "onepassword_check_schedules",
+            check_expr: ws_reject.clone(),
+            method: Method::POST,
+            path: "/api/connectors/onepassword/runs",
+            cookie: operator,
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya"
+            }),
+            expected_code: "access_unavailable",
+        },
+    )
+    .await;
+    assert_constraint_returns_500_and_logs(
+        pool,
+        workspace,
+        app,
+        InternalConstraintCase {
+            label: "pagerduty_claim_now",
+            table: "pagerduty_check_schedules",
+            check_expr: ws_reject.clone(),
+            method: Method::POST,
+            path: "/api/connectors/pagerduty/runs",
             cookie: operator,
             body: json!({
                 "workspaceId": workspace,
