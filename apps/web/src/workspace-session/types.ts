@@ -59,6 +59,8 @@ export type WorkspaceView =
   | "crowdstrike-falcon"
   | "microsoft-defender-endpoint"
   | "datadog"
+  | "knowbe4"
+  | "onepassword"
   | "pagerduty"
   | "setup-check"
   | "migrations"

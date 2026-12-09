@@ -1613,6 +1613,8 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
             crowdstrike_falcon_interval_hours: None,
             microsoft_defender_endpoint_interval_hours: None,
             datadog_interval_hours: None,
+            knowbe4_interval_hours: None,
+            onepassword_interval_hours: None,
             pagerduty_interval_hours: None,
         },
         &rules,

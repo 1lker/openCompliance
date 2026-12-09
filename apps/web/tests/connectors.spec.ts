@@ -930,6 +930,7 @@ test("a link straight to each connector page still opens it", async ({ page }) =
     ["/crowdstrike-falcon", "CrowdStrike Falcon"],
     ["/microsoft-defender-endpoint", "Microsoft Defender for Endpoint"],
     ["/datadog", "Datadog"],
+    ["/knowbe4", "KnowBe4"],
     ["/pagerduty", "PagerDuty"],
   ];
   for (const [path, title] of pages) {
@@ -1342,7 +1343,7 @@ test("Heroku, Render, DigitalOcean and MongoDB Atlas are listed from the invento
   await expectAccessible(page);
 });
 
-test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog and PagerDuty are listed from the inventory with links, targets, secret references and disconnect/reconnect actions", async ({ page }) => {
+test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Password and PagerDuty are listed from the inventory with links, targets, secret references and disconnect/reconnect actions", async ({ page }) => {
   let datadogOwnReads = 0;
   await page.route(/\/api\/connectors\/datadog$/, (route) => {
     datadogOwnReads += 1;
@@ -1366,12 +1367,26 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog and PagerDuty
     resources: ["datadoghq.com"],
     secretReference: { source: "file", reference: "/run/secrets/datadog_app_key" },
   };
-  await openInventory(page, [github, falcon, defender, datadog, pagerduty]);
+  const knowbe4: Connector = {
+    ...intune,
+    provider: "knowbe4",
+    resources: ["https://us.api.knowbe4.com"],
+    secretReference: { source: "file", reference: "/run/secrets/knowbe4_reporting_api_key" },
+  };
+  const onepassword: Connector = {
+    ...intune,
+    provider: "onepassword",
+    resources: ["WX52YXL2MVEPBK43P3R4XMWKXI"],
+    secretReference: { source: "file", reference: "/run/secrets/onepassword_client_secret" },
+  };
+  await openInventory(page, [github, falcon, defender, datadog, knowbe4, onepassword, pagerduty]);
 
   const cases = [
     { label: "CrowdStrike Falcon", href: "/crowdstrike-falcon", resourceText: "1 tenant", secretFile: "…/crowdstrike_falcon_client_secret" },
     { label: "Microsoft Defender for Endpoint", href: "/microsoft-defender-endpoint", resourceText: "1 tenant", secretFile: "…/defender_client_secret" },
     { label: "Datadog", href: "/datadog", resourceText: "1 site", secretFile: "…/datadog_app_key" },
+    { label: "KnowBe4", href: "/knowbe4", resourceText: "1 account", secretFile: "…/knowbe4_reporting_api_key" },
+    { label: "1Password", href: "/onepassword", resourceText: "1 account", secretFile: "…/onepassword_client_secret" },
     { label: "PagerDuty", href: "/pagerduty", resourceText: "1 account", secretFile: "…/pagerduty_oauth_client_secret" },
   ] as const;
 

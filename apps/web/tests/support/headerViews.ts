@@ -453,6 +453,94 @@ export const connections = {
       },
     },
   },
+  knowbe4: {
+    path: "**/api/connectors/knowbe4",
+    notSetUp: {
+      access: operator, configured: false, baseUrl: null, regionLabel: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false,
+      scopes: [
+        { scope: "GET /v1/account", purpose: "Read KnowBe4 console metadata and subscription plan tier.", granted: null },
+        { scope: "GET /v1/users", purpose: "List active and archived KnowBe4 users to match against HR work emails.", granted: null },
+        { scope: "GET /v1/training/campaigns", purpose: "List training campaigns so cancelled campaigns are excluded.", granted: null },
+        { scope: "GET /v1/training/enrollments", purpose: "List non-archived user training enrolments and completion timestamps.", granted: null },
+      ],
+      parameters: { trainingWindowDays: null, onboardingGraceDays: null, excludedEmails: null },
+      latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, baseUrl: "https://us.api.knowbe4.com", regionLabel: "us", health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      scopes: [
+        { scope: "GET /v1/account", purpose: "Read KnowBe4 console metadata and subscription plan tier.", granted: true },
+        { scope: "GET /v1/users", purpose: "List active and archived KnowBe4 users to match against HR work emails.", granted: true },
+        { scope: "GET /v1/training/campaigns", purpose: "List training campaigns so cancelled campaigns are excluded.", granted: true },
+        { scope: "GET /v1/training/enrollments", purpose: "List non-archived user training enrolments and completion timestamps.", granted: true },
+      ],
+      parameters: { trainingWindowDays: 365, onboardingGraceDays: 30, excludedEmails: [] },
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
+        outcome: "passed", failure: null, checkId: "check-knowbe4-1",
+        assessment: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          sourceError: null, anonymizedConsole: false, accountName: "Northwind Trading", subscriptionLevel: "Diamond",
+          rosterSource: "Rippling", rosterComplete: true, campaignsObserved: 1, cancelledCampaignsIgnored: 0,
+          inScope: 1, completed: 1, withinOnboardingGrace: 0, overdue: 0, incomplete: 0, notEnrolled: 0, undecided: 0, excluded: 0,
+          people: [], unmatchedRosterPeople: [], unmatchedKnowbe4Users: [],
+        },
+      },
+    },
+  },
+  onepassword: {
+    path: "**/api/connectors/onepassword",
+    notSetUp: {
+      access: operator, configured: false, accountId: null, baseUrl: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false,
+      scopes: [
+        {
+          scope: "users.view",
+          purpose: "List active and suspended 1Password users to match active workforce enrolment and confirm leaver suspension against the HR people roster.",
+          granted: null,
+        },
+        {
+          scope: "audit-events.view",
+          purpose: "Read 1Password audit events (120-day lookback) for per-person MFA and sign-in event metadata; no vault item contents or secrets are read or stored.",
+          granted: null,
+        },
+      ],
+      parameters: { leaverGraceDays: null },
+      latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, accountId: "WX52YXL2MVEPBK43P3R4XMWKXI", baseUrl: "https://api.1password.com",
+      health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      scopes: [
+        {
+          scope: "users.view",
+          purpose: "List active and suspended 1Password users to match active workforce enrolment and confirm leaver suspension against the HR people roster.",
+          granted: true,
+        },
+        {
+          scope: "audit-events.view",
+          purpose: "Read 1Password audit events (120-day lookback) for per-person MFA and sign-in event metadata; no vault item contents or secrets are read or stored.",
+          granted: true,
+        },
+      ],
+      parameters: { leaverGraceDays: 7 },
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
+        outcome: "passed", failure: null, checkId: "check-onepassword-1",
+        assessment: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          rosterSource: "Rippling", rosterComplete: true, scimUnsupported: false,
+          lookbackDays: 120, eventsScanned: 12, mfaEventsTotal: 2, signInEventsTotal: 10, accountMfaDisabledEvents: 0,
+          activePeople: 1, activeEnrolled: 1, activeMissingOrSuspended: 0,
+          leaversTotal: 0, leaversSatisfied: 0, leaversActivePastGrace: 0, leaversWithinGrace: 0,
+          undecided: 0, unmatchedAccountsCount: 0, people: [], unmatchedAccounts: [],
+        },
+      },
+    },
+  },
   pagerduty: {
     path: "**/api/connectors/pagerduty",
     notSetUp: {
@@ -1239,6 +1327,8 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   ok(connPath(connections.crowdstrikeFalcon.path), connections.crowdstrikeFalcon.notSetUp);
   ok(connPath(connections.microsoftDefenderEndpoint.path), connections.microsoftDefenderEndpoint.notSetUp);
   ok(connPath(connections.datadog.path), connections.datadog.notSetUp);
+  ok(connPath(connections.knowbe4.path), connections.knowbe4.notSetUp);
+  ok(connPath(connections.onepassword.path), connections.onepassword.notSetUp);
   ok(connPath(connections.pagerduty.path), connections.pagerduty.notSetUp);
   ok(connPath(connections.slack.path), connections.slack.notConnected);
   ok("/api/email-domains", emailDomains.empty);

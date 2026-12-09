@@ -381,7 +381,9 @@ fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
             Provider::CrowdstrikeFalcon,
             Provider::MicrosoftDefenderEndpoint,
             Provider::Datadog,
-            Provider::Pagerduty
+            Provider::Knowbe4,
+            Provider::Onepassword,
+            Provider::Pagerduty,
         ]
     );
     let google_only = assembled(
@@ -794,7 +796,9 @@ async fn with_nothing_connected_every_connector_is_not_set_up_and_nothing_is_cov
             "crowdstrike_falcon",
             "microsoft_defender_endpoint",
             "datadog",
-            "pagerduty"
+            "knowbe4",
+            "onepassword",
+            "pagerduty",
         ]
     );
     for provider in providers {

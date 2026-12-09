@@ -879,6 +879,8 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
         datadog: ConnectorSetup::Disabled,
+        knowbe4: ConnectorSetup::Disabled,
+        onepassword: ConnectorSetup::Disabled,
         pagerduty: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
@@ -948,6 +950,8 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::CrowdstrikeFalconConnection,
             ProbeId::MicrosoftDefenderEndpointConnection,
             ProbeId::DatadogConnection,
+            ProbeId::Knowbe4Connection,
+            ProbeId::OnepasswordConnection,
             ProbeId::PagerdutyConnection,
             ProbeId::ProwlerWorkspace,
             ProbeId::EvidenceDirectory,
@@ -2620,6 +2624,8 @@ async fn intune_and_jamf_pro_workspace_probes_check_existence_and_scope() {
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
         datadog: ConnectorSetup::Disabled,
+        knowbe4: ConnectorSetup::Disabled,
+        onepassword: ConnectorSetup::Disabled,
         pagerduty: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
@@ -3976,6 +3982,8 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
             ]),
         ),
         datadog: ConnectorSetup::Disabled,
+        knowbe4: ConnectorSetup::Disabled,
+        onepassword: ConnectorSetup::Disabled,
         pagerduty: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
@@ -4139,6 +4147,459 @@ async fn datadog_probe_reports_configured_missing_setting_unreadable_and_workspa
     assert_probe(
         &datadog::probes(&configured, Scope::Workspace("other")).await[0],
         ProbeId::DatadogConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+}
+
+#[tokio::test]
+async fn knowbe4_probe_reports_configured_missing_setting_unreadable_and_workspace_scope() {
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo_policy =
+        crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let key_path = directory.path().join("knowbe4-api-key");
+    let key_file = key_path.to_str().unwrap();
+
+    // Disabled -> skipped not_enabled.
+    let disabled = knowbe4::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &knowbe4::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::Knowbe4Connection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    // Public demo and missing shared OIDC fail with clear codes.
+    let public_demo = knowbe4::load_with(
+        &demo_policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &knowbe4::probes(&public_demo, Scope::Installation).await[0],
+        ProbeId::Knowbe4Connection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let no_oidc = knowbe4::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &knowbe4::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::Knowbe4Connection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    for (settings, expected_code) in [
+        (
+            vec![(
+                "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
+                "https://us.api.knowbe4.com",
+            )],
+            "workspace_missing",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_KNOWBE4_BASE_URL", "https://evil.example"),
+                ("OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE", key_file),
+            ],
+            "base_url_missing",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
+                    "https://us.api.knowbe4.com",
+                ),
+            ],
+            "api_key_file_missing",
+        ),
+    ] {
+        let setup = knowbe4::load_with(&policy, true, lookup(&settings));
+        assert_probe(
+            &knowbe4::probes(&setup, Scope::Installation).await[0],
+            ProbeId::Knowbe4Connection,
+            Status::Failed,
+            expected_code,
+        );
+    }
+
+    // Invalid configuration bound to another workspace reads as not_enabled.
+    let other_invalid = knowbe4::load_with(
+        &policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &knowbe4::probes(&other_invalid, Scope::Workspace("other")).await[0],
+        ProbeId::Knowbe4Connection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let configured = knowbe4::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
+                "https://eu.api.knowbe4.com",
+            ),
+            ("OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE", key_file),
+        ]),
+    );
+
+    // Missing, blank, and multiline API key files fail closed as api_key_unreadable.
+    assert_probe(
+        &knowbe4::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::Knowbe4Connection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+    std::fs::write(&key_path, "  \n").unwrap();
+    assert_probe(
+        &knowbe4::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::Knowbe4Connection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+    std::fs::write(&key_path, "line1\nline2").unwrap();
+    assert_probe(
+        &knowbe4::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::Knowbe4Connection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+
+    // Readable API key passes for owning workspace and reads as not_enabled for another workspace.
+    let sentinel = "kb4-probe-sentinel-secret-must-not-leak";
+    std::fs::write(&key_path, format!("{sentinel}\n")).unwrap();
+    let sink = Sink::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(sink.clone())
+        .with_max_level(tracing::Level::TRACE)
+        .finish();
+    let ready = knowbe4::probes(&configured, Scope::Workspace("northwind"))
+        .with_subscriber(subscriber)
+        .await;
+    assert_probe(
+        &ready[0],
+        ProbeId::Knowbe4Connection,
+        Status::Ok,
+        "configured",
+    );
+    assert!(
+        ready[0]
+            .hint
+            .unwrap()
+            .contains("OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE")
+    );
+    let serialized = serde_json::to_string(&Report::new(ready)).unwrap();
+    let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
+    assert!(!serialized.contains(sentinel));
+    assert!(!logs.contains(sentinel));
+
+    assert_probe(
+        &knowbe4::probes(&configured, Scope::Workspace("other")).await[0],
+        ProbeId::Knowbe4Connection,
+        Status::Skipped,
+        "not_enabled",
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn knowbe4_workspace_probe_checks_existence_and_scope() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let existing = crate::access::random_token().unwrap();
+    let missing = crate::access::random_token().unwrap();
+    sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+        .bind(&existing)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let directory = tempfile::tempdir().unwrap();
+    let key_file = directory.path().join("knowbe4-key");
+    std::fs::write(&key_file, "knowbe4-workspace-probe-secret\n").unwrap();
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+
+    let target = |workspace: &str| Target {
+        origin: "http://127.0.0.1:3000".to_owned(),
+        public_demo: false,
+        oidc: Setup::Disabled,
+        github: Setup::Disabled,
+        google: Setup::Disabled,
+        google_cloud: Setup::Disabled,
+        aws: Ok(None),
+        prowler_workspace: Setup::Disabled,
+        azure: Setup::Disabled,
+        entra: ConnectorSetup::Disabled,
+        okta: ConnectorSetup::Disabled,
+        rippling: ConnectorSetup::Disabled,
+        jumpcloud: ConnectorSetup::Disabled,
+        supabase: ConnectorSetup::Disabled,
+        vercel: ConnectorSetup::Disabled,
+        cloudflare: ConnectorSetup::Disabled,
+        netlify: ConnectorSetup::Disabled,
+        heroku: ConnectorSetup::Disabled,
+        render: ConnectorSetup::Disabled,
+        digitalocean: ConnectorSetup::Disabled,
+        mongodb_atlas: ConnectorSetup::Disabled,
+        intune: ConnectorSetup::Disabled,
+        jamf_pro: ConnectorSetup::Disabled,
+        azure_devops: ConnectorSetup::Disabled,
+        bitbucket: ConnectorSetup::Disabled,
+        gitlab: ConnectorSetup::Disabled,
+        crowdstrike_falcon: ConnectorSetup::Disabled,
+        microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        datadog: ConnectorSetup::Disabled,
+        knowbe4: knowbe4::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", workspace),
+                (
+                    "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
+                    "https://us.api.knowbe4.com",
+                ),
+                (
+                    "OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE",
+                    key_file.to_str().unwrap(),
+                ),
+            ]),
+        ),
+        onepassword: ConnectorSetup::Disabled,
+        pagerduty: ConnectorSetup::Disabled,
+        evidence_directory: None,
+        thresholds: Thresholds::from_environment(),
+    };
+
+    let present =
+        database::connector_workspaces(Some(&pool), &target(&existing), Scope::Installation).await;
+    assert_eq!(present.len(), 1);
+    assert_probe(
+        &present[0],
+        ProbeId::Knowbe4Workspace,
+        Status::Ok,
+        "workspace_exists",
+    );
+
+    let absent =
+        database::connector_workspaces(Some(&pool), &target(&missing), Scope::Installation).await;
+    assert_eq!(absent.len(), 1);
+    assert_probe(
+        &absent[0],
+        ProbeId::Knowbe4Workspace,
+        Status::Failed,
+        "workspace_missing",
+    );
+
+    let other_scope =
+        database::connector_workspaces(Some(&pool), &target(&existing), Scope::Workspace(&missing))
+            .await;
+    assert!(other_scope.is_empty());
+
+    let no_db = database::connector_workspaces(None, &target(&existing), Scope::Installation).await;
+    assert_eq!(no_db.len(), 1);
+    assert_probe(
+        &no_db[0],
+        ProbeId::Knowbe4Workspace,
+        Status::Skipped,
+        "database_unavailable",
+    );
+}
+
+#[tokio::test]
+async fn onepassword_probe_reports_configured_missing_setting_unreadable_and_workspace_scope() {
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo_policy =
+        crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let secret_path = directory.path().join("onepassword-secret");
+    let secret_file = secret_path.to_str().unwrap();
+
+    let disabled = onepassword::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &onepassword::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let demo = onepassword::load_with(
+        &demo_policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &onepassword::probes(&demo, Scope::Installation).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let no_oidc = onepassword::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &onepassword::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    for (settings, expected_code) in [
+        (
+            vec![(
+                "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+                "https://api.1password.com",
+            )],
+            "workspace_missing",
+        ),
+        (
+            vec![("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind")],
+            "base_url_missing",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+                    "https://api.1password.com",
+                ),
+            ],
+            "account_id_missing",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+                    "https://api.1password.com",
+                ),
+                (
+                    "OPEN_COMPLIANCE_ONEPASSWORD_ACCOUNT_ID",
+                    "WX52YXL2MVEPBK43P3R4XMWKXI",
+                ),
+            ],
+            "client_id_missing",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+                    "https://api.1password.com",
+                ),
+                (
+                    "OPEN_COMPLIANCE_ONEPASSWORD_ACCOUNT_ID",
+                    "WX52YXL2MVEPBK43P3R4XMWKXI",
+                ),
+                ("OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID", "op-client-id"),
+            ],
+            "client_secret_file_missing",
+        ),
+    ] {
+        let setup = onepassword::load_with(&policy, true, lookup(&settings));
+        assert_probe(
+            &onepassword::probes(&setup, Scope::Installation).await[0],
+            ProbeId::OnepasswordConnection,
+            Status::Failed,
+            expected_code,
+        );
+    }
+
+    let other_invalid = onepassword::load_with(
+        &policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &onepassword::probes(&other_invalid, Scope::Workspace("other")).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let configured = onepassword::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+                "https://api.1password.com",
+            ),
+            (
+                "OPEN_COMPLIANCE_ONEPASSWORD_ACCOUNT_ID",
+                "WX52YXL2MVEPBK43P3R4XMWKXI",
+            ),
+            ("OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID", "op-client-id"),
+            (
+                "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE",
+                secret_file,
+            ),
+        ]),
+    );
+
+    assert_probe(
+        &onepassword::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+    std::fs::write(&secret_path, "  \n").unwrap();
+    assert_probe(
+        &onepassword::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+    std::fs::write(&secret_path, "line1\nline2").unwrap();
+    assert_probe(
+        &onepassword::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+
+    let secret_sentinel = "onepassword-live-probe-secret-sentinel";
+    std::fs::write(&secret_path, format!("{secret_sentinel}\n")).unwrap();
+    let ready = onepassword::probes(&configured, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &ready[0],
+        ProbeId::OnepasswordConnection,
+        Status::Ok,
+        "configured",
+    );
+    assert!(
+        ready[0]
+            .hint
+            .unwrap()
+            .contains("OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE")
+    );
+    assert!(
+        !serde_json::to_string(&ready)
+            .unwrap()
+            .contains(secret_sentinel)
+    );
+    assert_probe(
+        &onepassword::probes(&configured, Scope::Workspace("other")).await[0],
+        ProbeId::OnepasswordConnection,
         Status::Skipped,
         "not_enabled",
     );
@@ -4317,6 +4778,8 @@ async fn pagerduty_workspace_probe_reports_existence_cross_workspace_and_no_db()
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
         datadog: ConnectorSetup::Disabled,
+        knowbe4: ConnectorSetup::Disabled,
+        onepassword: ConnectorSetup::Disabled,
         pagerduty: pagerduty::load_with(
             &policy,
             true,

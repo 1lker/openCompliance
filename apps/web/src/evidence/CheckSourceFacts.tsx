@@ -96,6 +96,8 @@ const sourceNouns: Record<CheckSource["provider"], SourceNoun> = {
   crowdstrike_falcon: { label: "CrowdStrike Falcon tenant", identifier: false },
   microsoft_defender_endpoint: { label: "Microsoft Defender for Endpoint tenant", identifier: false },
   datadog: { label: "Datadog site", identifier: false },
+  knowbe4: { label: "KnowBe4 account", identifier: false },
+  onepassword: { label: "1Password account", identifier: false },
   pagerduty: { label: "PagerDuty account", identifier: false },
 };
 

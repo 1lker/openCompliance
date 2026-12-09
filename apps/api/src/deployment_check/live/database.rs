@@ -224,6 +224,14 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let knowbe4 = match &target.knowbe4 {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let onepassword = match &target.onepassword {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let pagerduty = match &target.pagerduty {
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
@@ -257,6 +265,8 @@ pub(super) async fn connector_workspaces(
             microsoft_defender_endpoint,
         ),
         (ProbeId::DatadogWorkspace, datadog),
+        (ProbeId::Knowbe4Workspace, knowbe4),
+        (ProbeId::OnepasswordWorkspace, onepassword),
         (ProbeId::PagerdutyWorkspace, pagerduty),
     ] {
         if let Some(workspace) = workspace.filter(|workspace| scope.includes(workspace)) {

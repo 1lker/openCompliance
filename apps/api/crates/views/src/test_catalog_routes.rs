@@ -21,8 +21,8 @@ use crate::{
     connector_inventory::{self, CollectionState},
     control_register::starter_controls::library,
     crowdstrike_falcon, datadog, digitalocean_connector, errors, github_inventory as github,
-    gitlab, google_cloud, heroku_connector, intune, jamf_pro, jumpcloud_connector,
-    microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
+    gitlab, google_cloud, heroku_connector, intune, jamf_pro, jumpcloud_connector, knowbe4,
+    microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector, onepassword,
     page_cursor::{AfterQuery, after_cursor},
     pagerduty_connector, render_connector, rippling, supabase,
     test_catalog::{SHIPPED, direct},
@@ -64,6 +64,8 @@ pub(crate) type CrowdstrikeFalconConfig = Option<Extension<Arc<crowdstrike_falco
 pub(crate) type MicrosoftDefenderEndpointConfig =
     Option<Extension<Arc<microsoft_defender_endpoint::Config>>>;
 pub(crate) type DatadogConfig = Option<Extension<Arc<datadog::Config>>>;
+pub(crate) type Knowbe4Config = Option<Extension<Arc<knowbe4::Config>>>;
+pub(crate) type OnepasswordConfig = Option<Extension<Arc<onepassword::Config>>>;
 pub(crate) type PagerdutyConfig = Option<Extension<Arc<pagerduty_connector::Config>>>;
 
 /// Deployment configurations of the platform, device, and code-host connectors bundled into one
@@ -86,6 +88,8 @@ pub struct PlatformConfigs {
     pub crowdstrike_falcon: CrowdstrikeFalconConfig,
     pub microsoft_defender_endpoint: MicrosoftDefenderEndpointConfig,
     pub datadog: DatadogConfig,
+    pub knowbe4: Knowbe4Config,
+    pub onepassword: OnepasswordConfig,
     pub pagerduty: PagerdutyConfig,
 }
 
@@ -172,6 +176,16 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             datadog: parts
                 .extensions
                 .get::<Arc<datadog::Config>>()
+                .cloned()
+                .map(Extension),
+            knowbe4: parts
+                .extensions
+                .get::<Arc<knowbe4::Config>>()
+                .cloned()
+                .map(Extension),
+            onepassword: parts
+                .extensions
+                .get::<Arc<onepassword::Config>>()
                 .cloned()
                 .map(Extension),
             pagerduty: parts
@@ -874,6 +888,68 @@ pub(crate) async fn sources(
     } else {
         None
     };
+    // KnowBe4 is configured by the deployment for one workspace; before its first run it reads as
+    // configured.
+    let knowbe4_configured =
+        knowbe4::routes::configured_for(&platforms.knowbe4, workspace).is_some();
+    let knowbe4 = if knowbe4_configured {
+        match connector_inventory::collection_state(tx, workspace, Provider::Knowbe4, true)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            CollectionState::Connected => match health::current(tx, workspace, Provider::Knowbe4)
+                .await
+                .map_err(errors::database_unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            },
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let knowbe4_interval_hours = if knowbe4 != HealthState::NotConfigured {
+        knowbe4::interval_hours(tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
+    // 1Password is configured by the deployment for one workspace; before its first run it reads
+    // as configured.
+    let onepassword_configured =
+        onepassword::routes::configured_for(&platforms.onepassword, workspace).is_some();
+    let onepassword = if onepassword_configured {
+        match connector_inventory::collection_state(tx, workspace, Provider::Onepassword, true)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            CollectionState::Connected => {
+                match health::current(tx, workspace, Provider::Onepassword)
+                    .await
+                    .map_err(errors::database_unavailable)?
+                {
+                    HealthState::NotConfigured => HealthState::Configured,
+                    recorded => recorded,
+                }
+            }
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let onepassword_interval_hours = if onepassword != HealthState::NotConfigured {
+        onepassword::interval_hours(tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
     // PagerDuty is configured by the deployment for one workspace; before its first run it reads
     // as configured.
     let pagerduty_configured =
@@ -936,6 +1012,8 @@ pub(crate) async fn sources(
                 microsoft_defender_endpoint,
             ),
             (Provider::Datadog, datadog),
+            (Provider::Knowbe4, knowbe4),
+            (Provider::Onepassword, onepassword),
             (Provider::Pagerduty, pagerduty),
         ],
         github_installation,
@@ -964,6 +1042,8 @@ pub(crate) async fn sources(
         crowdstrike_falcon_interval_hours,
         microsoft_defender_endpoint_interval_hours,
         datadog_interval_hours,
+        knowbe4_interval_hours,
+        onepassword_interval_hours,
         pagerduty_interval_hours,
     })
 }

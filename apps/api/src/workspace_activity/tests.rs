@@ -2433,3 +2433,100 @@ async fn activity_export_enforces_workspace_isolation_digests_notice_validation_
     let cross_csv = String::from_utf8(cross_csv_bytes).unwrap();
     assert_eq!(cross_csv.lines().count(), 1, "header only: {cross_csv}");
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn activity_filters_and_exports_onepassword_connector_events() {
+    fn kinds_of(body: &Value) -> Vec<&str> {
+        body["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|event| event["kind"].as_str().unwrap())
+            .collect()
+    }
+
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+    sqlx::query("DELETE FROM access_events WHERE workspace_id = $1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, occurred_at)
+         VALUES ($1, 'owner', 'onepassword_collected', '2026-12-04T10:00:00Z'),
+                ($1, 'owner', 'onepassword_schedule_configured', '2026-12-05T11:00:00Z'),
+                ($1, 'owner', 'signed_in', '2026-12-06T12:00:00Z')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    for kind in ["onepassword_collected", "onepassword_schedule_configured"] {
+        let (status, page) = get(&app, &format!("{ACTIVITY}?kind={kind}"), Some(&owner)).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        assert_eq!(kinds_of(&page), vec![kind]);
+    }
+
+    let expected = vec!["onepassword_schedule_configured", "onepassword_collected"];
+
+    let (status, connectors) = get(
+        &app,
+        &format!("{ACTIVITY}?recordType=connector"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{connectors}");
+    assert_eq!(kinds_of(&connectors), expected);
+
+    let (status, searched) = get(&app, &format!("{ACTIVITY}?q=1Password"), Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{searched}");
+    assert_eq!(kinds_of(&searched), expected);
+
+    let kinds = "onepassword_collected,onepassword_schedule_configured";
+    let (status, headers, csv_bytes) = get_raw(
+        &app,
+        &format!("/api/workspace/activity/export?format=csv&kind={kinds}"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        headers[header::CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("text/csv")
+    );
+    let csv = String::from_utf8(csv_bytes).unwrap();
+    let lines: Vec<&str> = csv.lines().collect();
+    assert_eq!(lines.len(), 3, "header + 2 1Password rows: {csv}");
+    let rows: Vec<Vec<&str>> = lines
+        .iter()
+        .skip(1)
+        .map(|line| line.split(',').collect())
+        .collect();
+    let csv_kinds: Vec<&str> = rows.iter().map(|row| row[2]).collect();
+    assert_eq!(csv_kinds, expected);
+    for row in &rows {
+        let kind = row[2];
+        let action = row[3];
+        assert!(action.contains("1Password"), "unexpected action: {action}");
+        assert_ne!(action, "Recorded activity");
+        assert_ne!(action, kind);
+    }
+    assert_ne!(rows[0][3], rows[1][3]);
+}

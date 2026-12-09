@@ -129,6 +129,8 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   crowdstrike_falcon: "crowdstrike-falcon",
   microsoft_defender_endpoint: "microsoft-defender-endpoint",
   datadog: "datadog",
+  knowbe4: "knowbe4",
+  onepassword: "onepassword",
   pagerduty: "pagerduty",
 };
 
