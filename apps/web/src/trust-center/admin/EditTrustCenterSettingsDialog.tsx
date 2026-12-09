@@ -41,6 +41,16 @@ function validateSummary(value: string): string | undefined {
   return undefined;
 }
 
+function focusFirstInvalid(form: HTMLFormElement | null) {
+  const target = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
+  if (!target) return;
+  if (target.matches("input, textarea, select, button, [tabindex]")) {
+    target.focus();
+  } else {
+    (target.querySelector<HTMLElement>("textarea, input, select, button") ?? target).focus();
+  }
+}
+
 /**
  * DESIGN.md §1.6 / §4.9: two-field FormDialog invoked from the Trust Center MoreMenu to edit
  * the custom public heading and optional summary saved through `PUT /api/trust-center/settings`.
@@ -67,6 +77,7 @@ export default function EditTrustCenterSettingsDialog({
   const [errors, setErrors] = useState<FieldErrors>({});
   const [focusInvalid, setFocusInvalid] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
+  const ignoringBlurRef = useRef(false);
 
   const firstProblem: FieldProblem<Field> | null = errors.title
     ? { field: "title", message: errors.title }
@@ -76,7 +87,33 @@ export default function EditTrustCenterSettingsDialog({
   const serverError = useServerError(error, firstProblem);
 
   useEffect(() => {
-    if (focusInvalid) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    const onPointerPress = (event: Event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      ignoringBlurRef.current = Boolean(
+        target
+        && formRef.current?.contains(target)
+        && target.closest("button"),
+      );
+    };
+    const clearIgnore = () => {
+      ignoringBlurRef.current = false;
+    };
+    document.addEventListener("pointerdown", onPointerPress, true);
+    document.addEventListener("mousedown", onPointerPress, true);
+    document.addEventListener("pointerup", clearIgnore, true);
+    document.addEventListener("mouseup", clearIgnore, true);
+    window.addEventListener("blur", clearIgnore);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerPress, true);
+      document.removeEventListener("mousedown", onPointerPress, true);
+      document.removeEventListener("pointerup", clearIgnore, true);
+      document.removeEventListener("mouseup", clearIgnore, true);
+      window.removeEventListener("blur", clearIgnore);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (focusInvalid) focusFirstInvalid(formRef.current);
   }, [focusInvalid]);
 
   function submit() {
@@ -124,7 +161,7 @@ export default function EditTrustCenterSettingsDialog({
           if (errors.title) setErrors((current) => ({ ...current, title: undefined }));
         }}
         onBlur={() => {
-          if (touchedTitle || errors.title) {
+          if (!ignoringBlurRef.current && (touchedTitle || errors.title)) {
             setErrors((current) => ({ ...current, title: validateTitle(title) }));
           }
         }}
@@ -144,7 +181,7 @@ export default function EditTrustCenterSettingsDialog({
           if (errors.summary) setErrors((current) => ({ ...current, summary: undefined }));
         }}
         onBlur={() => {
-          if (touchedSummary || errors.summary) {
+          if (!ignoringBlurRef.current && (touchedSummary || errors.summary)) {
             setErrors((current) => ({ ...current, summary: validateSummary(summary) }));
           }
         }}
