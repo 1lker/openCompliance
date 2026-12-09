@@ -253,8 +253,9 @@ async fn read_connection(
                 }
             }
             if matches!(health, HealthState::Degraded | HealthState::Revoked) {
-                health_reason = rules::primary_source_error(&receipt.inputs)
-                    .map(|err| rules::source_error_reason(err, &receipt.inputs.missing_permissions));
+                health_reason = rules::primary_source_error(&receipt.inputs).map(|err| {
+                    rules::source_error_reason(err, &receipt.inputs.missing_permissions)
+                });
             }
             let outcome = receipt.overall_outcome();
             Run {

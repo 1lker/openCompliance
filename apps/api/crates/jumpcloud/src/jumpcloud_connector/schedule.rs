@@ -287,9 +287,7 @@ pub(crate) async fn observe(
                 .list_system_insights_disk_encryption(&key, org_header, deadline)
                 .await;
             if disk_encryption.error == Some(SourceError::ScopeDenied) {
-                inputs
-                    .missing_scopes
-                    .push(SYSTEM_INSIGHTS_SCOPE.to_owned());
+                inputs.missing_scopes.push(SYSTEM_INSIGHTS_SCOPE.to_owned());
             }
             inputs.disk_encryption_volumes = disk_encryption.items;
             inputs.disk_encryption_error = disk_encryption.error;
@@ -299,9 +297,7 @@ pub(crate) async fn observe(
                 .list_system_insights_bitlocker(&key, org_header, deadline)
                 .await;
             if bitlocker.error == Some(SourceError::ScopeDenied) {
-                inputs
-                    .missing_scopes
-                    .push(SYSTEM_INSIGHTS_SCOPE.to_owned());
+                inputs.missing_scopes.push(SYSTEM_INSIGHTS_SCOPE.to_owned());
             }
             inputs.bitlocker_volumes = bitlocker.items;
             inputs.bitlocker_error = bitlocker.error;

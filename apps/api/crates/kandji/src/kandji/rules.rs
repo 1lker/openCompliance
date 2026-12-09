@@ -644,10 +644,7 @@ fn kandji_filevault_standing(
     )
 }
 
-fn unrostered_filevault_in_scope(
-    record: &FileVaultRecord,
-    excluded_blueprints: &[String],
-) -> bool {
+fn unrostered_filevault_in_scope(record: &FileVaultRecord, excluded_blueprints: &[String]) -> bool {
     if excluded_blueprint(record.blueprint_id.as_deref(), excluded_blueprints) {
         return false;
     }
@@ -799,9 +796,7 @@ pub fn assess_filevault(inputs: &Inputs) -> FileVaultAssessment {
             } else {
                 (
                     FileVaultStanding::NotDecided,
-                    format!(
-                        "Undecided: operator parameter {CHECKIN_WINDOW_PARAMETER} is not set."
-                    ),
+                    format!("Undecided: operator parameter {CHECKIN_WINDOW_PARAMETER} is not set."),
                 )
             };
             computers.push(FileVaultComputerResult {
@@ -824,16 +819,17 @@ pub fn assess_filevault(inputs: &Inputs) -> FileVaultAssessment {
         }
     }
 
-    computers.sort_by(|a, b| {
-        (&a.serial_number, &a.device_id).cmp(&(&b.serial_number, &b.device_id))
-    });
+    computers
+        .sort_by(|a, b| (&a.serial_number, &a.device_id).cmp(&(&b.serial_number, &b.device_id)));
 
     let counts = (|| {
         let encrypted = checked_count(&computers, |c| c.standing == FileVaultStanding::Encrypted)?;
-        let not_encrypted =
-            checked_count(&computers, |c| c.standing == FileVaultStanding::NotEncrypted)?;
-        let key_not_escrowed =
-            checked_count(&computers, |c| c.standing == FileVaultStanding::KeyNotEscrowed)?;
+        let not_encrypted = checked_count(&computers, |c| {
+            c.standing == FileVaultStanding::NotEncrypted
+        })?;
+        let key_not_escrowed = checked_count(&computers, |c| {
+            c.standing == FileVaultStanding::KeyNotEscrowed
+        })?;
         let missing_from_roster = checked_count(&computers, |c| {
             c.standing == FileVaultStanding::MissingFromRoster
         })?;
@@ -1269,7 +1265,11 @@ pub fn filevault_result(
         label: "Managed Macs in scope".to_owned(),
         detail: format!(
             "{} of {} managed Macs in scope have FileVault enabled; {} failed, {} undecided. {}",
-            assessment.encrypted, assessment.in_scope, failed, assessment.undecided, assessment.reason,
+            assessment.encrypted,
+            assessment.in_scope,
+            failed,
+            assessment.undecided,
+            assessment.reason,
         ),
         source: SOURCE.to_owned(),
         observed_at: finished_at,

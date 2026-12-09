@@ -4093,7 +4093,10 @@ async fn kandji_live_probe_classifies_settings_and_token_file_without_leaking() 
         true,
         lookup(&[
             ("OPEN_COMPLIANCE_KANDJI_WORKSPACE", "northwind"),
-            ("OPEN_COMPLIANCE_KANDJI_URL", "https://northwind.api.iru.com"),
+            (
+                "OPEN_COMPLIANCE_KANDJI_URL",
+                "https://northwind.api.iru.com",
+            ),
             (
                 "OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE",
                 token_path.to_str().unwrap(),
@@ -4121,8 +4124,17 @@ async fn kandji_live_probe_classifies_settings_and_token_file_without_leaking() 
     // Regular readable file succeeds and never echoes the token.
     std::fs::write(&token_path, format!("{token_sentinel}\n")).unwrap();
     let ready = kandji::probes(&configured, Scope::Workspace("northwind")).await;
-    assert_probe(&ready[0], ProbeId::KandjiConnection, Status::Ok, "configured");
-    assert!(!serde_json::to_string(&ready[0]).unwrap().contains(token_sentinel));
+    assert_probe(
+        &ready[0],
+        ProbeId::KandjiConnection,
+        Status::Ok,
+        "configured",
+    );
+    assert!(
+        !serde_json::to_string(&ready[0])
+            .unwrap()
+            .contains(token_sentinel)
+    );
     // Another workspace sees not_enabled.
     assert_probe(
         &kandji::probes(&configured, Scope::Workspace("other")).await[0],

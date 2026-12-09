@@ -1423,10 +1423,7 @@ impl JumpCloud {
                     }),
                 };
             }
-            let Ok(mut url) = self
-                .api_origin
-                .join("api/v2/systeminsights/bitlocker_info")
-            else {
+            let Ok(mut url) = self.api_origin.join("api/v2/systeminsights/bitlocker_info") else {
                 return Listing {
                     items,
                     error: Some(SourceError::Unavailable),

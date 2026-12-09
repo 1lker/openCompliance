@@ -444,7 +444,10 @@ impl FakeKandji {
         ];
         let device_total = devices.len();
         let fv_total = fv.len();
-        self.set_device_page(0, vec![Page::ok(prism_page(0, 300, Some(device_total), devices))]);
+        self.set_device_page(
+            0,
+            vec![Page::ok(prism_page(0, 300, Some(device_total), devices))],
+        );
         self.set_filevault_page(0, vec![Page::ok(prism_page(0, 300, Some(fv_total), fv))]);
     }
 
@@ -525,7 +528,10 @@ impl FakeKandji {
         ];
         let device_total = devices.len();
         let fv_total = fv.len();
-        self.set_device_page(0, vec![Page::ok(prism_page(0, 300, Some(device_total), devices))]);
+        self.set_device_page(
+            0,
+            vec![Page::ok(prism_page(0, 300, Some(device_total), devices))],
+        );
         self.set_filevault_page(0, vec![Page::ok(prism_page(0, 300, Some(fv_total), fv))]);
     }
 }

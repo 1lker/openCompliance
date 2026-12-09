@@ -3868,9 +3868,7 @@ async fn client_paginates_systems_and_system_insights_with_composite_dedup_and_4
         })
     };
     let s1: Vec<_> = (0..MAX_PAGE_LIMIT).map(make_sys).collect();
-    let s2: Vec<_> = (MAX_PAGE_LIMIT..MAX_PAGE_LIMIT + 3)
-        .map(make_sys)
-        .collect();
+    let s2: Vec<_> = (MAX_PAGE_LIMIT..MAX_PAGE_LIMIT + 3).map(make_sys).collect();
     fake.set(
         &format!("/api/systems?limit={MAX_PAGE_LIMIT}&skip=0&sort=_id"),
         Reply::ok(json!({ "totalCount": MAX_PAGE_LIMIT + 3, "results": s1 })),
@@ -3942,9 +3940,7 @@ async fn client_paginates_systems_and_system_insights_with_composite_dedup_and_4
         })
     };
     let de1: Vec<_> = (0..MAX_PAGE_LIMIT).map(make_de).collect();
-    let de2: Vec<_> = (MAX_PAGE_LIMIT..MAX_PAGE_LIMIT + 2)
-        .map(make_de)
-        .collect();
+    let de2: Vec<_> = (MAX_PAGE_LIMIT..MAX_PAGE_LIMIT + 2).map(make_de).collect();
     let de_p0 = format!(
         "/api/v2/systeminsights/disk_encryption?limit={MAX_PAGE_LIMIT}&skip=0&sort=system_id"
     );
@@ -4008,9 +4004,7 @@ async fn client_paginates_systems_and_system_insights_with_composite_dedup_and_4
         })
     };
     let bl1: Vec<_> = (0..MAX_PAGE_LIMIT).map(make_bl).collect();
-    let bl2: Vec<_> = (MAX_PAGE_LIMIT..MAX_PAGE_LIMIT + 2)
-        .map(make_bl)
-        .collect();
+    let bl2: Vec<_> = (MAX_PAGE_LIMIT..MAX_PAGE_LIMIT + 2).map(make_bl).collect();
     let bl_p0 = format!(
         "/api/v2/systeminsights/bitlocker_info?limit={MAX_PAGE_LIMIT}&skip=0&sort=system_id"
     );

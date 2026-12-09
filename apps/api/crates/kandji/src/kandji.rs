@@ -11,9 +11,9 @@ pub mod store;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 
-use std::{fmt, io, path::PathBuf, sync::Arc};
 #[cfg(any(test, feature = "test-support"))]
 use std::time::Duration;
+use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
 use open_compliance_connectors::secret_file;
@@ -21,16 +21,16 @@ use serde::{Deserialize, Serialize};
 use url::{Host, Url};
 use utoipa::ToSchema;
 
-pub use self::{
-    schedule::{deadline, run, run_logged, schedule},
-    store::{Claim, RunError, claim_due, claim_now, rule_scope_decided, store_run},
-};
 use self::{
     client::{ApiToken, Kandji},
     rules::{
         DEVICE_INFO_PERMISSION, FILEVAULT_PERMISSION, FileVaultParameters, Inputs, Receipt,
         SourceError,
     },
+};
+pub use self::{
+    schedule::{deadline, run, run_logged, schedule},
+    store::{Claim, RunError, claim_due, claim_now, rule_scope_decided, store_run},
 };
 use crate::{
     access,
@@ -344,7 +344,10 @@ pub async fn observe(
             Some(Failure::SecretUnreadable)
         }
         Some(token) => {
-            let device_listing = config.kandji.list_device_information(&token, deadline).await;
+            let device_listing = config
+                .kandji
+                .list_device_information(&token, deadline)
+                .await;
             if device_listing.error == Some(SourceError::Authentication)
                 && device_listing.items.is_empty()
             {

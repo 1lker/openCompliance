@@ -2569,21 +2569,27 @@ async fn legacy_four_rule_jumpcloud_run_in_database_reads_and_replays_cleanly() 
         .cloned()
         .collect();
 
-    sqlx::query(
-        "UPDATE jumpcloud_runs SET checks = $2, receipt = $3 WHERE workspace_id = $1",
-    )
-    .bind(&workspace)
-    .bind(sqlx::types::Json(legacy_checks))
-    .bind(sqlx::types::Json(legacy_receipt))
-    .execute(&pool)
-    .await
-    .unwrap();
+    sqlx::query("UPDATE jumpcloud_runs SET checks = $2, receipt = $3 WHERE workspace_id = $1")
+        .bind(&workspace)
+        .bind(sqlx::types::Json(legacy_checks))
+        .bind(sqlx::types::Json(legacy_receipt))
+        .execute(&pool)
+        .await
+        .unwrap();
 
     let (status, view) = get(&router, "/api/connectors/jumpcloud", &operator).await;
     assert_eq!(status, StatusCode::OK, "{view}");
     assert_eq!(view["latestRun"]["checks"].as_array().unwrap().len(), 4);
-    assert!(view["latestRun"]["receipt"]["assessment"].get("diskEncryption").is_none());
-    assert!(view["latestRun"]["receipt"]["assessment"].get("diskEncryptionDetail").is_none());
+    assert!(
+        view["latestRun"]["receipt"]["assessment"]
+            .get("diskEncryption")
+            .is_none()
+    );
+    assert!(
+        view["latestRun"]["receipt"]["assessment"]
+            .get("diskEncryptionDetail")
+            .is_none()
+    );
 
     let scopes = view["scopes"].as_array().unwrap();
     assert_eq!(scopes.len(), 6);
@@ -2596,7 +2602,6 @@ async fn legacy_four_rule_jumpcloud_run_in_database_reads_and_replays_cleanly() 
         );
     }
 
-    let decoded: Receipt =
-        serde_json::from_value(view["latestRun"]["receipt"].clone()).unwrap();
+    let decoded: Receipt = serde_json::from_value(view["latestRun"]["receipt"].clone()).unwrap();
     assert_eq!(decoded.replay(&workspace), Some(decoded.assessment.clone()));
 }

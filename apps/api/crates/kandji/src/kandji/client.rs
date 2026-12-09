@@ -86,7 +86,9 @@ struct PrismPage<T> {
 
 /// Deserializes an optional RFC 3339 timestamp, treating absent, `null`, and blank strings as
 /// `None` and rejecting invalid strings or unexpected JSON types cleanly without panicking.
-fn deserialize_optional_timestamp<'de, D>(deserializer: D) -> Result<Option<DateTime<Utc>>, D::Error>
+fn deserialize_optional_timestamp<'de, D>(
+    deserializer: D,
+) -> Result<Option<DateTime<Utc>>, D::Error>
 where
     D: Deserializer<'de>,
 {

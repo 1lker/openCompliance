@@ -211,12 +211,7 @@ async fn recorded_falcon_runs(pool: &PgPool, workspace: &str, runs: i64) {
     panic!("the CrowdStrike Falcon run did not record");
 }
 
-async fn seed_settings(
-    pool: &PgPool,
-    workspace: &str,
-    member: &str,
-    params: &FileVaultParameters,
-) {
+async fn seed_settings(pool: &PgPool, workspace: &str, member: &str, params: &FileVaultParameters) {
     let mut tx = pool.begin().await.unwrap();
     let bp_change = if params.excluded_blueprint_ids.is_empty() {
         SettingChange::None
@@ -531,10 +526,7 @@ async fn kandji_records_shared_device_roster_consumable_by_crowdstrike_falcon() 
         0,
         vec![Page::ok(prism_page(0, 300, Some(devices.len()), devices))],
     );
-    fake_kandji.set_filevault_page(
-        0,
-        vec![Page::ok(prism_page(0, 300, Some(fv.len()), fv))],
-    );
+    fake_kandji.set_filevault_page(0, vec![Page::ok(prism_page(0, 300, Some(fv.len()), fv))]);
     let (_kandji_dir, kandji_token) = token_file();
     let kandji_config =
         Config::with_origin_for_test(&workspace, fake_kandji.origin.clone(), kandji_token);

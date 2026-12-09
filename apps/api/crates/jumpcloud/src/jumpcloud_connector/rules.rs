@@ -2835,11 +2835,8 @@ impl DiskEncryptionParameters {
         let max_days_since_last_checkin = settings
             .days(MAX_DAYS_SINCE_LAST_CHECKIN.key)
             .map(u32::from);
-        let excluded_system_ids = normalize_system_ids(
-            settings
-                .names(EXCLUDED_SYSTEM_IDS.key)
-                .unwrap_or_default(),
-        );
+        let excluded_system_ids =
+            normalize_system_ids(settings.names(EXCLUDED_SYSTEM_IDS.key).unwrap_or_default());
         Self {
             max_days_since_last_checkin,
             excluded_system_ids,
@@ -3391,9 +3388,7 @@ pub(crate) fn assess_disk_encryption(inputs: &Inputs) -> DiskEncryptionAssessmen
             } else {
                 (
                     DiskEncryptionStanding::NotDecided,
-                    format!(
-                        "Undecided: operator parameter {CHECKIN_WINDOW_PARAMETER} is not set."
-                    ),
+                    format!("Undecided: operator parameter {CHECKIN_WINDOW_PARAMETER} is not set."),
                 )
             };
             let inferred_platform = if bl_by_id.contains_key(system_id) {
@@ -3424,8 +3419,9 @@ pub(crate) fn assess_disk_encryption(inputs: &Inputs) -> DiskEncryptionAssessmen
     devices.sort_by(|a, b| (&a.serial_number, &a.system_id).cmp(&(&b.serial_number, &b.system_id)));
 
     let counts = (|| {
-        let encrypted =
-            checked_count_u32(&devices, |d| d.standing == DiskEncryptionStanding::Encrypted)?;
+        let encrypted = checked_count_u32(&devices, |d| {
+            d.standing == DiskEncryptionStanding::Encrypted
+        })?;
         let not_encrypted = checked_count_u32(&devices, |d| {
             d.standing == DiskEncryptionStanding::NotEncrypted
         })?;
@@ -3610,10 +3606,7 @@ impl DiskEncryptionJudged {
         for system in systems_by_id.values() {
             let platform = system_platform(system);
             if platform.is_non_computer()
-                || judged
-                    .excluded_system_ids
-                    .binary_search(&system.id)
-                    .is_ok()
+                || judged.excluded_system_ids.binary_search(&system.id).is_ok()
             {
                 continue;
             }

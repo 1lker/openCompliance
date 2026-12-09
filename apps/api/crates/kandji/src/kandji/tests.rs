@@ -160,7 +160,10 @@ fn config_enforces_oidc_no_demo_and_all_settings() {
     let path = file.display().to_string();
     let valid = [
         ("OPEN_COMPLIANCE_KANDJI_WORKSPACE", "northwind"),
-        ("OPEN_COMPLIANCE_KANDJI_URL", "https://northwind.api.iru.com"),
+        (
+            "OPEN_COMPLIANCE_KANDJI_URL",
+            "https://northwind.api.iru.com",
+        ),
         ("OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE", &path),
     ];
 
@@ -174,7 +177,10 @@ fn config_enforces_oidc_no_demo_and_all_settings() {
 
     let demo_ws = [
         ("OPEN_COMPLIANCE_KANDJI_WORKSPACE", "demo"),
-        ("OPEN_COMPLIANCE_KANDJI_URL", "https://northwind.api.iru.com"),
+        (
+            "OPEN_COMPLIANCE_KANDJI_URL",
+            "https://northwind.api.iru.com",
+        ),
         ("OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE", &path),
     ];
     assert!(Config::from_settings(&policy(false), true, lookup(&demo_ws)).is_err());
@@ -219,12 +225,7 @@ fn classify_kandji_family_distinguishes_mac_non_mac_appliances_and_unknown() {
         KandjiFamily::NonMacRecognized(Platform::Chromeos)
     );
     for appliance in [
-        "AppleTV",
-        "Apple TV",
-        "tvOS",
-        "tvOS 18",
-        "visionOS",
-        "watchOS",
+        "AppleTV", "Apple TV", "tvOS", "tvOS 18", "visionOS", "watchOS",
     ] {
         assert_eq!(
             classify_kandji_family(Some(appliance)),
@@ -412,7 +413,10 @@ async fn acceptance_passing_failing_missing_roster_unreadable_and_secret_hygiene
             .standing
     };
     assert_eq!(standing_of(MAC_ENCRYPTED), FileVaultStanding::Encrypted);
-    assert_eq!(standing_of(MAC_UNENCRYPTED), FileVaultStanding::NotEncrypted);
+    assert_eq!(
+        standing_of(MAC_UNENCRYPTED),
+        FileVaultStanding::NotEncrypted
+    );
     assert_eq!(
         standing_of(MAC_KEY_NOT_ESCROWED),
         FileVaultStanding::KeyNotEscrowed
@@ -457,7 +461,10 @@ async fn acceptance_passing_failing_missing_roster_unreadable_and_secret_hygiene
     let denied = observe(&cfg, &settings, deadline()).await;
     assert_eq!(denied.failure, None);
     assert_eq!(denied.health.state, HealthState::Degraded);
-    assert_eq!(denied.health.reason, Some(CoverageReason::MissingPermission));
+    assert_eq!(
+        denied.health.reason,
+        Some(CoverageReason::MissingPermission)
+    );
     assert_eq!(
         denied.receipt.inputs.missing_permissions,
         vec![FILEVAULT_PERMISSION.to_owned()]
@@ -787,7 +794,10 @@ fn standing_precedence_missing_serial_and_portable_tamper_detection() {
         .iter()
         .find(|c| c.device_id == "enc-no-serial")
         .unwrap();
-    assert_eq!(enc_missing_serial.standing, FileVaultStanding::MissingSerial);
+    assert_eq!(
+        enc_missing_serial.standing,
+        FileVaultStanding::MissingSerial
+    );
 
     // Setting-tamper detection: mutating max_days_since_last_checkin in a portable bundle must fail.
     let passing_inputs = Inputs {
@@ -903,7 +913,10 @@ fn standing_precedence_missing_serial_and_portable_tamper_detection() {
         .unwrap()
         .replay_judged(RULES, &JUDGES)
         .unwrap();
-    assert_eq!(verified_unset.outcome, ContractOutcome::InsufficientEvidence);
+    assert_eq!(
+        verified_unset.outcome,
+        ContractOutcome::InsufficientEvidence
+    );
 }
 
 #[test]
