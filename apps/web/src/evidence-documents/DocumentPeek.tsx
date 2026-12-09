@@ -522,7 +522,8 @@ export function DocumentPeek({
 
   const title = readyDetail ? readyDetail.document.title : isOpen ? "Document" : lastTitle.current;
   const subtitle = readyDetail ? "Document" : undefined;
-  const headerEndContent = readyDetail && canPlaceLegalHold && defaultHoldTarget ? (
+  const peekVisible = isOpen && !hasChildOpen;
+  const headerEndContent = readyDetail && peekVisible && canPlaceLegalHold && defaultHoldTarget ? (
     <MoreMenu
       ref={placeHoldButtonRef}
       label="More document actions"
@@ -548,8 +549,6 @@ export function DocumentPeek({
       }}
     />
   ) : undefined;
-
-  const peekVisible = isOpen && !hasChildOpen;
 
   return (
     <>

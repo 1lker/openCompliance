@@ -3383,12 +3383,14 @@ test(
     await page.getByRole("menuitem", { name: "Place legal hold" }).click();
     await expect(page.getByRole("dialog", { name: "Place legal hold" })).toBeVisible();
     await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Place legal hold" })).toHaveCount(0);
     await expect(peek).toBeVisible();
     await expect(docMoreButton).toBeFocused();
 
     await peek.getByRole("button", { name: "Create redacted copy" }).click();
     await expect(page.getByRole("dialog", { name: "Create redacted copy" })).toBeVisible();
     await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Create redacted copy" })).toHaveCount(0);
     await expect(peek).toBeVisible();
     await expect(peek.getByRole("button", { name: "Create redacted copy" })).toBeFocused();
 
