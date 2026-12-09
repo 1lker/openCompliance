@@ -12,6 +12,7 @@ import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { Actions, ContentStack, Page } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { changesControl } from "../workspace-session/capabilities";
 import ControlDefinitionForm from "./ControlDefinitionForm";
 import ControlDetailSection, { ControlFactsStrip, useStaleControlPins } from "./ControlDetailSection";
@@ -424,22 +425,26 @@ export default function FocusedControl({
           description={`Opened from revision ${openedFrom}. Showing current revision ${control.revision}.`}
         />
       ) : undefined}
-      overlays={editing ? (
-        <ControlDefinitionForm
-          key={`${editing.id}:${editing.revision}`}
-          access={access}
-          initial={editing}
-          onAccessChange={onAccessChange}
-          save={revise}
-          onLoadLatest={loadLatestForEdit}
-          onSaved={({ status: saved, control: receipt }) => {
-            setEditing(undefined);
-            if (saved === 200) void refreshReplayed(receipt);
-            else showSaved(receipt);
-          }}
-          onCancel={() => setEditing(undefined)}
-        />
-      ) : undefined}
+      overlays={(
+        <OverlayPresence value={editing ?? null}>
+          {(activeEditing) => (
+            <ControlDefinitionForm
+              key={`${activeEditing.id}:${activeEditing.revision}`}
+              access={access}
+              initial={activeEditing}
+              onAccessChange={onAccessChange}
+              save={revise}
+              onLoadLatest={loadLatestForEdit}
+              onSaved={({ status: saved, control: receipt }) => {
+                setEditing(undefined);
+                if (saved === 200) void refreshReplayed(receipt);
+                else showSaved(receipt);
+              }}
+              onCancel={() => setEditing(undefined)}
+            />
+          )}
+        </OverlayPresence>
+      )}
     >
       <ControlSectionLevel value={2}>
         <ControlDetailSection

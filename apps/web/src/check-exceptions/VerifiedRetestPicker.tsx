@@ -85,7 +85,7 @@ export default function VerifiedRetestPicker({ access, checkId, busy, error, onA
   return (
     <FormDrawer
       title="Choose verified retest"
-      subtitle="Links a verified passing scheduled run to this exception"
+      size="wide"
       submitLabel="Link verified retest"
       isSubmitting={busy}
       isSubmitDisabled={state.kind !== "ready"}

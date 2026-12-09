@@ -28,6 +28,7 @@ import { packKey, parsePackKey, setActivation, type PackSummary } from "./transp
 import { isScopeFailure } from "./useFrameworkPacks";
 import { useIsCompact } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { FilterBar, InlineFacts, Page, Region, RegisterTable, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 
@@ -322,16 +323,20 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
 
   const overlays = (
     <>
-      {activating && (
-        <ActivateFrameworksDialog names={[activating.name]} isBusy={setActive.isPending}
-          error={setActive.isError && !isScopeFailure(setActive.error) ? `Could not activate ${activating.name}. Nothing was changed.` : undefined}
-          onConfirm={() => activate(activating)} onCancel={() => { setActivating(undefined); setActive.reset(); }} />
-      )}
-      {deactivating && (
-        <DeactivateFrameworkDialog name={deactivating.name} isBusy={setActive.isPending}
-          error={setActive.isError && !isScopeFailure(setActive.error) ? `Could not deactivate ${deactivating.name}. Nothing was changed.` : undefined}
-          onConfirm={() => deactivate(deactivating)} onCancel={() => { setDeactivating(undefined); setActive.reset(); }} />
-      )}
+      <OverlayPresence value={activating ?? null}>
+        {(activePack) => (
+          <ActivateFrameworksDialog names={[activePack.name]} isBusy={setActive.isPending}
+            error={setActive.isError && !isScopeFailure(setActive.error) ? `Could not activate ${activePack.name}. Nothing was changed.` : undefined}
+            onConfirm={() => activate(activePack)} onCancel={() => { setActivating(undefined); setActive.reset(); }} />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={deactivating ?? null}>
+        {(activePack) => (
+          <DeactivateFrameworkDialog name={activePack.name} isBusy={setActive.isPending}
+            error={setActive.isError && !isScopeFailure(setActive.error) ? `Could not deactivate ${activePack.name}. Nothing was changed.` : undefined}
+            onConfirm={() => deactivate(activePack)} onCancel={() => { setDeactivating(undefined); setActive.reset(); }} />
+        )}
+      </OverlayPresence>
     </>
   );
 

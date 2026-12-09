@@ -29,6 +29,7 @@ import {
   RegisterTable,
 } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -452,7 +453,7 @@ export default function IncidentsRegister({
         onSingleFact={(action, incident) => setSingleFact({ action, incident })}
       />
 
-      {canManage && drawer?.kind === "create" && (
+      <OverlayPresence value={canManage && drawer?.kind === "create"}>
         <IncidentFormDrawer
           access={access}
           isOpen
@@ -463,9 +464,9 @@ export default function IncidentsRegister({
           onSaved={handleSavedIncident}
           onAccessChange={onAccessChange}
         />
-      )}
+      </OverlayPresence>
 
-      {canManage && drawer?.kind === "settings" && (
+      <OverlayPresence value={canManage && drawer?.kind === "settings"}>
         <IncidentSettingsDrawer
           access={access}
           isOpen
@@ -477,62 +478,70 @@ export default function IncidentsRegister({
           }}
           onAccessChange={onAccessChange}
         />
-      )}
+      </OverlayPresence>
 
-      {canManage && drawer?.kind === "edit" && (
-        <IncidentFormDrawer
-          access={access}
-          isOpen
-          incident={drawer.incident}
-          settings={effectiveSettings}
-          onClose={() => setDrawer(null)}
-          onSaved={handleSavedIncident}
-          onAccessChange={onAccessChange}
-        />
-      )}
+      <OverlayPresence value={canManage && drawer?.kind === "edit" ? drawer.incident : null}>
+        {(activeIncident) => (
+          <IncidentFormDrawer
+            access={access}
+            isOpen
+            incident={activeIncident}
+            settings={effectiveSettings}
+            onClose={() => setDrawer(null)}
+            onSaved={handleSavedIncident}
+            onAccessChange={onAccessChange}
+          />
+        )}
+      </OverlayPresence>
 
-      {canManage && drawer?.kind === "timeline" && (
-        <TimelineEntryDrawer
-          access={access}
-          isOpen
-          incident={drawer.incident}
-          entries={drawer.incident.timeline}
-          onClose={() => setDrawer(null)}
-          onSaved={(_, message) => {
-            const targetId = drawer.incident.id;
-            setDrawer(null);
-            syncAfterTimelineAppend(targetId);
-            toast.done(message);
-          }}
-          onAccessChange={onAccessChange}
-        />
-      )}
+      <OverlayPresence value={canManage && drawer?.kind === "timeline" ? drawer.incident : null}>
+        {(activeIncident) => (
+          <TimelineEntryDrawer
+            access={access}
+            isOpen
+            incident={activeIncident}
+            entries={activeIncident.timeline}
+            onClose={() => setDrawer(null)}
+            onSaved={(_, message) => {
+              const targetId = activeIncident.id;
+              setDrawer(null);
+              syncAfterTimelineAppend(targetId);
+              toast.done(message);
+            }}
+            onAccessChange={onAccessChange}
+          />
+        )}
+      </OverlayPresence>
 
-      {canManage && drawer?.kind === "breach" && (
-        <BreachAssessmentDrawer
-          access={access}
-          isOpen
-          incident={drawer.incident}
-          settings={effectiveSettings}
-          onClose={() => setDrawer(null)}
-          onSaved={handleSavedIncident}
-          onAccessChange={onAccessChange}
-        />
-      )}
+      <OverlayPresence value={canManage && drawer?.kind === "breach" ? drawer.incident : null}>
+        {(activeIncident) => (
+          <BreachAssessmentDrawer
+            access={access}
+            isOpen
+            incident={activeIncident}
+            settings={effectiveSettings}
+            onClose={() => setDrawer(null)}
+            onSaved={handleSavedIncident}
+            onAccessChange={onAccessChange}
+          />
+        )}
+      </OverlayPresence>
 
-      {canManage && drawer?.kind === "close" && closeIncidentTarget && (
-        <CloseIncidentDrawer
-          access={access}
-          isOpen
-          incident={closeIncidentTarget}
-          onClose={() => setDrawer(null)}
-          onSaved={handleSavedIncident}
-          onOpenBreachAssessment={() => setDrawer({ kind: "breach", incident: closeIncidentTarget })}
-          onAccessChange={onAccessChange}
-        />
-      )}
+      <OverlayPresence value={canManage && drawer?.kind === "close" ? closeIncidentTarget : null}>
+        {(activeIncident) => (
+          <CloseIncidentDrawer
+            access={access}
+            isOpen
+            incident={activeIncident}
+            onClose={() => setDrawer(null)}
+            onSaved={handleSavedIncident}
+            onOpenBreachAssessment={() => setDrawer({ kind: "breach", incident: activeIncident })}
+            onAccessChange={onAccessChange}
+          />
+        )}
+      </OverlayPresence>
 
-      {canManage && drawer?.kind === "close" && !closeIncidentTarget && (
+      <OverlayPresence value={canManage && drawer?.kind === "close" && !closeIncidentTarget}>
         <InfoDrawer title="Close incident" isOpen onClose={() => setDrawer(null)}>
           {detailQuery.notFound ? (
             <EmptyState
@@ -552,7 +561,7 @@ export default function IncidentsRegister({
             <PeekSkeleton label="Loading incident" />
           )}
         </InfoDrawer>
-      )}
+      </OverlayPresence>
 
       {canManage && (
         <SingleFactDialogs

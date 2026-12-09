@@ -24,6 +24,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { EvidenceItemStateText } from "../ui/status/EvidenceItemStateText";
@@ -283,19 +284,21 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
             onClick={() => list.load(list.page?.nextBefore ?? null)} />
         </Actions>
       )}
-      {(task?.kind === "add" || task?.kind === "edit") && (
-        <EvidenceItemFormDrawer
-          isOpen={task?.kind === "add" || task?.kind === "edit"}
-          item={task?.kind === "edit" ? task.item : undefined}
-          busy={busy}
-          error={error}
-          onSave={save}
-          onClose={() => setTask(undefined)}
-        />
-      )}
-      {task?.kind === "library" && (
+      <OverlayPresence value={task?.kind === "add" || task?.kind === "edit" ? task : null}>
+        {(activeTask) => (
+          <EvidenceItemFormDrawer
+            isOpen
+            item={activeTask.kind === "edit" ? activeTask.item : undefined}
+            busy={busy}
+            error={error}
+            onSave={save}
+            onClose={() => setTask(undefined)}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={task?.kind === "library"}>
         <LibraryItemsDrawer
-          isOpen={task?.kind === "library"}
+          isOpen
           changes={offered.data?.changes ?? []}
           busy={busy}
           error={error}
@@ -319,77 +322,80 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
           }}
           onClose={() => setTask(undefined)}
         />
-      )}
-      {task?.kind === "not_applicable" && (
-        <NotApplicableDialog
-          isOpen={task?.kind === "not_applicable"}
-          item={task?.kind === "not_applicable" ? task.item : undefined}
-          busy={busy}
-          error={error}
-          onSave={(reason) => {
-            if (task?.kind !== "not_applicable") return;
-            const item = task.item;
-            void run({
-              payload: { kind: "not_applicable", item: item.id, revision: item.revision, reason },
-              send: (requestId) => reviseEvidenceItem(access, controlId, item,
-                { ...definitionOf(item), status: "not_applicable", notApplicableReason: reason }, requestId),
-              done: "Marked not applicable",
-              revises: item.id,
-            });
-          }}
-          onClose={() => setTask(undefined)}
-        />
-      )}
-      {task?.kind === "link" && (
-        <DocumentPinDrawer
-          isOpen={task?.kind === "link"}
-          busy={busy}
-          error={error}
-          label="Link document"
-          subtitle={task?.kind === "link" ? `The control keeps this exact version as evidence for ${task.item.name}.` : undefined}
-          submitLabel="Link version"
-          onPin={(choice: ItemDocumentChoice) => {
-            if (task?.kind !== "link") return;
-            const item = task.item;
-            void run({
-              payload: { kind: "link", item: item.id, choice },
-              send: (requestId) => linkEvidenceItemDocument(access, controlId, item.id, choice, requestId),
-              done: "Document linked",
-              missing: DOCUMENT_UNAVAILABLE,
-            });
-          }}
-          onClose={() => setTask(undefined)}
-        />
-      )}
-      {task?.kind === "history" && (
-        <ItemHistoryDrawer access={access} controlId={controlId} item={task?.kind === "history" ? task.item : undefined}
-          onClose={() => setTask(undefined)} onAccessError={onAccessError} />
-      )}
-      {task?.kind === "retire" && (
-        <ConfirmDialog
-          isOpen
-          onClose={() => setTask(undefined)}
-          title={`Retire ${task.item.name}?`}
-          description="The item leaves this control. Its history and linked documents stay."
-          error={error || undefined}
-          actionLabel={error ? "Retry retirement" : "Retire"}
-          isBusy={busy}
-          onConfirm={() => {
-            const item = task.item;
-            void run({
-              payload: { kind: "retire", item: item.id, revision: item.revision },
-              send: async (requestId) => {
-                await reviseEvidenceItem(access, controlId, item,
-                  { ...definitionOf(item), status: "retired", notApplicableReason: null }, requestId);
-                return null;
-              },
-              done: "Evidence item retired",
-              revises: item.id,
-              changesOffer: item.libraryItemId !== null,
-            });
-          }}
-        />
-      )}
+      </OverlayPresence>
+      <OverlayPresence value={task?.kind === "not_applicable" ? task.item : null}>
+        {(activeItem) => (
+          <NotApplicableDialog
+            isOpen
+            item={activeItem}
+            busy={busy}
+            error={error}
+            onSave={(reason) => {
+              void run({
+                payload: { kind: "not_applicable", item: activeItem.id, revision: activeItem.revision, reason },
+                send: (requestId) => reviseEvidenceItem(access, controlId, activeItem,
+                  { ...definitionOf(activeItem), status: "not_applicable", notApplicableReason: reason }, requestId),
+                done: "Marked not applicable",
+                revises: activeItem.id,
+              });
+            }}
+            onClose={() => setTask(undefined)}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={task?.kind === "link" ? task.item : null}>
+        {(activeItem) => (
+          <DocumentPinDrawer
+            isOpen
+            busy={busy}
+            error={error}
+            label="Link document"
+            subtitle={`The control keeps this exact version as evidence for ${activeItem.name}.`}
+            submitLabel="Link version"
+            onPin={(choice: ItemDocumentChoice) => {
+              void run({
+                payload: { kind: "link", item: activeItem.id, choice },
+                send: (requestId) => linkEvidenceItemDocument(access, controlId, activeItem.id, choice, requestId),
+                done: "Document linked",
+                missing: DOCUMENT_UNAVAILABLE,
+              });
+            }}
+            onClose={() => setTask(undefined)}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={task?.kind === "history" ? task.item : null}>
+        {(activeItem) => (
+          <ItemHistoryDrawer access={access} controlId={controlId} item={activeItem}
+            onClose={() => setTask(undefined)} onAccessError={onAccessError} />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={task?.kind === "retire" ? task.item : null}>
+        {(activeItem) => (
+          <ConfirmDialog
+            isOpen
+            onClose={() => setTask(undefined)}
+            title={`Retire ${activeItem.name}?`}
+            description="The item leaves this control. Its history and linked documents stay."
+            error={error || undefined}
+            actionLabel={error ? "Retry retirement" : "Retire"}
+            isBusy={busy}
+            onConfirm={() => {
+              void run({
+                payload: { kind: "retire", item: activeItem.id, revision: activeItem.revision },
+                send: async (requestId) => {
+                  await reviseEvidenceItem(access, controlId, activeItem,
+                    { ...definitionOf(activeItem), status: "retired", notApplicableReason: null }, requestId);
+                  return null;
+                },
+                done: "Evidence item retired",
+                revises: activeItem.id,
+                changesOffer: activeItem.libraryItemId !== null,
+              });
+            }}
+          />
+        )}
+      </OverlayPresence>
     </Region>
   );
 }

@@ -12,6 +12,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { Facts, Page } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageHeaderMenu } from "../ui/PageHeader";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -227,135 +228,139 @@ export default function InternalAuditsView({
     )
   ) : undefined;
 
-  const activeModal = drawer && (() => {
-    switch (drawer.kind) {
-      case "cadence":
-        return (
-          <CadenceDialog
-            access={access}
-            cadence={cadence.data}
-            onSaved={(updated) => {
-              setDrawer(null);
-              queryClient.setQueryData(governanceKeys.cadence(access), updated);
-              invalidateReadiness();
-              toast.done("Review cadences saved.");
-            }}
-            onClose={() => setDrawer(null)}
-            onAccessChange={onAccessChange}
-          />
-        );
-      case "plan-audit":
-        return (
-          <InternalAuditFormDrawer
-            access={access}
-            existing={null}
-            onSaved={onAuditSaved}
-            onClose={() => setDrawer(null)}
-            onAccessChange={onAccessChange}
-          />
-        );
-      case "revise-audit":
-        return (
-          <InternalAuditFormDrawer
-            access={access}
-            existing={drawer.detail}
-            onSaved={onAuditSaved}
-            onClose={() => setDrawer(null)}
-            onAccessChange={onAccessChange}
-          />
-        );
-      case "add-finding":
-        return (
-          <RecordFindingDrawer
-            access={access}
-            audit={drawer.detail}
-            onSaved={(updated) => {
-              const id = updated.audit.id;
-              setDrawer(null);
-              queryClient.setQueryData(governanceKeys.auditDetail(access, id), updated);
-              void queryClient.invalidateQueries({ queryKey: governanceKeys.auditLists(access) });
-              void queryClient.invalidateQueries({ queryKey: governanceKeys.selectorAudits(access), exact: true });
-              void queryClient.invalidateQueries({ queryKey: governanceKeys.auditRevisions(access, id), exact: true });
-              invalidateReadiness();
-              toast.done("Audit finding recorded.");
-            }}
-            onClose={() => setDrawer(null)}
-            onAccessChange={onAccessChange}
-          />
-        );
-      case "create-review":
-        return (
-          <ManagementReviewFormDrawer
-            access={access}
-            existing={null}
-            onSaved={onReviewSaved}
-            onClose={() => setDrawer(null)}
-            onAccessChange={onAccessChange}
-          />
-        );
-      case "edit-review":
-        return (
-          <ManagementReviewFormDrawer
-            access={access}
-            existing={drawer.detail}
-            onSaved={onReviewSaved}
-            onClose={() => setDrawer(null)}
-            onAccessChange={onAccessChange}
-          />
-        );
-      case "add-review-action":
-        return (
-          <AddReviewActionDrawer
-            access={access}
-            review={drawer.detail}
-            onSaved={(updated) => {
-              const id = updated.review.id;
-              setDrawer(null);
-              queryClient.setQueryData(governanceKeys.reviewDetail(access, id), updated);
-              void queryClient.invalidateQueries({ queryKey: governanceKeys.reviewLists(access) });
-              void queryClient.invalidateQueries({ queryKey: governanceKeys.reviewRevisions(access, id), exact: true });
-              invalidateReadiness();
-              toast.done("Review action added.");
-            }}
-            onClose={() => setDrawer(null)}
-            onAccessChange={onAccessChange}
-          />
-        );
-      case "create-nc":
-        return (
-          <NonconformityFormDrawer
-            access={access}
-            existing={null}
-            seed={drawer.seed}
-            canManageProgram={canManageProgram}
-            onSaved={onNonconformitySaved}
-            onClose={() => setDrawer(null)}
-            onAccessChange={onAccessChange}
-          />
-        );
-      case "edit-nc":
-        return (
-          <NonconformityFormDrawer
-            access={access}
-            existing={drawer.detail}
-            canManageProgram={canManageProgram}
-            onSaved={onNonconformitySaved}
-            onClose={() => setDrawer(null)}
-            onAccessChange={onAccessChange}
-          />
-        );
-      case "effectiveness":
-        return (
-          <EffectivenessReviewDrawer
-            access={access}
-            detail={drawer.detail}
-            onSaved={onNonconformitySaved}
-            onClose={() => setDrawer(null)}
-            onAccessChange={onAccessChange}
-          />
-        );
-    }
-  })();
+  const activeModal = (
+    <OverlayPresence value={drawer}>
+      {(active) => {
+        switch (active.kind) {
+          case "cadence":
+            return (
+              <CadenceDialog
+                access={access}
+                cadence={cadence.data}
+                onSaved={(updated) => {
+                  setDrawer(null);
+                  queryClient.setQueryData(governanceKeys.cadence(access), updated);
+                  invalidateReadiness();
+                  toast.done("Review cadences saved.");
+                }}
+                onClose={() => setDrawer(null)}
+                onAccessChange={onAccessChange}
+              />
+            );
+          case "plan-audit":
+            return (
+              <InternalAuditFormDrawer
+                access={access}
+                existing={null}
+                onSaved={onAuditSaved}
+                onClose={() => setDrawer(null)}
+                onAccessChange={onAccessChange}
+              />
+            );
+          case "revise-audit":
+            return (
+              <InternalAuditFormDrawer
+                access={access}
+                existing={active.detail}
+                onSaved={onAuditSaved}
+                onClose={() => setDrawer(null)}
+                onAccessChange={onAccessChange}
+              />
+            );
+          case "add-finding":
+            return (
+              <RecordFindingDrawer
+                access={access}
+                audit={active.detail}
+                onSaved={(updated) => {
+                  const id = updated.audit.id;
+                  setDrawer(null);
+                  queryClient.setQueryData(governanceKeys.auditDetail(access, id), updated);
+                  void queryClient.invalidateQueries({ queryKey: governanceKeys.auditLists(access) });
+                  void queryClient.invalidateQueries({ queryKey: governanceKeys.selectorAudits(access), exact: true });
+                  void queryClient.invalidateQueries({ queryKey: governanceKeys.auditRevisions(access, id), exact: true });
+                  invalidateReadiness();
+                  toast.done("Audit finding recorded.");
+                }}
+                onClose={() => setDrawer(null)}
+                onAccessChange={onAccessChange}
+              />
+            );
+          case "create-review":
+            return (
+              <ManagementReviewFormDrawer
+                access={access}
+                existing={null}
+                onSaved={onReviewSaved}
+                onClose={() => setDrawer(null)}
+                onAccessChange={onAccessChange}
+              />
+            );
+          case "edit-review":
+            return (
+              <ManagementReviewFormDrawer
+                access={access}
+                existing={active.detail}
+                onSaved={onReviewSaved}
+                onClose={() => setDrawer(null)}
+                onAccessChange={onAccessChange}
+              />
+            );
+          case "add-review-action":
+            return (
+              <AddReviewActionDrawer
+                access={access}
+                review={active.detail}
+                onSaved={(updated) => {
+                  const id = updated.review.id;
+                  setDrawer(null);
+                  queryClient.setQueryData(governanceKeys.reviewDetail(access, id), updated);
+                  void queryClient.invalidateQueries({ queryKey: governanceKeys.reviewLists(access) });
+                  void queryClient.invalidateQueries({ queryKey: governanceKeys.reviewRevisions(access, id), exact: true });
+                  invalidateReadiness();
+                  toast.done("Review action added.");
+                }}
+                onClose={() => setDrawer(null)}
+                onAccessChange={onAccessChange}
+              />
+            );
+          case "create-nc":
+            return (
+              <NonconformityFormDrawer
+                access={access}
+                existing={null}
+                seed={active.seed}
+                canManageProgram={canManageProgram}
+                onSaved={onNonconformitySaved}
+                onClose={() => setDrawer(null)}
+                onAccessChange={onAccessChange}
+              />
+            );
+          case "edit-nc":
+            return (
+              <NonconformityFormDrawer
+                access={access}
+                existing={active.detail}
+                canManageProgram={canManageProgram}
+                onSaved={onNonconformitySaved}
+                onClose={() => setDrawer(null)}
+                onAccessChange={onAccessChange}
+              />
+            );
+          case "effectiveness":
+            return (
+              <EffectivenessReviewDrawer
+                access={access}
+                detail={active.detail}
+                onSaved={onNonconformitySaved}
+                onClose={() => setDrawer(null)}
+                onAccessChange={onAccessChange}
+              />
+            );
+        }
+      }}
+    </OverlayPresence>
+  );
 
   if (route.auditId) {
     if (!canReadProgramRecords) {

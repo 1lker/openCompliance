@@ -24,6 +24,7 @@ import {
   RegisterTable,
   TightStack,
 } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
@@ -231,6 +232,17 @@ export default function InternalAuditsSection({
   const peekIndex = peekId ? list.items.findIndex((audit) => audit.id === peekId) : -1;
   const previousAudit = peekIndex > 0 ? list.items[peekIndex - 1] ?? null : null;
   const nextAudit = peekIndex >= 0 && peekIndex + 1 < list.items.length ? list.items[peekIndex + 1] ?? null : null;
+  const activePeek = useMemo(
+    () => (peekId && !hasOpenDrawer
+      ? {
+        id: peekId,
+        hasNavigation: previousAudit !== null || nextAudit !== null,
+        previousId: previousAudit?.id ?? null,
+        nextId: nextAudit?.id ?? null,
+      }
+      : null),
+    [hasOpenDrawer, nextAudit?.id, peekId, previousAudit?.id],
+  );
 
   function openRow(audit: InternalAudit) {
     if (narrow) {
@@ -463,27 +475,32 @@ export default function InternalAuditsSection({
         </>
       )}
 
-      {peekId && !hasOpenDrawer && (
-        <AuditPeek
-          access={access}
-          auditId={peekId}
-          operator={operator}
-          hasNavigation={previousAudit !== null || nextAudit !== null}
-          onPrevious={previousAudit
-            ? () => onNavigate({ peek: { kind: "audit", id: previousAudit.id } }, { replace: true, settled: true })
-            : undefined}
-          onNext={nextAudit
-            ? () => onNavigate({ peek: { kind: "audit", id: nextAudit.id } }, { replace: true, settled: true })
-            : undefined}
-          onClose={() => onNavigate({ peek: null }, { unwindPeek: true, settled: true })}
-          onOpenFull={(id) => onNavigate({ auditId: id, revision: null, engagementId: null, peek: null, tab: null })}
-          onRevise={(id) => {
-            onNavigate({ peek: null }, { unwindPeek: true, settled: true });
-            onReviseAudit(id);
-          }}
-          onAccessChange={onAccessChange}
-        />
-      )}
+      <OverlayPresence value={activePeek}>
+        {(active) => {
+          const { previousId, nextId } = active;
+          return (
+            <AuditPeek
+              access={access}
+              auditId={active.id}
+              operator={operator}
+              hasNavigation={active.hasNavigation}
+              onPrevious={previousId
+                ? () => onNavigate({ peek: { kind: "audit", id: previousId } }, { replace: true, settled: true })
+                : undefined}
+              onNext={nextId
+                ? () => onNavigate({ peek: { kind: "audit", id: nextId } }, { replace: true, settled: true })
+                : undefined}
+              onClose={() => onNavigate({ peek: null }, { unwindPeek: true, settled: true })}
+              onOpenFull={(id) => onNavigate({ auditId: id, revision: null, engagementId: null, peek: null, tab: null })}
+              onRevise={(id) => {
+                onNavigate({ peek: null }, { unwindPeek: true, settled: true });
+                onReviseAudit(id);
+              }}
+              onAccessChange={onAccessChange}
+            />
+          );
+        }}
+      </OverlayPresence>
     </ContentStack>
   );
 }

@@ -15,6 +15,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { InlineFact, InlineFacts, ItemLines, Page, RegisterTable } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -226,21 +227,23 @@ export default function ApplicabilityStatements({
 
   const overlays = (
     <>
-      {peekId && (
-        <StatementPeek
-          access={access}
-          statementId={peekId}
-          initialStatement={peekInitial}
-          onClose={closePeek}
-          onPrevious={previousId ? () => stepPeek(previousId) : undefined}
-          onNext={nextId ? () => stepPeek(nextId) : undefined}
-          hasNavigation={peekIndex >= 0 && items.length > 1}
-          onOpenRecord={openRecord}
-          onAccessChange={onAccessChange}
-          onScopeError={register.rejectScope}
-        />
-      )}
-      {formOpen && (
+      <OverlayPresence value={peekId ? { peekId, peekInitial, previousId, nextId, hasNavigation: peekIndex >= 0 && items.length > 1 } : null}>
+        {(active) => (
+          <StatementPeek
+            access={access}
+            statementId={active.peekId}
+            initialStatement={active.peekInitial}
+            onClose={closePeek}
+            onPrevious={active.previousId ? () => stepPeek(active.previousId!) : undefined}
+            onNext={active.nextId ? () => stepPeek(active.nextId!) : undefined}
+            hasNavigation={active.hasNavigation}
+            onOpenRecord={openRecord}
+            onAccessChange={onAccessChange}
+            onScopeError={register.rejectScope}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={formOpen}>
         <StatementForm
           access={access}
           busy={busy}
@@ -249,7 +252,7 @@ export default function ApplicabilityStatements({
           save={(input) => void save(input)}
           cancel={() => setFormOpen(false)}
         />
-      )}
+      </OverlayPresence>
     </>
   );
 

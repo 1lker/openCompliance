@@ -239,6 +239,7 @@ export function CreateDocumentRedactionDrawer({
       isOpen={isOpen && activeVersion !== null}
       title="Create redacted copy"
       subtitle={activeVersion ? `${documentTitle} · Version ${activeVersion.version}. Original bytes stay unchanged.` : undefined}
+      size="wide"
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel="Create redacted copy"

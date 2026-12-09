@@ -15,6 +15,7 @@ import { MemberPerson } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { Actions, ContentStack, Facts, InlineFacts, InlineRow, Rows, TightStack } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { DueText } from "../ui/status/DueText";
 import { ExceptionStateText, expiryLabel } from "../ui/status/ExceptionStateText";
 import { WrittenText } from "../ui/WrittenText";
@@ -324,20 +325,24 @@ export default function ExceptionGovernance({
             item.id !== vm.data?.coveredBy?.exceptionId && item.id !== vm.pendingElsewhere?.id)}
           proposeTarget={vm.canPropose ? vm.replacedByProposal : undefined} onAccessError={vm.ownerAccessError} />
       )}
-      {showingForm && mode === "retest" && proposal && (
-        <VerifiedRetestPicker access={access} checkId={checkId} busy={vm.saving} error={vm.error}
-          onAccessError={vm.ownerAccessError} onCancel={vm.closeForm}
-          onLink={(remediation) => void vm.save({ kind: "retest", exception: proposal, remediation })} />
-      )}
-      {showingForm && mode === "decision" && proposal && (
-        <ExceptionDecisionForm proposal={proposal} notIndependent={vm.notIndependent} busy={vm.saving} error={vm.error}
-          approverError={vm.approverError} save={(draft) => void vm.save(draft)} cancel={vm.closeForm} />
-      )}
-      {showingForm && mode === "proposal" && (
+      <OverlayPresence value={showingForm && mode === "retest" && proposal ? proposal : null}>
+        {(activeProposal) => (
+          <VerifiedRetestPicker access={access} checkId={checkId} busy={vm.saving} error={vm.error}
+            onAccessError={vm.ownerAccessError} onCancel={vm.closeForm}
+            onLink={(remediation) => void vm.save({ kind: "retest", exception: activeProposal, remediation })} />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={showingForm && mode === "decision" && proposal ? proposal : null}>
+        {(activeProposal) => (
+          <ExceptionDecisionForm proposal={activeProposal} notIndependent={vm.notIndependent} busy={vm.saving} error={vm.error}
+            approverError={vm.approverError} save={(draft) => void vm.save(draft)} cancel={vm.closeForm} />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={showingForm && mode === "proposal"}>
         <ExceptionForm access={access} renewsExceptionId={vm.renewsExceptionId}
           latestExpiresAt={vm.data?.latestExpiresAt} maximumMonths={vm.data?.maximumMonths} busy={vm.saving} error={vm.error}
           onOwnerAccessError={vm.ownerAccessError} save={(draft) => void vm.save(draft)} cancel={vm.closeForm} />
-      )}
+      </OverlayPresence>
     </ContentStack>
   );
 }

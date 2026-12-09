@@ -21,6 +21,7 @@ import { vendorHref } from "../vendors/route";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, InlineRow, Rows, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -190,7 +191,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
 
   if (loaded.kind !== "ready") {
     return (
-      <FormDrawer title="Remediation task" onClose={onClose} isSubmitting={false} isDirty={false} cancelLabel="Close">
+      <FormDrawer title="Remediation task" size="wide" onClose={onClose} isSubmitting={false} isDirty={false} cancelLabel="Close">
         {loaded.kind === "loading" && (
           <RegionSkeleton label="Loading remediation task" rows={3} />
         )}
@@ -366,6 +367,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
       <FormDrawer
         title={task.title}
         subtitle={drawerSubtitle(task)}
+        size="wide"
         onClose={onClose}
         isSubmitting={busy || sendingBack}
         isDirty={showFixForm && (file !== null || title !== "" || classification !== "internal")}
@@ -476,7 +478,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
           </>
         )}
       </FormDrawer>
-      {sendBackOpen && maySendBack && (
+      <OverlayPresence value={sendBackOpen && maySendBack}>
         <SendBackFixDialog
           taskTitle={task.title}
           busy={sendingBack}
@@ -484,7 +486,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
           onSubmit={sendBack}
           onClose={closeSendBack}
         />
-      )}
+      </OverlayPresence>
     </>
   );
 }

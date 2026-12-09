@@ -42,6 +42,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { ConfirmDialog, FormDialog, ReasonDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
@@ -691,6 +692,10 @@ export default function PolicyAcknowledgements({
       (historyPage > 1 || matchingRoundDetail.nextHistoryBefore !== null),
   );
   const activeRound = matchingRoundDetail?.round ?? selectedRoundSummary;
+  const activeReassign = useMemo(
+    () => (reassignTarget && activeRound ? { roundId: activeRound.id, recipient: reassignTarget } : null),
+    [activeRound?.id, reassignTarget],
+  );
   const isLegacyView = selectedRoundId === LEGACY_ROUND_VALUE;
   const isRoundClosed = Boolean(activeRound?.closedAt);
 
@@ -1866,21 +1871,23 @@ export default function PolicyAcknowledgements({
         </Region>
       )}
 
-      {reassignTarget && activeRound && (
-        <ReassignRecipientDialog
-          access={access}
-          policyId={policy.id}
-          roundId={activeRound.id}
-          recipient={reassignTarget}
-          isOpen
-          onClose={() => setReassignTarget(null)}
-          onSaved={(updated) => {
-            applyRoundMutationDetail(updated);
-            loadOverview();
-          }}
-          onScopeError={onScopeError}
-        />
-      )}
+      <OverlayPresence value={activeReassign}>
+        {(active) => (
+          <ReassignRecipientDialog
+            access={access}
+            policyId={policy.id}
+            roundId={active.roundId}
+            recipient={active.recipient}
+            isOpen
+            onClose={() => setReassignTarget(null)}
+            onSaved={(updated) => {
+              applyRoundMutationDetail(updated);
+              loadOverview();
+            }}
+            onScopeError={onScopeError}
+          />
+        )}
+      </OverlayPresence>
 
       <ReasonDialog
         title={excludeTarget ? `Exclude ${excludeTarget.displayName}?` : "Exclude person?"}

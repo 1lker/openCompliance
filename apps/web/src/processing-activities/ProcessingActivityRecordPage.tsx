@@ -33,6 +33,7 @@ import {
   TabPanel,
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person, type PersonRecord } from "../ui/Person";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
@@ -932,7 +933,7 @@ export default function ProcessingActivityRecordPage({
 
   const overlays = (
     <>
-      {overlay === "edit" && (
+      <OverlayPresence value={overlay === "edit"}>
         <ProcessingActivityFormDrawer
           access={access}
           activity={activity}
@@ -940,9 +941,9 @@ export default function ProcessingActivityRecordPage({
           onSaved={() => setOverlay(null)}
           onAccessChange={onAccessChange}
         />
-      )}
+      </OverlayPresence>
 
-      {overlay === "screen" && (
+      <OverlayPresence value={overlay === "screen"}>
         <DpiaScreeningDrawer
           access={access}
           activity={activity}
@@ -951,9 +952,9 @@ export default function ProcessingActivityRecordPage({
           onSaved={() => setOverlay(null)}
           onAccessChange={onAccessChange}
         />
-      )}
+      </OverlayPresence>
 
-      {overlay === "dpia" && (
+      <OverlayPresence value={overlay === "dpia"}>
         <DpiaRecordDrawer
           access={access}
           activity={activity}
@@ -962,9 +963,9 @@ export default function ProcessingActivityRecordPage({
           onSaved={() => setOverlay(null)}
           onAccessChange={onAccessChange}
         />
-      )}
+      </OverlayPresence>
 
-      {overlay === "review" && (
+      <OverlayPresence value={overlay === "review"}>
         <MarkReviewedDialog
           access={access}
           activity={activity}
@@ -972,9 +973,9 @@ export default function ProcessingActivityRecordPage({
           onSaved={() => setOverlay(null)}
           onAccessChange={onAccessChange}
         />
-      )}
+      </OverlayPresence>
 
-      {overlay === "owner" && (
+      <OverlayPresence value={overlay === "owner"}>
         <ChangeOwnerDialog
           access={access}
           activity={activity}
@@ -982,9 +983,9 @@ export default function ProcessingActivityRecordPage({
           onSaved={() => setOverlay(null)}
           onAccessChange={onAccessChange}
         />
-      )}
+      </OverlayPresence>
 
-      {overlay === "interval" && (
+      <OverlayPresence value={overlay === "interval"}>
         <ChangeReviewIntervalDialog
           access={access}
           activity={activity}
@@ -992,9 +993,9 @@ export default function ProcessingActivityRecordPage({
           onSaved={() => setOverlay(null)}
           onAccessChange={onAccessChange}
         />
-      )}
+      </OverlayPresence>
 
-      {overlay === "retire" && (
+      <OverlayPresence value={overlay === "retire"}>
         <ConfirmDialog
           onClose={() => setOverlay(null)}
           title={`Retire ${activity.name}?`}
@@ -1005,9 +1006,9 @@ export default function ProcessingActivityRecordPage({
           isBusy={statusMutation.isPending}
           onConfirm={() => void confirmStatusChange(activity, "retired")}
         />
-      )}
+      </OverlayPresence>
 
-      {overlay === "reactivate" && (
+      <OverlayPresence value={overlay === "reactivate"}>
         <ConfirmDialog
           onClose={() => setOverlay(null)}
           title={`Reactivate ${activity.name}?`}
@@ -1018,7 +1019,7 @@ export default function ProcessingActivityRecordPage({
           isBusy={statusMutation.isPending}
           onConfirm={() => void confirmStatusChange(activity, "active")}
         />
-      )}
+      </OverlayPresence>
     </>
   );
 

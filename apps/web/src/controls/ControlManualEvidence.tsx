@@ -9,6 +9,7 @@ import { MemberPerson } from "../people/useMemberPeople";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { Identifier } from "../ui/Identifier";
 import { Actions, DividerRows, InlineFacts, InlineRow, Region, TightStack } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { EvidenceAcceptanceText, EvidenceDates, EvidenceFile } from "./ManualEvidenceDetails";
 import ManualEvidenceForm from "./ManualEvidenceForm";
@@ -65,7 +66,7 @@ export default function ControlManualEvidence({
           }
         />
       )}
-      {!needsReload && vm.formOpen && (
+      <OverlayPresence value={!needsReload && vm.formOpen}>
         <ManualEvidenceForm
           subtitle={`${control.title} · Revision ${control.revision}`}
           busy={vm.busy}
@@ -73,7 +74,7 @@ export default function ControlManualEvidence({
           onRecord={vm.record}
           onCancel={vm.closeForm}
         />
-      )}
+      </OverlayPresence>
       {vm.listBusy && !vm.page && (
         <RegionSkeleton label="Loading manual evidence" rows={2} />
       )}

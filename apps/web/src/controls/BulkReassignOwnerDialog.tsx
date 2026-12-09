@@ -142,8 +142,6 @@ export default function BulkReassignOwnerDialog({
     }
   }
 
-  if (!isOpen) return null;
-
   const count = selectedIds.length;
   const description = count === 1
     ? "Choose a new owner for 1 selected control. A new revision will be recorded; if this member already owns it, it will be left unchanged."

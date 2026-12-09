@@ -2,6 +2,8 @@ import { Button } from "@astryxdesign/core/Button";
 import { useMemo, useRef, useState, type MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useActionToast } from "../ui/feedback";
+import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { buildVendorSearch, parseVendorRoute, type VendorRoute } from "./route";
@@ -49,6 +51,7 @@ export default function VendorRegister({
   const waitingForSession = !verifiedRef.current || (route.vendorId !== null && verifyingNavigation);
   const vm = useVendors(waitingForSession ? null : route, onAccessChange);
   const [task, setTask] = useState<VendorTask | null>(null);
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow();
   const toast = useActionToast();
   const operator = access.role === "operator";
   const navigate = (next: Partial<VendorRoute>, replace = false) =>
@@ -73,34 +76,46 @@ export default function VendorRegister({
     if (vendorId && vendorId !== route.vendorId && vendorId !== route.peekId) {
       navigate({ vendorId, peekId: null, tab: "reviews" });
     } else {
+      if (route.vendorId === null) {
+        markSaved(vendorId ?? route.peekId);
+      }
       vm.reload();
     }
   }
 
-  const drawer = task && (() => {
-    const props = { access, onClose: () => setTask(null), onAccessChange };
-    if (task === "add") {
-      return (
-        <VendorFormDrawer {...props} vendor={null} onSaved={(id, message) => saved(message, id)}
-          onOpenExisting={(existing) => saved(`${existing.name} is already in the register.`, existing.id)} />
-      );
-    }
-    if (!detail) return null;
-    const vendor = detail.vendor;
-    const done = (message: string) => saved(message);
-    switch (task) {
-      case "edit": return <VendorFormDrawer {...props} vendor={vendor} onSaved={(_, message) => done(message)} />;
-      case "tier": return <TierDrawer {...props} vendor={vendor} tiering={detail.tiering} onSaved={done} />;
-      case "approve": return <ApproveDrawer {...props} vendor={vendor} today={todayUtc()} onSaved={done} />;
-      case "use": return <StartUseDrawer {...props} vendor={vendor} onSaved={done} />;
-      case "review": return (
-        <ReviewDrawer {...props} vendor={vendor} rule={detail.tiering.tiers.find((rule) => rule.id === vendor.tier)}
-          today={todayUtc()} onSaved={done} />
-      );
-      case "offboard": return <OffboardDrawer {...props} vendor={vendor} today={todayUtc()} onSaved={done} />;
-      default: return null;
-    }
-  })();
+  const activeTask = task === "add"
+    ? { kind: "add" as const }
+    : task && detail
+      ? { kind: task, detail }
+      : null;
+
+  const drawer = (
+    <OverlayPresence value={activeTask}>
+      {(active) => {
+        const props = { access, onClose: () => setTask(null), onAccessChange };
+        if (active.kind === "add") {
+          return (
+            <VendorFormDrawer {...props} vendor={null} onSaved={(id, message) => saved(message, id)}
+              onOpenExisting={(existing) => saved(`${existing.name} is already in the register.`, existing.id)} />
+          );
+        }
+        const vendor = active.detail.vendor;
+        const done = (message: string) => saved(message);
+        switch (active.kind) {
+          case "edit": return <VendorFormDrawer {...props} vendor={vendor} onSaved={(_, message) => done(message)} />;
+          case "tier": return <TierDrawer {...props} vendor={vendor} tiering={active.detail.tiering} onSaved={done} />;
+          case "approve": return <ApproveDrawer {...props} vendor={vendor} today={todayUtc()} onSaved={done} />;
+          case "use": return <StartUseDrawer {...props} vendor={vendor} onSaved={done} />;
+          case "review": return (
+            <ReviewDrawer {...props} vendor={vendor} rule={active.detail.tiering.tiers.find((rule) => rule.id === vendor.tier)}
+              today={todayUtc()} onSaved={done} />
+          );
+          case "offboard": return <OffboardDrawer {...props} vendor={vendor} today={todayUtc()} onSaved={done} />;
+          default: return null;
+        }
+      }}
+    </OverlayPresence>
+  );
 
   // Any vendor link opens the record, so one that names no vendor says so instead of showing the list.
   if (route.vendorId !== null) {
@@ -126,23 +141,29 @@ export default function VendorRegister({
   const previousPeekId = peekIndex > 0 ? vendors[peekIndex - 1]!.id : null;
   const nextPeekId = peekIndex >= 0 && peekIndex + 1 < vendors.length ? vendors[peekIndex + 1]!.id : null;
 
+  const activePeek = route.peekId !== null && !task
+    ? { route, summary: peekSummary, state: vm.detail, previousId: previousPeekId, nextId: nextPeekId }
+    : null;
+
   const overlays = (
     <>
-      {route.peekId !== null && !task && (
-        <VendorPeek
-          route={route}
-          summary={peekSummary}
-          state={vm.detail}
-          operator={operator}
-          previousId={previousPeekId}
-          nextId={nextPeekId}
-          onClose={closePeek}
-          onStep={stepPeek}
-          onRetry={vm.reload}
-          onTask={setTask}
-          onNavigate={onNavigate}
-        />
-      )}
+      <OverlayPresence value={activePeek}>
+        {(active) => (
+          <VendorPeek
+            route={active.route}
+            summary={active.summary}
+            state={active.state}
+            operator={operator}
+            previousId={active.previousId}
+            nextId={active.nextId}
+            onClose={closePeek}
+            onStep={stepPeek}
+            onRetry={vm.reload}
+            onTask={setTask}
+            onNavigate={onNavigate}
+          />
+        )}
+      </OverlayPresence>
       {drawer}
     </>
   );
@@ -157,6 +178,8 @@ export default function VendorRegister({
         ? <Button id="add-vendor" label="Add vendor" variant="primary" onClick={() => setTask("add")} />
         : undefined}
       overlays={overlays}
+      recentlySavedRowId={recentlySavedRowId}
+      onRecentlySavedEnd={clearSaved}
       onRetry={vm.reload}
       onAdd={() => setTask("add")}
       onRoute={navigate}

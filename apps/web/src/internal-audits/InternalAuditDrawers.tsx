@@ -632,6 +632,7 @@ export function RecordFindingDrawer({
     <FormDrawer
       title="Record audit finding"
       subtitle={`Records revision ${audit.audit.revision + 1} of ${audit.audit.title}`}
+      size="wide"
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}

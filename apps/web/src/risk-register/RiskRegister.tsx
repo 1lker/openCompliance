@@ -10,6 +10,7 @@ import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { ContentStack, Page } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { riskRegisterKeys } from "./queries";
@@ -133,20 +134,24 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     );
   }
 
-  const formDrawer = formOpen && (
-    <RiskForm
-      key={vm.initial ? `${vm.initial.id}:${vm.initial.revision}` : "new"}
-      access={access}
-      initial={vm.initial}
-      busy={vm.busy}
-      conflict={vm.conflict}
-      error={vm.error}
-      onOwnerAccessError={(failure) => records.rejectScope(failure ?? new ControlScopeError())}
-      onScopeAccessError={records.rejectScope}
-      save={(input) => void vm.save(input)}
-      reload={() => void vm.reload()}
-      cancel={vm.closeForm}
-    />
+  const formDrawer = (
+    <OverlayPresence value={formOpen ? { initial: vm.initial } : null}>
+      {(active) => (
+        <RiskForm
+          key={active.initial ? `${active.initial.id}:${active.initial.revision}` : "new"}
+          access={access}
+          initial={active.initial}
+          busy={vm.busy}
+          conflict={vm.conflict}
+          error={vm.error}
+          onOwnerAccessError={(failure) => records.rejectScope(failure ?? new ControlScopeError())}
+          onScopeAccessError={records.rejectScope}
+          save={(input) => void vm.save(input)}
+          reload={() => void vm.reload()}
+          cancel={vm.closeForm}
+        />
+      )}
+    </OverlayPresence>
   );
 
   if (route.riskId !== null) {
@@ -188,24 +193,33 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
 
   const overlays = (
     <>
-      {route.peekId !== null && !formOpen && (
-        <RiskPeek
-          risk={activeRisk}
-          status={detailStatus}
-          isOpen
-          disabled={loading}
-          focusKey={route.peekId}
-          onClose={closePeek}
-          onPrevious={previousRisk ? () => stepPeek(previousRisk.id) : undefined}
-          onNext={nextRisk ? () => stepPeek(nextRisk.id) : undefined}
-          hasNavigation={peekIndex >= 0 && items.length > 1}
-          onRetry={() => {
-            if (!records.page) void records.load(null);
-            else void detailQuery.refetch();
-          }}
-          onReassess={(risk) => edit(risk, `peek-reassess-${risk.id}`)}
-        />
-      )}
+      <OverlayPresence value={route.peekId !== null && !formOpen ? {
+        risk: activeRisk,
+        status: detailStatus,
+        peekId: route.peekId,
+        previousId: previousRisk?.id,
+        nextId: nextRisk?.id,
+        hasNavigation: peekIndex >= 0 && items.length > 1,
+      } : null}>
+        {(active) => (
+          <RiskPeek
+            risk={active.risk}
+            status={active.status}
+            isOpen
+            disabled={loading}
+            focusKey={active.peekId}
+            onClose={closePeek}
+            onPrevious={active.previousId ? () => stepPeek(active.previousId!) : undefined}
+            onNext={active.nextId ? () => stepPeek(active.nextId!) : undefined}
+            hasNavigation={active.hasNavigation}
+            onRetry={() => {
+              if (!records.page) void records.load(null);
+              else void detailQuery.refetch();
+            }}
+            onReassess={(risk) => edit(risk, `peek-reassess-${risk.id}`)}
+          />
+        )}
+      </OverlayPresence>
       {formDrawer}
     </>
   );

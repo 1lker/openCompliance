@@ -18,6 +18,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { InlineFact, InlineFacts, Region, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import { riskRegisterKeys } from "./queries";
 import TreatmentControlForm from "./TreatmentControlForm";
@@ -199,7 +200,7 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
         )}
         <ScopePageActions label="treatment controls" status={links.status} hasOlder={cursor !== null}
           disabled={busy || formOpen} load={() => void links.load(cursor)} />
-        {!needsReload && formOpen && (
+        <OverlayPresence value={!needsReload && formOpen}>
           <TreatmentControlForm
             access={access}
             riskRevision={risk.revision}
@@ -209,20 +210,22 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
             save={save}
             cancel={() => setFormOpen(false)}
           />
-        )}
-        {unlinking && (
-          <ConfirmDialog
-            isOpen
-            onClose={() => { if (!busy) { setUnlinking(undefined); setUnlinkError(""); } }}
-            title={`Unlink ${unlinking.controlTitle}?`}
-            description="The control is removed from this risk's active treatment controls. The link history stays recorded."
-            error={unlinkError || undefined}
-            actionLabel={unlinkError ? "Retry unlink" : "Unlink"}
-            cancelLabel="Cancel"
-            isBusy={busy}
-            onConfirm={() => confirmUnlink(unlinking)}
-          />
-        )}
+        </OverlayPresence>
+        <OverlayPresence value={unlinking ?? null}>
+          {(activeUnlinking) => (
+            <ConfirmDialog
+              isOpen
+              onClose={() => { if (!busy) { setUnlinking(undefined); setUnlinkError(""); } }}
+              title={`Unlink ${activeUnlinking.controlTitle}?`}
+              description="The control is removed from this risk's active treatment controls. The link history stays recorded."
+              error={unlinkError || undefined}
+              actionLabel={unlinkError ? "Retry unlink" : "Unlink"}
+              cancelLabel="Cancel"
+              isBusy={busy}
+              onConfirm={() => confirmUnlink(activeUnlinking)}
+            />
+          )}
+        </OverlayPresence>
       </Region>
 
       {ended.length > 0 && (

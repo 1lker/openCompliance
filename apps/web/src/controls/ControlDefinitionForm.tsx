@@ -272,7 +272,7 @@ export default function ControlDefinitionForm({
   const heading = initial ? "Edit control definition" : "New control definition";
   const subtitle = initial ? `Saves revision ${initial.revision + 1} of ${initial.title}` : undefined;
   return (
-    <FormDrawer title={heading} subtitle={subtitle} formRef={formRef} onClose={onCancel}
+    <FormDrawer title={heading} subtitle={subtitle} size="wide" formRef={formRef} onClose={onCancel}
       onSubmit={() => void (conflict ? loadLatest() : submit())}
       submitLabel={conflict ? "Load latest revision" : initial ? "Save revision" : "Save control"} isSubmitting={busy} isDirty={isDirty}
       error={error && !problem ? error : undefined} onFormChange={() => setError("")}>

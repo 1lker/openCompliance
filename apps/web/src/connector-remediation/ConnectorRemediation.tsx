@@ -14,6 +14,7 @@ import { SendBackFixDialog } from "../remediation/SendBackFixDialog";
 import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { Actions, ContentStack, Facts, InlineRow, TightStack } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
@@ -235,15 +236,17 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
         />
       )}
 
-      {sendBackOpen && maySendBack && task && (
-        <SendBackFixDialog
-          taskTitle={task.title}
-          busy={sendingBack}
-          error={sendBackError}
-          onSubmit={(reason) => void submitSendBack(reason)}
-          onClose={closeSendBack}
-        />
-      )}
+      <OverlayPresence value={sendBackOpen && maySendBack && task ? task : null}>
+        {(activeTask) => (
+          <SendBackFixDialog
+            taskTitle={activeTask.title}
+            busy={sendingBack}
+            error={sendBackError}
+            onSubmit={(reason) => void submitSendBack(reason)}
+            onClose={closeSendBack}
+          />
+        )}
+      </OverlayPresence>
     </ContentStack>
   );
 }

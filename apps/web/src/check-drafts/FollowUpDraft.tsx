@@ -8,6 +8,7 @@ import { useActionToast } from "../ui/feedback";
 import { formatDateTime } from "../ui/format";
 import { ContentStack, DividerRows, InlineRow, Region, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText, type Lifecycle } from "../ui/status/LifecycleText";
@@ -188,16 +189,18 @@ export function FollowUpDraft({
 
       {state && state.earlier.length > 0 && <EarlierDrafts drafts={state.earlier} />}
 
-      {draft && draft.status === "pending" && (
-        <ReviewDraftDrawer
-          draft={draft}
-          isOpen={reviewing}
-          busy={busy}
-          failure={reviewing ? failure : null}
-          onDecide={(decision, text) => void onDecide(decision, text)}
-          onClose={() => { setReviewing(false); opener.current?.focus(); }}
-        />
-      )}
+      <OverlayPresence value={draft && draft.status === "pending" && reviewing ? draft : null}>
+        {(activeDraft) => (
+          <ReviewDraftDrawer
+            draft={activeDraft}
+            isOpen
+            busy={busy}
+            failure={reviewing ? failure : null}
+            onDecide={(decision, text) => void onDecide(decision, text)}
+            onClose={() => { setReviewing(false); opener.current?.focus(); }}
+          />
+        )}
+      </OverlayPresence>
     </Region>
   );
 }

@@ -28,6 +28,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
@@ -476,7 +477,7 @@ export function DsrDetailWorkflowSection({
         </TightStack>
       </ContentStack>
 
-      {editing && (
+      <OverlayPresence value={editing}>
         <UpdateWorkflowDrawer
           access={access}
           request={request}
@@ -487,7 +488,7 @@ export function DsrDetailWorkflowSection({
           }}
           onAccessChange={onAccessChange}
         />
-      )}
+      </OverlayPresence>
     </Region>
   );
 }

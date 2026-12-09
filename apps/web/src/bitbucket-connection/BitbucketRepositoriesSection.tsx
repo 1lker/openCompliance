@@ -303,6 +303,7 @@ export function RepositoryDecisionDrawer({
       isOpen
       title="Decide repository"
       subtitle={`Saves your scope decision for ${repository.fullName}. Decisions are recorded in Activity.`}
+      size="wide"
       submitLabel={submitLabel}
       isSubmitting={busy}
       isDirty={dirty}

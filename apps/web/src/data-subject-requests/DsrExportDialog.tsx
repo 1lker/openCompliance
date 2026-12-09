@@ -15,6 +15,7 @@ import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
 import { Facts, ItemLines } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { dsrErrorMessage, exportDataSubjectRequests } from "./api";
 import { currentQuarterUtc, requestCountLabel } from "./format";
@@ -46,6 +47,14 @@ function triggerJsonDownload(rawJson: string, fileName: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+type DsrExportDialogProps = {
+  access: WorkspaceAccess;
+  dueSoonConfigured?: boolean;
+  isOpen: boolean;
+  onClose: () => void;
+  onAccessChange: (error?: ApiError) => void;
+};
+
 /**
  * DESIGN.md Pattern 13 (Export and handoff): period export dialog for the pseudonymised
  * data subject request log and quarterly timeliness summary (starter control `data-subject-requests`).
@@ -56,13 +65,25 @@ export function DsrExportDialog({
   isOpen,
   onClose,
   onAccessChange,
-}: {
-  access: WorkspaceAccess;
-  dueSoonConfigured?: boolean;
-  isOpen: boolean;
-  onClose: () => void;
-  onAccessChange: (error?: ApiError) => void;
-}) {
+}: DsrExportDialogProps) {
+  return (
+    <OverlayPresence value={isOpen}>
+      <DsrExportDialogBody
+        access={access}
+        dueSoonConfigured={dueSoonConfigured}
+        onClose={onClose}
+        onAccessChange={onAccessChange}
+      />
+    </OverlayPresence>
+  );
+}
+
+function DsrExportDialogBody({
+  access,
+  dueSoonConfigured = false,
+  onClose,
+  onAccessChange,
+}: Omit<DsrExportDialogProps, "isOpen">) {
   const toast = useActionToast();
   const [defaults] = useState(() => currentQuarterUtc());
   const [periodFrom, setPeriodFrom] = useState<DateValue>(defaults.periodFrom as DateValue);
@@ -74,21 +95,7 @@ export function DsrExportDialog({
   const [digest, setDigest] = useState<string | null>(null);
   const inflight = useRef<AbortController | null>(null);
 
-  useEffect(() => {
-    if (!isOpen) {
-      inflight.current?.abort();
-      inflight.current = null;
-      setBusy(false);
-      setError("");
-      setSubmitted(false);
-      setResult(null);
-      setDigest(null);
-    }
-  }, [isOpen]);
-
   useEffect(() => () => inflight.current?.abort(), []);
-
-  if (!isOpen) return null;
 
   const fromError = !isControlDate(periodFrom) ? "Enter a valid UTC start date." : "";
   const untilError = !isControlDate(periodUntil)
@@ -140,7 +147,6 @@ export function DsrExportDialog({
 
   return (
     <FormDialog
-      isOpen={isOpen}
       onClose={onClose}
       title="Export data subject requests"
       subtitle="Pseudonymised period log and quarterly timeliness summary"

@@ -11,6 +11,7 @@ import { packHref } from "../framework-packs/pack-display";
 import { DateText } from "../ui/DateText";
 import { Actions, InlineRow, Region, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import { citationsWithoutRequirement } from "./controlFrameworkRows";
@@ -121,10 +122,10 @@ export default function ControlFrameworkReferences({
           endContent={<Button ref={reloadButton} label="Reload control revision" variant="secondary"
             isLoading={vm.busy} isDisabled={listBusy} onClick={() => void vm.reload()} />} />
       )}
-      {!needsReload && vm.formOpen && (
+      <OverlayPresence value={!needsReload && vm.formOpen}>
         <FrameworkReferenceForm revision={control.revision} busy={vm.busy} error={vm.error}
           onSave={vm.save} onCancel={vm.closeForm} />
-      )}
+      </OverlayPresence>
       {(listBusy || mapped.state.status === "loading") && listed === 0 && <ReferencesPending />}
       {mapped.state.status === "error" && (
         <Banner status="error" role="alert" title="Could not load framework requirements."

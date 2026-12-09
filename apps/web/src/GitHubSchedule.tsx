@@ -15,6 +15,7 @@ import GitHubWindow from "./GitHubWindow";
 import ScheduleDrawer, { DEFAULT_INTERVAL_HOURS, isInterval } from "./github-schedule/ScheduleDrawer";
 import { DateText } from "./ui/DateText";
 import { Actions, ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, Region, RowWithAction } from "./ui/layout";
+import { OverlayPresence } from "./ui/overlay/OverlayPresence";
 import { ConnectionSkeletonBody, PendingBox } from "./ui/states/PageSkeleton";
 import "./ui/icons";
 import { evidenceHref } from "./WorkspaceOverview";
@@ -483,21 +484,23 @@ export default function GitHubSchedule({
           </Region>
         </>
       )}
-      {summary?.configured && (
-        <ScheduleDrawer
-          isOpen={editing}
-          enabled={enabled}
-          intervalHours={summary.schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS}
-          busy={busy === "save"}
-          error={editing ? error : ""}
-          onSave={(hours) => void run("save", hours)}
-          onClose={() => {
-            setEditing(false);
-            setError("");
-            scheduleOpener.current?.focus();
-          }}
-        />
-      )}
+      <OverlayPresence value={summary?.configured && editing ? summary : null}>
+        {(activeSummary) => (
+          <ScheduleDrawer
+            isOpen
+            enabled={activeSummary.schedule?.enabled === true}
+            intervalHours={activeSummary.schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS}
+            busy={busy === "save"}
+            error={error}
+            onSave={(hours) => void run("save", hours)}
+            onClose={() => {
+              setEditing(false);
+              setError("");
+              scheduleOpener.current?.focus();
+            }}
+          />
+        )}
+      </OverlayPresence>
     </Region>
   );
 }

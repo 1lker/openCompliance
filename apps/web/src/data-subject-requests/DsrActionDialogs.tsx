@@ -15,6 +15,7 @@ import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
   anonymiseDataSubjectRequest,
@@ -132,8 +133,11 @@ export type VerifyIdentityDialogProps = {
 
 /** Updates identity verification status, method, and verification date (GDPR Art. 12(6)) in `FormDrawer`. */
 export function VerifyIdentityDialog(props: VerifyIdentityDialogProps) {
-  if (!props.isOpen) return null;
-  return <VerifyIdentityDialogBody {...props} />;
+  return (
+    <OverlayPresence value={props.isOpen}>
+      <VerifyIdentityDialogBody {...props} />
+    </OverlayPresence>
+  );
 }
 
 function VerifyIdentityDialogBody({ access, request, onClose, onSaved, onAccessChange }: VerifyIdentityDialogProps) {
@@ -242,8 +246,11 @@ export type PauseClockDialogProps = {
 
 /** Pauses the statutory clock solely for a recorded identity-verification wait (2 fields -> Dialog width 480). */
 export function PauseClockDialog(props: PauseClockDialogProps) {
-  if (!props.isOpen) return null;
-  return <PauseClockDialogBody {...props} />;
+  return (
+    <OverlayPresence value={props.isOpen}>
+      <PauseClockDialogBody {...props} />
+    </OverlayPresence>
+  );
 }
 
 function PauseClockDialogBody({ access, request, onClose, onSaved, onAccessChange }: PauseClockDialogProps) {
@@ -330,8 +337,11 @@ export type ResumeClockDialogProps = {
 
 /** Resumes an active identity-verification pause and adds verified wait days to the deadline (1 field -> Dialog width 480). */
 export function ResumeClockDialog(props: ResumeClockDialogProps) {
-  if (!props.isOpen) return null;
-  return <ResumeClockDialogBody {...props} />;
+  return (
+    <OverlayPresence value={props.isOpen}>
+      <ResumeClockDialogBody {...props} />
+    </OverlayPresence>
+  );
 }
 
 function ResumeClockDialogBody({ access, request, onClose, onSaved, onAccessChange }: ResumeClockDialogProps) {
@@ -413,8 +423,11 @@ const EXTENSION_FIELD_REASONS = [
  * dirty-close guard, pause-adjusted initial month cutoff).
  */
 export function ExtendDeadlineDialog(props: ExtendDeadlineDialogProps) {
-  if (!props.isOpen) return null;
-  return <ExtendDeadlineDialogBody {...props} />;
+  return (
+    <OverlayPresence value={props.isOpen}>
+      <ExtendDeadlineDialogBody {...props} />
+    </OverlayPresence>
+  );
 }
 
 function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessChange }: ExtendDeadlineDialogProps) {
@@ -478,6 +491,7 @@ function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessC
     <FormDrawer
       title="Extend statutory deadline"
       subtitle={`${request.requesterRef} · GDPR Art. 12(3) allows one extension of up to 2 months with notice inside the first month.`}
+      size="wide"
       isOpen
       onClose={onClose}
       onSubmit={submit}
@@ -555,8 +569,11 @@ const RESPONSE_FIELD_REASONS = ["refusal_reason_required", "invalid_response_dat
  * request inside `FormDrawer` (DESIGN.md §1.1 & §1.6: multi-field form with dirty-close guard).
  */
 export function RecordOutcomeDialog(props: RecordOutcomeDialogProps) {
-  if (!props.isOpen) return null;
-  return <RecordOutcomeDialogBody {...props} />;
+  return (
+    <OverlayPresence value={props.isOpen}>
+      <RecordOutcomeDialogBody {...props} />
+    </OverlayPresence>
+  );
 }
 
 function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessChange }: RecordOutcomeDialogProps) {
@@ -799,8 +816,11 @@ export type ChangeOwnerDialogProps = {
 
 /** Single-fact dialog opened from MoreMenu to reassign a request owner (DESIGN-GATE check 3, Dialog width 480). */
 export function ChangeOwnerDialog(props: ChangeOwnerDialogProps) {
-  if (!props.isOpen) return null;
-  return <ChangeOwnerDialogBody {...props} />;
+  return (
+    <OverlayPresence value={props.isOpen}>
+      <ChangeOwnerDialogBody {...props} />
+    </OverlayPresence>
+  );
 }
 
 function ChangeOwnerDialogBody({ access, request, onClose, onSaved, onAccessChange }: ChangeOwnerDialogProps) {
@@ -860,8 +880,11 @@ export type AnonymiseRequestDialogProps = {
 
 /** Destructive ConfirmDialog opened only from MoreMenu to permanently strip identifying details (Pattern 11). */
 export function AnonymiseRequestDialog(props: AnonymiseRequestDialogProps) {
-  if (!props.isOpen) return null;
-  return <AnonymiseRequestDialogBody {...props} />;
+  return (
+    <OverlayPresence value={props.isOpen}>
+      <AnonymiseRequestDialogBody {...props} />
+    </OverlayPresence>
+  );
 }
 
 function AnonymiseRequestDialogBody({ access, request, onClose, onSaved, onAccessChange }: AnonymiseRequestDialogProps) {
@@ -901,8 +924,11 @@ export type DsrSettingsDialogProps = {
  * Retention has no default (`null` when unset) and accepts 1..=65,535 days (`DueSoonWindow` `u16` bound).
  */
 export function DsrSettingsDialog(props: DsrSettingsDialogProps) {
-  if (!props.isOpen) return null;
-  return <DsrSettingsDialogBody {...props} />;
+  return (
+    <OverlayPresence value={props.isOpen}>
+      <DsrSettingsDialogBody {...props} />
+    </OverlayPresence>
+  );
 }
 
 function DsrSettingsDialogBody({ access, settings, onClose, onSaved, onAccessChange }: DsrSettingsDialogProps) {
@@ -989,8 +1015,11 @@ export type RunRetentionDialogProps = {
 
 /** Destructive ConfirmDialog to run workspace-wide retention anonymisation on eligible closed requests (Pattern 11). */
 export function RunRetentionDialog(props: RunRetentionDialogProps) {
-  if (!props.isOpen) return null;
-  return <RunRetentionDialogBody {...props} />;
+  return (
+    <OverlayPresence value={props.isOpen}>
+      <RunRetentionDialogBody {...props} />
+    </OverlayPresence>
+  );
 }
 
 function RunRetentionDialogBody({

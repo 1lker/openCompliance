@@ -17,6 +17,7 @@ import { Identifier } from "../ui/Identifier";
 import { ContentStack, Facts, Page, PageHeaderMenu, Region } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -393,7 +394,7 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
 
   const overlays = (
     <>
-      {editingSchedule && (
+      <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}
           intervalHours={intervalHours}
@@ -403,9 +404,9 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
-      )}
+      </OverlayPresence>
 
-      {confirmingDisconnect && (
+      <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title="Disconnect Microsoft Defender for Endpoint?"
@@ -415,7 +416,7 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
         />
-      )}
+      </OverlayPresence>
     </>
   );
 

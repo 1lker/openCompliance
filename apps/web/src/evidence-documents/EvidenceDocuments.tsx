@@ -15,6 +15,7 @@ import { hrefForViewSearch, workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Actions, ContentStack, FilterBar, Page, RegisterTable, TightStack } from "../ui/layout";
+import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { NotSetUp } from "../ui/NotSetUp";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -48,9 +49,11 @@ function DocumentVersionSubtitle({ version }: { version: DocumentVersion }) {
   );
 }
 
-function DocumentList({ documents, selectedId }: {
+function DocumentList({ documents, selectedId, recentlySavedRowId, onRecentlySavedEnd }: {
   documents: EvidenceDocument[];
   selectedId: string | null;
+  recentlySavedRowId?: string | number | null;
+  onRecentlySavedEnd?: () => void;
 }) {
   const narrowColumns: TableColumn<EvidenceDocument>[] = [
     {
@@ -112,6 +115,8 @@ function DocumentList({ documents, selectedId }: {
       emptyState={false}
       columns={columns}
       narrowColumns={narrowColumns}
+      recentlySavedRowId={recentlySavedRowId}
+      onRecentlySavedEnd={onRecentlySavedEnd}
     />
   );
 }
@@ -124,6 +129,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
 }) {
   const vm = useEvidenceDocuments({ access, search, onNavigateSearch, onAccessChange });
   const [target, setTarget] = useState<UploadTarget | null>(null);
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow();
   const toast = useActionToast();
   const list = vm.list;
   const storageSetUp = list.kind === "ready" ? list.value.limits !== null : null;
@@ -213,7 +219,12 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
             actions={<Button label="Clear filters" variant="secondary" onClick={() => vm.setFilters({ search: "", classification: null })} />}
           />
         ) : (
-          <DocumentList documents={value.documents} selectedId={vm.selectedId} />
+          <DocumentList
+            documents={value.documents}
+            selectedId={vm.selectedId}
+            recentlySavedRowId={recentlySavedRowId}
+            onRecentlySavedEnd={clearSaved}
+          />
         )}
         {value.nextBefore !== null && (
           <Actions stretchBelow="narrow">
@@ -261,6 +272,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         onClose={() => setTarget(null)}
         onUploaded={(documentId, message) => {
           setTarget(null);
+          markSaved(documentId);
           toast.done(message);
           vm.reload();
           vm.select(documentId);

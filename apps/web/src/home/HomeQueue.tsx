@@ -10,6 +10,7 @@ import { askedDescription, queueRows, WorkTable } from "../my-work/MyWork";
 import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
 import { useActionToast } from "../ui/feedback";
 import { Region } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { views } from "../workspace-nav";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -118,16 +119,20 @@ export default function HomeQueue({
           <WorkTable rows={rows} headingId={HEADING_ID} asOf={data.asOf} access={access} onOpen={open} />
         )
       )}
-      {opened?.kind === "remediation_task" && (
-        <RemediationTaskDrawer access={access} taskId={opened.id}
-          onClose={() => setOpened(undefined)} onAccessError={onAccessError}
-          onFixed={(message) => { setOpened(undefined); toast.done(message); retry(); }} />
-      )}
-      {opened?.kind === "evidence_request" && opened.parentId && (
-        <RequestSubmissionDrawer access={access} controlId={opened.parentId} requestId={opened.id}
-          onClose={() => setOpened(undefined)} onAccessError={onAccessError}
-          onSubmitted={(message) => { setOpened(undefined); toast.done(message); retry(); onSubmitted?.(); }} />
-      )}
+      <OverlayPresence value={opened?.kind === "remediation_task" ? opened : null}>
+        {(activeItem) => (
+          <RemediationTaskDrawer access={access} taskId={activeItem.id}
+            onClose={() => setOpened(undefined)} onAccessError={onAccessError}
+            onFixed={(message) => { setOpened(undefined); toast.done(message); retry(); }} />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={opened?.kind === "evidence_request" && opened.parentId ? { id: opened.id, parentId: opened.parentId } : null}>
+        {(activeItem) => (
+          <RequestSubmissionDrawer access={access} controlId={activeItem.parentId} requestId={activeItem.id}
+            onClose={() => setOpened(undefined)} onAccessError={onAccessError}
+            onSubmitted={(message) => { setOpened(undefined); toast.done(message); retry(); onSubmitted?.(); }} />
+        )}
+      </OverlayPresence>
     </Region>
   );
 }

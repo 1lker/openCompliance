@@ -15,6 +15,7 @@ import { workspaceHref } from "../routes/paths";
 import { useIsNarrow } from "../ui/breakpoints";
 import { Actions, ContentStack, IndentedRow, InlineRow, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -216,19 +217,23 @@ export function DecisionRemediation({
     <ContentStack role="group" aria-label={label}>
       {children}
       {itemBlock && (children ? <IndentedRow>{itemBlock}</IndentedRow> : itemBlock)}
-      {manages && drawer === "assign" && (!item || open) && (
-        <AssignTaskDrawer isOpen access={access} task={open ? item : null} onClose={closeDrawer}
-          onAssign={assign} loadDueDates={dueDates} onAccessChange={onAccessChange} copy={copy} />
-      )}
-      {manages && item && drawer === "close" && (
-        <CloseItemDrawer taskId={item.id} subtitle={copy.closeSubtitle} access={access} onClose={closeDrawer}
-          onAccessChange={onAccessChange}
-          onClosed={(closed) => {
-            setDrawer(null);
-            setSaved(stateOf(closed));
-            onSaved("Remediation item closed.");
-          }} />
-      )}
+      <OverlayPresence value={manages && drawer === "assign" && (!item || open) ? { task: open ? item : null } : null}>
+        {(active) => (
+          <AssignTaskDrawer isOpen access={access} task={active.task} onClose={closeDrawer}
+            onAssign={assign} loadDueDates={dueDates} onAccessChange={onAccessChange} copy={copy} />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={manages && item && drawer === "close" ? item : null}>
+        {(activeItem) => (
+          <CloseItemDrawer taskId={activeItem.id} subtitle={copy.closeSubtitle} access={access} onClose={closeDrawer}
+            onAccessChange={onAccessChange}
+            onClosed={(closed) => {
+              setDrawer(null);
+              setSaved(stateOf(closed));
+              onSaved("Remediation item closed.");
+            }} />
+        )}
+      </OverlayPresence>
     </ContentStack>
   );
 }
@@ -264,7 +269,7 @@ function CloseItemDrawer({ taskId, subtitle, access, onClose, onClosed, onAccess
   }
 
   return (
-    <FormDrawer title="Close item" subtitle={subtitle}
+    <FormDrawer title="Close item" subtitle={subtitle} size="wide"
       onClose={onClose} onSubmit={() => void submit()} submitLabel="Close item" isSubmitting={busy}
       isDirty={note !== ""} disabledReason={missing ?? undefined} error={failure ? CLOSE_FAILURE[failure] : undefined}>
       <TextArea label="Note" value={note} onChange={setNote} rows={4} isRequired isDisabled={busy}

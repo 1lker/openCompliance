@@ -24,6 +24,7 @@ import {
   RegisterTable,
   TightStack,
 } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -220,6 +221,17 @@ export default function ManagementReviewsSection({
   const peekIndex = peekId ? list.items.findIndex((review) => review.id === peekId) : -1;
   const previousReview = peekIndex > 0 ? list.items[peekIndex - 1] ?? null : null;
   const nextReview = peekIndex >= 0 && peekIndex + 1 < list.items.length ? list.items[peekIndex + 1] ?? null : null;
+  const activePeek = useMemo(
+    () => (peekId && !hasOpenDrawer
+      ? {
+        id: peekId,
+        hasNavigation: previousReview !== null || nextReview !== null,
+        previousId: previousReview?.id ?? null,
+        nextId: nextReview?.id ?? null,
+      }
+      : null),
+    [hasOpenDrawer, nextReview?.id, peekId, previousReview?.id],
+  );
 
   function openRow(review: ManagementReview) {
     if (narrow) {
@@ -443,27 +455,32 @@ export default function ManagementReviewsSection({
         </>
       )}
 
-      {peekId && !hasOpenDrawer && (
-        <ReviewPeek
-          access={access}
-          reviewId={peekId}
-          operator={operator}
-          hasNavigation={previousReview !== null || nextReview !== null}
-          onPrevious={previousReview
-            ? () => onNavigate({ peek: { kind: "review", id: previousReview.id } }, { replace: true, settled: true })
-            : undefined}
-          onNext={nextReview
-            ? () => onNavigate({ peek: { kind: "review", id: nextReview.id } }, { replace: true, settled: true })
-            : undefined}
-          onClose={() => onNavigate({ peek: null }, { unwindPeek: true, settled: true })}
-          onOpenFull={(id) => onNavigate({ reviewId: id, revision: null, engagementId: null, peek: null, tab: null })}
-          onEdit={(id) => {
-            onNavigate({ peek: null }, { unwindPeek: true, settled: true });
-            onEditReview(id);
-          }}
-          onAccessChange={onAccessChange}
-        />
-      )}
+      <OverlayPresence value={activePeek}>
+        {(active) => {
+          const { previousId, nextId } = active;
+          return (
+            <ReviewPeek
+              access={access}
+              reviewId={active.id}
+              operator={operator}
+              hasNavigation={active.hasNavigation}
+              onPrevious={previousId
+                ? () => onNavigate({ peek: { kind: "review", id: previousId } }, { replace: true, settled: true })
+                : undefined}
+              onNext={nextId
+                ? () => onNavigate({ peek: { kind: "review", id: nextId } }, { replace: true, settled: true })
+                : undefined}
+              onClose={() => onNavigate({ peek: null }, { unwindPeek: true, settled: true })}
+              onOpenFull={(id) => onNavigate({ reviewId: id, revision: null, engagementId: null, peek: null, tab: null })}
+              onEdit={(id) => {
+                onNavigate({ peek: null }, { unwindPeek: true, settled: true });
+                onEditReview(id);
+              }}
+              onAccessChange={onAccessChange}
+            />
+          );
+        }}
+      </OverlayPresence>
     </ContentStack>
   );
 }

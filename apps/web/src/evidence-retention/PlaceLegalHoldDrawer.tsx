@@ -393,6 +393,7 @@ export function PlaceLegalHoldDrawer({
     <FormDrawer
       title="Place legal hold"
       subtitle="Overrides retention deletion and DSR erasure until explicitly released."
+      size="wide"
       isOpen={open}
       onClose={onClose}
       onSubmit={handleSubmit}

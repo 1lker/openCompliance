@@ -25,6 +25,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -424,7 +425,7 @@ export default function EmailDomains({ access, onAccessChange }: {
         onSave={(domain) => void add(domain)}
         onClose={() => setDrawer(undefined)}
       />
-      {drawer === "schedule" && (
+      <OverlayPresence value={drawer === "schedule"}>
         <ScheduleDialog
           enabled={schedule !== null}
           intervalHours={schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS}
@@ -434,7 +435,7 @@ export default function EmailDomains({ access, onAccessChange }: {
           onSave={(hours) => void saveInterval(hours)}
           onClose={() => setDrawer(undefined)}
         />
-      )}
+      </OverlayPresence>
     </>
   );
 
@@ -518,17 +519,19 @@ export default function EmailDomains({ access, onAccessChange }: {
     <>
       {drawers}
       <ResultDrawer domain={opened?.domain} result={opened?.result} onClose={() => setOpened(undefined)} />
-      {removing && (
-        <ConfirmDialog
-          onClose={() => setRemoving(undefined)}
-          title={`Remove ${removing.name}?`}
-          description="The domain is no longer checked. Results already recorded stay in the evidence."
-          actionLabel="Remove"
-          isBusy={vm.busy}
-          error={removing.error || undefined}
-          onConfirm={() => void remove(removing.name)}
-        />
-      )}
+      <OverlayPresence value={removing}>
+        {(activeRemoving) => (
+          <ConfirmDialog
+            onClose={() => setRemoving(undefined)}
+            title={`Remove ${activeRemoving.name}?`}
+            description="The domain is no longer checked. Results already recorded stay in the evidence."
+            actionLabel="Remove"
+            isBusy={vm.busy}
+            error={activeRemoving.error || undefined}
+            onConfirm={() => void remove(activeRemoving.name)}
+          />
+        )}
+      </OverlayPresence>
     </>
   );
 

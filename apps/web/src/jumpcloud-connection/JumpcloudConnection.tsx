@@ -30,6 +30,7 @@ import {
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -655,19 +656,21 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
 
   const overlays = (
     <>
-      {connectDrawer && (
-        <JumpcloudConnectDrawer
-          key={`${connectDrawer}:${connectSession}`}
-          mode={connectDrawer}
-          current={details}
-          busy={connecting}
-          error={connectError}
-          onSave={handleConnect}
-          onClose={() => setConnectDrawer(null)}
-        />
-      )}
+      <OverlayPresence value={connectDrawer}>
+        {(activeMode) => (
+          <JumpcloudConnectDrawer
+            key={`${activeMode}:${connectSession}`}
+            mode={activeMode}
+            current={details}
+            busy={connecting}
+            error={connectError}
+            onSave={handleConnect}
+            onClose={() => setConnectDrawer(null)}
+          />
+        )}
+      </OverlayPresence>
 
-      {editingSchedule && details && (
+      <OverlayPresence value={editingSchedule && details !== null}>
         <ScheduleDialog
           enabled={scheduleOn}
           intervalHours={intervalHours}
@@ -677,9 +680,9 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
-      )}
+      </OverlayPresence>
 
-      {confirmingDisconnect && details && (
+      <OverlayPresence value={confirmingDisconnect && details !== null}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title="Disconnect JumpCloud?"
@@ -689,7 +692,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
         />
-      )}
+      </OverlayPresence>
     </>
   );
 

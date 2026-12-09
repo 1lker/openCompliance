@@ -82,7 +82,7 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
   }
 
   return (
-    <FormDrawer title="Record review" subtitle={control.title} onClose={onClose} onSubmit={submit}
+    <FormDrawer title="Record review" subtitle={control.title} size="wide" onClose={onClose} onSubmit={submit}
       submitLabel={outcome === "changed" ? "Continue" : "Record review"} isSubmitting={busy} error={error || undefined}
       disabledReason={missing}
       isDirty={Boolean(note) || outcome !== "confirmed_unchanged" || nextReview !== offeredDate(schedule)}>

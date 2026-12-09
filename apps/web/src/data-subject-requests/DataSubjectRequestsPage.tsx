@@ -27,6 +27,7 @@ import {
   Region,
   RegisterTable,
 } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { NO_OWNER_LABEL, Person, personName } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -458,54 +459,66 @@ export function DataSubjectRequestsPage({
     />
   ) : undefined;
 
+  const activePeek = route.peekId !== null && !createOpen
+    ? {
+      requestId: route.peekId,
+      summary: peekSummary,
+      detailHref: dsrDetailHref(route.peekId, route),
+      hasNavigation: previousRequest !== null || nextRequest !== null,
+      previousId: previousRequest?.id ?? null,
+      nextId: nextRequest?.id ?? null,
+    }
+    : null;
+
   const overlays = (
     <>
-      {route.peekId !== null && !createOpen && (
-        <DsrPeekDrawer
-          access={access}
-          requestId={route.peekId}
-          summary={peekSummary}
-          detailHref={dsrDetailHref(route.peekId, route)}
-          hasNavigation={previousRequest !== null || nextRequest !== null}
-          onPrevious={previousRequest ? () => stepPeek(previousRequest.id) : undefined}
-          onNext={nextRequest ? () => stepPeek(nextRequest.id) : undefined}
-          onClose={closePeek}
-          onAccessChange={onAccessChange}
-        />
-      )}
+      <OverlayPresence value={activePeek}>
+        {(active) => {
+          const { previousId, nextId } = active;
+          return (
+            <DsrPeekDrawer
+              access={access}
+              requestId={active.requestId}
+              summary={active.summary}
+              detailHref={active.detailHref}
+              hasNavigation={active.hasNavigation}
+              onPrevious={previousId ? () => stepPeek(previousId) : undefined}
+              onNext={nextId ? () => stepPeek(nextId) : undefined}
+              onClose={closePeek}
+              onAccessChange={onAccessChange}
+            />
+          );
+        }}
+      </OverlayPresence>
 
-      {createOpen && (
-        <DsrFormDrawer
-          access={access}
-          request={null}
-          canReadRequesterDetails={canReadRequesterDetails}
-          isOpen
-          onClose={() => setCreateOpen(false)}
-          onSaved={(detail, message) => {
-            setCreateOpen(false);
-            toast.done(message);
-            void queryClient.invalidateQueries({ queryKey: dsrKeys.lists(access) });
-            openPeek(detail.id);
-          }}
-          onAccessChange={onAccessChange}
-        />
-      )}
+      <DsrFormDrawer
+        access={access}
+        request={null}
+        canReadRequesterDetails={canReadRequesterDetails}
+        isOpen={createOpen}
+        onClose={() => setCreateOpen(false)}
+        onSaved={(detail, message) => {
+          setCreateOpen(false);
+          toast.done(message);
+          void queryClient.invalidateQueries({ queryKey: dsrKeys.lists(access) });
+          openPeek(detail.id);
+        }}
+        onAccessChange={onAccessChange}
+      />
 
-      {exportOpen && (
-        <DsrExportDialog
-          access={access}
-          dueSoonConfigured={hasDueSoonWindow}
-          isOpen
-          onClose={() => setExportOpen(false)}
-          onAccessChange={onAccessChange}
-        />
-      )}
+      <DsrExportDialog
+        access={access}
+        dueSoonConfigured={hasDueSoonWindow}
+        isOpen={exportOpen}
+        onClose={() => setExportOpen(false)}
+        onAccessChange={onAccessChange}
+      />
 
-      {canManage && page && settingsOpen && (
+      {canManage && page && (
         <DsrSettingsDialog
           access={access}
           settings={page.settings}
-          isOpen
+          isOpen={settingsOpen}
           onClose={() => setSettingsOpen(false)}
           onSaved={(_settings, message) => {
             setSettingsOpen(false);
@@ -516,12 +529,12 @@ export function DataSubjectRequestsPage({
         />
       )}
 
-      {canManage && page && page.settings.retentionDays !== null && retentionOpen && (
+      {canManage && page && page.settings.retentionDays !== null && (
         <RunRetentionDialog
           access={access}
           eligibleCount={page.counts.eligibleForRetention}
           retentionDays={page.settings.retentionDays}
-          isOpen
+          isOpen={retentionOpen}
           onClose={() => setRetentionOpen(false)}
           onCompleted={(_result, message) => {
             setRetentionOpen(false);

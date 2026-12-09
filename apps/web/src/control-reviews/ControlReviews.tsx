@@ -21,6 +21,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Actions, Facts, IndentedRow, Region, Rows, TightStack } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { InlineRowSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText, type TimeState } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -343,11 +344,13 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
           )}
         </>
       )}
-      {task === "review" && schedule && (
-        <RecordReviewDrawer access={access} control={control} schedule={schedule} busy={busy} error={error} onClose={close}
-          onSubmit={chosen} onAccessChange={(failure) => { onAccessError(failure); }} />
-      )}
-      {task === "change" && (
+      <OverlayPresence value={task === "review" && schedule ? schedule : null}>
+        {(activeSchedule) => (
+          <RecordReviewDrawer access={access} control={control} schedule={activeSchedule} busy={busy} error={error} onClose={close}
+            onSubmit={chosen} onAccessChange={(failure) => { onAccessError(failure); }} />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={task === "change"}>
         <ControlDefinitionForm key={control.revision} access={access} initial={control}
           onAccessChange={(failure) => { onAccessError(failure); }}
           save={saveChanged} onCancel={close}
@@ -364,11 +367,13 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
             close();
             toast.done("Review recorded with the changed control.");
           }} />
-      )}
-      {task === "interval" && schedule && (
-        <ReviewIntervalDialog control={control} current={schedule.intervalMonths} max={schedule.intervalMonthsMax}
-          busy={busy} error={error} onClose={close} onSubmit={(months) => void saveInterval(months)} />
-      )}
+      </OverlayPresence>
+      <OverlayPresence value={task === "interval" && schedule ? schedule : null}>
+        {(activeSchedule) => (
+          <ReviewIntervalDialog control={control} current={activeSchedule.intervalMonths} max={activeSchedule.intervalMonthsMax}
+            busy={busy} error={error} onClose={close} onSubmit={(months) => void saveInterval(months)} />
+        )}
+      </OverlayPresence>
     </Region>
   );
 }

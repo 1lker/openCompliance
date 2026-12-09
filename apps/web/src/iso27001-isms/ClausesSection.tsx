@@ -19,6 +19,7 @@ import {
   RegisterTable,
   TightStack,
 } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -377,21 +378,23 @@ export default function ClausesSection({
         )}
       </Region>
 
-      {drawerMode && (
-        <ObjectiveDrawer
-          key={drawerMode.kind === "edit" ? `${drawerMode.objective.id}:${drawerMode.objective.revision}` : "create"}
-          access={access}
-          existing={drawerMode.kind === "edit" ? drawerMode.objective : null}
-          onSaved={(_saved, message) => {
-            setDrawerMode(null);
-            invalidateObjectiveQueries(queryClient, access);
-            toast.done(message);
-          }}
-          onReload={() => void objectivesQuery.refetch()}
-          onClose={() => setDrawerMode(null)}
-          onAccessChange={onAccessChange}
-        />
-      )}
+      <OverlayPresence value={drawerMode}>
+        {(activeMode) => (
+          <ObjectiveDrawer
+            key={activeMode.kind === "edit" ? `${activeMode.objective.id}:${activeMode.objective.revision}` : "create"}
+            access={access}
+            existing={activeMode.kind === "edit" ? activeMode.objective : null}
+            onSaved={(_saved, message) => {
+              setDrawerMode(null);
+              invalidateObjectiveQueries(queryClient, access);
+              toast.done(message);
+            }}
+            onReload={() => void objectivesQuery.refetch()}
+            onClose={() => setDrawerMode(null)}
+            onAccessChange={onAccessChange}
+          />
+        )}
+      </OverlayPresence>
     </>
   );
 }

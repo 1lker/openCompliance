@@ -24,6 +24,7 @@ import {
   RegisterTable,
   TightStack,
 } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { NO_OWNER_LABEL, Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
@@ -242,6 +243,17 @@ export default function NonconformitiesSection({
   const peekIndex = peekId ? list.items.findIndex((nc) => nc.id === peekId) : -1;
   const previousNc = peekIndex > 0 ? list.items[peekIndex - 1] ?? null : null;
   const nextNc = peekIndex >= 0 && peekIndex + 1 < list.items.length ? list.items[peekIndex + 1] ?? null : null;
+  const activePeek = useMemo(
+    () => (peekId && !hasOpenDrawer
+      ? {
+        id: peekId,
+        hasNavigation: previousNc !== null || nextNc !== null,
+        previousId: previousNc?.id ?? null,
+        nextId: nextNc?.id ?? null,
+      }
+      : null),
+    [hasOpenDrawer, nextNc?.id, peekId, previousNc?.id],
+  );
 
   function openRow(nc: Nonconformity) {
     if (narrow) {
@@ -468,27 +480,32 @@ export default function NonconformitiesSection({
         </>
       )}
 
-      {peekId && !hasOpenDrawer && (
-        <NonconformityPeek
-          access={access}
-          nonconformityId={peekId}
-          canManageProgram={canManageProgram}
-          hasNavigation={previousNc !== null || nextNc !== null}
-          onPrevious={previousNc
-            ? () => onNavigate({ peek: { kind: "nonconformity", id: previousNc.id } }, { replace: true, settled: true })
-            : undefined}
-          onNext={nextNc
-            ? () => onNavigate({ peek: { kind: "nonconformity", id: nextNc.id } }, { replace: true, settled: true })
-            : undefined}
-          onClose={() => onNavigate({ peek: null }, { unwindPeek: true, settled: true })}
-          onOpenFull={(id) => onNavigate({ nonconformityId: id, revision: null, engagementId: null, peek: null, tab: null })}
-          onReviewEffectiveness={(id) => {
-            onNavigate({ peek: null }, { unwindPeek: true, settled: true });
-            onReviewEffectiveness(id);
-          }}
-          onAccessChange={onAccessChange}
-        />
-      )}
+      <OverlayPresence value={activePeek}>
+        {(active) => {
+          const { previousId, nextId } = active;
+          return (
+            <NonconformityPeek
+              access={access}
+              nonconformityId={active.id}
+              canManageProgram={canManageProgram}
+              hasNavigation={active.hasNavigation}
+              onPrevious={previousId
+                ? () => onNavigate({ peek: { kind: "nonconformity", id: previousId } }, { replace: true, settled: true })
+                : undefined}
+              onNext={nextId
+                ? () => onNavigate({ peek: { kind: "nonconformity", id: nextId } }, { replace: true, settled: true })
+                : undefined}
+              onClose={() => onNavigate({ peek: null }, { unwindPeek: true, settled: true })}
+              onOpenFull={(id) => onNavigate({ nonconformityId: id, revision: null, engagementId: null, peek: null, tab: null })}
+              onReviewEffectiveness={(id) => {
+                onNavigate({ peek: null }, { unwindPeek: true, settled: true });
+                onReviewEffectiveness(id);
+              }}
+              onAccessChange={onAccessChange}
+            />
+          );
+        }}
+      </OverlayPresence>
     </ContentStack>
   );
 }

@@ -34,6 +34,7 @@ import {
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -562,7 +563,7 @@ export default function AwsConnection({ access }: {
 
   const overlays = (
     <>
-      {scheduleOpen && (
+      <OverlayPresence value={scheduleOpen}>
         <ScheduleDialog
           enabled={scheduleOn}
           intervalHours={intervalHours}
@@ -572,8 +573,8 @@ export default function AwsConnection({ access }: {
           onSave={(hours) => saveSchedule(hours, true, true)}
           onClose={() => setScheduleOpen(false)}
         />
-      )}
-      {confirmingDisconnect && (
+      </OverlayPresence>
+      <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title="Disconnect AWS?"
@@ -583,7 +584,7 @@ export default function AwsConnection({ access }: {
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
         />
-      )}
+      </OverlayPresence>
     </>
   );
 

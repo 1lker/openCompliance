@@ -23,6 +23,7 @@ import {
   Region,
   RegisterTable,
 } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -234,9 +235,9 @@ export default function CustomRules({ access, catalog, onAccessChange }: {
           ) : undefined}
         />
       )}
-      {drawer && (
+      <OverlayPresence value={drawer}>
         <DefineCustomRuleDrawer busy={busy} error={error} onClose={() => setDrawer(false)} onSubmit={(input) => void define(input)} />
-      )}
+      </OverlayPresence>
     </Region>
   );
 }

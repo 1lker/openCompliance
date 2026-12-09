@@ -23,6 +23,7 @@ import { DateField, toDateValue } from "../ui/DateField";
 import { fieldStatus, useActionToast, useServerError, type FieldProblem } from "../ui/feedback";
 import { Actions, InlineFact, InlineFacts, ItemLines, Region, RegisterTable, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
@@ -169,7 +170,8 @@ function TreatmentItemDrawer({
   return (
     <FormDrawer
       title={editing ? "Edit treatment item" : "Add treatment item"}
-      subtitle={editing ? `Saves revision ${editing.revision + 1}` : "Record an action in this risk's treatment plan."}
+      subtitle={editing ? `Saves revision ${editing.revision + 1}` : undefined}
+      size="wide"
       submitLabel={editing ? "Save treatment item" : "Add treatment item"}
       isSubmitting={busy && !conflict}
       isSubmitDisabled={conflict}
@@ -607,21 +609,23 @@ export default function TreatmentItemsSection({
           )}
         </>
       )}
-      {drawerState.open && (
-        <TreatmentItemDrawer
-          key={drawerState.editing ? `edit-${risk.id}-${drawerState.editing.id}-${drawerState.editing.revision}` : `new-${risk.id}`}
-          access={access}
-          editing={drawerState.editing}
-          busy={busy}
-          conflict={conflict}
-          error={formError}
-          returnFocusFallbackRef={headingFallbackRef}
-          onOwnerAccessError={(failure) => onAccessError(failure)}
-          onSave={(input) => void saveItem(input)}
-          onReload={() => void reloadStale()}
-          onClose={closeDrawer}
-        />
-      )}
+      <OverlayPresence value={drawerState.open ? drawerState : null}>
+        {(activeDrawer) => (
+          <TreatmentItemDrawer
+            key={activeDrawer.editing ? `edit-${risk.id}-${activeDrawer.editing.id}-${activeDrawer.editing.revision}` : `new-${risk.id}`}
+            access={access}
+            editing={activeDrawer.editing}
+            busy={busy}
+            conflict={conflict}
+            error={formError}
+            returnFocusFallbackRef={headingFallbackRef}
+            onOwnerAccessError={(failure) => onAccessError(failure)}
+            onSave={(input) => void saveItem(input)}
+            onReload={() => void reloadStale()}
+            onClose={closeDrawer}
+          />
+        )}
+      </OverlayPresence>
     </Region>
   );
 }

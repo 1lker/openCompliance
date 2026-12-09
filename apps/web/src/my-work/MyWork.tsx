@@ -22,6 +22,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -532,25 +533,29 @@ export default function MyWork({
   ) : undefined;
   const overlays = (
     <>
-      {opened?.kind === "remediation_task" && (
-        <RemediationTaskDrawer
-          access={access}
-          taskId={opened.id}
-          onClose={() => setOpened(undefined)}
-          onAccessError={onAccessError}
-          onFixed={(message) => { setOpened(undefined); toast.done(message); retry(); }}
-        />
-      )}
-      {opened?.kind === "evidence_request" && opened.parentId && (
-        <RequestSubmissionDrawer
-          access={access}
-          controlId={opened.parentId}
-          requestId={opened.id}
-          onClose={() => setOpened(undefined)}
-          onAccessError={onAccessError}
-          onSubmitted={(message) => { setOpened(undefined); toast.done(message); retry(); }}
-        />
-      )}
+      <OverlayPresence value={opened?.kind === "remediation_task" ? opened : null}>
+        {(activeItem) => (
+          <RemediationTaskDrawer
+            access={access}
+            taskId={activeItem.id}
+            onClose={() => setOpened(undefined)}
+            onAccessError={onAccessError}
+            onFixed={(message) => { setOpened(undefined); toast.done(message); retry(); }}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={opened?.kind === "evidence_request" && opened.parentId ? { id: opened.id, parentId: opened.parentId } : null}>
+        {(activeItem) => (
+          <RequestSubmissionDrawer
+            access={access}
+            controlId={activeItem.parentId}
+            requestId={activeItem.id}
+            onClose={() => setOpened(undefined)}
+            onAccessError={onAccessError}
+            onSubmitted={(message) => { setOpened(undefined); toast.done(message); retry(); }}
+          />
+        )}
+      </OverlayPresence>
     </>
   );
   return (

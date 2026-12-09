@@ -16,6 +16,7 @@ import { createRequestId } from "../shared/requestId";
 import { listScopeEntries, scopeKinds, type ScopeEntry } from "../program-scope/transport";
 import { DateField } from "../ui/DateField";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
@@ -199,8 +200,20 @@ export type DsrFormDrawerProps = {
  * Uses `FormDrawer` so footer layout, validation banner, and dirty-close confirmation stay uniform.
  */
 export function DsrFormDrawer(props: DsrFormDrawerProps) {
-  if (!props.isOpen) return null;
-  return <DsrFormDrawerBody key={props.request?.id ?? "new"} {...props} />;
+  return (
+    <OverlayPresence value={props.isOpen ? (props.request ?? "new") : null}>
+      {(active) => {
+        const activeRequest = active === "new" ? null : active;
+        return (
+          <DsrFormDrawerBody
+            key={activeRequest?.id ?? "new"}
+            {...props}
+            request={activeRequest}
+          />
+        );
+      }}
+    </OverlayPresence>
+  );
 }
 
 function DsrFormDrawerBody({
