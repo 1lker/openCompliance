@@ -778,7 +778,10 @@ impl JudgedInputs {
         else {
             return false;
         };
-        sum == self.sampled_tickets && rule_sum <= self.sampled_tickets
+        let Some(unclassified) = self.sampled_tickets.checked_sub(rule_sum) else {
+            return false;
+        };
+        sum == self.sampled_tickets && unclassified <= self.undecided
     }
 
     /// Recomputes the contract outcome from the compact judged counts and normalized settings.
@@ -1206,35 +1209,37 @@ fn evaluate_jsm_gate<'a>(
     JsmGateVerdict::Approved { at, actor }
 }
 
-fn evaluate_jsm_approvals(
-    records: &[ApprovalRecord],
+struct CycleOutcome {
+    standing: TicketStanding,
+    approver: Option<Actor>,
+    approval_at: Option<DateTime<Utc>>,
+    implemented_at: DateTime<Utc>,
+    reason: String,
+}
+
+fn aggregate_cycle_outcomes(mut outcomes: Vec<CycleOutcome>) -> CycleOutcome {
+    for target in [
+        TicketStanding::SelfApproved,
+        TicketStanding::Unapproved,
+        TicketStanding::ApprovedAfterImplementation,
+        TicketStanding::ApproverIdentityMissing,
+    ] {
+        if let Some(pos) = outcomes.iter().position(|cycle| cycle.standing == target) {
+            return outcomes.swap_remove(pos);
+        }
+    }
+    outcomes
+        .pop()
+        .expect("at least one in-window implementation cycle must be evaluated")
+}
+
+fn evaluate_jsm_active_records(
+    active_records: &[&ApprovalRecord],
     requester_id: &str,
     implemented_at: DateTime<Utc>,
-    prior_impl_at: Option<DateTime<Utc>>,
 ) -> (TicketStanding, Option<Actor>, Option<DateTime<Utc>>, String) {
-    let active_records: Vec<&ApprovalRecord> = match prior_impl_at {
-        Some(prior_at) => records
-            .iter()
-            .filter(|record| {
-                record.final_decision == ApprovalDecision::Pending
-                    || record.completed_at.is_none_or(|c| c > prior_at)
-            })
-            .collect(),
-        None => records.iter().collect(),
-    };
-
-    if active_records.is_empty() {
-        let reason = if prior_impl_at.is_some() && !records.is_empty() {
-            "No Jira Service Management approval was recorded after the previous implementation before re-implementation."
-                .to_owned()
-        } else {
-            "No Jira Service Management approval was recorded before implementation.".to_owned()
-        };
-        return (TicketStanding::Unapproved, None, None, reason);
-    }
-
     let mut gates: BTreeMap<Option<String>, Vec<&ApprovalRecord>> = BTreeMap::new();
-    for record in active_records {
+    for &record in active_records {
         let gate_key = record
             .name
             .as_deref()
@@ -1319,6 +1324,97 @@ fn evaluate_jsm_approvals(
     )
 }
 
+fn evaluate_jsm_cycle(
+    records: &[ApprovalRecord],
+    requester_id: &str,
+    cycle_impl: DateTime<Utc>,
+    cycle_prior: Option<DateTime<Utc>>,
+    next_impl: Option<DateTime<Utc>>,
+) -> CycleOutcome {
+    let unapproved_reason = || {
+        if cycle_prior.is_some() && !records.is_empty() {
+            "No Jira Service Management approval was recorded after the previous implementation before re-implementation."
+                .to_owned()
+        } else {
+            "No Jira Service Management approval was recorded before implementation.".to_owned()
+        }
+    };
+
+    let (standing, approver, approval_at, reason) = match next_impl {
+        Some(next_at) => {
+            let in_cycle_records: Vec<&ApprovalRecord> = records
+                .iter()
+                .filter(|record| {
+                    record.final_decision != ApprovalDecision::Pending
+                        && record.completed_at.is_some_and(|c| {
+                            cycle_prior.is_none_or(|prior_at| c > prior_at) && c <= cycle_impl
+                        })
+                })
+                .collect();
+            if !in_cycle_records.is_empty() {
+                evaluate_jsm_active_records(&in_cycle_records, requester_id, cycle_impl)
+            } else {
+                let post_impl_approved: Vec<&ApprovalRecord> = records
+                    .iter()
+                    .filter(|record| {
+                        record.final_decision == ApprovalDecision::Approved
+                            && record
+                                .completed_at
+                                .is_some_and(|c| c > cycle_impl && c <= next_at)
+                            && !approved_actors(record).is_empty()
+                    })
+                    .collect();
+                if !post_impl_approved.is_empty() {
+                    evaluate_jsm_active_records(&post_impl_approved, requester_id, cycle_impl)
+                } else {
+                    (TicketStanding::Unapproved, None, None, unapproved_reason())
+                }
+            }
+        }
+        None => {
+            let active_records: Vec<&ApprovalRecord> = match cycle_prior {
+                Some(prior_at) => records
+                    .iter()
+                    .filter(|record| {
+                        record.final_decision == ApprovalDecision::Pending
+                            || record.completed_at.is_none_or(|c| c > prior_at)
+                    })
+                    .collect(),
+                None => records.iter().collect(),
+            };
+            if active_records.is_empty() {
+                (TicketStanding::Unapproved, None, None, unapproved_reason())
+            } else {
+                evaluate_jsm_active_records(&active_records, requester_id, cycle_impl)
+            }
+        }
+    };
+
+    CycleOutcome {
+        standing,
+        approver,
+        approval_at,
+        implemented_at: cycle_impl,
+        reason,
+    }
+}
+
+fn evaluate_jsm_cycles(
+    records: &[ApprovalRecord],
+    requester_id: &str,
+    entries: &[DateTime<Utc>],
+    first_in_window_idx: usize,
+) -> CycleOutcome {
+    let outcomes: Vec<CycleOutcome> = (first_in_window_idx..entries.len())
+        .map(|idx| {
+            let cycle_prior = idx.checked_sub(1).map(|prev| entries[prev]);
+            let next_impl = entries.get(idx + 1).copied();
+            evaluate_jsm_cycle(records, requester_id, entries[idx], cycle_prior, next_impl)
+        })
+        .collect();
+    aggregate_cycle_outcomes(outcomes)
+}
+
 fn actor_id(actor: Option<&Actor>) -> Option<&str> {
     actor
         .map(|a| a.account_id.trim())
@@ -1339,27 +1435,21 @@ fn is_workflow_approval_transition(
     from_status.as_deref() != Some(to_status.as_str())
 }
 
-fn evaluate_workflow_approvals(
-    transitions: &[StatusTransition],
-    approved_statuses: &BTreeSet<String>,
+fn evaluate_workflow_cycle(
+    all_approval_transitions: &[&StatusTransition],
     requester_id: &str,
-    implemented_at: DateTime<Utc>,
-    prior_impl_at: Option<DateTime<Utc>>,
-) -> (TicketStanding, Option<Actor>, Option<DateTime<Utc>>, String) {
-    let all_approval_transitions: Vec<&StatusTransition> = transitions
-        .iter()
-        .filter(|transition| is_workflow_approval_transition(transition, approved_statuses))
-        .collect();
-    let approval_transitions: Vec<&StatusTransition> = all_approval_transitions
+    cycle_impl: DateTime<Utc>,
+    cycle_prior: Option<DateTime<Utc>>,
+    next_impl: Option<DateTime<Utc>>,
+) -> CycleOutcome {
+    let pre_impl: Vec<&StatusTransition> = all_approval_transitions
         .iter()
         .copied()
-        .filter(|transition| prior_impl_at.is_none_or(|prior_at| transition.created_at > prior_at))
+        .filter(|transition| {
+            cycle_prior.is_none_or(|prior_at| transition.created_at > prior_at)
+                && transition.created_at <= cycle_impl
+        })
         .collect();
-
-    let (pre_impl, mut post_impl): (Vec<&StatusTransition>, Vec<&StatusTransition>) =
-        approval_transitions
-            .into_iter()
-            .partition(|transition| transition.created_at <= implemented_at);
 
     if !pre_impl.is_empty() {
         let latest_at = pre_impl.iter().map(|t| t.created_at).max().unwrap();
@@ -1375,26 +1465,28 @@ fn evaluate_workflow_approvals(
             .collect();
         self_actors.sort_by(|a, b| a.account_id.cmp(&b.account_id));
         if let Some(&actor) = self_actors.first() {
-            return (
-                TicketStanding::SelfApproved,
-                Some(actor.clone()),
-                Some(latest_at),
-                "Self-approved by the ticket requester via Jira workflow status transition before implementation; an independent approver is required."
+            return CycleOutcome {
+                standing: TicketStanding::SelfApproved,
+                approver: Some(actor.clone()),
+                approval_at: Some(latest_at),
+                implemented_at: cycle_impl,
+                reason: "Self-approved by the ticket requester via Jira workflow status transition before implementation; an independent approver is required."
                     .to_owned(),
-            );
+            };
         }
 
         if latest
             .iter()
             .any(|transition| actor_id(transition.author.as_ref()).is_none())
         {
-            return (
-                TicketStanding::ApproverIdentityMissing,
-                None,
-                None,
-                "The latest pre-implementation Jira workflow status transition into an approved status lacked an author accountId."
+            return CycleOutcome {
+                standing: TicketStanding::ApproverIdentityMissing,
+                approver: None,
+                approval_at: None,
+                implemented_at: cycle_impl,
+                reason: "The latest pre-implementation Jira workflow status transition into an approved status lacked an author accountId."
                     .to_owned(),
-            );
+            };
         }
 
         let mut independent: Vec<&Actor> = latest
@@ -1404,14 +1496,24 @@ fn evaluate_workflow_approvals(
             .collect();
         independent.sort_by(|a, b| a.account_id.cmp(&b.account_id));
         let actor = independent[0];
-        return (
-            TicketStanding::Approved,
-            Some(actor.clone()),
-            Some(latest_at),
-            "Approved via Jira workflow status transition by someone other than the requester before implementation."
+        return CycleOutcome {
+            standing: TicketStanding::Approved,
+            approver: Some(actor.clone()),
+            approval_at: Some(latest_at),
+            implemented_at: cycle_impl,
+            reason: "Approved via Jira workflow status transition by someone other than the requester before implementation."
                 .to_owned(),
-        );
+        };
     }
+
+    let mut post_impl: Vec<&StatusTransition> = all_approval_transitions
+        .iter()
+        .copied()
+        .filter(|transition| {
+            transition.created_at > cycle_impl
+                && next_impl.is_none_or(|next_at| transition.created_at <= next_at)
+        })
+        .collect();
 
     if !post_impl.is_empty() {
         post_impl.sort_by_key(|transition| transition.created_at);
@@ -1432,13 +1534,14 @@ fn evaluate_workflow_approvals(
                 .all(|(_, actor)| actor.account_id.trim() == requester_id);
         if all_self {
             let (created_at, actor) = known_actors[0];
-            return (
-                TicketStanding::SelfApproved,
-                Some(actor.clone()),
-                Some(created_at),
-                "Self-approved by the ticket requester via Jira workflow status transition after implementation; independent pre-implementation approval is required."
+            return CycleOutcome {
+                standing: TicketStanding::SelfApproved,
+                approver: Some(actor.clone()),
+                approval_at: Some(created_at),
+                implemented_at: cycle_impl,
+                reason: "Self-approved by the ticket requester via Jira workflow status transition after implementation; independent pre-implementation approval is required."
                     .to_owned(),
-            );
+            };
         }
         let independent_after = known_actors
             .into_iter()
@@ -1447,23 +1550,57 @@ fn evaluate_workflow_approvals(
             Some((at, actor)) => (at, Some(actor.clone())),
             None => (post_impl[0].created_at, None),
         };
-        return (
-            TicketStanding::ApprovedAfterImplementation,
-            actor,
-            Some(created_at),
-            "Approved via Jira workflow status transition only after the ticket reached an implemented status."
+        return CycleOutcome {
+            standing: TicketStanding::ApprovedAfterImplementation,
+            approver: actor,
+            approval_at: Some(created_at),
+            implemented_at: cycle_impl,
+            reason: "Approved via Jira workflow status transition only after the ticket reached an implemented status."
                 .to_owned(),
-        );
+        };
     }
 
-    let reason = if prior_impl_at.is_some() && !all_approval_transitions.is_empty() {
+    let reason = if cycle_prior.is_some() && !all_approval_transitions.is_empty() {
         "No Jira workflow status transition into an approved status was recorded after the previous implementation before re-implementation."
             .to_owned()
     } else {
         "No Jira workflow status transition into an approved status was recorded before implementation."
             .to_owned()
     };
-    (TicketStanding::Unapproved, None, None, reason)
+    CycleOutcome {
+        standing: TicketStanding::Unapproved,
+        approver: None,
+        approval_at: None,
+        implemented_at: cycle_impl,
+        reason,
+    }
+}
+
+fn evaluate_workflow_cycles(
+    transitions: &[StatusTransition],
+    approved_statuses: &BTreeSet<String>,
+    requester_id: &str,
+    entries: &[DateTime<Utc>],
+    first_in_window_idx: usize,
+) -> CycleOutcome {
+    let all_approval_transitions: Vec<&StatusTransition> = transitions
+        .iter()
+        .filter(|transition| is_workflow_approval_transition(transition, approved_statuses))
+        .collect();
+    let outcomes: Vec<CycleOutcome> = (first_in_window_idx..entries.len())
+        .map(|idx| {
+            let cycle_prior = idx.checked_sub(1).map(|prev| entries[prev]);
+            let next_impl = entries.get(idx + 1).copied();
+            evaluate_workflow_cycle(
+                &all_approval_transitions,
+                requester_id,
+                entries[idx],
+                cycle_prior,
+                next_impl,
+            )
+        })
+        .collect();
+    aggregate_cycle_outcomes(outcomes)
 }
 
 fn approval_error_reason(error: SourceError) -> String {
@@ -1816,14 +1953,10 @@ fn evaluate_checked(
             continue;
         }
 
-        let Some(implemented_at) = entries.iter().copied().find(|&ts| ts >= window_start) else {
+        let Some(first_in_window_idx) = entries.iter().position(|&ts| ts >= window_start) else {
             continue;
         };
-        let prior_impl_at = entries
-            .iter()
-            .copied()
-            .filter(|&ts| ts < window_start)
-            .max();
+        let default_implemented_at = entries[first_in_window_idx];
         let (linked_pull_requests, next, disabled) =
             apply_remote_links(&ticket.remote_links, coverage);
         issue_linking_disabled |= disabled;
@@ -1845,7 +1978,7 @@ fn evaluate_checked(
                 requester: ticket.requester.clone(),
                 approver: None,
                 approval_at: None,
-                implemented_at: Some(implemented_at),
+                implemented_at: Some(default_implemented_at),
                 transitions,
                 linked_pull_requests,
                 standing: TicketStanding::MissingRequester,
@@ -1855,10 +1988,18 @@ fn evaluate_checked(
             continue;
         };
 
-        let (standing, approver, approval_at, reason) = match approval_rule {
+        let (standing, approver, approval_at, implemented_at, reason) = match approval_rule {
             Some(ApprovalRule::JsmApprovalRecord) => match &ticket.approvals {
                 ApprovalFetch::Ok { records } => {
-                    evaluate_jsm_approvals(records, requester_id, implemented_at, prior_impl_at)
+                    let evaluated =
+                        evaluate_jsm_cycles(records, requester_id, &entries, first_in_window_idx);
+                    (
+                        evaluated.standing,
+                        evaluated.approver,
+                        evaluated.approval_at,
+                        evaluated.implemented_at,
+                        evaluated.reason,
+                    )
                 }
                 ApprovalFetch::NotServiceDeskRequest => {
                     coverage = coverage.and(true, CoverageReason::SourceUnavailable);
@@ -1866,6 +2007,7 @@ fn evaluate_checked(
                         TicketStanding::ApprovalRecordUnavailable,
                         None,
                         None,
+                        default_implemented_at,
                         "Jira Service Management returned HTTP 404 for this ticket's approval record (not a JSM customer request or the site's JSM plan does not expose /approval)."
                             .to_owned(),
                     )
@@ -1876,6 +2018,7 @@ fn evaluate_checked(
                         TicketStanding::UnreadableApproval,
                         None,
                         None,
+                        default_implemented_at,
                         approval_error_reason(*error),
                     )
                 }
@@ -1885,6 +2028,7 @@ fn evaluate_checked(
                         TicketStanding::UnreadableApproval,
                         None,
                         None,
+                        default_implemented_at,
                         "Jira Service Management approval records were not collected for this ticket."
                             .to_owned(),
                     )
@@ -1903,16 +2047,24 @@ fn evaluate_checked(
                         TicketStanding::SettingNotSet,
                         None,
                         None,
+                        default_implemented_at,
                         "Approved statuses (approved_statuses) is not set; non-Service Management projects require approved_statuses to verify workflow-transition approvals."
                             .to_owned(),
                     )
                 } else {
-                    evaluate_workflow_approvals(
+                    let evaluated = evaluate_workflow_cycles(
                         &transitions,
                         &approved_set,
                         requester_id,
-                        implemented_at,
-                        prior_impl_at,
+                        &entries,
+                        first_in_window_idx,
+                    );
+                    (
+                        evaluated.standing,
+                        evaluated.approver,
+                        evaluated.approval_at,
+                        evaluated.implemented_at,
+                        evaluated.reason,
                     )
                 }
             }
@@ -1922,6 +2074,7 @@ fn evaluate_checked(
                     TicketStanding::UnreadableApproval,
                     None,
                     None,
+                    default_implemented_at,
                     "Jira Cloud did not return projectTypeKey for this ticket, so the approval rule cannot be determined."
                         .to_owned(),
                 )

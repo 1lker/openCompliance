@@ -1261,6 +1261,47 @@ fn offline_replay_rejects_tampered_receipt_and_tampered_judged_counts_and_fits_l
     };
     assert!(!inconsistent_rule_counts.consistent());
 
+    // Tampered JudgedInputs with approved tickets lacking any approval-rule classification must
+    // be rejected by consistent(), outcome(), and JUDGE.
+    let unclassified_approved = JudgedInputs {
+        judged: true,
+        sampled_tickets: 2,
+        approved: 2,
+        self_approved: 0,
+        unapproved: 0,
+        approved_after_implementation: 0,
+        undecided: 0,
+        jsm_approval_tickets: 0,
+        workflow_transition_tickets: 0,
+    };
+    assert!(!unclassified_approved.consistent());
+    assert_eq!(
+        unclassified_approved.outcome(&Parameters::from_settings(&settings)),
+        None
+    );
+    assert_eq!(
+        (JUDGE.judge)(&portable::Judged {
+            settings: settings.clone(),
+            judged: &serde_json::to_value(&unclassified_approved).unwrap(),
+            finished_at: now,
+        }),
+        None
+    );
+
+    // Valid unclassified ticket (missing projectTypeKey) counted in undecided stays consistent.
+    let valid_unclassified = JudgedInputs {
+        judged: true,
+        sampled_tickets: 2,
+        approved: 1,
+        self_approved: 0,
+        unapproved: 0,
+        approved_after_implementation: 0,
+        undecided: 1,
+        jsm_approval_tickets: 1,
+        workflow_transition_tickets: 0,
+    };
+    assert!(valid_unclassified.consistent());
+
     // Unset settings cannot judge Passed even with all-approved counts.
     let passing_counts = JudgedInputs {
         judged: true,
@@ -4436,4 +4477,374 @@ fn catalog_checks_first_sentence_is_plain_english_without_endpoint_paths() {
     assert!(first.len() <= 160);
     assert!(rest.contains("GET /rest/api/3/search/jql"));
     assert!(rest.contains("approved_statuses"));
+}
+
+#[test]
+fn multi_reopen_inside_window_evaluates_every_cycle_for_jsm_and_software() {
+    let now = Utc.with_ymd_and_hms(2026, 12, 9, 16, 0, 0).unwrap();
+    let t1_pre = Utc.with_ymd_and_hms(2026, 10, 1, 12, 0, 0).unwrap();
+    let reopen1 = Utc.with_ymd_and_hms(2026, 11, 15, 10, 0, 0).unwrap();
+    let t2 = Utc.with_ymd_and_hms(2026, 11, 16, 10, 0, 0).unwrap();
+    let t3 = Utc.with_ymd_and_hms(2026, 11, 17, 10, 0, 0).unwrap();
+    let reopen2 = Utc.with_ymd_and_hms(2026, 12, 1, 10, 0, 0).unwrap();
+    let t3_5 = Utc.with_ymd_and_hms(2026, 12, 4, 10, 0, 0).unwrap();
+    let t4 = Utc.with_ymd_and_hms(2026, 12, 5, 10, 0, 0).unwrap();
+
+    let alice = rules::Actor {
+        account_id: REQUESTER_ID.to_owned(),
+        display_name: Some("Alice Chen".to_owned()),
+    };
+    let priya = rules::Actor {
+        account_id: APPROVER_ID.to_owned(),
+        display_name: Some("Priya Shah".to_owned()),
+    };
+    let bob = rules::Actor {
+        account_id: "557058:app-bob-0003".to_owned(),
+        display_name: Some("Bob Lee".to_owned()),
+    };
+    let priya_apr = approver(APPROVER_ID, "Priya Shah", ApprovalDecision::Approved);
+    let alice_apr = approver(REQUESTER_ID, "Alice Chen", ApprovalDecision::Approved);
+    let bob_apr = approver("557058:app-bob-0003", "Bob Lee", ApprovalDecision::Approved);
+    let sw_settings = settings_with_approved(
+        Some(vec!["ENG"]),
+        Some(vec!["Change"]),
+        Some(vec!["Approved"]),
+        Some(vec!["Done"]),
+        Some(30),
+    );
+    let jsm_settings = default_settings();
+
+    let eval_jsm = |include_t1: bool, records: Vec<ApprovalRecord>| {
+        let mut transitions = Vec::new();
+        if include_t1 {
+            transitions.push(StatusTransition {
+                created_at: t1_pre,
+                from_status: Some("Open".to_owned()),
+                to_status: Some("Done".to_owned()),
+                author: Some(alice.clone()),
+            });
+            transitions.push(StatusTransition {
+                created_at: reopen1,
+                from_status: Some("Done".to_owned()),
+                to_status: Some("In Progress".to_owned()),
+                author: Some(alice.clone()),
+            });
+        }
+        transitions.extend([
+            StatusTransition {
+                created_at: t3,
+                from_status: Some("In Progress".to_owned()),
+                to_status: Some("Done".to_owned()),
+                author: Some(alice.clone()),
+            },
+            StatusTransition {
+                created_at: reopen2,
+                from_status: Some("Done".to_owned()),
+                to_status: Some("In Progress".to_owned()),
+                author: Some(alice.clone()),
+            },
+            StatusTransition {
+                created_at: t4,
+                from_status: Some("In Progress".to_owned()),
+                to_status: Some("Done".to_owned()),
+                author: Some(alice.clone()),
+            },
+        ]);
+        let receipt = Receipt::new(
+            Inputs {
+                observed_at: now,
+                queried: true,
+                listing_error: None,
+                missing_scopes: Vec::new(),
+                tickets: vec![ObservedTicket {
+                    issue_id: "550".to_owned(),
+                    key: "CHG-550".to_owned(),
+                    project_key: "CHG".to_owned(),
+                    project_type_key: Some("service_desk".to_owned()),
+                    issue_type: "Change".to_owned(),
+                    title: "Multi-reopen JSM ticket".to_owned(),
+                    current_status: "Done".to_owned(),
+                    created_at: Some(t1_pre - ChronoDuration::hours(2)),
+                    updated_at: Some(t4),
+                    requester: Some(alice.clone()),
+                    changelog: ChangelogFetch::Ok { transitions },
+                    approvals: ApprovalFetch::Ok { records },
+                    remote_links: RemoteLinksFetch::Ok { links: Vec::new() },
+                }],
+            },
+            &jsm_settings,
+        );
+        assert_eq!(receipt.replay().unwrap(), receipt.assessment);
+        receipt
+    };
+
+    let eval_sw = |include_t1: bool, first: Option<rules::Actor>, second: Option<rules::Actor>| {
+        let mut transitions = Vec::new();
+        if include_t1 {
+            transitions.push(StatusTransition {
+                created_at: t1_pre,
+                from_status: Some("Open".to_owned()),
+                to_status: Some("Done".to_owned()),
+                author: Some(alice.clone()),
+            });
+            transitions.push(StatusTransition {
+                created_at: reopen1,
+                from_status: Some("Done".to_owned()),
+                to_status: Some("In Progress".to_owned()),
+                author: Some(alice.clone()),
+            });
+        }
+        if let Some(actor) = first {
+            transitions.push(StatusTransition {
+                created_at: t2,
+                from_status: Some("In Progress".to_owned()),
+                to_status: Some("Approved".to_owned()),
+                author: Some(actor),
+            });
+            transitions.push(StatusTransition {
+                created_at: t3,
+                from_status: Some("Approved".to_owned()),
+                to_status: Some("Done".to_owned()),
+                author: Some(alice.clone()),
+            });
+        } else {
+            transitions.push(StatusTransition {
+                created_at: t3,
+                from_status: Some("In Progress".to_owned()),
+                to_status: Some("Done".to_owned()),
+                author: Some(alice.clone()),
+            });
+        }
+        transitions.push(StatusTransition {
+            created_at: reopen2,
+            from_status: Some("Done".to_owned()),
+            to_status: Some("In Progress".to_owned()),
+            author: Some(alice.clone()),
+        });
+        if let Some(actor) = second {
+            transitions.push(StatusTransition {
+                created_at: t3_5,
+                from_status: Some("In Progress".to_owned()),
+                to_status: Some("Approved".to_owned()),
+                author: Some(actor),
+            });
+            transitions.push(StatusTransition {
+                created_at: t4,
+                from_status: Some("Approved".to_owned()),
+                to_status: Some("Done".to_owned()),
+                author: Some(alice.clone()),
+            });
+        } else {
+            transitions.push(StatusTransition {
+                created_at: t4,
+                from_status: Some("In Progress".to_owned()),
+                to_status: Some("Done".to_owned()),
+                author: Some(alice.clone()),
+            });
+        }
+        let receipt = Receipt::new(
+            Inputs {
+                observed_at: now,
+                queried: true,
+                listing_error: None,
+                missing_scopes: Vec::new(),
+                tickets: vec![ObservedTicket {
+                    issue_id: "551".to_owned(),
+                    key: "ENG-551".to_owned(),
+                    project_key: "ENG".to_owned(),
+                    project_type_key: Some("software".to_owned()),
+                    issue_type: "Change".to_owned(),
+                    title: "Multi-reopen Software ticket".to_owned(),
+                    current_status: "Done".to_owned(),
+                    created_at: Some(t1_pre - ChronoDuration::hours(2)),
+                    updated_at: Some(t4),
+                    requester: Some(alice.clone()),
+                    changelog: ChangelogFetch::Ok { transitions },
+                    approvals: ApprovalFetch::NotRequested,
+                    remote_links: RemoteLinksFetch::Ok { links: Vec::new() },
+                }],
+            },
+            &sw_settings,
+        );
+        assert_eq!(receipt.replay().unwrap(), receipt.assessment);
+        receipt
+    };
+
+    for include_t1 in [false, true] {
+        // 1A (self-approved second cycle): MUST FAIL (SelfApproved) on both JSM and Software.
+        let jsm_self = eval_jsm(
+            include_t1,
+            vec![
+                approval_rec(
+                    "c1",
+                    Some("CAB"),
+                    ApprovalDecision::Approved,
+                    Some(t2 - ChronoDuration::hours(1)),
+                    Some(t2),
+                    vec![priya_apr.clone()],
+                ),
+                approval_rec(
+                    "c2-self",
+                    Some("CAB"),
+                    ApprovalDecision::Approved,
+                    Some(reopen2),
+                    Some(t3_5),
+                    vec![alice_apr.clone()],
+                ),
+            ],
+        );
+        assert_eq!(jsm_self.assessment.outcome, Outcome::Failed);
+        assert_eq!(
+            jsm_self.assessment.tickets[0].standing,
+            TicketStanding::SelfApproved
+        );
+        assert_eq!(jsm_self.assessment.tickets[0].implemented_at, Some(t4));
+        assert_eq!(jsm_self.assessment.tickets[0].approval_at, Some(t3_5));
+
+        let sw_self = eval_sw(include_t1, Some(priya.clone()), Some(alice.clone()));
+        assert_eq!(sw_self.assessment.outcome, Outcome::Failed);
+        assert_eq!(
+            sw_self.assessment.tickets[0].standing,
+            TicketStanding::SelfApproved
+        );
+        assert_eq!(sw_self.assessment.tickets[0].implemented_at, Some(t4));
+        assert_eq!(sw_self.assessment.tickets[0].approval_at, Some(t3_5));
+
+        // 1A (unapproved second cycle): MUST FAIL (Unapproved) on both JSM and Software.
+        let jsm_unapp = eval_jsm(
+            include_t1,
+            vec![approval_rec(
+                "c1",
+                Some("CAB"),
+                ApprovalDecision::Approved,
+                Some(t2 - ChronoDuration::hours(1)),
+                Some(t2),
+                vec![priya_apr.clone()],
+            )],
+        );
+        assert_eq!(jsm_unapp.assessment.outcome, Outcome::Failed);
+        assert_eq!(
+            jsm_unapp.assessment.tickets[0].standing,
+            TicketStanding::Unapproved
+        );
+        assert_eq!(jsm_unapp.assessment.tickets[0].implemented_at, Some(t4));
+
+        let sw_unapp = eval_sw(include_t1, Some(priya.clone()), None);
+        assert_eq!(sw_unapp.assessment.outcome, Outcome::Failed);
+        assert_eq!(
+            sw_unapp.assessment.tickets[0].standing,
+            TicketStanding::Unapproved
+        );
+        assert_eq!(sw_unapp.assessment.tickets[0].implemented_at, Some(t4));
+
+        // 1B (legitimate independent re-approval): MUST PASS on both JSM and Software, reporting
+        // latest cycle's implemented_at (T4) and approval_at (T3.5).
+        let jsm_pass = eval_jsm(
+            include_t1,
+            vec![
+                approval_rec(
+                    "c1",
+                    Some("CAB"),
+                    ApprovalDecision::Approved,
+                    Some(t2 - ChronoDuration::hours(1)),
+                    Some(t2),
+                    vec![priya_apr.clone()],
+                ),
+                approval_rec(
+                    "c2-ok",
+                    Some("CAB"),
+                    ApprovalDecision::Approved,
+                    Some(reopen2),
+                    Some(t3_5),
+                    vec![bob_apr.clone()],
+                ),
+            ],
+        );
+        assert_eq!(jsm_pass.assessment.outcome, Outcome::Passed);
+        assert_eq!(
+            jsm_pass.assessment.tickets[0].standing,
+            TicketStanding::Approved
+        );
+        assert_eq!(jsm_pass.assessment.tickets[0].implemented_at, Some(t4));
+        assert_eq!(jsm_pass.assessment.tickets[0].approval_at, Some(t3_5));
+        assert_eq!(
+            jsm_pass.assessment.tickets[0]
+                .approver
+                .as_ref()
+                .map(|a| a.account_id.as_str()),
+            Some("557058:app-bob-0003")
+        );
+
+        let sw_pass = eval_sw(include_t1, Some(priya.clone()), Some(bob.clone()));
+        assert_eq!(sw_pass.assessment.outcome, Outcome::Passed);
+        assert_eq!(
+            sw_pass.assessment.tickets[0].standing,
+            TicketStanding::Approved
+        );
+        assert_eq!(sw_pass.assessment.tickets[0].implemented_at, Some(t4));
+        assert_eq!(sw_pass.assessment.tickets[0].approval_at, Some(t3_5));
+        assert_eq!(
+            sw_pass.assessment.tickets[0]
+                .approver
+                .as_ref()
+                .map(|a| a.account_id.as_str()),
+            Some("557058:app-bob-0003")
+        );
+    }
+
+    // First-implementation anti-bypass with reopen: unapproved T3 -> retroactive independent
+    // approval at T3.5 -> re-impl at T4 MUST STILL FAIL (ApprovedAfterImplementation) on both!
+    let jsm_bypass = eval_jsm(
+        false,
+        vec![approval_rec(
+            "retro",
+            Some("CAB"),
+            ApprovalDecision::Approved,
+            Some(reopen2),
+            Some(t3_5),
+            vec![priya_apr],
+        )],
+    );
+    assert_eq!(jsm_bypass.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        jsm_bypass.assessment.tickets[0].standing,
+        TicketStanding::ApprovedAfterImplementation
+    );
+    assert_eq!(jsm_bypass.assessment.tickets[0].implemented_at, Some(t3));
+    assert_eq!(jsm_bypass.assessment.tickets[0].approval_at, Some(t3_5));
+
+    let sw_bypass = eval_sw(false, None, Some(priya));
+    assert_eq!(sw_bypass.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        sw_bypass.assessment.tickets[0].standing,
+        TicketStanding::ApprovedAfterImplementation
+    );
+    assert_eq!(sw_bypass.assessment.tickets[0].implemented_at, Some(t3));
+    assert_eq!(sw_bypass.assessment.tickets[0].approval_at, Some(t3_5));
+
+    // Unapproved first cycle + missing-identity record in second cycle MUST STILL FAIL (Unapproved,
+    // never downgraded to InsufficientEvidence).
+    let jsm_unapp_then_missing = eval_jsm(
+        false,
+        vec![approval_rec(
+            "missing-id",
+            Some("CAB"),
+            ApprovalDecision::Approved,
+            Some(reopen2),
+            Some(t3_5),
+            vec![ApproverEntry {
+                actor: None,
+                decision: Some(ApprovalDecision::Approved),
+            }],
+        )],
+    );
+    assert_eq!(jsm_unapp_then_missing.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        jsm_unapp_then_missing.assessment.tickets[0].standing,
+        TicketStanding::Unapproved
+    );
+    assert_eq!(
+        jsm_unapp_then_missing.assessment.tickets[0].implemented_at,
+        Some(t3)
+    );
 }
