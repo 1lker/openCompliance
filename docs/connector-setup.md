@@ -2892,3 +2892,27 @@ Configure parameters for `linear.change-and-access-approvals@1` on the test's **
 - **Error classification:** HTTP `401`, GraphQL `AUTHENTICATION_ERROR`, rejected `lin_api_` keys, or `organization.urlKey` mismatch mark connection health `revoked` with `source_unavailable` (never `missing_permission`). HTTP `403`, GraphQL `FORBIDDEN`, or inaccessible private teams mark health `degraded` with `missing_permission`. HTTP `429` or GraphQL `RATELIMITED` retry honoring `Retry-After`, `X-RateLimit-Requests-Reset`, `X-RateLimit-Complexity-Reset`, or exponential backoff within the run deadline before recording `rate_limit`. Any unexpected GraphQL `errors` array, missing/empty/repeated `endCursor` when `hasNextPage == true`, or deadline expiry fails closed (`insufficient_evidence`).
 - **Linked pull requests:** Attachments with PR `sourceType` (`github`, `gitlab`, `bitbucket`, `azure_devops`) or pull/merge request URL paths (`/pull/`, `/merge_requests/`, `/pull-requests/`, `/pullrequest/`) are sanitized to `https` only, refusing URLs with `userinfo` and stripping query strings and fragments before storage.
 - **Offline replay:** Every run stores a normalized receipt in `linear_runs.receipt` (no tokens, descriptions, comments, or emails) and a compact portable check record (`<= 64 KiB`) pinned to `change-approval`, `separation-of-duties`, and `non-code-change-management`. Both `Receipt::replay()` and `POST /api/checks/{id}/connector-record` (`portable::verify_judged`) reproduce the exact verdict offline.
+
+## Snyk setup
+
+The Snyk connector reads accessible Snyk organizations, imported repository targets, active projects, latest scan timestamps, and open project issues from Snyk REST API (`2024-10-15`) through a read-only Enterprise Service Account API token (`Authorization: token <API_TOKEN>`). Each run evaluates **In-scope repositories actively scanned by Snyk** (`snyk.repositories-monitored@1`) and **Critical and high Snyk findings fixed within deadline** (`snyk.critical-high-within-sla@1`), syncs active-project open findings into Open Compliance's single vulnerabilities register (`vulnerabilities`) without bypassing immutable due dates or dual-control risk acceptance / false-positive review, and stores an offline-replayable receipt. It issues strictly HTTP `GET` requests with redirects disabled and writes nothing to Snyk. Like the other enterprise connectors it requires [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) and refuses to start without shared sign-in or in public demo mode. See [Snyk setup](snyk-setup.md) for the complete Enterprise plan, regional host, permission, cross-SCM scope, vulnerabilities register, and live verification guide.
+
+### Enterprise plan, regional hosts, and narrowest read-only token
+
+- **Snyk Enterprise plan required:** Snyk restricts REST API access, service accounts, and custom roles exclusively to **Snyk Enterprise** plans (`Free` and `Team` tokens cannot call the REST API).
+- **Narrowest read-only role:** Create either a **Group-level service account** with **`Group Viewer`**, or an **Organization-level service account** with a custom role limited strictly to:
+  - `View Organization` (`org.read`) — discover accessible organizations (`GET /orgs` or `GET /orgs/{org_id}`).
+  - `View Projects` (`org.project.read`) — list targets including empty targets (`GET /orgs/{org_id}/targets?exclude_empty=false`) and active project scan metadata (`GET /orgs/{org_id}/projects`).
+  - `View Project history` (`org.project.snapshot.read`) — read open project issues and ignored triage records (`GET /orgs/{org_id}/issues?status=open&scan_item.type=project`).
+- **Never grant `Organization Collaborator`**, `Organization Admin`, `Group Admin`, or any write permission.
+
+### Snyk settings
+
+| Setting | Required | Value |
+| --- | --- | --- |
+| `OPEN_COMPLIANCE_SNYK_WORKSPACE` | Yes (when enabled) | The private workspace ID that owns the connector (never `demo`) |
+| `OPEN_COMPLIANCE_SNYK_REGION` | Yes (when enabled) | Official Snyk region: `SNYK-US-01` (`api.snyk.io`), `SNYK-US-02` (`api.us.snyk.io`), `SNYK-EU-01` (`api.eu.snyk.io`), or `SNYK-AU-01` (`api.au.snyk.io`) — wrong region returns HTTP `401` |
+| `OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE` | Yes (when enabled) | Path to the regular server-side file holding the Snyk Enterprise Service Account API token (`<= 64 KiB`, read fresh per run, wiped on drop, never logged or returned to browsers) |
+| `OPEN_COMPLIANCE_SNYK_ORG_ID` | Optional | Canonical Snyk organization UUID to pin one organization; omit to discover all accessible organizations |
+
+With Docker Compose, `compose.yaml` forwards all four variables and `compose.snyk.yaml` mounts the token file read-only at `/run/secrets/snyk_api_token`. Configure `scan_window_days`, `critical_days`, `high_days`, and optional `in_scope_repositories` under **Tests** > **Settings** (all start unset; when `in_scope_repositories` is unset, Open Compliance discovers selected repositories from connected GitHub, Azure DevOps, Bitbucket Cloud, and GitLab connectors, or falls back to all discovered Snyk targets). Operators run checks on demand (`POST /api/connectors/snyk/runs`), configure the 1–168 hour schedule (`POST /api/connectors/snyk/schedule`), inspect runs and triage trails (`GET /api/connectors/snyk`), verify `snyk_connection` and `snyk_workspace` in **Setup check**, and disconnect or reconnect via **Connectors**.

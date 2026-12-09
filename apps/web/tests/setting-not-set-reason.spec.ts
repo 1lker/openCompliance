@@ -16,6 +16,7 @@ type Detail = components["schemas"]["TestRuleDetail"];
 type IntuneConnection = components["schemas"]["IntuneConnection"];
 type JamfProConnection = components["schemas"]["JamfProConnection"];
 type KandjiConnection = components["schemas"]["KandjiConnection"];
+type SnykConnection = components["schemas"]["SnykConnection"];
 type TestCatalog = components["schemas"]["TestCatalog"];
 
 const workspaceAdmin: WorkspaceAccess = {
@@ -1063,4 +1064,148 @@ test("Kandji (Iru) tests table names missing check-in age window setting on run-
   const table = page.getByRole("table", { name: "Kandji (Iru) tests" });
   const filevaultRow = table.getByRole("row").filter({ hasText: "FileVault disk encryption enabled on managed Macs" });
   await expect(filevaultRow).toContainText("Check-in age window");
+});
+
+test("Snyk tests table names missing settings on run-backed rows", async ({ page }) => {
+  const snykConnection: SnykConnection = {
+    access: workspaceAdmin,
+    configured: true,
+    region: "SNYK-US-01",
+    orgId: "11111111-2222-4333-8444-555555555501",
+    scopeId: "SNYK-US-01:11111111-2222-4333-8444-555555555501",
+    credentialSource: "Enterprise Service Account API token file on the server (OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE)",
+    health: "verified",
+    healthReason: null,
+    healthCoverageReason: null,
+    disconnected: false,
+    schedule: { enabled: true, intervalHours: 24 },
+    nextRunAt: "2026-12-06T09:00:00Z",
+    running: false,
+    permissions: [
+      { permission: "View Organization (org.read)", purpose: "List accessible Snyk organizations.", granted: true },
+      { permission: "View Projects (org.project.read)", purpose: "Read imported targets and active projects.", granted: true },
+      { permission: "View Project history (org.project.snapshot.read)", purpose: "Read open project vulnerability issues.", granted: true },
+    ],
+    parameters: {
+      scanWindowDays: null,
+      slaScanWindowDays: 7,
+      criticalDays: null,
+      highDays: 30,
+      inScopeRepositories: [],
+      slaInScopeRepositories: [],
+    },
+    latestRun: {
+      trigger: "manual",
+      startedAt: "2026-12-05T08:59:30Z",
+      finishedAt: CONNECTOR_FINISHED_AT,
+      outcome: "insufficient_evidence",
+      complete: true,
+      failure: null,
+      monitoredCheckId: "check-snyk-monitored-unset",
+      slaCheckId: "check-snyk-sla-unset",
+      orgs: [{ id: "11111111-2222-4333-8444-555555555501", name: "Northwind Engineering", slug: "northwind-eng" }],
+      tests: [
+        {
+          ruleId: "snyk.repositories-monitored",
+          title: "In-scope repositories actively scanned by Snyk",
+          outcome: "insufficient_evidence",
+          coverage: "partial",
+          coverageReasons: ["setting_not_set"],
+          missingParameters: ["scan_window_days"],
+          checkId: "check-snyk-monitored-unset",
+        },
+        {
+          ruleId: "snyk.critical-high-within-sla",
+          title: "Critical and high Snyk findings fixed within deadline",
+          outcome: "insufficient_evidence",
+          coverage: "partial",
+          coverageReasons: ["setting_not_set"],
+          missingParameters: ["critical_days"],
+          checkId: "check-snyk-sla-unset",
+        },
+      ],
+      monitored: {
+        outcome: "insufficient_evidence",
+        reason: "Scan freshness window is not set.",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        missingParameters: ["scan_window_days"],
+        scopeSource: "scm_connectors",
+        inScopeRepositories: 1,
+        monitoredRecent: 0,
+        neverScanned: 0,
+        staleScan: 0,
+        notDecided: 1,
+        repositories: [{
+          canonicalKey: "northwind/payments-api",
+          displayName: "northwind/payments-api",
+          webUrl: "https://github.com/northwind/payments-api",
+          scmProvider: "github",
+          targetIds: ["tgt-1"],
+          orgIds: ["11111111-2222-4333-8444-555555555501"],
+          activeProjects: 1,
+          inactiveProjects: 0,
+          lastScannedAt: "2026-12-05T08:00:00Z",
+          openCritical: 1,
+          openHigh: 0,
+          openMedium: 0,
+          openLow: 0,
+          ignoredCount: 0,
+          standing: "not_decided",
+          outcome: "insufficient_evidence",
+          reason: "Undecided: operator parameter scan_window_days is not set.",
+        }],
+      },
+      sla: {
+        outcome: "insufficient_evidence",
+        reason: "Open critical/high findings exist, but required remediation deadline setting(s) are not set: critical_days.",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        missingParameters: ["critical_days"],
+        scopeSource: "scm_connectors",
+        inScopeRepositories: 1,
+        monitoredRecentRepositories: 1,
+        openCritical: 1,
+        openHigh: 0,
+        openMedium: 0,
+        openLow: 0,
+        openInfo: 0,
+        overdueCritical: 0,
+        overdueHigh: 0,
+        orphanIssueCount: 0,
+        ignoredCount: 0,
+        ignoredCritical: 0,
+        ignoredHigh: 0,
+        openFindings: [{
+          id: "iss-crit-1",
+          orgId: "11111111-2222-4333-8444-555555555501",
+          key: "SNYK-JS-LODASH-1018905",
+          title: "Prototype Pollution",
+          severity: "critical",
+          repository: "northwind/payments-api",
+          projectName: "payments-api:package.json",
+          createdAt: "2026-12-04T09:00:00Z",
+          ageDays: 1,
+          deadlineDays: null,
+          overdue: false,
+          fixAvailable: true,
+          problemIds: ["CVE-2021-23337"],
+        }],
+        ignoredIssues: [],
+      },
+      vulnerabilitySync: null,
+    },
+  };
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: workspaceAdmin }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+  await page.route("**/api/connectors/snyk", (route) => route.fulfill({ json: snykConnection }));
+  await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({ json: { access: workspaceAdmin, entries: [], unknown: [] } }));
+
+  await page.goto("/snyk");
+  const table = page.getByRole("table", { name: "Snyk tests" });
+  const monitoredRow = table.getByRole("row").filter({ hasText: "In-scope repositories actively scanned by Snyk" });
+  const slaRow = table.getByRole("row").filter({ hasText: "Critical and high Snyk findings fixed within deadline" });
+  await expect(monitoredRow).toContainText("Scan freshness window");
+  await expect(slaRow).toContainText("Days to fix a critical finding");
 });

@@ -357,6 +357,26 @@ const notSetUpConnectors: ReadonlyArray<{
     },
   },
   {
+    name: "Snyk",
+    path: viewPaths.snyk,
+    apiPath: "**/api/connectors/snyk",
+    payload: {
+      access: operator, configured: false, region: null, orgId: null, scopeId: null, credentialSource: null,
+      health: "not_configured", healthReason: null, healthCoverageReason: null, disconnected: false,
+      schedule: null, nextRunAt: null, running: false,
+      permissions: [
+        { permission: "View Organization (org.read)", purpose: "List accessible Snyk organizations via GET /orgs (or read a pinned organization via GET /orgs/{org_id}).", granted: null },
+        { permission: "View Projects (org.project.read)", purpose: "Read imported repository targets and active project scan timestamps.", granted: null },
+        { permission: "View Project history (org.project.snapshot.read)", purpose: "Read open project vulnerability issues and ignored triage records.", granted: null },
+      ],
+      parameters: {
+        scanWindowDays: null, slaScanWindowDays: null, criticalDays: null, highDays: null,
+        inScopeRepositories: [], slaInScopeRepositories: [],
+      },
+      latestRun: null,
+    },
+  },
+  {
     name: "Slack",
     path: viewPaths.slack,
     apiPath: "**/api/connectors/slack",

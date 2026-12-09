@@ -104,6 +104,7 @@ const sourceNouns: Record<CheckSource["provider"], SourceNoun> = {
   deel: { label: "Deel organization", identifier: false },
   jira: { label: "Jira Cloud site", identifier: false },
   linear: { label: "Linear workspace", identifier: false },
+  snyk: { label: "Snyk organization", identifier: false },
 };
 
 /** The noun a source is known by, and whether its name is a machine identifier users copy. */

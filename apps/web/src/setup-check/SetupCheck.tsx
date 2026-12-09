@@ -86,6 +86,8 @@ const probeLabels: Record<ProbeId, string> = {
   jira_workspace: "Jira Cloud connector workspace",
   linear_connection: "Linear connection",
   linear_workspace: "Linear connector workspace",
+  snyk_connection: "Snyk connection",
+  snyk_workspace: "Snyk connector workspace",
   tls_certificate: "HTTPS certificate",
   evidence_directory: "Evidence storage",
   clock_skew: "Database clock",
@@ -107,6 +109,7 @@ const connectorIds: readonly ProbeId[] = [
   "pagerduty_connection", "pagerduty_workspace",
   "bamboohr_connection", "bamboohr_workspace", "deel_connection", "deel_workspace",
   "jira_connection", "jira_workspace", "linear_connection", "linear_workspace",
+  "snyk_connection", "snyk_workspace",
   "prowler_workspace",
 ];
 
@@ -176,6 +179,8 @@ const connectorMarkIds: Partial<Record<ProbeId, string>> = {
   jira_workspace: "jira",
   linear_connection: "linear",
   linear_workspace: "linear",
+  snyk_connection: "snyk",
+  snyk_workspace: "snyk",
   prowler_workspace: "prowler",
 };
 

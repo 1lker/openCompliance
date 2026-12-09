@@ -374,6 +374,18 @@ export const LIFECYCLES = {
     approver_identity_missing: attention("Approver identity missing"),
     setting_not_set: attention("Setting not set"),
   },
+  snyk_repository: {
+    monitored_recent: on("Monitored"),
+    never_scanned: failure("Never scanned"),
+    stale_scan: attention("Scan stale"),
+    not_decided: attention("Not decided"),
+  },
+  snyk_finding: {
+    overdue: failure("Past deadline"),
+    within_deadline: progress("Within deadline"),
+    deadline_unset: attention("Deadline not set"),
+    ignored: plain("Ignored in Snyk"),
+  },
   hr_person: { active: on("Active"), not_started: plain("Not started"), leaver: plain("Left"), other: plain("Other status") },
   migration: { completed: done("Completed") },
   migration_action: { create: on("Will create"), reuse: plain("Will reuse") },

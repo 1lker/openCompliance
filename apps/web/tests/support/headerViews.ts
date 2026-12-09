@@ -794,6 +794,84 @@ export const connections = {
       },
     },
   },
+  snyk: {
+    path: "**/api/connectors/snyk",
+    notSetUp: {
+      access: operator, configured: false, region: null, orgId: null, scopeId: null, credentialSource: null,
+      health: "not_configured", healthReason: null, healthCoverageReason: null, disconnected: false,
+      schedule: null, nextRunAt: null, running: false,
+      permissions: [
+        { permission: "View Organization (org.read)", purpose: "List accessible Snyk organizations via GET /orgs (or read a pinned organization via GET /orgs/{org_id}).", granted: null },
+        { permission: "View Projects (org.project.read)", purpose: "Read imported repository targets and active project scan timestamps.", granted: null },
+        { permission: "View Project history (org.project.snapshot.read)", purpose: "Read open project vulnerability issues and ignored triage records.", granted: null },
+      ],
+      parameters: {
+        scanWindowDays: null, slaScanWindowDays: null, criticalDays: null, highDays: null,
+        inScopeRepositories: [], slaInScopeRepositories: [],
+      },
+      latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, region: "SNYK-US-01",
+      orgId: "11111111-2222-4333-8444-555555555501",
+      scopeId: "SNYK-US-01:11111111-2222-4333-8444-555555555501",
+      credentialSource: "Enterprise Service Account API token file on the server (OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE)",
+      health: "verified", healthReason: null, healthCoverageReason: null, disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-10T09:00:00Z", running: false,
+      permissions: [
+        { permission: "View Organization (org.read)", purpose: "List accessible Snyk organizations via GET /orgs (or read a pinned organization via GET /orgs/{org_id}).", granted: true },
+        { permission: "View Projects (org.project.read)", purpose: "Read imported repository targets and active project scan timestamps.", granted: true },
+        { permission: "View Project history (org.project.snapshot.read)", purpose: "Read open project vulnerability issues and ignored triage records.", granted: true },
+      ],
+      parameters: {
+        scanWindowDays: 7, slaScanWindowDays: 7, criticalDays: 14, highDays: 30,
+        inScopeRepositories: [], slaInScopeRepositories: [],
+      },
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-09T08:59:30Z", finishedAt: "2026-12-09T09:00:00Z",
+        outcome: "passed", complete: true, failure: null,
+        monitoredCheckId: "check-snyk-monitored-1", slaCheckId: "check-snyk-sla-1",
+        orgs: [{ id: "11111111-2222-4333-8444-555555555501", name: "Northwind Engineering", slug: "northwind-eng" }],
+        tests: [
+          {
+            ruleId: "snyk.repositories-monitored", title: "In-scope repositories actively scanned by Snyk",
+            outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+            checkId: "check-snyk-monitored-1",
+          },
+          {
+            ruleId: "snyk.critical-high-within-sla", title: "Critical and high Snyk findings fixed within deadline",
+            outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+            checkId: "check-snyk-sla-1",
+          },
+        ],
+        monitored: {
+          outcome: "passed", reason: "All 1 in-scope repository(ies) have active Snyk projects scanned within 7 day(s).",
+          coverage: "complete", coverageReasons: [], missingParameters: [], scopeSource: "scm_connectors",
+          inScopeRepositories: 1, monitoredRecent: 1, neverScanned: 0, staleScan: 0, notDecided: 0,
+          repositories: [{
+            canonicalKey: "northwind/payments-api", displayName: "northwind/payments-api",
+            webUrl: "https://github.com/northwind/payments-api", scmProvider: "github",
+            targetIds: ["tgt-1"], orgIds: ["11111111-2222-4333-8444-555555555501"],
+            activeProjects: 1, inactiveProjects: 0, lastScannedAt: "2026-12-09T08:00:00Z",
+            openCritical: 0, openHigh: 0, openMedium: 0, openLow: 0, ignoredCount: 0,
+            standing: "monitored_recent", outcome: "passed",
+            reason: "1 active Snyk project(s); latest scan was 0 day(s) ago (within 7 day window).",
+          }],
+        },
+        sla: {
+          outcome: "passed",
+          reason: "All 1 in-scope repository(ies) have recent active Snyk scans and zero open, unignored critical or high findings exceed the remediation deadline.",
+          coverage: "complete", coverageReasons: [], missingParameters: [], scopeSource: "scm_connectors",
+          inScopeRepositories: 1, monitoredRecentRepositories: 1,
+          openCritical: 0, openHigh: 0, openMedium: 0, openLow: 0, openInfo: 0,
+          overdueCritical: 0, overdueHigh: 0, orphanIssueCount: 0,
+          ignoredCount: 0, ignoredCritical: 0, ignoredHigh: 0,
+          openFindings: [], ignoredIssues: [],
+        },
+        vulnerabilitySync: null,
+      },
+    },
+  },
   jumpcloud: {
     path: "**/api/connectors/jumpcloud",
     notSetUp: {
@@ -1549,6 +1627,7 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   ok(connPath(connections.deel.path), connections.deel.notSetUp);
   ok(connPath(connections.jira.path), connections.jira.notSetUp);
   ok(connPath(connections.linear.path), connections.linear.notSetUp);
+  ok(connPath(connections.snyk.path), connections.snyk.notSetUp);
   ok(connPath(connections.slack.path), connections.slack.notConnected);
   ok("/api/email-domains", emailDomains.empty);
   ok("/api/connectors/google-workspace/status", googleWorkspace.notConnected.status);

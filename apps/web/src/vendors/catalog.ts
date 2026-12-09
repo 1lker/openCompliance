@@ -71,6 +71,7 @@ const connectorMarkIds: Readonly<Record<string, string>> = {
   deel: "deel",
   atlassian: "jira",
   linear: "linear",
+  snyk: "snyk",
 };
 
 /**

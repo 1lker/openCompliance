@@ -620,7 +620,7 @@ test("lists Azure DevOps, Bitbucket Cloud and GitLab probes with their marks, co
   await expect(connectors.getByRole("listitem").filter({ hasText: "GitLab connector workspace" })).toBeVisible();
 });
 
-test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Password, PagerDuty, BambooHR, Deel, Jira Cloud and Linear probes with their marks, connection states and setting names", async ({ page }) => {
+test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Password, PagerDuty, BambooHR, Deel, Jira Cloud, Linear and Snyk probes with their marks, connection states and setting names", async ({ page }) => {
   await mockSession(page, operator);
   const connectorProbes: Probe[] = [
     ...working,
@@ -684,6 +684,13 @@ test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe
       hint: "Set OPEN_COMPLIANCE_LINEAR_TOKEN_FILE before restarting.",
     },
     { id: "linear_workspace", status: "skipped", code: "not_configured" },
+    {
+      id: "snyk_connection",
+      status: "failed",
+      code: "api_token_unreadable",
+      hint: "Check OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE names a readable, non-empty regular file on the server.",
+    },
+    { id: "snyk_workspace", status: "skipped", code: "not_configured" },
   ];
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(connectorProbes, "fix_failed_probes") }));
   await page.goto("/setup-check");
@@ -777,4 +784,13 @@ test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe
   const linearWorkspace = connectors.getByRole("listitem").filter({ hasText: "Linear connector workspace" });
   await expect(linearWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
   await expect(linearWorkspace.locator("[data-mark]")).toHaveCount(1);
+
+  const snyk = connectors.getByRole("listitem").filter({ hasText: "Snyk connection" });
+  await expect(snyk.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(snyk.locator("[data-mark]")).toHaveCount(1);
+  await expect(snyk.locator("code", { hasText: "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE" })).toHaveCount(1);
+
+  const snykWorkspace = connectors.getByRole("listitem").filter({ hasText: "Snyk connector workspace" });
+  await expect(snykWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
+  await expect(snykWorkspace.locator("[data-mark]")).toHaveCount(1);
 });
