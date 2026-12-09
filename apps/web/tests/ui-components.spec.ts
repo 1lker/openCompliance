@@ -393,7 +393,7 @@ test.describe("page failures", () => {
       await expect(deniedAlert).toBeVisible();
       await expect(deniedAlert.getByRole("heading", { name: "Audit engagements unavailable", level: 3 })).toBeVisible();
       await expect(deniedAlert).toContainText("Ask an operator of this workspace for access.");
-      await expect(deniedAlert.getByRole("button")).toHaveCount(0);
+      await expect(denied.getByRole("button")).toHaveCount(0);
 
       const refresh = page.getByTestId("page-failure-refresh");
       const refreshStatus = refresh.getByRole("status");
@@ -401,9 +401,9 @@ test.describe("page failures", () => {
       await expect(refreshStatus.getByRole("heading")).toHaveCount(0);
       await expect(refreshStatus).toContainText("Could not refresh controls");
       await expect(refreshStatus.locator('time[datetime="2026-12-03T09:00:00Z"]')).toHaveCount(1);
-      await expect(refreshStatus.getByRole("button")).toHaveCount(1);
+      await expect(refresh.getByRole("button")).toHaveCount(1);
       await expect(refresh).toContainText("Refresh retry count: 0");
-      await refreshStatus.getByRole("button", { name: "Retry" }).click();
+      await refresh.getByRole("button", { name: "Retry" }).click();
       await expect(refresh).toContainText("Refresh retry count: 1");
 
       const load = page.getByTestId("page-failure-load");
@@ -411,9 +411,9 @@ test.describe("page failures", () => {
       await expect(loadAlert).toBeVisible();
       await expect(loadAlert.getByRole("heading", { name: "Could not load controls", level: 3 })).toBeVisible();
       await expect(loadAlert).toContainText("The control register could not be read. Try again.");
-      await expect(loadAlert.getByRole("button")).toHaveCount(1);
+      await expect(load.getByRole("button")).toHaveCount(1);
       await expect(load).toContainText("Load retry count: 0");
-      await loadAlert.getByRole("button", { name: "Retry" }).click();
+      await load.getByRole("button", { name: "Retry" }).click();
       await expect(load).toContainText("Load retry count: 1");
 
       const results = await scanAccessibility(page, (axe) => axe.include('[data-testid^="page-failure"]'));

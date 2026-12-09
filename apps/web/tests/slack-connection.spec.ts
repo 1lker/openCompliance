@@ -325,10 +325,11 @@ test.describe("Slack connection", () => {
         : route.fulfill({ json: connected });
     });
     await page.goto("/slack");
-    const failure = page.getByRole("main").getByRole("alert").filter({ hasText: "Could not load Slack" });
+    const main = page.getByRole("main");
+    const failure = main.getByRole("alert").filter({ hasText: "Could not load Slack" });
     await expect(failure.getByRole("heading", { name: "Could not load Slack", level: 2 })).toBeVisible();
-    await expect(failure.getByRole("button", { name: /dismiss|close/i })).toHaveCount(0);
-    await failure.getByRole("button", { name: "Retry", exact: true }).click();
+    await expect(main.getByRole("button", { name: /dismiss|close/i })).toHaveCount(0);
+    await main.getByRole("button", { name: "Retry", exact: true }).click();
     await expect(page.getByRole("table", { name: "Slack tests" })).toBeVisible();
     expect(reads).toBe(2);
   });

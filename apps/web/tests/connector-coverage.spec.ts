@@ -53,6 +53,11 @@ test("an operator sees the counts of each active framework and each connector's 
   await expect(notConnected).toBeVisible();
   await expect(notConnected.locator("svg")).toHaveCount(0);
   await expect(page.getByText("2 connectors")).toBeVisible();
+  const connectorsRegion = page.getByRole("region", { name: "Connectors" });
+  await expect(connectorsRegion.locator(".oc-region-title-group")).toContainText("2 connectors");
+  await expect(connectorsRegion.locator(".oc-region-tools")).toHaveCount(0);
+  await expect(frameworks.locator(".oc-region-title-group")).toContainText("3 active");
+  await expect(frameworks.locator(".oc-region-tools")).toHaveCount(0);
   expect(await page.locator("body").innerText()).not.toContain("%");
   expect(reads.count).toBe(1);
   expect((await scanPage(page)).violations).toEqual([]);
@@ -448,10 +453,11 @@ test("a failed read keeps the page with a retry, and the retry reads again", asy
     return reads === 1 ? route.fulfill({ status: 400, json: { error: "invalid" } }) : route.fulfill({ json: coverage() });
   });
   await page.goto("/connector-coverage");
-  const failureAlert = page.getByRole("alert").filter({ hasText: "Could not load connector coverage." });
+  const main = page.getByRole("main");
+  const failureAlert = main.getByRole("alert").filter({ hasText: "Could not load connector coverage." });
   await expect(failureAlert.getByText("Could not load connector coverage.")).toBeVisible();
-  await expect(failureAlert.getByRole("button", { name: /dismiss|close/i })).toHaveCount(0);
-  await failureAlert.getByRole("button", { name: "Retry" }).click();
+  await expect(main.getByRole("button", { name: /dismiss|close/i })).toHaveCount(0);
+  await main.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(connectorRow(page, "GitHub")).toBeVisible();
   expect(reads).toBe(2);
 });
