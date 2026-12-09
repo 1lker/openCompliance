@@ -2403,3 +2403,60 @@ Open Compliance inspects token scopes via `GET /api/v4/personal_access_tokens/se
 - **Token expiry warning:** Each run checks `expires_at` from `GET /api/v4/personal_access_tokens/self` ([personal access tokens API](https://docs.gitlab.com/api/personal_access_tokens/#self-inform)) and records a connector health warning whenever the token expires within the connection's `tokenExpiryWarningDays` setting (`0..=400`, bounded by GitLab's documented maximum access-token lifetime) or before the next scheduled run, without changing check outcomes.
 - **Published API limits:** Open Compliance uses offset pagination up to `per_page=100` following consecutive `x-next-page` / `Link` `rel="next"` headers ([GitLab REST API pagination](https://docs.gitlab.com/api/rest/)). GitLab.com Free enforces 5,000 requests per hour and 100 requests per minute per authenticated user ([GitLab.com rate limits](https://docs.gitlab.com/user/gitlab_com/rate_limits/)); Self-Managed limits are set by the instance administrator. On HTTP 429 or HTTP 401, Open Compliance stops the read immediately and records `insufficient_evidence` (`rate_limit` / `authentication`, never passing partial listings).
 - **Operator parameters and retrospective approvals:** `emergency_label`, `retrospective_approval_days`, and `required_approvals` start unset with no defaults; leaving `required_approvals` unset causes `gitlab-approval-rule-on-production-branch` to record `insufficient_evidence` naming `required_approvals`. On save, `required_approvals` enforces GitLab's documented range of `1..=100` required approvals (`min >= 1`, `max <= 100`, `min <= max`). Retrospective approvals for emergency merge requests require a well-formed GitLab username read for that project that is not the MR author, can be replaced by a later valid approval, and fail `gitlab-merged-mr-approved` (`failed`) if still missing when `retrospective_approval_days` passes. (`tokenExpiryWarningDays` is a connection/schedule setting rather than a test parameter.)
+
+## Jira Cloud setup
+
+The Jira Cloud and Jira Service Management connector reads one Atlassian Cloud site over HTTPS through the official Atlassian API gateway (`https://api.atlassian.com/ex/jira/{cloudId}`) and evaluates `jira.change-and-access-approvals@1`: every sampled change or access request implemented within the audit period must have a completed Jira Service Management approval by someone other than the requester before reaching an implemented status. It issues strictly read-only HTTP `GET` requests, reads metadata fields only (never issue descriptions or comments), requires shared OIDC sign-in, and is unavailable in public demo or approval example modes.
+
+### Deployment settings and authentication
+
+Credentials stay in an operator-managed regular file on the server (at most 64 KiB, opened non-blocking without following symlinks) and are read fresh on every run so rotating a token file needs no server restart. Tokens never enter browser payloads, PostgreSQL, logs, checks, or receipts.
+
+Two read-only Atlassian token modes work against the same `https://api.atlassian.com/ex/jira/{cloudId}` gateway and classic scopes:
+
+- **Atlassian Scoped API Token (recommended for unattended/scheduled runs):** Create a scoped API token for a dedicated read-only Atlassian user with only the three scopes below (valid up to 1 year), put the token in the file named by `OPEN_COMPLIANCE_JIRA_TOKEN_FILE`, and set `OPEN_COMPLIANCE_JIRA_ACCOUNT_EMAIL` to that Atlassian account's email address. Open Compliance sends `Authorization: Basic base64(email:token)`.
+- **Atlassian OAuth 2.0 (3LO) Bearer token:** Leave `OPEN_COMPLIANCE_JIRA_ACCOUNT_EMAIL` unset and store a read-only OAuth 2.0 access token in `OPEN_COMPLIANCE_JIRA_TOKEN_FILE`. Open Compliance sends `Authorization: Bearer <token>`. Note that Atlassian OAuth 2.0 3LO access tokens expire after 1 hour, so unattended schedules require external token refresh or a Scoped API Token.
+
+| Setting | Required | Purpose |
+| --- | --- | --- |
+| `OPEN_COMPLIANCE_JIRA_WORKSPACE` | Yes (when enabled) | Private workspace ID that owns the Jira Cloud connector |
+| `OPEN_COMPLIANCE_JIRA_CLOUD_ID` | Yes (when enabled) | Atlassian Cloud ID UUID (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`); all API calls route exclusively to `https://api.atlassian.com/ex/jira/{cloudId}` |
+| `OPEN_COMPLIANCE_JIRA_TOKEN_FILE` | Yes (when enabled) | Path to an operator-managed regular file (at most 64 KiB) holding the read-only Atlassian Scoped API Token or OAuth 2.0 access token |
+| `OPEN_COMPLIANCE_JIRA_ACCOUNT_EMAIL` | Optional | Atlassian account email for HTTP Basic authentication with a Scoped API Token; omit for OAuth 2.0 Bearer authentication |
+| `OPEN_COMPLIANCE_JIRA_SITE_URL` | Optional | Display-only Jira Cloud site origin (`https://<subdomain>.atlassian.net` with no path, query, or fragment) used for human-readable target labels; never used as an API target |
+
+### Required scopes, Jira permissions, and JSM plan notes
+
+Never grant write or admin scopes (`write:jira-work`, `manage:jira-project`, `manage:jira-configuration`, or `write:servicedesk-request`).
+
+| Scope | Access | Why Open Compliance needs it |
+| --- | --- | --- |
+| `read:jira-work` | Read-only (`GET`) | Search issues in configured projects (`GET /rest/api/3/search/jql`, metadata fields only), read status transition history (`GET /rest/api/3/issue/{key}/changelog`), and read remote pull request links (`GET /rest/api/3/issue/{key}/remotelink`) |
+| `read:servicedesk-request` | Read-only (`GET`) | Read Jira Service Management approval records (`GET /rest/servicedeskapi/request/{key}/approval`: `finalDecision`, `approvers`, `createdDate`, and `completedDate`) |
+| `read:jira-user` | Read-only (`GET`) | Read requester and approver account identities (`accountId` and `displayName`) on issues, changelogs, and approval records so separation of duties is verified on immutable account IDs rather than display names |
+
+In addition to token scopes, the dedicated read-only Atlassian user needs these Jira permissions:
+
+- **Browse projects** (labeled **Browse spaces** in newer Jira UI) on every configured project; without it, Jira silently omits issues.
+- **Issue security level** access for every security level applied to change or access tickets; otherwise Jira silently omits secured tickets.
+- **Customer-request view permission** on the Jira Service Management projects so `/rest/servicedeskapi/request/{key}/approval` is readable.
+- **Jira Service Management plan note:** Native approval records require Jira Service Management, and Atlassian's published pricing places JSM Change Management on **JSM Premium** or **Enterprise** (behaviour of `/rest/servicedeskapi/request/{key}/approval` on JSM Free or Standard plans is undocumented and may return HTTP `404`). Any non-JSM ticket or project returning HTTP `404` from `/approval` fails closed to `insufficient_evidence` (`approval_record_unavailable`), never passing.
+
+### Test settings
+
+Configure parameters for `jira.change-and-access-approvals@1` on the test's **Settings** page under **Tests**. Every parameter starts unset (`default: None`):
+
+| Setting | Key | Meaning | When unset |
+| --- | --- | --- | --- |
+| Jira project keys | `project_keys` | Project keys (for example `CHG`, `IT`) to sample (`[A-Za-z][A-Za-z0-9_]*`, max 64 chars, case-insensitive) | `insufficient_evidence` (`setting_not_set`) |
+| Change and access issue types | `issue_types` | Issue type names (for example `Change`, `Access Request`); confirming **None** includes all issue types in the configured projects | `insufficient_evidence` (`setting_not_set`) |
+| Implemented statuses | `implemented_statuses` | Workflow statuses marking implementation (for example `Done`, `Implemented`) | `insufficient_evidence` (`setting_not_set`) |
+| Audit period in days | `lookback_days` | Positive whole number of days back from the run time (`1..=65535`) | `insufficient_evidence` (`setting_not_set`) |
+
+### Error classification, pagination, and offline replay
+
+- **Evaluation precedence:** A sampled implemented ticket passes only when a JSM approval has `finalDecision == "approved"`, `completedDate <= implemented_at`, and an approving account with `accountId != requester.accountId`. Self-approvals (before or after implementation), empty/pending/declined approvals, and post-implementation approvals all **fail**. Zero sampled tickets in the audit period stay `insufficient_evidence` because missing **Browse projects** or issue security levels silently hide tickets.
+- **Error classification:** HTTP `401` marks connection health `revoked` with `source_unavailable` (never `missing_permission`). HTTP `403` marks health `degraded` with `missing_permission` naming the refused scope (`read:jira-work` or `read:servicedesk-request`). HTTP `404` on `/approval` records `approval_record_unavailable` (`source_unavailable`). HTTP `429` retries honoring `Retry-After` or exponential backoff within the run deadline before recording `rate_limit`. Contradictory pagination flags, repeated `nextPageToken` cycles, `size != values.len()`, missing `isLast`/`isLastPage`, unknown `finalDecision` values, or deadline expiry all fail closed (`pagination_gap` / `insufficient_evidence`).
+- **Linked pull requests:** Remote links matching pull/merge request paths (`/pull/`, `/merge_requests/`, `/pull-requests/`, `/pullrequest/`) are sanitized to `https` only, refusing URLs with `userinfo` and stripping query strings and fragments before storage.
+- **Offline replay:** Every run stores a normalized receipt in `jira_runs.receipt` (no tokens, descriptions, or comments) and a compact portable check record (`<= 64 KiB`) pinned to `change-approval`, `separation-of-duties`, and `access-requests`. Both `Receipt::replay()` and `POST /api/checks/{id}/connector-record` (`portable::verify_judged`) reproduce the exact verdict offline.
+

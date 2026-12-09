@@ -155,6 +155,11 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
       guideAnchor: "microsoft-defender-for-endpoint-setup",
     },
   },
+  jira: {
+    label: "Jira Cloud",
+    resources: "Site and projects",
+    setup: { href: workspaceHref("jira"), label: "Open Jira Cloud", guideAnchor: "jira-cloud-setup" },
+  },
 };
 
 /** The connector whose own screen is at this address; that screen's title carries the connector's mark. */

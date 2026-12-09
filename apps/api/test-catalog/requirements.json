@@ -12993,6 +12993,52 @@
       ]
     },
     {
+      "rule": "jira.change-and-access-approvals",
+      "source": {
+        "file": "tests-jira.json",
+        "test": "jira-change-and-access-approvals"
+      },
+      "review": "Directly evidences that each sampled change or access request in Jira Cloud and Jira Service Management received a completed independent approval by someone other than the requester before reaching an implemented status (SOC 2 CC6.2, CC8.1; ISO 27001 A.5.3, A.5.18, A.8.32; NIS2 CIR-1.2.5, CIR-6.4.1, CIR-11.2.2; DORA RTS-1774-ART-17, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-38). Intentionally omits CC5.1, CC5.2, CC6.3, A.5.16, and US framework packs because the check does not evaluate COSO governance selection, role-based least-privilege definitions, access revocation, or identity lifecycle management.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.3",
+            "A.5.18",
+            "A.8.32"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-1.2.5",
+            "CIR-6.4.1",
+            "CIR-11.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-17",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33",
+            "RTS-1774-ART-38"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "jumpcloud.admin-mfa",
       "source": {
         "file": "tests-jumpcloud.json",

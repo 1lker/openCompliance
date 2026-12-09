@@ -192,6 +192,17 @@ impl OptionalConfiguration {
             Self::Invalid
         }
     }
+
+    async fn jira(result: io::Result<Option<Arc<crate::jira::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::jira::token_readable(config.token_file()).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
 }
 
 /// A lazy single-connection pool for the checks that read the database, when one is configured.
@@ -249,6 +260,7 @@ pub(crate) struct Report {
     gitlab: OptionalConfiguration,
     crowdstrike_falcon: OptionalConfiguration,
     microsoft_defender_endpoint: OptionalConfiguration,
+    jira: OptionalConfiguration,
 }
 
 impl Report {
@@ -286,6 +298,7 @@ impl Report {
             && self.gitlab.valid()
             && self.crowdstrike_falcon.valid()
             && self.microsoft_defender_endpoint.valid()
+            && self.jira.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
     }
@@ -421,8 +434,10 @@ pub(crate) async fn inspect() -> Report {
         jamf_pro,
         crowdstrike_falcon,
         microsoft_defender_endpoint,
+        jira,
     ) = match runtime_access_configuration() {
         Ok(runtime) if runtime.seed_example => (
+            OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
@@ -487,6 +502,7 @@ pub(crate) async fn inspect() -> Report {
                     OptionalConfiguration::microsoft_defender_endpoint(
                         crate::microsoft_defender_endpoint::Config::load(&runtime.policy, oidc),
                     ),
+                    OptionalConfiguration::jira(crate::jira::Config::load(&runtime.policy, oidc)),
                 )
             }
             Err(_) => (
@@ -502,9 +518,11 @@ pub(crate) async fn inspect() -> Report {
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
             ),
         },
         Err(_) => (
+            OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
@@ -641,6 +659,7 @@ pub(crate) async fn inspect() -> Report {
         gitlab,
         crowdstrike_falcon,
         microsoft_defender_endpoint,
+        jira,
     }
 }
 
@@ -790,6 +809,7 @@ mod tests {
             gitlab: OptionalConfiguration::Disabled,
             crowdstrike_falcon: OptionalConfiguration::Disabled,
             microsoft_defender_endpoint: OptionalConfiguration::Disabled,
+            jira: OptionalConfiguration::Disabled,
         }
     }
 

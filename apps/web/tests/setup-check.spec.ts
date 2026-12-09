@@ -632,3 +632,39 @@ test("lists CrowdStrike Falcon and Microsoft Defender for Endpoint probes with t
   await expect(defenderWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
   await expect(defenderWorkspace.locator("[data-mark]")).toHaveCount(1);
 });
+
+test("lists Jira Cloud probes with their marks, connection states and setting names", async ({ page }) => {
+  await mockSession(page, operator);
+  let jiraProbes: Probe[] = [
+    ...working,
+    { id: "jira_connection", status: "ok", code: "jira_configured" },
+    { id: "jira_workspace", status: "ok", code: "workspace_exists" },
+  ];
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(jiraProbes, "open_evidence") }));
+  await page.goto("/setup-check");
+
+  const connectors = page.getByRole("list", { name: "Connectors items" });
+  const jira = connectors.getByRole("listitem").filter({ hasText: "Jira Cloud connection" });
+  await expect(jira.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(jira.locator("[data-mark]")).toHaveCount(1);
+
+  const jiraWorkspace = connectors.getByRole("listitem").filter({ hasText: "Jira Cloud connector workspace" });
+  await expect(jiraWorkspace.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(jiraWorkspace.locator("[data-mark]")).toHaveCount(1);
+
+  // Failed token file setting highlights the setting name in code.
+  jiraProbes = [
+    ...working,
+    {
+      id: "jira_connection",
+      status: "failed",
+      code: "missing_setting",
+      hint: "Set OPEN_COMPLIANCE_JIRA_TOKEN_FILE before restarting.",
+    },
+    { id: "jira_workspace", status: "skipped", code: "not_configured" },
+  ];
+  await page.reload();
+  await expect(jira.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(jira.locator("code", { hasText: "OPEN_COMPLIANCE_JIRA_TOKEN_FILE" })).toHaveCount(1);
+  await expect(jiraWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
+});

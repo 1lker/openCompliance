@@ -211,6 +211,22 @@ const notSetUpConnectors: ReadonlyArray<{
     },
   },
   {
+    name: "Jira Cloud",
+    path: viewPaths.jira,
+    apiPath: "**/api/connectors/jira",
+    payload: {
+      access: operator, configured: false, cloudId: null, siteUrl: null, authMode: null,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      scopes: [
+        { scope: "read:jira-work", purpose: "Search issues in configured projects, read status transition history, and read linked pull requests.", granted: null },
+        { scope: "read:servicedesk-request", purpose: "Read Jira Service Management approval records, decisions, approvers, and completion timestamps.", granted: null },
+        { scope: "read:jira-user", purpose: "Read requester and approver account identities on issues, changelogs, and approval records to verify separation of duties.", granted: null },
+      ],
+      parameters: { projectKeys: null, issueTypes: null, implementedStatuses: null, lookbackDays: null },
+      latestRun: null,
+    },
+  },
+  {
     name: "Slack",
     path: viewPaths.slack,
     apiPath: "**/api/connectors/slack",

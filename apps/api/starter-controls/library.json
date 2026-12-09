@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 43,
+  "version": 44,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -910,7 +910,8 @@
         "bitbucket-approvals-required-to-merge@1",
         "gitlab-merged-mr-approved@1",
         "gitlab-approval-rule-on-production-branch@2",
-        "gitlab-author-and-committers-cannot-approve@1"
+        "gitlab-author-and-committers-cannot-approve@1",
+        "jira.change-and-access-approvals@1"
       ],
       "mappings": [
         {
@@ -1820,7 +1821,8 @@
       "reviewInterval": "quarterly",
       "connectorTests": [
         "github.accounts-linked-to-current-people@1",
-        "render-members-linked-to-people@2"
+        "render-members-linked-to-people@2",
+        "jira.change-and-access-approvals@1"
       ],
       "mappings": [
         {
@@ -2749,7 +2751,8 @@
         "gitlab-merged-mr-approved@1",
         "gitlab-approval-rule-on-production-branch@2",
         "gitlab-author-and-committers-cannot-approve@1",
-        "gitlab-approvals-reset-on-push@1"
+        "gitlab-approvals-reset-on-push@1",
+        "jira.change-and-access-approvals@1"
       ],
       "mappings": [
         {

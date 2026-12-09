@@ -921,6 +921,7 @@ test("a link straight to each connector page still opens it", async ({ page }) =
     ["/gitlab", "GitLab"],
     ["/crowdstrike-falcon", "CrowdStrike Falcon"],
     ["/microsoft-defender-endpoint", "Microsoft Defender for Endpoint"],
+    ["/jira", "Jira Cloud"],
   ];
   for (const [path, title] of pages) {
     await page.goto(path, { waitUntil: "domcontentloaded" });
@@ -1392,6 +1393,56 @@ test("CrowdStrike Falcon and Microsoft Defender for Endpoint are listed from the
     "/api/connectors/inventory/crowdstrike_falcon/reconnect",
   ]);
   await expect(statusOf(page, "CrowdStrike Falcon")).toHaveAttribute("data-status-form", "on");
+  await expectAccessible(page);
+});
+
+test("Jira Cloud is listed from the inventory with link, site target, secret reference and disconnect/reconnect actions", async ({ page }) => {
+  const jira: Connector = {
+    ...intune,
+    provider: "jira",
+    resources: ["https://northwind.atlassian.net"],
+    secretReference: { source: "file", reference: "/run/secrets/jira_token" },
+  };
+  await openInventory(page, [github, jira]);
+
+  const row = connectorRow(page, "Jira Cloud");
+  await expect(row.getByRole("link", { name: "Jira Cloud", exact: true })).toHaveAttribute("href", "/jira");
+  await expect(row.getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
+  await expect(statusOf(page, "Jira Cloud")).toHaveAttribute("data-status-form", "on");
+  await expect(row).toContainText("1 site");
+  await expect(page.getByRole("button", { name: "Actions for Jira Cloud" })).toBeVisible();
+  if (hasColumns(page, 640)) {
+    const cell = await secretCell(page, "Jira Cloud");
+    await expect(cell).toHaveText("…/jira_token");
+    await expect(cell.getByRole("link")).toHaveCount(0);
+  }
+
+  const posted: string[] = [];
+  await page.route(/\/api\/connectors\/inventory\/jira\/(disconnect|reconnect)$/, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    posted.push(path);
+    const updated: Connector = path.endsWith("/disconnect")
+      ? {
+        ...jira, collection: "disconnected", health: "disconnected", nextRunAt: null,
+        disconnected: { at: "2026-12-08T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
+      }
+      : jira;
+    return route.fulfill({ json: { access: operator, connector: updated } });
+  });
+  await openMenu(page, "Jira Cloud");
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Disconnect Jira Cloud?" });
+  await dialog.getByRole("button", { name: "Disconnect" }).click();
+  await expect(dialog).toBeHidden();
+  expect(posted).toEqual(["/api/connectors/inventory/jira/disconnect"]);
+
+  await openMenu(page, "Jira Cloud");
+  await page.getByRole("menuitem", { name: "Reconnect" }).click();
+  await expect.poll(() => posted).toEqual([
+    "/api/connectors/inventory/jira/disconnect",
+    "/api/connectors/inventory/jira/reconnect",
+  ]);
+  await expect(statusOf(page, "Jira Cloud")).toHaveAttribute("data-status-form", "on");
   await expectAccessible(page);
 });
 

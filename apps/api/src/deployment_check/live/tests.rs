@@ -878,6 +878,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         gitlab: ConnectorSetup::Disabled,
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        jira: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -945,6 +946,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::GitlabConnection,
             ProbeId::CrowdstrikeFalconConnection,
             ProbeId::MicrosoftDefenderEndpointConnection,
+            ProbeId::JiraConnection,
             ProbeId::ProwlerWorkspace,
             ProbeId::EvidenceDirectory,
             ProbeId::ClockSkew,
@@ -2615,6 +2617,7 @@ async fn intune_and_jamf_pro_workspace_probes_check_existence_and_scope() {
         gitlab: ConnectorSetup::Disabled,
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        jira: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -3969,6 +3972,7 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
                 ),
             ]),
         ),
+        jira: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -4023,5 +4027,90 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
         ProbeId::MicrosoftDefenderEndpointWorkspace,
         Status::Skipped,
         "database_unavailable",
+    );
+}
+
+#[tokio::test]
+async fn jira_probe_reports_configured_missing_setting_unreadable_and_workspace_scope() {
+    let policy = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let mut approval = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    approval.approval_example = true;
+
+    let disabled = jira::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &jira::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::JiraConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let cloud_id = crate::jira::test_support::CLOUD_ID;
+    let demo_setup = jira::load_with(
+        &demo,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_JIRA_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &jira::probes(&demo_setup, Scope::Installation).await[0],
+        ProbeId::JiraConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let approval_setup = jira::load_with(
+        &approval,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_JIRA_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &jira::probes(&approval_setup, Scope::Installation).await[0],
+        ProbeId::JiraConnection,
+        Status::Failed,
+        "approval_example",
+    );
+
+    let no_oidc = jira::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_JIRA_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &jira::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::JiraConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let token_path = dir.path().join("jira-token");
+    let entries = [
+        ("OPEN_COMPLIANCE_JIRA_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_JIRA_CLOUD_ID", cloud_id),
+        (
+            "OPEN_COMPLIANCE_JIRA_TOKEN_FILE",
+            token_path.to_str().unwrap(),
+        ),
+    ];
+    let setup = jira::load_with(&policy, true, lookup(&entries));
+    assert_probe(
+        &jira::probes(&setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::JiraConnection,
+        Status::Failed,
+        "token_unreadable",
+    );
+
+    std::fs::write(&token_path, "valid-jira-token-123\n").unwrap();
+    assert_probe(
+        &jira::probes(&setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::JiraConnection,
+        Status::Ok,
+        "configured",
+    );
+    assert_probe(
+        &jira::probes(&setup, Scope::Workspace("other")).await[0],
+        ProbeId::JiraConnection,
+        Status::Skipped,
+        "not_enabled",
     );
 }

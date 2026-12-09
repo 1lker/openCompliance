@@ -25,7 +25,7 @@ export const INVENTORY_PROVIDERS = [
   "heroku", "render", "digitalocean", "mongodb_atlas",
   "intune", "jamf_pro",
   "azure_devops", "bitbucket", "gitlab",
-  "crowdstrike_falcon", "microsoft_defender_endpoint",
+  "crowdstrike_falcon", "microsoft_defender_endpoint", "jira",
 ] as const satisfies readonly ConnectorProvider[];
 export type InventoryProvider = (typeof INVENTORY_PROVIDERS)[number];
 

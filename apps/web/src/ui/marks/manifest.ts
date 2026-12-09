@@ -551,6 +551,17 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     rule: "Microsoft's own Defender shield icon from microsoft.com/en-us/security/business/microsoft-defender, one colour file that reads on both light and dark.",
     checkedOn: "2026-12-08",
   },
+  jira: {
+    decision: "file",
+    tile: "code",
+    researchId: "jira",
+    researchDecision: "use-official-mark",
+    owner: "Atlassian Pty Ltd",
+    sourceUrl: "https://atlassian.design/foundations/logos",
+    guidelinesUrl: "https://atlassian.design/foundations/logos",
+    rule: "Atlassian's official standalone Jira_icon.svg from Atlassian Design System (jira_app.zip on atlassian.design/foundations/logos), one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-09",
+  },
 };
 
 /**
@@ -652,6 +663,7 @@ export const markAssets: MarkAsset[] = [
   assetOf("connector", "crowdstrike_falcon", connectorMarks.crowdstrike_falcon, "crowdstrike-falcon-light.svg", "light", 31, 24, "https://www.crowdstrike.com/content/dam/crowdstrike/marketing/en-us/images/graphics-and-illustrations/marketplace/CS_Logo_Falcon.svg"),
   assetOf("connector", "crowdstrike_falcon", connectorMarks.crowdstrike_falcon, "crowdstrike-falcon-dark.svg", "dark", 31, 24, "https://www.crowdstrike.com/content/dam/crowdstrike/marketing/en-us/images/graphics-and-illustrations/marketplace/CS_Logo_Falcon.svg"),
   assetOf("connector", "microsoft_defender_endpoint", connectorMarks.microsoft_defender_endpoint, "microsoft-defender.svg", "any", 24, 24, "https://cdn-dynmedia-1.microsoft.com/is/content/microsoftcorp/3568520-SCI-Microsoft-Defender"),
+  assetOf("connector", "jira", connectorMarks.jira, "jira.svg", "any", 48, 48),
   assetOf("framework", "aicpa-soc2-security", frameworkMarks["aicpa-soc2-security"]!, "aicpa-soc2.png", "any", 140, 140),
   assetOf("framework", "iso-iec-27001", frameworkMarks["iso-iec-27001"]!, "iso.png", "any", 152, 152),
   assetOf("framework", "iso-iec-27701", frameworkMarks["iso-iec-27701"]!, "iso.png", "any", 152, 152),

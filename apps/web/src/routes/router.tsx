@@ -405,6 +405,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("microsoft-defender-endpoint", () => import("./screens/MicrosoftDefenderEndpointScreen")),
   });
+  const jiraRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.jira,
+    validateSearch: searchParams(),
+    ...screenOptions("jira", () => import("./screens/JiraScreen")),
+  });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
@@ -606,6 +612,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       gitlabRoute,
       crowdStrikeFalconRoute,
       microsoftDefenderEndpointRoute,
+      jiraRoute,
       setupCheckRoute,
       migrationsRoute,
       connectorsRoute,

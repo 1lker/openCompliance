@@ -378,6 +378,7 @@ define_error_codes! {
     InvalidVerificationGraceHours => "invalid_verification_grace_hours",
     InvalidWindow => "invalid_window",
     JamfProRunInProgress => "jamf_pro_run_in_progress",
+    JiraRunInProgress => "jira_run_in_progress",
     JumpcloudApiKeyRefused => "jumpcloud_api_key_refused",
     JumpcloudApiKeyUnreadable => "jumpcloud_api_key_unreadable",
     JumpcloudMissingScope => "jumpcloud_missing_scope",

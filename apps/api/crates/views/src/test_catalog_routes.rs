@@ -21,7 +21,7 @@ use crate::{
     connector_inventory::{self, CollectionState},
     control_register::starter_controls::library,
     crowdstrike_falcon, digitalocean_connector, errors, github_inventory as github, gitlab,
-    google_cloud, heroku_connector, intune, jamf_pro, jumpcloud_connector,
+    google_cloud, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector,
     microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
     page_cursor::{AfterQuery, after_cursor},
     render_connector, rippling, supabase,
@@ -63,6 +63,7 @@ pub(crate) type GitlabConfig = Option<Extension<Arc<gitlab::Config>>>;
 pub(crate) type CrowdstrikeFalconConfig = Option<Extension<Arc<crowdstrike_falcon::Config>>>;
 pub(crate) type MicrosoftDefenderEndpointConfig =
     Option<Extension<Arc<microsoft_defender_endpoint::Config>>>;
+pub(crate) type JiraConfig = Option<Extension<Arc<jira::Config>>>;
 
 /// Deployment configurations of the platform, device, and code-host connectors bundled into one
 /// extractor so handlers stay within Axum's extractor limit.
@@ -83,6 +84,7 @@ pub struct PlatformConfigs {
     pub gitlab: GitlabConfig,
     pub crowdstrike_falcon: CrowdstrikeFalconConfig,
     pub microsoft_defender_endpoint: MicrosoftDefenderEndpointConfig,
+    pub jira: JiraConfig,
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
@@ -163,6 +165,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             microsoft_defender_endpoint: parts
                 .extensions
                 .get::<Arc<microsoft_defender_endpoint::Config>>()
+                .cloned()
+                .map(Extension),
+            jira: parts
+                .extensions
+                .get::<Arc<jira::Config>>()
                 .cloned()
                 .map(Extension),
         })
@@ -830,6 +837,35 @@ pub(crate) async fn sources(
         } else {
             None
         };
+    // Jira Cloud is configured by the deployment for one workspace; before its first run it reads
+    // as configured.
+    let jira_configured = jira::routes::configured_for(&platforms.jira, workspace).is_some();
+    let jira = if jira_configured {
+        match connector_inventory::collection_state(tx, workspace, Provider::Jira, true)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            CollectionState::Connected => match health::current(tx, workspace, Provider::Jira)
+                .await
+                .map_err(errors::database_unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            },
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let jira_interval_hours = if jira != HealthState::NotConfigured {
+        jira::interval_hours(tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -861,6 +897,7 @@ pub(crate) async fn sources(
                 Provider::MicrosoftDefenderEndpoint,
                 microsoft_defender_endpoint,
             ),
+            (Provider::Jira, jira),
         ],
         github_installation,
         github_interval_hours,
@@ -887,6 +924,7 @@ pub(crate) async fn sources(
         gitlab_interval_hours,
         crowdstrike_falcon_interval_hours,
         microsoft_defender_endpoint_interval_hours,
+        jira_interval_hours,
     })
 }
 
