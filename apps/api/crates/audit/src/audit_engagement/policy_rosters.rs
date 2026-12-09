@@ -476,11 +476,12 @@ pub(super) async fn summaries(
     engagement: &AuditEngagement,
 ) -> Result<Vec<SelectedPolicyRosterSummary>, AppError> {
     sqlx::query_as(
-        "SELECT id::text AS id, policy_id::text AS policy_id, policy_title, revision,
-                round_number, as_of_on, revision_digest, roster_digest, counts, selected_at
-         FROM audit_engagement_policy_rosters
-         WHERE workspace_id = $1 AND engagement_id = $2
-         ORDER BY policy_id, revision, as_of_on, id",
+        "SELECT r.id::text AS id, r.policy_id::text AS policy_id, r.policy_title, r.revision,
+                r.round_number, r.as_of_on, r.revision_digest, r.roster_digest, r.counts,
+                r.selected_at
+         FROM audit_engagement_policy_rosters r
+         WHERE r.workspace_id = $1 AND r.engagement_id = $2
+         ORDER BY r.policy_id, r.revision, r.as_of_on, r.id",
     )
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)

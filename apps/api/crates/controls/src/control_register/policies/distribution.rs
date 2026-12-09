@@ -3024,7 +3024,7 @@ async fn load_round_detail_in_tx(
                ON (rd.workspace_id, rd.id) = (r.workspace_id, r.round_id)
              WHERE r.workspace_id = $1 AND r.round_id = $2
          )
-         SELECT id::text AS id, person_id, member_id, display_name, email,
+         SELECT evaluated.id::text AS id, person_id, member_id, display_name, email,
                 source_kind, source_group_id, source_group_name, added_at, added_reason,
                 due_on, state, assignment_id, acknowledged_at, acknowledged_revision_digest,
                 closed_reason, closed_at, last_reminded_at, reminder_count
@@ -3035,8 +3035,8 @@ async fn load_round_detail_in_tx(
                 OR lower(COALESCE(email, '')) LIKE $4
                 OR lower(COALESCE(source_group_name, '')) LIKE $4
                 OR lower(COALESCE(member_id, '')) LIKE $4)
-           AND ($5::bigint IS NULL OR id < $5)
-         ORDER BY id DESC
+           AND ($5::bigint IS NULL OR evaluated.id < $5)
+         ORDER BY evaluated.id DESC
          LIMIT $6",
     )
     .bind(&member.workspace_id)
