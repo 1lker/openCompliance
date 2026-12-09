@@ -7,7 +7,8 @@ use sqlx::{PgConnection, PgPool};
 use super::{
     Config,
     auth::{self, AuthError},
-    collect::{self, Read, Snapshot},
+    collect::{self, PopulateStop, Read, Snapshot},
+    m365,
     rules::{self, EssentialEightSettings, Evidence, M365Settings},
     schedule::{self, Claim, Renewal},
     source::{Fetch, Graph, SourceError},
@@ -96,8 +97,8 @@ pub async fn collect(
     Ok(results.primary)
 }
 
-/// Collects one tenant snapshot and evaluates Administrator MFA together with all five Essential
-/// Eight rules using the resolved workspace test settings.
+/// Collects one core tenant snapshot (zero Microsoft 365 requests) and evaluates Administrator MFA
+/// together with all five Essential Eight rules using the resolved workspace test settings.
 pub async fn collect_all(
     fetch: &impl Fetch,
     config: &Config,
@@ -105,7 +106,7 @@ pub async fn collect_all(
     lease: Option<Lease<'_>>,
 ) -> Result<RunResults, RunError> {
     let started_at = Utc::now();
-    let snapshot = collect::snapshot(fetch, config).await;
+    let snapshot = collect::snapshot_core(fetch, config).await;
     let finished_at = Utc::now();
     let primary = rules::result(&snapshot, config, started_at, finished_at);
     let additional =
@@ -145,7 +146,21 @@ pub async fn collect_all_with_m365(
         }
     }
     if !disconnected {
-        collect::populate_m365(fetch, &mut snapshot).await;
+        let required_workloads =
+            m365::parse_required_audit_workloads(&m365_settings.audit_log_activity);
+        match collect::populate_m365(
+            fetch,
+            &mut snapshot,
+            required_workloads.as_ref(),
+            lease.map(|lease| (config.workspace.as_str(), lease)),
+        )
+        .await
+        {
+            Ok(()) => {}
+            Err(PopulateStop::Disconnected) => disconnected = true,
+            Err(PopulateStop::Closed) => return Err(RunError::Closed),
+            Err(PopulateStop::Database(error)) => return Err(RunError::Database(error)),
+        }
     }
     let finished_at = Utc::now();
     let primary = rules::result(&snapshot, config, started_at, finished_at);
@@ -361,8 +376,8 @@ pub async fn record_run(
     record_run_checks(pool, config, claim, primary, &[], sign_in).await
 }
 
-/// Stores the primary Administrator MFA check, every additional Essential Eight check, the run
-/// row, and connection health in one transaction.
+/// Stores the primary Administrator MFA check, every additional Essential Eight and Microsoft 365
+/// check, the run row, and connection health in one transaction.
 pub async fn record_run_all(
     pool: &PgPool,
     config: &Config,
@@ -409,7 +424,7 @@ async fn record_run_checks(
                 tracing::warn!(
                     rule = extra.collection().rule.id,
                     %error,
-                    "Entra Essential Eight check was not stored"
+                    "Entra Essential Eight or Microsoft 365 check was not stored"
                 );
             }
         }

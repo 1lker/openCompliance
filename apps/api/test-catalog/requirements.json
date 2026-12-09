@@ -13657,21 +13657,13 @@
         "file": "tests-microsoft-entra-id.json",
         "test": "microsoft-entra-id-m365-security-alerts-triage"
       },
-      "review": "Evidences that unresolved Microsoft 365 and Defender XDR security alerts in configured severities remain within the workspace's triage SLA via Microsoft Graph GET /v1.0/security/alerts_v2. Directly evidences SOC 2 anomaly monitoring and security event evaluation (CC7.2, CC7.3) and ISO/IEC 27001 monitoring activities (A.8.16).",
+      "review": "Evidences that active Microsoft 365 and Defender XDR security alerts in configured severities are resolved within the workspace's configured maximum open age via Microsoft Graph GET /v1.0/security/alerts_v2. Directly evidences SOC 2 evaluation and resolution of raised security events within SLA (CC7.3); does not verify whether anomaly detection sensors or monitoring rules are active.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
           "edition": "2017",
           "requirements": [
-            "CC7.2",
             "CC7.3"
-          ]
-        },
-        {
-          "framework": "iso-iec-27001",
-          "edition": "2022",
-          "requirements": [
-            "A.8.16"
           ]
         }
       ]

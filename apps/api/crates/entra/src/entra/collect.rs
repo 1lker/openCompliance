@@ -13,12 +13,14 @@ use serde_json::Value;
 use super::{
     Config,
     constants::{
-        AUDIT_LOG_QUERIES_BASE_URL, AUDIT_LOG_QUERIES_URL, AUDIT_LOG_QUERY_RECORDS_SELECT,
-        DAYS_PER_NON_LEAP_YEAR, DAYS_PER_WEEK, HOURS_PER_DAY, M365_AUDIT_WORKLOADS,
-        SECURE_SCORE_CONTROL_PROFILES_URL, SECURE_SCORES_LATEST_URL, SECURITY_ALERTS_V2_URL,
-        SHAREPOINT_SETTINGS_URL, normalize_audit_log_service,
+        AUDIT_LOG_QUERIES_BASE_URL, AUDIT_LOG_QUERIES_URL, DAYS_PER_NON_LEAP_YEAR, DAYS_PER_WEEK,
+        HOURS_PER_DAY, M365_AUDIT_WORKLOADS, SECURE_SCORE_CONTROL_PROFILES_URL,
+        SECURE_SCORES_LATEST_URL, SECURITY_ALERTS_V2_URL, SHAREPOINT_SETTINGS_URL,
+        normalize_audit_log_service,
     },
-    source::{Fetch, GRAPH, SourceError, list_all},
+    run::Lease,
+    schedule::{Renewal, renew_lease},
+    source::{Fetch, GRAPH, SourceError, list_all, list_all_with_lease},
     valid_guid,
 };
 
@@ -433,6 +435,75 @@ pub struct SecureScoreSnapshot {
     pub duplicate_control_conflict: bool,
 }
 
+/// Effective tenant portal state derived from the latest `controlStateUpdates` entry on a
+/// `secureScoreControlProfile`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SecureScoreControlOverride {
+    ThirdParty,
+    Alternate,
+    Ignored,
+    RiskAccepted,
+    Planned,
+    Reviewed,
+    Other,
+}
+
+impl SecureScoreControlOverride {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ThirdParty => "third_party",
+            Self::Alternate => "alternate",
+            Self::Ignored => "ignored",
+            Self::RiskAccepted => "risk_accepted",
+            Self::Planned => "planned",
+            Self::Reviewed => "reviewed",
+            Self::Other => "other",
+        }
+    }
+}
+
+/// Effective tenant portal state of one Microsoft Secure Score control profile derived from its
+/// `controlStateUpdates` history.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EffectiveControlState {
+    /// No `controlStateUpdates` entries, or latest entry has `state` = `"Default"`
+    /// (case-insensitive).
+    Default,
+    /// Latest `controlStateUpdates` entry is a non-default portal state override (carries
+    /// canonical bucket plus raw trimmed label for observations).
+    Override {
+        kind: SecureScoreControlOverride,
+        raw: String,
+    },
+    /// `controlStateUpdates` contained an entry with missing/blank `state`, an unparseable
+    /// `updatedDateTime`, missing `updatedDateTime` among multiple entries with disagreeing
+    /// states, or tied maximum `updatedDateTime` with conflicting states.
+    Corrupt,
+}
+
+pub(crate) fn same_normalized_state(a: &EffectiveControlState, b: &EffectiveControlState) -> bool {
+    match (a, b) {
+        (EffectiveControlState::Default, EffectiveControlState::Default)
+        | (EffectiveControlState::Corrupt, EffectiveControlState::Corrupt) => true,
+        (
+            EffectiveControlState::Override {
+                kind: SecureScoreControlOverride::Other,
+                raw: ra,
+            },
+            EffectiveControlState::Override {
+                kind: SecureScoreControlOverride::Other,
+                raw: rb,
+            },
+        ) => ra.eq_ignore_ascii_case(rb),
+        (
+            EffectiveControlState::Override { kind: ka, .. },
+            EffectiveControlState::Override { kind: kb, .. },
+        ) => ka == kb,
+        _ => false,
+    }
+}
+
 /// One Microsoft Secure Score control profile from `GET /v1.0/security/secureScoreControlProfiles`.
 /// Source: <https://learn.microsoft.com/en-us/graph/api/resources/securescorecontrolprofile?view=graph-rest-1.0>
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -443,6 +514,7 @@ pub struct SecureScoreControlProfile {
     pub max_score_millis: Option<u64>,
     pub corrupt_max_score: bool,
     pub deprecated: bool,
+    pub control_state: EffectiveControlState,
 }
 
 /// All Microsoft Secure Score control profiles listed from `GET /v1.0/security/secureScoreControlProfiles`.
@@ -603,7 +675,7 @@ pub(crate) fn secure_score_control_profiles_url() -> String {
     SECURE_SCORE_CONTROL_PROFILES_URL.to_owned()
 }
 
-/// Microsoft Graph v1.0 succeeded Purview Unified Audit Log queries endpoint (`GET` only).
+/// Microsoft Graph v1.0 Purview Unified Audit Log queries endpoint (`GET` only).
 /// Source: <https://learn.microsoft.com/en-us/graph/api/security-auditcoreroot-list-auditlogqueries?view=graph-rest-1.0>
 pub(crate) fn audit_log_queries_url() -> String {
     AUDIT_LOG_QUERIES_URL.to_owned()
@@ -613,7 +685,7 @@ pub(crate) fn audit_log_queries_url() -> String {
 /// (`GET` only).
 /// Source: <https://learn.microsoft.com/en-us/graph/api/security-auditlogquery-list-records?view=graph-rest-1.0>
 pub(crate) fn audit_log_query_records_url(id: &str) -> String {
-    format!("{AUDIT_LOG_QUERIES_BASE_URL}/{id}/records?{AUDIT_LOG_QUERY_RECORDS_SELECT}")
+    format!("{AUDIT_LOG_QUERIES_BASE_URL}/{id}/records")
 }
 
 fn text(value: &Value, key: &str) -> Option<String> {
@@ -671,6 +743,38 @@ fn holdings(items: &[Value], held: Held) -> Result<Vec<Holding>, SourceError> {
             })
         })
         .collect()
+}
+
+/// Why reading optional Microsoft 365 endpoints stopped early before finishing every endpoint.
+pub(crate) enum PopulateStop {
+    Disconnected,
+    Closed,
+    Database(sqlx::Error),
+}
+
+async fn renew_m365_lease(lease: Option<(&str, Lease<'_>)>) -> Result<(), PopulateStop> {
+    let Some((workspace, lease)) = lease else {
+        return Ok(());
+    };
+    match renew_lease(lease.pool, workspace, lease.claim).await {
+        Ok(Renewal::Renewed) => Ok(()),
+        Ok(Renewal::Disconnected) => Err(PopulateStop::Disconnected),
+        Ok(Renewal::Closed) => Err(PopulateStop::Closed),
+        Err(error) => Err(PopulateStop::Database(error)),
+    }
+}
+
+async fn listing_with_lease<T>(
+    fetch: &impl Fetch,
+    url: String,
+    lease: Option<(&str, Lease<'_>)>,
+    parse: impl FnOnce(&[Value]) -> Result<T, SourceError>,
+) -> Result<Read<T>, PopulateStop> {
+    let listing = list_all_with_lease(fetch, url, || renew_m365_lease(lease)).await?;
+    Ok(Read::now(match listing.gap {
+        Some(error) => Err(error),
+        None => parse(&listing.items),
+    }))
 }
 
 async fn listing<T>(
@@ -1067,8 +1171,9 @@ pub(crate) fn parse_sharepoint_settings(
     let idle_session_sign_out_enabled = match body.get("idleSessionSignOut") {
         None | Some(Value::Null) => None,
         Some(Value::Object(map)) => match map.get("isEnabled") {
+            None | Some(Value::Null) => None,
             Some(Value::Bool(enabled)) => Some(*enabled),
-            _ => return Err(SourceError::Unavailable),
+            Some(_) => return Err(SourceError::Unavailable),
         },
         Some(_) => return Err(SourceError::Unavailable),
     };
@@ -1114,9 +1219,6 @@ fn parse_strict_optional_timestamp(
         Some(_) => Err(SourceError::Unavailable),
     }
 }
-
-/// Maximum integer thousandths representable by [`float_to_score_millis`] (`1_000_000_000.0 * 1000`).
-pub(crate) const MAX_SECURE_SCORE_MILLIS: u64 = 1_000_000_000_000;
 
 /// Converts a finite non-negative Microsoft Secure Score float in `0.0..=1_000_000_000.0` to exact
 /// integer thousandths (`round()` avoids IEEE-754 truncation like `0.29 * 1000.0 -> 289`).
@@ -1267,6 +1369,126 @@ pub(crate) fn parse_secure_score_response(
     }))
 }
 
+fn parse_control_state_label(raw: &str) -> EffectiveControlState {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return EffectiveControlState::Corrupt;
+    }
+    if trimmed.eq_ignore_ascii_case("default") {
+        return EffectiveControlState::Default;
+    }
+    let kind = if trimmed.eq_ignore_ascii_case("thirdparty")
+        || trimmed.eq_ignore_ascii_case("third_party")
+    {
+        SecureScoreControlOverride::ThirdParty
+    } else if trimmed.eq_ignore_ascii_case("alternate")
+        || trimmed.eq_ignore_ascii_case("alternative")
+    {
+        SecureScoreControlOverride::Alternate
+    } else if trimmed.eq_ignore_ascii_case("ignored") {
+        SecureScoreControlOverride::Ignored
+    } else if trimmed.eq_ignore_ascii_case("riskaccepted")
+        || trimmed.eq_ignore_ascii_case("risk_accepted")
+    {
+        SecureScoreControlOverride::RiskAccepted
+    } else if trimmed.eq_ignore_ascii_case("planned") {
+        SecureScoreControlOverride::Planned
+    } else if trimmed.eq_ignore_ascii_case("reviewed") {
+        SecureScoreControlOverride::Reviewed
+    } else {
+        SecureScoreControlOverride::Other
+    };
+    EffectiveControlState::Override {
+        kind,
+        raw: trimmed.to_owned(),
+    }
+}
+
+fn parse_control_state_updates(
+    value: Option<&Value>,
+) -> Result<EffectiveControlState, SourceError> {
+    let updates = match value {
+        None | Some(Value::Null) => return Ok(EffectiveControlState::Default),
+        Some(Value::Array(items)) if items.is_empty() => {
+            return Ok(EffectiveControlState::Default);
+        }
+        Some(Value::Array(items)) => items,
+        Some(_) => return Err(SourceError::Unavailable),
+    };
+
+    let mut corrupt = false;
+    let mut parsed: Vec<(EffectiveControlState, Option<DateTime<Utc>>)> =
+        Vec::with_capacity(updates.len());
+    for update in updates {
+        let Some(obj) = update.as_object() else {
+            return Err(SourceError::Unavailable);
+        };
+        let state = match obj.get("state") {
+            None | Some(Value::Null) => {
+                corrupt = true;
+                EffectiveControlState::Corrupt
+            }
+            Some(Value::String(raw)) => {
+                let parsed_state = parse_control_state_label(raw);
+                if parsed_state == EffectiveControlState::Corrupt {
+                    corrupt = true;
+                }
+                parsed_state
+            }
+            Some(_) => return Err(SourceError::Unavailable),
+        };
+        let updated_at = match obj.get("updatedDateTime") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(raw)) => {
+                let trimmed = raw.trim();
+                if trimmed.is_empty() {
+                    corrupt = true;
+                    None
+                } else {
+                    match DateTime::parse_from_rfc3339(trimmed) {
+                        Ok(dt) => Some(dt.with_timezone(&Utc)),
+                        Err(_) => {
+                            corrupt = true;
+                            None
+                        }
+                    }
+                }
+            }
+            Some(_) => return Err(SourceError::Unavailable),
+        };
+        parsed.push((state, updated_at));
+    }
+    if corrupt {
+        return Ok(EffectiveControlState::Corrupt);
+    }
+
+    let first = &parsed[0].0;
+    if parsed
+        .iter()
+        .all(|(state, _)| same_normalized_state(state, first))
+    {
+        return Ok(first.clone());
+    }
+    if parsed.iter().any(|(_, ts)| ts.is_none()) {
+        return Ok(EffectiveControlState::Corrupt);
+    }
+    let Some(max_ts) = parsed.iter().filter_map(|(_, ts)| *ts).max() else {
+        return Ok(EffectiveControlState::Corrupt);
+    };
+    let mut tied = parsed
+        .iter()
+        .filter(|(_, ts)| *ts == Some(max_ts))
+        .map(|(state, _)| state);
+    let Some(winner) = tied.next() else {
+        return Ok(EffectiveControlState::Corrupt);
+    };
+    if tied.all(|state| same_normalized_state(state, winner)) {
+        Ok(winner.clone())
+    } else {
+        Ok(EffectiveControlState::Corrupt)
+    }
+}
+
 pub(crate) fn parse_secure_score_profiles(
     items: &[Value],
 ) -> Result<SecureScoreProfiles, SourceError> {
@@ -1286,6 +1508,7 @@ pub(crate) fn parse_secure_score_profiles(
         let service = parse_optional_string(item, "service")?;
         let (max_score_millis, corrupt_max_score) = parse_score_millis(item.get("maxScore"));
         let deprecated = parse_optional_bool(item, "deprecated")?.unwrap_or(false);
+        let control_state = parse_control_state_updates(item.get("controlStateUpdates"))?;
         let entry = SecureScoreControlProfile {
             id: id.clone(),
             title,
@@ -1293,11 +1516,13 @@ pub(crate) fn parse_secure_score_profiles(
             max_score_millis,
             corrupt_max_score,
             deprecated,
+            control_state,
         };
         if let Some(existing) = profile_map.get(&id) {
             if existing.max_score_millis != entry.max_score_millis
                 || existing.corrupt_max_score != entry.corrupt_max_score
                 || existing.deprecated != entry.deprecated
+                || !same_normalized_state(&existing.control_state, &entry.control_state)
             {
                 duplicate_profile_conflict = true;
             }
@@ -1390,16 +1615,21 @@ pub(crate) fn parse_audit_log_records(items: &[Value]) -> Result<Vec<AuditLogRec
     Ok(records)
 }
 
-async fn collect_audit_log_activity(fetch: &impl Fetch) -> Read<AuditLogActivityCollection> {
-    let queries_listing = list_all(fetch, audit_log_queries_url()).await;
+async fn collect_audit_log_activity(
+    fetch: &impl Fetch,
+    required_workloads: Option<&BTreeSet<String>>,
+    lease: Option<(&str, Lease<'_>)>,
+) -> Result<Read<AuditLogActivityCollection>, PopulateStop> {
+    let queries_listing =
+        list_all_with_lease(fetch, audit_log_queries_url(), || renew_m365_lease(lease)).await?;
     if let Some(error) = queries_listing.gap {
-        return Read::now(Err(error));
+        return Ok(Read::now(Err(error)));
     }
     // Step A: upfront path-traversal guard validates EVERY returned succeeded query ID before any
     // `/records` request or early-exit.
     let parsed_queries = match parse_audit_log_queries(&queries_listing.items) {
         Ok(queries) => queries,
-        Err(error) => return Read::now(Err(error)),
+        Err(error) => return Ok(Read::now(Err(error))),
     };
 
     // Step B: partition into unbounded (`filterEndDateTime == None`, scanned first) and bounded
@@ -1414,6 +1644,11 @@ async fn collect_audit_log_activity(fetch: &impl Fetch) -> Read<AuditLogActivity
             .then_with(|| a.id.cmp(&b.id))
     });
 
+    let target_workloads: Vec<&str> = match required_workloads {
+        Some(set) if !set.is_empty() => set.iter().map(String::as_str).collect(),
+        _ => M365_AUDIT_WORKLOADS.to_vec(),
+    };
+
     let mut seen_record_ids = BTreeSet::new();
     let mut records = Vec::new();
     let mut scanned_query_ids = Vec::new();
@@ -1422,15 +1657,17 @@ async fn collect_audit_log_activity(fetch: &impl Fetch) -> Read<AuditLogActivity
     // Scan all unbounded queries first.
     for query in &unbounded {
         if !valid_guid(&query.id) {
-            return Read::now(Err(SourceError::Unavailable));
+            return Ok(Read::now(Err(SourceError::Unavailable)));
         }
-        let rec_listing = list_all(fetch, audit_log_query_records_url(&query.id)).await;
+        renew_m365_lease(lease).await?;
+        let url = audit_log_query_records_url(&query.id);
+        let rec_listing = list_all_with_lease(fetch, url, || renew_m365_lease(lease)).await?;
         if let Some(error) = rec_listing.gap {
-            return Read::now(Err(error));
+            return Ok(Read::now(Err(error)));
         }
         let parsed_records = match parse_audit_log_records(&rec_listing.items) {
             Ok(recs) => recs,
-            Err(error) => return Read::now(Err(error)),
+            Err(error) => return Ok(Read::now(Err(error))),
         };
         scanned_query_ids.push(query.id.clone());
         for record in parsed_records {
@@ -1453,30 +1690,32 @@ async fn collect_audit_log_activity(fetch: &impl Fetch) -> Read<AuditLogActivity
     }
 
     // Step C: scan bounded queries descending by `filterEndDateTime`, skipping `q_next` and all
-    // remaining older queries only when all 4 canonical workloads already have a verified
+    // remaining older queries once every target workload already has a verified
     // `createdDateTime >= q_next.filter_end_at`.
     for query in &bounded {
         let Some(next_end) = query.filter_end_at else {
             continue;
         };
-        let all_workloads_covered = M365_AUDIT_WORKLOADS.iter().all(|workload| {
+        let all_workloads_covered = target_workloads.iter().all(|workload| {
             latest_by_workload
-                .get(workload)
+                .get(*workload)
                 .is_some_and(|newest| *newest >= next_end)
         });
         if all_workloads_covered {
             break;
         }
         if !valid_guid(&query.id) {
-            return Read::now(Err(SourceError::Unavailable));
+            return Ok(Read::now(Err(SourceError::Unavailable)));
         }
-        let rec_listing = list_all(fetch, audit_log_query_records_url(&query.id)).await;
+        renew_m365_lease(lease).await?;
+        let url = audit_log_query_records_url(&query.id);
+        let rec_listing = list_all_with_lease(fetch, url, || renew_m365_lease(lease)).await?;
         if let Some(error) = rec_listing.gap {
-            return Read::now(Err(error));
+            return Ok(Read::now(Err(error)));
         }
         let parsed_records = match parse_audit_log_records(&rec_listing.items) {
             Ok(recs) => recs,
-            Err(error) => return Read::now(Err(error)),
+            Err(error) => return Ok(Read::now(Err(error))),
         };
         scanned_query_ids.push(query.id.clone());
         for record in parsed_records {
@@ -1500,11 +1739,11 @@ async fn collect_audit_log_activity(fetch: &impl Fetch) -> Read<AuditLogActivity
 
     let mut queries = unbounded;
     queries.extend(bounded);
-    Read::now(Ok(AuditLogActivityCollection {
+    Ok(Read::now(Ok(AuditLogActivityCollection {
         queries,
         scanned_query_ids,
         records,
-    }))
+    })))
 }
 
 /// Reads core Microsoft Entra ID and Essential Eight facts for the configured tenant.
@@ -1666,16 +1905,25 @@ pub(crate) async fn snapshot_core(fetch: &impl Fetch, config: &Config) -> Snapsh
     }
 }
 
-/// Reads optional Microsoft 365 workload settings into an existing tenant snapshot (strictly GET).
-pub(crate) async fn populate_m365(fetch: &impl Fetch, snapshot: &mut Snapshot) {
+/// Reads optional Microsoft 365 workload settings into an existing tenant snapshot (strictly GET),
+/// renewing the run lease between endpoints, between Purview audit queries, and across paginated
+/// listings so long-running reads do not outlive the run lease.
+pub(crate) async fn populate_m365(
+    fetch: &impl Fetch,
+    snapshot: &mut Snapshot,
+    required_audit_workloads: Option<&BTreeSet<String>>,
+    lease: Option<(&str, Lease<'_>)>,
+) -> Result<(), PopulateStop> {
     snapshot.sharepoint_settings = Read::now(
         fetch
             .get(sharepoint_settings_url())
             .await
             .and_then(|body| parse_sharepoint_settings(&body)),
     );
+    renew_m365_lease(lease).await?;
 
-    let alerts_listing = list_all(fetch, security_alerts_v2_url()).await;
+    let url = security_alerts_v2_url();
+    let alerts_listing = list_all_with_lease(fetch, url, || renew_m365_lease(lease)).await?;
     let (security_alerts, security_alerts_unfinished) = match (
         alerts_listing.gap,
         parse_security_alerts(&alerts_listing.items),
@@ -1686,6 +1934,7 @@ pub(crate) async fn populate_m365(fetch: &impl Fetch, snapshot: &mut Snapshot) {
     };
     snapshot.security_alerts = security_alerts;
     snapshot.security_alerts_unfinished = security_alerts_unfinished;
+    renew_m365_lease(lease).await?;
 
     snapshot.secure_score = Read::now(
         fetch
@@ -1693,20 +1942,26 @@ pub(crate) async fn populate_m365(fetch: &impl Fetch, snapshot: &mut Snapshot) {
             .await
             .and_then(|body| parse_secure_score_response(&body)),
     );
-    snapshot.secure_score_profiles = listing(
+    renew_m365_lease(lease).await?;
+
+    snapshot.secure_score_profiles = listing_with_lease(
         fetch,
         secure_score_control_profiles_url(),
+        lease,
         parse_secure_score_profiles,
     )
-    .await;
+    .await?;
+    renew_m365_lease(lease).await?;
 
-    snapshot.audit_log_activity = collect_audit_log_activity(fetch).await;
+    snapshot.audit_log_activity =
+        collect_audit_log_activity(fetch, required_audit_workloads, lease).await?;
+    Ok(())
 }
 
 /// Reads everything the administrator MFA, Essential Eight, and Microsoft 365 rules need for the
 /// configured tenant.
 pub async fn snapshot(fetch: &impl Fetch, config: &Config) -> Snapshot {
     let mut snapshot = snapshot_core(fetch, config).await;
-    populate_m365(fetch, &mut snapshot).await;
+    let _ = populate_m365(fetch, &mut snapshot, None, None).await;
     snapshot
 }

@@ -6851,8 +6851,7 @@
         }
       ],
       "connectorTests": [
-        "mongodb-atlas-security-alerts-configured-and-addressed@1",
-        "microsoft-entra-id-m365-security-alerts-triage@1"
+        "mongodb-atlas-security-alerts-configured-and-addressed@1"
       ]
     },
     {

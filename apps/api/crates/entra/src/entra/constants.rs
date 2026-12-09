@@ -58,11 +58,13 @@ pub const SECURITY_ALERT_READ: &str = "SecurityAlert.Read.All";
 pub const DEFENDER_XDR_LICENCE: &str = "Microsoft Defender XDR / Microsoft 365 Defender";
 
 /// Microsoft Graph v1.0 endpoint listing unresolved Microsoft 365 / Defender XDR security alerts
-/// (`GET` only, paged via `@odata.nextLink` using Graph's default page size).
+/// (`GET` only, paged via `@odata.nextLink` using Graph's default page size; `$filter` on `status`
+/// is documented in the Graph v1.0 reference and `$select` is omitted because it is not listed).
 /// Sources:
 /// - <https://learn.microsoft.com/en-us/graph/api/security-list-alerts_v2?view=graph-rest-1.0>
 /// - <https://learn.microsoft.com/en-us/graph/api/resources/security-alert?view=graph-rest-1.0>
-pub const SECURITY_ALERTS_V2_URL: &str = "https://graph.microsoft.com/v1.0/security/alerts_v2?$filter=status%20ne%20%27resolved%27&$select=id,title,severity,status,serviceSource,createdDateTime,lastUpdateDateTime,assignedTo";
+pub const SECURITY_ALERTS_V2_URL: &str =
+    "https://graph.microsoft.com/v1.0/security/alerts_v2?$filter=status%20ne%20%27resolved%27";
 
 /// Application permission required to read Microsoft Secure Score snapshots and control profiles
 /// (`GET /v1.0/security/secureScores` and `GET /v1.0/security/secureScoreControlProfiles`).
@@ -101,21 +103,18 @@ pub const AUDIT_LOGS_QUERY_ENTRA: &str = "AuditLogsQuery-Entra.Read.All";
 /// Source: <https://learn.microsoft.com/en-us/purview/audit-solutions-overview>
 pub const PURVIEW_AUDIT_LICENCE: &str = "Microsoft Purview Audit (Standard: 180-day default, off by default on Business plans; Premium: 1-year default on E5/Purview Suite); global cloud only";
 
-/// Microsoft Graph v1.0 endpoint listing succeeded Microsoft Purview Unified Audit Log queries
-/// visible to the current app registration authentication context (`GET` only, paged via
-/// `@odata.nextLink`).
+/// Microsoft Graph v1.0 endpoint listing Microsoft Purview Unified Audit Log queries visible to
+/// the current app registration authentication context (`GET` only, paged via `@odata.nextLink`;
+/// non-succeeded queries are filtered client-side because neither `$filter` nor `$select` is
+/// listed on this endpoint in the Graph v1.0 reference).
 /// Source: <https://learn.microsoft.com/en-us/graph/api/security-auditcoreroot-list-auditlogqueries?view=graph-rest-1.0>
-pub const AUDIT_LOG_QUERIES_URL: &str = "https://graph.microsoft.com/v1.0/security/auditLog/queries?$filter=status%20eq%20%27succeeded%27&$select=id,displayName,status,filterStartDateTime,filterEndDateTime,isRecordCountLimitExceeded";
+pub const AUDIT_LOG_QUERIES_URL: &str =
+    "https://graph.microsoft.com/v1.0/security/auditLog/queries";
 
 /// Base URL for Microsoft Graph v1.0 Purview Unified Audit Log queries.
 /// Source: <https://learn.microsoft.com/en-us/graph/api/security-auditlogquery-list-records?view=graph-rest-1.0>
 pub const AUDIT_LOG_QUERIES_BASE_URL: &str =
     "https://graph.microsoft.com/v1.0/security/auditLog/queries";
-
-/// Compact `$select` query for `GET /v1.0/security/auditLog/queries/{id}/records` that omits large
-/// `auditData` blobs so record listing stays bounded inside the run lease.
-/// Source: <https://learn.microsoft.com/en-us/graph/api/security-auditlogquery-list-records?view=graph-rest-1.0>
-pub const AUDIT_LOG_QUERY_RECORDS_SELECT: &str = "$select=id,service,createdDateTime";
 
 /// Canonical Microsoft 365 Purview Unified Audit Log workload keys.
 pub const M365_AUDIT_WORKLOADS: [&str; 4] = ["exchange", "sharepoint", "onedrive", "entra"];

@@ -12,9 +12,10 @@ use crate::{
     entra::{
         auth::AuthError,
         collect::{
-            self, SharePointDomainRestrictionMode, SharePointSharingCapability,
-            float_to_score_millis, parse_audit_log_queries, parse_secure_score_profiles,
-            parse_secure_score_response, parse_security_alerts, parse_sharepoint_settings,
+            self, EffectiveControlState, SecureScoreControlOverride,
+            SharePointDomainRestrictionMode, SharePointSharingCapability, float_to_score_millis,
+            parse_audit_log_queries, parse_secure_score_profiles, parse_secure_score_response,
+            parse_security_alerts, parse_sharepoint_settings,
         },
         constants::{
             SECURITY_ALERT_READ, SECURITY_EVENTS_READ, SHAREPOINT_TENANT_SETTINGS,
@@ -568,20 +569,6 @@ async fn malformed_sharepoint_payloads_reject_strictly_as_unavailable() {
             }),
         ),
         (
-            "idleSessionSignOut missing isEnabled",
-            json!({
-                "sharingCapability": "disabled",
-                "idleSessionSignOut": {}
-            }),
-        ),
-        (
-            "idleSessionSignOut null isEnabled",
-            json!({
-                "sharingCapability": "disabled",
-                "idleSessionSignOut": { "isEnabled": null }
-            }),
-        ),
-        (
             "idleSessionSignOut non-bool isEnabled",
             json!({
                 "sharingCapability": "disabled",
@@ -641,6 +628,36 @@ async fn malformed_sharepoint_payloads_reject_strictly_as_unavailable() {
     assert!(parsed.sharing_blocked_domain_list.is_empty());
     assert_eq!(parsed.is_legacy_auth_protocols_enabled, None);
     assert_eq!(parsed.idle_session_sign_out_enabled, None);
+
+    // Unconfigured tenants return `idleSessionSignOut` with omitted or `null` `isEnabled`; both
+    // parse cleanly as `None` and never break Check #1 evaluation.
+    let pass_settings = M365Settings::defaults().with_sharepoint_sharing("disabled", "none", true);
+    for (label, idle_obj) in [
+        ("empty object", json!({})),
+        (
+            "null isEnabled",
+            json!({
+                "isEnabled": null,
+                "warnAfterInSeconds": null,
+                "signOutAfterInSeconds": null
+            }),
+        ),
+    ] {
+        let payload = json!({
+            "sharingCapability": "disabled",
+            "sharingDomainRestrictionMode": "none",
+            "isLegacyAuthProtocolsEnabled": false,
+            "idleSessionSignOut": idle_obj
+        });
+        let parsed = parse_sharepoint_settings(&payload).unwrap();
+        assert_eq!(parsed.idle_session_sign_out_enabled, None, "{label}");
+        let mut fetch = tenant();
+        fetch.set(collect::sharepoint_settings_url(), Ok(payload));
+        let check = run_sharepoint(&fetch, &pass_settings).await;
+        assert_eq!(check.outcome(), Outcome::Passed, "{label}");
+        assert_eq!(check.collection().coverage.state(), CoverageState::Complete);
+        assert_eq!(replay_m365(&check).unwrap().outcome, Outcome::Passed);
+    }
 
     // When a required field (domain_restriction_mode or legacy_auth) is omitted by Graph and no
     // other field failed, evaluation returns InsufficientEvidence and replays cleanly.
@@ -985,7 +1002,10 @@ fn m365_parameter_validators_and_inputs_match_contract() {
     assert_eq!(M365_PARAMETER_INPUTS[4].input.control, Control::Hours);
     assert_eq!(
         M365_PARAMETER_INPUTS[4].input.bounds,
-        Some(Bounds { min: 1, max: None })
+        Some(Bounds {
+            min: 1,
+            max: Some(u32::MAX),
+        })
     );
     assert_eq!(M365_PARAMETER_INPUTS[5].input.control, Control::Days);
     assert_eq!(
@@ -1546,13 +1566,6 @@ async fn secure_score_ieee754_rounding_pass_fail_unlicensed_stale_and_edge_cases
     let check = run_secure_score(&fetch, &settings).await;
     assert_eq!(check.outcome(), Outcome::Passed);
     assert_eq!(check.collection().coverage.state(), CoverageState::Complete);
-    let semantics = check
-        .observations()
-        .iter()
-        .find(|item| item.key == "summary:secure-score-semantics")
-        .expect("missing Secure Score semantics observation");
-    assert!(semantics.detail.contains("controlStateUpdates"));
-    assert!(semantics.detail.contains("daily posture telemetry"));
     assert_eq!(replay_m365(&check).unwrap().outcome, Outcome::Passed);
 
     // 3. Fail case: score_millis < max_score_millis (0.28 < 0.29).
@@ -1842,12 +1855,13 @@ async fn secure_score_unlicensed_state_none_trimming_and_tamper_rejection() {
     );
     assert_eq!(replay_m365(&passed).unwrap().outcome, Outcome::Passed);
 
-    // 4. Offline tamper rejection on Secure Score judged inputs and outcome.
-    let mut tampered_score = portable::export("northwind", &passed).unwrap();
-    tampered_score.record["judged"]["controls"][0]["scoreMillis"] = json!(5000);
-    let tampered_score = readdress(tampered_score, M365_SECURE_SCORE_CONTROLS.check_prefix);
+    // 4. Offline tamper rejection on compact Secure Score judged inputs and outcome.
+    let mut moved_to_failed = portable::export("northwind", &passed).unwrap();
+    moved_to_failed.record["judged"]["passed"] = json!([]);
+    moved_to_failed.record["judged"]["failed"] = json!(["mfa_admin"]);
+    let moved_to_failed = readdress(moved_to_failed, M365_SECURE_SCORE_CONTROLS.check_prefix);
     assert!(
-        tampered_score
+        moved_to_failed
             .replay_judged(M365_RULES, &M365_JUDGES)
             .is_err()
     );
@@ -1859,31 +1873,29 @@ async fn secure_score_unlicensed_state_none_trimming_and_tamper_rejection() {
     assert!(future_snap.replay_judged(M365_RULES, &M365_JUDGES).is_err());
 
     // Impossible cross-field Secure Score states rejected on replay:
-    // (a) scoreRead: false with inSnapshot: true
-    let mut no_score_with_snapshot = portable::export("northwind", &passed).unwrap();
-    no_score_with_snapshot.record["judged"]["scoreRead"] = json!(false);
-    no_score_with_snapshot.record["judged"]["snapshotCreatedAt"] = Value::Null;
-    no_score_with_snapshot.record["outcome"] = json!("insufficient_evidence");
-    let no_score_with_snapshot = readdress(
-        no_score_with_snapshot,
-        M365_SECURE_SCORE_CONTROLS.check_prefix,
-    );
+    // (a) scoreRead: false with populated passed bucket
+    let mut no_score_with_passed = portable::export("northwind", &passed).unwrap();
+    no_score_with_passed.record["judged"]["scoreRead"] = json!(false);
+    no_score_with_passed.record["judged"]["snapshotCreatedAt"] = Value::Null;
+    no_score_with_passed.record["outcome"] = json!("insufficient_evidence");
+    let no_score_with_passed =
+        readdress(no_score_with_passed, M365_SECURE_SCORE_CONTROLS.check_prefix);
     assert!(
-        no_score_with_snapshot
+        no_score_with_passed
             .replay_judged(M365_RULES, &M365_JUDGES)
             .is_err()
     );
 
-    // (b) profilesListed: false with profilePresent: true
-    let mut no_profiles_with_profile = portable::export("northwind", &passed).unwrap();
-    no_profiles_with_profile.record["judged"]["profilesListed"] = json!(false);
-    no_profiles_with_profile.record["outcome"] = json!("insufficient_evidence");
-    let no_profiles_with_profile = readdress(
-        no_profiles_with_profile,
+    // (b) profilesListed: false with populated passed bucket
+    let mut no_profiles_with_passed = portable::export("northwind", &passed).unwrap();
+    no_profiles_with_passed.record["judged"]["profilesListed"] = json!(false);
+    no_profiles_with_passed.record["outcome"] = json!("insufficient_evidence");
+    let no_profiles_with_passed = readdress(
+        no_profiles_with_passed,
         M365_SECURE_SCORE_CONTROLS.check_prefix,
     );
     assert!(
-        no_profiles_with_profile
+        no_profiles_with_passed
             .replay_judged(M365_RULES, &M365_JUDGES)
             .is_err()
     );
@@ -1902,33 +1914,483 @@ async fn secure_score_unlicensed_state_none_trimming_and_tamper_rejection() {
             .is_err()
     );
 
-    // (d) corruptScore: true while both present score fields hold valid Some(...) values
-    let mut corrupt_score_with_values = portable::export("northwind", &passed).unwrap();
-    corrupt_score_with_values.record["judged"]["controls"][0]["corruptScore"] = json!(true);
-    corrupt_score_with_values.record["outcome"] = json!("insufficient_evidence");
-    let corrupt_score_with_values = readdress(
-        corrupt_score_with_values,
-        M365_SECURE_SCORE_CONTROLS.check_prefix,
+    // (d) overridden control re-addressed to outcome: "passed" rejected
+    let mut override_fetch = tenant();
+    override_fetch.set(
+        collect::secure_scores_latest_url(),
+        Ok(secure_score_json(
+            &fresh,
+            json!([{ "controlName": "mfa_admin", "score": 10.0 }]),
+        )),
     );
+    override_fetch.set(
+        collect::secure_score_control_profiles_url(),
+        Ok(json!({
+            "value": [{
+                "id": "mfa_admin",
+                "maxScore": 10.0,
+                "deprecated": false,
+                "controlStateUpdates": [
+                    { "state": "ThirdParty", "updatedDateTime": fresh }
+                ]
+            }]
+        })),
+    );
+    let overridden = run_secure_score(&override_fetch, &settings).await;
+    assert_eq!(overridden.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        replay_m365(&overridden).unwrap().outcome,
+        Outcome::InsufficientEvidence
+    );
+    let mut forged_override_pass = portable::export("northwind", &overridden).unwrap();
+    forged_override_pass.record["outcome"] = json!("passed");
+    let forged_override_pass =
+        readdress(forged_override_pass, M365_SECURE_SCORE_CONTROLS.check_prefix);
     assert!(
-        corrupt_score_with_values
+        forged_override_pass
             .replay_judged(M365_RULES, &M365_JUDGES)
             .is_err()
     );
 
-    // (e) blank/whitespace controlName rejected
-    let mut blank_name = portable::export("northwind", &passed).unwrap();
-    blank_name.record["judged"]["controls"][0]["controlName"] = json!("   ");
-    blank_name.record["outcome"] = json!("insufficient_evidence");
-    let blank_name = readdress(blank_name, M365_SECURE_SCORE_CONTROLS.check_prefix);
-    assert!(blank_name.replay_judged(M365_RULES, &M365_JUDGES).is_err());
+    // (e) overlapping control in both passed and overridden rejected by consistent()
+    let mut overlap = portable::export("northwind", &overridden).unwrap();
+    overlap.record["judged"]["passed"] = json!(["mfa_admin"]);
+    let overlap = readdress(overlap, M365_SECURE_SCORE_CONTROLS.check_prefix);
+    assert!(overlap.replay_judged(M365_RULES, &M365_JUDGES).is_err());
 
-    // (f) out-of-range scoreMillis / maxScoreMillis (u64::MAX > MAX_SECURE_SCORE_MILLIS) rejected
-    let mut huge_score = portable::export("northwind", &passed).unwrap();
-    huge_score.record["judged"]["controls"][0]["scoreMillis"] = json!(u64::MAX);
-    huge_score.record["judged"]["controls"][0]["maxScoreMillis"] = json!(u64::MAX);
-    let huge_score = readdress(huge_score, M365_SECURE_SCORE_CONTROLS.check_prefix);
-    assert!(huge_score.replay_judged(M365_RULES, &M365_JUDGES).is_err());
+    // (f) blank, uppercase, and unsorted control names rejected by consistent()
+    for bad_names in [
+        json!(["   "]),
+        json!(["MFA_ADMIN"]),
+        json!(["spf_record", "mfa_admin"]),
+    ] {
+        let mut bad = portable::export("northwind", &passed).unwrap();
+        bad.record["judged"]["passed"] = bad_names;
+        bad.record["outcome"] = json!("insufficient_evidence");
+        let bad = readdress(bad, M365_SECURE_SCORE_CONTROLS.check_prefix);
+        assert!(bad.replay_judged(M365_RULES, &M365_JUDGES).is_err());
+    }
+
+    // (g) empty overridden bucket rejected by consistent()
+    let mut empty_override_vec = portable::export("northwind", &passed).unwrap();
+    empty_override_vec.record["judged"]["overridden"] = json!({ "third_party": [] });
+    let empty_override_vec = readdress(empty_override_vec, M365_SECURE_SCORE_CONTROLS.check_prefix);
+    assert!(
+        empty_override_vec
+            .replay_judged(M365_RULES, &M365_JUDGES)
+            .is_err()
+    );
+
+    // (h) !score_read && !profiles_listed && duplicate_control_conflict rejected by consistent()
+    let mut impossible_conflict = portable::export("northwind", &passed).unwrap();
+    impossible_conflict.record["judged"]["scoreRead"] = json!(false);
+    impossible_conflict.record["judged"]["profilesListed"] = json!(false);
+    impossible_conflict.record["judged"]["snapshotCreatedAt"] = Value::Null;
+    impossible_conflict.record["judged"]["passed"] = json!([]);
+    impossible_conflict.record["judged"]["duplicateControlConflict"] = json!(true);
+    impossible_conflict.record["outcome"] = json!("insufficient_evidence");
+    let impossible_conflict = readdress(
+        impossible_conflict,
+        M365_SECURE_SCORE_CONTROLS.check_prefix,
+    );
+    assert!(
+        impossible_conflict
+            .replay_judged(M365_RULES, &M365_JUDGES)
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn secure_score_control_state_updates_prevent_portal_overrides_from_passing() {
+    let now = fixed_time();
+    let older = (now - Duration::days(3)).to_rfc3339();
+    let newer = (now - Duration::hours(4)).to_rfc3339();
+    let fresh = (now - Duration::hours(2)).to_rfc3339();
+    let settings = M365Settings::defaults().with_secure_score_controls(&["mfa_admin"], 7);
+
+    // 1. Every non-default portal override state prevents passing even when score == maxScore > 0.
+    for state in [
+        "ThirdParty",
+        "Alternate",
+        "Alternative",
+        "Ignored",
+        "RiskAccepted",
+        "CustomPortalState",
+    ] {
+        let mut fetch = tenant();
+        fetch.set(
+            collect::secure_scores_latest_url(),
+            Ok(secure_score_json(
+                &fresh,
+                json!([{ "controlName": "mfa_admin", "score": 10.0 }]),
+            )),
+        );
+        fetch.set(
+            collect::secure_score_control_profiles_url(),
+            Ok(json!({
+                "value": [{
+                    "id": "mfa_admin",
+                    "maxScore": 10.0,
+                    "deprecated": false,
+                    "controlStateUpdates": [{ "state": state, "updatedDateTime": newer }]
+                }]
+            })),
+        );
+        let check = run_secure_score(&fetch, &settings).await;
+        assert_eq!(check.outcome(), Outcome::InsufficientEvidence, "{state}");
+        assert_eq!(
+            replay_m365(&check).unwrap().outcome,
+            Outcome::InsufficientEvidence,
+            "{state}"
+        );
+    }
+
+    // 2. Chronological ordering by updatedDateTime: older ThirdParty + newer Default passes;
+    //    older Default + newer ThirdParty stays InsufficientEvidence.
+    for (label, updates, expected) in [
+        (
+            "returned to Default",
+            json!([
+                { "state": "ThirdParty", "updatedDateTime": older },
+                { "state": "Default", "updatedDateTime": newer }
+            ]),
+            Outcome::Passed,
+        ),
+        (
+            "overridden after Default",
+            json!([
+                { "state": "Default", "updatedDateTime": older },
+                { "state": "ThirdParty", "updatedDateTime": newer }
+            ]),
+            Outcome::InsufficientEvidence,
+        ),
+        (
+            "tied conflicting max timestamp",
+            json!([
+                { "state": "Default", "updatedDateTime": newer },
+                { "state": "ThirdParty", "updatedDateTime": newer }
+            ]),
+            Outcome::InsufficientEvidence,
+        ),
+        (
+            "unparseable updatedDateTime",
+            json!([{ "state": "Default", "updatedDateTime": "not-rfc3339" }]),
+            Outcome::InsufficientEvidence,
+        ),
+        (
+            "blank state",
+            json!([{ "state": "   ", "updatedDateTime": newer }]),
+            Outcome::InsufficientEvidence,
+        ),
+        (
+            "ambiguous null timestamp across disagreeing states",
+            json!([
+                { "state": "Default", "updatedDateTime": null },
+                { "state": "ThirdParty", "updatedDateTime": newer }
+            ]),
+            Outcome::InsufficientEvidence,
+        ),
+    ] {
+        let mut fetch = tenant();
+        fetch.set(
+            collect::secure_scores_latest_url(),
+            Ok(secure_score_json(
+                &fresh,
+                json!([{ "controlName": "mfa_admin", "score": 10.0 }]),
+            )),
+        );
+        fetch.set(
+            collect::secure_score_control_profiles_url(),
+            Ok(json!({
+                "value": [{
+                    "id": "mfa_admin",
+                    "maxScore": 10.0,
+                    "deprecated": false,
+                    "controlStateUpdates": updates
+                }]
+            })),
+        );
+        let check = run_secure_score(&fetch, &settings).await;
+        assert_eq!(check.outcome(), expected, "{label}");
+        assert_eq!(replay_m365(&check).unwrap().outcome, expected, "{label}");
+    }
+
+    // 3. Tied alias states ("Alternate" + "Alternative") resolve cleanly to Alternate (not Corrupt),
+    //    and duplicate profiles with equivalent states do not false-conflict while disagreeing
+    //    duplicate profiles do trigger duplicate_profile_conflict.
+    let tied_alias = parse_secure_score_profiles(&[json!({
+        "id": "mfa_admin",
+        "maxScore": 10.0,
+        "deprecated": false,
+        "controlStateUpdates": [
+            { "state": "Alternate", "updatedDateTime": newer },
+            { "state": "Alternative", "updatedDateTime": newer }
+        ]
+    })])
+    .unwrap();
+    assert_eq!(
+        tied_alias.profiles[0].control_state,
+        EffectiveControlState::Override {
+            kind: SecureScoreControlOverride::Alternate,
+            raw: "Alternate".to_owned(),
+        }
+    );
+
+    let equivalent_dups = parse_secure_score_profiles(&[
+        json!({
+            "id": "mfa_admin",
+            "maxScore": 10.0,
+            "deprecated": false,
+            "controlStateUpdates": [{ "state": "ThirdParty", "updatedDateTime": newer }]
+        }),
+        json!({
+            "id": "MFA_ADMIN",
+            "maxScore": 10.0,
+            "deprecated": false,
+            "controlStateUpdates": [{ "state": "third_party", "updatedDateTime": newer }]
+        }),
+    ])
+    .unwrap();
+    assert!(!equivalent_dups.duplicate_profile_conflict);
+
+    let conflicting_dups = parse_secure_score_profiles(&[
+        json!({
+            "id": "mfa_admin",
+            "maxScore": 10.0,
+            "deprecated": false,
+            "controlStateUpdates": [{ "state": "Default", "updatedDateTime": newer }]
+        }),
+        json!({
+            "id": "MFA_ADMIN",
+            "maxScore": 10.0,
+            "deprecated": false,
+            "controlStateUpdates": [{ "state": "ThirdParty", "updatedDateTime": newer }]
+        }),
+    ])
+    .unwrap();
+    assert!(conflicting_dups.duplicate_profile_conflict);
+
+    // 4. Ignored control with score < maxScore still fails (not masked as InsufficientEvidence).
+    let mut fetch = tenant();
+    fetch.set(
+        collect::secure_scores_latest_url(),
+        Ok(secure_score_json(
+            &fresh,
+            json!([{ "controlName": "mfa_admin", "score": 0.0 }]),
+        )),
+    );
+    fetch.set(
+        collect::secure_score_control_profiles_url(),
+        Ok(json!({
+            "value": [{
+                "id": "mfa_admin",
+                "maxScore": 10.0,
+                "deprecated": false,
+                "controlStateUpdates": [{ "state": "Ignored", "updatedDateTime": newer }]
+            }]
+        })),
+    );
+    let failed = run_secure_score(&fetch, &settings).await;
+    assert_eq!(failed.outcome(), Outcome::Failed);
+    assert_eq!(replay_m365(&failed).unwrap().outcome, Outcome::Failed);
+
+    // 5. Hard schema violations in controlStateUpdates fail closed as Unavailable.
+    for bad_updates in [
+        json!("ThirdParty"),
+        json!([123]),
+        json!([{ "state": 42, "updatedDateTime": newer }]),
+        json!([{ "state": "ThirdParty", "updatedDateTime": 42 }]),
+    ] {
+        assert_eq!(
+            parse_secure_score_profiles(&[json!({
+                "id": "mfa_admin",
+                "maxScore": 10.0,
+                "controlStateUpdates": bad_updates
+            })]),
+            Err(SourceError::Unavailable)
+        );
+    }
+}
+
+#[tokio::test]
+async fn secure_score_near_limit_required_control_names_fits_and_replays_offline() {
+    let now = fixed_time();
+    let fresh = (now - Duration::hours(1)).to_rfc3339();
+
+    // 500 realistic 28-character Secure Score control IDs (~15,512 B, near BODY_LIMIT = 16,384 B).
+    let control_ids: Vec<String> = (0..500)
+        .map(|idx| format!("m365_secure_ctrl_item_{idx:06}"))
+        .collect();
+    let setting_val = SettingValue::Names {
+        names: control_ids.clone(),
+    };
+    let serialized_len = serde_json::to_vec(&setting_val).unwrap().len();
+    assert!(
+        serialized_len > 15_000 && serialized_len <= test_settings::BODY_LIMIT,
+        "expected near-limit accepted list, got {serialized_len} B"
+    );
+    assert!(REQUIRED_CONTROL_NAMES.accepts(&setting_val));
+
+    let refs: Vec<&str> = control_ids.iter().map(String::as_str).collect();
+    let settings = M365Settings::defaults().with_secure_score_controls(&refs, 7);
+
+    // Exercise mixed failed + overridden + indeterminate + passed, plus all-passed.
+    for (label, all_pass, expected) in [
+        ("mixed failing and overridden", false, Outcome::Failed),
+        ("all passed", true, Outcome::Passed),
+    ] {
+        let mut scores = Vec::with_capacity(control_ids.len());
+        let mut profiles = Vec::with_capacity(control_ids.len());
+        for (idx, name) in control_ids.iter().enumerate() {
+            if !all_pass && idx % 4 == 3 {
+                // Leave 25% missing/indeterminate.
+                continue;
+            }
+            let score = if !all_pass && idx % 4 == 0 { 5.0 } else { 10.0 };
+            let updates = if !all_pass && idx % 4 == 1 {
+                json!([{ "state": "ThirdParty", "updatedDateTime": fresh }])
+            } else {
+                json!([])
+            };
+            scores.push(json!({ "controlName": name, "score": score }));
+            profiles.push(json!({
+                "id": name,
+                "title": format!("Control {idx}"),
+                "service": "AzureAD",
+                "maxScore": 10.0,
+                "deprecated": false,
+                "controlStateUpdates": updates
+            }));
+        }
+        let mut fetch = tenant();
+        fetch.set(
+            collect::secure_scores_latest_url(),
+            Ok(secure_score_json(&fresh, Value::Array(scores))),
+        );
+        fetch.set(
+            collect::secure_score_control_profiles_url(),
+            Ok(json!({ "value": profiles })),
+        );
+        let check = run_secure_score(&fetch, &settings).await;
+        assert_eq!(check.outcome(), expected, "{label}");
+        assert!(
+            portable::fits("northwind", &check),
+            "near-limit {label} must fit portable::MAX_BYTES"
+        );
+        assert_eq!(replay_m365(&check).unwrap().outcome, expected, "{label}");
+    }
+}
+
+#[tokio::test]
+async fn legacy_run_collect_and_collect_all_issue_zero_m365_requests_and_m365_urls_match_v1_docs() {
+    // 359-3 + Q2: verify M365 URLs send only documented Graph v1.0 query parameters.
+    assert_eq!(
+        collect::audit_log_queries_url(),
+        format!("{GRAPH}/security/auditLog/queries")
+    );
+    assert_eq!(
+        collect::audit_log_query_records_url(Q1),
+        format!("{GRAPH}/security/auditLog/queries/{Q1}/records")
+    );
+    assert_eq!(
+        collect::security_alerts_v2_url(),
+        format!("{GRAPH}/security/alerts_v2?$filter=status%20ne%20%27resolved%27")
+    );
+    assert_eq!(
+        collect::secure_scores_latest_url(),
+        format!("{GRAPH}/security/secureScores?$top=1")
+    );
+
+    // 359-6: legacy run::collect and run::collect_all make zero M365 Graph requests.
+    let cfg = config(&[PRIYA]);
+    let m365_prefixes = [
+        "/admin/sharepoint/settings",
+        "/security/alerts_v2",
+        "/security/secureScores",
+        "/security/secureScoreControlProfiles",
+        "/security/auditLog/queries",
+    ];
+
+    let fetch_primary = tenant();
+    let (primary, _) = run::collect(&fetch_primary, &cfg, None).await.unwrap();
+    assert_eq!(primary.outcome(), Outcome::Passed);
+    let requested_primary = fetch_primary.requested.lock().unwrap().clone();
+    assert!(
+        requested_primary
+            .iter()
+            .all(|url| m365_prefixes.iter().all(|prefix| !url.contains(prefix))),
+        "run::collect must not request M365 URLs: {requested_primary:?}"
+    );
+
+    let fetch_all = tenant();
+    let legacy = run::collect_all(&fetch_all, &cfg, &EssentialEightSettings::defaults(), None)
+        .await
+        .unwrap();
+    assert_eq!(legacy.primary.0.outcome(), Outcome::Passed);
+    assert_eq!(legacy.additional.len(), 5);
+    let requested_all = fetch_all.requested.lock().unwrap().clone();
+    assert!(
+        requested_all
+            .iter()
+            .all(|url| m365_prefixes.iter().all(|prefix| !url.contains(prefix))),
+        "run::collect_all must not request M365 URLs: {requested_all:?}"
+    );
+}
+
+#[tokio::test]
+async fn audit_log_early_exit_stops_once_configured_workloads_are_satisfied() {
+    let now = Utc::now();
+    let t_recent = (now - Duration::hours(2)).to_rfc3339();
+    let t_mid_end = (now - Duration::hours(1)).to_rfc3339();
+    let t_old_end = (now - Duration::days(2)).to_rfc3339();
+
+    let mut fetch = tenant();
+    fetch.set(
+        collect::audit_log_queries_url(),
+        Ok(json!({
+            "value": [
+                audit_query_json(Q3, "succeeded", None, Some(&t_old_end), Some(false)),
+                audit_query_json(Q2, "succeeded", None, Some(&t_mid_end), Some(false))
+            ]
+        })),
+    );
+    // Q2 covers ONLY Exchange (the sole configured workload) at `t_recent >= t_old_end`.
+    fetch.set(
+        collect::audit_log_query_records_url(Q2),
+        Ok(json!({
+            "value": [audit_record_json("r-exch", "Exchange", &t_recent)]
+        })),
+    );
+    // Q3 would error if scanned!
+    fetch.set(
+        collect::audit_log_query_records_url(Q3),
+        Err(SourceError::Unavailable),
+    );
+
+    let cfg = config(&[PRIYA]);
+    let settings = M365Settings::defaults().with_audit_log_activity(&["exchange"], 7);
+    let results = run::collect_all_with_m365(
+        &fetch,
+        &cfg,
+        &EssentialEightSettings::defaults(),
+        &settings,
+        None,
+    )
+    .await
+    .unwrap();
+    let audit_check = &results.additional[8];
+    assert_eq!(audit_check.collection().rule.id, M365_AUDIT_LOG_ACTIVITY.id);
+    assert_eq!(audit_check.outcome(), Outcome::Passed);
+    assert_eq!(
+        audit_check.collection().coverage.state(),
+        CoverageState::Complete
+    );
+    let requested = fetch.requested.lock().unwrap().clone();
+    assert!(
+        !requested.contains(&collect::audit_log_query_records_url(Q3)),
+        "older Q3 must not be scanned once configured workloads are covered: {requested:?}"
+    );
+    assert_eq!(replay_m365(audit_check).unwrap().outcome, Outcome::Passed);
 }
 
 // ===========================================================================
@@ -2119,49 +2581,113 @@ async fn audit_log_honest_fail_closed_truncation_unlicensed_trimming_and_tamper_
     let future = (now + Duration::hours(1)).to_rfc3339();
     let settings = M365Settings::defaults().with_audit_log_activity(&["exchange", "sharepoint"], 7);
 
-    // 1. Empty queries (`200 OK { "value": [] }`) -> ALWAYS InsufficientEvidence (NEVER Passed,
-    //    NEVER false Failed!). Scope observation explicitly documents auth-context isolation &
-    //    Phase 2 PowerShell boundary.
+    // 1. Empty queries (`200 OK { "value": [] }`) -> ALWAYS InsufficientEvidence with Unknown
+    //    coverage and SourceUnavailable (NEVER Passed, NEVER false Failed, NEVER Complete/covered!).
     let mut fetch = tenant();
     fetch.set(collect::audit_log_queries_url(), Ok(json!({ "value": [] })));
     let check = run_audit_log(&fetch, &settings).await;
     assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(check.collection().coverage.state(), CoverageState::Complete);
-    let scope_obs = check
-        .observations()
-        .iter()
-        .find(|item| item.key == "summary:audit-scope-boundary")
-        .expect("missing scope boundary observation");
-    assert!(scope_obs.detail.contains("authentication context"));
-    assert!(scope_obs.detail.contains("UnifiedAuditLogIngestionEnabled"));
+    assert_eq!(check.collection().coverage.state(), CoverageState::Unknown);
+    assert_eq!(
+        check.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
     assert_eq!(
         replay_m365(&check).unwrap().outcome,
         Outcome::InsufficientEvidence
     );
 
-    // 2. Truncated query (`isRecordCountLimitExceeded: true`) missing SharePoint ->
-    //    InsufficientEvidence + explicit truncation observation.
+    // 2. Truncated scanned query (`isRecordCountLimitExceeded: true`) NEVER settles to Passed
+    //    (even when all required workloads appear in the non-truncated prefix) and records
+    //    Partial coverage with PaginationGap.
+    for (label, recs) in [
+        (
+            "missing required workload",
+            json!([audit_record_json("r1", "Exchange", &fresh)]),
+        ),
+        (
+            "all required workloads present in truncated prefix",
+            json!([
+                audit_record_json("r1", "Exchange", &fresh),
+                audit_record_json("r2", "SharePoint", &fresh)
+            ]),
+        ),
+    ] {
+        let mut fetch = tenant();
+        fetch.set(
+            collect::audit_log_queries_url(),
+            Ok(json!({ "value": [audit_query_json(Q1, "succeeded", None, None, Some(true))] })),
+        );
+        fetch.set(
+            collect::audit_log_query_records_url(Q1),
+            Ok(json!({ "value": recs })),
+        );
+        let check = run_audit_log(&fetch, &settings).await;
+        assert_eq!(check.outcome(), Outcome::InsufficientEvidence, "{label}");
+        assert_eq!(
+            check.collection().coverage.state(),
+            CoverageState::Partial,
+            "{label}"
+        );
+        assert_eq!(
+            check.collection().coverage.reasons(),
+            &[CoverageReason::PaginationGap],
+            "{label}"
+        );
+        assert!(
+            check
+                .observations()
+                .iter()
+                .any(|item| item.key == "summary:record-count-limit-exceeded"),
+            "{label}"
+        );
+        assert_eq!(
+            replay_m365(&check).unwrap().outcome,
+            Outcome::InsufficientEvidence,
+            "{label}"
+        );
+        // Offline replay rejects forging Complete / Passed on a truncated scanned query.
+        let mut forged_pass = portable::export("northwind", &check).unwrap();
+        forged_pass.record["coverage"] = json!({ "state": "complete", "reasons": [] });
+        forged_pass.record["outcome"] = json!("passed");
+        let forged_pass = readdress(forged_pass, M365_AUDIT_LOG_ACTIVITY.check_prefix);
+        assert!(
+            forged_pass.replay_judged(M365_RULES, &M365_JUDGES).is_err(),
+            "{label}"
+        );
+    }
+
+    // 2b. An older unscanned truncated query skipped by early-exit does NOT taint a fresh
+    //     complete scan.
+    let t_mid_end = (now - Duration::hours(6)).to_rfc3339();
+    let t_old_end = (now - Duration::days(3)).to_rfc3339();
+    let t_newer_than_old = (now - Duration::hours(1)).to_rfc3339();
     let mut fetch = tenant();
     fetch.set(
         collect::audit_log_queries_url(),
-        Ok(json!({ "value": [audit_query_json(Q1, "succeeded", None, None, Some(true))] })),
+        Ok(json!({
+            "value": [
+                audit_query_json(Q3, "succeeded", None, Some(&t_old_end), Some(true)),
+                audit_query_json(Q2, "succeeded", None, Some(&t_mid_end), Some(false))
+            ]
+        })),
     );
     fetch.set(
-        collect::audit_log_query_records_url(Q1),
-        Ok(json!({ "value": [audit_record_json("r1", "Exchange", &fresh)] })),
+        collect::audit_log_query_records_url(Q2),
+        Ok(json!({
+            "value": [
+                audit_record_json("r1", "Exchange", &t_newer_than_old),
+                audit_record_json("r2", "SharePoint", &t_newer_than_old),
+                audit_record_json("r3", "OneDrive", &t_newer_than_old),
+                audit_record_json("r4", "Entra", &t_newer_than_old)
+            ]
+        })),
     );
     let check = run_audit_log(&fetch, &settings).await;
-    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
-    assert!(
-        check
-            .observations()
-            .iter()
-            .any(|item| item.key == "summary:record-count-limit-exceeded")
-    );
-    assert_eq!(
-        replay_m365(&check).unwrap().outcome,
-        Outcome::InsufficientEvidence
-    );
+    assert_eq!(check.outcome(), Outcome::Passed);
+    assert_eq!(check.collection().coverage.state(), CoverageState::Complete);
+    assert!(check.collection().coverage.reasons().is_empty());
+    assert_eq!(replay_m365(&check).unwrap().outcome, Outcome::Passed);
 
     // 3. Stale record (7d + 1ns) and future/corrupt timestamp record -> InsufficientEvidence
     //    (NEVER Failed or Passed).
@@ -2199,6 +2725,16 @@ async fn audit_log_honest_fail_closed_truncation_unlicensed_trimming_and_tamper_
         );
         let check = run_audit_log(&fetch, &settings).await;
         assert_eq!(check.outcome(), Outcome::InsufficientEvidence, "{label}");
+        assert_eq!(
+            check.collection().coverage.state(),
+            CoverageState::Partial,
+            "{label}"
+        );
+        assert_eq!(
+            check.collection().coverage.reasons(),
+            &[CoverageReason::SourceUnavailable],
+            "{label}"
+        );
         assert_eq!(
             replay_m365(&check).unwrap().outcome,
             Outcome::InsufficientEvidence,

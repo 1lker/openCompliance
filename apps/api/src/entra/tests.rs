@@ -20,11 +20,12 @@ use crate::{
         Config, Credentials,
         collect::{
             AuditLogActivityCollection, AuditLogQuery, AuditLogRecord, BackupProtectionPolicy,
-            BackupRestoreSession, BackupServiceStatus, BackupWorkload, Device, Held, Holding,
-            PrincipalKind, Read, Registration, Scope, SecureScoreControlProfile,
-            SecureScoreControlScore, SecureScoreProfiles, SecureScoreSnapshot, SecurityAlert,
-            SecurityAlertSeverity, SecurityAlertStatus, SharePointDomainRestrictionMode,
-            SharePointSharingCapability, SharePointTenantSettings, Snapshot, User,
+            BackupRestoreSession, BackupServiceStatus, BackupWorkload, Device,
+            EffectiveControlState, Held, Holding, PrincipalKind, Read, Registration, Scope,
+            SecureScoreControlProfile, SecureScoreControlScore, SecureScoreProfiles,
+            SecureScoreSnapshot, SecurityAlert, SecurityAlertSeverity, SecurityAlertStatus,
+            SharePointDomainRestrictionMode, SharePointSharingCapability, SharePointTenantSettings,
+            Snapshot, User,
         },
         routes::{Connection, RunStarted, ScheduleRequest, configure_schedule, read, run_now},
         rules as entra_rules, run, schedule,
@@ -265,6 +266,7 @@ fn compliant() -> Snapshot {
                 max_score_millis: Some(10_000),
                 corrupt_max_score: false,
                 deprecated: false,
+                control_state: EffectiveControlState::Default,
             }],
             duplicate_profile_conflict: false,
         }),
@@ -877,9 +879,11 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
         .collect();
     assert_eq!(alerts_requests.len(), 2);
     assert!(alerts_requests.iter().all(|request| {
-        request
-            .to_ascii_lowercase()
-            .contains("prefer: include-unknown-enum-members")
+        request.starts_with("GET /v1.0/security/alerts_v2?$filter=status%20ne%20%27resolved%27 ")
+            && !request.contains("$select=")
+            && request
+                .to_ascii_lowercase()
+                .contains("prefer: include-unknown-enum-members")
     }));
     let secure_score_requests: Vec<&String> = requests
         .iter()
@@ -900,9 +904,12 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
         .collect();
     assert_eq!(audit_log_requests.len(), 4);
     assert!(audit_log_requests.iter().all(|request| {
-        request
-            .to_ascii_lowercase()
-            .contains("prefer: include-unknown-enum-members")
+        let first_line = request.lines().next().unwrap_or_default();
+        !first_line.contains("$filter=")
+            && !first_line.contains("$select=")
+            && request
+                .to_ascii_lowercase()
+                .contains("prefer: include-unknown-enum-members")
     }));
     assert!(
         requests
@@ -1518,6 +1525,600 @@ async fn m365_checks_record_with_workspace_settings_and_replay_offline() {
             crate::connector_contract::Outcome::Passed,
             "{}",
             rule.id
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn collect_all_with_m365_renews_lease_and_stops_on_closed_or_disconnected_lease() {
+    use std::sync::Mutex;
+
+    use serde_json::{Value, json};
+
+    use crate::entra::{
+        constants::{
+            AUDIT_LOG_QUERIES_BASE_URL, AUDIT_LOG_QUERIES_URL, SECURE_SCORE_CONTROL_PROFILES_URL,
+            SECURE_SCORES_LATEST_URL, SECURITY_ALERTS_V2_URL, SHAREPOINT_SETTINGS_URL,
+        },
+        run::{Lease, RunError},
+        source::{Fetch, GRAPH, SourceError},
+    };
+
+    const AUDIT_Q1: &str = "11111111-1111-4111-8111-111111111111";
+    const AUDIT_Q2: &str = "22222222-2222-4222-8222-222222222222";
+
+    enum LeaseAction {
+        VerifyRenewal(Arc<Mutex<Vec<&'static str>>>),
+        CloseOnSharePoint,
+        DisconnectOnSharePoint,
+    }
+
+    struct LeaseMockFetch {
+        pool: PgPool,
+        workspace: String,
+        claim_id: i64,
+        action: LeaseAction,
+        requested: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl LeaseMockFetch {
+        async fn backdate_lease(&self) {
+            sqlx::query(
+                "UPDATE entra_runs
+                 SET lease_expires_at = statement_timestamp() - interval '60 seconds'
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(&self.workspace)
+            .bind(self.claim_id)
+            .execute(&self.pool)
+            .await
+            .unwrap();
+        }
+
+        async fn assert_lease_renewed(&self, label: &'static str, seen: &Mutex<Vec<&'static str>>) {
+            let renewed: bool = sqlx::query_scalar(
+                "SELECT lease_expires_at > statement_timestamp()
+                 FROM entra_runs
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(&self.workspace)
+            .bind(self.claim_id)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap();
+            assert!(renewed, "expected lease renewal before {label}");
+            seen.lock().unwrap().push(label);
+        }
+    }
+
+    impl Fetch for LeaseMockFetch {
+        async fn get(&self, url: String) -> Result<Value, SourceError> {
+            self.requested.lock().unwrap().push(url.clone());
+
+            let alerts_p2 = format!("{GRAPH}/security/alerts_v2?$skiptoken=page2");
+            let q1_records = format!("{AUDIT_LOG_QUERIES_BASE_URL}/{AUDIT_Q1}/records");
+            let q1_records_p2 =
+                format!("{AUDIT_LOG_QUERIES_BASE_URL}/{AUDIT_Q1}/records?$skiptoken=page2");
+            let q2_records = format!("{AUDIT_LOG_QUERIES_BASE_URL}/{AUDIT_Q2}/records");
+            let fresh = (Utc::now() - chrono::Duration::hours(1)).to_rfc3339();
+            let q2_end = (Utc::now() - chrono::Duration::minutes(30)).to_rfc3339();
+
+            if url == SHAREPOINT_SETTINGS_URL {
+                match &self.action {
+                    LeaseAction::VerifyRenewal(_) => self.backdate_lease().await,
+                    LeaseAction::CloseOnSharePoint => {
+                        sqlx::query(
+                            "UPDATE entra_runs
+                             SET finished_at = statement_timestamp(), complete = false
+                             WHERE workspace_id = $1 AND id = $2",
+                        )
+                        .bind(&self.workspace)
+                        .bind(self.claim_id)
+                        .execute(&self.pool)
+                        .await
+                        .unwrap();
+                    }
+                    LeaseAction::DisconnectOnSharePoint => {
+                        let mut tx = self.pool.begin().await.unwrap();
+                        crate::connector_inventory::store::lock(
+                            &mut tx,
+                            &self.workspace,
+                            Provider::Entra,
+                            &[],
+                            "priya",
+                        )
+                        .await
+                        .unwrap();
+                        crate::connector_inventory::store::set_connected(
+                            &mut tx,
+                            &self.workspace,
+                            Provider::Entra,
+                            false,
+                            "priya",
+                        )
+                        .await
+                        .unwrap();
+                        tx.commit().await.unwrap();
+                    }
+                }
+                return Ok(json!({
+                    "sharingCapability": "disabled",
+                    "sharingDomainRestrictionMode": "none",
+                    "isLegacyAuthProtocolsEnabled": false
+                }));
+            }
+
+            if url == SECURITY_ALERTS_V2_URL {
+                if let LeaseAction::VerifyRenewal(seen) = &self.action {
+                    self.assert_lease_renewed("after-sharepoint", seen).await;
+                    self.backdate_lease().await;
+                }
+                return Ok(json!({
+                    "value": [{
+                        "id": "alert-p1",
+                        "severity": "high",
+                        "status": "inProgress",
+                        "createdDateTime": fresh
+                    }],
+                    "@odata.nextLink": alerts_p2
+                }));
+            }
+
+            if url == alerts_p2 {
+                if let LeaseAction::VerifyRenewal(seen) = &self.action {
+                    self.assert_lease_renewed("alerts-page2", seen).await;
+                    self.backdate_lease().await;
+                }
+                return Ok(json!({ "value": [] }));
+            }
+
+            if url == SECURE_SCORES_LATEST_URL {
+                if let LeaseAction::VerifyRenewal(seen) = &self.action {
+                    self.assert_lease_renewed("after-alerts", seen).await;
+                    self.backdate_lease().await;
+                }
+                return Ok(json!({
+                    "value": [{
+                        "createdDateTime": fresh,
+                        "enabledServices": ["HasExchange"],
+                        "controlScores": [{ "controlName": "mfa_admin", "score": 10.0 }]
+                    }]
+                }));
+            }
+
+            if url == SECURE_SCORE_CONTROL_PROFILES_URL {
+                if let LeaseAction::VerifyRenewal(seen) = &self.action {
+                    self.assert_lease_renewed("after-secure-score", seen).await;
+                    self.backdate_lease().await;
+                }
+                return Ok(json!({
+                    "value": [{
+                        "id": "mfa_admin",
+                        "maxScore": 10.0,
+                        "deprecated": false
+                    }]
+                }));
+            }
+
+            if url == AUDIT_LOG_QUERIES_URL {
+                if let LeaseAction::VerifyRenewal(seen) = &self.action {
+                    self.assert_lease_renewed("after-profiles", seen).await;
+                    self.backdate_lease().await;
+                }
+                return Ok(json!({
+                    "value": [
+                        {
+                            "id": AUDIT_Q1,
+                            "status": "succeeded",
+                            "filterStartDateTime": null,
+                            "filterEndDateTime": null,
+                            "isRecordCountLimitExceeded": false
+                        },
+                        {
+                            "id": AUDIT_Q2,
+                            "status": "succeeded",
+                            "filterStartDateTime": null,
+                            "filterEndDateTime": q2_end,
+                            "isRecordCountLimitExceeded": false
+                        }
+                    ]
+                }));
+            }
+
+            if url == q1_records {
+                if let LeaseAction::VerifyRenewal(seen) = &self.action {
+                    self.assert_lease_renewed("before-q1", seen).await;
+                    self.backdate_lease().await;
+                }
+                return Ok(json!({
+                    "value": [{
+                        "id": "rec-q1-exch",
+                        "service": "Exchange",
+                        "createdDateTime": fresh
+                    }],
+                    "@odata.nextLink": q1_records_p2
+                }));
+            }
+
+            if url == q1_records_p2 {
+                if let LeaseAction::VerifyRenewal(seen) = &self.action {
+                    self.assert_lease_renewed("q1-records-page2", seen).await;
+                    self.backdate_lease().await;
+                }
+                return Ok(json!({ "value": [] }));
+            }
+
+            if url == q2_records {
+                if let LeaseAction::VerifyRenewal(seen) = &self.action {
+                    self.assert_lease_renewed("before-q2", seen).await;
+                }
+                return Ok(json!({
+                    "value": [{
+                        "id": "rec-q2-sp",
+                        "service": "SharePoint",
+                        "createdDateTime": fresh
+                    }]
+                }));
+            }
+
+            // Core Entra ID endpoints.
+            if url.contains("/roleManagement/directory/roleDefinitions") {
+                Ok(json!({
+                    "value": [{
+                        "id": GLOBAL_ADMIN,
+                        "displayName": "Global Administrator",
+                        "templateId": GLOBAL_ADMIN
+                    }]
+                }))
+            } else if url.contains("/roleManagement/directory/roleAssignments") {
+                Ok(json!({
+                    "value": [{
+                        "principalId": PRIYA,
+                        "roleDefinitionId": GLOBAL_ADMIN,
+                        "directoryScopeId": "/",
+                        "principal": {
+                            "@odata.type": "#microsoft.graph.user",
+                            "id": PRIYA,
+                            "displayName": "Priya Shah"
+                        }
+                    }]
+                }))
+            } else if url.contains("/roleManagement/directory/roleEligibilityScheduleInstances")
+                || url.contains("/identity/conditionalAccess/policies")
+                || url.contains("/devices")
+            {
+                Ok(json!({ "value": [] }))
+            } else if url.contains(&format!("/users/{PRIYA}")) {
+                Ok(json!({
+                    "id": PRIYA,
+                    "displayName": "Priya Shah",
+                    "userPrincipalName": "priya.shah@northwind.example",
+                    "accountEnabled": true,
+                    "userType": "Member"
+                }))
+            } else if url.contains(&format!(
+                "/reports/authenticationMethods/userRegistrationDetails/{PRIYA}"
+            )) {
+                Ok(json!({
+                    "isMfaCapable": true,
+                    "isMfaRegistered": true,
+                    "methodsRegistered": ["fido2"]
+                }))
+            } else if url.contains("/policies/identitySecurityDefaultsEnforcementPolicy") {
+                Ok(json!({ "isEnabled": true }))
+            } else {
+                Err(SourceError::Refused)
+            }
+        }
+    }
+
+    let (pool, _) = setup().await;
+    let m365_settings = entra_rules::M365Settings::defaults()
+        .with_sharepoint_sharing("disabled", "none", true)
+        .with_security_alerts_triage(&["high"], 24)
+        .with_secure_score_controls(&["mfa_admin"], 7)
+        .with_audit_log_activity(&["exchange", "sharepoint"], 7);
+
+    // (a) Mid-run lease renewal across endpoints, multi-page listings, and Purview queries.
+    let ws_renew = access::random_token().unwrap();
+    let cfg_renew = settings_for(&ws_renew);
+    let claim_renew = requested(&pool, &cfg_renew).await;
+    let checkpoints = Arc::new(Mutex::new(Vec::new()));
+    let fetch_renew = LeaseMockFetch {
+        pool: pool.clone(),
+        workspace: ws_renew.clone(),
+        claim_id: claim_renew.id,
+        action: LeaseAction::VerifyRenewal(checkpoints.clone()),
+        requested: Arc::new(Mutex::new(Vec::new())),
+    };
+    let lease = Lease {
+        pool: &pool,
+        claim: &claim_renew,
+    };
+    let results = run::collect_all_with_m365(
+        &fetch_renew,
+        &cfg_renew,
+        &entra_rules::EssentialEightSettings::defaults(),
+        &m365_settings,
+        Some(lease),
+    )
+    .await
+    .unwrap();
+    assert_eq!(results.additional.len(), 9);
+    assert_eq!(
+        *checkpoints.lock().unwrap(),
+        vec![
+            "after-sharepoint",
+            "alerts-page2",
+            "after-alerts",
+            "after-secure-score",
+            "after-profiles",
+            "before-q1",
+            "q1-records-page2",
+            "before-q2",
+        ]
+    );
+
+    // (b) Closed lease mid-M365 aborts immediately with RunError::Closed without remaining reads.
+    let ws_closed = access::random_token().unwrap();
+    let cfg_closed = settings_for(&ws_closed);
+    let claim_closed = requested(&pool, &cfg_closed).await;
+    let req_closed = Arc::new(Mutex::new(Vec::new()));
+    let fetch_closed = LeaseMockFetch {
+        pool: pool.clone(),
+        workspace: ws_closed.clone(),
+        claim_id: claim_closed.id,
+        action: LeaseAction::CloseOnSharePoint,
+        requested: req_closed.clone(),
+    };
+    let closed_result = run::collect_all_with_m365(
+        &fetch_closed,
+        &cfg_closed,
+        &entra_rules::EssentialEightSettings::defaults(),
+        &m365_settings,
+        Some(Lease {
+            pool: &pool,
+            claim: &claim_closed,
+        }),
+    )
+    .await;
+    assert!(matches!(closed_result, Err(RunError::Closed)));
+    let seen_closed = req_closed.lock().unwrap().clone();
+    assert!(seen_closed.iter().any(|u| u == SHAREPOINT_SETTINGS_URL));
+    for skipped in [
+        SECURITY_ALERTS_V2_URL,
+        SECURE_SCORES_LATEST_URL,
+        SECURE_SCORE_CONTROL_PROFILES_URL,
+        AUDIT_LOG_QUERIES_URL,
+    ] {
+        assert!(
+            !seen_closed.iter().any(|u| u == skipped),
+            "closed run must stop before {skipped}: {seen_closed:?}"
+        );
+    }
+
+    // (c) Disconnecting Entra mid-M365 stops remaining M365 requests and stores zero checks.
+    let ws_disc = access::random_token().unwrap();
+    let cfg_disc = settings_for(&ws_disc);
+    let claim_disc = requested(&pool, &cfg_disc).await;
+    let req_disc = Arc::new(Mutex::new(Vec::new()));
+    let fetch_disc = LeaseMockFetch {
+        pool: pool.clone(),
+        workspace: ws_disc.clone(),
+        claim_id: claim_disc.id,
+        action: LeaseAction::DisconnectOnSharePoint,
+        requested: req_disc.clone(),
+    };
+    let disc_results = run::collect_all_with_m365(
+        &fetch_disc,
+        &cfg_disc,
+        &entra_rules::EssentialEightSettings::defaults(),
+        &m365_settings,
+        Some(Lease {
+            pool: &pool,
+            claim: &claim_disc,
+        }),
+    )
+    .await
+    .unwrap();
+    let seen_disc = req_disc.lock().unwrap().clone();
+    assert!(seen_disc.iter().any(|u| u == SHAREPOINT_SETTINGS_URL));
+    for skipped in [
+        SECURITY_ALERTS_V2_URL,
+        SECURE_SCORES_LATEST_URL,
+        SECURE_SCORE_CONTROL_PROFILES_URL,
+        AUDIT_LOG_QUERIES_URL,
+    ] {
+        assert!(
+            !seen_disc.iter().any(|u| u == skipped),
+            "disconnected run must stop before {skipped}: {seen_disc:?}"
+        );
+    }
+    let summary = run::record_run_all(&pool, &cfg_disc, &claim_disc, &disc_results, None)
+        .await
+        .unwrap();
+    assert!(summary.disconnected);
+    let stored_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM connector_check_records WHERE workspace_id = $1")
+            .bind(&ws_disc)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stored_count, 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn m365_connector_coverage_reports_uncovered_on_zero_query_truncated_and_partial_runs_without_degrading_entra_health()
+{
+    use open_compliance_connectors::test_settings::{self, Change, Value as SettingValue};
+
+    use crate::test_catalog::tests::{app, database, get, sign_in};
+
+    let pool = database().await;
+    let fresh_id = "11111111-2222-4333-8444-555555555555";
+    let old_truncated_id = "22222222-3333-4444-8555-666666666666";
+
+    let mut zero_queries = compliant();
+    zero_queries.audit_log_activity = observed(AuditLogActivityCollection::default());
+
+    let mut truncated_scanned = compliant();
+    truncated_scanned.audit_log_activity = observed(AuditLogActivityCollection {
+        queries: vec![AuditLogQuery {
+            id: fresh_id.into(),
+            display_name: Some("Truncated query".into()),
+            status: "succeeded".into(),
+            filter_start_at: Some(Utc::now() - chrono::Duration::days(7)),
+            filter_end_at: Some(Utc::now() - chrono::Duration::minutes(5)),
+            is_record_count_limit_exceeded: true,
+        }],
+        scanned_query_ids: vec![fresh_id.into()],
+        records: vec![
+            AuditLogRecord {
+                id: "rec-exch-trunc".into(),
+                service: Some("Exchange".into()),
+                workload: Some("exchange"),
+                created_at: Some(Utc::now() - chrono::Duration::hours(1)),
+                created_at_unparseable: false,
+            },
+            AuditLogRecord {
+                id: "rec-sp-trunc".into(),
+                service: Some("SharePoint".into()),
+                workload: Some("sharepoint"),
+                created_at: Some(Utc::now() - chrono::Duration::hours(1)),
+                created_at_unparseable: false,
+            },
+        ],
+    });
+
+    let mut skipped_old_truncated = compliant();
+    skipped_old_truncated.audit_log_activity = observed(AuditLogActivityCollection {
+        queries: vec![
+            AuditLogQuery {
+                id: fresh_id.into(),
+                display_name: Some("Fresh complete query".into()),
+                status: "succeeded".into(),
+                filter_start_at: Some(Utc::now() - chrono::Duration::days(1)),
+                filter_end_at: Some(Utc::now() - chrono::Duration::minutes(5)),
+                is_record_count_limit_exceeded: false,
+            },
+            AuditLogQuery {
+                id: old_truncated_id.into(),
+                display_name: Some("Older truncated skipped query".into()),
+                status: "succeeded".into(),
+                filter_start_at: Some(Utc::now() - chrono::Duration::days(14)),
+                filter_end_at: Some(Utc::now() - chrono::Duration::days(3)),
+                is_record_count_limit_exceeded: true,
+            },
+        ],
+        scanned_query_ids: vec![fresh_id.into()],
+        records: vec![
+            AuditLogRecord {
+                id: "rec-exch-fresh".into(),
+                service: Some("Exchange".into()),
+                workload: Some("exchange"),
+                created_at: Some(Utc::now() - chrono::Duration::hours(1)),
+                created_at_unparseable: false,
+            },
+            AuditLogRecord {
+                id: "rec-sp-fresh".into(),
+                service: Some("SharePoint".into()),
+                workload: Some("sharepoint"),
+                created_at: Some(Utc::now() - chrono::Duration::hours(1)),
+                created_at_unparseable: false,
+            },
+        ],
+    });
+
+    for (label, snapshot, expected_covers, expected_reasons) in [
+        ("zero queries", zero_queries, false, vec!["source_unavailable"]),
+        ("scanned truncated query", truncated_scanned, false, vec!["pagination_gap"]),
+        (
+            "complete scan skipping older truncated query",
+            skipped_old_truncated,
+            true,
+            Vec::<&str>::new(),
+        ),
+    ] {
+        // Isolate every sub-case in its own workspace so latest-check selection is unambiguous.
+        let workspace = access::random_token().unwrap();
+        let settings = settings_for(&workspace);
+        let deployment = app(&pool, None).layer(Extension(settings.clone()));
+        let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+        let mut tx = pool.begin().await.unwrap();
+        let rule = entra_rules::M365_PARAMETERS[3];
+        test_settings::change(
+            &mut tx,
+            &workspace,
+            rule.rule_id,
+            &rule.parameters[0],
+            Change::Operator {
+                value: SettingValue::Names {
+                    names: vec!["exchange".into(), "sharepoint".into()],
+                },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        test_settings::change(
+            &mut tx,
+            &workspace,
+            rule.rule_id,
+            &rule.parameters[1],
+            Change::Operator {
+                value: SettingValue::Days { days: 7 },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let resolved_e8 = entra_rules::EssentialEightSettings::resolve(&mut tx, &workspace)
+            .await
+            .unwrap();
+        let resolved_m365 = entra_rules::M365Settings::resolve(&mut tx, &workspace)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+
+        let claim = requested(&pool, &settings).await;
+        let run_results = run::results_of_all(&snapshot, &settings, &resolved_e8, &resolved_m365);
+        let summary = run::record_run_all(&pool, &settings, &claim, &run_results, None)
+            .await
+            .unwrap();
+        assert!(summary.complete(), "{label}");
+
+        let (status, entra_view) = get(&deployment, "/api/connectors/entra", &operator).await;
+        assert_eq!(status, StatusCode::OK, "{label}: {entra_view}");
+        assert_eq!(entra_view["health"], "verified", "{label}: {entra_view}");
+
+        let (status, coverage) = get(&deployment, "/api/connector-coverage", &operator).await;
+        assert_eq!(status, StatusCode::OK, "{label}: {coverage}");
+        let entra_cov = coverage["connectors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|connector| connector["provider"] == "entra")
+            .expect("entra connector in /api/connector-coverage");
+        assert_eq!(entra_cov["state"], "healthy", "{label}: {entra_cov}");
+        let audit_test = entra_cov["tests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|test| test["ruleId"] == entra_rules::M365_AUDIT_LOG_ACTIVITY.id)
+            .expect("audit log activity rule in entra connector coverage");
+        assert_eq!(
+            audit_test["covers"], expected_covers,
+            "{label}: {audit_test}"
+        );
+        assert_eq!(
+            audit_test["partialReasons"],
+            serde_json::json!(expected_reasons),
+            "{label}: {audit_test}"
         );
     }
 }

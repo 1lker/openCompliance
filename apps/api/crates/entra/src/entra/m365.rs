@@ -17,9 +17,9 @@ use sqlx::PgConnection;
 use super::{
     Config,
     collect::{
-        MAX_SECURE_SCORE_MILLIS, SecureScoreControlProfile, SecureScoreControlScore, SecurityAlert,
-        SecurityAlertSeverity, SecurityAlertStatus, SharePointDomainRestrictionMode,
-        SharePointSharingCapability, Snapshot,
+        EffectiveControlState, SecureScoreControlOverride, SecureScoreControlProfile,
+        SecureScoreControlScore, SecurityAlert, SecurityAlertSeverity, SecurityAlertStatus,
+        SharePointDomainRestrictionMode, SharePointSharingCapability, Snapshot,
     },
     constants::{
         AUDIT_LOGS_QUERY_ENTRA, AUDIT_LOGS_QUERY_EXCHANGE, AUDIT_LOGS_QUERY_ONEDRIVE,
@@ -78,8 +78,8 @@ pub const M365_SECURITY_ALERTS_TRIAGE: RuleIdentity = rule(
     "microsoft-entra-id-m365-security-alerts-triage",
     "microsoft-entra-id-m365-security-alerts-triage@1",
     &[SECURITY_ALERT_READ],
-    "Microsoft 365 security alerts triaged within SLA",
-    "Active Microsoft 365 and Defender XDR security alerts in the configured severities are resolved or triaged within the workspace's configured SLA.",
+    "Microsoft 365 security alerts resolved within SLA",
+    "Active Microsoft 365 and Defender XDR security alerts in the configured severities are resolved within the workspace's configured maximum open age.",
 );
 
 pub const M365_SECURE_SCORE_CONTROLS: RuleIdentity = rule(
@@ -129,8 +129,8 @@ pub const CATALOG_M365_SECURITY_ALERTS_TRIAGE: CatalogRule = CatalogRule {
     how_to_fix: "Investigate and resolve overdue security alerts in the Microsoft Defender portal, grant SecurityAlert.Read.All on a licensed Microsoft Defender XDR / Microsoft 365 Defender tenant, and configure alert severities and maximum open alert age (hours) in this test's Settings section.",
     versions: &[RuleVersion {
         version: M365_SECURITY_ALERTS_TRIAGE.version,
-        checks: "Reads GET /v1.0/security/alerts_v2 (filtered to unresolved alerts and paged to the last page with Prefer: include-unknown-enum-members) and compares each active alert's createdDateTime against the workspace's configured triage SLA for in-scope severities.",
-        passes_when: "Unresolved security alerts were listed in full, alert severities and maximum open alert age are set, no alert has unclassified status/severity or a missing/corrupt/future createdDateTime, and every active in-scope alert is within the configured SLA (or none are open).",
+        checks: "Reads GET /v1.0/security/alerts_v2 (filtered to unresolved alerts and paged to the last page with Prefer: include-unknown-enum-members) and compares each active alert's createdDateTime against the workspace's configured maximum open alert age for in-scope severities.",
+        passes_when: "Unresolved security alerts were listed in full, alert severities and maximum open alert age are set, no alert has unclassified status/severity or a missing/corrupt/future createdDateTime, and every active in-scope alert is within the configured maximum open age (or none are open).",
         fails_when: "Alert severities and maximum open alert age are set, and at least one observed active security alert in a configured severity has remained open longer than the configured maximum age in hours (including on partial pagination).",
         insufficient_when: "SecurityAlert.Read.All was not granted or the tenant lacks Microsoft Defender XDR / Microsoft 365 Defender (403/404), the access token was rejected (401), pagination stopped before the last page without observing an overdue in-scope alert, any alert had unknown/future status or severity or a missing/unparseable/future createdDateTime, or either operator policy setting is unset or empty.",
     }],
@@ -138,14 +138,14 @@ pub const CATALOG_M365_SECURITY_ALERTS_TRIAGE: CatalogRule = CatalogRule {
 
 pub const CATALOG_M365_SECURE_SCORE_CONTROLS: CatalogRule = CatalogRule {
     rule: M365_SECURE_SCORE_CONTROLS,
-    resource_scope: "Latest daily Microsoft Secure Score posture snapshot (GET /v1.0/security/secureScores?$top=1) and control profiles (GET /v1.0/security/secureScoreControlProfiles). Secure Score is aggregated daily posture telemetry rather than raw Exchange or Purview policy proof, and portal controlStateUpdates (ignored, thirdParty, alternate) are not treated as passing.",
+    resource_scope: "Latest daily Microsoft Secure Score posture snapshot (GET /v1.0/security/secureScores?$top=1) and control profiles (GET /v1.0/security/secureScoreControlProfiles). Secure Score is aggregated daily posture telemetry rather than raw Exchange or Purview policy proof, and non-default portal controlStateUpdates overrides (such as ThirdParty, Alternate, Ignored, or RiskAccepted) never settle to passing even when Microsoft awards full points.",
     how_to_fix: "Implement each required Microsoft Secure Score control in Microsoft 365 until it earns full points (score == maxScore), wait for the daily Secure Score snapshot to refresh, grant SecurityEvents.Read.All, and configure required Secure Score control IDs and maximum snapshot age in this test's Settings section.",
     versions: &[RuleVersion {
         version: M365_SECURE_SCORE_CONTROLS.version,
-        checks: "Reads the latest Microsoft Secure Score snapshot and control profiles, verifies snapshot freshness within max_snapshot_age_days, and checks that every required control ID achieves full points (score == maxScore > 0). Secure Score is aggregated daily posture telemetry (lagging policy changes), not raw Exchange/Purview configuration proof; controlStateUpdates such as ignored, thirdParty, or alternate are never treated as passing without full points.",
-        passes_when: "Both Secure Score endpoints were read in full with no conflicting duplicate control entries, required controls and maximum snapshot age are set, the latest snapshot is fresh, and every required control is present, non-deprecated, and scores full points (score == maxScore > 0).",
+        checks: "Reads the latest Microsoft Secure Score snapshot and control profiles, verifies snapshot freshness within max_snapshot_age_days, and checks that every required control ID achieves full points (score == maxScore > 0) with Default portal state. Secure Score is aggregated daily posture telemetry (lagging policy changes), not raw Exchange/Purview configuration proof; non-default portal controlStateUpdates overrides (such as ThirdParty, Alternate, Ignored, or RiskAccepted) never settle to passing even when Microsoft awards full points, because Microsoft has no visibility into completeness of third-party or alternate implementations.",
+        passes_when: "Both Secure Score endpoints were read in full with no conflicting duplicate control entries, required controls and maximum snapshot age are set, the latest snapshot is fresh, and every required control is present, non-deprecated, has Default portal control state (no non-default controlStateUpdates override), and scores full points (score == maxScore > 0).",
         fails_when: "Both Secure Score endpoints were read, operator settings are set, the latest snapshot is fresh, and at least one required non-deprecated control scores fewer points than its positive maxScore.",
-        insufficient_when: "SecurityEvents.Read.All was not granted or Secure Score returned 403/404 or an empty snapshot list (unlicensed / not enabled), the access token was rejected (401), profiles failed or truncated, duplicate control entries conflicted, the snapshot timestamp is missing, corrupt, future, or older than max_snapshot_age_days, a required control is missing, deprecated, corrupt, or has zero maxScore, or either operator setting is unset or empty.",
+        insufficient_when: "SecurityEvents.Read.All was not granted or Secure Score returned 403/404 or an empty snapshot list (unlicensed / not enabled), the access token was rejected (401), profiles failed or truncated, duplicate control entries conflicted, the snapshot timestamp is missing, corrupt, future, or older than max_snapshot_age_days, a required control is missing, deprecated, corrupt, has zero maxScore, or has a non-default or corrupt portal controlStateUpdates override, or either operator setting is unset or empty.",
     }],
 };
 
@@ -156,9 +156,9 @@ pub const CATALOG_M365_AUDIT_LOG_ACTIVITY: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: M365_AUDIT_LOG_ACTIVITY.version,
         checks: "Lists succeeded Microsoft Purview Unified Audit Log queries via GET /v1.0/security/auditLog/queries and scans their records (strictly GET, using Prefer: include-unknown-enum-members and validating every query GUID before reading records) to confirm recent audit records exist for every required workload within audit_activity_window_days. Because GET /v1.0/security/auditLog/queries exposes only queries created under the same app registration context and cannot read UnifiedAuditLogIngestionEnabled directly, missing or truncated results record insufficient evidence rather than passing or failing.",
-        passes_when: "Queries and scanned records were read in full with zero corrupt or future timestamps, required workloads and activity window are set, and every required workload has at least one verified audit record within audit_activity_window_days.",
+        passes_when: "Queries and scanned records were read in full with zero truncated scanned queries (isRecordCountLimitExceeded=false) and zero corrupt or future timestamps, required workloads and activity window are set, and every required workload has at least one verified audit record within audit_activity_window_days.",
         fails_when: "This check never records Failed on empty or missing search results because Microsoft Graph GET /v1.0/security/auditLog/queries cannot distinguish disabled Unified Audit Logging from low activity, query truncation (isRecordCountLimitExceeded), or missing app-context search jobs.",
-        insufficient_when: "AuditLogsQuery-*.Read.All permissions were not granted or the tenant lacks Microsoft Purview Audit or is outside the global cloud (403/404), the access token was rejected (401), a query ID was invalid, pagination failed, any record had a missing/corrupt/future createdDateTime, no succeeded app-context queries or records covered a required workload within the window (including when Microsoft truncated results with isRecordCountLimitExceeded), or either operator setting is unset or empty.",
+        insufficient_when: "AuditLogsQuery-*.Read.All permissions were not granted or the tenant lacks Microsoft Purview Audit or is outside the global cloud (403/404), the access token was rejected (401), a query ID was invalid, pagination failed, any scanned query was truncated (isRecordCountLimitExceeded=true), any record had a missing/corrupt/future createdDateTime, no succeeded app-context queries or records covered a required workload within the window, or either operator setting is unset or empty.",
     }],
 };
 
@@ -260,7 +260,7 @@ pub const REQUIRE_LEGACY_AUTH_DISABLED: Parameter = Parameter {
 pub const ALERT_SEVERITIES: Parameter = Parameter {
     key: "alert_severities",
     label: "Alert severities in scope",
-    description: "Microsoft 365 and Defender XDR security alert severities that must be triaged within the configured SLA.",
+    description: "Microsoft 365 and Defender XDR security alert severities that must be resolved within the configured maximum open age.",
     kind: Kind::Names,
     default: None,
     valid_name: valid_alert_severity,
@@ -388,7 +388,10 @@ pub const M365_PARAMETER_INPUTS: &[RuleParameterInput] = &[
         key: MAX_OPEN_ALERT_AGE_HOURS.key,
         input: ParameterInput {
             control: Control::Hours,
-            bounds: Some(Bounds { min: 1, max: None }),
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(u32::MAX),
+            }),
             options: &[],
         },
     },
@@ -1209,25 +1212,24 @@ fn evaluate_sharepoint_external_sharing(
             ));
         }
 
-        if coverage.state() != CoverageState::Unknown && settled == Outcome::InsufficientEvidence {
-            let mut missing_params: Vec<&Parameter> = Vec::new();
-            if max_capability.is_none() {
-                missing_params.push(&MAX_SHARING_CAPABILITY);
-            }
-            if required_mode.is_none() {
-                missing_params.push(&REQUIRED_DOMAIN_RESTRICTION_MODE);
-            }
-            if require_legacy_disabled.is_none() {
-                missing_params.push(&REQUIRE_LEGACY_AUTH_DISABLED);
-            }
-            if !missing_params.is_empty() {
-                coverage = coverage.and(true, CoverageReason::SettingNotSet);
-                for parameter in missing_params {
-                    blocking_settings.push(parameter.key);
-                    fixed_facts.push(setting_missing_obs(parameter, finished_at));
-                }
-            }
+        let mut missing_params: Vec<&Parameter> = Vec::new();
+        if max_capability.is_none() {
+            missing_params.push(&MAX_SHARING_CAPABILITY);
         }
+        if required_mode.is_none() {
+            missing_params.push(&REQUIRED_DOMAIN_RESTRICTION_MODE);
+        }
+        if require_legacy_disabled.is_none() {
+            missing_params.push(&REQUIRE_LEGACY_AUTH_DISABLED);
+        }
+        attach_missing_settings(
+            &mut coverage,
+            settled,
+            &missing_params,
+            &mut blocking_settings,
+            &mut fixed_facts,
+            finished_at,
+        );
 
         let summary_detail = match (max_capability, required_mode, require_legacy_disabled) {
             (Some(max_cap), Some(req_mode), Some(req_legacy)) => {
@@ -1657,19 +1659,19 @@ fn evaluate_security_alerts_triage(
                     .collect();
                 if !overdue_severities.is_empty() {
                     format!(
-                        "Failed: active security alerts in severity {} exceed the {hours}-hour triage SLA.",
+                        "Failed: active security alerts in severity {} exceed the {hours}-hour resolution SLA.",
                         overdue_severities.join(", ")
                     )
                 } else if !inputs.listed {
-                    "Insufficient evidence: alert listing stopped before the last page and no observed in-scope alert exceeded the triage SLA.".to_owned()
+                    "Insufficient evidence: alert listing stopped before the last page and no observed in-scope alert exceeded the resolution SLA.".to_owned()
                 } else if inputs.unclassified_alerts > 0 || inputs.corrupt_timestamp_alerts > 0 {
                     format!(
-                        "Insufficient evidence: {} unclassified alert(s) and {} alert(s) with missing, corrupt, or future createdDateTime prevent verifying full triage compliance.",
+                        "Insufficient evidence: {} unclassified alert(s) and {} alert(s) with missing, corrupt, or future createdDateTime prevent verifying full alert resolution compliance.",
                         inputs.unclassified_alerts, inputs.corrupt_timestamp_alerts
                     )
                 } else {
                     format!(
-                        "Passed: every active alert in configured severities ({}) is within the {hours}-hour triage SLA.",
+                        "Passed: every active alert in configured severities ({}) is within the {hours}-hour resolution SLA.",
                         in_scope
                             .iter()
                             .map(String::as_str)
@@ -1678,7 +1680,7 @@ fn evaluate_security_alerts_triage(
                     )
                 }
             }
-            _ => "Waiting on required operator settings before evaluating Microsoft 365 security alert triage SLA.".to_owned(),
+            _ => "Waiting on required operator settings before evaluating Microsoft 365 security alert resolution SLA.".to_owned(),
         };
         fixed_facts.push(obs(
             "summary:evaluation",
@@ -1747,12 +1749,12 @@ fn evaluate_security_alerts_triage(
 
     let description = match settled {
         Outcome::Passed => {
-            "Active Microsoft 365 security alerts in the configured severities are within the workspace's triage SLA."
+            "Active Microsoft 365 security alerts in the configured severities are within the workspace's resolution SLA."
         }
         Outcome::Failed => {
-            "One or more active Microsoft 365 security alerts in the configured severities exceed the workspace's triage SLA."
+            "One or more active Microsoft 365 security alerts in the configured severities exceed the workspace's resolution SLA."
         }
-        _ => "Microsoft 365 security alert triage compliance could not be verified in full.",
+        _ => "Microsoft 365 security alert resolution compliance could not be verified in full.",
     };
     let judged_value = serde_json::to_value(&inputs).unwrap_or_default();
 
@@ -1803,16 +1805,23 @@ fn parse_required_control_names(settings: &Settings) -> Option<Vec<String>> {
     (!set.is_empty()).then(|| set.into_iter().collect())
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct SecureScoreControlState {
-    control_name: String,
+struct EvaluatedSecureScoreControl<'a> {
     in_snapshot: bool,
     profile_present: bool,
     deprecated: bool,
     score_millis: Option<u64>,
     max_score_millis: Option<u64>,
     corrupt_score: bool,
+    control_state: Option<&'a EffectiveControlState>,
+}
+
+fn is_canonical_control_name(name: &str) -> bool {
+    valid_secure_score_control_name(name) && !name.bytes().any(|byte| byte.is_ascii_uppercase())
+}
+
+fn is_strictly_sorted_canonical_names(names: &[String]) -> bool {
+    names.iter().all(|name| is_canonical_control_name(name))
+        && names.windows(2).all(|pair| pair[0] < pair[1])
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -1823,38 +1832,49 @@ struct SecureScoreInputs {
     snapshot_created_at: Option<DateTime<Utc>>,
     corrupt_snapshot_timestamp: bool,
     duplicate_control_conflict: bool,
-    controls: Vec<SecureScoreControlState>,
+    /// Required controls present in snapshot & profiles, non-deprecated, non-corrupt,
+    /// effective state == Default, and `score == maxScore > 0`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    passed: Vec<String>,
+    /// Required controls present in snapshot & profiles, non-deprecated, non-corrupt,
+    /// and `0 <= score < maxScore` (`maxScore > 0`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    failed: Vec<String>,
+    /// Required controls with `score == maxScore > 0` (non-deprecated, non-corrupt score)
+    /// whose latest `controlStateUpdates` entry is a non-default portal override,
+    /// grouped by override state. Never settles to `Passed`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    overridden: BTreeMap<SecureScoreControlOverride, Vec<String>>,
 }
 
 impl SecureScoreInputs {
     fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
-        let names_valid = self.controls.iter().all(|control| {
-            valid_secure_score_control_name(&control.control_name)
-                && !control
-                    .control_name
-                    .bytes()
-                    .any(|byte| byte.is_ascii_uppercase())
-                && (control.in_snapshot || control.profile_present)
-                && (!control.in_snapshot || self.score_read)
-                && (!control.profile_present || self.profiles_listed)
-                && (control.in_snapshot || control.score_millis.is_none())
-                && (control.profile_present
-                    || (!control.deprecated && control.max_score_millis.is_none()))
-                && control
-                    .score_millis
-                    .is_none_or(|value| value <= MAX_SECURE_SCORE_MILLIS)
-                && control
-                    .max_score_millis
-                    .is_none_or(|value| value <= MAX_SECURE_SCORE_MILLIS)
-                && (!control.corrupt_score
-                    || (control.in_snapshot && control.score_millis.is_none())
-                    || (control.profile_present && control.max_score_millis.is_none()))
-        });
-        let strictly_sorted = self
-            .controls
-            .windows(2)
-            .all(|pair| pair[0].control_name < pair[1].control_name);
-        if !names_valid || !strictly_sorted {
+        if !is_strictly_sorted_canonical_names(&self.passed)
+            || !is_strictly_sorted_canonical_names(&self.failed)
+        {
+            return false;
+        }
+        if self
+            .overridden
+            .values()
+            .any(|names| names.is_empty() || !is_strictly_sorted_canonical_names(names))
+        {
+            return false;
+        }
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        for name in self
+            .passed
+            .iter()
+            .chain(&self.failed)
+            .chain(self.overridden.values().flatten())
+        {
+            if !seen.insert(name.as_str()) {
+                return false;
+            }
+        }
+        if (!self.score_read || !self.profiles_listed)
+            && (!self.passed.is_empty() || !self.failed.is_empty() || !self.overridden.is_empty())
+        {
             return false;
         }
         if self.snapshot_created_at.is_some_and(|ts| ts > finished_at) {
@@ -1868,10 +1888,7 @@ impl SecureScoreInputs {
         {
             return false;
         }
-        if !self.score_read
-            && !self.profiles_listed
-            && (!self.controls.is_empty() || self.duplicate_control_conflict)
-        {
+        if !self.score_read && !self.profiles_listed && self.duplicate_control_conflict {
             return false;
         }
         true
@@ -1907,27 +1924,14 @@ fn secure_score_outcome(
     let mut any_failed = false;
     let mut any_indeterminate = false;
     for required in &required_controls {
-        let Some(state) = inputs
-            .controls
-            .iter()
-            .find(|control| control.control_name == *required)
-        else {
+        if inputs.failed.binary_search(required).is_ok() {
+            any_failed = true;
+        } else if inputs.passed.binary_search(required).is_ok() {
+            // Satisfied.
+        } else {
+            // Either portal-overridden (`inputs.overridden`) or absent (missing, deprecated,
+            // zero maxScore, corrupt score, or corrupt controlStateUpdates).
             any_indeterminate = true;
-            continue;
-        };
-        if !state.in_snapshot || !state.profile_present || state.deprecated || state.corrupt_score {
-            any_indeterminate = true;
-            continue;
-        }
-        match (state.score_millis, state.max_score_millis) {
-            (Some(score), Some(max_score)) if max_score > 0 && score <= max_score => {
-                if score < max_score {
-                    any_failed = true;
-                }
-            }
-            _ => {
-                any_indeterminate = true;
-            }
         }
     }
 
@@ -2026,12 +2030,11 @@ fn evaluate_secure_score_controls(
         .chain(profile_by_name.keys())
         .cloned()
         .collect();
-    let mut merged: BTreeMap<String, SecureScoreControlState> = BTreeMap::new();
+    let mut merged: BTreeMap<String, EvaluatedSecureScoreControl<'_>> = BTreeMap::new();
     for name in &all_control_names {
         let score_entry = score_by_name.get(name).copied();
         let profile_entry = profile_by_name.get(name).copied();
-        let state = SecureScoreControlState {
-            control_name: name.clone(),
+        let state = EvaluatedSecureScoreControl {
             in_snapshot: score_entry.is_some(),
             profile_present: profile_entry.is_some(),
             deprecated: profile_entry.is_some_and(|profile| profile.deprecated),
@@ -2039,6 +2042,7 @@ fn evaluate_secure_score_controls(
             max_score_millis: profile_entry.and_then(|profile| profile.max_score_millis),
             corrupt_score: score_entry.is_some_and(|entry| entry.corrupt_score)
                 || profile_entry.is_some_and(|profile| profile.corrupt_max_score),
+            control_state: profile_entry.map(|profile| &profile.control_state),
         };
         merged.insert(name.clone(), state);
     }
@@ -2046,16 +2050,49 @@ fn evaluate_secure_score_controls(
     let required_controls = parse_required_control_names(settings);
     let max_age_days = parse_positive_days_setting(settings, MAX_SNAPSHOT_AGE_DAYS.key);
 
-    // Record the state of every configured required control present in snapshot/profiles inside
-    // `judged` so offline replay verifies exact outcomes while keeping `judged` bounded even on
-    // tenants with hundreds of control profiles.
-    let judged_controls: Vec<SecureScoreControlState> = match &required_controls {
-        Some(required) => required
-            .iter()
-            .filter_map(|name| merged.get(name).cloned())
-            .collect(),
-        None => Vec::new(),
-    };
+    // Group evaluated required controls into strictly pairwise-disjoint compact buckets so every
+    // accepted `required_control_names` list produces a replayable receipt within
+    // `portable::MAX_BYTES` without inventing extra caps.
+    let mut passed = Vec::new();
+    let mut failed = Vec::new();
+    let mut overridden: BTreeMap<SecureScoreControlOverride, Vec<String>> = BTreeMap::new();
+    if score_read
+        && profiles_listed
+        && let Some(required) = &required_controls
+    {
+        for name in required {
+            let Some(state) = merged.get(name) else {
+                continue;
+            };
+            let Some(control_state) = state.control_state else {
+                continue;
+            };
+            if !state.in_snapshot
+                || !state.profile_present
+                || state.deprecated
+                || state.corrupt_score
+                || matches!(control_state, EffectiveControlState::Corrupt)
+            {
+                continue;
+            }
+            if let (Some(score), Some(max_score)) = (state.score_millis, state.max_score_millis)
+                && max_score > 0
+                && score <= max_score
+            {
+                if score < max_score {
+                    failed.push(name.clone());
+                } else {
+                    match control_state {
+                        EffectiveControlState::Default => passed.push(name.clone()),
+                        EffectiveControlState::Override { kind, .. } => {
+                            overridden.entry(*kind).or_default().push(name.clone());
+                        }
+                        EffectiveControlState::Corrupt => {}
+                    }
+                }
+            }
+        }
+    }
 
     let inputs = SecureScoreInputs {
         score_read,
@@ -2063,7 +2100,9 @@ fn evaluate_secure_score_controls(
         snapshot_created_at,
         corrupt_snapshot_timestamp,
         duplicate_control_conflict,
-        controls: judged_controls,
+        passed,
+        failed,
+        overridden,
     };
 
     let evaluated = secure_score_outcome(&inputs, settings, finished_at);
@@ -2113,7 +2152,7 @@ fn evaluate_secure_score_controls(
         obs(
             "summary:secure-score-semantics",
             "Secure Score telemetry semantics",
-            "Microsoft Secure Score reports aggregated daily posture telemetry (which may lag live configuration changes) rather than raw Exchange or Purview policy proof. Portal controlStateUpdates (ignored, thirdParty, alternate) are not treated as passing without full points (score == maxScore > 0).",
+            "Microsoft Secure Score reports aggregated daily posture telemetry (which may lag live configuration changes) rather than raw Exchange or Purview policy proof. Non-default portal controlStateUpdates overrides (such as ThirdParty, Alternate, Ignored, or RiskAccepted) never settle to passing even when Microsoft awards full points (score == maxScore > 0), because Microsoft has no visibility into completeness of third-party or alternate implementations.",
             latest_observed_at,
             finished_at,
         ),
@@ -2178,48 +2217,24 @@ fn evaluate_secure_score_controls(
                             created_at.to_rfc3339()
                         )
                     } else {
-                        let mut failed_names = Vec::new();
-                        let mut indeterminate_names = Vec::new();
-                        for name in required {
-                            match merged.get(name) {
-                                Some(state)
-                                    if state.in_snapshot
-                                        && state.profile_present
-                                        && !state.deprecated
-                                        && !state.corrupt_score =>
-                                {
-                                    match (state.score_millis, state.max_score_millis) {
-                                        (Some(score), Some(max_score))
-                                            if max_score > 0 && score == max_score => {}
-                                        (Some(score), Some(max_score))
-                                            if max_score > 0 && score < max_score =>
-                                        {
-                                            failed_names.push(format!(
-                                                "{name} ({}/{})",
-                                                format_score_millis(score),
-                                                format_score_millis(max_score)
-                                            ));
-                                        }
-                                        _ => indeterminate_names.push(name.clone()),
-                                    }
-                                }
-                                _ => indeterminate_names.push(name.clone()),
-                            }
-                        }
-                        if !failed_names.is_empty() {
+                        let total = required.len();
+                        let failed_count = inputs.failed.len();
+                        let overridden_count: usize =
+                            inputs.overridden.values().map(Vec::len).sum();
+                        let passed_count = inputs.passed.len();
+                        let indeterminate_count =
+                            total.saturating_sub(passed_count + failed_count + overridden_count);
+                        if failed_count > 0 {
                             format!(
-                                "Failed: required Secure Score control(s) below full points: {}.",
-                                failed_names.join(", ")
+                                "Failed: {failed_count} of {total} required Secure Score control(s) scored below full points (portal-overridden: {overridden_count}; missing, deprecated, zero-max, or corrupt: {indeterminate_count})."
                             )
-                        } else if !indeterminate_names.is_empty() {
+                        } else if overridden_count > 0 || indeterminate_count > 0 {
                             format!(
-                                "Insufficient evidence: required Secure Score control(s) missing, deprecated, zero-max, or corrupt: {}.",
-                                indeterminate_names.join(", ")
+                                "Insufficient evidence: of {total} required Secure Score control(s), {passed_count} passed, {overridden_count} have a non-default portal controlStateUpdates override, and {indeterminate_count} are missing, deprecated, zero-max, or corrupt."
                             )
                         } else {
                             format!(
-                                "Passed: all {} required Secure Score control(s) achieved full points in a fresh snapshot.",
-                                required.len()
+                                "Passed: all {total} required Secure Score control(s) achieved full points with Default portal state in a fresh snapshot."
                             )
                         }
                     }
@@ -2255,17 +2270,27 @@ fn evaluate_secure_score_controls(
             .or_else(|| score_entry.and_then(|s| s.control_category.as_deref()))
             .unwrap_or("unknown");
         let detail = match state {
-            Some(st) => format!(
-                "{title} (service: {service}; inSnapshot: {}; profilePresent: {}; deprecated: {}; score: {}; maxScore: {}; corruptScore: {}).",
-                st.in_snapshot,
-                st.profile_present,
-                st.deprecated,
-                st.score_millis
-                    .map_or_else(|| "none".to_owned(), format_score_millis),
-                st.max_score_millis
-                    .map_or_else(|| "none".to_owned(), format_score_millis),
-                st.corrupt_score
-            ),
+            Some(st) => {
+                let control_state_text = match st.control_state {
+                    Some(EffectiveControlState::Default) => "Default".to_owned(),
+                    Some(EffectiveControlState::Override { kind, raw }) => {
+                        format!("{raw} ({}, portal override)", kind.as_str())
+                    }
+                    Some(EffectiveControlState::Corrupt) => "corrupt".to_owned(),
+                    None => "not observed".to_owned(),
+                };
+                format!(
+                    "{title} (service: {service}; inSnapshot: {}; profilePresent: {}; deprecated: {}; controlState: {control_state_text}; score: {}; maxScore: {}; corruptScore: {}).",
+                    st.in_snapshot,
+                    st.profile_present,
+                    st.deprecated,
+                    st.score_millis
+                        .map_or_else(|| "none".to_owned(), format_score_millis),
+                    st.max_score_millis
+                        .map_or_else(|| "none".to_owned(), format_score_millis),
+                    st.corrupt_score
+                )
+            }
             None => "Required Secure Score control was absent from both the latest snapshot and control profiles.".to_owned(),
         };
         obs(
@@ -2279,7 +2304,31 @@ fn evaluate_secure_score_controls(
 
     if observed_any {
         if let Some(required) = &required_controls {
+            let mut failed_tier = Vec::new();
+            let mut overridden_tier = Vec::new();
+            let mut indeterminate_tier = Vec::new();
+            let mut passed_tier = Vec::new();
             for name in required {
+                if inputs.failed.binary_search(name).is_ok() {
+                    failed_tier.push(name);
+                } else if inputs
+                    .overridden
+                    .values()
+                    .any(|list| list.binary_search(name).is_ok())
+                {
+                    overridden_tier.push(name);
+                } else if inputs.passed.binary_search(name).is_ok() {
+                    passed_tier.push(name);
+                } else {
+                    indeterminate_tier.push(name);
+                }
+            }
+            for name in failed_tier
+                .into_iter()
+                .chain(overridden_tier)
+                .chain(indeterminate_tier)
+                .chain(passed_tier)
+            {
                 if emitted.insert(name.clone()) {
                     item_facts.push(build_control_obs(name));
                 }
@@ -2294,7 +2343,7 @@ fn evaluate_secure_score_controls(
 
     let description = match settled {
         Outcome::Passed => {
-            "All required Microsoft Secure Score controls report full points in a recent posture snapshot."
+            "All required Microsoft Secure Score controls report full points with Default portal state in a recent posture snapshot."
         }
         Outcome::Failed => {
             "One or more required Microsoft Secure Score controls report less than full points."
@@ -2341,7 +2390,7 @@ fn is_canonical_audit_workload(value: &str) -> bool {
     matches!(value, "entra" | "exchange" | "onedrive" | "sharepoint")
 }
 
-fn parse_required_audit_workloads(settings: &Settings) -> Option<BTreeSet<String>> {
+pub(crate) fn parse_required_audit_workloads(settings: &Settings) -> Option<BTreeSet<String>> {
     let names = non_empty_names(settings, REQUIRED_AUDIT_WORKLOADS.key)?;
     let mut set = BTreeSet::new();
     for raw in names {
@@ -2419,6 +2468,7 @@ fn audit_log_activity_outcome(
     };
     if !inputs.queries_listed
         || inputs.succeeded_query_count == 0
+        || inputs.records_limit_exceeded_queries > 0
         || inputs.corrupt_timestamp_records > 0
     {
         return Outcome::InsufficientEvidence;
@@ -2472,13 +2522,21 @@ fn evaluate_audit_log_activity(
     ]
     .join(", ");
 
-    let (mut coverage, inputs) = match &snapshot.audit_log_activity.value {
+    let (mut coverage, inputs, scanned_set) = match &snapshot.audit_log_activity.value {
         Ok(activity) => {
             let succeeded_query_count = activity.queries.len();
+            let scanned_set: BTreeSet<String> = activity
+                .scanned_query_ids
+                .iter()
+                .map(|id| id.to_ascii_lowercase())
+                .collect();
             let records_limit_exceeded_queries = activity
                 .queries
                 .iter()
-                .filter(|query| query.is_record_count_limit_exceeded)
+                .filter(|query| {
+                    scanned_set.contains(&query.id.to_ascii_lowercase())
+                        && query.is_record_count_limit_exceeded
+                })
                 .count();
             let mut corrupt_timestamp_records = 0usize;
             let mut by_workload: BTreeMap<&'static str, AuditWorkloadActivity> = BTreeMap::new();
@@ -2517,8 +2575,13 @@ fn evaluate_audit_log_activity(
                 }
             }
 
+            let mut cov = Coverage::complete();
+            if records_limit_exceeded_queries > 0 {
+                cov = cov.and(true, CoverageReason::PaginationGap);
+            }
+
             (
-                Coverage::complete(),
+                cov,
                 AuditLogActivityInputs {
                     queries_listed: true,
                     succeeded_query_count,
@@ -2526,6 +2589,7 @@ fn evaluate_audit_log_activity(
                     corrupt_timestamp_records,
                     workloads: by_workload.into_values().collect(),
                 },
+                scanned_set,
             )
         }
         Err(error) => (
@@ -2537,6 +2601,7 @@ fn evaluate_audit_log_activity(
                 corrupt_timestamp_records: 0,
                 workloads: Vec::new(),
             },
+            BTreeSet::new(),
         ),
     };
 
@@ -2580,7 +2645,7 @@ fn evaluate_audit_log_activity(
             "summary:record-count-limit-exceeded",
             "Truncated Purview audit query results",
             format!(
-                "Microsoft Graph reported isRecordCountLimitExceeded=true on {} succeeded audit log query/queries; result sets were truncated by Microsoft and may omit matching workload records.",
+                "Microsoft Graph reported isRecordCountLimitExceeded=true on {} scanned audit log query/queries; result sets were truncated by Microsoft and may omit matching workload records.",
                 inputs.records_limit_exceeded_queries
             ),
             observed_at,
@@ -2604,6 +2669,12 @@ fn evaluate_audit_log_activity(
         &mut fixed_facts,
         finished_at,
     );
+    if coverage.state() == CoverageState::Complete && settled == Outcome::InsufficientEvidence {
+        coverage = coverage.and(
+            inputs.succeeded_query_count > 0,
+            CoverageReason::SourceUnavailable,
+        );
+    }
 
     let mut item_facts = Vec::new();
     if let Ok(activity) = &snapshot.audit_log_activity.value {
@@ -2628,7 +2699,7 @@ fn evaluate_audit_log_activity(
             "summary:audit-activity",
             "Observed Unified Audit Log activity",
             format!(
-                "Succeeded queries: {}; scanned queries: {}; truncated queries: {}; corrupt or future record timestamps: {}; canonical workloads observed: {observed_workloads_text}.",
+                "Succeeded queries: {}; scanned queries: {}; truncated scanned queries: {}; corrupt or future record timestamps: {}; canonical workloads observed: {observed_workloads_text}.",
                 inputs.succeeded_query_count,
                 activity.scanned_query_ids.len(),
                 inputs.records_limit_exceeded_queries,
@@ -2647,6 +2718,11 @@ fn evaluate_audit_log_activity(
                     )
                 } else if inputs.succeeded_query_count == 0 {
                     "Insufficient evidence: zero succeeded Purview Unified Audit Log queries exist under this Entra app registration's authentication context.".to_owned()
+                } else if inputs.records_limit_exceeded_queries > 0 {
+                    format!(
+                        "Insufficient evidence: {} scanned Purview Unified Audit Log query/queries hit Microsoft's record count limit (isRecordCountLimitExceeded=true), so audit activity could not be verified in full.",
+                        inputs.records_limit_exceeded_queries
+                    )
                 } else {
                     let window_secs = u128::from(days) * 86_400;
                     let missing: Vec<String> = required
@@ -2673,13 +2749,8 @@ fn evaluate_audit_log_activity(
                                 .join(", ")
                         )
                     } else {
-                        let truncation_note = if inputs.records_limit_exceeded_queries > 0 {
-                            " One or more queries were truncated by Microsoft (isRecordCountLimitExceeded=true)."
-                        } else {
-                            ""
-                        };
                         format!(
-                            "Insufficient evidence: no audit log record within the last {days} day(s) was observed for workload(s): {}.{truncation_note}",
+                            "Insufficient evidence: no audit log record within the last {days} day(s) was observed for workload(s): {}.",
                             missing.join(", ")
                         )
                     }
@@ -2718,11 +2789,6 @@ fn evaluate_audit_log_activity(
             ));
         }
 
-        let scanned_set: BTreeSet<String> = activity
-            .scanned_query_ids
-            .iter()
-            .map(|id| id.to_ascii_lowercase())
-            .collect();
         let mut emitted_queries = BTreeSet::new();
         for query in &activity.queries {
             let id_lower = query.id.to_ascii_lowercase();
@@ -2739,7 +2805,7 @@ fn evaluate_audit_log_activity(
             let scan_state = if scanned_set.contains(&id_lower) {
                 "scanned"
             } else {
-                "skipped (all four workloads already had newer verified records)"
+                "skipped (required workloads already had newer verified records)"
             };
             item_facts.push(obs(
                 format!("query:{id_lower}"),
