@@ -79,6 +79,9 @@ export function useWorkspaceSession() {
   const {
     search,
     view: requestedView,
+    notFound,
+    notFoundRef,
+    locationHref,
     navRevision,
     navRevisionRef,
     bumpNavRevision,
@@ -94,13 +97,13 @@ export function useWorkspaceSession() {
     access?.role,
   );
   const view = requestedView;
-  const focusedException = view === "evidence" && isFocusedExceptionRoute(search);
-  const evidenceDocuments = view === "evidence" && isEvidenceDocumentsRoute(search);
-  const evidenceRequests = view === "evidence" && isEvidenceRequestsRoute(search);
+  const focusedException = !notFound && view === "evidence" && isFocusedExceptionRoute(search);
+  const evidenceDocuments = !notFound && view === "evidence" && isEvidenceDocumentsRoute(search);
+  const evidenceRequests = !notFound && view === "evidence" && isEvidenceRequestsRoute(search);
   const evidenceSessionRoute = focusedException || evidenceDocuments || evidenceRequests;
-  const checkView = isCheckView(view) && !evidenceSessionRoute;
-  const sessionView = isSessionView(view) || evidenceSessionRoute;
-  const protectedView = isProtectedView(view);
+  const checkView = !notFound && isCheckView(view) && !evidenceSessionRoute;
+  const sessionView = notFound || isSessionView(view) || evidenceSessionRoute;
+  const protectedView = notFound || isProtectedView(view);
 
   const {
     reviewedByCheckId,
@@ -221,6 +224,7 @@ export function useWorkspaceSession() {
   const { signedIn, land: landAfterSignIn, consumeLanding } = useSignInLanding({
     access,
     searchRef,
+    notFoundRef,
     onNavigateSearch,
     refresh,
   });
@@ -283,9 +287,11 @@ export function useWorkspaceSession() {
   });
 
   // The home path shows the overview; a role that cannot see it is sent on to its start screen.
+  // An unknown address never triggers the start-screen redirect.
   const startView = access ? roleStartView(access) : undefined;
   const needsStartRedirect =
-    startView !== undefined
+    !notFound
+    && startView !== undefined
     && view === "overview"
     && isRoleRestricted(access, "overview")
     && state.kind !== "loading"
@@ -324,11 +330,13 @@ export function useWorkspaceSession() {
 
   const shellView: WorkspaceView = needsStartRedirect && startView ? startView : view;
   const refused = refusal !== undefined && refusal.navRevision === navRevision && refusal.sessionKey === sessionKey;
-  const roleRestricted = isRouteRestricted(access, view, evidenceSessionRoute, evidenceRequests, evidenceDocuments) || refused;
+  const roleRestricted = !notFound && (isRouteRestricted(access, view, evidenceSessionRoute, evidenceRequests, evidenceDocuments) || refused);
 
   return {
     search,
     view,
+    notFound,
+    locationHref,
     focusedException,
     evidenceDocuments,
     evidenceRequests,

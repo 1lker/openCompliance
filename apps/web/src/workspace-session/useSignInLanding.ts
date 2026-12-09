@@ -4,13 +4,28 @@ import { hrefForViewSearch, viewPaths, viewSearchForLocation } from "../routes/p
 import { startHref } from "../workspace-nav";
 import { isRoleRestricted, parseView, roleStartView } from "./selectors";
 
+function safeReturnPath(path: string): string | undefined {
+  if (
+    !path.startsWith("/")
+    || path.startsWith("//")
+    || path === "/api"
+    || path.startsWith("/api/")
+    || path.includes("\\")
+    || path.includes("#")
+  ) {
+    return undefined;
+  }
+  return path;
+}
+
 /** A sign-in on the Overview opens the role's start screen; a sign-in on any other view keeps the address asked for. */
 function signInOpensStart(requested: string): boolean {
   return parseView(requested) === "overview";
 }
 
 /** Where a sign-in that loads the page again (the example role chooser) goes: the same rule as a sign-in in place. */
-export function signInHref(admitted: WorkspaceAccess, requested: string): string {
+export function signInHref(admitted: WorkspaceAccess, requested: string, unknownHref?: string): string {
+  if (unknownHref !== undefined) return safeReturnPath(unknownHref) ?? "/";
   return signInOpensStart(requested) ? startHref(admitted) : hrefForViewSearch(requested);
 }
 
@@ -18,13 +33,10 @@ export function signInHref(admitted: WorkspaceAccess, requested: string): string
  * The same-origin workspace path to carry across an OIDC round trip, or undefined when sign-in
  * should land on the member's start screen (the same rule as `signInHref`).
  */
-export function oidcReturnTo(requested: string): string | undefined {
+export function oidcReturnTo(requested: string, unknownHref?: string): string | undefined {
+  if (unknownHref !== undefined) return safeReturnPath(unknownHref);
   if (signInOpensStart(requested)) return undefined;
-  const path = hrefForViewSearch(requested);
-  if (!path.startsWith("/") || path.startsWith("//") || path === "/api" || path.startsWith("/api/")) {
-    return undefined;
-  }
-  return path;
+  return safeReturnPath(hrefForViewSearch(requested));
 }
 
 /**
@@ -39,11 +51,13 @@ export function oidcReturnTo(requested: string): string | undefined {
 export function useSignInLanding({
   access,
   searchRef,
+  notFoundRef,
   onNavigateSearch,
   refresh,
 }: {
   access: WorkspaceAccess | undefined;
   searchRef: RefObject<string>;
+  notFoundRef: RefObject<boolean>;
   onNavigateSearch: (search: string, options?: { replace?: boolean }) => void;
   refresh: () => void;
 }) {
@@ -64,6 +78,7 @@ export function useSignInLanding({
   const land = useCallback((admitted: WorkspaceAccess, attempt: number) => {
     const afterSignIn = pendingRef.current;
     pendingRef.current = false;
+    if (notFoundRef.current) return false;
     const requested = searchRef.current;
     const landing = afterSignIn
       ? signInOpensStart(requested)
@@ -73,7 +88,7 @@ export function useSignInLanding({
     landedAttemptRef.current = attempt;
     onNavigateSearch(viewSearchForLocation(viewPaths[start], ""), { replace: true });
     return true;
-  }, [onNavigateSearch, searchRef]);
+  }, [notFoundRef, onNavigateSearch, searchRef]);
 
   /** True once for the load that landed: the view it opened already has its session read. */
   const consumeLanding = useCallback((attempt: number) => {

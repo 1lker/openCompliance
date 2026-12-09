@@ -1,5 +1,4 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import {
   createRootRouteWithContext,
@@ -22,8 +21,18 @@ import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { isRouteRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
-import { homePath, hrefForViewSearch, isLegacyViewSearch, publicTrustCenterPath, viewPaths, viewSearchForLocation } from "./paths";
+import { GuardedReloadButton } from "./GuardedReloadButton";
+import {
+  homePath,
+  hrefForViewSearch,
+  isKnownLegacyViewSearch,
+  isUnknownLegacyViewSearch,
+  publicTrustCenterPath,
+  viewPaths,
+  viewSearchForLocation,
+} from "./paths";
 import { usePublicAppearanceMenu } from "./publicAppearance";
+import { installWorkspaceScrollRestoration } from "./scrollRestoration";
 import { parseUrlSearch, searchParams, stringifyUrlSearch } from "./search";
 import { ScreenLoadError, ViewRestrictedError, WorkspaceRouteError } from "./WorkspaceRouteOutlet";
 
@@ -83,7 +92,7 @@ function PublicTrustCenterRouteError() {
         role="alert"
         title={<Heading level={2}>Could not load Trust Center</Heading>}
         description="The Trust Center page could not be loaded. Try again."
-        endContent={<Button label="Retry" onClick={() => window.location.reload()} />}
+        endContent={<GuardedReloadButton />}
       />
     </PublicTrustCenterShell>
   );
@@ -98,12 +107,13 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const homeRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: homePath,
-    validateSearch: searchParams("signIn"),
+    validateSearch: searchParams("signIn", "view"),
     ...screenOptions("overview", loadOverview),
     beforeLoad: (options) => {
-      if (isLegacyViewSearch(options.location.searchStr)) {
+      if (isKnownLegacyViewSearch(options.location.searchStr)) {
         throw redirect({ href: hrefForViewSearch(options.location.searchStr), replace: true });
       }
+      if (isUnknownLegacyViewSearch(options.location.searchStr)) return;
       guardView("overview")(options);
     },
   });
@@ -196,6 +206,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     getParentRoute: () => rootRoute,
     path: viewPaths.policies,
     validateSearch: searchParams("policy", "tab", "status"),
+    ...screenOptions("policies", () => import("./screens/PoliciesScreen")),
+  });
+  const policyRecordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths.policies}/$policyId`,
+    validateSearch: searchParams("tab", "status"),
     ...screenOptions("policies", () => import("./screens/PoliciesScreen")),
   });
   const assignedPoliciesRoute = createRoute({
@@ -617,11 +633,14 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     getParentRoute: () => rootRoute,
     path: "$",
     beforeLoad: ({ location }) => {
-      throw redirect({ href: hrefForViewSearch(location.searchStr), replace: true });
+      if (isKnownLegacyViewSearch(location.searchStr)) {
+        throw redirect({ href: hrefForViewSearch(location.searchStr), replace: true });
+      }
     },
+    component: () => null,
   });
 
-  return createRouter({
+  const router = createRouter({
     routeTree: rootRoute.addChildren([
       homeRoute,
       overviewRoute,
@@ -638,6 +657,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       incidentDetailRoute,
       applicabilityRoute,
       policiesRoute,
+      policyRecordRoute,
       assignedPoliciesRoute,
       membersRoute,
       apiTokensRoute,
@@ -707,6 +727,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     defaultPendingMs: 0,
     defaultPendingMinMs: 0,
   });
+  installWorkspaceScrollRestoration(router);
+  return router;
 }
 
 export type WorkspaceRouter = ReturnType<typeof createWorkspaceRouter>;

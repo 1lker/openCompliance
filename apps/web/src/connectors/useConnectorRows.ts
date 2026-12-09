@@ -1,11 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { emailDomainsQuery } from "../email-domains/queries";
 import { emailDomainsHealth, emailDomainsSummary } from "../email-domains/text";
 import { googleCloudConnectionQuery } from "../google-cloud/queries";
 import type { GoogleCloudConnection } from "../google-cloud/transport";
-import { ApiError } from "../shared/apiError";
 import { slackConnectionQuery } from "../slack-connection/queries";
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { providerDisplay } from "./providerDisplay";
@@ -68,24 +66,11 @@ const notEnabledRead: OwnRead = {
  * added to the contract either joins the inventory or gets its read here. The public demo has no private
  * reads, so nothing is asked there and each of these connectors is not enabled.
  */
-function useOwnConnections(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+function useOwnConnections(access: WorkspaceAccess) {
   const enabled = access.workspaceId !== "demo";
   const googleCloud = useQuery({ ...googleCloudConnectionQuery(access), enabled });
   const slack = useQuery({ ...slackConnectionQuery(access), enabled });
   const emailDomains = useQuery({ ...emailDomainsQuery(access), enabled });
-  // A read the server refused (a 401 is already handled for every query) goes through the session's access path
-  // once, as the inventory's own read does; one the scope check refused reads as not available, like the
-  // inventory's, and neither is asked again unless the person presses Retry.
-  const handled = useRef(new Set<unknown>());
-  const onAccessChangeRef = useRef(onAccessChange);
-  onAccessChangeRef.current = onAccessChange;
-  useEffect(() => {
-    for (const failure of [googleCloud.error, slack.error, emailDomains.error]) {
-      if (!(failure instanceof ApiError) || failure.status !== 403 || handled.current.has(failure)) continue;
-      handled.current.add(failure);
-      onAccessChangeRef.current(failure);
-    }
-  }, [googleCloud.error, slack.error, emailDomains.error]);
 
   const reads: Record<OwnProvider, OwnRead> = enabled ? {
     google_cloud: readOf(googleCloud, (data) => ({
@@ -132,9 +117,8 @@ function useOwnConnections(access: WorkspaceAccess, onAccessChange: (error?: Api
 export function useConnectorRows(
   access: WorkspaceAccess,
   inventory: Connector[] | undefined,
-  onAccessChange: (error?: ApiError) => void,
 ) {
-  const own = useOwnConnections(access, onAccessChange);
+  const own = useOwnConnections(access);
   const rows = (Object.keys(providerDisplay) as ConnectorProvider[]).map((provider): ConnectorRow => {
     if (isInventoryProvider(provider)) {
       const connector = inventory?.find((item) => item.provider === provider);

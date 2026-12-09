@@ -88,14 +88,8 @@ function refusalSummary(count: number) {
 function useEveryRecord<T extends { id: string }>(
   queryKey: QueryKey,
   list: (before: string | null, signal: AbortSignal) => Promise<ScopePage<T>>,
-  onAuthFailure: (error?: ApiError) => void,
 ) {
-  const onAuthFailureRef = useRef(onAuthFailure);
-  onAuthFailureRef.current = onAuthFailure;
-  const onAccessError = useCallback((failure: unknown) => {
-    if (isAuthError(failure)) onAuthFailureRef.current(failure);
-  }, []);
-  const records = usePagedRecordsQuery(queryKey, list, onAccessError);
+  const records = usePagedRecordsQuery(queryKey, list);
   const cursor = records.page?.nextBefore ?? null;
   const { status, busy } = records;
   const load = useRef(records.load);
@@ -140,20 +134,18 @@ function Iso27001RiskSnapshotSelector({
   selectedRiskSnapshots,
   onChangeRiskSnapshots,
   busy,
-  onAuthFailure,
 }: {
   access: WorkspaceAccess;
   heldRiskSnapshotIds: readonly string[];
   selectedRiskSnapshots: readonly LabeledSelection[];
   onChangeRiskSnapshots: (next: LabeledSelection[]) => void;
   busy: boolean;
-  onAuthFailure: (error?: ApiError) => void;
 }) {
   const readSnapshots = useCallback(
     (before: string | null, signal: AbortSignal) => listRiskAssessmentSnapshots(access, before, signal),
     [access],
   );
-  const snapshots = useEveryRecord(assuranceChoiceKeys.riskSnapshots(access), readSnapshots, onAuthFailure);
+  const snapshots = useEveryRecord(assuranceChoiceKeys.riskSnapshots(access), readSnapshots);
 
   const snapshotOptions = snapshots.items
     .filter((item) => !heldRiskSnapshotIds.includes(item.id))
@@ -204,7 +196,6 @@ function Iso27001EvidenceSelectors({
   onChangeIsoSoa,
   onChangeRiskSnapshots,
   busy,
-  onAuthFailure,
 }: {
   access: WorkspaceAccess;
   heldIsoSoaVersionId: string | null;
@@ -215,13 +206,12 @@ function Iso27001EvidenceSelectors({
   onChangeIsoSoa: (next: LabeledSelection | null) => void;
   onChangeRiskSnapshots: (next: LabeledSelection[]) => void;
   busy: boolean;
-  onAuthFailure: (error?: ApiError) => void;
 }) {
   const readSoaVersions = useCallback(
     (before: string | null, signal: AbortSignal) => listApprovedIso27001SoaVersions(access, before, signal),
     [access],
   );
-  const soaVersions = useEveryRecord(assuranceChoiceKeys.iso27001SoaVersions(access), readSoaVersions, onAuthFailure);
+  const soaVersions = useEveryRecord(assuranceChoiceKeys.iso27001SoaVersions(access), readSoaVersions);
 
   const soaOptions = soaVersions.items
     .filter((item) => item.id !== heldIsoSoaVersionId)
@@ -259,7 +249,6 @@ function Iso27001EvidenceSelectors({
           selectedRiskSnapshots={selectedRiskSnapshots}
           onChangeRiskSnapshots={onChangeRiskSnapshots}
           busy={busy}
-          onAuthFailure={onAuthFailure}
         />
       )}
     </ContentStack>
@@ -703,7 +692,6 @@ export default function AddEvidenceDrawer({
                     : next,
                 )}
                 busy={busy}
-                onAuthFailure={onAuthFailure}
               />
             )}
           </ContentStack>

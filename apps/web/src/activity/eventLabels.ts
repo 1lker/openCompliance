@@ -368,6 +368,7 @@ const changeRecordEvents: ReadonlySet<string> = new Set([
 ]);
 
 export const rosterDecisionKind = "google_roster_changed";
+export const oktaRosterDecisionKind = "okta_roster_changed";
 
 const rosterDecisionLabels: Record<GoogleRosterDecisionRecord, string> = {
   added: "Added to the roster",
@@ -840,6 +841,7 @@ export function idTargets(event: ActivityEvent): IdTarget[] {
       if (changeRecordEvents.has(event.kind)) return [];
       if (reviewerEventKinds.has(event.kind)) return [];
       if (event.kind === rosterDecisionKind) return [];
+      if (event.kind === oktaRosterDecisionKind) return [];
       if (checkExceptionEventLabels.has(event.kind)) return [];
       if (riskAcceptanceEventLabels.has(event.kind)) return [];
       if (REVISION_FINGERPRINT.test(String(value))) return [];

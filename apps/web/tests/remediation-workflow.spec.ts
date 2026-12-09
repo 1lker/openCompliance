@@ -548,12 +548,17 @@ test("reuses stable requestId across retries, rotates on target/success, separat
 
   const timelineItems = remediation.getByRole("list", { name: "Remediation timeline" }).getByRole("listitem");
   await expect(timelineItems).toHaveCount(4);
-  await expect(timelineItems.nth(0)).toContainText("Failed scheduled run recorded");
-  await expect(timelineItems.nth(1)).toContainText("Remediation opened and owner assigned");
-  await expect(timelineItems.nth(1)).toContainText("Priya Shah");
-  await expect(timelineItems.nth(2)).toContainText("Remediation owner assigned");
-  await expect(timelineItems.nth(2)).toContainText("Marco Alvarez");
-  await expect(timelineItems.nth(3)).toContainText("Later passing verification proof attached");
+  await expect(timelineItems.nth(0)).toContainText("Later passing verification proof attached");
+  await expect(timelineItems.nth(0)).toContainText("26 Nov 2026, 09:10 UTC");
+  await expect(timelineItems.nth(1)).toContainText("Remediation owner assigned");
+  await expect(timelineItems.nth(1)).toContainText("Marco Alvarez");
+  await expect(timelineItems.nth(1)).toContainText("25 Nov 2026, 03:00 UTC");
+  await expect(timelineItems.nth(1)).not.toContainText(/opened/i);
+  await expect(timelineItems.nth(2)).toContainText("Remediation opened and owner assigned");
+  await expect(timelineItems.nth(2)).toContainText("Priya Shah");
+  await expect(timelineItems.nth(2)).toContainText("25 Nov 2026, 02:15 UTC");
+  await expect(timelineItems.nth(3)).toContainText("Failed scheduled run recorded");
+  await expect(timelineItems.nth(3)).toContainText("25 Nov 2026, 01:03 UTC");
 
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
@@ -696,6 +701,12 @@ test("renders truncated history notice, retains history after owner removal, and
   await expect(remediation.getByText("Latest 30 entries shown", { exact: true })).toBeVisible();
   await expect(remediation.getByText("Showing the latest 30 remediation history entries")).toBeVisible();
   await expect(remediation.getByText("Dana Okafor").first()).toBeVisible();
+  const truncatedTimeline = remediation.getByRole("list", { name: "Remediation timeline" });
+  const truncatedItems = truncatedTimeline.getByRole("listitem");
+  await expect(truncatedItems).toHaveCount(31);
+  await expect(truncatedItems.nth(0)).toContainText("26 Nov 2026, 09:10 UTC");
+  await expect(truncatedItems.nth(30)).toContainText("25 Nov 2026, 01:03 UTC");
+  await expect(truncatedTimeline).not.toContainText(/opened/i);
 
   const proofLink = remediation.getByRole("group", { name: "Failure and verification comparison" })
     .getByRole("link", { name: laterPassedCheckId });

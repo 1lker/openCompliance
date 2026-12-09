@@ -331,7 +331,7 @@ export type ResolvedNavItem = {
   isSelected: boolean;
 };
 
-export function resolveWorkflowNavGroups(access: WorkspaceAccess, currentView: View) {
+export function resolveWorkflowNavGroups(access: WorkspaceAccess, currentView: View | undefined) {
   const allowedViews = new Set<ViewKey>(
     roleViewKeys[access.role].filter((key) => !isRoleRestricted(access, key)),
   );

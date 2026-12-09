@@ -38,7 +38,8 @@ export type ControlFieldChange =
   | { field: "automated_rule"; before: string | null; after: string | null }
   | { field: "evidence_interval"; before: EvidenceInterval | null; after: EvidenceInterval | null }
   | { field: "evidence_grace_days"; before: number | null; after: number | null }
-  | { field: "evidence_assignee"; before: PersonRecord | null; after: PersonRecord | null };
+  | { field: "evidence_assignee"; before: PersonRecord | null; after: PersonRecord | null }
+  | { field: "review_interval_months"; before: number | null; after: number | null };
 /** `owner` and `revisedBy` are absent from older releases, which send only the member IDs. */
 export type Control = Omit<
   OptionalPeople<components["schemas"]["Control"], "owner" | "revisedBy">,
@@ -157,6 +158,8 @@ function isControlFieldChange(value: unknown): value is ControlFieldChange {
       return (before === null || isNonNegativeSafeInteger(before)) && (after === null || isNonNegativeSafeInteger(after));
     case "evidence_assignee":
       return (before === null || isPersonRef(before)) && (after === null || isPersonRef(after));
+    case "review_interval_months":
+      return (before === null || isPositiveSafeInteger(before)) && (after === null || isPositiveSafeInteger(after));
     default:
       return false;
   }
