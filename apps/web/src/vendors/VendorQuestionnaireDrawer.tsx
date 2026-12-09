@@ -188,7 +188,6 @@ function QuestionField({
       {triggeredRule && (
         <StatusMark
           form="attention"
-          size="supporting"
           label="Finding rule triggered"
           detail={triggeredRule.findingTrigger}
         />

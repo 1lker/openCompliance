@@ -16,6 +16,7 @@ import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import {
+  Actions,
   ContentStack,
   Facts,
   InlineRow,
@@ -156,18 +157,24 @@ export function VendorRecord({
     { type: "divider" as const },
     { label: "Offboard", variant: "destructive" as const, onClick: () => runTask("offboard") },
   ] : [];
-  const secondaryActions = (canOpenQuestionnaire || menu.length > 0) ? (
-    <>
-      {canOpenQuestionnaire && (
-        <Button
-          label="Review questionnaire"
-          variant="secondary"
-          onClick={() => setLocalOverlay({ kind: "questionnaire" })}
-        />
-      )}
-      {menu.length > 0 && <PageHeaderMenu label={`More actions for ${vendor.name}`} items={menu} />}
-    </>
-  ) : undefined;
+  const questionnaireButton = canOpenQuestionnaire ? (
+    <Button
+      label="Review questionnaire"
+      variant="secondary"
+      onClick={(event) => {
+        // WebKit does not focus a clicked button, and the drawer returns focus to what had it.
+        event.currentTarget.focus();
+        setLocalOverlay({ kind: "questionnaire" });
+      }}
+    />
+  ) : null;
+  const headerMenu = menu.length > 0 ? <PageHeaderMenu label={`More actions for ${vendor.name}`} items={menu} /> : null;
+  const secondaryActions = questionnaireButton && headerMenu ? (
+    <Actions>
+      {questionnaireButton}
+      {headerMenu}
+    </Actions>
+  ) : (questionnaireButton ?? headerMenu ?? undefined);
   const questionnaireOverlay = !overlays && localOverlay ? (
     localOverlay.kind === "questionnaire" ? (
       <VendorQuestionnaireDrawer

@@ -590,7 +590,7 @@ export function ReviewDrawer({
                     onChange={(next) => setPrefilledFindings((current) =>
                       current.map((item) => (item.key === entry.key ? { ...item, title: next } : item)))}
                   />
-                  {entry.description && <Text type="supporting" color="secondary">{entry.description}</Text>}
+                  {entry.description && <Text color="secondary">{entry.description}</Text>}
                   {entry.title.trim() && (
                     <Selector
                       label={`Linked risk for finding ${index + 1}`}
