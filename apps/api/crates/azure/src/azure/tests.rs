@@ -1449,8 +1449,8 @@ async fn all_11_essential_eight_rules_pass_on_compliant_fixture() {
     let mock = compliant_mock(now);
     let results = evaluate_all(&mock, &configured_params(), now).await;
     assert_eq!(results.len(), rules::RULES.len());
-    assert_eq!(rules::RULES.len(), 29);
-    assert_eq!(rules::CATALOG.len(), 29);
+    assert_eq!(rules::RULES.len(), 30);
+    assert_eq!(rules::CATALOG.len(), 30);
     for rule in essential_eight::RULES {
         let res = find_rule(&results, rule);
         assert_eq!(res.outcome(), Outcome::Passed, "{}", rule.id);

@@ -3,6 +3,7 @@
 //! from the audited research of 4 December 2026.
 
 pub mod critical;
+pub mod defender_alerts;
 pub mod essential_eight;
 
 pub use critical::{
@@ -10,6 +11,9 @@ pub use critical::{
     CATALOG_RBAC_OWNER_COUNT_MAX, CATALOG_SQL_AUDITING_ENABLED, CATALOG_SQL_TDE_ENABLED,
     GRAPH_USER_READ_ALL, NSG_NO_ALL_PORTS, RBAC_NO_DISABLED_ACCOUNTS, RBAC_NO_GUEST_OWNERS,
     RBAC_OWNER_COUNT_MAX, SQL_AUDITING_ENABLED, SQL_TDE_ENABLED,
+};
+pub use defender_alerts::{
+    CATALOG as CATALOG_DEFENDER_ALERTS_TIMELY_TRIAGE, RULE as DEFENDER_ALERTS_TIMELY_TRIAGE,
 };
 pub use essential_eight::{
     BACKUP_COVERAGE_AND_JOBS, BACKUP_COVERAGE_AND_JOBS_V1, BACKUP_RESTORE_JOBS,
@@ -23,12 +27,55 @@ pub use essential_eight::{
     CATALOG_MONITOR_DCR_WINDOWS_EVENT_LOGGING, CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
     CATALOG_VM_OS_RELEASE_CURRENCY, CATALOG_VM_OS_VERSION_AND_EOL,
     DEFENDER_VULNERABILITY_SCANNING_COVERAGE, DEFENDER_VULNERABILITY_SLA, EssentialEightSettings,
-    HISTORICAL_JUDGES, JUDGES, MACHINE_CONFIG_WINDOWS_HARDENING,
-    MACHINE_CONFIG_WINDOWS_HARDENING_V1, MONITOR_DCR_WINDOWS_EVENT_LOGGING, PARAMETER_INPUTS,
-    PARAMETERS, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V1,
-    UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V2, V1_RULES, V2_RULES, VM_OS_RELEASE_CURRENCY,
-    VM_OS_VERSION_AND_EOL, VM_OS_VERSION_AND_EOL_V1, VM_OS_VERSION_AND_EOL_V2,
+    HISTORICAL_JUDGES, MACHINE_CONFIG_WINDOWS_HARDENING, MACHINE_CONFIG_WINDOWS_HARDENING_V1,
+    MONITOR_DCR_WINDOWS_EVENT_LOGGING, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V1, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V2, V1_RULES,
+    V2_RULES, VM_OS_RELEASE_CURRENCY, VM_OS_VERSION_AND_EOL, VM_OS_VERSION_AND_EOL_V1,
+    VM_OS_VERSION_AND_EOL_V2,
 };
+
+pub const PARAMETERS: [crate::test_settings::RuleParameters; 10] = [
+    essential_eight::PARAMETERS[0],
+    essential_eight::PARAMETERS[1],
+    essential_eight::PARAMETERS[2],
+    essential_eight::PARAMETERS[3],
+    essential_eight::PARAMETERS[4],
+    essential_eight::PARAMETERS[5],
+    essential_eight::PARAMETERS[6],
+    essential_eight::PARAMETERS[7],
+    essential_eight::PARAMETERS[8],
+    defender_alerts::PARAMETERS,
+];
+
+pub const PARAMETER_INPUTS: &[crate::test_settings::RuleParameterInput] = &[
+    essential_eight::PARAMETER_INPUTS[0],
+    essential_eight::PARAMETER_INPUTS[1],
+    essential_eight::PARAMETER_INPUTS[2],
+    essential_eight::PARAMETER_INPUTS[3],
+    essential_eight::PARAMETER_INPUTS[4],
+    essential_eight::PARAMETER_INPUTS[5],
+    essential_eight::PARAMETER_INPUTS[6],
+    essential_eight::PARAMETER_INPUTS[7],
+    essential_eight::PARAMETER_INPUTS[8],
+    defender_alerts::PARAMETER_INPUTS[0],
+    defender_alerts::PARAMETER_INPUTS[1],
+    defender_alerts::PARAMETER_INPUTS[2],
+    defender_alerts::PARAMETER_INPUTS[3],
+    defender_alerts::PARAMETER_INPUTS[4],
+];
+
+pub const JUDGES: [crate::connector_contract::portable::Judge; 10] = [
+    essential_eight::JUDGES[0],
+    essential_eight::JUDGES[1],
+    essential_eight::JUDGES[2],
+    essential_eight::JUDGES[3],
+    essential_eight::JUDGES[4],
+    essential_eight::JUDGES[5],
+    essential_eight::JUDGES[6],
+    essential_eight::JUDGES[7],
+    essential_eight::JUDGES[8],
+    defender_alerts::JUDGE,
+];
 
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -160,7 +207,7 @@ pub const ACTIVITY_LOG_EXPORTED: RuleIdentity = rule(
 );
 
 /// Every shipped Azure test, in the order the connection screen lists them.
-pub const RULES: [RuleIdentity; 29] = [
+pub const RULES: [RuleIdentity; 30] = [
     DEFENDER_PLANS,
     SECURITY_CONTACT,
     ALERT_NOTIFICATIONS,
@@ -190,6 +237,7 @@ pub const RULES: [RuleIdentity; 29] = [
     NSG_NO_ALL_PORTS,
     SQL_AUDITING_ENABLED,
     SQL_TDE_ENABLED,
+    DEFENDER_ALERTS_TIMELY_TRIAGE,
 ];
 
 /// Every Azure Resource Manager permission a run reads with: the subscription itself and each
@@ -250,7 +298,7 @@ pub(super) const fn version(
 }
 
 /// The catalog entries of the Azure tests, listed in the shipped test catalog.
-pub const CATALOG: [CatalogRule; 29] = [
+pub const CATALOG: [CatalogRule; 30] = [
     CatalogRule {
         rule: DEFENDER_PLANS,
         resource_scope: "The Defender for Cloud pricing configuration of each configured Azure subscription.",
@@ -401,6 +449,7 @@ pub const CATALOG: [CatalogRule; 29] = [
     CATALOG_NSG_NO_ALL_PORTS,
     CATALOG_SQL_AUDITING_ENABLED,
     CATALOG_SQL_TDE_ENABLED,
+    CATALOG_DEFENDER_ALERTS_TIMELY_TRIAGE,
 ];
 
 /// What one rule found in one subscription.
@@ -1139,8 +1188,16 @@ fn evaluate(
         if let Some((settings, judged)) = essential_eight::unreadable_replay(rule, e8_settings) {
             eval.settings = Some(settings);
             eval.judged = Some(judged);
+        } else if rule.id == DEFENDER_ALERTS_TIMELY_TRIAGE.id {
+            let (settings, judged) =
+                defender_alerts::unreadable_replay(&e8_settings.defender_alerts);
+            eval.settings = Some(settings);
+            eval.judged = Some(judged);
         }
         return eval;
+    }
+    if rule.id == DEFENDER_ALERTS_TIMELY_TRIAGE.id {
+        return defender_alerts::evaluate(snapshot, &e8_settings.defender_alerts, as_of);
     }
     if let Some(eval) = essential_eight::evaluate(rule, snapshot, e8_settings, as_of) {
         return eval;

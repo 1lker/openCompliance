@@ -995,7 +995,7 @@ pub const HISTORICAL_JUDGES: [Judge; 2] = [
     },
 ];
 
-/// Resolved operator settings for the 9 parameterized Azure Essential Eight rules during one run.
+/// Resolved operator settings for the parameterized Azure Essential Eight rules during one run.
 #[derive(Clone, Debug)]
 pub struct EssentialEightSettings {
     pub backup_vault_rbac: Settings,
@@ -1007,6 +1007,7 @@ pub struct EssentialEightSettings {
     pub backup_immutability: Settings,
     pub backup_resilience: Settings,
     pub online_runtimes: Settings,
+    pub defender_alerts: Settings,
 }
 
 impl EssentialEightSettings {
@@ -1022,10 +1023,11 @@ impl EssentialEightSettings {
             backup_immutability: Settings::defaults(PARAMETERS[5].parameters),
             backup_resilience: Settings::defaults(PARAMETERS[6].parameters),
             online_runtimes: Settings::defaults(PARAMETERS[7].parameters),
+            defender_alerts: Settings::defaults(super::defender_alerts::PARAMETERS.parameters),
         }
     }
 
-    /// Loads current stored test settings for all 9 parameterized Azure Essential Eight rules.
+    /// Loads current stored test settings for all parameterized Azure Essential Eight rules.
     pub async fn resolve(
         connection: &mut PgConnection,
         workspace: &str,
@@ -1052,6 +1054,12 @@ impl EssentialEightSettings {
                 .await?,
             online_runtimes: test_settings::resolve(&mut *connection, workspace, &PARAMETERS[7])
                 .await?,
+            defender_alerts: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &super::defender_alerts::PARAMETERS,
+            )
+            .await?,
         })
     }
 
@@ -1254,6 +1262,61 @@ impl EssentialEightSettings {
         );
         self
     }
+
+    pub fn with_defender_alert_slas(
+        mut self,
+        minimum_severity: &str,
+        high_hours: &str,
+        medium_hours: Option<&str>,
+        low_hours: Option<&str>,
+        max_in_progress_hours: Option<&str>,
+    ) -> Self {
+        let params = super::defender_alerts::PARAMETERS.parameters;
+        self.defender_alerts = self
+            .defender_alerts
+            .with_for(
+                params,
+                super::defender_alerts::MINIMUM_SEVERITY.key,
+                SettingValue::Label {
+                    label: minimum_severity.to_owned(),
+                },
+            )
+            .with_for(
+                params,
+                super::defender_alerts::HIGH_TRIAGE_SLA_HOURS.key,
+                SettingValue::Label {
+                    label: high_hours.to_owned(),
+                },
+            );
+        if let Some(hours) = medium_hours {
+            self.defender_alerts = self.defender_alerts.with_for(
+                params,
+                super::defender_alerts::MEDIUM_TRIAGE_SLA_HOURS.key,
+                SettingValue::Label {
+                    label: hours.to_owned(),
+                },
+            );
+        }
+        if let Some(hours) = low_hours {
+            self.defender_alerts = self.defender_alerts.with_for(
+                params,
+                super::defender_alerts::LOW_TRIAGE_SLA_HOURS.key,
+                SettingValue::Label {
+                    label: hours.to_owned(),
+                },
+            );
+        }
+        if let Some(hours) = max_in_progress_hours {
+            self.defender_alerts = self.defender_alerts.with_for(
+                params,
+                super::defender_alerts::MAX_IN_PROGRESS_HOURS.key,
+                SettingValue::Label {
+                    label: hours.to_owned(),
+                },
+            );
+        }
+        self
+    }
 }
 
 fn is_state_none(settings: &Settings, key: &str) -> bool {
@@ -1263,15 +1326,15 @@ fn is_state_none(settings: &Settings, key: &str) -> bool {
     )
 }
 
-fn to_judged_value<T: Serialize>(value: &T) -> Value {
+pub(super) fn to_judged_value<T: Serialize>(value: &T) -> Value {
     serde_json::to_value(value).unwrap_or(Value::Null)
 }
 
-fn strictly_sorted_unique<T: Ord>(items: &[T]) -> bool {
+pub(super) fn strictly_sorted_unique<T: Ord>(items: &[T]) -> bool {
     items.windows(2).all(|pair| pair[0] < pair[1])
 }
 
-fn is_non_empty_lowercase(value: &str) -> bool {
+pub(super) fn is_non_empty_lowercase(value: &str) -> bool {
     !value.is_empty() && !value.bytes().any(|b| b.is_ascii_uppercase())
 }
 
@@ -2608,7 +2671,7 @@ pub(super) fn unreadable_replay(
     }
 }
 
-fn normalize(value: &str) -> String {
+pub(super) fn normalize(value: &str) -> String {
     value.trim().to_ascii_lowercase()
 }
 
@@ -2622,7 +2685,7 @@ fn resource_group_of(id: &str) -> Option<String> {
 
 /// Resource-unique normalized observation key segment (`{rg}/{name}` when an ARM ID carries a
 /// resource group, else normalized ARM ID or `{name}-{index}`).
-fn resource_key(value: &Value, index: usize) -> String {
+pub(super) fn resource_key(value: &Value, index: usize) -> String {
     let name = normalize(&resource_name(value));
     if let Some(id) = value["id"].as_str()
         && let Some(rg) = resource_group_of(id)
@@ -2660,7 +2723,7 @@ fn arm_path_key(id: Option<&str>, fallback: &str, index: usize) -> String {
     format!("{}-{index}", normalize(fallback))
 }
 
-fn parse_rfc3339(value: &Value) -> Option<DateTime<Utc>> {
+pub(super) fn parse_rfc3339(value: &Value) -> Option<DateTime<Utc>> {
     value
         .as_str()
         .map(str::trim)
@@ -2842,7 +2905,7 @@ fn nic_id_from_ip_config_id(ip_cfg_id: &str) -> Option<String> {
         .map(|(nic_id, _)| nic_id.to_owned())
 }
 
-fn internet_facing_vm_ids(snapshot: &Snapshot) -> HashSet<String> {
+pub(super) fn internet_facing_vm_ids(snapshot: &Snapshot) -> HashSet<String> {
     let mut public_nics = HashSet::new();
     let mut public_frontend_refs = HashSet::new();
     for pip in &snapshot.public_ip_addresses.items {
@@ -4581,7 +4644,7 @@ fn defender_vulnerability_scanning_coverage(
     eval
 }
 
-fn is_windows_vm(vm: &Value) -> bool {
+pub(super) fn is_windows_vm(vm: &Value) -> bool {
     let props = properties(vm);
     if let Some(os_type) = props["storageProfile"]["osDisk"]["osType"].as_str() {
         return os_type.eq_ignore_ascii_case("Windows");
@@ -4589,7 +4652,7 @@ fn is_windows_vm(vm: &Value) -> bool {
     props["osProfile"]["windowsConfiguration"].is_object()
 }
 
-fn dcr_routed_streams(dcr: &Value) -> HashSet<String> {
+pub(super) fn dcr_routed_streams(dcr: &Value) -> HashSet<String> {
     let props = properties(dcr);
     let law_destinations: HashSet<String> = props["destinations"]["logAnalytics"]
         .as_array()

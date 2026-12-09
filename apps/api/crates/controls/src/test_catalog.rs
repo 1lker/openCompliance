@@ -298,6 +298,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     azure::CATALOG[26],
     azure::CATALOG[27],
     azure::CATALOG[28],
+    azure::CATALOG[29],
     github_tests::rules::CATALOG[0],
     github_tests::rules::CATALOG[1],
     github_tests::rules::CATALOG[2],

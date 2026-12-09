@@ -230,6 +230,7 @@ pub(crate) struct Snapshot {
     pub(crate) diagnostic_settings: Listing,
     pub(crate) security_assessments: Listing,
     pub(crate) security_sub_assessments: Listing,
+    pub(crate) security_alerts: Listing,
     pub(crate) patch_software_patches: Listing,
     pub(crate) patch_assessment_results: Listing,
     pub(crate) virtual_machines: VirtualMachines,
@@ -268,6 +269,7 @@ impl Snapshot {
             diagnostic_settings: Listing::default(),
             security_assessments: Listing::default(),
             security_sub_assessments: Listing::default(),
+            security_alerts: Listing::default(),
             patch_software_patches: Listing::default(),
             patch_assessment_results: Listing::default(),
             virtual_machines: VirtualMachines::default(),
@@ -689,6 +691,14 @@ pub(crate) async fn snapshot_for_run(
         url("Microsoft.Security/subAssessments", SUB_ASSESSMENTS_API),
     )
     .await;
+    let security_alerts = list_all(
+        fetch,
+        url(
+            "Microsoft.Security/alerts",
+            super::rules::defender_alerts::SECURITY_ALERTS_API,
+        ),
+    )
+    .await;
     let patch_software_patches =
         query_resource_graph(fetch, id, PATCH_SOFTWARE_PATCHES_QUERY).await;
     let patch_assessment_results =
@@ -1046,6 +1056,7 @@ pub(crate) async fn snapshot_for_run(
         diagnostic_settings,
         security_assessments,
         security_sub_assessments,
+        security_alerts,
         patch_software_patches,
         patch_assessment_results,
         virtual_machines: VirtualMachines {

@@ -363,6 +363,11 @@ fn compliant() -> Recorded {
         collect::SUB_ASSESSMENTS_API,
         json!([]),
     );
+    recorded.list(
+        "Microsoft.Security/alerts",
+        rules::defender_alerts::SECURITY_ALERTS_API,
+        json!([]),
+    );
     recorded.set_graph("softwarepatches", Ok(json!({ "data": [] })));
     recorded.set_graph(
         "patchassessmentresults'",
@@ -674,6 +679,7 @@ fn essential_eight_settings() -> EssentialEightSettings {
         .with_backup_required_redundancy(&["GeoRedundant"])
         .with_backup_soft_delete_min_days(14)
         .with_require_backup_mua(false)
+        .with_defender_alert_slas("High", "24", None, None, None)
 }
 
 fn config(parameters: Parameters) -> Config {

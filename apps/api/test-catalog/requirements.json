@@ -4135,6 +4135,30 @@
       "mappings": []
     },
     {
+      "rule": "azure-defender-alerts-timely-triage",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "azure_defender_alerts_timely_triage"
+      },
+      "review": "Evidences that at least one paid Microsoft Defender for Cloud threat-detection workload plan is on the Standard tier and that security alerts at or above the operator's minimum severity are triaged within the configured severity SLAs (and optional InProgress investigation SLA) measured from timeGeneratedUtc. Provides partial automated evidence for Essential Eight timely analysis of cyber security events (ISM-1228) and directly evidences SOC 2 evaluation of raised security events within SLA (CC7.3); Microsoft Sentinel incidents, human investigation depth, and external ITSM/SOAR escalation remain manual evidence.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.3"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1228"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "azure-defender-plans-enabled",
       "source": {
         "file": "tests-azure.json",
