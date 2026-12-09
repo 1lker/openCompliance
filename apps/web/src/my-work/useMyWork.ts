@@ -4,21 +4,45 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { withRequestTimeout } from "../shared/timeouts";
 import { myWorkKeys, myWorkQuery } from "./queries";
 import {
-  appendPage,
   loadMyWorkPage,
   MyWorkScopeError,
   workItemKey,
   type MyWork,
+  type WorkGroup,
   type WorkGroupKey,
+  type WorkKind,
+  type WorkScope,
 } from "./transport";
 
 export type MyWorkStatus = "loading" | "ready" | "error" | "unavailable";
-/** A group whose next page is being fetched, or whose last fetch failed. */
-export type MoreStatus = Partial<Record<WorkGroupKey, "loading" | "error">>;
+/** Loading/error status of a single group's page request. */
+export type GroupPageStatus = "ready" | "loading" | "error";
 
+type PageCursorEntry = {
+  cursor: string;
+  startIndex: number;
+};
+
+type GroupPagingState = {
+  /** Cursors that produced `shownGroup`; empty means page 1 (served by `GET /api/my-work`). */
+  shownCursors: PageCursorEntry[];
+  /** Cursors for the currently active or failed request; used by Retry. */
+  requestedCursors: PageCursorEntry[];
+  shownGroup: WorkGroup;
+  status: GroupPageStatus;
+};
+
+export type GroupPageView = {
+  page: number;
+  startIndex: number;
+  group: WorkGroup;
+  status: GroupPageStatus;
+};
+
+const EMPTY_KINDS: readonly WorkKind[] = [];
 const titleIdPrefix = "my-work-item-";
 
-/** The element ID of a row's title link, so focus can move to the first row a page added. */
+/** The element ID of a row's title link, so focus can move to the first row after a page change. */
 export function workTitleId(rowKey: string): string {
   return `${titleIdPrefix}${rowKey}`;
 }
@@ -27,54 +51,84 @@ function isUnavailable(failure: unknown): boolean {
   return failure instanceof MyWorkScopeError || (failure instanceof ApiError && [401, 403, 404].includes(failure.status));
 }
 
-/** Loads the signed-in member's queue and keeps the last good result through a failed refresh. */
+/**
+ * Loads the My work queue for the requested scope and kind filter, keeps the last good result in
+ * the same session through a failed refresh or scope/filter transition, and manages per-group
+ * cursor pagination.
+ */
 export function useMyWork({
   access,
   onAccessChange,
+  scope = "mine",
+  kinds = EMPTY_KINDS,
 }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
+  scope?: WorkScope;
+  kinds?: readonly WorkKind[];
 }) {
   const queryClient = useQueryClient();
-  const queryKey = useMemo(() => myWorkKeys.queue(access), [access]);
-  const keyHash = JSON.stringify(queryKey);
-  const keyRef = useRef(queryKey);
-  keyRef.current = queryKey;
+  const sessionPrefix = useMemo(() => myWorkKeys.all(access), [access]);
+  const sessionHash = JSON.stringify(sessionPrefix);
+  const queryKey = useMemo(() => myWorkKeys.queue(access, scope, kinds), [access, scope, kinds]);
+  const filterHash = JSON.stringify(queryKey);
+
+  const sessionPrefixRef = useRef(sessionPrefix);
+  sessionPrefixRef.current = sessionPrefix;
   const onAccessChangeRef = useRef(onAccessChange);
   onAccessChangeRef.current = onAccessChange;
 
   const [unavailable, setUnavailable] = useState(false);
-  const [more, setMore] = useState<MoreStatus>({});
+  const [groupPaging, setGroupPaging] = useState<Partial<Record<WorkGroupKey, GroupPagingState>>>({});
   const [focusRow, setFocusRow] = useState<string>();
+  const kept = useRef<{ session: string; data: MyWork; at: number } | undefined>(undefined);
   const latest = useRef<MyWork | undefined>(undefined);
-  const pages = useRef(new Set<AbortController>());
+  const groupControllers = useRef(new Map<WorkGroupKey, AbortController>());
+  const groupCache = useRef(new Map<string, WorkGroup>());
+
+  const abortGroupRequests = useCallback(() => {
+    groupControllers.current.forEach((controller) => controller.abort());
+    groupControllers.current.clear();
+  }, []);
+
+  // Session switch clears everything immediately so another member's data never flashes.
+  if (kept.current && kept.current.session !== sessionHash) {
+    kept.current = undefined;
+  }
 
   useLayoutEffect(() => {
     setUnavailable(false);
-    setMore({});
+    setGroupPaging({});
+    groupCache.current.clear();
     return () => {
-      pages.current.forEach((controller) => controller.abort());
-      pages.current.clear();
+      abortGroupRequests();
     };
-  }, [keyHash]);
+  }, [sessionHash, abortGroupRequests]);
+
+  useLayoutEffect(() => {
+    abortGroupRequests();
+    setGroupPaging({});
+    groupCache.current.clear();
+  }, [filterHash, abortGroupRequests]);
 
   const query = useQuery({
-    ...myWorkQuery(access),
+    ...myWorkQuery(access, scope, kinds),
     enabled: !unavailable,
     refetchOnWindowFocus: false,
   });
 
   const leave = useCallback((failure: unknown) => {
-    pages.current.forEach((controller) => controller.abort());
-    pages.current.clear();
+    abortGroupRequests();
+    kept.current = undefined;
     setUnavailable(true);
-    setMore({});
-    void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
-    queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
+    setGroupPaging({});
+    groupCache.current.clear();
+    void queryClient.cancelQueries({ queryKey: sessionPrefixRef.current });
+    queryClient.removeQueries({ queryKey: sessionPrefixRef.current });
     if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
       onAccessChangeRef.current(failure);
     }
-  }, [queryClient]);
+  }, [abortGroupRequests, queryClient]);
 
   const failure = query.error;
   useLayoutEffect(() => {
@@ -84,10 +138,14 @@ export function useMyWork({
   }, [failure, leave]);
 
   const withdrawn = unavailable || (query.isError && isUnavailable(query.error));
-  const data = withdrawn ? undefined : query.data;
-  const loadedAt = !withdrawn && query.dataUpdatedAt > 0
-    ? new Date(query.dataUpdatedAt).toISOString()
-    : undefined;
+  if (!withdrawn && query.data !== undefined) {
+    kept.current = { session: sessionHash, data: query.data, at: query.dataUpdatedAt };
+  }
+
+  const keptForSession = kept.current?.session === sessionHash ? kept.current : undefined;
+  const data = withdrawn ? undefined : (query.data ?? keptForSession?.data);
+  const loadedAtMs = !withdrawn ? (query.data !== undefined ? query.dataUpdatedAt : keptForSession?.at ?? 0) : 0;
+  const loadedAt = loadedAtMs > 0 ? new Date(loadedAtMs).toISOString() : undefined;
   const status: MyWorkStatus = withdrawn
     ? "unavailable"
     : query.isFetching
@@ -106,37 +164,148 @@ export function useMyWork({
   refetchRef.current = query.refetch;
 
   const load = useCallback(() => {
-    pages.current.forEach((controller) => controller.abort());
-    pages.current.clear();
-    setMore({});
+    abortGroupRequests();
+    setGroupPaging({});
+    groupCache.current.clear();
     if (!unavailable) {
       void refetchRef.current();
     }
-  }, [unavailable]);
+  }, [abortGroupRequests, unavailable]);
 
-  /** Adds the page of `key` that follows `cursor` to the group; a refresh in between discards it. */
-  const loadMore = useCallback((key: WorkGroupKey, cursor: string) => {
+  const fetchGroupCursor = useCallback((
+    key: WorkGroupKey,
+    targetCursors: PageCursorEntry[],
+    fallbackCursors: PageCursorEntry[],
+    fallbackGroup: WorkGroup,
+  ) => {
+    const entry = targetCursors.at(-1);
+    if (!entry) return;
+    groupControllers.current.get(key)?.abort();
     const controller = new AbortController();
-    pages.current.add(controller);
-    setMore((current) => ({ ...current, [key]: "loading" }));
-    void loadMyWorkPage(access, key, cursor, withRequestTimeout(controller.signal))
+    groupControllers.current.set(key, controller);
+
+    const cacheKey = `${key}:${entry.cursor}`;
+    const cached = groupCache.current.get(cacheKey);
+
+    setGroupPaging((current) => ({
+      ...current,
+      [key]: {
+        shownCursors: cached ? targetCursors : fallbackCursors,
+        requestedCursors: targetCursors,
+        shownGroup: cached ?? fallbackGroup,
+        status: "loading",
+      },
+    }));
+
+    void loadMyWorkPage(access, key, entry.cursor, withRequestTimeout(controller.signal), { scope, kinds })
       .then(
         (page) => {
           if (controller.signal.aborted) return;
-          const known = new Set((latest.current?.groups[key].items ?? []).map(workItemKey));
-          const first = page.group.items.find((item) => !known.has(workItemKey(item)));
+          groupCache.current.set(cacheKey, page.group);
+          const first = page.group.items[0];
           setFocusRow(first ? workItemKey(first) : undefined);
-          queryClient.setQueryData<MyWork>(keyRef.current, (current) => current && appendPage(current, key, page));
-          setMore((current) => ({ ...current, [key]: undefined }));
+          setGroupPaging((current) => ({
+            ...current,
+            [key]: {
+              shownCursors: targetCursors,
+              requestedCursors: targetCursors,
+              shownGroup: page.group,
+              status: "ready",
+            },
+          }));
         },
         (err: unknown) => {
           if (controller.signal.aborted) return;
-          if (isUnavailable(err)) leave(err);
-          else setMore((current) => ({ ...current, [key]: "error" }));
+          if (isUnavailable(err)) {
+            leave(err);
+            return;
+          }
+          setGroupPaging((current) => ({
+            ...current,
+            [key]: {
+              shownCursors: fallbackCursors,
+              requestedCursors: targetCursors,
+              shownGroup: fallbackGroup,
+              status: "error",
+            },
+          }));
         },
       )
-      .finally(() => pages.current.delete(controller));
-  }, [access, leave, queryClient]);
+      .finally(() => {
+        if (groupControllers.current.get(key) === controller) {
+          groupControllers.current.delete(key);
+        }
+      });
+  }, [access, kinds, leave, scope]);
+
+  const goToGroupPage = useCallback((key: WorkGroupKey, targetPage: number) => {
+    const root = latest.current;
+    if (!root || targetPage < 1) return;
+    const baseGroup = root.groups[key];
+    const current = groupPaging[key];
+    if (current?.status === "loading") return;
+
+    const shownCursors = current?.shownCursors ?? [];
+    const shownPage = shownCursors.length + 1;
+    const shownGroup = current?.shownGroup ?? baseGroup;
+    const shownStart = shownCursors.at(-1)?.startIndex ?? 1;
+
+    if (targetPage === 1) {
+      groupControllers.current.get(key)?.abort();
+      groupControllers.current.delete(key);
+      setGroupPaging((existing) => {
+        if (!(key in existing)) return existing;
+        const next = { ...existing };
+        delete next[key];
+        return next;
+      });
+      const first = baseGroup.items[0];
+      if (first) setFocusRow(workItemKey(first));
+      return;
+    }
+
+    if (targetPage > shownPage) {
+      const nextCursor = shownGroup.nextCursor;
+      if (!nextCursor) return;
+      const nextEntry: PageCursorEntry = {
+        cursor: nextCursor,
+        startIndex: shownStart + shownGroup.items.length,
+      };
+      fetchGroupCursor(key, [...shownCursors, nextEntry], shownCursors, shownGroup);
+      return;
+    }
+
+    if (targetPage < shownPage) {
+      const targetCursors = shownCursors.slice(0, targetPage - 1);
+      fetchGroupCursor(key, targetCursors, shownCursors, shownGroup);
+    }
+  }, [fetchGroupCursor, groupPaging]);
+
+  const retryGroupPage = useCallback((key: WorkGroupKey) => {
+    const root = latest.current;
+    const current = groupPaging[key];
+    if (!root || !current || current.status === "loading" || current.requestedCursors.length === 0) return;
+    fetchGroupCursor(key, current.requestedCursors, current.shownCursors, current.shownGroup);
+  }, [fetchGroupCursor, groupPaging]);
+
+  const groupView = useCallback((key: WorkGroupKey): GroupPageView | undefined => {
+    if (!data) return undefined;
+    const current = groupPaging[key];
+    if (!current) {
+      return {
+        page: 1,
+        startIndex: 1,
+        group: data.groups[key],
+        status: "ready",
+      };
+    }
+    return {
+      page: current.shownCursors.length + 1,
+      startIndex: current.shownCursors.at(-1)?.startIndex ?? 1,
+      group: current.shownGroup,
+      status: current.status,
+    };
+  }, [data, groupPaging]);
 
   useEffect(() => {
     const reload = () => {
@@ -150,7 +319,16 @@ export function useMyWork({
     if (!focusRow) return;
     document.getElementById(workTitleId(focusRow))?.focus();
     setFocusRow(undefined);
-  }, [data, focusRow]);
+  }, [data, groupPaging, focusRow]);
 
-  return { data, loadedAt, status, more, loadMore, retry: load };
+  return {
+    data,
+    loadedAt,
+    status,
+    isFetching: query.isFetching,
+    groupView,
+    goToGroupPage,
+    retryGroupPage,
+    retry: load,
+  };
 }

@@ -16,23 +16,59 @@ import { evidenceHref } from "../overview-workflow/workflowState";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
 import { scopedControlHref } from "../scoped-control-evidence/transport";
 import { sameMemberScope } from "../shared/access";
-import { ApiError } from "../shared/apiError";
+import { readApiError } from "../shared/apiError";
 import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
+import type { PersonRecord } from "../ui/Person";
 import { vendorHref } from "../vendors/route";
 import { views } from "../workspace-nav";
 
 type Schemas = components["schemas"];
-export type MyWork = Schemas["MyWork"];
-export type WorkItem = Schemas["WorkItem"];
+export const workScopes = ["mine", "everyone", "no_owner"] as const;
+export type WorkScope = (typeof workScopes)[number];
 export type WorkKind = Schemas["WorkKind"];
 export type WorkAction = Schemas["WorkAction"];
-export type WorkGroup = Schemas["WorkGroup"];
-export type WorkGroups = Schemas["WorkGroups"];
-export type WorkGroupKey = keyof WorkGroups;
-export type MyWorkPage = Schemas["MyWorkPage"];
+export type WorkGroupKey = keyof Schemas["WorkGroups"];
+export type WorkItem = Omit<
+  Schemas["WorkItem"],
+  "owner" | "ownerActive" | "canAssignOwner" | "canMoveDueDate"
+> & {
+  owner?: PersonRecord | null;
+  ownerActive?: boolean;
+  canAssignOwner?: boolean;
+  canMoveDueDate?: boolean;
+};
+export type WorkGroup = Omit<Schemas["WorkGroup"], "items"> & { items: WorkItem[] };
+export type WorkGroups = Record<WorkGroupKey, WorkGroup>;
+export type MyWork = Omit<Schemas["MyWork"], "groups" | "scope"> & {
+  groups: WorkGroups;
+  scope?: WorkScope;
+};
+export type MyWorkPage = Omit<Schemas["MyWorkPage"], "group" | "scope"> & {
+  group: WorkGroup;
+  scope?: WorkScope;
+};
+export type MyWorkFilter = {
+  scope?: WorkScope;
+  kinds?: readonly WorkKind[];
+};
+export type WorkItemKey = {
+  kind: WorkKind;
+  id: string;
+  parentId?: string | null;
+};
+export const bulkWorkSkipReasons = ["not_open", "unchanged", "not_movable"] as const;
+export type BulkWorkSkipReason = (typeof bulkWorkSkipReasons)[number];
+export type BulkWorkSkipped = WorkItemKey & { reason: BulkWorkSkipReason };
+export type BulkWorkOutcome = {
+  access: WorkspaceAccess;
+  updated: WorkItemKey[];
+  skipped: BulkWorkSkipped[];
+};
 type ConnectorProvider = Schemas["ConnectorProvider"];
 
 const myWorkPath = "/api/my-work";
+const myWorkBulkAssignOwnerPath = "/api/my-work/bulk/assign-owner";
+const myWorkBulkDueDatePath = "/api/my-work/bulk/due-date";
 const workActions: readonly WorkAction[] = [
   "review_control",
   "upload_evidence",
@@ -72,7 +108,7 @@ const groupPaths: Record<WorkGroupKey, Schemas["WorkState"]> = {
   waiting: "waiting",
   noDate: "no_date",
 };
-const workKinds: readonly WorkKind[] = [
+export const allWorkKinds: readonly WorkKind[] = [
   "control_review",
   "evidence_request",
   "remediation_task",
@@ -99,6 +135,7 @@ const workKinds: readonly WorkKind[] = [
   "setup_policy",
   "setup_step",
 ];
+const workKinds = allWorkKinds;
 
 /** The page of each connection whose health can ask an operator to act. */
 const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> = {
@@ -155,10 +192,30 @@ function isNullable<T>(value: unknown, test: (item: unknown) => item is T): valu
   return value === null || test(value);
 }
 
+function decodeOwner(value: unknown): PersonRecord | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (!isRecord(value)) throw new MyWorkScopeError();
+  const { id, displayName, active } = value;
+  if (!isText(id) || typeof displayName !== "string" || displayName.includes("\0")
+    || (active !== undefined && typeof active !== "boolean")) {
+    throw new MyWorkScopeError();
+  }
+  return active === undefined ? { id, displayName } : { id, displayName, active };
+}
+
+function decodeScope(value: unknown, expected?: WorkScope): WorkScope | undefined {
+  if (value === undefined) return undefined;
+  if (!workScopes.includes(value as WorkScope)) throw new MyWorkScopeError();
+  if (expected && value !== expected) throw new MyWorkScopeError();
+  return value as WorkScope;
+}
+
 function decodeItem(value: unknown, group: WorkGroupKey): WorkItem {
   if (!isRecord(value)) throw new MyWorkScopeError();
   const {
     kind, primaryAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, waitingSince, count, selfReported,
+    owner, ownerActive, canAssignOwner, canMoveDueDate,
   } = value;
   const isDate = (item: unknown): item is string => typeof item === "string" && datePattern.test(item);
   const isRevision = (item: unknown): item is number => isNonNegativeSafeInteger(item) && item > 0;
@@ -167,12 +224,20 @@ function decodeItem(value: unknown, group: WorkGroupKey): WorkItem {
     || !isNullable(evidenceRevisionDigest, isText) || !isText(title) || !isNullable(detail, isText)
     || !isNullable(dueOn, isDate) || !isNullable(waitingSince, isDate) || !isNonNegativeSafeInteger(count) || count === 0
     || (dueOn !== null) !== datedGroups.includes(group) || (waitingSince !== null) !== (group === "waiting")
-    || !(selfReported === undefined || selfReported === true)) {
+    || !(selfReported === undefined || selfReported === true)
+    || (ownerActive !== undefined && typeof ownerActive !== "boolean")
+    || (canAssignOwner !== undefined && typeof canAssignOwner !== "boolean")
+    || (canMoveDueDate !== undefined && typeof canMoveDueDate !== "boolean")) {
     throw new MyWorkScopeError();
   }
+  const decodedOwner = decodeOwner(owner);
   return {
     kind: kind as WorkKind, primaryAction: primaryAction as WorkAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, waitingSince, count,
     ...(selfReported ? { selfReported } : {}),
+    ...(decodedOwner !== undefined ? { owner: decodedOwner } : {}),
+    ...(ownerActive !== undefined ? { ownerActive } : {}),
+    ...(canAssignOwner !== undefined ? { canAssignOwner } : {}),
+    ...(canMoveDueDate !== undefined ? { canMoveDueDate } : {}),
   };
 }
 
@@ -198,52 +263,192 @@ function decodeMemberAccess(payload: Record<string, unknown>, access: WorkspaceA
   return received;
 }
 
-export function decodeMyWork(payload: unknown, access: WorkspaceAccess): MyWork {
+export function decodeMyWork(payload: unknown, access: WorkspaceAccess, expectedScope?: WorkScope): MyWork {
   if (!isRecord(payload) || !isRecord(payload.groups) || !isTimestamp(payload.asOf)) throw new MyWorkScopeError();
   const received = decodeMemberAccess(payload, access);
+  const scope = decodeScope(payload.scope, expectedScope);
   const days = payload.dueSoonDays;
   if (days !== null && (!isNonNegativeSafeInteger(days) || days === 0)) throw new MyWorkScopeError();
   const asked = payload.asked;
   if (!Array.isArray(asked) || !asked.every((kind) => workKinds.includes(kind as WorkKind))) throw new MyWorkScopeError();
   const groups = payload.groups;
   const decoded = Object.fromEntries(workGroupKeys.map((key) => [key, decodeGroup(groups[key], key, true)]));
-  return { access: received, asOf: payload.asOf, dueSoonDays: days, asked: asked as WorkKind[], groups: decoded as WorkGroups };
-}
-
-function decodeMyWorkPage(payload: unknown, access: WorkspaceAccess, group: WorkGroupKey): MyWorkPage {
-  if (!isRecord(payload) || !isTimestamp(payload.asOf)) throw new MyWorkScopeError();
   return {
-    access: decodeMemberAccess(payload, access),
+    access: received,
     asOf: payload.asOf,
-    group: decodeGroup(payload.group, group, false),
+    dueSoonDays: days,
+    asked: asked as WorkKind[],
+    groups: decoded as WorkGroups,
+    ...(scope !== undefined ? { scope } : {}),
   };
 }
 
-/** Fetches the signed-in member's queue and checks that it belongs to them. */
-export async function loadMyWork(access: WorkspaceAccess, signal: AbortSignal): Promise<MyWork> {
-  const response = await fetch(myWorkPath, { signal, cache: "no-store" });
-  const payload: unknown = await response.json().catch(() => undefined);
-  if (!response.ok) throw new ApiError(response.status);
-  return decodeMyWork(payload, access);
+function decodeMyWorkPage(
+  payload: unknown,
+  access: WorkspaceAccess,
+  group: WorkGroupKey,
+  firstPage: boolean,
+  expectedScope?: WorkScope,
+): MyWorkPage {
+  if (!isRecord(payload) || !isTimestamp(payload.asOf)) throw new MyWorkScopeError();
+  const scope = decodeScope(payload.scope, expectedScope);
+  return {
+    access: decodeMemberAccess(payload, access),
+    asOf: payload.asOf,
+    group: decodeGroup(payload.group, group, firstPage),
+    ...(scope !== undefined ? { scope } : {}),
+  };
 }
 
-/** Fetches the page of one group that follows `cursor` and checks that it belongs to the signed-in member. */
+function queueSearchParams(filter?: MyWorkFilter, cursor?: string | null): URLSearchParams {
+  const params = new URLSearchParams();
+  if (cursor) params.set("cursor", cursor);
+  if (filter?.scope && filter.scope !== "mine") params.set("scope", filter.scope);
+  if (filter?.kinds && filter.kinds.length > 0) params.set("kind", filter.kinds.join(","));
+  return params;
+}
+
+/** Fetches the queue for the requested scope and kind filter and checks that it belongs to the signed-in member. */
+export async function loadMyWork(
+  access: WorkspaceAccess,
+  signal: AbortSignal,
+  filter?: MyWorkFilter,
+): Promise<MyWork> {
+  const query = queueSearchParams(filter).toString();
+  const response = await fetch(query ? `${myWorkPath}?${query}` : myWorkPath, { signal, cache: "no-store" });
+  if (!response.ok) throw await readApiError(response);
+  const payload: unknown = await response.json().catch(() => undefined);
+  return decodeMyWork(payload, access, filter?.scope);
+}
+
+/** Fetches one page of a group for the requested scope and kind filter and checks that it belongs to the signed-in member. */
 export async function loadMyWorkPage(
   access: WorkspaceAccess,
   group: WorkGroupKey,
-  cursor: string,
+  cursor: string | null,
   signal: AbortSignal,
+  filter?: MyWorkFilter,
 ): Promise<MyWorkPage> {
-  const query = new URLSearchParams({ cursor });
-  const response = await fetch(`${myWorkPath}/${groupPaths[group]}?${query}`, { signal, cache: "no-store" });
+  const query = queueSearchParams(filter, cursor).toString();
+  const path = `${myWorkPath}/${groupPaths[group]}`;
+  const response = await fetch(query ? `${path}?${query}` : path, { signal, cache: "no-store" });
+  if (!response.ok) throw await readApiError(response);
   const payload: unknown = await response.json().catch(() => undefined);
-  if (!response.ok) throw new ApiError(response.status);
-  return decodeMyWorkPage(payload, access, group);
+  return decodeMyWorkPage(payload, access, group, cursor === null, filter?.scope);
 }
 
 /** One row of the queue: record IDs are unique within a kind. */
-export function workItemKey(item: WorkItem): string {
+export function workItemKey(item: Pick<WorkItem, "kind" | "id">): string {
   return `${item.kind}:${item.id}`;
+}
+
+/** Builds the bulk API key for a selected work item. */
+export function bulkWorkItemKey(item: Pick<WorkItem, "kind" | "id" | "parentId">): WorkItemKey {
+  return item.kind === "evidence_request" && item.parentId
+    ? { kind: item.kind, id: item.id, parentId: item.parentId }
+    : { kind: item.kind, id: item.id };
+}
+
+/** Whether a queue row can be selected for a bulk owner or due-date update. */
+export function isBulkSelectable(item: Pick<WorkItem, "count" | "canAssignOwner" | "canMoveDueDate">): boolean {
+  return item.count === 1 && (item.canAssignOwner === true || item.canMoveDueDate === true);
+}
+
+function decodeBulkWorkItemKey(value: unknown, sentKeys: ReadonlySet<string>): WorkItemKey {
+  if (!isRecord(value)) throw new MyWorkScopeError();
+  const { kind, id, parentId } = value;
+  if (!workKinds.includes(kind as WorkKind) || !isText(id)
+    || (parentId !== undefined && !isNullable(parentId, isText))) {
+    throw new MyWorkScopeError();
+  }
+  const key = `${kind}:${id}`;
+  if (!sentKeys.has(key)) throw new MyWorkScopeError();
+  return parentId !== undefined ? { kind: kind as WorkKind, id, parentId } : { kind: kind as WorkKind, id };
+}
+
+function decodeBulkWorkOutcome(
+  payload: unknown,
+  access: WorkspaceAccess,
+  sent: readonly WorkItemKey[],
+): BulkWorkOutcome {
+  if (!isRecord(payload) || !Array.isArray(payload.updated) || !Array.isArray(payload.skipped)) {
+    throw new MyWorkScopeError();
+  }
+  const received = decodeMemberAccess(payload, access);
+  const sentKeys = new Set(sent.map(workItemKey));
+  const updated = payload.updated.map((entry) => decodeBulkWorkItemKey(entry, sentKeys));
+  const skipped = payload.skipped.map((entry) => {
+    const key = decodeBulkWorkItemKey(entry, sentKeys);
+    const reason = (entry as Record<string, unknown>).reason;
+    if (!bulkWorkSkipReasons.includes(reason as BulkWorkSkipReason)) throw new MyWorkScopeError();
+    return { ...key, reason: reason as BulkWorkSkipReason };
+  });
+  return { access: received, updated, skipped };
+}
+
+async function postBulkWork(
+  path: string,
+  access: WorkspaceAccess,
+  items: readonly WorkItemKey[],
+  fields: Record<string, unknown>,
+  requestId: string,
+  signal: AbortSignal,
+): Promise<BulkWorkOutcome> {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+    signal,
+    body: JSON.stringify({
+      workspaceId: access.workspaceId,
+      memberId: access.memberId,
+      requestId,
+      items,
+      ...fields,
+    }),
+  });
+  if (!response.ok) throw await readApiError(response);
+  if (response.status !== 200 && response.status !== 201) throw new MyWorkScopeError();
+  const payload: unknown = await response.json().catch(() => undefined);
+  return decodeBulkWorkOutcome(payload, access, items);
+}
+
+/** Assigns one owner across up to 30 selected work items in one request. */
+export function bulkAssignWorkOwner(
+  access: WorkspaceAccess,
+  items: readonly WorkItemKey[],
+  ownerMemberId: string,
+  reason: string | undefined,
+  requestId: string,
+  signal: AbortSignal,
+): Promise<BulkWorkOutcome> {
+  return postBulkWork(
+    myWorkBulkAssignOwnerPath,
+    access,
+    items,
+    { ownerMemberId, ...(reason ? { reason } : {}) },
+    requestId,
+    signal,
+  );
+}
+
+/** Moves the due date of up to 30 selected work items in one request. */
+export function bulkMoveWorkDueDate(
+  access: WorkspaceAccess,
+  items: readonly WorkItemKey[],
+  dueOn: string,
+  reason: string,
+  requestId: string,
+  signal: AbortSignal,
+): Promise<BulkWorkOutcome> {
+  return postBulkWork(
+    myWorkBulkDueDatePath,
+    access,
+    items,
+    { dueOn, reason },
+    requestId,
+    signal,
+  );
 }
 
 /** The queue with the next page of one group added. Items the group already holds are not added twice. */
