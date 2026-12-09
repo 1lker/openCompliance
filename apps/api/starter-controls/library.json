@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 45,
+  "version": 46,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -5550,7 +5550,8 @@
         "ado-auditing-on@1",
         "microsoft-entra-id-m365-security-alerts-triage@1",
         "microsoft-entra-id-m365-secure-score-controls@1",
-        "microsoft-entra-id-m365-audit-log-activity@1"
+        "microsoft-entra-id-m365-audit-log-activity@1",
+        "datadog-log-retention-archives-and-detection-rules@1"
       ],
       "mappings": [
         {
@@ -7099,7 +7100,8 @@
       "connectorTests": [
         "vercel-audit-log-drain-enabled-and-healthy@1",
         "heroku-enterprise-audit-archives-retained@1",
-        "digitalocean-log-export-configured@2"
+        "digitalocean-log-export-configured@2",
+        "datadog-log-retention-archives-and-detection-rules@1"
       ],
       "mappings": [
         {
