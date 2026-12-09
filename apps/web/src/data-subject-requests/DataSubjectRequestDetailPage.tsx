@@ -8,8 +8,10 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { myWorkKeys } from "../my-work/queries";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { isProgramRecordId } from "../program-scope/transport";
+import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
@@ -35,11 +37,29 @@ import { DsrDetailRetentionSection } from "./DsrDetailRetentionSection";
 import { DsrDetailWorkflowSection } from "./DsrDetailWorkflowSection";
 import { DsrFormDrawer } from "./DsrFormDrawer";
 import { DsrDeadlineText, DsrQueueStateText, DsrVerificationText } from "./DsrStatus";
-import { dsrDisplayTitle, formatRightTypes, isDsrClosed } from "./format";
-import type { DataSubjectRequestDetail, DataSubjectRequestDetailResponse } from "./types";
+import {
+  AcceptRequestDialog,
+  CloseSystemTaskDialog,
+  ReassignSystemTaskOwnerDialog,
+} from "./DsrTaskDialogs";
+import { canAcceptDsr, dsrDisplayTitle, formatRightTypes, isDsrClosed } from "./format";
+import type {
+  DataSubjectRequestDetail,
+  DataSubjectRequestDetailResponse,
+  DsrAffectedSystem,
+} from "./types";
 
-type ActiveDialog = "identity" | "pause" | "resume" | "extend" | "response" | "owner" | "anonymise" | null;
-type PrimaryActionKind = "resume" | "identity" | "response" | null;
+type ActiveDialog =
+  | "identity"
+  | "pause"
+  | "resume"
+  | "extend"
+  | "accept"
+  | "response"
+  | "owner"
+  | "anonymise"
+  | null;
+type PrimaryActionKind = "resume" | "identity" | "accept" | "response" | null;
 
 function primaryActionFor(request: DataSubjectRequestDetail, canManage: boolean): PrimaryActionKind {
   if (!canManage || isDsrClosed(request)) return null;
@@ -47,12 +67,14 @@ function primaryActionFor(request: DataSubjectRequestDetail, canManage: boolean)
   if (request.identityVerificationStatus === "pending" || request.identityVerificationStatus === "requested") {
     return "identity";
   }
+  if (canAcceptDsr(request)) return "accept";
   return "response";
 }
 
 const PRIMARY_LABELS: Record<Exclude<PrimaryActionKind, null>, string> = {
   resume: "Resume clock",
   identity: "Verify identity",
+  accept: "Accept request",
   response: "Record response",
 };
 
@@ -91,6 +113,9 @@ export function DataSubjectRequestDetailPage({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [dialog, setDialog] = useState<ActiveDialog>(null);
   const [editing, setEditing] = useState(false);
+  const [openTaskId, setOpenTaskId] = useState<string | null>(null);
+  const [reassignSystem, setReassignSystem] = useState<DsrAffectedSystem | null>(null);
+  const [closeSystem, setCloseSystem] = useState<DsrAffectedSystem | null>(null);
 
   const query = useQuery({
     queryKey: dsrKeys.detail(access, requestId),
@@ -186,13 +211,24 @@ export function DataSubjectRequestDetailPage({
   function handleSaved(updated: DataSubjectRequestDetail, message: string) {
     setDialog(null);
     setEditing(false);
+    setReassignSystem(null);
     queryClient.setQueryData<DataSubjectRequestDetailResponse>(
       dsrKeys.detail(access, requestId),
       (current) => (current ? { ...current, request: updated } : undefined),
     );
     void queryClient.invalidateQueries({ queryKey: dsrKeys.lists(access) });
+    void queryClient.invalidateQueries({ queryKey: myWorkKeys.queue(access) });
     toast.done(message);
     onChanged?.(updated);
+  }
+
+  function handleTaskMutated(message: string) {
+    setOpenTaskId(null);
+    setCloseSystem(null);
+    void queryClient.invalidateQueries({ queryKey: dsrKeys.detail(access, requestId) });
+    void queryClient.invalidateQueries({ queryKey: dsrKeys.lists(access) });
+    void queryClient.invalidateQueries({ queryKey: myWorkKeys.queue(access) });
+    toast.done(message);
   }
 
   const menuItems = canManage
@@ -295,6 +331,45 @@ export function DataSubjectRequestDetailPage({
         onSaved={handleSaved}
         onAccessChange={onAccessChange}
       />
+
+      <AcceptRequestDialog
+        access={access}
+        request={request}
+        isOpen={dialog === "accept"}
+        onClose={() => setDialog(null)}
+        onSaved={handleSaved}
+        onAccessChange={onAccessChange}
+      />
+
+      <ReassignSystemTaskOwnerDialog
+        access={access}
+        request={request}
+        system={reassignSystem}
+        onClose={() => setReassignSystem(null)}
+        onSaved={handleSaved}
+        onAccessChange={onAccessChange}
+      />
+
+      <CloseSystemTaskDialog
+        access={access}
+        request={request}
+        system={closeSystem}
+        onClose={() => setCloseSystem(null)}
+        onClosed={handleTaskMutated}
+        onAccessChange={onAccessChange}
+      />
+
+      {openTaskId && (
+        <RemediationTaskDrawer
+          access={access}
+          taskId={openTaskId}
+          onClose={() => setOpenTaskId(null)}
+          onFixed={handleTaskMutated}
+          onAccessError={(failure) => {
+            if (isAuthError(failure)) onAccessChange(failure);
+          }}
+        />
+      )}
     </>
   );
 
@@ -370,6 +445,11 @@ export function DataSubjectRequestDetailPage({
         access={access}
         request={request}
         canManage={canManage}
+        showAcceptAction={primary !== "accept"}
+        onAcceptRequest={() => setDialog("accept")}
+        onOpenTask={(taskId) => setOpenTaskId(taskId)}
+        onReassignSystemTask={(system) => setReassignSystem(system)}
+        onCloseSystemTask={(system) => setCloseSystem(system)}
         onSaved={handleSaved}
         onAccessChange={onAccessChange}
       />

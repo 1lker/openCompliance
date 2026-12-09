@@ -9,6 +9,7 @@ import { Person } from "../ui/Person";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { DsrOutcomeText } from "./DsrStatus";
+import { openSystemTaskCount } from "./format";
 import type { DataSubjectRequestDetail } from "./types";
 
 const DIGEST_LIKE = /^(sha256:|[0-9a-f]{32,})/i;
@@ -31,6 +32,8 @@ export function DsrDetailOutcomeSection({
   onRecordResponse,
 }: DsrDetailOutcomeSectionProps) {
   const closed = request.outcome !== null;
+  const openTasks = openSystemTaskCount(request);
+  const blocked = request.clockPaused || openTasks > 0;
   const meta = closed
     ? request.answeredLate
       ? "Closed late"
@@ -41,7 +44,7 @@ export function DsrDetailOutcomeSection({
     <Button
       label="Record response"
       variant="secondary"
-      isDisabled={request.clockPaused}
+      isDisabled={blocked}
       onClick={onRecordResponse}
     />
   ) : undefined;
@@ -56,11 +59,15 @@ export function DsrDetailOutcomeSection({
           description={
             request.clockPaused
               ? "Resume the identity-verification pause before recording the final response."
-              : canManage
-                ? "Record the outcome, response date, and evidence reference once the requester has been answered."
-                : "No final response has been recorded for this request yet."
+              : openTasks > 0
+                ? openTasks === 1
+                  ? "Close the remaining open system remediation task before recording the final response."
+                  : `Close all ${openTasks} open system remediation tasks before recording the final response.`
+                : canManage
+                  ? "Record the outcome, response date, and evidence reference once the requester has been answered."
+                  : "No final response has been recorded for this request yet."
           }
-          actions={canManage && !request.clockPaused
+          actions={canManage && !blocked
             ? <Button label="Record response" variant="secondary" onClick={onRecordResponse} />
             : undefined}
         />

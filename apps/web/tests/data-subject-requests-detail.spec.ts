@@ -10,7 +10,7 @@ import type {
 import { scanAccessibility } from "./support/accessibility";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { person } from "./support/people";
-import { memberPage } from "./support/personPicker";
+import { chosenPerson, memberPage } from "./support/personPicker";
 import { recordsInWordsViolations } from "./support/recordsInWords";
 
 const priya = person("priya-shah", "Priya Shah");
@@ -1173,3 +1173,464 @@ test("scope picker follows nextBefore pages, retries on error, and formats off-p
   await expect(page.getByRole("option", { name: /Customer billing service/i })).toBeVisible();
   await expect(page.getByRole("option", { name: /Support desk provider/i })).toBeVisible();
 });
+
+test(
+  "accepting an erasure request opens per-system remediation tasks, blocks closure until all tasks close, and updates system status on task closure",
+  async ({ page }) => {
+    await routeBaseSession(page, privacyOperator);
+    let current = makeDetail(
+      makeSummary({
+        id: "212",
+        requesterRef: "DSR-2026-012",
+        identityVerificationStatus: "verified",
+        requestTypes: ["erasure", "restriction"],
+        art19Applicable: true,
+        art19NoticeStatus: "pending",
+      }),
+      {
+        affectedSystems: [
+          {
+            scopeEntryId: "51",
+            name: "Customer billing service",
+            kind: "system",
+            executionStatus: "pending",
+            completedOn: null,
+            note: null,
+          },
+          {
+            scopeEntryId: "52",
+            name: "Support CRM",
+            kind: "system",
+            executionStatus: "pending",
+            completedOn: null,
+            note: null,
+          },
+        ],
+      },
+    );
+
+    const acceptPosts: Array<Record<string, unknown>> = [];
+    const reassignPosts: Array<Record<string, unknown>> = [];
+    const closePosts: Array<{ taskId: string; body: Record<string, unknown> }> = [];
+    const responsePosts: Array<Record<string, unknown>> = [];
+
+    const makeRemediationTaskPayload = (
+      id: string,
+      scopeEntryId: string,
+      systemName: string,
+      owner: typeof priya,
+      status: "open" | "verified",
+      closureNote: string | null,
+    ) => ({
+      id,
+      sourceKind: "data_subject_request",
+      sourceId: `212:${scopeEntryId}`,
+      checkId: null,
+      title: `DSR-2026-012 · ${systemName}`,
+      targetName: systemName,
+      provider: null,
+      failedAt: "2026-02-02T09:00:00Z",
+      owner,
+      unowned: false,
+      severity: null,
+      defaultDueOn: null,
+      dueOn: "2026-02-28",
+      dueReason: null,
+      overdue: false,
+      status,
+      closedBy: status === "verified" ? "decision" : null,
+      proofCheckId: null,
+      proofCheckedAt: null,
+      fixDocument: null,
+      fixedAt: null,
+      fixedBy: null,
+      selfVerified: false,
+      fixerMayVerify: false,
+      closureNote,
+      vendor: null,
+      dataSubjectRequest: {
+        dsrId: "212",
+        requesterRef: "DSR-2026-012",
+        requestTypes: ["erasure", "restriction"],
+        scopeEntryId,
+        systemName,
+        systemKind: "system",
+      },
+      checkDetail: null,
+      verifiedAt: status === "verified" ? "2026-02-10T12:00:00Z" : null,
+      verifiedBy: status === "verified" ? priya : null,
+      history: [
+        {
+          kind: "assigned",
+          actor: priya,
+          owner,
+          recordedAt: "2026-02-02T09:00:00Z",
+          dueOn: "2026-02-28",
+          note: null,
+          fixDocument: null,
+        },
+      ],
+    });
+
+    await page.route("**/api/data-subject-requests/212", (route) =>
+      route.fulfill({ json: detailEnvelope(privacyOperator, current, true, true) }),
+    );
+    await page.route("**/api/data-subject-requests/212/accept", (route) => {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      acceptPosts.push(body);
+      const assignments = new Map(
+        ((body.systemAssignments as Array<{ scopeEntryId: string; ownerMemberId: string }>) ?? []).map(
+          (item) => [item.scopeEntryId, item.ownerMemberId === omar.id ? omar : priya],
+        ),
+      );
+      current = {
+        ...current,
+        acceptedAt: "2026-02-02T09:00:00Z",
+        acceptedBy: priya,
+        steps: { ...current.steps, assessmentDone: true },
+        affectedSystems: [
+          {
+            ...current.affectedSystems[0]!,
+            remediationTask: {
+              id: "901",
+              status: "open",
+              owner: assignments.get("51") ?? priya,
+              unowned: false,
+              severity: null,
+              dueOn: "2026-02-28",
+              overdue: false,
+              closureNote: null,
+            },
+          },
+          {
+            ...current.affectedSystems[1]!,
+            remediationTask: {
+              id: "902",
+              status: "open",
+              owner: assignments.get("52") ?? priya,
+              unowned: false,
+              severity: null,
+              dueOn: "2026-02-28",
+              overdue: false,
+              closureNote: null,
+            },
+          },
+        ],
+        events: [
+          {
+            id: "ev-2",
+            kind: "accepted",
+            actor: priya,
+            occurredAt: "2026-02-02T09:00:00Z",
+            detail: { taskCount: 2, dueOn: "2026-02-28" },
+          },
+          ...current.events,
+        ],
+        eventsTotal: 2,
+      };
+      return route.fulfill({ json: detailEnvelope(privacyOperator, current, true, true) });
+    });
+    await page.route("**/api/data-subject-requests/212/systems/52/owner", (route) => {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      reassignPosts.push(body);
+      current = {
+        ...current,
+        affectedSystems: current.affectedSystems.map((sys) =>
+          sys.scopeEntryId === "52" && sys.remediationTask
+            ? { ...sys, remediationTask: { ...sys.remediationTask, owner: priya } }
+            : sys,
+        ),
+      };
+      return route.fulfill({ json: detailEnvelope(privacyOperator, current, true, true) });
+    });
+    await page.route("**/api/remediations/901/close", (route) => {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      const note = String(body.note);
+      closePosts.push({ taskId: "901", body });
+      current = {
+        ...current,
+        affectedSystems: current.affectedSystems.map((sys) =>
+          sys.scopeEntryId === "51" && sys.remediationTask
+            ? {
+              ...sys,
+              executionStatus: "completed",
+              completedOn: "2026-02-10",
+              note,
+              remediationTask: { ...sys.remediationTask, status: "verified", closureNote: note },
+            }
+            : sys,
+        ),
+        events: [
+          {
+            id: "ev-3",
+            kind: "system_task_closed",
+            actor: priya,
+            occurredAt: "2026-02-10T12:00:00Z",
+            detail: { taskId: "901", scopeEntryId: "51", closedBy: "decision" },
+          },
+          ...current.events,
+        ],
+        eventsTotal: current.eventsTotal + 1,
+      };
+      return route.fulfill({
+        json: makeRemediationTaskPayload("901", "51", "Customer billing service", priya, "verified", note),
+      });
+    });
+    await page.route("**/api/remediations/902", (route) => {
+      const crm = current.affectedSystems.find((sys) => sys.scopeEntryId === "52");
+      const task = crm?.remediationTask;
+      return route.fulfill({
+        json: makeRemediationTaskPayload(
+          "902",
+          "52",
+          "Support CRM",
+          task?.owner ?? priya,
+          task?.status === "verified" ? "verified" : "open",
+          task?.closureNote ?? null,
+        ),
+      });
+    });
+    await page.route("**/api/remediations/902/close", (route) => {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      const note = String(body.note);
+      closePosts.push({ taskId: "902", body });
+      current = {
+        ...current,
+        affectedSystems: current.affectedSystems.map((sys) =>
+          sys.scopeEntryId === "52" && sys.remediationTask
+            ? {
+              ...sys,
+              executionStatus: "completed",
+              completedOn: "2026-02-11",
+              note,
+              remediationTask: { ...sys.remediationTask, status: "verified", closureNote: note },
+            }
+            : sys,
+        ),
+        events: [
+          {
+            id: "ev-4",
+            kind: "system_task_closed",
+            actor: priya,
+            occurredAt: "2026-02-11T12:00:00Z",
+            detail: { taskId: "902", scopeEntryId: "52", closedBy: "decision" },
+          },
+          ...current.events,
+        ],
+        eventsTotal: current.eventsTotal + 1,
+      };
+      return route.fulfill({
+        json: makeRemediationTaskPayload("902", "52", "Support CRM", priya, "verified", note),
+      });
+    });
+    await page.route("**/api/data-subject-requests/212/response", (route) => {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      responsePosts.push(body);
+      current = {
+        ...current,
+        outcome: "fulfilled",
+        respondedOn: String(body.respondedOn),
+        queueState: "closed_on_time",
+        closedAt: "2026-02-12T10:00:00Z",
+        closedBy: priya,
+      };
+      return route.fulfill({ json: detailEnvelope(privacyOperator, current, true, true) });
+    });
+
+    await page.goto("/data-subject-requests?request=212");
+
+    // 1. Accept the verified erasure/restriction DSR, assigning Support CRM to Omar.
+    await page.getByRole("button", { name: "Accept request", exact: true }).click();
+    const acceptDrawer = page.getByRole("dialog", { name: "Accept request and open system tasks" });
+    await expect(acceptDrawer).toBeVisible();
+    await expect(chosenPerson(acceptDrawer, "Customer billing service assignee")).toContainText("Priya Shah");
+    await chosenPerson(acceptDrawer, "Support CRM assignee").click();
+    await acceptDrawer.getByRole("combobox", { name: /^Support CRM assignee/ }).fill("Omar");
+    await page.getByRole("option", { name: /Omar Haddad/ }).click();
+    await acceptDrawer.getByRole("button", { name: "Accept and open 2 tasks", exact: true }).click();
+    await expect(notifications(page).getByText(/2 system remediation tasks opened/i)).toBeVisible();
+
+    expect(acceptPosts).toHaveLength(1);
+    expect(acceptPosts[0]).toMatchObject({
+      workspaceId: privacyOperator.workspaceId,
+      memberId: privacyOperator.memberId,
+      systemAssignments: [
+        { scopeEntryId: "51", ownerMemberId: priya.id },
+        { scopeEntryId: "52", ownerMemberId: omar.id },
+      ],
+    });
+    expect(typeof acceptPosts[0]!.requestId).toBe("string");
+
+    // Both systems show open tasks and audit trail renders clean human prose.
+    const systemsList = page.getByRole("list", { name: "Affected systems" });
+    await expect(systemsList).toContainText("Customer billing service");
+    await expect(systemsList).toContainText("Support CRM");
+    await expect(systemsList).toContainText("Omar Haddad");
+    await expect(page.getByText("0 of 2 system tasks closed")).toBeVisible();
+    await expect(page.getByText("Request accepted and system tasks opened")).toBeVisible();
+    expect(await recordsInWordsViolations(page)).toEqual([]);
+
+    // Accessibility check on the accepted DSR page with linked tasks.
+    const a11y = await scanAccessibility(page, (axe) =>
+      axe.include("#astryx-app-shell-main").withTags(["wcag2a", "wcag2aa", "wcag22aa"]),
+    );
+    expect(a11y.violations.map(({ id }) => id)).toEqual([]);
+
+    // 2. Manual execution status selector is disabled in Update workflow for task-backed systems.
+    await page.getByRole("button", { name: "Update workflow", exact: true }).click();
+    const workflowDrawer = page.getByRole("dialog", { name: "Update workflow progress" });
+    await expect(workflowDrawer.getByRole("combobox", { name: /^Customer billing service/ })).toBeDisabled();
+    await expect(workflowDrawer.getByRole("combobox", { name: /^Support CRM/ })).toBeDisabled();
+    await workflowDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+
+    // 3. While tasks remain open, Record response shows warning banner and disables submission.
+    await page.getByRole("button", { name: "Record response", exact: true }).first().click();
+    const blockedDialog = page.getByRole("dialog", { name: "Record response and close request" });
+    await expect(blockedDialog).toContainText(/2 system remediation tasks are still open/i);
+    await expect(blockedDialog.getByRole("button", { name: "Record response", exact: true })).toBeDisabled();
+    expect(responsePosts).toHaveLength(0);
+    await blockedDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+
+    // 4. Close Customer billing service task with note -> system status updates to Completed.
+    await page.getByRole("button", { name: "More actions for Customer billing service task" }).click();
+    await page.getByRole("menuitem", { name: "Close task with note" }).click();
+    const closeBillingDrawer = page.getByRole("dialog", { name: "Close task for Customer billing service" });
+    await closeBillingDrawer.getByRole("textbox", { name: /^Closure note/ }).fill(
+      "Deleted customer billing profile rows after verification.",
+    );
+    await closeBillingDrawer.getByRole("button", { name: "Close task", exact: true }).click();
+    await expect(notifications(page).getByText(/Customer billing service task closed/i)).toBeVisible();
+    expect(closePosts).toHaveLength(1);
+    await expect(page.getByText("1 of 2 system tasks closed")).toBeVisible();
+    await expect(systemsList).toContainText("Completed");
+
+    // 5. Reassign Support CRM task from Omar to Priya, then inspect it in RemediationTaskDrawer.
+    await page.getByRole("button", { name: "More actions for Support CRM task" }).click();
+    await page.getByRole("menuitem", { name: "Change assignee" }).click();
+    const reassignDialog = page.getByRole("dialog", { name: "Change system task assignee" });
+    await chosenPerson(reassignDialog, "Assignee").click();
+    await reassignDialog.getByRole("combobox", { name: /^Assignee/ }).fill("Priya");
+    await page.getByRole("option", { name: /Priya Shah/ }).click();
+    await reassignDialog.getByRole("button", { name: "Save assignee", exact: true }).click();
+    await expect(notifications(page).getByText(/Assignee updated for Support CRM/i)).toBeVisible();
+    expect(reassignPosts).toEqual([
+      { workspaceId: privacyOperator.workspaceId, memberId: privacyOperator.memberId, ownerMemberId: priya.id },
+    ]);
+
+    await systemsList.getByRole("button", { name: "Open task", exact: true }).nth(1).click();
+    const taskDrawer = page.getByRole("dialog", { name: "DSR-2026-012 · Support CRM" });
+    await expect(taskDrawer).toBeVisible();
+    await expect(taskDrawer).toContainText("DSR-2026-012");
+    await expect(taskDrawer).toContainText("Support CRM");
+    await expect(taskDrawer).not.toContainText("Nadia Kowalski");
+    await taskDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+
+    // 6. Close remaining Support CRM task -> closure unlocks and recording response succeeds.
+    await page.getByRole("button", { name: "More actions for Support CRM task" }).click();
+    await page.getByRole("menuitem", { name: "Close task with note" }).click();
+    const closeCrmDrawer = page.getByRole("dialog", { name: "Close task for Support CRM" });
+    await closeCrmDrawer.getByRole("textbox", { name: /^Closure note/ }).fill(
+      "Anonymised Support CRM contact profile.",
+    );
+    await closeCrmDrawer.getByRole("button", { name: "Close task", exact: true }).click();
+    await expect(page.getByText("All 2 system tasks closed")).toBeVisible();
+
+    await page.getByRole("button", { name: "Record response", exact: true }).first().click();
+    const closeDialog = page.getByRole("dialog", { name: "Record response and close request" });
+    await closeDialog.getByLabel(/^Response date/).fill("2026-02-12");
+    await closeDialog.getByRole("button", { name: "Record response", exact: true }).click();
+    await expect(notifications(page).getByText("Response recorded and request closed.")).toBeVisible();
+    expect(responsePosts).toHaveLength(1);
+    expect(responsePosts[0]).toMatchObject({ outcome: "fulfilled", respondedOn: "2026-02-12" });
+  },
+);
+
+test(
+  "admin-owned rectification request leaves accept assignees explicit and recovers cleanly from invalid remediation owner",
+  async ({ page }) => {
+    await routeBaseSession(page, privacyOperator);
+    const ada = person("ada-lin", "Ada Lin");
+    let current = makeDetail(
+      makeSummary({
+        id: "213",
+        requesterRef: "DSR-2026-013",
+        ownerMemberId: ada.id,
+        owner: ada,
+        identityVerificationStatus: "verified",
+        requestTypes: ["rectification"],
+        art19Applicable: true,
+        art19NoticeStatus: "pending",
+      }),
+    );
+    const seenRequestIds: string[] = [];
+
+    await page.route("**/api/workspace/members*", (route) =>
+      route.fulfill({
+        json: memberPage(privacyOperator, [
+          [ada.id, ada.displayName],
+          [priya.id, priya.displayName],
+        ]),
+      }),
+    );
+    await page.route("**/api/data-subject-requests/213", (route) =>
+      route.fulfill({ json: detailEnvelope(privacyOperator, current, true, true) }),
+    );
+    await page.route("**/api/data-subject-requests/213/accept", (route) => {
+      const body = route.request().postDataJSON() as {
+        requestId: string;
+        systemAssignments?: Array<{ scopeEntryId: string; ownerMemberId: string }>;
+      };
+      seenRequestIds.push(body.requestId);
+      const chosen = body.systemAssignments?.[0]?.ownerMemberId;
+      if (chosen === ada.id) {
+        return route.fulfill({ status: 400, json: { error: "invalid_remediation_owner" } });
+      }
+      current = {
+        ...current,
+        acceptedAt: "2026-02-02T09:00:00Z",
+        acceptedBy: priya,
+        affectedSystems: [
+          {
+            ...current.affectedSystems[0]!,
+            remediationTask: {
+              id: "903",
+              status: "open",
+              owner: priya,
+              unowned: false,
+              severity: null,
+              dueOn: "2026-02-28",
+              overdue: false,
+              closureNote: null,
+            },
+          },
+        ],
+      };
+      return route.fulfill({ json: detailEnvelope(privacyOperator, current, true, true) });
+    });
+
+    await page.goto("/data-subject-requests?request=213");
+    await page.getByRole("button", { name: "Accept request", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: "Accept request and open system tasks" });
+
+    // Admin-owned DSR does NOT pre-fill an invalid admin assignee.
+    await expect(chosenPerson(drawer, "Customer billing service assignee")).toHaveCount(0);
+    await drawer.getByRole("button", { name: "Accept and open task", exact: true }).click();
+    expect(seenRequestIds).toHaveLength(0);
+    await expect(drawer.locator("form")).toContainText(/Choose an assignee/i);
+
+    // Selecting an admin surfaces invalid_remediation_owner cleanly; switching to Priya uses a fresh requestId and succeeds.
+    await drawer.getByRole("combobox", { name: /^Customer billing service assignee/ }).fill("Ada");
+    await page.getByRole("option", { name: /Ada Lin/ }).click();
+    await drawer.getByRole("button", { name: "Accept and open task", exact: true }).click();
+    await expect(drawer).toContainText(/Compliance Manager, Control Owner, or Contributor/i);
+    expect(seenRequestIds).toHaveLength(1);
+
+    await chosenPerson(drawer, "Customer billing service assignee").click();
+    await drawer.getByRole("combobox", { name: /^Customer billing service assignee/ }).fill("Priya");
+    await page.getByRole("option", { name: /Priya Shah/ }).click();
+    await drawer.getByRole("button", { name: "Accept and open task", exact: true }).click();
+    await expect(notifications(page).getByText(/1 system remediation task opened/i)).toBeVisible();
+    expect(seenRequestIds).toHaveLength(2);
+    expect(seenRequestIds[1]).not.toBe(seenRequestIds[0]);
+  },
+);

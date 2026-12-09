@@ -13,6 +13,9 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isConnectorProvider, type SelfReportedSource, type WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
+import { RIGHT_TYPE_LABELS } from "../data-subject-requests/format";
+import { dsrDetailHref } from "../data-subject-requests/route";
+import type { DsrRightType } from "../data-subject-requests/types";
 import { classificationLabels, type Classification } from "../evidence-documents/transport";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { workspaceHref } from "../routes/paths";
@@ -42,6 +45,7 @@ import {
   recordRemediationFix,
   sendBackRemediationFix,
   verifyRemediationFix,
+  type DataSubjectRequestSource,
   type RemediationTaskRecord,
   type VendorSource,
 } from "./remediationTransport";
@@ -116,6 +120,8 @@ function drawerSubtitle(task: Pick<RemediationTaskRecord, "sourceKind">): string
       return "External finding remediation";
     case "vendor_finding":
       return "Vendor finding remediation";
+    case "data_subject_request":
+      return "Data subject request remediation";
     default:
       return "Remediation task";
   }
@@ -127,6 +133,9 @@ function closureHint(task: RemediationTaskRecord): string | undefined {
   if (task.status !== "open") return undefined;
   if (task.sourceKind === "vendor_finding") {
     return "Closes when its assignee records a fix document and program management verifies it, or by decision on the vendor record.";
+  }
+  if (task.sourceKind === "data_subject_request") {
+    return "Closes when its assignee records a fix document and program management verifies it, or by decision on the data subject request.";
   }
   if (closesByFixDocument(task)) return "Closes with a fix document its assignee records.";
   if (task.sourceKind === "control_review") return "Closes with a decision and a note.";
@@ -196,11 +205,35 @@ function TaskVendor({ vendor, href }: { vendor: VendorSource; href?: string }) {
   );
 }
 
+function formatDsrRights(rights: readonly string[]): string {
+  if (rights.length === 0) return "No right recorded";
+  return rights
+    .map((right) => (Object.hasOwn(RIGHT_TYPE_LABELS, right) ? RIGHT_TYPE_LABELS[right as DsrRightType] : right))
+    .join(", ");
+}
+
+/** Pseudonymised data subject request and affected system details, with a link to the request when permitted. */
+function TaskDataSubjectRequest({ dsr, href }: { dsr: DataSubjectRequestSource; href?: string }) {
+  return (
+    <ContentStack as="section" aria-labelledby="remediation-task-dsr-heading">
+      <InlineRow justify="between">
+        <Heading level={3} id="remediation-task-dsr-heading">Data subject request</Heading>
+        {href && <Button label="Open request" variant="secondary" href={href} />}
+      </InlineRow>
+      <Facts placement="stack">
+        <MetadataListItem label="Request">{dsr.requesterRef}</MetadataListItem>
+        <MetadataListItem label="Rights">{formatDsrRights(dsr.requestTypes)}</MetadataListItem>
+        <MetadataListItem label="Affected system">{dsr.systemName}</MetadataListItem>
+      </Facts>
+    </ContentStack>
+  );
+}
+
 /**
  * Shared remediation task drawer opened from My work and Home for check tasks, external-finding
- * tasks, and vendor-finding tasks. Supports assignee fix recording and replacement, program
- * management verification (with separation of duties), sending a recorded fix back with a reason,
- * task history, and linking to the underlying check, finding, or vendor record.
+ * tasks, vendor-finding tasks, and data-subject-request tasks. Supports assignee fix recording and
+ * replacement, program management verification (with separation of duties), sending a recorded fix
+ * back with a reason, task history, and linking to the underlying check, finding, vendor, or request.
  */
 export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed, onAccessError }: {
   access: WorkspaceAccess;
@@ -291,6 +324,11 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
     : undefined;
   const vendorLink = task.sourceKind === "vendor_finding" && task.vendor && !lacksViewCapability(access, "vendors")
     ? vendorHref(task.vendor.vendorId, task.id)
+    : undefined;
+  const dsrLink = task.sourceKind === "data_subject_request"
+    && task.dataSubjectRequest
+    && !isRoleRestricted(access, "data-subject-requests")
+    ? dsrDetailHref(task.dataSubjectRequest.dsrId)
     : undefined;
 
   function submitFix() {
@@ -458,7 +496,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
             selfReported={task.checkDetail?.selfReported}
             access={access}
           />
-          {!fixFacts && (task.sourceKind === "external_finding" || task.sourceKind === "vendor_finding") && task.owner && (
+          {!fixFacts && (task.sourceKind === "external_finding" || task.sourceKind === "vendor_finding" || task.sourceKind === "data_subject_request") && task.owner && (
             <MetadataListItem label="Assignee"><Person person={task.owner} /></MetadataListItem>
           )}
           {task.dueOn && !closed && (
@@ -494,6 +532,12 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
           <>
             <Divider />
             <TaskVendor vendor={task.vendor} href={vendorLink} />
+          </>
+        )}
+        {!task.checkDetail && task.sourceKind === "data_subject_request" && task.dataSubjectRequest && (
+          <>
+            <Divider />
+            <TaskDataSubjectRequest dsr={task.dataSubjectRequest} href={dsrLink} />
           </>
         )}
         {task.history.length > 0 && (
