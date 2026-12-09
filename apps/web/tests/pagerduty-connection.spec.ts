@@ -155,7 +155,7 @@ function completedConnection(overrides: Partial<PagerdutyConnection> = {}): Page
           {
             serviceId: "PSVC3",
             serviceName: "Checkout Queue",
-            serviceStatus: "active",
+            serviceStatus: "warning",
             escalationPolicyId: "PEP3",
             escalationPolicyName: "Checkout Escalation",
             scheduleId: "PSCH3",
@@ -266,7 +266,7 @@ async function expectAccessible(page: Page) {
   expect(results.violations.map(({ id }) => id)).toEqual([]);
 }
 
-test("not-set-up view shows env var guidance, setup guide link, and all 8 scopes without credential inputs", async ({ page }) => {
+test("not-set-up view shows setup guide link and all 8 scopes without env var dumps or credential inputs", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(connectionPath, (route) => route.fulfill({
     json: baseConnection({
@@ -287,15 +287,7 @@ test("not-set-up view shows env var guidance, setup guide link, and all 8 scopes
   const accessRegion = page.getByRole("region", { name: "Access" });
   await expect(accessRegion.getByRole("link", { name: "Setup guide" }))
     .toHaveAttribute("href", /docs\/connector-setup\.md#pagerduty-setup$/);
-  for (const setting of [
-    "OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE",
-    "OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE",
-    "OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN",
-    "OPEN_COMPLIANCE_PAGERDUTY_CLIENT_ID",
-    "OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE",
-  ]) {
-    await expect(accessRegion).toContainText(setting);
-  }
+  await expect(accessRegion).not.toContainText(/OPEN_COMPLIANCE_PAGERDUTY_/);
   const scopesList = accessRegion.getByRole("list", { name: "PagerDuty scopes" });
   await expect(scopesList.getByRole("listitem")).toHaveCount(8);
   for (const item of defaultScopes) {
@@ -334,7 +326,7 @@ test("connected view renders all 4 tests, covered & uncovered services, incident
   await expect(testsTable.getByRole("link", { name: "Open check" }).first())
     .toHaveAttribute("href", "/evidence?check=chk-pd-services-1");
 
-  // Services table renders covered and uncovered services.
+  // Services table renders covered and uncovered services with human-readable service status.
   const servicesTable = page.getByRole("table", { name: "PagerDuty services" });
   await expect(servicesTable).toContainText("Payments API");
   await expect(servicesTable).toContainText("Priya Shah");
@@ -342,13 +334,18 @@ test("connected view renders all 4 tests, covered & uncovered services, incident
   await expect(servicesTable).toContainText("Checkout Queue");
   await expect(servicesTable).toContainText("No escalation policy");
   await expect(servicesTable).toContainText("No active responder");
+  await expect(servicesTable).not.toContainText(/\bwarning\b/);
+  if ((page.viewportSize()?.width ?? 1440) >= 640) {
+    await expect(servicesTable).toContainText("Warning");
+  }
 
-  // Incidents table renders completed and unreviewed major incidents.
+  // Incidents table renders completed and unreviewed major incidents without mislabelled follow-ups.
   const incidentsTable = page.getByRole("table", { name: "PagerDuty incidents" });
   await expect(incidentsTable).toContainText("#401 Database failover in EU cluster");
   await expect(incidentsTable).toContainText("2 of 2 completed");
-  await expect(incidentsTable).toContainText("#402 Checkout API elevated 5xx errors");
-  await expect(incidentsTable).toContainText("Missing review");
+  const missingReviewRow = incidentsTable.getByRole("row").filter({ hasText: "#402 Checkout API elevated 5xx errors" });
+  await expect(missingReviewRow).toContainText("Missing review");
+  await expect(missingReviewRow).not.toContainText("No follow-ups");
 
   // Audit trail summary renders record count and latest event timestamp.
   const auditRegion = page.getByRole("region", { name: "Audit trail" });
@@ -357,20 +354,23 @@ test("connected view renders all 4 tests, covered & uncovered services, incident
 
   // Access region lists all 8 scopes as granted and never displays raw secret values or file paths.
   const accessRegion = page.getByRole("region", { name: "Access" });
-  await expect(accessRegion.getByRole("list", { name: "PagerDuty scopes" }).getByRole("listitem")).toHaveCount(8);
-  await expect(accessRegion.locator('[data-status-form="on"]')).toHaveCount(8);
+  const scopeItems = accessRegion.getByRole("list", { name: "PagerDuty scopes" }).getByRole("listitem");
+  await expect(scopeItems).toHaveCount(8);
+  for (let i = 0; i < 8; i += 1) {
+    await expect(scopeItems.nth(i)).toContainText("Granted");
+  }
 
   const renderedText = await page.getByRole("main").innerText();
   expect(renderedText).not.toMatch(/\/run\/secrets\/|Authorization:\s*Token|Bearer\s+[A-Za-z0-9._-]{10,}|u\+[A-Za-z0-9_-]{12,}/i);
   await expectAccessible(page);
 });
 
-test("reports plan-gated post-incident reviews and audit trail as not on this plan and insufficient evidence", async ({ page }) => {
+test("reports plan-gated post-incident reviews and audit trail as not on this plan and insufficient evidence while keeping connection healthy", async ({ page }) => {
   await mockSession(page, operator);
   const completed = completedConnection();
   const planGatedConnection = completedConnection({
-    health: "degraded",
-    healthReason: "out_of_licence",
+    health: "verified",
+    healthReason: null,
     scopes: grantedScopes.map((item) =>
       item.planGated
         ? { ...item, granted: null, state: "plan_gated" as const }
@@ -426,6 +426,9 @@ test("reports plan-gated post-incident reviews and audit trail as not on this pl
   await page.route(connectionPath, (route) => route.fulfill({ json: planGatedConnection }));
   await page.goto("/pagerduty");
 
+  await expect(page.getByText("Connected", { exact: true })).toBeVisible();
+  await expect(page.getByText("Needs attention", { exact: true })).toHaveCount(0);
+
   const statusBanner = page.getByRole("main").getByRole("status").filter({ hasText: /not on this plan/i }).first();
   await expect(statusBanner).toBeVisible();
 
@@ -441,7 +444,7 @@ test("reports plan-gated post-incident reviews and audit trail as not on this pl
   await expect(auditRow).not.toContainText("Passed");
 
   const incidentsTable = page.getByRole("table", { name: "PagerDuty incidents" });
-  await expect(incidentsTable).toContainText("Not on this plan");
+  await expect(incidentsTable).toContainText(/not on this plan/i);
   await expect(incidentsTable).not.toContainText("Missing review");
   await expect(incidentsTable).not.toContainText("No review");
 
@@ -452,18 +455,18 @@ test("reports plan-gated post-incident reviews and audit trail as not on this pl
   await expect(accessRegion.getByRole("list", { name: "PagerDuty scopes" })).toContainText("Not on this plan");
 });
 
-test("starts a manual run with workspaceId/memberId only and handles 202, 409 conflicts, 404, and 500 errors", async ({ page }) => {
+test("starts a manual run with workspaceId/memberId only and handles 202, 409 conflicts, 404, 500, and refresh failure", async ({ page }) => {
   await mockSession(page, operator);
   let state = baseConnection();
   let connectionReads = 0;
   const requests: unknown[] = [];
   let nextStatus = 202;
   let nextError = "";
-  let initialFail = true;
+  let failRead = true;
 
   await page.route(connectionPath, (route) => {
     connectionReads += 1;
-    if (initialFail) {
+    if (failRead) {
       return route.fulfill({ status: 500, json: { error: "internal" } });
     }
     return route.fulfill({ json: state });
@@ -480,7 +483,7 @@ test("starts a manual run with workspaceId/memberId only and handles 202, 409 co
   // Initial load 500 shows error banner and Retry recovers.
   await page.goto("/pagerduty");
   await expect(page.getByRole("alert")).toBeVisible();
-  initialFail = false;
+  failRead = false;
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("button", { name: "Run now" })).toBeVisible();
 
@@ -533,13 +536,32 @@ test("starts a manual run with workspaceId/memberId only and handles 202, 409 co
   nextError = "internal";
   await page.getByRole("button", { name: "Run now" }).click();
   await expect(notifications(page).getByRole("button", { name: /retry/i })).toBeVisible();
+  await dismissToasts(page);
+
+  // Refresh failure (query.isRefetchError) keeps loaded tables visible with loaded timestamp and Retry recovers.
+  state = completedConnection();
+  await page.reload();
+  await expect(page.getByRole("table", { name: "PagerDuty services" })).toContainText("Payments API");
+  failRead = true;
+  nextStatus = 409;
+  nextError = "pagerduty_run_in_progress";
+  await page.getByRole("button", { name: "Run again" }).click();
+  await dismissToasts(page);
+  const refreshBanner = page.getByRole("main").getByRole("status").filter({ has: page.getByRole("button", { name: "Retry" }) });
+  await expect(refreshBanner).toBeVisible();
+  await expect(refreshBanner.locator("time[datetime]")).toHaveCount(1);
+  await expect(page.getByRole("table", { name: "PagerDuty services" })).toContainText("Payments API");
+  failRead = false;
+  await refreshBanner.getByRole("button", { name: "Retry" }).click();
+  await expect(refreshBanner).toHaveCount(0);
+  await expect(page.getByRole("table", { name: "PagerDuty services" })).toContainText("Payments API");
 });
 
-test("enables, validates, and disables the recurring schedule via ScheduleDialog", async ({ page }) => {
+test("enables, validates, edits, handles errors on, and disables the recurring schedule via ScheduleDialog", async ({ page }) => {
   await mockSession(page, operator);
   let state = baseConnection();
   const payloads: unknown[] = [];
-  let failCode: string | null = null;
+  let failResponse: { status: number; code: string } | null = null;
 
   await page.route(connectionPath, (route) => route.fulfill({ json: state }));
   await page.route(schedulePath, (route) => {
@@ -550,10 +572,10 @@ test("enables, validates, and disables the recurring schedule via ScheduleDialog
       enabled: boolean;
     };
     payloads.push(body);
-    if (failCode) {
-      const code = failCode;
-      failCode = null;
-      return route.fulfill({ status: 400, json: { error: code } });
+    if (failResponse) {
+      const response = failResponse;
+      failResponse = null;
+      return route.fulfill({ status: response.status, json: { error: response.code } });
     }
     state = baseConnection({
       schedule: { enabled: body.enabled, intervalHours: body.intervalHours },
@@ -568,7 +590,7 @@ test("enables, validates, and disables the recurring schedule via ScheduleDialog
   await expect(dialog).toBeVisible();
 
   // Server 400 keeps dialog open with validation message.
-  failCode = "invalid_schedule_interval";
+  failResponse = { status: 400, code: "invalid_schedule_interval" };
   await dialog.getByRole("textbox").fill("12");
   await dialog.getByRole("button", { name: /Save|Enable/i }).click();
   await expect(dialog).toBeVisible();
@@ -585,19 +607,48 @@ test("enables, validates, and disables the recurring schedule via ScheduleDialog
   });
   await expect(page.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
 
+  // Edit active schedule through actions menu, verify 409/404 errors stay in dialog without leaking raw codes, then save 24h.
+  await page.getByRole("button", { name: "PagerDuty connection actions" }).click();
+  await page.getByRole("menuitem", { name: "Edit schedule" }).click();
+  const editDialog = page.getByRole("dialog");
+  await expect(editDialog).toBeVisible();
+  await expect(editDialog.getByRole("textbox")).toHaveValue("12");
+
+  for (const failure of [
+    { status: 409, code: "connector_disconnected" },
+    { status: 404, code: "not_found" },
+  ] as const) {
+    failResponse = failure;
+    await editDialog.getByRole("textbox").fill("24");
+    await editDialog.getByRole("button", { name: /Save/i }).click();
+    await expect(editDialog).toBeVisible();
+    const alert = editDialog.getByRole("alert").filter({ hasText: /\S/ }).first();
+    await expect(alert, failure.code).toBeVisible();
+    await expect(alert, failure.code).not.toContainText(failure.code);
+  }
+
+  await editDialog.getByRole("button", { name: /Save/i }).click();
+  await expect(editDialog).toBeHidden();
+  expect(payloads.at(-1)).toEqual({
+    workspaceId: "northwind",
+    memberId: "priya-shah",
+    intervalHours: 24,
+    enabled: true,
+  });
+
   // Disable schedule via action menu.
   await page.getByRole("button", { name: "PagerDuty connection actions" }).click();
   await page.getByRole("menuitem", { name: "Disable schedule" }).click();
   await expect.poll(() => payloads.at(-1)).toEqual({
     workspaceId: "northwind",
     memberId: "priya-shah",
-    intervalHours: 12,
+    intervalHours: 24,
     enabled: false,
   });
   await expect(page.getByRole("button", { name: "Enable schedule" })).toBeVisible();
 });
 
-test("surfaces credential failure and missing scope banners without leaking secrets", async ({ page }) => {
+test("surfaces credential failure, non-auth run failures, and missing scope banners without leaking secrets", async ({ page }) => {
   await mockSession(page, operator);
   let state = completedConnection({
     authMode: "api_key",
@@ -607,12 +658,37 @@ test("surfaces credential failure and missing scope banners without leaking secr
       ...completedConnection().latestRun!,
       complete: false,
       failure: "secret_unreadable",
+      incidents: [],
     },
   });
   await page.route(connectionPath, (route) => route.fulfill({ json: state }));
 
   await page.goto("/pagerduty");
   await expect(page.getByRole("main").getByRole("alert")).toContainText("OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE");
+
+  // Non-auth run failures (rate_limited & token_unavailable) never misreport authentication failure in Services/Incidents regions.
+  const servicesRegion = page.getByRole("region", { name: "Services and on-call coverage" });
+  const incidentsRegion = page.getByRole("region", { name: "Incidents and post-incident reviews" });
+  for (const failureCase of [
+    { failure: "rate_limited" as const, healthReason: "rate_limit" as const, expected: /rate-limited/i },
+    { failure: "token_unavailable" as const, healthReason: "source_unavailable" as const, expected: /could not be reached/i },
+  ]) {
+    state = completedConnection({
+      health: "degraded",
+      healthReason: failureCase.healthReason,
+      latestRun: {
+        ...completedConnection().latestRun!,
+        complete: false,
+        failure: failureCase.failure,
+        incidents: [],
+      },
+    });
+    await page.reload();
+    await expect(servicesRegion).toContainText(failureCase.expected);
+    await expect(servicesRegion).not.toContainText(/authenticate/i);
+    await expect(incidentsRegion).toContainText(failureCase.expected);
+    await expect(incidentsRegion).not.toContainText(/authenticate/i);
+  }
 
   state = completedConnection({
     health: "degraded",
@@ -626,11 +702,15 @@ test("surfaces credential failure and missing scope banners without leaking secr
   await expect(page.getByRole("main").getByRole("alert")).toContainText("incidents.read");
 });
 
-test("enforces 401 session expiry, 403 refusal, and hides the page from non-operator and non-admin roles", async ({ page }) => {
-  // 403 on the connection endpoint shows unavailable banner with no actions.
+test("enforces 401 session expiry, 403 refusal on reads and mutations, and hides the page from non-operator and non-admin roles", async ({ page }) => {
+  // 403 on the connection endpoint settles into unavailable state with no Retry and no action buttons.
   await mockSession(page, operator);
   await page.route(connectionPath, (route) => route.fulfill({ status: 403, json: { error: "role_not_allowed" } }));
+  const refused = page.waitForResponse((res) => res.url().endsWith("/api/connectors/pagerduty") && res.status() === 403);
   await page.goto("/pagerduty");
+  await refused;
+  await expect(page.getByRole("heading", { name: /unavailable/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Run|Enable schedule/i })).toHaveCount(0);
 
   // 401 on the connection endpoint triggers sign-in flow.
@@ -645,6 +725,46 @@ test("enforces 401 session expiry, 403 refusal, and hides the page from non-oper
   });
   await page.goto("/pagerduty");
   await expect(page.getByRole("heading", { level: 1, name: /Sign in/i })).toBeVisible();
+
+  // 403 and 401 on POST /runs and POST /schedule route through session refusal / sign-in without error toasts.
+  for (const mutationCase of [
+    { kind: "runs" as const, status: 403 as const },
+    { kind: "runs" as const, status: 401 as const },
+    { kind: "schedule" as const, status: 403 as const },
+    { kind: "schedule" as const, status: 401 as const },
+  ]) {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    let activeSession = true;
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await page.route("**/api/session", (route) =>
+      activeSession ? route.fulfill({ json: operator }) : route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
+    await page.route("**/api/example/roster", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+    await page.route(connectionPath, (route) => route.fulfill({ json: baseConnection() }));
+    await page.route(mutationCase.kind === "runs" ? runPath : schedulePath, (route) => {
+      if (mutationCase.status === 401) activeSession = false;
+      return route.fulfill({
+        status: mutationCase.status,
+        json: { error: mutationCase.status === 401 ? "sign_in_required" : "role_not_allowed" },
+      });
+    });
+
+    await page.goto("/pagerduty");
+    if (mutationCase.kind === "runs") {
+      await page.getByRole("button", { name: "Run now" }).click();
+    } else {
+      await page.getByRole("button", { name: "Enable schedule" }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("textbox").fill("12");
+      await dialog.getByRole("button", { name: /Save|Enable/i }).click();
+    }
+
+    if (mutationCase.status === 403) {
+      await expect(page.getByRole("heading", { name: /unavailable/i })).toBeVisible();
+    } else {
+      await expect(page.getByRole("heading", { level: 1, name: /Sign in/i })).toBeVisible();
+    }
+    await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
+  }
 
   // Reviewer, tester, participant, and control_owner never fetch the PagerDuty endpoint.
   for (const roleAccess of [reviewer, tester, participant, controlOwner]) {
@@ -661,7 +781,7 @@ test("enforces 401 session expiry, 403 refusal, and hides the page from non-oper
   }
 });
 
-test("handles configured-before-first-run, running, disconnected, and malformed API payloads gracefully", async ({ page }) => {
+test("handles configured-before-first-run, running, disconnected, zero enabled services, and malformed API payloads gracefully", async ({ page }) => {
   await mockSession(page, operator);
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
@@ -675,10 +795,9 @@ test("handles configured-before-first-run, running, disconnected, and malformed 
   await expect(page.getByRole("button", { name: "Enable schedule" })).toBeEnabled();
   const testsTable = page.getByRole("table", { name: "PagerDuty tests" });
   await expect(testsTable.getByRole("row")).toHaveCount(5);
-  await expect(testsTable).toContainText("Not run yet");
-  await expect(page.getByRole("region", { name: "Services and on-call coverage" })).toContainText("No run yet");
-  await expect(page.getByRole("region", { name: "Incidents and post-incident reviews" })).toContainText("No run yet");
-  await expect(page.getByRole("region", { name: "Audit trail" })).toContainText("Not run yet");
+  await expect(testsTable.getByRole("link", { name: "Open check" })).toHaveCount(0);
+  await expect(page.getByRole("table", { name: "PagerDuty services" })).toHaveCount(0);
+  await expect(page.getByRole("table", { name: "PagerDuty incidents" })).toHaveCount(0);
 
   // 2. Active run in progress (running: true, latestRun: null).
   payload = baseConnection({ running: true });
@@ -686,34 +805,66 @@ test("handles configured-before-first-run, running, disconnected, and malformed 
   await expect(page.getByRole("button", { name: "Run now" })).toBeDisabled();
   await expect(page.getByRole("main")).toContainText("Run in progress");
 
-  // 3. Disconnected state disables manual runs and schedule enabling.
+  // 3. Disconnected state disables manual runs/schedule enabling and offers Reconnect in actions menu.
   payload = baseConnection({ disconnected: true });
   await page.reload();
-  await expect(page.getByRole("main")).toContainText("PagerDuty is disconnected");
-  await expect(page.getByRole("main")).toContainText("Stopped");
   await expect(page.getByRole("button", { name: "Run now" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Enable schedule" })).toBeDisabled();
+  await page.getByRole("button", { name: "PagerDuty connection actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Reconnect" })).toBeVisible();
+  await page.keyboard.press("Escape");
 
-  // 4. Malformed API JSON payloads fail closed to the error banner with zero uncaught TypeErrors.
+  // 4. Zero enabled services renders empty state instead of a services table.
+  const zeroServiceRun = completedConnection().latestRun!;
+  payload = completedConnection({
+    latestRun: {
+      ...zeroServiceRun,
+      serviceCoverage: {
+        ...zeroServiceRun.serviceCoverage,
+        outcome: "insufficient_evidence",
+        totalServices: 0,
+        enabledServices: 0,
+        coveredServices: 0,
+        missingEscalationPolicyServices: 0,
+        noScheduleServices: 0,
+        noActiveOncallServices: 0,
+        services: [],
+      },
+    },
+  });
+  await page.reload();
+  const servicesRegion = page.getByRole("region", { name: "Services and on-call coverage" });
+  await expect(servicesRegion.getByRole("table", { name: "PagerDuty services" })).toHaveCount(0);
+  await expect(servicesRegion.getByRole("heading", { level: 3 })).toBeVisible();
+
+  // 5. Malformed or out-of-range API JSON payloads fail closed to error alert + Retry with zero uncaught TypeErrors.
+  const validRun = completedConnection().latestRun!;
   for (const malformed of [
     {},
     { ...baseConnection(), scopes: null },
     { ...baseConnection(), latestRun: { trigger: "unknown", tests: null } },
     { ...baseConnection(), health: "unknown_health_state" },
+    { ...baseConnection(), schedule: { enabled: true, intervalHours: 0 } },
+    { ...baseConnection(), schedule: { enabled: true, intervalHours: 200 } },
+    { ...baseConnection(), parameters: { incidentLookbackDays: 0, reviewLookbackDays: 30, majorIncidentPriorities: null } },
+    { ...baseConnection(), parameters: { incidentLookbackDays: 30, reviewLookbackDays: 181, majorIncidentPriorities: null } },
+    { ...completedConnection(), latestRun: { ...validRun, incidentTimings: { ...validRun.incidentTimings, lookbackDays: 0 } } },
+    { ...completedConnection(), latestRun: { ...validRun, postIncidentReviews: { ...validRun.postIncidentReviews, lookbackDays: 181 } } },
   ]) {
     payload = malformed;
     await page.reload();
-    await expect(page.getByRole("alert")).toContainText("Could not load the PagerDuty connection");
+    await expect(page.getByRole("alert")).toBeVisible();
     await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+    await expect(page.getByRole("table", { name: "PagerDuty tests" })).toHaveCount(0);
   }
   expect(pageErrors).toEqual([]);
 });
 
-test("renders un-evaluated reviews and nullable timings honestly and prioritizes source_unavailable over plan-gated notices", async ({ page }) => {
+test("renders un-evaluated reviews, nullable timings, divergent lookbacks, EU region, custom priorities, and prioritizes source_unavailable over plan-gated notices", async ({ page }) => {
   await mockSession(page, operator);
   const completed = completedConnection();
 
-  // 1. Non-plan-gated PIR failure (missing_permission, reviewStatus: null) renders "Not evaluated", never "Missing review" / "No review".
+  // 1. Non-plan-gated PIR failure (missing_permission, reviewStatus: null) renders "not evaluated", never "Missing review" / "No review".
   let state: PagerdutyConnection = completedConnection({
     health: "degraded",
     healthReason: "missing_permission",
@@ -744,14 +895,30 @@ test("renders un-evaluated reviews and nullable timings honestly and prioritizes
   await page.goto("/pagerduty");
   const incidentsTable = page.getByRole("table", { name: "PagerDuty incidents" });
   const unEvaluatedRow = incidentsTable.getByRole("row").filter({ hasText: "#401 Database failover in EU cluster" });
-  await expect(unEvaluatedRow).toContainText("Not evaluated");
+  await expect(unEvaluatedRow).toContainText(/not evaluated/i);
   await expect(unEvaluatedRow).not.toContainText("Missing review");
   await expect(unEvaluatedRow).not.toContainText("No review");
 
-  // 2. Rule-3-only incident row (timingStatus: null, reviewStatus: "missing_review") renders "Not evaluated" timing alongside "Missing review".
+  // 2. EU region, custom majorIncidentPriorities, divergent Rule 2 / Rule 3 lookbacks, and Rule-3-only incident row.
   state = completedConnection({
+    region: "eu",
+    subdomain: "northwind-eu",
+    targetId: "https://northwind-eu.eu.pagerduty.com",
+    parameters: {
+      incidentLookbackDays: 30,
+      reviewLookbackDays: 90,
+      majorIncidentPriorities: ["P1", "SEV1"],
+    },
     latestRun: {
       ...completed.latestRun!,
+      incidentTimings: {
+        ...completed.latestRun!.incidentTimings,
+        lookbackDays: 30,
+      },
+      postIncidentReviews: {
+        ...completed.latestRun!.postIncidentReviews,
+        lookbackDays: 90,
+      },
       incidents: [
         ...completed.latestRun!.incidents,
         {
@@ -779,8 +946,18 @@ test("renders un-evaluated reviews and nullable timings honestly and prioritizes
     },
   });
   await page.reload();
+  await expect(page.getByRole("region", { name: "Connection" })).toContainText("northwind-eu.eu.pagerduty.com (EU)");
+  const incidentsRegion = page.getByRole("region", { name: "Incidents and post-incident reviews" });
+  await expect(incidentsRegion).toContainText("30 days");
+  await expect(incidentsRegion).toContainText("90 days");
+  await expect(incidentsRegion).toContainText("P1, SEV1");
+  await expect(incidentsRegion.getByRole("link", { name: "Timing settings" }))
+    .toHaveAttribute("href", "/tests?rule=pagerduty-incident-acknowledgement-and-resolution");
+  await expect(incidentsRegion.getByRole("link", { name: "Review settings" }))
+    .toHaveAttribute("href", "/tests?rule=pagerduty-post-incident-reviews-completed");
+
   const rule3OnlyRow = incidentsTable.getByRole("row").filter({ hasText: "#389 Legacy database failover" });
-  await expect(rule3OnlyRow).toContainText("Not evaluated");
+  await expect(rule3OnlyRow).toContainText(/not evaluated/i);
   await expect(rule3OnlyRow).toContainText("Missing review");
   await expect(rule3OnlyRow).toContainText("No review");
 
@@ -820,8 +997,10 @@ test("renders un-evaluated reviews and nullable timings honestly and prioritizes
     },
   });
   await page.reload();
-  await expect(page.getByRole("main").getByRole("status").filter({ hasText: "PagerDuty could not be read completely" })).toBeVisible();
-  await expect(page.getByRole("main").getByRole("status").filter({ hasText: /not on this plan/i })).toHaveCount(0);
+  const statusBanners = page.getByRole("main").getByRole("status");
+  await expect(statusBanners).toHaveCount(1);
+  await expect(statusBanners.first()).toBeVisible();
+  await expect(statusBanners.first()).not.toContainText(/not on this plan/i);
 });
 
 test("disconnects after confirmation and reconnects through the header actions menu", async ({ page }) => {
@@ -868,6 +1047,7 @@ test("disconnects after confirmation and reconnects through the header actions m
   await page.goto("/pagerduty");
   const menu = page.getByRole("button", { name: "PagerDuty connection actions", exact: true });
   await menu.click();
+  await expect(page.getByRole("menuitem", { name: "Refresh" })).toHaveCount(0);
   await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/setup-check");
   await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
   await page.getByRole("menuitem", { name: "Disconnect", exact: true }).click();

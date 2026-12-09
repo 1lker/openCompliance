@@ -20,7 +20,15 @@ function notEvaluatedReason(connection: PagerdutyConnection): string {
       : "No run yet. Choose Run now to list PagerDuty services, escalation policies, schedules and current responders.";
   }
   if (run.failure !== null) {
-    return "The latest run could not authenticate with PagerDuty, so services were not evaluated.";
+    switch (run.failure) {
+      case "rate_limited":
+        return "PagerDuty rate-limited token issuance, so services were not evaluated.";
+      case "token_unavailable":
+        return "PagerDuty could not be reached, so services were not evaluated.";
+      case "secret_unreadable":
+      case "token_refused":
+        return "The latest run could not authenticate with PagerDuty, so services were not evaluated.";
+    }
   }
   const reasons = run.serviceCoverage.coverageReasons;
   if (reasons.includes("missing_permission")) {
@@ -33,6 +41,23 @@ function notEvaluatedReason(connection: PagerdutyConnection): string {
     return "The service or on-call listing ended before all pages were read, so coverage was not evaluated.";
   }
   return "The latest run did not read PagerDuty services and on-call coverage in full.";
+}
+
+function serviceStatusLabel(status: string): string {
+  switch (status.toLowerCase()) {
+    case "warning":
+      return "Warning";
+    case "critical":
+      return "Critical";
+    case "maintenance":
+      return "In maintenance";
+    case "disabled":
+      return "Disabled";
+    default: {
+      const cleaned = status.replace(/_/g, " ").trim();
+      return cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : status;
+    }
+  }
 }
 
 function ServicesTable({ services }: { services: readonly PagerdutyServiceCoverageRow[] }) {
@@ -63,8 +88,8 @@ function ServicesTable({ services }: { services: readonly PagerdutyServiceCovera
       renderCell: (row) => (
         <TightStack>
           <Text weight="semibold"><BreakAtSeparators value={row.serviceName} /></Text>
-          {row.serviceStatus && row.serviceStatus !== "active" && (
-            <Text type="supporting" color="secondary">{row.serviceStatus}</Text>
+          {row.serviceStatus && row.serviceStatus.toLowerCase() !== "active" && (
+            <Text type="supporting" color="secondary">{serviceStatusLabel(row.serviceStatus)}</Text>
           )}
         </TightStack>
       ),

@@ -8,6 +8,7 @@ import { DateText } from "../ui/DateText";
 import { Facts, InlineFacts, InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
 import { LifecycleText, type LifecycleState } from "../ui/status/LifecycleText";
 import {
+  INCIDENT_TIMINGS_RULE_ID,
   POST_INCIDENT_REVIEWS_RULE_ID,
   type PagerdutyConnection,
   type PagerdutyIncidentOverviewRow,
@@ -58,7 +59,7 @@ function followUpsText(
   if (planGated) return "Not on this plan";
   if (!reviewsComplete || row.reviewStatus === null) return "Not evaluated";
   if (row.reviewStatus === "missing_review") return "No review";
-  if (row.actionItemsTotal === 0) return "None";
+  if (row.actionItemsTotal === 0) return "No follow-ups";
   return `${row.actionItemsCompleted} of ${row.actionItemsTotal} completed`;
 }
 
@@ -70,7 +71,15 @@ function notEvaluatedReason(connection: PagerdutyConnection): string {
       : "No run yet. Choose Run now to read PagerDuty incidents, acknowledgement and resolution times, and post-incident reviews.";
   }
   if (run.failure !== null) {
-    return "The latest run could not authenticate with PagerDuty, so incidents were not evaluated.";
+    switch (run.failure) {
+      case "rate_limited":
+        return "PagerDuty rate-limited token issuance, so incidents were not evaluated.";
+      case "token_unavailable":
+        return "PagerDuty could not be reached, so incidents were not evaluated.";
+      case "secret_unreadable":
+      case "token_refused":
+        return "The latest run could not authenticate with PagerDuty, so incidents were not evaluated.";
+    }
   }
   const reasons = run.incidentTimings.coverageReasons;
   if (reasons.includes("missing_permission")) {
@@ -99,7 +108,17 @@ function IncidentsTable({
     header: "Incident",
     width: proportional(1),
     renderCell: (row) => {
-      const followUps = followUpsText(row, planGated, reviewsComplete);
+      const timingState = timingStateFor(row);
+      const reviewState = reviewStateFor(row, planGated, reviewsComplete);
+      const resolvedMajor = row.majorIncident && row.status.toLowerCase() === "resolved";
+      const showFollowUps = resolvedMajor
+        && !planGated
+        && reviewsComplete
+        && row.reviewStatus !== null
+        && row.reviewStatus !== "missing_review";
+      const narrowFollowUps = row.actionItemsTotal === 0
+        ? "No follow-ups"
+        : `Follow-ups: ${row.actionItemsCompleted} of ${row.actionItemsTotal} completed`;
       return (
         <TightStack>
           <Text weight="semibold"><BreakAtSeparators value={incidentHeading(row)} /></Text>
@@ -108,12 +127,28 @@ function IncidentsTable({
               row.serviceName,
               urgencyLabel(row),
               <DateText key="created" value={row.createdAt} withTime />,
-              followUps,
             ]}
           />
           <InlineRow>
-            <LifecycleText kind="pagerduty_timing" state={timingStateFor(row)} size="supporting" />
-            <LifecycleText kind="pagerduty_review" state={reviewStateFor(row, planGated, reviewsComplete)} size="supporting" />
+            {timingState === "not_evaluated" && reviewState === "not_evaluated" ? (
+              <Text type="supporting" color="secondary">Times and review not evaluated</Text>
+            ) : (
+              <>
+                <LifecycleText kind="pagerduty_timing" state={timingState} size="supporting" />
+                {resolvedMajor && (
+                  <LifecycleText kind="pagerduty_review" state={reviewState} size="supporting" />
+                )}
+                {showFollowUps && (
+                  <Text
+                    type="supporting"
+                    color="secondary"
+                    hasTabularNumbers={row.actionItemsTotal > 0}
+                  >
+                    {narrowFollowUps}
+                  </Text>
+                )}
+              </>
+            )}
           </InlineRow>
         </TightStack>
       );
@@ -198,14 +233,22 @@ function IncidentsTable({
  */
 export default function PagerDutyIncidentsRegion({ connection }: { connection: PagerdutyConnection }) {
   const { parameters, latestRun: run } = connection;
-  const lookbackDays = run?.incidentTimings.lookbackDays ?? parameters.incidentLookbackDays ?? DEFAULT_LOOKBACK_DAYS;
+  const timingLookbackDays = run?.incidentTimings.lookbackDays
+    ?? parameters.incidentLookbackDays
+    ?? DEFAULT_LOOKBACK_DAYS;
+  const reviewLookbackDays = run?.postIncidentReviews.lookbackDays
+    ?? parameters.reviewLookbackDays
+    ?? DEFAULT_LOOKBACK_DAYS;
+  const lookbacksDiffer = timingLookbackDays !== reviewLookbackDays;
   const timingsComplete = run !== null && run.failure === null && run.incidentTimings.coverage === "complete";
   const reviewsComplete = run !== null && run.failure === null && run.postIncidentReviews.coverage === "complete";
   const planGated = run?.postIncidentReviews.planGated ?? false;
   const incidents = run && run.failure === null ? run.incidents : [];
 
   const meta = timingsComplete
-    ? `${run.incidentTimings.totalIncidents} ${run.incidentTimings.totalIncidents === 1 ? "incident" : "incidents"} in ${daysText(lookbackDays)}`
+    ? lookbacksDiffer
+      ? `${run.incidentTimings.totalIncidents} ${run.incidentTimings.totalIncidents === 1 ? "incident" : "incidents"} in ${daysText(timingLookbackDays)} · reviews ${daysText(reviewLookbackDays)}`
+      : `${run.incidentTimings.totalIncidents} ${run.incidentTimings.totalIncidents === 1 ? "incident" : "incidents"} in ${daysText(timingLookbackDays)}`
     : undefined;
 
   return (
@@ -213,10 +256,23 @@ export default function PagerDutyIncidentsRegion({ connection }: { connection: P
       title="Incidents and post-incident reviews"
       meta={meta}
       description="Incidents in the lookback window with acknowledgement and resolution times, post-incident review status and follow-up completion."
-      actions={<Link href={testHref(POST_INCIDENT_REVIEWS_RULE_ID)} hasUnderline>Test settings</Link>}
+      actions={(
+        <InlineRow>
+          <Link href={testHref(INCIDENT_TIMINGS_RULE_ID)} hasUnderline>Timing settings</Link>
+          <Link href={testHref(POST_INCIDENT_REVIEWS_RULE_ID)} hasUnderline>Review settings</Link>
+        </InlineRow>
+      )}
     >
       <Facts placement="page" aria-label="Incident and review settings">
-        <MetadataListItem label="Lookback window">{daysText(lookbackDays)}</MetadataListItem>
+        {!lookbacksDiffer && (
+          <MetadataListItem label="Lookback window">{daysText(timingLookbackDays)}</MetadataListItem>
+        )}
+        {lookbacksDiffer && (
+          <MetadataListItem label="Timing lookback">{daysText(timingLookbackDays)}</MetadataListItem>
+        )}
+        {lookbacksDiffer && (
+          <MetadataListItem label="Review lookback">{daysText(reviewLookbackDays)}</MetadataListItem>
+        )}
         <MetadataListItem label="Major incidents">
           <BreakAtSeparators value={majorRuleText(parameters.majorIncidentPriorities)} />
         </MetadataListItem>

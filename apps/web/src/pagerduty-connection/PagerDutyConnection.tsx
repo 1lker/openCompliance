@@ -37,7 +37,7 @@ import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
-import PagerDutyAccessRegion, { authModeLabel } from "./PagerDutyAccessRegion";
+import PagerDutyAccessRegion from "./PagerDutyAccessRegion";
 import PagerDutyAuditTrailRegion from "./PagerDutyAuditTrailRegion";
 import PagerDutyIncidentsRegion from "./PagerDutyIncidentsRegion";
 import PagerDutyNotice, { type RefreshFailure } from "./PagerDutyNotice";
@@ -230,7 +230,7 @@ function PagerDutyTestsTable({ rows, running }: { rows: readonly PagerDutyTestRo
 
   return (
     <RegisterTable
-      kind="records"
+      kind="log"
       aria-label="PagerDuty tests"
       data={rows}
       idKey="ruleId"
@@ -417,7 +417,6 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
           configured={false}
           authMode={connection.authMode}
           credentialSource={connection.credentialSource}
-          region={connection.region}
         />
       </Page>
     );
@@ -457,8 +456,6 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
             },
             { type: "divider" as const },
           ] : []),
-          { label: "Refresh", onClick: refresh },
-          { type: "divider" as const },
           { label: "Open Setup check", href: views["setup-check"].href },
           { label: "Manage connectors", href: views.connectors.href },
           { type: "divider" as const },
@@ -490,9 +487,6 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
       <Facts placement="page">
         <MetadataListItem label="Account">
           <BreakAtSeparators value={accountLabel(connection)} />
-        </MetadataListItem>
-        <MetadataListItem label="Credentials">
-          {connection.credentialSource ?? authModeLabel(connection.authMode)}
         </MetadataListItem>
         <MetadataListItem label="Schedule">
           {schedule?.enabled ? intervalText(schedule.intervalHours) : "Off"}
@@ -570,7 +564,6 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
         configured
         authMode={connection.authMode}
         credentialSource={connection.credentialSource}
-        region={connection.region}
       />
     </Page>
   );

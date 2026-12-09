@@ -12,18 +12,9 @@ import {
 } from "../shared/decoders";
 
 export type PagerdutyIncidentTimingStatus = components["schemas"]["PagerdutyIncidentTimingStatus"];
-export type PagerdutyIncidentOverviewRow = Omit<
-  components["schemas"]["PagerdutyIncidentOverviewRow"],
-  "timingStatus"
-> & {
-  timingStatus: PagerdutyIncidentTimingStatus | null;
-};
-export type PagerdutyRun = Omit<components["schemas"]["PagerdutyRun"], "incidents"> & {
-  incidents: PagerdutyIncidentOverviewRow[];
-};
-export type PagerdutyConnection = Omit<components["schemas"]["PagerdutyConnection"], "latestRun"> & {
-  latestRun: PagerdutyRun | null;
-};
+export type PagerdutyIncidentOverviewRow = components["schemas"]["PagerdutyIncidentOverviewRow"];
+export type PagerdutyRun = components["schemas"]["PagerdutyRun"];
+export type PagerdutyConnection = components["schemas"]["PagerdutyConnection"];
 export type PagerdutySchedule = components["schemas"]["PagerdutySchedule"];
 export type PagerdutyScope = components["schemas"]["PagerdutyScope"];
 export type PagerdutyScopeState = components["schemas"]["PagerdutyScopeState"];
@@ -61,8 +52,21 @@ const serviceStatuses = new Set(["covered", "missing_escalation_policy", "no_sch
 const timingStatuses = new Set(["recorded", "open_acknowledged", "open_unacknowledged", "missing_lifecycle_timestamps"]);
 const reviewStatuses = new Set(["completed", "missing_review", "review_incomplete", "follow_ups_incomplete"]);
 
+const MIN_SCHEDULE_INTERVAL_HOURS = 1;
+const MAX_SCHEDULE_INTERVAL_HOURS = 168;
+const MIN_LOOKBACK_DAYS = 1;
+const MAX_LOOKBACK_DAYS = 180;
+
 function isNullableCount(value: unknown): value is number | null {
   return value === null || isNonNegativeSafeInteger(value);
+}
+
+function isLookbackDays(value: unknown): value is number {
+  return isNonNegativeSafeInteger(value) && value >= MIN_LOOKBACK_DAYS && value <= MAX_LOOKBACK_DAYS;
+}
+
+function isNullableLookbackDays(value: unknown): value is number | null {
+  return value === null || isLookbackDays(value);
 }
 
 function isOutcome(value: unknown): value is PagerdutyOutcome {
@@ -88,14 +92,15 @@ function isSchedule(value: unknown): value is PagerdutySchedule | null {
     && typeof value.enabled === "boolean"
     && typeof value.intervalHours === "number"
     && Number.isSafeInteger(value.intervalHours)
-    && value.intervalHours > 0
+    && value.intervalHours >= MIN_SCHEDULE_INTERVAL_HOURS
+    && value.intervalHours <= MAX_SCHEDULE_INTERVAL_HOURS
   );
 }
 
 function isParameters(value: unknown): value is PagerdutyParameters {
   return isRecord(value)
-    && isNullableCount(value.incidentLookbackDays)
-    && isNullableCount(value.reviewLookbackDays)
+    && isNullableLookbackDays(value.incidentLookbackDays)
+    && isNullableLookbackDays(value.reviewLookbackDays)
     && (value.majorIncidentPriorities === null || isStringArray(value.majorIncidentPriorities));
 }
 
@@ -163,7 +168,7 @@ function isIncidentTimingsAssessment(value: unknown): value is PagerdutyIncident
     && isCoverage(value.coverage)
     && isCoverageReasons(value.coverageReasons)
     && isNullableTimestamp(value.windowFrom)
-    && isNonNegativeSafeInteger(value.lookbackDays)
+    && isLookbackDays(value.lookbackDays)
     && isNonNegativeSafeInteger(value.totalIncidents)
     && isNonNegativeSafeInteger(value.recordedResolved)
     && isNonNegativeSafeInteger(value.openAcknowledged)
@@ -197,7 +202,7 @@ function isPostIncidentReviewsAssessment(value: unknown): value is PagerdutyPost
     && isCoverage(value.coverage)
     && isCoverageReasons(value.coverageReasons)
     && isNullableTimestamp(value.windowFrom)
-    && isNonNegativeSafeInteger(value.lookbackDays)
+    && isLookbackDays(value.lookbackDays)
     && isNonNegativeSafeInteger(value.majorIncidents)
     && isNonNegativeSafeInteger(value.completedReviews)
     && isNonNegativeSafeInteger(value.missingReviews)

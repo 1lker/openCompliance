@@ -268,14 +268,14 @@ export const LIFECYCLES = {
     not_evaluated: plain("Not evaluated"),
   },
   pagerduty_review: {
-    completed: done("Completed"),
+    completed: done("Review completed"),
     missing_review: attention("Missing review"),
     review_incomplete: attention("Review incomplete"),
     follow_ups_incomplete: attention("Follow-ups incomplete"),
-    not_major: plain("Not required"),
+    not_major: plain("No review required"),
     not_resolved: plain("Open incident"),
-    plan_gated: attention("Not on this plan"),
-    not_evaluated: plain("Not evaluated"),
+    plan_gated: attention("Reviews not on this plan"),
+    not_evaluated: plain("Review not evaluated"),
   },
   pagerduty_scope: {
     granted: on("Granted"),
