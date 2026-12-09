@@ -31,7 +31,7 @@ export const twoStepRequirements = [
 const changeApproval: Test = {
   ruleId: "github.change-approval", title: "Change approval",
   checks: "Every merged pull request was approved by someone other than its author, on its final changes, before it was merged.",
-  lastCompleteRunAt: "2026-12-03T09:05:00Z", covers: true, partialReasons: [], partialRunReason: null,
+  lastCompleteRunAt: "2026-12-03T09:05:00Z", covers: true, partialReasons: [], partialRunReason: null, unreadScopes: [],
   requirements: changeApprovalRequirements,
   intendedControls: [{ controlId: "15", title: "Independent approval of production changes", controlRevision: 1, ruleVersion: "github.change-approval@1" }],
   starterControls: [],
@@ -40,7 +40,7 @@ const changeApproval: Test = {
 const twoStep: Test = {
   ruleId: "google-workspace.selected-super-admin-2sv", title: "Administrator 2-Step Verification",
   checks: "Every active account in the confirmed administrator roster is enrolled in 2-Step Verification and has it enforced.",
-  lastCompleteRunAt: null, covers: false, partialReasons: [], partialRunReason: null,
+  lastCompleteRunAt: null, covers: false, partialReasons: [], partialRunReason: null, unreadScopes: [],
   requirements: twoStepRequirements,
   intendedControls: [],
   starterControls: [{ entryId: "admin-two-step-verification", title: "Two-step verification for administrators" }],
@@ -99,10 +99,20 @@ export function githubNotCounted(state: Exclude<Connector["state"], "healthy" | 
  */
 export function googleFirstRunPartial(state: Connector["state"], reasons: Test["partialReasons"]): View {
   const view = nothingConnected();
+  const unreadScopes: Test["unreadScopes"] = reasons.length > 0
+    ? [{
+      targetId: "C01234567",
+      targetName: "Google Workspace C01234567",
+      kind: "tenant",
+      hasRun: true,
+      reasons,
+      runReason: null,
+    }]
+    : [];
   return {
     ...view,
     connectors: view.connectors.map((connector) => connector.provider === "google_workspace"
-      ? { ...connector, state, tests: connector.tests.map((test) => ({ ...test, partialReasons: reasons })) }
+      ? { ...connector, state, tests: connector.tests.map((test) => ({ ...test, partialReasons: reasons, unreadScopes })) }
       : connector),
   };
 }
@@ -117,6 +127,14 @@ export function githubDegraded(): View {
     ruleId: "github.branch-protection", title: "Branch protection",
     checks: "Every protected branch requires a review before merging.",
     lastCompleteRunAt: null, covers: false, partialReasons: [], partialRunReason: "source_rate_limited",
+    unreadScopes: [{
+      targetId: "78",
+      targetName: "northwind/web",
+      kind: "repository",
+      hasRun: true,
+      reasons: [],
+      runReason: "source_rate_limited",
+    }],
     requirements: [requirement(soc2, "CC6.8", "Preventing unauthorised software")],
     intendedControls: [], starterControls: [],
   };
@@ -126,6 +144,97 @@ export function githubDegraded(): View {
       ? { ...connector, state: "degraded", tests: [...connector.tests, rateLimited] }
       : connector),
   };
+}
+
+/**
+ * Azure with two subscriptions configured per test: one read whole and the other either partial
+ * or not run yet, alongside a test whose subscriptions all read whole.
+ */
+export function azureUnreadScopes(): View {
+  const view = coverage();
+  const azure: Connector = {
+    provider: "azure",
+    state: "degraded",
+    lastCompleteRunAt: "2026-12-03T09:05:00Z",
+    manualWithout: [],
+    tests: [
+      {
+        ruleId: "azure.storage-secure-transfer",
+        title: "Storage accounts require secure transfer",
+        checks: "Every storage account requires HTTPS.",
+        lastCompleteRunAt: "2026-12-03T09:05:00Z",
+        covers: false,
+        partialReasons: ["missing_permission"],
+        partialRunReason: null,
+        unreadScopes: [{
+          targetId: "sub-staging",
+          targetName: "Northwind staging",
+          kind: "subscription",
+          hasRun: true,
+          reasons: ["missing_permission"],
+          runReason: null,
+        }],
+        requirements: [requirement(soc2, "CC6.7", "Transmission encryption")],
+        intendedControls: [],
+        starterControls: [],
+      },
+      {
+        ruleId: "azure.key-vault-recoverable",
+        title: "Key Vault recovery protection",
+        checks: "Every Key Vault enables soft delete and purge protection.",
+        lastCompleteRunAt: "2026-12-03T09:05:00Z",
+        covers: false,
+        partialReasons: [],
+        partialRunReason: null,
+        unreadScopes: [{
+          targetId: "sub-dev",
+          targetName: "Northwind dev",
+          kind: "subscription",
+          hasRun: false,
+          reasons: [],
+          runReason: null,
+        }],
+        requirements: [requirement(soc2, "CC6.1", "Logical access protection")],
+        intendedControls: [],
+        starterControls: [],
+      },
+      {
+        ruleId: "azure.backup-roles",
+        title: "Backup roles approved",
+        checks: "Every backup role holder is on the approved list.",
+        lastCompleteRunAt: "2026-12-03T09:05:00Z",
+        covers: false,
+        partialReasons: ["setting_not_set"],
+        partialRunReason: null,
+        unreadScopes: [{
+          targetId: "sub-prod",
+          targetName: "Northwind production",
+          kind: "subscription",
+          hasRun: true,
+          reasons: ["setting_not_set"],
+          unsetSettings: ["Approved backup principals"],
+          runReason: null,
+        }],
+        requirements: [requirement(soc2, "CC6.2", "Access authorization")],
+        intendedControls: [],
+        starterControls: [],
+      },
+      {
+        ruleId: "azure.sql-auditing",
+        title: "SQL auditing enabled",
+        checks: "Every SQL server enables auditing.",
+        lastCompleteRunAt: "2026-12-03T09:05:00Z",
+        covers: true,
+        partialReasons: [],
+        partialRunReason: null,
+        unreadScopes: [],
+        requirements: [requirement(soc2, "CC7.2", "Monitoring")],
+        intendedControls: [],
+        starterControls: [],
+      },
+    ],
+  };
+  return { ...view, connectors: [...view.connectors, azure] };
 }
 
 export async function mockConnectorCoverage(page: Page, view: View = coverage()) {

@@ -18,8 +18,7 @@ export type Coverage =
   | "lookup_incomplete"
   | "collected"
   | "partly_collected"
-  | "not_collected"
-  | "not_connected";
+  | "not_collected";
 
 /** Full coverage is a finished outcome; every gap asks someone to act. */
 type CoverageForm = { label: string; form: "done" | "attention" | "plain" };
@@ -38,7 +37,6 @@ export const COVERAGE_FORMS: Record<Coverage, CoverageForm> = {
   collected: { label: "Collected", form: "done" },
   partly_collected: { label: "Partly collected", form: "attention" },
   not_collected: { label: "Not collected", form: "attention" },
-  not_connected: { label: "Not connected", form: "attention" },
 };
 
 export function CoverageText({ coverage, detail }: { coverage: Coverage; detail?: ReactNode }) {

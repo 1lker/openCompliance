@@ -10,17 +10,25 @@ import { DateText } from "../ui/DateText";
 import { ContentStack, DividerRows, InlineRow, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { Region } from "../ui/Region";
+import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import type { CheckContinuity, ContinuityInterval, EngagementContinuity as Continuity } from "./continuityTransport";
 import type { PeriodState } from "./types";
 import { useEngagementContinuity } from "./useEngagementContinuity";
 
-const COVERAGE: Record<ContinuityInterval["state"], Coverage> = {
+const COVERAGE: Record<Exclude<ContinuityInterval["state"], "not_connected">, Coverage> = {
   complete: "collected",
   incomplete: "partly_collected",
   not_collected: "not_collected",
-  not_connected: "not_connected",
 };
+
+function IntervalStatus({ interval }: { interval: ContinuityInterval }) {
+  const detail = interval.reason ? reasonText([interval.reason]) : undefined;
+  if (interval.state === "not_connected") {
+    return <ConnectorHealthText state="not_configured" reason={detail} />;
+  }
+  return <CoverageText coverage={COVERAGE[interval.state]} detail={detail} />;
+}
 
 function gapText(gaps: number) {
   if (gaps === 0) return "No gaps";
@@ -38,10 +46,7 @@ function CheckIntervals({ check, position }: { check: CheckContinuity; position:
       <DividerRows kind="log" aria-label={`Collection of ${name} over the period`}>
         {check.intervals.map((interval) => (
           <InlineRow key={interval.from}>
-            <CoverageText
-              coverage={COVERAGE[interval.state]}
-              detail={interval.reason && reasonText([interval.reason])}
-            />
+            <IntervalStatus interval={interval} />
             <Text type="supporting" color="secondary" hasTabularNumbers>
               <DateText value={interval.from} withTime /> to <DateText value={interval.until} withTime />
             </Text>
