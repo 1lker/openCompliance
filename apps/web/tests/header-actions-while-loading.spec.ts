@@ -245,7 +245,7 @@ test("New control clicked while Controls is loading opens, keeps input, and stay
   await expect(header.getByRole("button", { name: "New control", exact: true })).toBeFocused();
 });
 
-test("closed drawers on Frameworks and Controls add no busy or status region to the page", async ({ page }) => {
+test("closed drawers on Frameworks, Controls and Policies add no busy or status region to the page", async ({ page }) => {
   await mockCommonRoutes(page);
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
     json: { access: operator, packs: [soc2, gdpr], nextBefore: null },
@@ -297,6 +297,22 @@ test("closed drawers on Frameworks and Controls add no busy or status region to 
   await expect(controlDrawer).toBeVisible();
   await controlDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(controlDrawer).toBeHidden();
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await expect(page.locator('[role="status"]').filter({ hasText: /\S/ })).toHaveCount(0);
+  await expect(page.locator("dialog")).toHaveCount(0);
+
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, policies: [], nextBefore: null },
+  }));
+  await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, required: [], nextAfter: null },
+  }));
+  await page.route("**/api/program/policies/templates", (route) => route.fulfill({
+    json: { access: operator, licenceNote: "Licence.", sourceNote: "Sources.", templates: [] },
+  }));
+
+  await page.goto("/policies");
+  await expect(page.getByRole("heading", { name: "No policies yet", exact: true })).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await expect(page.locator('[role="status"]').filter({ hasText: /\S/ })).toHaveCount(0);
   await expect(page.locator("dialog")).toHaveCount(0);

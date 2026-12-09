@@ -140,12 +140,14 @@ export default function PolicyLibrary({
 
   const overlays = (
     <>
-      <LinkControlsDrawer access={access} isOpen={linkStart !== undefined}
-        start={linkStart ?? { controls: [] }} onClose={() => setLinkStart(undefined)} onScopeFailure={required.rejectScope}
-        onLinked={(links) => {
-          setLinkStart(undefined);
-          toast.done(`${links[0]?.policy.title ?? "Policy"} linked to ${links.length === 1 ? links[0]?.controlTitle : `${links.length} controls`}.`);
-        }} />
+      {linkStart !== undefined && (
+        <LinkControlsDrawer access={access} isOpen
+          start={linkStart} onClose={() => setLinkStart(undefined)} onScopeFailure={required.rejectScope}
+          onLinked={(links) => {
+            setLinkStart(undefined);
+            toast.done(`${links[0]?.policy.title ?? "Policy"} linked to ${links.length === 1 ? links[0]?.controlTitle : `${links.length} controls`}.`);
+          }} />
+      )}
       {starterEntry !== undefined && (
         <StarterControlsDrawer access={access} search={search} openOn="controls"
           entryId={starterEntry}
@@ -156,8 +158,8 @@ export default function PolicyLibrary({
           }}
           onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
       )}
-      {canUseTemplates && (
-        <TemplateDrawer access={access} isOpen={templateStart !== undefined} initialId={templateStart?.id}
+      {canUseTemplates && templateStart !== undefined && (
+        <TemplateDrawer access={access} isOpen initialId={templateStart.id}
           templates={templates} library={library} onClose={() => setTemplateStart(undefined)} onScopeFailure={required.rejectScope}
           onSaved={() => void records.load(null)}
           onCreated={(draft) => {

@@ -251,6 +251,19 @@ test("policy controls and earlier links use the shared heading levels under the 
   await expect(page.getByRole("main").locator("h4, h5, h6")).toHaveCount(0);
 });
 
+test("the register and a record leave no closed drawer in the page", async ({ page }) => {
+  await fixture(page);
+  await expect(page.getByRole("table", { name: "Policies" })).toBeVisible();
+  for (const name of ["Link policy", "Start from a template"]) {
+    await expect(page.getByRole("dialog", { name, includeHidden: true })).toHaveCount(0);
+  }
+  await open(page);
+  await expect(page.getByRole("dialog", { name: "Assign policy", includeHidden: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Controls", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Controls this policy supports", level: 2 })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Link policy", includeHidden: true })).toHaveCount(0);
+});
+
 test("approving your own revision explains why Record review is disabled and confirms in an AlertDialog", async ({ page }) => {
   const { reviews } = await fixture(page);
   await open(page);

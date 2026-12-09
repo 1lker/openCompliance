@@ -628,24 +628,26 @@ export default function GapView({ access, pack, requirement, missing, period, se
   const overlays = (
     <>
       <PackLicenceDrawer pack={view.pack} isOpen={licenceOpen} onClose={() => setLicenceOpen(false)} />
-      <MapControlDrawer access={access} pack={pack} requirements={requirements} start={mapStart} isOpen={mapOpen}
-        onClose={() => setMapOpen(false)}
-        onMapped={(identifier, title) => {
-          setMapOpen(false);
-          toast.done(`${title} mapped to ${identifier}.`);
-          const nextRequirements = requirements.map((item) =>
-            item.identifier === identifier ? { ...item, state: "mapped" as const } : item,
-          );
-          const { keep: nextKeep } = visibleIdentifiers(nextRequirements, filters);
-          if (nextKeep.has(identifier)) {
-            open(identifier);
-          } else if (requirement && !nextKeep.has(requirement)) {
-            onNavigateSearch(packSearch(pack, undefined, undefined, period, filters), { replace: true, settled: true });
-          }
-          void gaps.load();
-          readAgain();
-        }}
-        onScopeFailure={gaps.rejectScope} />
+      {mapOpen && (
+        <MapControlDrawer access={access} pack={pack} requirements={requirements} start={mapStart} isOpen
+          onClose={() => setMapOpen(false)}
+          onMapped={(identifier, title) => {
+            setMapOpen(false);
+            toast.done(`${title} mapped to ${identifier}.`);
+            const nextRequirements = requirements.map((item) =>
+              item.identifier === identifier ? { ...item, state: "mapped" as const } : item,
+            );
+            const { keep: nextKeep } = visibleIdentifiers(nextRequirements, filters);
+            if (nextKeep.has(identifier)) {
+              open(identifier);
+            } else if (requirement && !nextKeep.has(requirement)) {
+              onNavigateSearch(packSearch(pack, undefined, undefined, period, filters), { replace: true, settled: true });
+            }
+            void gaps.load();
+            readAgain();
+          }}
+          onScopeFailure={gaps.rejectScope} />
+      )}
     </>
   );
 
