@@ -396,10 +396,11 @@ test.describe("throttled sign-in", () => {
       const codeInput = codeSection.getByLabel("Access code");
       const signInButton = codeSection.getByRole("button", { name: "Sign in", exact: true });
       await expect(signInButton).toHaveAttribute("aria-describedby", /.+/);
-      const blockedElementId = (await signInButton.getAttribute("aria-describedby"))?.split(/\s+/)[0];
-      if (!blockedElementId) throw new Error("Expected disabled Sign in button to reference its blocked reason");
-      const blockedReason = codeSection.locator(`[id="${blockedElementId}"]`);
-      const waitNotice = codeSection.getByRole("status").and(codeSection.locator(`:not([id="${blockedElementId}"])`));
+      const rawBlockedId = (await signInButton.getAttribute("aria-describedby"))?.split(/\s+/)[0];
+      if (!rawBlockedId) throw new Error("Expected disabled Sign in button to reference its blocked reason");
+      const blockedId: string = rawBlockedId;
+      const blockedReason = codeSection.locator(`[id="${blockedId}"]`);
+      const waitNotice = codeSection.getByRole("status").filter({ hasText: /\S/ }).and(codeSection.locator(`:not([id="${blockedId}"])`));
       await expect(blockedReason).toBeVisible();
 
       await codeInput.fill("repeated-wrong-code");
@@ -478,10 +479,11 @@ test.describe("throttled sign-in", () => {
     const codeInput = codeSection.getByLabel("Access code");
     const signInButton = codeSection.getByRole("button", { name: "Sign in", exact: true });
     await expect(signInButton).toHaveAttribute("aria-describedby", /.+/);
-    const blockedElementId = (await signInButton.getAttribute("aria-describedby"))?.split(/\s+/)[0];
-    if (!blockedElementId) throw new Error("Expected disabled Sign in button to reference its blocked reason");
-    const blockedReason = codeSection.locator(`[id="${blockedElementId}"]`);
-    const waitNotice = codeSection.getByRole("status").and(codeSection.locator(`:not([id="${blockedElementId}"])`));
+    const rawBlockedId = (await signInButton.getAttribute("aria-describedby"))?.split(/\s+/)[0];
+    if (!rawBlockedId) throw new Error("Expected disabled Sign in button to reference its blocked reason");
+    const blockedId: string = rawBlockedId;
+    const blockedReason = codeSection.locator(`[id="${blockedId}"]`);
+    const waitNotice = codeSection.getByRole("status").filter({ hasText: /\S/ }).and(codeSection.locator(`:not([id="${blockedId}"])`));
     const alert = codeSection.getByRole("alert");
 
     async function submitCode(attempt: string, expected: "throttled" | "error") {
@@ -501,7 +503,7 @@ test.describe("throttled sign-in", () => {
         await expect(alert).toBeVisible();
         await expect(waitNotice).toHaveCount(0);
         await expect(blockedReason).toBeVisible();
-        await expect(signInButton).toHaveAttribute("aria-describedby", blockedElementId);
+        await expect(signInButton).toHaveAttribute("aria-describedby", blockedId);
       }
     }
 
