@@ -5,7 +5,8 @@ use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use serde_json::{Value, json};
 
 use super::{
-    Config, Failure,
+    AUDIT_TRAIL, Config, Failure, INCIDENT_TIMINGS, JUDGES, PARAMETER_INPUTS,
+    POST_INCIDENT_REVIEWS, RULES,
     auth::{
         API_KEY_FILE, AuthHeader, AuthMode, CLIENT_ID as ENV_CLIENT_ID, CLIENT_SECRET_FILE,
         CORE_OAUTH_SCOPES, REGION, Region, SCOPE_AUDIT_RECORDS, SCOPE_ONCALLS, SUBDOMAIN,
@@ -14,16 +15,23 @@ use super::{
     client::{CLASSIC_PAGINATION_MAX_RECORDS, CursorPage, PagerdutyClient, classify_http_error},
     observe,
     rules::{
-        EscalationPolicy, EscalationRule, EscalationTarget, Inputs, JUDGE, Oncall, Outcome, RULE,
-        Receipt, Schedule, Service, ServiceCoverageStatus, SourceError, User,
-        evaluate_service_coverage, service_coverage_result,
+        ActionItem, AuditRecord, EscalationPolicy, EscalationRule, EscalationTarget,
+        INCIDENT_LOOKBACK_DAYS, INCIDENT_TIMINGS_PARAMETERS, Incident, IncidentAcknowledgement,
+        IncidentReview, IncidentTimingStatus, Inputs, JUDGE, MAJOR_INCIDENT_PRIORITIES, Oncall,
+        Outcome, POST_INCIDENT_REVIEWS_PARAMETERS, RULE, Receipt, ReviewCheckStatus, RuleSettings,
+        Schedule, Service, ServiceCoverageStatus, SourceError, User, audit_trail_result,
+        evaluate_audit_trail, evaluate_incident_timings, evaluate_post_incident_reviews,
+        evaluate_service_coverage, incident_timings_result, normalize_priority_names,
+        post_incident_reviews_result, service_coverage_result,
     },
     run_complete,
     test_support::{
-        ACCESS_TOKEN, API_KEY, CLIENT_ID, CLIENT_SECRET, FakePagerduty, ONCALLS_FIRST_PAGE,
-        POLICIES_FIRST_PAGE, Page, SCHEDULES_FIRST_PAGE, SERVICES_FIRST_PAGE, USERS_FIRST_PAGE,
-        api_key_file, classic_page, client_secret_file, cursor_page, secret_file_with,
-        service_json,
+        ACCESS_TOKEN, ACTION_ITEMS_FIRST_PAGE, API_KEY, AUDIT_ACCESS_TOKEN,
+        AUDIT_RECORDS_FIRST_PAGE, CLIENT_ID, CLIENT_SECRET, FakePagerduty, INCIDENTS_FIRST_PAGE,
+        ONCALLS_FIRST_PAGE, POLICIES_FIRST_PAGE, Page, REVIEWS_FIRST_PAGE, SCHEDULES_FIRST_PAGE,
+        SERVICES_FIRST_PAGE, USERS_FIRST_PAGE, api_key_file, audit_record_json, classic_page,
+        client_secret_file, cursor_page, incident_json, log_entries_first_page, log_entry_json,
+        secret_file_with, service_json,
     },
 };
 use crate::{
@@ -31,7 +39,7 @@ use crate::{
     connector_contract::{
         CoverageReason, CoverageState, Outcome as ContractOutcome, health::HealthState, portable,
     },
-    test_settings::Settings,
+    test_settings::{Settings, State as SettingState, Value as ParamValue},
 };
 
 fn policy(public_demo: bool) -> AccessPolicy {
@@ -618,7 +626,7 @@ async fn cursor_pagination_handles_multi_page_loops_empty_cursor_and_more_withou
 #[test]
 fn rule1_evaluates_v2_v3_direct_user_no_oncall_disabled_zero_services_and_replays_offline() {
     let now = sample_time();
-    let settings = Settings::defaults(&[]);
+    let settings = RuleSettings::defaults();
 
     // 1. Covered account: v2 schedule + v3 shift-based schedule (absent from v2 schedules!) +
     //    disabled service ignored -> Passed.
@@ -1016,7 +1024,7 @@ async fn observe_works_with_api_key_and_oauth_and_never_leaks_secrets() {
     let now = Utc::now();
     let fake = FakePagerduty::start().await;
     fake.serve_all_covered(now);
-    let settings = Settings::defaults(&[]);
+    let settings = RuleSettings::defaults();
 
     // Mode A: API key.
     let (_key_dir, key_path) = api_key_file();
@@ -1034,7 +1042,23 @@ async fn observe_works_with_api_key_and_oauth_and_never_leaks_secrets() {
         collected_key.receipt.assessments.service_coverage.outcome,
         Outcome::Passed
     );
-    let key_check = service_coverage_result(
+    assert_eq!(
+        collected_key.receipt.assessments.incident_timings.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        collected_key
+            .receipt
+            .assessments
+            .post_incident_reviews
+            .outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        collected_key.receipt.assessments.audit_trail.outcome,
+        Outcome::Passed
+    );
+    let key_service_check = service_coverage_result(
         "northwind",
         &key_config.target_id(),
         &key_config.target_name(),
@@ -1042,14 +1066,48 @@ async fn observe_works_with_api_key_and_oauth_and_never_leaks_secrets() {
         &collected_key.receipt.assessments.service_coverage,
         collected_key.started_at,
     );
-    assert!(run_complete(&collected_key, &[&key_check]));
+    let key_timings_check = incident_timings_result(
+        "northwind",
+        &key_config.target_id(),
+        &key_config.target_name(),
+        &collected_key.receipt.inputs,
+        &collected_key.receipt.assessments.incident_timings,
+        &collected_key.settings.incident_timings,
+        collected_key.started_at,
+    );
+    let key_reviews_check = post_incident_reviews_result(
+        "northwind",
+        &key_config.target_id(),
+        &key_config.target_name(),
+        &collected_key.receipt.inputs,
+        &collected_key.receipt.assessments.post_incident_reviews,
+        &collected_key.settings.post_incident_reviews,
+        collected_key.started_at,
+    );
+    let key_audit_check = audit_trail_result(
+        "northwind",
+        &key_config.target_id(),
+        &key_config.target_name(),
+        &collected_key.receipt.inputs,
+        &collected_key.receipt.assessments.audit_trail,
+        collected_key.started_at,
+    );
+    assert!(run_complete(
+        &collected_key,
+        &[
+            &key_service_check,
+            &key_timings_check,
+            &key_reviews_check,
+            &key_audit_check,
+        ]
+    ));
     let key_receipt_json = serde_json::to_string(&collected_key.receipt).unwrap();
     let key_bundle_json =
-        serde_json::to_string(&portable::export("northwind", &key_check).unwrap()).unwrap();
+        serde_json::to_string(&portable::export("northwind", &key_service_check).unwrap()).unwrap();
     assert!(!key_receipt_json.contains(API_KEY));
     assert!(!key_bundle_json.contains(API_KEY));
 
-    // Mode B: Scoped OAuth in EU region.
+    // Mode B: Scoped OAuth in EU region (core token + isolated audit token).
     let (_sec_dir, sec_path) = client_secret_file();
     let oauth_config = Config::fixture_oauth(
         "northwind",
@@ -1067,10 +1125,27 @@ async fn observe_works_with_api_key_and_oauth_and_never_leaks_secrets() {
         collected_oauth.receipt.assessments.service_coverage.outcome,
         Outcome::Passed
     );
-    assert_eq!(fake.token_hits(), 1);
+    assert_eq!(
+        collected_oauth.receipt.assessments.incident_timings.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        collected_oauth
+            .receipt
+            .assessments
+            .post_incident_reviews
+            .outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        collected_oauth.receipt.assessments.audit_trail.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(fake.token_hits(), 2);
     let oauth_receipt_json = serde_json::to_string(&collected_oauth.receipt).unwrap();
     assert!(!oauth_receipt_json.contains(CLIENT_SECRET));
     assert!(!oauth_receipt_json.contains(ACCESS_TOKEN));
+    assert!(!oauth_receipt_json.contains(AUDIT_ACCESS_TOKEN));
 
     // Missing scope on /oncalls marks run_complete == false and health Degraded(MissingPermission).
     fake.set(
@@ -1118,18 +1193,34 @@ async fn observe_works_with_api_key_and_oauth_and_never_leaks_secrets() {
         unreadable.receipt.assessments.service_coverage.outcome,
         Outcome::InsufficientEvidence
     );
+    assert_eq!(
+        unreadable.receipt.assessments.incident_timings.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        unreadable.receipt.assessments.post_incident_reviews.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        unreadable.receipt.assessments.audit_trail.outcome,
+        Outcome::InsufficientEvidence
+    );
 
     assert!(fake.hits(SERVICES_FIRST_PAGE) >= 1);
     assert!(fake.hits(POLICIES_FIRST_PAGE) >= 1);
     assert!(fake.hits(SCHEDULES_FIRST_PAGE) >= 1);
     assert!(fake.hits(USERS_FIRST_PAGE) >= 1);
+    assert!(fake.hits(INCIDENTS_FIRST_PAGE) >= 1);
+    assert!(fake.hits(REVIEWS_FIRST_PAGE) >= 1);
+    assert!(fake.hits(ACTION_ITEMS_FIRST_PAGE) >= 1);
+    assert!(fake.hits(AUDIT_RECORDS_FIRST_PAGE) >= 1);
 }
 
 #[tokio::test]
 async fn observe_handles_revoked_api_key_oauth_scope_denial_and_rate_limit_backoff() {
     let fake = FakePagerduty::start().await;
     fake.refuse_auth();
-    let settings = Settings::defaults(&[]);
+    let settings = RuleSettings::defaults();
 
     // 401 on /services short-circuits remaining endpoints and marks health Revoked(None).
     let (_key_dir, key_path) = api_key_file();
@@ -1151,6 +1242,14 @@ async fn observe_handles_revoked_api_key_oauth_scope_denial_and_rate_limit_backo
     );
     assert_eq!(
         revoked.receipt.inputs.escalation_policies_error,
+        Some(SourceError::Authentication)
+    );
+    assert_eq!(
+        revoked.receipt.inputs.incidents_error,
+        Some(SourceError::Authentication)
+    );
+    assert_eq!(
+        revoked.receipt.inputs.audit_records_error,
         Some(SourceError::Authentication)
     );
     assert_eq!(fake.hits(POLICIES_FIRST_PAGE), 0);
@@ -1179,7 +1278,7 @@ async fn observe_handles_revoked_api_key_oauth_scope_denial_and_rate_limit_backo
         scope_denied.health.reason,
         Some(CoverageReason::MissingPermission)
     );
-    assert_eq!(scope_denied.receipt.inputs.missing_scopes.len(), 5);
+    assert_eq!(scope_denied.receipt.inputs.missing_scopes.len(), 8);
 }
 
 #[test]
@@ -1243,4 +1342,1145 @@ fn v2_missing_schedule_fails_and_portable_replay_rejects_tampered_judged_inputs(
     // Tampering with outcome breaks both content address and judge verification.
     tampered.record["outcome"] = json!("passed");
     assert!(tampered.replay_judged([RULE], &[JUDGE]).is_err());
+}
+
+fn sample_incident(
+    id: &str,
+    status: &str,
+    urgency: &str,
+    created_at: DateTime<Utc>,
+    log_acknowledged_at: Option<DateTime<Utc>>,
+    resolved_at: Option<DateTime<Utc>>,
+) -> Incident {
+    Incident {
+        id: id.to_owned(),
+        incident_number: Some(10),
+        title: Some(format!("Incident {id}")),
+        summary: Some(format!("Incident {id}")),
+        status: status.to_owned(),
+        urgency: urgency.to_owned(),
+        priority_id: None,
+        priority_name: None,
+        priority_summary: None,
+        service_id: Some("PSVC1".to_owned()),
+        service_summary: Some("Checkout API".to_owned()),
+        created_at,
+        resolved_at,
+        last_status_change_at: resolved_at.or(Some(created_at)),
+        acknowledgements: Vec::new(),
+        log_acknowledged_at,
+        log_resolved_at: None,
+    }
+}
+
+#[test]
+fn test_settings_lookback_bounds_and_priority_normalization() {
+    assert!(INCIDENT_LOOKBACK_DAYS.accepts(&ParamValue::Days { days: 1 }));
+    assert!(INCIDENT_LOOKBACK_DAYS.accepts(&ParamValue::Days { days: 30 }));
+    assert!(INCIDENT_LOOKBACK_DAYS.accepts(&ParamValue::Days { days: 180 }));
+    assert!(!INCIDENT_LOOKBACK_DAYS.accepts(&ParamValue::Days { days: 0 }));
+    assert!(!INCIDENT_LOOKBACK_DAYS.accepts(&ParamValue::Days { days: 181 }));
+    assert!(!INCIDENT_LOOKBACK_DAYS.accepts(&ParamValue::Days { days: 365 }));
+
+    assert_eq!(PARAMETER_INPUTS.len(), 2);
+    for entry in PARAMETER_INPUTS {
+        assert_eq!(entry.key, INCIDENT_LOOKBACK_DAYS.key);
+        let bounds = entry.input.bounds.unwrap();
+        assert_eq!(bounds.min, 1);
+        assert_eq!(bounds.max, Some(180));
+    }
+
+    assert_eq!(
+        normalize_priority_names(&[
+            " P1 ".to_owned(),
+            "sev1".to_owned(),
+            "p1".to_owned(),
+            "SEV1".to_owned(),
+            "   ".to_owned(),
+        ]),
+        vec!["p1".to_owned(), "sev1".to_owned()]
+    );
+    let normalized_param = MAJOR_INCIDENT_PRIORITIES.normalized(ParamValue::Names {
+        names: vec![" P2 ".to_owned(), "P1".to_owned(), "p2".to_owned()],
+    });
+    assert_eq!(
+        normalized_param,
+        ParamValue::Names {
+            names: vec!["p1".to_owned(), "p2".to_owned()],
+        }
+    );
+}
+
+#[test]
+fn rule2_incident_timings_evaluates_recorded_open_missing_zero_impossible_and_replays() {
+    let now = sample_time();
+    let rule_settings = RuleSettings::defaults();
+    let timings_settings = &rule_settings.incident_timings;
+
+    // 1. Zero incidents in verified complete listing -> Passed.
+    let mut zero_inputs = Inputs::empty(now);
+    zero_inputs.window_from = Some(now - ChronoDuration::days(30));
+    let (zero_assessment, _) = evaluate_incident_timings(&zero_inputs, timings_settings);
+    assert_eq!(zero_assessment.outcome, Outcome::Passed);
+    assert_eq!(zero_assessment.coverage, CoverageState::Complete);
+    assert_eq!(zero_assessment.total_incidents, 0);
+    let zero_check = incident_timings_result(
+        "northwind",
+        "https://northwind.pagerduty.com",
+        "PagerDuty (northwind, US)",
+        &zero_inputs,
+        &zero_assessment,
+        timings_settings,
+        now,
+    );
+    assert!(
+        zero_check
+            .observations()
+            .iter()
+            .any(|o| o.detail.contains("0 incidents occurred"))
+    );
+    let zero_verified = portable::export("northwind", &zero_check)
+        .unwrap()
+        .replay_judged(RULES, &JUDGES)
+        .unwrap();
+    assert_eq!(zero_verified.outcome, ContractOutcome::Passed);
+
+    // 2. Mix of resolved (with log_acknowledged_at + log_resolved_at fallback), open acknowledged
+    //    (with inline acknowledgement), and open triggered -> Passed.
+    let mut pass_inputs = Inputs::empty(now);
+    pass_inputs.window_from = Some(now - ChronoDuration::days(30));
+    let t0 = now - ChronoDuration::hours(4);
+    let mut resolved = sample_incident(
+        "INC-RES",
+        "resolved",
+        "high",
+        t0,
+        Some(t0 + ChronoDuration::minutes(3)),
+        None,
+    );
+    resolved.log_resolved_at = Some(t0 + ChronoDuration::minutes(40));
+    let mut open_ack = sample_incident(
+        "INC-ACK",
+        "acknowledged",
+        "low",
+        t0 + ChronoDuration::hours(1),
+        None,
+        None,
+    );
+    open_ack.acknowledgements = vec![IncidentAcknowledgement {
+        at: t0 + ChronoDuration::hours(1) + ChronoDuration::minutes(2),
+        acknowledger_id: Some("U1".to_owned()),
+        acknowledger_summary: Some("Priya".to_owned()),
+    }];
+    let open_trig = sample_incident(
+        "INC-TRIG",
+        "triggered",
+        "low",
+        t0 + ChronoDuration::hours(2),
+        None,
+        None,
+    );
+    pass_inputs.incidents = vec![resolved, open_ack, open_trig];
+    let (pass_assessment, _) = evaluate_incident_timings(&pass_inputs, timings_settings);
+    assert_eq!(pass_assessment.outcome, Outcome::Passed);
+    assert_eq!(pass_assessment.recorded_resolved, 1);
+    assert_eq!(pass_assessment.open_acknowledged, 1);
+    assert_eq!(pass_assessment.open_unacknowledged, 1);
+    assert_eq!(pass_assessment.missing_lifecycle_timestamps, 0);
+    assert_eq!(
+        pass_assessment.incidents[0].time_to_acknowledge_seconds,
+        Some(180)
+    );
+    assert_eq!(
+        pass_assessment.incidents[0].time_to_resolve_seconds,
+        Some(2400)
+    );
+    let pass_check = incident_timings_result(
+        "northwind",
+        "https://northwind.pagerduty.com",
+        "PagerDuty (northwind, US)",
+        &pass_inputs,
+        &pass_assessment,
+        timings_settings,
+        now,
+    );
+    let pass_bundle = portable::export("northwind", &pass_check).unwrap();
+    assert_eq!(
+        pass_bundle.replay_judged(RULES, &JUDGES).unwrap().outcome,
+        ContractOutcome::Passed
+    );
+
+    // 3. Resolved missing ack AND acknowledged missing ack -> Failed.
+    let mut fail_inputs = Inputs::empty(now);
+    fail_inputs.window_from = Some(now - ChronoDuration::days(30));
+    fail_inputs.incidents = vec![
+        sample_incident(
+            "INC-NO-ACK",
+            "resolved",
+            "high",
+            t0,
+            None,
+            Some(t0 + ChronoDuration::minutes(20)),
+        ),
+        sample_incident("INC-ACK-NO-TS", "acknowledged", "low", t0, None, None),
+    ];
+    let (fail_assessment, _) = evaluate_incident_timings(&fail_inputs, timings_settings);
+    assert_eq!(fail_assessment.outcome, Outcome::Failed);
+    assert_eq!(fail_assessment.missing_lifecycle_timestamps, 2);
+    assert!(
+        fail_assessment
+            .incidents
+            .iter()
+            .all(|row| row.timing_status == IncidentTimingStatus::MissingLifecycleTimestamps)
+    );
+    let fail_check = incident_timings_result(
+        "northwind",
+        "https://northwind.pagerduty.com",
+        "PagerDuty (northwind, US)",
+        &fail_inputs,
+        &fail_assessment,
+        timings_settings,
+        now,
+    );
+    let mut tampered = portable::export("northwind", &fail_check).unwrap();
+    assert_eq!(
+        tampered.replay_judged(RULES, &JUDGES).unwrap().outcome,
+        ContractOutcome::Failed
+    );
+    // Out-of-bounds lookback days tampering is rejected by judge_incident_timings.
+    tampered.record["settings"][0]["state"] = json!("operator");
+    tampered.record["settings"][0]["value"] = json!({"kind": "days", "days": 200});
+    assert!(tampered.replay_judged(RULES, &JUDGES).is_err());
+
+    // 4. Impossible timestamp ordering (res < ack) -> InsufficientEvidence (SourceUnavailable).
+    let mut impossible_inputs = Inputs::empty(now);
+    impossible_inputs.window_from = Some(now - ChronoDuration::days(30));
+    impossible_inputs.incidents = vec![sample_incident(
+        "INC-BAD-ORDER",
+        "resolved",
+        "high",
+        t0,
+        Some(t0 + ChronoDuration::minutes(20)),
+        Some(t0 + ChronoDuration::minutes(10)),
+    )];
+    let (impossible, _) = evaluate_incident_timings(&impossible_inputs, timings_settings);
+    assert_eq!(impossible.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(impossible.coverage, CoverageState::Partial);
+    assert_eq!(
+        impossible.coverage_reasons,
+        vec![CoverageReason::SourceUnavailable]
+    );
+    let impossible_check = incident_timings_result(
+        "northwind",
+        "https://northwind.pagerduty.com",
+        "PagerDuty (northwind, US)",
+        &impossible_inputs,
+        &impossible,
+        timings_settings,
+        now,
+    );
+    assert_eq!(
+        portable::export("northwind", &impossible_check)
+            .unwrap()
+            .replay_judged(RULES, &JUDGES)
+            .unwrap()
+            .outcome,
+        ContractOutcome::InsufficientEvidence
+    );
+
+    // 5. Unknown incident status -> InsufficientEvidence (SourceUnavailable).
+    let mut unknown_status = Inputs::empty(now);
+    unknown_status.window_from = Some(now - ChronoDuration::days(30));
+    unknown_status.incidents = vec![sample_incident(
+        "INC-UNK", "archived", "high", t0, None, None,
+    )];
+    let (unk_assessment, _) = evaluate_incident_timings(&unknown_status, timings_settings);
+    assert_eq!(unk_assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        unk_assessment.coverage_reasons,
+        vec![CoverageReason::SourceUnavailable]
+    );
+
+    // 6. Replay with wider lookback than fetched window fails closed (PaginationGap).
+    let wider_settings = Settings::defaults(INCIDENT_TIMINGS_PARAMETERS.parameters).with_for(
+        INCIDENT_TIMINGS_PARAMETERS.parameters,
+        INCIDENT_LOOKBACK_DAYS.key,
+        ParamValue::Days { days: 90 },
+    );
+    let (wider_assessment, _) = evaluate_incident_timings(&pass_inputs, &wider_settings);
+    assert_eq!(wider_assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        wider_assessment.coverage_reasons,
+        vec![CoverageReason::PaginationGap]
+    );
+}
+
+#[test]
+fn rule3_post_incident_reviews_checks_priorities_followups_integrity_and_plan_gating() {
+    let now = sample_time();
+    let t0 = now - ChronoDuration::hours(6);
+    let default_settings = RuleSettings::defaults().post_incident_reviews;
+
+    // 1. Default urgency == "high": resolved high-urgency incident with NO review -> Failed
+    //    (Acceptance #1 "unreviewed major incident"). Low-urgency resolved incident ignored.
+    let mut unreviewed = Inputs::empty(now);
+    unreviewed.window_from = Some(now - ChronoDuration::days(30));
+    unreviewed.incidents = vec![
+        sample_incident(
+            "INC-MAJOR",
+            "resolved",
+            "high",
+            t0,
+            Some(t0 + ChronoDuration::minutes(2)),
+            Some(t0 + ChronoDuration::minutes(30)),
+        ),
+        sample_incident(
+            "INC-MINOR",
+            "resolved",
+            "low",
+            t0,
+            Some(t0 + ChronoDuration::minutes(2)),
+            Some(t0 + ChronoDuration::minutes(30)),
+        ),
+    ];
+    let (missing_assessment, _) = evaluate_post_incident_reviews(&unreviewed, &default_settings);
+    assert_eq!(missing_assessment.outcome, Outcome::Failed);
+    assert_eq!(missing_assessment.major_incidents, 1);
+    assert_eq!(missing_assessment.missing_reviews, 1);
+    assert_eq!(
+        missing_assessment.incidents[0].status,
+        ReviewCheckStatus::MissingReview
+    );
+
+    // Confirmed-empty major_incident_priorities (State::None) also uses urgency == "high".
+    let empty_prio_settings = Settings::defaults(POST_INCIDENT_REVIEWS_PARAMETERS.parameters)
+        .with_for(
+            POST_INCIDENT_REVIEWS_PARAMETERS.parameters,
+            MAJOR_INCIDENT_PRIORITIES.key,
+            ParamValue::Names { names: vec![] },
+        );
+    assert_eq!(
+        empty_prio_settings
+            .get(MAJOR_INCIDENT_PRIORITIES.key)
+            .unwrap()
+            .state,
+        SettingState::None
+    );
+    let (empty_prio_assessment, _) =
+        evaluate_post_incident_reviews(&unreviewed, &empty_prio_settings);
+    assert_eq!(empty_prio_assessment.outcome, Outcome::Failed);
+    assert_eq!(empty_prio_assessment.missing_reviews, 1);
+
+    // 2. Completed review with incomplete ActionItem (status == "incomplete") -> Failed.
+    let mut incomplete_item_inputs = unreviewed.clone();
+    incomplete_item_inputs.incident_reviews = vec![IncidentReview {
+        id: "REV-1".to_owned(),
+        incident_id: "INC-MAJOR".to_owned(),
+        title: Some("Major Review".to_owned()),
+        status: "completed".to_owned(),
+        created_at: t0 + ChronoDuration::hours(1),
+        updated_at: Some(t0 + ChronoDuration::hours(2)),
+        completed_at: Some(t0 + ChronoDuration::hours(2)),
+        action_item_count: 1,
+        completed_action_item_count: 1,
+    }];
+    incomplete_item_inputs.action_items = vec![ActionItem {
+        id: "AI-1".to_owned(),
+        incident_id: "INC-MAJOR".to_owned(),
+        name: "Patch timeout".to_owned(),
+        status: "incomplete".to_owned(),
+        priority: Some("high".to_owned()),
+        assignee: Some("Priya".to_owned()),
+        due_at: None,
+        // Even if completed_at were present, status == "incomplete" MUST fail!
+        completed_at: Some(t0 + ChronoDuration::hours(2)),
+        created_at: t0 + ChronoDuration::hours(1),
+    }];
+    let (followup_fail, _) =
+        evaluate_post_incident_reviews(&incomplete_item_inputs, &default_settings);
+    assert_eq!(followup_fail.outcome, Outcome::Failed);
+    assert_eq!(followup_fail.incomplete_follow_ups, 1);
+    assert_eq!(
+        followup_fail.incidents[0].status,
+        ReviewCheckStatus::FollowUpsIncomplete
+    );
+
+    // 3. Custom major_incident_priorities with priority.summary fallback when priority.name is None.
+    let mut custom_prio_inputs = Inputs::empty(now);
+    custom_prio_inputs.window_from = Some(now - ChronoDuration::days(30));
+    let mut inc_summary_fallback = sample_incident(
+        "INC-SEV1",
+        "resolved",
+        "low",
+        t0,
+        Some(t0 + ChronoDuration::minutes(2)),
+        Some(t0 + ChronoDuration::minutes(30)),
+    );
+    inc_summary_fallback.priority_id = Some("PRIO-1".to_owned());
+    inc_summary_fallback.priority_name = None;
+    inc_summary_fallback.priority_summary = Some("SEV1".to_owned());
+    let mut inc_high_p3 = sample_incident(
+        "INC-P3",
+        "resolved",
+        "high",
+        t0,
+        Some(t0 + ChronoDuration::minutes(2)),
+        Some(t0 + ChronoDuration::minutes(30)),
+    );
+    inc_high_p3.priority_id = Some("PRIO-3".to_owned());
+    inc_high_p3.priority_name = Some("P3".to_owned());
+    custom_prio_inputs.incidents = vec![inc_summary_fallback, inc_high_p3];
+    custom_prio_inputs.incident_reviews = vec![IncidentReview {
+        id: "REV-SEV1".to_owned(),
+        incident_id: "INC-SEV1".to_owned(),
+        title: Some("SEV1 Review".to_owned()),
+        status: "completed".to_owned(),
+        created_at: t0 + ChronoDuration::hours(1),
+        updated_at: Some(t0 + ChronoDuration::hours(2)),
+        completed_at: Some(t0 + ChronoDuration::hours(2)),
+        action_item_count: 1,
+        completed_action_item_count: 1,
+    }];
+    custom_prio_inputs.action_items = vec![ActionItem {
+        id: "AI-SEV1".to_owned(),
+        incident_id: "INC-SEV1".to_owned(),
+        name: "Add alert".to_owned(),
+        status: "completed".to_owned(),
+        priority: Some("high".to_owned()),
+        assignee: Some("Priya".to_owned()),
+        due_at: None,
+        completed_at: Some(t0 + ChronoDuration::hours(2)),
+        created_at: t0 + ChronoDuration::hours(1),
+    }];
+    let custom_settings = Settings::defaults(POST_INCIDENT_REVIEWS_PARAMETERS.parameters).with_for(
+        POST_INCIDENT_REVIEWS_PARAMETERS.parameters,
+        MAJOR_INCIDENT_PRIORITIES.key,
+        ParamValue::Names {
+            names: vec![" P1 ".to_owned(), "sev1".to_owned()],
+        },
+    );
+    let (custom_pass, _) = evaluate_post_incident_reviews(&custom_prio_inputs, &custom_settings);
+    assert_eq!(custom_pass.outcome, Outcome::Passed);
+    assert_eq!(custom_pass.major_incidents, 1);
+    assert_eq!(custom_pass.completed_reviews, 1);
+    assert_eq!(custom_pass.incidents[0].incident_id, "INC-SEV1");
+    let custom_check = post_incident_reviews_result(
+        "northwind",
+        "https://northwind.pagerduty.com",
+        "PagerDuty (northwind, US)",
+        &custom_prio_inputs,
+        &custom_pass,
+        &custom_settings,
+        now,
+    );
+    let mut custom_bundle = portable::export("northwind", &custom_check).unwrap();
+    assert_eq!(
+        custom_bundle.replay_judged(RULES, &JUDGES).unwrap().outcome,
+        ContractOutcome::Passed
+    );
+    // Tampering with un-normalized uppercase priority name fails judge conformance.
+    custom_bundle.record["settings"][1]["value"] = json!({"kind": "names", "names": ["SEV1"]});
+    assert!(custom_bundle.replay_judged(RULES, &JUDGES).is_err());
+
+    // 4. Integrity checks: impossible count (completed > total), unknown review status, duplicate
+    //    conflicting reviews -> InsufficientEvidence (SourceUnavailable).
+    let mut impossible_counts = unreviewed.clone();
+    impossible_counts.incident_reviews = vec![IncidentReview {
+        id: "REV-BAD-COUNT".to_owned(),
+        incident_id: "INC-MAJOR".to_owned(),
+        title: None,
+        status: "completed".to_owned(),
+        created_at: t0 + ChronoDuration::hours(1),
+        updated_at: None,
+        completed_at: Some(t0 + ChronoDuration::hours(2)),
+        action_item_count: 1,
+        completed_action_item_count: 2,
+    }];
+    let (bad_count_eval, _) = evaluate_post_incident_reviews(&impossible_counts, &default_settings);
+    assert_eq!(bad_count_eval.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        bad_count_eval.coverage_reasons,
+        vec![CoverageReason::SourceUnavailable]
+    );
+
+    let mut unknown_rev_status = unreviewed.clone();
+    unknown_rev_status.incident_reviews = vec![IncidentReview {
+        id: "REV-BAD-STATUS".to_owned(),
+        incident_id: "INC-MAJOR".to_owned(),
+        title: None,
+        status: "cancelled".to_owned(),
+        created_at: t0 + ChronoDuration::hours(1),
+        updated_at: None,
+        completed_at: None,
+        action_item_count: 0,
+        completed_action_item_count: 0,
+    }];
+    let (bad_status_eval, _) =
+        evaluate_post_incident_reviews(&unknown_rev_status, &default_settings);
+    assert_eq!(bad_status_eval.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        bad_status_eval.coverage_reasons,
+        vec![CoverageReason::SourceUnavailable]
+    );
+
+    let mut duplicate_reviews = unreviewed.clone();
+    duplicate_reviews.incident_reviews = vec![
+        IncidentReview {
+            id: "REV-A".to_owned(),
+            incident_id: "INC-MAJOR".to_owned(),
+            title: None,
+            status: "completed".to_owned(),
+            created_at: t0 + ChronoDuration::hours(1),
+            updated_at: None,
+            completed_at: Some(t0 + ChronoDuration::hours(2)),
+            action_item_count: 0,
+            completed_action_item_count: 0,
+        },
+        IncidentReview {
+            id: "REV-B".to_owned(),
+            incident_id: "INC-MAJOR".to_owned(),
+            title: None,
+            status: "started".to_owned(),
+            created_at: t0 + ChronoDuration::hours(1),
+            updated_at: None,
+            completed_at: None,
+            action_item_count: 0,
+            completed_action_item_count: 0,
+        },
+    ];
+    let (dup_eval, _) = evaluate_post_incident_reviews(&duplicate_reviews, &default_settings);
+    assert_eq!(dup_eval.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        dup_eval.coverage_reasons,
+        vec![CoverageReason::SourceUnavailable]
+    );
+
+    // 5. Plan-gated PIR -> InsufficientEvidence + OutOfLicence + explicit "not on this plan" text.
+    let mut plan_gated = unreviewed;
+    plan_gated.reviews_error = Some(SourceError::PlanNotIncluded);
+    plan_gated.action_items_error = Some(SourceError::PlanNotIncluded);
+    let (gated_eval, _) = evaluate_post_incident_reviews(&plan_gated, &default_settings);
+    assert_eq!(gated_eval.outcome, Outcome::InsufficientEvidence);
+    assert!(gated_eval.plan_gated);
+    assert_eq!(
+        gated_eval.coverage_reasons,
+        vec![CoverageReason::OutOfLicence]
+    );
+    let gated_check = post_incident_reviews_result(
+        "northwind",
+        "https://northwind.pagerduty.com",
+        "PagerDuty (northwind, US)",
+        &plan_gated,
+        &gated_eval,
+        &default_settings,
+        now,
+    );
+    assert!(gated_check.observations().iter().any(|o| {
+        o.detail
+            .contains("Post-incident reviews are not on this PagerDuty plan.")
+    }));
+    assert_eq!(
+        portable::export("northwind", &gated_check)
+            .unwrap()
+            .replay_judged(RULES, &JUDGES)
+            .unwrap()
+            .outcome,
+        ContractOutcome::InsufficientEvidence
+    );
+}
+
+#[tokio::test]
+async fn rule4_audit_trail_plan_gating_and_oauth_isolated_scope_behavior() {
+    let now = Utc::now();
+    let settings = RuleSettings::defaults();
+
+    // 1. Free-tier plan-gated PIR and Audit Trail: Checks 1-2 pass, Checks 3-4 are
+    //    InsufficientEvidence(OutOfLicence) stating "not on this PagerDuty plan.", health is
+    //    Degraded(OutOfLicence), and run_complete == true!
+    let fake_free = FakePagerduty::start().await;
+    fake_free.serve_plan_gated_free_tier(now);
+    let (_key_dir, key_path) = api_key_file();
+    let key_config = Config::fixture_api_key(
+        "northwind",
+        Region::Us,
+        Some("northwind"),
+        fake_free.origin.clone(),
+        key_path,
+    );
+    let free_run = observe(&key_config, &settings, deadline_in(10)).await;
+    assert_eq!(free_run.failure, None);
+    assert_eq!(free_run.health.state, HealthState::Degraded);
+    assert_eq!(free_run.health.reason, Some(CoverageReason::OutOfLicence));
+    assert_eq!(
+        free_run.receipt.assessments.service_coverage.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        free_run.receipt.assessments.incident_timings.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        free_run.receipt.assessments.post_incident_reviews.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert!(
+        free_run
+            .receipt
+            .assessments
+            .post_incident_reviews
+            .plan_gated
+    );
+    assert_eq!(
+        free_run.receipt.assessments.audit_trail.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert!(free_run.receipt.assessments.audit_trail.plan_gated);
+    assert!(
+        free_run
+            .receipt
+            .assessments
+            .audit_trail
+            .summary
+            .contains("Audit trail is not on this PagerDuty plan.")
+    );
+    let free_checks = [
+        service_coverage_result(
+            "northwind",
+            &key_config.target_id(),
+            &key_config.target_name(),
+            &free_run.receipt.inputs,
+            &free_run.receipt.assessments.service_coverage,
+            free_run.started_at,
+        ),
+        incident_timings_result(
+            "northwind",
+            &key_config.target_id(),
+            &key_config.target_name(),
+            &free_run.receipt.inputs,
+            &free_run.receipt.assessments.incident_timings,
+            &free_run.settings.incident_timings,
+            free_run.started_at,
+        ),
+        post_incident_reviews_result(
+            "northwind",
+            &key_config.target_id(),
+            &key_config.target_name(),
+            &free_run.receipt.inputs,
+            &free_run.receipt.assessments.post_incident_reviews,
+            &free_run.settings.post_incident_reviews,
+            free_run.started_at,
+        ),
+        audit_trail_result(
+            "northwind",
+            &key_config.target_id(),
+            &key_config.target_name(),
+            &free_run.receipt.inputs,
+            &free_run.receipt.assessments.audit_trail,
+            free_run.started_at,
+        ),
+    ];
+    assert!(run_complete(
+        &free_run,
+        &[
+            &free_checks[0],
+            &free_checks[1],
+            &free_checks[2],
+            &free_checks[3],
+        ]
+    ));
+    for check in &free_checks {
+        portable::export("northwind", check)
+            .unwrap()
+            .replay_judged(RULES, &JUDGES)
+            .unwrap();
+    }
+
+    // 2. OAuth app holding ONLY the 7 core IAN-568 scopes (missing optional audit_records.read):
+    //    Checks 1-3 complete & pass, Check 4 is InsufficientEvidence(MissingPermission), health is
+    //    Degraded(MissingPermission), and run_complete == false!
+    let fake_oauth = FakePagerduty::start().await;
+    fake_oauth.serve_all_covered(now);
+    fake_oauth.deny_audit_scope();
+    let (_sec_dir, sec_path) = client_secret_file();
+    let oauth_config = Config::fixture_oauth(
+        "northwind",
+        Region::Us,
+        "northwind",
+        fake_oauth.origin.clone(),
+        fake_oauth.origin.clone(),
+        CLIENT_ID,
+        sec_path,
+    );
+    let partial_oauth = observe(&oauth_config, &settings, deadline_in(10)).await;
+    assert_eq!(partial_oauth.failure, None);
+    assert_eq!(partial_oauth.health.state, HealthState::Degraded);
+    assert_eq!(
+        partial_oauth.health.reason,
+        Some(CoverageReason::MissingPermission)
+    );
+    assert_eq!(
+        partial_oauth.receipt.inputs.missing_scopes,
+        vec![SCOPE_AUDIT_RECORDS.to_owned()]
+    );
+    assert_eq!(
+        partial_oauth.receipt.assessments.service_coverage.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        partial_oauth.receipt.assessments.incident_timings.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        partial_oauth
+            .receipt
+            .assessments
+            .post_incident_reviews
+            .outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        partial_oauth.receipt.assessments.audit_trail.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        partial_oauth
+            .receipt
+            .assessments
+            .audit_trail
+            .coverage_reasons,
+        vec![CoverageReason::MissingPermission]
+    );
+    let oauth_audit_check = audit_trail_result(
+        "northwind",
+        &oauth_config.target_id(),
+        &oauth_config.target_name(),
+        &partial_oauth.receipt.inputs,
+        &partial_oauth.receipt.assessments.audit_trail,
+        partial_oauth.started_at,
+    );
+    assert!(!run_complete(&partial_oauth, &[&oauth_audit_check]));
+
+    // 3. Multi-page cursor audit records & offline replay.
+    let mut audit_inputs = Inputs::empty(now);
+    audit_inputs.audit_records = vec![
+        AuditRecord {
+            id: "A1".to_owned(),
+            execution_time: now - ChronoDuration::hours(2),
+            action: "service.update".to_owned(),
+            root_resource_id: Some("PSVC1".to_owned()),
+            root_resource_kind: Some("service".to_owned()),
+            root_resource_summary: Some("Checkout API".to_owned()),
+        },
+        AuditRecord {
+            id: "A2".to_owned(),
+            execution_time: now - ChronoDuration::minutes(15),
+            action: "escalation_policy.update".to_owned(),
+            root_resource_id: Some("PEPOL1".to_owned()),
+            root_resource_kind: Some("escalation_policy".to_owned()),
+            root_resource_summary: Some("Primary".to_owned()),
+        },
+    ];
+    let (audit_pass, _) = evaluate_audit_trail(&audit_inputs);
+    assert_eq!(audit_pass.outcome, Outcome::Passed);
+    assert_eq!(audit_pass.record_count, 2);
+    assert_eq!(
+        audit_pass.latest_execution_time,
+        Some(now - ChronoDuration::minutes(15))
+    );
+    let audit_check = audit_trail_result(
+        "northwind",
+        "https://northwind.pagerduty.com",
+        "PagerDuty (northwind, US)",
+        &audit_inputs,
+        &audit_pass,
+        now,
+    );
+    let mut audit_bundle = portable::export("northwind", &audit_check).unwrap();
+    assert_eq!(
+        audit_bundle.replay_judged(RULES, &JUDGES).unwrap().outcome,
+        ContractOutcome::Passed
+    );
+    audit_bundle.record["outcome"] = json!("insufficient_evidence");
+    assert!(audit_bundle.replay_judged(RULES, &JUDGES).is_err());
+}
+
+#[tokio::test]
+async fn client_incident_log_fanout_fallback_alias_query_params_and_deadline_expiry() {
+    let now = Utc::now();
+    let fake = FakePagerduty::start().await;
+    fake.serve_all_covered(now);
+
+    // Override PINC1 log entries to test defensive fallback alias "acknowledgement_log_entry" and
+    // add an open acknowledged incident lacking inline acknowledgements (PINC3) plus triggered
+    // incident (PINC4, which must NOT trigger a /log_entries call).
+    let inc1_created = now - ChronoDuration::hours(5);
+    let inc1_ack = inc1_created + ChronoDuration::minutes(6);
+    let inc1_resolved = inc1_created + ChronoDuration::minutes(45);
+    let inc3_created = now - ChronoDuration::hours(2);
+    let inc3_ack = inc3_created + ChronoDuration::minutes(5);
+    let inc4_created = now - ChronoDuration::hours(1);
+
+    fake.set(
+        INCIDENTS_FIRST_PAGE,
+        vec![Page::ok(classic_page(
+            "incidents",
+            vec![
+                incident_json(
+                    "PINC1",
+                    201,
+                    "Alias log incident",
+                    "resolved",
+                    "high",
+                    None,
+                    Some(("PSVC1", "Checkout API")),
+                    inc1_created,
+                    None,
+                    vec![],
+                ),
+                incident_json(
+                    "PINC3",
+                    202,
+                    "Acked without inline acks",
+                    "acknowledged",
+                    "low",
+                    None,
+                    Some(("PSVC1", "Checkout API")),
+                    inc3_created,
+                    None,
+                    vec![],
+                ),
+                incident_json(
+                    "PINC4",
+                    203,
+                    "Triggered incident",
+                    "triggered",
+                    "low",
+                    None,
+                    Some(("PSVC1", "Checkout API")),
+                    inc4_created,
+                    None,
+                    vec![],
+                ),
+            ],
+            false,
+            Some(3),
+        ))],
+    );
+    fake.set(
+        &log_entries_first_page("PINC1"),
+        vec![Page::ok(classic_page(
+            "log_entries",
+            vec![
+                log_entry_json("L1", "acknowledgement_log_entry", inc1_ack),
+                log_entry_json("L2", "resolve_log_entry", inc1_resolved),
+            ],
+            false,
+            Some(2),
+        ))],
+    );
+    fake.set(
+        &log_entries_first_page("PINC3"),
+        vec![Page::ok(classic_page(
+            "log_entries",
+            vec![log_entry_json("L3", "acknowledge_log_entry", inc3_ack)],
+            false,
+            Some(1),
+        ))],
+    );
+    // Multi-page cursor audit records.
+    fake.set(
+        AUDIT_RECORDS_FIRST_PAGE,
+        vec![Page::ok(cursor_page(
+            "records",
+            vec![audit_record_json(
+                "PA1",
+                now - ChronoDuration::hours(2),
+                "user.create",
+                None,
+            )],
+            None,
+            Some("audit-cur-2"),
+        ))],
+    );
+    fake.set(
+        "/audit/records?limit=100&cursor=audit-cur-2",
+        vec![Page::ok(cursor_page(
+            "records",
+            vec![audit_record_json(
+                "PA2",
+                now - ChronoDuration::minutes(10),
+                "user.update",
+                None,
+            )],
+            None,
+            None,
+        ))],
+    );
+
+    let (_sec_dir, sec_path) = client_secret_file();
+    let config = Config::fixture_oauth(
+        "northwind",
+        Region::Us,
+        "northwind",
+        fake.origin.clone(),
+        fake.origin.clone(),
+        CLIENT_ID,
+        sec_path,
+    );
+    let custom_settings = RuleSettings {
+        incident_timings: Settings::defaults(INCIDENT_TIMINGS_PARAMETERS.parameters).with_for(
+            INCIDENT_TIMINGS_PARAMETERS.parameters,
+            INCIDENT_LOOKBACK_DAYS.key,
+            ParamValue::Days { days: 7 },
+        ),
+        post_incident_reviews: Settings::defaults(POST_INCIDENT_REVIEWS_PARAMETERS.parameters)
+            .with_for(
+                POST_INCIDENT_REVIEWS_PARAMETERS.parameters,
+                INCIDENT_LOOKBACK_DAYS.key,
+                ParamValue::Days { days: 14 },
+            ),
+    };
+
+    let collected = observe(&config, &custom_settings, deadline_in(10)).await;
+    assert_eq!(
+        collected.receipt.assessments.incident_timings.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        collected
+            .receipt
+            .assessments
+            .incident_timings
+            .recorded_resolved,
+        1
+    );
+    assert_eq!(
+        collected
+            .receipt
+            .assessments
+            .incident_timings
+            .open_acknowledged,
+        1
+    );
+    assert_eq!(
+        collected
+            .receipt
+            .assessments
+            .incident_timings
+            .open_unacknowledged,
+        1
+    );
+    assert_eq!(collected.receipt.assessments.audit_trail.record_count, 2);
+
+    // Verify PINC4 (triggered) did NOT fetch log_entries, while PINC1 & PINC3 did.
+    assert_eq!(fake.hits(&log_entries_first_page("PINC1")), 1);
+    assert_eq!(fake.hits(&log_entries_first_page("PINC3")), 1);
+    assert_eq!(fake.hits(&log_entries_first_page("PINC4")), 0);
+
+    // Verify query parameters and isolated OAuth bearer token on /audit/records.
+    let requests = fake.requests();
+    let incidents_req = requests
+        .iter()
+        .find(|(path, _)| path.starts_with("/incidents?"))
+        .unwrap();
+    assert!(incidents_req.0.contains("time_zone=UTC"));
+    assert!(incidents_req.0.contains("since="));
+    assert!(incidents_req.0.contains("until="));
+    assert_eq!(incidents_req.1, format!("Bearer {ACCESS_TOKEN}"));
+    let reviews_req = requests
+        .iter()
+        .find(|(path, _)| path.starts_with("/incidents/reviews?"))
+        .unwrap();
+    assert!(reviews_req.0.contains("created_since="));
+    let audit_req = requests
+        .iter()
+        .find(|(path, _)| path.starts_with("/audit/records?"))
+        .unwrap();
+    assert_eq!(audit_req.1, format!("Bearer {AUDIT_ACCESS_TOKEN}"));
+
+    // Verify path traversal incident ID is refused cleanly by client.
+    let client = PagerdutyClient::new(fake.origin.clone(), fake.origin.clone()).unwrap();
+    let auth = AuthHeader::from_api_key(&SecretValue::new(API_KEY).unwrap()).unwrap();
+    let bad_id_logs = client
+        .incident_log_entries(&auth, "../services", deadline_in(5))
+        .await;
+    assert_eq!(bad_id_logs.error, Some(SourceError::InvalidResponse));
+
+    // Verify deadline expiration mid-fan-out sets incident_logs_error = Unavailable while
+    // incidents_error remains None -> Rule 2 fails closed as InsufficientEvidence (never assuming
+    // unacknowledged!).
+    let fake_timeout = FakePagerduty::start().await;
+    fake_timeout.serve_all_covered(now);
+    fake_timeout.set(
+        &log_entries_first_page("PINC1"),
+        vec![
+            Page::ok(classic_page(
+                "log_entries",
+                vec![log_entry_json("L1", "acknowledge_log_entry", inc1_ack)],
+                false,
+                Some(1),
+            ))
+            .with_delay(Duration::from_millis(1200)),
+        ],
+    );
+    let (_key_dir, key_path) = api_key_file();
+    let timeout_config = Config::fixture_api_key(
+        "northwind",
+        Region::Us,
+        Some("northwind"),
+        fake_timeout.origin.clone(),
+        key_path,
+    );
+    let short_deadline = tokio::time::Instant::now() + Duration::from_millis(600);
+    let timed_out = observe(&timeout_config, &RuleSettings::defaults(), short_deadline).await;
+    assert_eq!(timed_out.receipt.inputs.incidents_error, None);
+    assert_eq!(
+        timed_out.receipt.inputs.incident_logs_error,
+        Some(SourceError::Unavailable)
+    );
+    assert_eq!(
+        timed_out.receipt.assessments.incident_timings.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        timed_out
+            .receipt
+            .assessments
+            .incident_timings
+            .coverage_reasons,
+        vec![CoverageReason::SourceUnavailable]
+    );
+}
+
+#[test]
+fn large_incidents_and_reviews_trim_within_portable_max_bytes_and_replay_offline() {
+    let now = sample_time();
+    let settings = RuleSettings::defaults();
+    let mut inputs = Inputs::empty(now);
+    inputs.window_from = Some(now - ChronoDuration::days(30));
+
+    // 350 resolved high-urgency incidents: 3 failing (missing ack + missing review) plus 347
+    // passing with completed reviews and action items -> well over 64 KiB untrimmed.
+    for idx in 0..350u32 {
+        let failing = idx >= 347;
+        let created = now - ChronoDuration::hours(i64::from(idx) + 2);
+        let ack = (!failing).then(|| created + ChronoDuration::minutes(3));
+        let resolved = created + ChronoDuration::minutes(30);
+        let id = format!("PINC-{idx:04}");
+        let mut incident = sample_incident(&id, "resolved", "high", created, ack, Some(resolved));
+        incident.incident_number = Some(u64::from(idx) + 1);
+        incident.title = Some(format!(
+            "Production Checkout Latency Incident Number {idx:04} with detailed telemetry payload"
+        ));
+        inputs.incidents.push(incident);
+
+        if !failing {
+            inputs.incident_reviews.push(IncidentReview {
+                id: format!("PRVW-{idx:04}"),
+                incident_id: id.clone(),
+                title: Some(format!("Post-Incident Review {idx:04}")),
+                status: "completed".to_owned(),
+                created_at: resolved + ChronoDuration::minutes(10),
+                updated_at: Some(resolved + ChronoDuration::hours(1)),
+                completed_at: Some(resolved + ChronoDuration::hours(1)),
+                action_item_count: 1,
+                completed_action_item_count: 1,
+            });
+            inputs.action_items.push(ActionItem {
+                id: format!("PAI-{idx:04}"),
+                incident_id: id,
+                name: format!("Follow-up remediation task {idx:04}"),
+                status: "completed".to_owned(),
+                priority: Some("high".to_owned()),
+                assignee: Some("Priya Nair".to_owned()),
+                due_at: None,
+                completed_at: Some(resolved + ChronoDuration::minutes(45)),
+                created_at: resolved + ChronoDuration::minutes(15),
+            });
+        }
+    }
+
+    let receipt = Receipt::new(inputs, &settings);
+    assert_eq!(receipt.replay(&settings), receipt.assessments);
+    assert_eq!(
+        receipt.assessments.incident_timings.outcome,
+        Outcome::Failed
+    );
+    assert_eq!(
+        receipt
+            .assessments
+            .incident_timings
+            .missing_lifecycle_timestamps,
+        3
+    );
+    assert_eq!(
+        receipt.assessments.post_incident_reviews.outcome,
+        Outcome::Failed
+    );
+    assert_eq!(receipt.assessments.post_incident_reviews.missing_reviews, 3);
+
+    let timings_check = incident_timings_result(
+        "northwind",
+        "https://northwind.pagerduty.com",
+        "PagerDuty (northwind, US)",
+        &receipt.inputs,
+        &receipt.assessments.incident_timings,
+        &settings.incident_timings,
+        now,
+    );
+    assert!(portable::fits("northwind", &timings_check));
+    let timings_bundle = portable::export("northwind", &timings_check).unwrap();
+    assert!(serde_json::to_vec(&timings_bundle).unwrap().len() <= portable::MAX_BYTES);
+    let timings_keys: Vec<&str> = timings_check
+        .observations()
+        .iter()
+        .map(|o| o.key.as_str())
+        .collect();
+    assert!(timings_keys.contains(&"incidents-not-listed"));
+    assert!(timings_keys.contains(&"incident-PINC-0347"));
+    assert!(timings_keys.contains(&"incident-PINC-0348"));
+    assert!(timings_keys.contains(&"incident-PINC-0349"));
+    assert_eq!(
+        timings_bundle
+            .replay_judged(RULES, &JUDGES)
+            .unwrap()
+            .outcome,
+        ContractOutcome::Failed
+    );
+
+    let reviews_check = post_incident_reviews_result(
+        "northwind",
+        "https://northwind.pagerduty.com",
+        "PagerDuty (northwind, US)",
+        &receipt.inputs,
+        &receipt.assessments.post_incident_reviews,
+        &settings.post_incident_reviews,
+        now,
+    );
+    assert!(portable::fits("northwind", &reviews_check));
+    let reviews_bundle = portable::export("northwind", &reviews_check).unwrap();
+    assert!(serde_json::to_vec(&reviews_bundle).unwrap().len() <= portable::MAX_BYTES);
+    let reviews_keys: Vec<&str> = reviews_check
+        .observations()
+        .iter()
+        .map(|o| o.key.as_str())
+        .collect();
+    assert!(reviews_keys.contains(&"reviews-not-listed"));
+    assert!(reviews_keys.contains(&"review-incident-PINC-0347"));
+    assert!(reviews_keys.contains(&"review-incident-PINC-0348"));
+    assert!(reviews_keys.contains(&"review-incident-PINC-0349"));
+    assert_eq!(
+        reviews_bundle
+            .replay_judged(RULES, &JUDGES)
+            .unwrap()
+            .outcome,
+        ContractOutcome::Failed
+    );
+
+    // Verify Rule 2, 3, 4 identities are all distinct and present in RULES & JUDGES.
+    assert_eq!(RULES.len(), 4);
+    assert_eq!(JUDGES.len(), 4);
+    assert!(RULES.iter().any(|r| r.id == INCIDENT_TIMINGS.id));
+    assert!(RULES.iter().any(|r| r.id == POST_INCIDENT_REVIEWS.id));
+    assert!(RULES.iter().any(|r| r.id == AUDIT_TRAIL.id));
 }

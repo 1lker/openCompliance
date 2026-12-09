@@ -24,13 +24,25 @@ pub const API_KEY: &str = "pd-fixture-api-key-7d2a9f4b";
 pub const CLIENT_ID: &str = "pd-fixture-client-id";
 pub const CLIENT_SECRET: &str = "pd-fixture-client-secret-4e8c1b";
 pub const ACCESS_TOKEN: &str = "pd-fixture-oauth-bearer-9f3a2e";
+pub const AUDIT_ACCESS_TOKEN: &str = "pd-fixture-oauth-audit-bearer-4c7d1a";
 
-/// Default first-page query paths for classic offset-paginated endpoints.
+/// Default first-page query paths for classic offset-paginated and cursor-paginated endpoints.
 pub const SERVICES_FIRST_PAGE: &str = "/services?limit=100&offset=0&total=true";
 pub const POLICIES_FIRST_PAGE: &str = "/escalation_policies?limit=100&offset=0&total=true";
 pub const SCHEDULES_FIRST_PAGE: &str = "/schedules?limit=100&offset=0&total=true";
 pub const ONCALLS_FIRST_PAGE: &str = "/oncalls?limit=100&offset=0&total=true";
 pub const USERS_FIRST_PAGE: &str = "/users?limit=100&offset=0&total=true";
+pub const INCIDENTS_FIRST_PAGE: &str = "/incidents?limit=100&offset=0&total=true&time_zone=UTC&include%5B%5D=acknowledgers&include%5B%5D=priorities";
+pub const REVIEWS_FIRST_PAGE: &str = "/incidents/reviews?limit=100";
+pub const ACTION_ITEMS_FIRST_PAGE: &str = "/incidents/reviews/action_items?limit=100";
+pub const AUDIT_RECORDS_FIRST_PAGE: &str = "/audit/records?limit=100";
+
+/// Default first-page query path for one incident's overview log entries.
+pub fn log_entries_first_page(incident_id: &str) -> String {
+    format!(
+        "/incidents/{incident_id}/log_entries?limit=100&offset=0&total=true&is_overview=true&time_zone=UTC"
+    )
+}
 
 /// One scripted HTTP response from [`FakePagerduty`].
 #[derive(Clone)]
@@ -38,6 +50,7 @@ pub struct Page {
     pub status: StatusCode,
     pub body: PageBody,
     pub headers: Vec<(String, String)>,
+    pub delay: Option<std::time::Duration>,
 }
 
 /// Response payload: structured JSON or raw text (for malformed non-JSON tests).
@@ -53,6 +66,7 @@ impl Page {
             status: StatusCode::OK,
             body: PageBody::Json(body),
             headers: Vec::new(),
+            delay: None,
         }
     }
 
@@ -61,6 +75,7 @@ impl Page {
             status,
             body: PageBody::Json(body),
             headers: Vec::new(),
+            delay: None,
         }
     }
 
@@ -82,11 +97,17 @@ impl Page {
             status,
             body: PageBody::Raw(body.into()),
             headers: Vec::new(),
+            delay: None,
         }
     }
 
     pub fn header(mut self, name: &str, value: &str) -> Self {
         self.headers.push((name.to_owned(), value.to_owned()));
+        self
+    }
+
+    pub fn with_delay(mut self, delay: std::time::Duration) -> Self {
+        self.delay = Some(delay);
         self
     }
 
@@ -234,14 +255,131 @@ pub fn user_json(id: &str, name: &str, email: &str, role: &str) -> Value {
     })
 }
 
+#[allow(clippy::too_many_arguments)]
+pub fn incident_json(
+    id: &str,
+    incident_number: u64,
+    title: &str,
+    status: &str,
+    urgency: &str,
+    priority: Option<(&str, Option<&str>, Option<&str>)>,
+    service: Option<(&str, &str)>,
+    created_at: DateTime<Utc>,
+    resolved_at: Option<DateTime<Utc>>,
+    acknowledgements: Vec<(DateTime<Utc>, &str, &str)>,
+) -> Value {
+    json!({
+        "id": id,
+        "incident_number": incident_number,
+        "title": title,
+        "summary": format!("[#{incident_number}] {title}"),
+        "status": status,
+        "urgency": urgency,
+        "priority": priority.map(|(pid, name, summary)| json!({
+            "id": pid,
+            "name": name,
+            "summary": summary
+        })),
+        "service": service.map(|(sid, summary)| json!({
+            "id": sid,
+            "summary": summary
+        })),
+        "created_at": created_at.to_rfc3339(),
+        "resolved_at": resolved_at.map(|dt| dt.to_rfc3339()),
+        "last_status_change_at": resolved_at.unwrap_or(created_at).to_rfc3339(),
+        "acknowledgements": acknowledgements.into_iter().map(|(at, uid, summary)| json!({
+            "at": at.to_rfc3339(),
+            "acknowledger": {
+                "id": uid,
+                "summary": summary
+            }
+        })).collect::<Vec<_>>()
+    })
+}
+
+pub fn log_entry_json(id: &str, kind: &str, created_at: DateTime<Utc>) -> Value {
+    json!({
+        "id": id,
+        "type": kind,
+        "created_at": created_at.to_rfc3339()
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn incident_review_json(
+    id: &str,
+    incident_id: &str,
+    title: &str,
+    status: &str,
+    created_at: DateTime<Utc>,
+    completed_at: Option<DateTime<Utc>>,
+    action_item_count: u32,
+    completed_action_item_count: u32,
+) -> Value {
+    json!({
+        "id": id,
+        "incident_id": incident_id,
+        "title": title,
+        "status": status,
+        "created_at": created_at.to_rfc3339(),
+        "updated_at": completed_at.unwrap_or(created_at).to_rfc3339(),
+        "completed_at": completed_at.map(|dt| dt.to_rfc3339()),
+        "action_item_count": action_item_count,
+        "completed_action_item_count": completed_action_item_count
+    })
+}
+
+pub fn action_item_json(
+    id: &str,
+    incident_id: &str,
+    name: &str,
+    status: &str,
+    created_at: DateTime<Utc>,
+    completed_at: Option<DateTime<Utc>>,
+) -> Value {
+    json!({
+        "id": id,
+        "incident_id": incident_id,
+        "name": name,
+        "status": status,
+        "priority": "high",
+        "assignee": "Priya Nair",
+        "due_at": (created_at + Duration::days(7)).to_rfc3339(),
+        "completed_at": completed_at.map(|dt| dt.to_rfc3339()),
+        "created_at": created_at.to_rfc3339()
+    })
+}
+
+pub fn audit_record_json(
+    id: &str,
+    execution_time: DateTime<Utc>,
+    action: &str,
+    resource: Option<(&str, &str, &str)>,
+) -> Value {
+    json!({
+        "id": id,
+        "execution_time": execution_time.to_rfc3339(),
+        "action": action,
+        "root_resource": resource.map(|(rid, kind, summary)| json!({
+            "id": rid,
+            "type": kind,
+            "summary": summary
+        }))
+    })
+}
+
 #[derive(Default)]
 struct Inner {
     token_pages: Vec<Page>,
+    audit_token_pages: Vec<Page>,
+    deny_audit_scope: bool,
     token_hits: usize,
+    audit_token_hits: usize,
     token_scopes: Vec<String>,
     refuse_auth: bool,
     pages: HashMap<String, Vec<Page>>,
     hits: HashMap<String, usize>,
+    requests: Vec<(String, String)>,
     secrets: Vec<String>,
 }
 
@@ -270,6 +408,14 @@ impl FakePagerduty {
         self.inner.lock().unwrap().token_pages = pages;
     }
 
+    pub fn set_audit_token_pages(&self, pages: Vec<Page>) {
+        self.inner.lock().unwrap().audit_token_pages = pages;
+    }
+
+    pub fn deny_audit_scope(&self) {
+        self.inner.lock().unwrap().deny_audit_scope = true;
+    }
+
     pub fn refuse_auth(&self) {
         self.inner.lock().unwrap().refuse_auth = true;
     }
@@ -282,8 +428,12 @@ impl FakePagerduty {
             .insert(path.to_owned(), pages);
     }
 
-    /// Serves a fully covered PagerDuty account (two active services — one with a v2 schedule and
-    /// one with a v3 shift-based schedule — plus one disabled service that is ignored).
+    /// Serves a fully covered PagerDuty account passing all four rules:
+    /// - Two enabled services (v2 schedule + v3 shift-based schedule) and one disabled service.
+    /// - One resolved high-urgency P1 incident hydrated via `acknowledge_log_entry` /
+    ///   `resolve_log_entry`, plus one open acknowledged low-urgency incident.
+    /// - One completed post-incident review with one completed follow-up action item.
+    /// - One admin audit record.
     pub fn serve_all_covered(&self, now: DateTime<Utc>) {
         self.set(
             SERVICES_FIRST_PAGE,
@@ -374,6 +524,132 @@ impl FakePagerduty {
                 Some(2),
             ))],
         );
+
+        let inc1_created = now - Duration::hours(6);
+        let inc1_ack = now - Duration::hours(6) + Duration::minutes(4);
+        let inc1_resolved = now - Duration::hours(5);
+        let inc2_created = now - Duration::hours(2);
+        let inc2_ack = now - Duration::hours(2) + Duration::minutes(3);
+
+        self.set(
+            INCIDENTS_FIRST_PAGE,
+            vec![Page::ok(classic_page(
+                "incidents",
+                vec![
+                    // Resolved incident: inline `acknowledgements` is ALWAYS empty in PagerDuty;
+                    // acknowledgement timestamp comes from GET /incidents/PINC1/log_entries.
+                    incident_json(
+                        "PINC1",
+                        101,
+                        "Checkout latency spike",
+                        "resolved",
+                        "high",
+                        Some(("PPRIO1", Some("P1"), Some("P1 - Critical"))),
+                        Some(("PSVC1", "Checkout API")),
+                        inc1_created,
+                        Some(inc1_resolved),
+                        vec![],
+                    ),
+                    incident_json(
+                        "PINC2",
+                        102,
+                        "Worker queue warning",
+                        "acknowledged",
+                        "low",
+                        Some(("PPRIO3", Some("P3"), Some("P3 - Minor"))),
+                        Some(("PSVC2", "Payments Worker")),
+                        inc2_created,
+                        None,
+                        vec![(inc2_ack, "PUSER2", "Samira Okafor")],
+                    ),
+                ],
+                false,
+                Some(2),
+            ))],
+        );
+        self.set(
+            &log_entries_first_page("PINC1"),
+            vec![Page::ok(classic_page(
+                "log_entries",
+                vec![
+                    log_entry_json("PLOG1", "trigger_log_entry", inc1_created),
+                    log_entry_json("PLOG2", "acknowledge_log_entry", inc1_ack),
+                    log_entry_json("PLOG3", "resolve_log_entry", inc1_resolved),
+                ],
+                false,
+                Some(3),
+            ))],
+        );
+        self.set(
+            REVIEWS_FIRST_PAGE,
+            vec![Page::ok(cursor_page(
+                "incident_reviews",
+                vec![incident_review_json(
+                    "PRVW1",
+                    "PINC1",
+                    "Checkout latency spike review",
+                    "completed",
+                    inc1_resolved + Duration::minutes(15),
+                    Some(inc1_resolved + Duration::hours(2)),
+                    1,
+                    1,
+                )],
+                Some(false),
+                None,
+            ))],
+        );
+        self.set(
+            ACTION_ITEMS_FIRST_PAGE,
+            vec![Page::ok(cursor_page(
+                "action_items",
+                vec![action_item_json(
+                    "PAI1",
+                    "PINC1",
+                    "Add connection pool circuit breaker",
+                    "completed",
+                    inc1_resolved + Duration::minutes(30),
+                    Some(inc1_resolved + Duration::hours(1)),
+                )],
+                Some(false),
+                None,
+            ))],
+        );
+        self.set(
+            AUDIT_RECORDS_FIRST_PAGE,
+            vec![Page::ok(cursor_page(
+                "records",
+                vec![audit_record_json(
+                    "PAUD1",
+                    now - Duration::minutes(30),
+                    "escalation_policy.update",
+                    Some(("PEPOL1", "escalation_policy", "Primary Checkout Escalation")),
+                )],
+                None,
+                None,
+            ))],
+        );
+    }
+
+    /// Serves a Free-tier account where core reads (Rules 1-2) succeed while Post-Incident Reviews
+    /// and Audit Trail return plan-gating HTTP 402 / code 2014 responses.
+    pub fn serve_plan_gated_free_tier(&self, now: DateTime<Utc>) {
+        self.serve_all_covered(now);
+        self.set(
+            REVIEWS_FIRST_PAGE,
+            vec![Page::pd_error(
+                StatusCode::PAYMENT_REQUIRED,
+                2014,
+                "Missing Account Ability: Post-Incident Reviews require a higher pricing plan",
+            )],
+        );
+        self.set(
+            AUDIT_RECORDS_FIRST_PAGE,
+            vec![Page::pd_error(
+                StatusCode::PAYMENT_REQUIRED,
+                2014,
+                "Missing Account Ability: Audit trail is not included in your plan",
+            )],
+        );
     }
 
     pub fn token_hits(&self) -> usize {
@@ -382,6 +658,10 @@ impl FakePagerduty {
 
     pub fn token_scopes(&self) -> Vec<String> {
         self.inner.lock().unwrap().token_scopes.clone()
+    }
+
+    pub fn requests(&self) -> Vec<(String, String)> {
+        self.inner.lock().unwrap().requests.clone()
     }
 
     pub fn hits(&self, path: &str) -> usize {
@@ -397,6 +677,25 @@ impl FakePagerduty {
     pub fn secrets(&self) -> Vec<String> {
         self.inner.lock().unwrap().secrets.clone()
     }
+}
+
+fn normalized_key(uri: &Uri) -> String {
+    let path = uri.path();
+    let Some(query) = uri.query() else {
+        return path.to_owned();
+    };
+    let kept: Vec<(String, String)> = url::form_urlencoded::parse(query.as_bytes())
+        .into_owned()
+        .filter(|(k, _)| !matches!(k.as_str(), "since" | "until" | "created_since"))
+        .collect();
+    if kept.is_empty() {
+        return path.to_owned();
+    }
+    let mut encoded = url::form_urlencoded::Serializer::new(String::new());
+    for (k, v) in kept {
+        encoded.append_pair(&k, &v);
+    }
+    format!("{path}?{}", encoded.finish())
 }
 
 async fn handle(
@@ -417,8 +716,32 @@ async fn handle(
         {
             inner.secrets.push(secret.clone());
         }
-        if let Some(scope) = form.get("scope") {
-            inner.token_scopes.push(scope.clone());
+        let scope_value = form.get("scope").cloned().unwrap_or_default();
+        if !scope_value.is_empty() {
+            inner.token_scopes.push(scope_value.clone());
+        }
+        let is_audit_request = scope_value
+            .split_whitespace()
+            .any(|part| part == "audit_records.read");
+        if is_audit_request {
+            inner.audit_token_hits += 1;
+            let audit_hit = inner.audit_token_hits;
+            if !inner.audit_token_pages.is_empty() {
+                let page = inner.audit_token_pages
+                    [(audit_hit - 1).min(inner.audit_token_pages.len() - 1)]
+                .clone();
+                return page.into_response();
+            }
+            if inner.deny_audit_scope {
+                return Page::json_status(
+                    StatusCode::BAD_REQUEST,
+                    json!({
+                        "error": "invalid_scope",
+                        "error_description": "audit_records.read not granted"
+                    }),
+                )
+                .into_response();
+            }
         }
         if !inner.token_pages.is_empty() {
             let page = inner.token_pages[(hit - 1).min(inner.token_pages.len() - 1)].clone();
@@ -433,9 +756,7 @@ async fn handle(
             && form.get("grant_type").map(String::as_str) == Some("client_credentials")
             && form.get("client_id").map(String::as_str) == Some(CLIENT_ID)
             && form.get("client_secret").map(String::as_str) == Some(CLIENT_SECRET)
-            && form
-                .get("scope")
-                .is_some_and(|scope| scope.starts_with("as_account-"));
+            && scope_value.starts_with("as_account-");
         if !valid_client {
             return Page::json_status(
                 StatusCode::UNAUTHORIZED,
@@ -446,10 +767,15 @@ async fn handle(
             )
             .into_response();
         }
-        inner.secrets.push(ACCESS_TOKEN.to_owned());
+        let token = if is_audit_request {
+            AUDIT_ACCESS_TOKEN
+        } else {
+            ACCESS_TOKEN
+        };
+        inner.secrets.push(token.to_owned());
         return Page::ok(json!({
-            "access_token": ACCESS_TOKEN,
-            "scope": form.get("scope").cloned().unwrap_or_default(),
+            "access_token": token,
+            "scope": scope_value,
             "token_type": "bearer",
             "expires_in": 86400
         }))
@@ -476,11 +802,19 @@ async fn handle(
     let auth_header = headers
         .get(header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
-        .unwrap_or_default();
+        .unwrap_or_default()
+        .to_owned();
     let expected_token = format!("Token token={API_KEY}");
-    let expected_bearer = format!("Bearer {ACCESS_TOKEN}");
-    let authorized =
-        !inner.refuse_auth && (auth_header == expected_token || auth_header == expected_bearer);
+    let expected_core_bearer = format!("Bearer {ACCESS_TOKEN}");
+    let expected_audit_bearer = format!("Bearer {AUDIT_ACCESS_TOKEN}");
+    let is_audit_path = uri.path() == "/audit/records";
+    let authorized = !inner.refuse_auth
+        && (auth_header == expected_token
+            || if is_audit_path {
+                auth_header == expected_audit_bearer
+            } else {
+                auth_header == expected_core_bearer
+            });
     if !authorized {
         return Page::pd_error(StatusCode::UNAUTHORIZED, 2006, "Authentication failed")
             .into_response();
@@ -489,18 +823,34 @@ async fn handle(
         inner.secrets.push(API_KEY.to_owned());
     }
 
-    let key = uri
+    let exact_key = uri
         .path_and_query()
         .map(|path| path.as_str().to_owned())
         .unwrap_or_default();
+    let norm_key = normalized_key(&uri);
+    inner.requests.push((exact_key.clone(), auth_header));
+
+    let lookup_key = if inner.pages.contains_key(&exact_key) {
+        exact_key.clone()
+    } else if inner.pages.contains_key(&norm_key) {
+        norm_key.clone()
+    } else {
+        *inner.hits.entry(exact_key).or_default() += 1;
+        return Page::pd_error(StatusCode::NOT_FOUND, 2100, "Not Found").into_response();
+    };
     let hit = {
-        let hits = inner.hits.entry(key.clone()).or_default();
+        let hits = inner.hits.entry(lookup_key.clone()).or_default();
         *hits += 1;
         *hits
     };
-    let Some(pages) = inner.pages.get(&key) else {
-        return Page::pd_error(StatusCode::NOT_FOUND, 2100, "Not Found").into_response();
-    };
+    if lookup_key != exact_key {
+        *inner.hits.entry(exact_key).or_default() += 1;
+    }
+    let pages = inner.pages.get(&lookup_key).unwrap();
     let page = pages[(hit - 1).min(pages.len() - 1)].clone();
+    drop(inner);
+    if let Some(delay) = page.delay {
+        tokio::time::sleep(delay).await;
+    }
     page.into_response()
 }

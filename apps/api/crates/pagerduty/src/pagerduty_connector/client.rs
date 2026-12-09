@@ -7,7 +7,7 @@ use std::{collections::HashSet, fmt, time::Duration};
 use chrono::{DateTime, Utc};
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use tokio::time::Instant;
 use url::Url;
 
@@ -17,8 +17,9 @@ use super::{
         canonical_origin, request_oauth_token, wait_for_retry,
     },
     rules::{
-        EscalationPolicy, EscalationRule, EscalationTarget, Oncall, Schedule, Service, SourceError,
-        User, UserReference,
+        ActionItem, AuditRecord, EscalationPolicy, EscalationRule, EscalationTarget, Incident,
+        IncidentAcknowledgement, IncidentLogEntry, IncidentReview, Oncall, Schedule, Service,
+        SourceError, User, UserReference,
     },
 };
 
@@ -38,6 +39,10 @@ const ESCALATION_POLICIES_PATH: &str = "/escalation_policies";
 const SCHEDULES_PATH: &str = "/schedules";
 const ONCALLS_PATH: &str = "/oncalls";
 const USERS_PATH: &str = "/users";
+const INCIDENTS_PATH: &str = "/incidents";
+const INCIDENT_REVIEWS_PATH: &str = "/incidents/reviews";
+const INCIDENT_REVIEW_ACTION_ITEMS_PATH: &str = "/incidents/reviews/action_items";
+const AUDIT_RECORDS_PATH: &str = "/audit/records";
 
 /// One paginated listing as far as it was read: the collected items and any error that stopped it.
 #[derive(Debug)]
@@ -220,6 +225,173 @@ struct RawUser {
     email: Option<String>,
     #[serde(default, rename = "role")]
     user_role: Option<String>,
+}
+
+fn null_as_empty_vec<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Ok(Option::<Vec<T>>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+#[derive(Deserialize)]
+struct RawPriority {
+    id: String,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    summary: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawAcknowledgement {
+    at: DateTime<Utc>,
+    #[serde(default)]
+    acknowledger: Option<RawReference>,
+}
+
+#[derive(Deserialize)]
+struct IncidentsPage {
+    incidents: Vec<RawIncident>,
+    more: bool,
+    #[serde(default)]
+    total: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct RawIncident {
+    id: String,
+    #[serde(default)]
+    incident_number: Option<u64>,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    summary: Option<String>,
+    status: String,
+    urgency: String,
+    #[serde(default)]
+    priority: Option<RawPriority>,
+    #[serde(default)]
+    service: Option<RawReference>,
+    created_at: DateTime<Utc>,
+    #[serde(default)]
+    resolved_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    last_status_change_at: Option<DateTime<Utc>>,
+    #[serde(default, deserialize_with = "null_as_empty_vec")]
+    acknowledgements: Vec<RawAcknowledgement>,
+}
+
+#[derive(Deserialize)]
+struct LogEntriesPage {
+    log_entries: Vec<RawLogEntry>,
+    more: bool,
+    #[serde(default)]
+    total: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct RawLogEntry {
+    id: String,
+    #[serde(rename = "type")]
+    kind: String,
+    created_at: DateTime<Utc>,
+}
+
+#[derive(Deserialize)]
+struct IncidentReviewsPage {
+    incident_reviews: Vec<RawIncidentReview>,
+    #[serde(default)]
+    more: Option<bool>,
+    #[serde(default)]
+    next_cursor: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawIncidentReview {
+    id: String,
+    incident_id: String,
+    #[serde(default)]
+    title: Option<String>,
+    status: String,
+    created_at: DateTime<Utc>,
+    #[serde(default)]
+    updated_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    completed_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    action_item_count: u32,
+    #[serde(default)]
+    completed_action_item_count: u32,
+}
+
+#[derive(Deserialize)]
+struct ActionItemsPage {
+    action_items: Vec<RawActionItem>,
+    #[serde(default)]
+    more: Option<bool>,
+    #[serde(default)]
+    next_cursor: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawActionItem {
+    id: String,
+    incident_id: String,
+    name: String,
+    status: String,
+    #[serde(default)]
+    priority: Option<String>,
+    #[serde(default)]
+    assignee: Option<String>,
+    #[serde(default)]
+    due_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    completed_at: Option<DateTime<Utc>>,
+    created_at: DateTime<Utc>,
+}
+
+#[derive(Deserialize)]
+struct AuditRecordsPage {
+    records: Vec<RawAuditRecord>,
+    #[serde(default)]
+    next_cursor: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawAuditRecord {
+    id: String,
+    execution_time: DateTime<Utc>,
+    action: String,
+    #[serde(default)]
+    root_resource: Option<RawTypedReference>,
+}
+
+/// Primary live wire value (`acknowledge_log_entry`) plus defensive fallback alias
+/// (`acknowledgement_log_entry`) from PagerDuty's OpenAPI sub-schema.
+pub(crate) fn is_acknowledge_log_entry(kind: &str) -> bool {
+    let trimmed = kind.trim();
+    trimmed.eq_ignore_ascii_case("acknowledge_log_entry")
+        || trimmed.eq_ignore_ascii_case("acknowledgement_log_entry")
+}
+
+/// PagerDuty incident resolution overview log entry type (`resolve_log_entry`).
+pub(crate) fn is_resolve_log_entry(kind: &str) -> bool {
+    kind.trim().eq_ignore_ascii_case("resolve_log_entry")
+}
+
+fn valid_path_segment(id: &str) -> bool {
+    !id.is_empty()
+        && id != "."
+        && id != ".."
+        && !id.chars().any(|ch| {
+            ch.is_control() || ch.is_whitespace() || matches!(ch, '/' | '\\' | '?' | '#' | '%')
+        })
+}
+
+fn rfc3339_utc(dt: DateTime<Utc>) -> String {
+    dt.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 
 fn error_snippets(body: &[u8]) -> (Option<i64>, Vec<String>) {
@@ -926,6 +1098,236 @@ impl PagerdutyClient {
                 })
             },
             |user| non_empty_id(&user.id),
+        )
+        .await
+    }
+
+    /// Lists all PagerDuty incidents in `[since, until]` (`GET /incidents` with `time_zone=UTC`,
+    /// `include[]=acknowledgers`, and `include[]=priorities`, scope `incidents.read`).
+    pub async fn incidents(
+        &self,
+        auth: &AuthHeader,
+        since: DateTime<Utc>,
+        until: DateTime<Utc>,
+        deadline: Instant,
+    ) -> Listing<Incident> {
+        let since_str = rfc3339_utc(since);
+        let until_str = rfc3339_utc(until);
+        self.paginate_classic(
+            INCIDENTS_PATH,
+            &[
+                ("since", since_str.as_str()),
+                ("until", until_str.as_str()),
+                ("time_zone", "UTC"),
+                ("include[]", "acknowledgers"),
+                ("include[]", "priorities"),
+            ],
+            auth,
+            deadline,
+            |bytes| {
+                let page: IncidentsPage = serde_json::from_slice(bytes).ok()?;
+                let items = page
+                    .incidents
+                    .into_iter()
+                    .map(|raw| Incident {
+                        id: raw.id,
+                        incident_number: raw.incident_number,
+                        title: raw.title,
+                        summary: raw.summary,
+                        status: raw.status,
+                        urgency: raw.urgency,
+                        priority_id: raw.priority.as_ref().map(|p| p.id.clone()),
+                        priority_name: raw.priority.as_ref().and_then(|p| p.name.clone()),
+                        priority_summary: raw.priority.and_then(|p| p.summary),
+                        service_id: raw.service.as_ref().map(|s| s.id.clone()),
+                        service_summary: raw.service.and_then(|s| s.summary),
+                        created_at: raw.created_at,
+                        resolved_at: raw.resolved_at,
+                        last_status_change_at: raw.last_status_change_at,
+                        acknowledgements: raw
+                            .acknowledgements
+                            .into_iter()
+                            .map(|ack| IncidentAcknowledgement {
+                                at: ack.at,
+                                acknowledger_id: ack.acknowledger.as_ref().map(|a| a.id.clone()),
+                                acknowledger_summary: ack.acknowledger.and_then(|a| a.summary),
+                            })
+                            .collect(),
+                        log_acknowledged_at: None,
+                        log_resolved_at: None,
+                    })
+                    .collect();
+                Some(ClassicPage {
+                    items,
+                    more: page.more,
+                    total: page.total,
+                })
+            },
+            |incident| non_empty_id(&incident.id),
+        )
+        .await
+    }
+
+    /// Lists overview log entries for one PagerDuty incident (`GET /incidents/{id}/log_entries`
+    /// with `is_overview=true` and `time_zone=UTC`, scope `incidents.read`).
+    pub async fn incident_log_entries(
+        &self,
+        auth: &AuthHeader,
+        incident_id: &str,
+        deadline: Instant,
+    ) -> Listing<IncidentLogEntry> {
+        if !valid_path_segment(incident_id) {
+            return Listing {
+                items: Vec::new(),
+                error: Some(SourceError::InvalidResponse),
+            };
+        }
+        let path = format!("/incidents/{incident_id}/log_entries");
+        self.paginate_classic(
+            &path,
+            &[("is_overview", "true"), ("time_zone", "UTC")],
+            auth,
+            deadline,
+            |bytes| {
+                let page: LogEntriesPage = serde_json::from_slice(bytes).ok()?;
+                let items = page
+                    .log_entries
+                    .into_iter()
+                    .map(|raw| IncidentLogEntry {
+                        id: raw.id,
+                        kind: raw.kind,
+                        created_at: raw.created_at,
+                    })
+                    .collect();
+                Some(ClassicPage {
+                    items,
+                    more: page.more,
+                    total: page.total,
+                })
+            },
+            |entry| non_empty_id(&entry.id),
+        )
+        .await
+    }
+
+    /// Lists PagerDuty Post-Incident Reviews created at or after `created_since`
+    /// (`GET /incidents/reviews`, cursor-paginated, scope `incident_reviews.read`).
+    pub async fn incident_reviews(
+        &self,
+        auth: &AuthHeader,
+        created_since: DateTime<Utc>,
+        deadline: Instant,
+    ) -> Listing<IncidentReview> {
+        let since_str = rfc3339_utc(created_since);
+        self.paginate_cursor(
+            INCIDENT_REVIEWS_PATH,
+            &[("created_since", since_str.as_str())],
+            auth,
+            deadline,
+            |bytes| {
+                let page: IncidentReviewsPage = serde_json::from_slice(bytes).ok()?;
+                let items = page
+                    .incident_reviews
+                    .into_iter()
+                    .map(|raw| IncidentReview {
+                        id: raw.id,
+                        incident_id: raw.incident_id,
+                        title: raw.title,
+                        status: raw.status,
+                        created_at: raw.created_at,
+                        updated_at: raw.updated_at,
+                        completed_at: raw.completed_at,
+                        action_item_count: raw.action_item_count,
+                        completed_action_item_count: raw.completed_action_item_count,
+                    })
+                    .collect();
+                Some(CursorPage {
+                    items,
+                    more: page.more,
+                    next_cursor: page.next_cursor,
+                })
+            },
+            |review| non_empty_id(&review.id),
+        )
+        .await
+    }
+
+    /// Lists PagerDuty Post-Incident Review follow-up action items created at or after
+    /// `created_since` (`GET /incidents/reviews/action_items`, cursor-paginated, scope
+    /// `incident_reviews.read`).
+    pub async fn incident_review_action_items(
+        &self,
+        auth: &AuthHeader,
+        created_since: DateTime<Utc>,
+        deadline: Instant,
+    ) -> Listing<ActionItem> {
+        let since_str = rfc3339_utc(created_since);
+        self.paginate_cursor(
+            INCIDENT_REVIEW_ACTION_ITEMS_PATH,
+            &[("created_since", since_str.as_str())],
+            auth,
+            deadline,
+            |bytes| {
+                let page: ActionItemsPage = serde_json::from_slice(bytes).ok()?;
+                let items = page
+                    .action_items
+                    .into_iter()
+                    .map(|raw| ActionItem {
+                        id: raw.id,
+                        incident_id: raw.incident_id,
+                        name: raw.name,
+                        status: raw.status,
+                        priority: raw.priority,
+                        assignee: raw.assignee,
+                        due_at: raw.due_at,
+                        completed_at: raw.completed_at,
+                        created_at: raw.created_at,
+                    })
+                    .collect();
+                Some(CursorPage {
+                    items,
+                    more: page.more,
+                    next_cursor: page.next_cursor,
+                })
+            },
+            |item| non_empty_id(&item.id),
+        )
+        .await
+    }
+
+    /// Lists PagerDuty Admin Audit Records (`GET /audit/records`, cursor-paginated, default past
+    /// 24-hour window, scope `audit_records.read` or Read-only General Access API key).
+    pub async fn audit_records(
+        &self,
+        auth: &AuthHeader,
+        deadline: Instant,
+    ) -> Listing<AuditRecord> {
+        self.paginate_cursor(
+            AUDIT_RECORDS_PATH,
+            &[],
+            auth,
+            deadline,
+            |bytes| {
+                let page: AuditRecordsPage = serde_json::from_slice(bytes).ok()?;
+                let items = page
+                    .records
+                    .into_iter()
+                    .map(|raw| AuditRecord {
+                        id: raw.id,
+                        execution_time: raw.execution_time,
+                        action: raw.action,
+                        root_resource_id: raw.root_resource.as_ref().map(|r| r.id.clone()),
+                        root_resource_kind: raw.root_resource.as_ref().and_then(|r| r.kind.clone()),
+                        root_resource_summary: raw.root_resource.and_then(|r| r.summary),
+                    })
+                    .collect();
+                Some(CursorPage {
+                    items,
+                    more: None,
+                    next_cursor: page.next_cursor,
+                })
+            },
+            |record| non_empty_id(&record.id),
         )
         .await
     }

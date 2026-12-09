@@ -579,6 +579,9 @@ pub const SHIPPED: &[CatalogRule] = &[
     crowdstrike_falcon::CATALOG,
     microsoft_defender_endpoint::CATALOG,
     pagerduty_connector::CATALOG[0],
+    pagerduty_connector::CATALOG[1],
+    pagerduty_connector::CATALOG[2],
+    pagerduty_connector::CATALOG[3],
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -677,6 +680,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(ado::PARAMETERS)
         .chain(bitbucket::PARAMETERS)
         .chain(gitlab::PARAMETERS)
+        .chain(pagerduty_connector::PARAMETERS)
 }
 
 /// The parameters of `rule_id`, or none.
@@ -693,6 +697,7 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .chain(azure::PARAMETER_INPUTS)
         .chain(entra::PARAMETER_INPUTS)
         .chain(google_directory::essential_eight::PARAMETER_INPUTS)
+        .chain(pagerduty_connector::PARAMETER_INPUTS)
         .copied()
 }
 

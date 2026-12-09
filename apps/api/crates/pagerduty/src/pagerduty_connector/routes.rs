@@ -19,7 +19,11 @@ use super::{
         AuthMode, Region, SCOPE_AUDIT_RECORDS, SCOPE_ESCALATION_POLICIES, SCOPE_INCIDENT_REVIEWS,
         SCOPE_INCIDENTS, SCOPE_ONCALLS, SCOPE_SCHEDULES, SCOPE_SERVICES, SCOPE_USERS,
     },
-    rules::{self, Outcome, Parameters, Receipt, ServiceCoverageAssessment, SourceError},
+    rules::{
+        self, AuditTrailAssessment, IncidentOverviewRow, IncidentTimingsAssessment, Outcome,
+        Parameters, PostIncidentReviewsAssessment, Receipt, RuleSettings,
+        ServiceCoverageAssessment, SourceError, incident_overview_rows,
+    },
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -169,6 +173,10 @@ pub struct Run {
     pub audit_trail_check_id: Option<String>,
     pub tests: Vec<TestSummary>,
     pub service_coverage: ServiceCoverageAssessment,
+    pub incident_timings: IncidentTimingsAssessment,
+    pub post_incident_reviews: PostIncidentReviewsAssessment,
+    pub audit_trail: AuditTrailAssessment,
+    pub incidents: Vec<IncidentOverviewRow>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -352,6 +360,8 @@ async fn read_connection(
     let disconnected = connector_inventory::collection_state(tx, &workspace, PROVIDER, true)
         .await?
         == CollectionState::Disconnected;
+    let rule_settings = RuleSettings::resolve(tx, &workspace).await?;
+    let parameters = rule_settings.parameters();
     let target_id = config.target_id();
     let latest = latest_receipt(tx, &workspace, &target_id).await?;
     let mut scopes = unread_scopes();
@@ -397,16 +407,92 @@ async fn read_connection(
                     receipt.inputs.users_error,
                     !receipt.inputs.users.is_empty(),
                 );
+                let incidents_scope_error = match (
+                    receipt.inputs.incidents_error,
+                    receipt.inputs.incident_logs_error,
+                ) {
+                    (Some(SourceError::ScopeDenied), _) | (_, Some(SourceError::ScopeDenied)) => {
+                        Some(SourceError::ScopeDenied)
+                    }
+                    (Some(SourceError::PlanNotIncluded), _)
+                    | (_, Some(SourceError::PlanNotIncluded)) => Some(SourceError::PlanNotIncluded),
+                    (Some(err), _) | (_, Some(err)) => Some(err),
+                    (None, None) => None,
+                };
+                apply_source_scope(
+                    &mut scopes[5],
+                    incidents_scope_error,
+                    receipt.inputs.incidents_error.is_none()
+                        || !receipt.inputs.incidents.is_empty(),
+                );
+                let reviews_scope_error = match (
+                    receipt.inputs.reviews_error,
+                    receipt.inputs.action_items_error,
+                ) {
+                    (Some(SourceError::PlanNotIncluded), _)
+                    | (_, Some(SourceError::PlanNotIncluded)) => Some(SourceError::PlanNotIncluded),
+                    (Some(SourceError::ScopeDenied), _) | (_, Some(SourceError::ScopeDenied)) => {
+                        Some(SourceError::ScopeDenied)
+                    }
+                    (Some(err), _) | (_, Some(err)) => Some(err),
+                    (None, None) => None,
+                };
+                apply_source_scope(
+                    &mut scopes[6],
+                    reviews_scope_error,
+                    receipt.inputs.reviews_error.is_none()
+                        || !receipt.inputs.incident_reviews.is_empty()
+                        || !receipt.inputs.action_items.is_empty(),
+                );
+                apply_source_scope(
+                    &mut scopes[7],
+                    receipt.inputs.audit_records_error,
+                    !receipt.inputs.audit_records.is_empty(),
+                );
             }
             let service_coverage = receipt.assessments.service_coverage;
-            let tests = vec![TestSummary {
-                rule_id: rules::SERVICE_ONCALL_COVERAGE.id,
-                title: rules::SERVICE_ONCALL_COVERAGE.title,
-                outcome: service_coverage.outcome,
-                coverage: service_coverage.coverage,
-                coverage_reasons: service_coverage.coverage_reasons.clone(),
-                check_id: Some(service_coverage_check_id.clone()),
-            }];
+            let incident_timings = receipt.assessments.incident_timings;
+            let post_incident_reviews = receipt.assessments.post_incident_reviews;
+            let audit_trail = receipt.assessments.audit_trail;
+            let incidents = incident_overview_rows(
+                &incident_timings,
+                &post_incident_reviews,
+                &receipt.parameters,
+            );
+            let tests = vec![
+                TestSummary {
+                    rule_id: rules::SERVICE_ONCALL_COVERAGE.id,
+                    title: rules::SERVICE_ONCALL_COVERAGE.title,
+                    outcome: service_coverage.outcome,
+                    coverage: service_coverage.coverage,
+                    coverage_reasons: service_coverage.coverage_reasons.clone(),
+                    check_id: Some(service_coverage_check_id.clone()),
+                },
+                TestSummary {
+                    rule_id: rules::INCIDENT_TIMINGS.id,
+                    title: rules::INCIDENT_TIMINGS.title,
+                    outcome: incident_timings.outcome,
+                    coverage: incident_timings.coverage,
+                    coverage_reasons: incident_timings.coverage_reasons.clone(),
+                    check_id: incident_timings_check_id.clone(),
+                },
+                TestSummary {
+                    rule_id: rules::POST_INCIDENT_REVIEWS.id,
+                    title: rules::POST_INCIDENT_REVIEWS.title,
+                    outcome: post_incident_reviews.outcome,
+                    coverage: post_incident_reviews.coverage,
+                    coverage_reasons: post_incident_reviews.coverage_reasons.clone(),
+                    check_id: post_incident_reviews_check_id.clone(),
+                },
+                TestSummary {
+                    rule_id: rules::AUDIT_TRAIL.id,
+                    title: rules::AUDIT_TRAIL.title,
+                    outcome: audit_trail.outcome,
+                    coverage: audit_trail.coverage,
+                    coverage_reasons: audit_trail.coverage_reasons.clone(),
+                    check_id: audit_trail_check_id.clone(),
+                },
+            ];
             Run {
                 trigger: if trigger == "manual" {
                     RunTrigger::Manual
@@ -423,6 +509,10 @@ async fn read_connection(
                 audit_trail_check_id,
                 tests,
                 service_coverage,
+                incident_timings,
+                post_incident_reviews,
+                audit_trail,
+                incidents,
             }
         },
     );
@@ -441,7 +531,7 @@ async fn read_connection(
         next_run_at: next_due.filter(|_| !disconnected),
         running,
         scopes,
-        parameters: Parameters::default(),
+        parameters,
         latest_run,
     })
 }

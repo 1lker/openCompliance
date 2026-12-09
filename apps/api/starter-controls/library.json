@@ -5546,7 +5546,8 @@
         "digitalocean-monitoring-alert-policies-active@2",
         "mongodb-atlas-control-plane-events-no-unremediated-weakening@1",
         "mongodb-atlas-security-alerts-configured-and-addressed@1",
-        "ado-auditing-on@1"
+        "ado-auditing-on@1",
+        "pagerduty-audit-trail-available@1"
       ],
       "mappings": [
         {
@@ -6420,7 +6421,8 @@
       "connectorTests": [
         "azure-defender-security-contact@1",
         "azure-defender-alert-notifications@1",
-        "pagerduty-service-oncall-coverage@1"
+        "pagerduty-service-oncall-coverage@1",
+        "pagerduty-incident-acknowledgement-and-resolution@1"
       ],
       "mappings": [
         {
@@ -6848,7 +6850,8 @@
         }
       ],
       "connectorTests": [
-        "mongodb-atlas-security-alerts-configured-and-addressed@1"
+        "mongodb-atlas-security-alerts-configured-and-addressed@1",
+        "pagerduty-post-incident-reviews-completed@1"
       ]
     },
     {

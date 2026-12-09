@@ -6,21 +6,22 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode, header},
 };
-use chrono::Utc;
-use open_compliance_connectors::test_settings::Settings;
+use chrono::{Duration, Utc};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    Config,
+    AUDIT_TRAIL, Config, INCIDENT_TIMINGS, POST_INCIDENT_REVIEWS, SERVICE_ONCALL_COVERAGE,
     auth::Region,
     claim_due, deadline,
-    rules::{Outcome, Receipt},
+    rules::{INCIDENT_LOOKBACK_DAYS, MAJOR_INCIDENT_PRIORITIES, Outcome, Receipt, RuleSettings},
     run_scheduled,
     test_support::{
-        ACCESS_TOKEN, API_KEY, CLIENT_ID, CLIENT_SECRET, FakePagerduty, ONCALLS_FIRST_PAGE, Page,
-        api_key_file, client_secret_file,
+        ACCESS_TOKEN, ACTION_ITEMS_FIRST_PAGE, API_KEY, AUDIT_ACCESS_TOKEN, CLIENT_ID,
+        CLIENT_SECRET, FakePagerduty, INCIDENTS_FIRST_PAGE, ONCALLS_FIRST_PAGE, Page,
+        REVIEWS_FIRST_PAGE, api_key_file, classic_page, client_secret_file, cursor_page,
+        incident_json, log_entries_first_page, log_entry_json,
     },
 };
 use crate::{
@@ -122,6 +123,25 @@ async fn raw_post(
     (status, bytes)
 }
 
+async fn put(deployment: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Value) {
+    let response = deployment
+        .clone()
+        .oneshot(
+            Request::put(path)
+                .header(header::COOKIE, cookie)
+                .header(header::ORIGIN, ROUTER_ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    let parsed = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (status, parsed)
+}
+
 async fn recorded_pagerduty_runs(pool: &PgPool, workspace: &str, runs: i64) {
     for _ in 0..1000 {
         if count(
@@ -191,6 +211,12 @@ async fn configured_read_run_now_202_completion_and_portable_replay() {
     assert_eq!(initial["health"], "configured");
     assert_eq!(initial["running"], false);
     assert_eq!(initial["scopes"].as_array().unwrap().len(), 8);
+    assert_eq!(initial["parameters"]["incidentLookbackDays"], 30);
+    assert_eq!(initial["parameters"]["reviewLookbackDays"], 30);
+    assert_eq!(
+        initial["parameters"]["majorIncidentPriorities"],
+        Value::Null
+    );
     assert_eq!(initial["latestRun"], Value::Null);
 
     // Trigger manual run -> 202 Accepted immediately with running == true.
@@ -216,40 +242,88 @@ async fn configured_read_run_now_202_completion_and_portable_replay() {
     assert_eq!(after["latestRun"]["serviceCoverage"]["outcome"], "passed");
     assert_eq!(after["latestRun"]["serviceCoverage"]["enabledServices"], 2);
     assert_eq!(after["latestRun"]["serviceCoverage"]["coveredServices"], 2);
+    assert_eq!(after["latestRun"]["incidentTimings"]["outcome"], "passed");
+    assert_eq!(after["latestRun"]["incidentTimings"]["totalIncidents"], 2);
+    assert_eq!(after["latestRun"]["incidentTimings"]["recordedResolved"], 1);
     assert_eq!(
-        after["latestRun"]["tests"][0]["ruleId"],
-        "pagerduty-service-oncall-coverage"
+        after["latestRun"]["postIncidentReviews"]["outcome"],
+        "passed"
     );
-    for idx in 0..5 {
-        assert_eq!(after["scopes"][idx]["granted"], true);
-        assert_eq!(after["scopes"][idx]["state"], "granted");
+    assert_eq!(
+        after["latestRun"]["postIncidentReviews"]["majorIncidents"],
+        1
+    );
+    assert_eq!(
+        after["latestRun"]["postIncidentReviews"]["completedReviews"],
+        1
+    );
+    assert_eq!(after["latestRun"]["auditTrail"]["outcome"], "passed");
+    assert_eq!(after["latestRun"]["auditTrail"]["recordCount"], 1);
+    assert_eq!(after["latestRun"]["incidents"].as_array().unwrap().len(), 2);
+
+    let tests = after["latestRun"]["tests"].as_array().unwrap();
+    assert_eq!(tests.len(), 4);
+    assert_eq!(tests[0]["ruleId"], SERVICE_ONCALL_COVERAGE.id);
+    assert_eq!(tests[1]["ruleId"], INCIDENT_TIMINGS.id);
+    assert_eq!(tests[2]["ruleId"], POST_INCIDENT_REVIEWS.id);
+    assert_eq!(tests[3]["ruleId"], AUDIT_TRAIL.id);
+    for test in tests {
+        assert_eq!(test["outcome"], "passed");
+        assert_eq!(test["coverage"], "complete");
+        assert!(test["checkId"].as_str().is_some());
+    }
+    for idx in 0..8 {
+        assert_eq!(after["scopes"][idx]["granted"], true, "scope {idx}");
+        assert_eq!(after["scopes"][idx]["state"], "granted", "scope {idx}");
     }
 
-    // Export portable connector check record and verify offline judged replay.
-    let check_id = after["latestRun"]["serviceCoverageCheckId"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let (bundle_bytes, digest) = export_check(&deployment, &operator, &workspace, &check_id).await;
-    let verified = portable::verify_judged(
-        bundle_bytes.as_slice(),
-        &digest,
-        replayable_rules(),
-        &replay_judges(),
-    )
-    .expect("exported PagerDuty check replays offline");
-    assert_eq!(verified.outcome, ContractOutcome::Passed);
+    // Export portable connector check records for ALL 4 checks and verify offline judged replay.
+    let check_ids = [
+        after["latestRun"]["serviceCoverageCheckId"]
+            .as_str()
+            .unwrap()
+            .to_owned(),
+        after["latestRun"]["incidentTimingsCheckId"]
+            .as_str()
+            .unwrap()
+            .to_owned(),
+        after["latestRun"]["postIncidentReviewsCheckId"]
+            .as_str()
+            .unwrap()
+            .to_owned(),
+        after["latestRun"]["auditTrailCheckId"]
+            .as_str()
+            .unwrap()
+            .to_owned(),
+    ];
+    let mut exported_bundles = Vec::new();
+    for check_id in &check_ids {
+        let (bundle_bytes, digest) =
+            export_check(&deployment, &operator, &workspace, check_id).await;
+        let verified = portable::verify_judged(
+            bundle_bytes.as_slice(),
+            &digest,
+            replayable_rules(),
+            &replay_judges(),
+        )
+        .expect("exported PagerDuty check replays offline");
+        assert_eq!(verified.outcome, ContractOutcome::Passed);
+        exported_bundles.push(String::from_utf8_lossy(&bundle_bytes).into_owned());
+    }
 
-    // Stored receipt replays offline to bit-identical assessments.
+    // Stored receipt replays offline to bit-identical assessments across all 4 rules.
     let raw_receipt: sqlx::types::Json<Receipt> =
         sqlx::query_scalar("SELECT receipt FROM pagerduty_runs WHERE workspace_id = $1")
             .bind(&workspace)
             .fetch_one(&pool)
             .await
             .unwrap();
-    let replayed = raw_receipt.0.replay(&Settings::defaults(&[]));
+    let replayed = raw_receipt.0.replay(&RuleSettings::defaults());
     assert_eq!(replayed, raw_receipt.0.assessments);
     assert_eq!(replayed.service_coverage.outcome, Outcome::Passed);
+    assert_eq!(replayed.incident_timings.outcome, Outcome::Passed);
+    assert_eq!(replayed.post_incident_reviews.outcome, Outcome::Passed);
+    assert_eq!(replayed.audit_trail.outcome, Outcome::Passed);
 
     // Activity event recorded.
     assert_eq!(
@@ -264,12 +338,12 @@ async fn configured_read_run_now_202_completion_and_portable_replay() {
     );
 
     // Confirm no API key or host file path leaked anywhere.
-    let haystacks = [
+    let mut haystacks = vec![
         initial.to_string(),
         after.to_string(),
-        String::from_utf8_lossy(&bundle_bytes).into_owned(),
         serde_json::to_string(&raw_receipt.0).unwrap(),
     ];
+    haystacks.extend(exported_bundles);
     assert_no_secrets_leaked(&haystacks, &[API_KEY, &key_path_str]);
 }
 
@@ -348,7 +422,15 @@ async fn oauth_eu_run_and_scope_denial_record_degraded_incomplete_without_leakin
     assert_eq!(denied["scopes"][3]["state"], "missing");
 
     let haystacks = [ok_conn.to_string(), denied.to_string()];
-    assert_no_secrets_leaked(&haystacks, &[CLIENT_SECRET, ACCESS_TOKEN, &sec_path_str]);
+    assert_no_secrets_leaked(
+        &haystacks,
+        &[
+            CLIENT_SECRET,
+            ACCESS_TOKEN,
+            AUDIT_ACCESS_TOKEN,
+            &sec_path_str,
+        ],
+    );
 }
 
 #[tokio::test]
@@ -639,4 +721,406 @@ async fn in_progress_409_schedule_validation_and_disconnected_409() {
         .await,
         0
     );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn plan_gated_free_tier_and_oauth_missing_audit_scope_via_http() {
+    let pool = pool().await;
+
+    // 1. Free-tier account where Post-Incident Reviews and Audit Trail return 402/2014:
+    //    Checks 1-2 pass, Checks 3-4 record insufficient_evidence(out_of_licence) stating
+    //    "not on this PagerDuty plan.", health is degraded(out_of_licence), complete is true.
+    let ws_free = access::random_token().unwrap();
+    let fake_free = FakePagerduty::start().await;
+    fake_free.serve_plan_gated_free_tier(Utc::now());
+    let (_key_dir, key_path) = api_key_file();
+    let free_config = Config::fixture_api_key(
+        &ws_free,
+        Region::Us,
+        Some("northwind-free"),
+        fake_free.origin.clone(),
+        key_path,
+    );
+    let free_app = app(&pool, None).layer(Extension(free_config));
+    let op_free = sign_in(&pool, &free_app, &ws_free, "priya", Role::Operator).await;
+
+    let (status, _) = post(
+        &free_app,
+        "/api/connectors/pagerduty/runs",
+        &op_free,
+        json!({ "workspaceId": ws_free, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_pagerduty_runs(&pool, &ws_free, 1).await;
+
+    let (status, free_conn) = get(&free_app, "/api/connectors/pagerduty", &op_free).await;
+    assert_eq!(status, StatusCode::OK, "{free_conn}");
+    assert_eq!(free_conn["health"], "degraded");
+    assert_eq!(free_conn["healthReason"], "out_of_licence");
+    assert_eq!(free_conn["latestRun"]["complete"], true);
+    assert_eq!(
+        free_conn["latestRun"]["serviceCoverage"]["outcome"],
+        "passed"
+    );
+    assert_eq!(
+        free_conn["latestRun"]["incidentTimings"]["outcome"],
+        "passed"
+    );
+    assert_eq!(
+        free_conn["latestRun"]["postIncidentReviews"]["outcome"],
+        "insufficient_evidence"
+    );
+    assert_eq!(
+        free_conn["latestRun"]["postIncidentReviews"]["planGated"],
+        true
+    );
+    assert_eq!(
+        free_conn["latestRun"]["auditTrail"]["outcome"],
+        "insufficient_evidence"
+    );
+    assert_eq!(free_conn["latestRun"]["auditTrail"]["planGated"], true);
+    assert_eq!(free_conn["scopes"][6]["scope"], "incident_reviews.read");
+    assert_eq!(free_conn["scopes"][6]["state"], "plan_gated");
+    assert_eq!(free_conn["scopes"][6]["granted"], Value::Null);
+    assert_eq!(free_conn["scopes"][7]["scope"], "audit_records.read");
+    assert_eq!(free_conn["scopes"][7]["state"], "plan_gated");
+    assert_eq!(free_conn["scopes"][7]["granted"], Value::Null);
+
+    let pir_check_id = free_conn["latestRun"]["postIncidentReviewsCheckId"]
+        .as_str()
+        .unwrap();
+    let (pir_bytes, pir_digest) = export_check(&free_app, &op_free, &ws_free, pir_check_id).await;
+    let pir_verified = portable::verify_judged(
+        pir_bytes.as_slice(),
+        &pir_digest,
+        replayable_rules(),
+        &replay_judges(),
+    )
+    .unwrap();
+    assert_eq!(pir_verified.outcome, ContractOutcome::InsufficientEvidence);
+    assert!(
+        String::from_utf8_lossy(&pir_bytes)
+            .contains("Post-incident reviews are not on this PagerDuty plan.")
+    );
+
+    let audit_check_id = free_conn["latestRun"]["auditTrailCheckId"]
+        .as_str()
+        .unwrap();
+    let (audit_bytes, audit_digest) =
+        export_check(&free_app, &op_free, &ws_free, audit_check_id).await;
+    let audit_verified = portable::verify_judged(
+        audit_bytes.as_slice(),
+        &audit_digest,
+        replayable_rules(),
+        &replay_judges(),
+    )
+    .unwrap();
+    assert_eq!(
+        audit_verified.outcome,
+        ContractOutcome::InsufficientEvidence
+    );
+    assert!(
+        String::from_utf8_lossy(&audit_bytes)
+            .contains("Audit trail is not on this PagerDuty plan.")
+    );
+
+    // 2. Scoped OAuth app holding only the 7 core IAN-568 scopes (missing optional
+    //    audit_records.read): Checks 1-3 complete & pass, Check 4 is insufficient_evidence
+    //    (missing_permission), health is degraded(missing_permission), complete is false.
+    let ws_oauth = access::random_token().unwrap();
+    let fake_oauth = FakePagerduty::start().await;
+    fake_oauth.serve_all_covered(Utc::now());
+    fake_oauth.deny_audit_scope();
+    let (_sec_dir, sec_path) = client_secret_file();
+    let oauth_config = Config::fixture_oauth(
+        &ws_oauth,
+        Region::Us,
+        "northwind-core7",
+        fake_oauth.origin.clone(),
+        fake_oauth.origin.clone(),
+        CLIENT_ID,
+        sec_path,
+    );
+    let oauth_app = app(&pool, None).layer(Extension(oauth_config));
+    let op_oauth = sign_in(&pool, &oauth_app, &ws_oauth, "priya", Role::Operator).await;
+
+    let (status, _) = post(
+        &oauth_app,
+        "/api/connectors/pagerduty/runs",
+        &op_oauth,
+        json!({ "workspaceId": ws_oauth, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_pagerduty_runs(&pool, &ws_oauth, 1).await;
+
+    let (status, oauth_conn) = get(&oauth_app, "/api/connectors/pagerduty", &op_oauth).await;
+    assert_eq!(status, StatusCode::OK, "{oauth_conn}");
+    assert_eq!(oauth_conn["health"], "degraded");
+    assert_eq!(oauth_conn["healthReason"], "missing_permission");
+    assert_eq!(oauth_conn["latestRun"]["complete"], false);
+    assert_eq!(
+        oauth_conn["latestRun"]["serviceCoverage"]["outcome"],
+        "passed"
+    );
+    assert_eq!(
+        oauth_conn["latestRun"]["incidentTimings"]["outcome"],
+        "passed"
+    );
+    assert_eq!(
+        oauth_conn["latestRun"]["postIncidentReviews"]["outcome"],
+        "passed"
+    );
+    assert_eq!(
+        oauth_conn["latestRun"]["auditTrail"]["outcome"],
+        "insufficient_evidence"
+    );
+    for idx in 0..7 {
+        assert_eq!(oauth_conn["scopes"][idx]["state"], "granted", "scope {idx}");
+    }
+    assert_eq!(oauth_conn["scopes"][7]["scope"], "audit_records.read");
+    assert_eq!(oauth_conn["scopes"][7]["state"], "missing");
+    assert_eq!(oauth_conn["scopes"][7]["granted"], false);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn operator_test_settings_validate_bounds_and_drive_evaluation_and_replay() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let now = Utc::now();
+    let fake = FakePagerduty::start().await;
+    fake.serve_all_covered(now);
+
+    // Serve two resolved incidents with NO reviews:
+    // - PINC-SEV1: urgency=low, priority.name=null, priority.summary="SEV1" -> matches custom
+    //   major_incident_priorities ["p1", "sev1"] via priority.summary fallback!
+    // - PINC-P3: urgency=high, priority.name="P3" -> ignored when custom priorities are set!
+    let t0 = now - Duration::hours(4);
+    let t_ack = t0 + Duration::minutes(2);
+    let t_res = t0 + Duration::minutes(20);
+    fake.set(
+        INCIDENTS_FIRST_PAGE,
+        vec![Page::ok(classic_page(
+            "incidents",
+            vec![
+                incident_json(
+                    "PINC-SEV1",
+                    301,
+                    "Payment webhook outage",
+                    "resolved",
+                    "low",
+                    Some(("PRIO1", None, Some("SEV1"))),
+                    Some(("PSVC1", "Checkout API")),
+                    t0,
+                    Some(t_res),
+                    vec![],
+                ),
+                incident_json(
+                    "PINC-P3",
+                    302,
+                    "High urgency low priority alert",
+                    "resolved",
+                    "high",
+                    Some(("PRIO3", Some("P3"), Some("P3"))),
+                    Some(("PSVC2", "Payments Worker")),
+                    t0,
+                    Some(t_res),
+                    vec![],
+                ),
+            ],
+            false,
+            Some(2),
+        ))],
+    );
+    for id in ["PINC-SEV1", "PINC-P3"] {
+        fake.set(
+            &log_entries_first_page(id),
+            vec![Page::ok(classic_page(
+                "log_entries",
+                vec![
+                    log_entry_json("L1", "acknowledge_log_entry", t_ack),
+                    log_entry_json("L2", "resolve_log_entry", t_res),
+                ],
+                false,
+                Some(2),
+            ))],
+        );
+    }
+    fake.set(
+        REVIEWS_FIRST_PAGE,
+        vec![Page::ok(cursor_page(
+            "incident_reviews",
+            vec![],
+            Some(false),
+            None,
+        ))],
+    );
+    fake.set(
+        ACTION_ITEMS_FIRST_PAGE,
+        vec![Page::ok(cursor_page(
+            "action_items",
+            vec![],
+            Some(false),
+            None,
+        ))],
+    );
+
+    let (_key_dir, key_path) = api_key_file();
+    let config = Config::fixture_api_key(
+        &workspace,
+        Region::Us,
+        Some("northwind"),
+        fake.origin.clone(),
+        key_path,
+    );
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    // Out-of-bounds incident_lookback_days (0 and 181) are refused with 400.
+    for bad_days in [0, 181] {
+        let (status, body) = put(
+            &deployment,
+            &format!(
+                "/api/test-catalog/{}/settings/{}",
+                INCIDENT_TIMINGS.id, INCIDENT_LOOKBACK_DAYS.key
+            ),
+            &operator,
+            json!({ "state": "operator", "value": { "kind": "days", "days": bad_days } }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    }
+
+    // Save valid operator settings: 7d for Rule 2, 14d + [" P1 ", "sev1", "p1"] for Rule 3.
+    let (status, saved_r2) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            INCIDENT_TIMINGS.id, INCIDENT_LOOKBACK_DAYS.key
+        ),
+        &operator,
+        json!({ "state": "operator", "value": { "kind": "days", "days": 7 } }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved_r2}");
+
+    let (status, saved_r3_days) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            POST_INCIDENT_REVIEWS.id, INCIDENT_LOOKBACK_DAYS.key
+        ),
+        &operator,
+        json!({ "state": "operator", "value": { "kind": "days", "days": 14 } }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved_r3_days}");
+
+    let (status, saved_r3_prios) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            POST_INCIDENT_REVIEWS.id, MAJOR_INCIDENT_PRIORITIES.key
+        ),
+        &operator,
+        json!({
+            "state": "operator",
+            "value": { "kind": "names", "names": [" P1 ", "sev1", "p1"] }
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved_r3_prios}");
+
+    // Trigger manual run and verify settings take effect and normalize cleanly.
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/pagerduty/runs",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_pagerduty_runs(&pool, &workspace, 1).await;
+
+    let (status, conn) = get(&deployment, "/api/connectors/pagerduty", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{conn}");
+    assert_eq!(conn["parameters"]["incidentLookbackDays"], 7);
+    assert_eq!(conn["parameters"]["reviewLookbackDays"], 14);
+    assert_eq!(
+        conn["parameters"]["majorIncidentPriorities"],
+        json!(["p1", "sev1"])
+    );
+    assert_eq!(conn["latestRun"]["incidentTimings"]["outcome"], "passed");
+    assert_eq!(
+        conn["latestRun"]["postIncidentReviews"]["outcome"],
+        "failed"
+    );
+    assert_eq!(
+        conn["latestRun"]["postIncidentReviews"]["majorIncidents"],
+        1
+    );
+    assert_eq!(
+        conn["latestRun"]["postIncidentReviews"]["missingReviews"],
+        1
+    );
+    assert_eq!(
+        conn["latestRun"]["postIncidentReviews"]["incidents"][0]["incidentId"],
+        "PINC-SEV1"
+    );
+
+    // Exported Check 3 carries normalized settings and replays offline to Failed.
+    let pir_check_id = conn["latestRun"]["postIncidentReviewsCheckId"]
+        .as_str()
+        .unwrap();
+    let (pir_bytes, pir_digest) =
+        export_check(&deployment, &operator, &workspace, pir_check_id).await;
+    let verified = portable::verify_judged(
+        pir_bytes.as_slice(),
+        &pir_digest,
+        replayable_rules(),
+        &replay_judges(),
+    )
+    .unwrap();
+    assert_eq!(verified.outcome, ContractOutcome::Failed);
+}
+
+#[test]
+fn setup_doc_documents_pagerduty_auth_modes_scopes_and_plan_gating() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/connector-setup.md");
+    let doc = std::fs::read_to_string(&path).expect("docs/connector-setup.md readable");
+    let start = doc
+        .find("## PagerDuty setup")
+        .expect("PagerDuty setup section missing");
+    let section = &doc[start..];
+    for required in [
+        "OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE",
+        "OPEN_COMPLIANCE_PAGERDUTY_REGION",
+        "OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN",
+        "OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE",
+        "OPEN_COMPLIANCE_PAGERDUTY_CLIENT_ID",
+        "OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE",
+        "services.read",
+        "escalation_policies.read",
+        "schedules.read",
+        "oncalls.read",
+        "users.read",
+        "incidents.read",
+        "incident_reviews.read",
+        "audit_records.read",
+        "incident_lookback_days",
+        "major_incident_priorities",
+        "Post-incident reviews are not on this PagerDuty plan.",
+        "Audit trail is not on this PagerDuty plan.",
+        "31 October 2026",
+        "22 December 2026",
+    ] {
+        assert!(
+            section.contains(required),
+            "docs/connector-setup.md PagerDuty section missing {required:?}"
+        );
+    }
 }

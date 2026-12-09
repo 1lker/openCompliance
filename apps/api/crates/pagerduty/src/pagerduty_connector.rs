@@ -13,7 +13,7 @@ pub mod test_support;
 
 use std::{fmt, io, path::PathBuf, sync::Arc, time::Duration};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, types::Json};
 #[cfg(any(test, feature = "test-support"))]
@@ -22,14 +22,15 @@ use utoipa::ToSchema;
 
 use self::{
     auth::{
-        API_KEY_FILE, AuthHeader, AuthMode, CLIENT_ID, CLIENT_SECRET_FILE, Credentials,
-        EU_API_ORIGIN, OAUTH_TOKEN_ORIGIN, REGION, Region, SCOPE_ESCALATION_POLICIES,
-        SCOPE_ONCALLS, SCOPE_SCHEDULES, SCOPE_SERVICES, SCOPE_USERS, SUBDOMAIN, TokenFailure,
-        US_API_ORIGIN, WORKSPACE, is_official_origin, oauth_token_origin, read_secret_file,
-        valid_client_id, valid_subdomain,
+        API_KEY_FILE, AuthHeader, AuthMode, CLIENT_ID, CLIENT_SECRET_FILE, CORE_OAUTH_SCOPES,
+        Credentials, EU_API_ORIGIN, OAUTH_TOKEN_ORIGIN, REGION, Region, SCOPE_AUDIT_RECORDS,
+        SCOPE_ESCALATION_POLICIES, SCOPE_INCIDENT_REVIEWS, SCOPE_INCIDENTS, SCOPE_ONCALLS,
+        SCOPE_SCHEDULES, SCOPE_SERVICES, SCOPE_USERS, SUBDOMAIN, TokenFailure, US_API_ORIGIN,
+        WORKSPACE, is_official_origin, oauth_token_origin, read_secret_file, valid_client_id,
+        valid_subdomain,
     },
     client::PagerdutyClient,
-    rules::{Inputs, Outcome, Receipt, SourceError},
+    rules::{Inputs, Outcome, Receipt, RuleSettings, SourceError},
 };
 use crate::{
     access,
@@ -41,13 +42,15 @@ use crate::{
         store,
     },
     connector_inventory::{self, CollectionState, SecretReference},
-    test_settings::Settings,
 };
 
 pub use self::{
     auth::SETTINGS,
     rules::{
-        CATALOG, CATALOG_SERVICE_ONCALL_COVERAGE, JUDGE, JUDGE_SERVICE_ONCALL_COVERAGE, JUDGES,
+        AUDIT_TRAIL, CATALOG, CATALOG_AUDIT_TRAIL, CATALOG_INCIDENT_TIMINGS,
+        CATALOG_POST_INCIDENT_REVIEWS, CATALOG_SERVICE_ONCALL_COVERAGE, INCIDENT_TIMINGS, JUDGE,
+        JUDGE_AUDIT_TRAIL, JUDGE_INCIDENT_TIMINGS, JUDGE_POST_INCIDENT_REVIEWS,
+        JUDGE_SERVICE_ONCALL_COVERAGE, JUDGES, PARAMETER_INPUTS, PARAMETERS, POST_INCIDENT_REVIEWS,
         RULE, RULES, SERVICE_ONCALL_COVERAGE,
     },
 };
@@ -397,13 +400,19 @@ pub struct RunSummary {
     pub id: i64,
     pub service_coverage_check_id: String,
     pub service_coverage_outcome: Outcome,
+    pub incident_timings_check_id: String,
+    pub incident_timings_outcome: Outcome,
+    pub post_incident_reviews_check_id: String,
+    pub post_incident_reviews_outcome: Outcome,
+    pub audit_trail_check_id: String,
+    pub audit_trail_outcome: Outcome,
     pub complete: bool,
 }
 
 /// What one run read from PagerDuty before storing to PostgreSQL.
 pub struct Collected {
     pub started_at: DateTime<Utc>,
-    pub settings: Settings,
+    pub settings: RuleSettings,
     pub receipt: Receipt,
     pub failure: Option<Failure>,
     pub health: HealthChange,
@@ -415,6 +424,14 @@ fn mark_all_core_errors(inputs: &mut Inputs, error: SourceError) {
     inputs.schedules_error = Some(error);
     inputs.oncalls_error = Some(error);
     inputs.users_error = Some(error);
+    inputs.incidents_error = Some(error);
+    inputs.reviews_error = Some(error);
+    inputs.action_items_error = Some(error);
+}
+
+fn mark_all_errors(inputs: &mut Inputs, error: SourceError) {
+    mark_all_core_errors(inputs, error);
+    inputs.audit_records_error = Some(error);
 }
 
 fn record_missing_scope(inputs: &mut Inputs, scope: &str) {
@@ -427,105 +444,284 @@ fn record_missing_scope(inputs: &mut Inputs, scope: &str) {
     }
 }
 
+async fn fetch_core_resources(
+    client: &PagerdutyClient,
+    auth_header: &AuthHeader,
+    window_from: DateTime<Utc>,
+    window_until: DateTime<Utc>,
+    deadline: tokio::time::Instant,
+    inputs: &mut Inputs,
+) {
+    let services = client.services(auth_header, deadline).await;
+    if services.error == Some(SourceError::ScopeDenied) {
+        record_missing_scope(inputs, SCOPE_SERVICES);
+    }
+    inputs.services = services.items;
+    inputs.services_error = services.error;
+
+    if inputs.services_error == Some(SourceError::Authentication) {
+        inputs.escalation_policies_error = Some(SourceError::Authentication);
+        inputs.schedules_error = Some(SourceError::Authentication);
+        inputs.oncalls_error = Some(SourceError::Authentication);
+        inputs.users_error = Some(SourceError::Authentication);
+        inputs.incidents_error = Some(SourceError::Authentication);
+        inputs.reviews_error = Some(SourceError::Authentication);
+        inputs.action_items_error = Some(SourceError::Authentication);
+        inputs.audit_records_error = Some(SourceError::Authentication);
+        return;
+    }
+
+    let policies = client.escalation_policies(auth_header, deadline).await;
+    if policies.error == Some(SourceError::ScopeDenied) {
+        record_missing_scope(inputs, SCOPE_ESCALATION_POLICIES);
+    }
+    inputs.escalation_policies = policies.items;
+    inputs.escalation_policies_error = policies.error;
+
+    let schedules = client.schedules(auth_header, deadline).await;
+    if schedules.error == Some(SourceError::ScopeDenied) {
+        record_missing_scope(inputs, SCOPE_SCHEDULES);
+    }
+    inputs.schedules = schedules.items;
+    inputs.schedules_error = schedules.error;
+
+    let oncalls = client.oncalls(auth_header, deadline).await;
+    if oncalls.error == Some(SourceError::ScopeDenied) {
+        record_missing_scope(inputs, SCOPE_ONCALLS);
+    }
+    inputs.oncalls = oncalls.items;
+    inputs.oncalls_error = oncalls.error;
+
+    let users = client.users(auth_header, deadline).await;
+    if users.error == Some(SourceError::ScopeDenied) {
+        record_missing_scope(inputs, SCOPE_USERS);
+    }
+    inputs.users = users.items;
+    inputs.users_error = users.error;
+
+    let incidents = client
+        .incidents(auth_header, window_from, window_until, deadline)
+        .await;
+    if incidents.error == Some(SourceError::ScopeDenied) {
+        record_missing_scope(inputs, SCOPE_INCIDENTS);
+    }
+    inputs.incidents = incidents.items;
+    inputs.incidents_error = incidents.error;
+
+    if inputs.incidents_error.is_none() {
+        for incident in &mut inputs.incidents {
+            let status_norm = incident.status.trim();
+            let needs_logs = status_norm.eq_ignore_ascii_case("resolved")
+                || (status_norm.eq_ignore_ascii_case("acknowledged")
+                    && incident.acknowledgements.is_empty());
+            if !needs_logs {
+                continue;
+            }
+            if tokio::time::Instant::now() >= deadline {
+                inputs.incident_logs_error = Some(SourceError::Unavailable);
+                break;
+            }
+            let logs = client
+                .incident_log_entries(auth_header, &incident.id, deadline)
+                .await;
+            if let Some(error) = logs.error {
+                if error == SourceError::ScopeDenied {
+                    record_missing_scope(inputs, SCOPE_INCIDENTS);
+                }
+                inputs.incident_logs_error = Some(error);
+                break;
+            }
+            incident.log_acknowledged_at = logs
+                .items
+                .iter()
+                .filter(|entry| client::is_acknowledge_log_entry(&entry.kind))
+                .map(|entry| entry.created_at)
+                .min();
+            incident.log_resolved_at = logs
+                .items
+                .iter()
+                .filter(|entry| client::is_resolve_log_entry(&entry.kind))
+                .map(|entry| entry.created_at)
+                .max();
+        }
+    }
+
+    let reviews = client
+        .incident_reviews(auth_header, window_from, deadline)
+        .await;
+    if reviews.error == Some(SourceError::ScopeDenied) {
+        record_missing_scope(inputs, SCOPE_INCIDENT_REVIEWS);
+    }
+    inputs.incident_reviews = reviews.items;
+    inputs.reviews_error = reviews.error;
+
+    if matches!(
+        inputs.reviews_error,
+        Some(SourceError::Authentication | SourceError::PlanNotIncluded | SourceError::ScopeDenied)
+    ) {
+        inputs.action_items_error = inputs.reviews_error;
+    } else {
+        let action_items = client
+            .incident_review_action_items(auth_header, window_from, deadline)
+            .await;
+        if action_items.error == Some(SourceError::ScopeDenied) {
+            record_missing_scope(inputs, SCOPE_INCIDENT_REVIEWS);
+        }
+        inputs.action_items = action_items.items;
+        inputs.action_items_error = action_items.error;
+    }
+}
+
+async fn fetch_oauth_audit_records(
+    config: &Config,
+    subdomain: &str,
+    client_id: &str,
+    secret: &auth::SecretValue,
+    deadline: tokio::time::Instant,
+    inputs: &mut Inputs,
+) {
+    match config
+        .client
+        .audit_oauth_token(config.region, subdomain, client_id, secret, deadline)
+        .await
+    {
+        Ok(audit_header) => {
+            let audit = config.client.audit_records(&audit_header, deadline).await;
+            if audit.error == Some(SourceError::ScopeDenied) {
+                record_missing_scope(inputs, SCOPE_AUDIT_RECORDS);
+            }
+            inputs.audit_records = audit.items;
+            inputs.audit_records_error = audit.error;
+        }
+        Err(TokenFailure::ScopeDenied) => {
+            inputs.audit_records_error = Some(SourceError::ScopeDenied);
+            record_missing_scope(inputs, SCOPE_AUDIT_RECORDS);
+        }
+        Err(TokenFailure::Refused) => {
+            inputs.audit_records_error = Some(SourceError::Authentication);
+        }
+        Err(TokenFailure::RateLimited) => {
+            inputs.audit_records_error = Some(SourceError::RateLimited);
+        }
+        Err(TokenFailure::Unavailable) => {
+            inputs.audit_records_error = Some(SourceError::Unavailable);
+        }
+    }
+}
+
 /// Performs one PagerDuty collection without database access under `settings`.
 pub async fn observe(
     config: &Config,
-    settings: &Settings,
+    settings: &RuleSettings,
     deadline: tokio::time::Instant,
 ) -> Collected {
     let started_at = Utc::now();
+    let fetch_days = settings.fetch_lookback_days();
+    let window_until = started_at;
+    let window_from = window_until - ChronoDuration::days(i64::from(fetch_days));
     let mut inputs = Inputs::empty(started_at);
+    inputs.window_from = Some(window_from);
 
-    let auth_result: Result<AuthHeader, (Option<Failure>, SourceError)> = match &config.credentials
-    {
+    let failure = match &config.credentials {
         Credentials::ApiKey { file } => match read_secret_file(file).await {
-            Some(key) => AuthHeader::from_api_key(&key)
-                .ok_or((Some(Failure::SecretUnreadable), SourceError::Authentication)),
-            None => Err((Some(Failure::SecretUnreadable), SourceError::Authentication)),
+            Some(key) => match AuthHeader::from_api_key(&key) {
+                Some(auth_header) => {
+                    fetch_core_resources(
+                        &config.client,
+                        &auth_header,
+                        window_from,
+                        window_until,
+                        deadline,
+                        &mut inputs,
+                    )
+                    .await;
+                    if inputs.services_error != Some(SourceError::Authentication) {
+                        let audit = config.client.audit_records(&auth_header, deadline).await;
+                        if audit.error == Some(SourceError::ScopeDenied) {
+                            record_missing_scope(&mut inputs, SCOPE_AUDIT_RECORDS);
+                        }
+                        inputs.audit_records = audit.items;
+                        inputs.audit_records_error = audit.error;
+                    }
+                    None
+                }
+                None => {
+                    mark_all_errors(&mut inputs, SourceError::Authentication);
+                    Some(Failure::SecretUnreadable)
+                }
+            },
+            None => {
+                mark_all_errors(&mut inputs, SourceError::Authentication);
+                Some(Failure::SecretUnreadable)
+            }
         },
         Credentials::OauthApp {
             subdomain,
             client_id,
             client_secret_file,
         } => match read_secret_file(client_secret_file).await {
-            None => Err((Some(Failure::SecretUnreadable), SourceError::Authentication)),
+            None => {
+                mark_all_errors(&mut inputs, SourceError::Authentication);
+                Some(Failure::SecretUnreadable)
+            }
             Some(secret) => match config
                 .client
                 .core_oauth_token(config.region, subdomain, client_id, &secret, deadline)
                 .await
             {
-                Ok(header) => Ok(header),
-                Err(TokenFailure::Refused) => {
-                    Err((Some(Failure::TokenRefused), SourceError::Authentication))
+                Ok(core_header) => {
+                    fetch_core_resources(
+                        &config.client,
+                        &core_header,
+                        window_from,
+                        window_until,
+                        deadline,
+                        &mut inputs,
+                    )
+                    .await;
+                    if inputs.services_error != Some(SourceError::Authentication) {
+                        fetch_oauth_audit_records(
+                            config,
+                            subdomain,
+                            client_id,
+                            &secret,
+                            deadline,
+                            &mut inputs,
+                        )
+                        .await;
+                    }
+                    None
                 }
-                Err(TokenFailure::ScopeDenied) => Err((None, SourceError::ScopeDenied)),
+                Err(TokenFailure::Refused) => {
+                    mark_all_errors(&mut inputs, SourceError::Authentication);
+                    Some(Failure::TokenRefused)
+                }
                 Err(TokenFailure::RateLimited) => {
-                    Err((Some(Failure::RateLimited), SourceError::RateLimited))
+                    mark_all_errors(&mut inputs, SourceError::RateLimited);
+                    Some(Failure::RateLimited)
                 }
                 Err(TokenFailure::Unavailable) => {
-                    Err((Some(Failure::TokenUnavailable), SourceError::Unavailable))
+                    mark_all_errors(&mut inputs, SourceError::Unavailable);
+                    Some(Failure::TokenUnavailable)
+                }
+                Err(TokenFailure::ScopeDenied) => {
+                    mark_all_core_errors(&mut inputs, SourceError::ScopeDenied);
+                    for scope in CORE_OAUTH_SCOPES {
+                        record_missing_scope(&mut inputs, scope);
+                    }
+                    fetch_oauth_audit_records(
+                        config,
+                        subdomain,
+                        client_id,
+                        &secret,
+                        deadline,
+                        &mut inputs,
+                    )
+                    .await;
+                    None
                 }
             },
         },
-    };
-
-    let failure = match auth_result {
-        Err((failure, source_error)) => {
-            mark_all_core_errors(&mut inputs, source_error);
-            if source_error == SourceError::ScopeDenied {
-                for scope in rules::SERVICE_ONCALL_SCOPES {
-                    record_missing_scope(&mut inputs, scope);
-                }
-            }
-            failure
-        }
-        Ok(auth_header) => {
-            let services = config.client.services(&auth_header, deadline).await;
-            if services.error == Some(SourceError::ScopeDenied) {
-                record_missing_scope(&mut inputs, SCOPE_SERVICES);
-            }
-            inputs.services = services.items;
-            inputs.services_error = services.error;
-
-            if inputs.services_error == Some(SourceError::Authentication) {
-                inputs.escalation_policies_error = Some(SourceError::Authentication);
-                inputs.schedules_error = Some(SourceError::Authentication);
-                inputs.oncalls_error = Some(SourceError::Authentication);
-                inputs.users_error = Some(SourceError::Authentication);
-            } else {
-                let policies = config
-                    .client
-                    .escalation_policies(&auth_header, deadline)
-                    .await;
-                if policies.error == Some(SourceError::ScopeDenied) {
-                    record_missing_scope(&mut inputs, SCOPE_ESCALATION_POLICIES);
-                }
-                inputs.escalation_policies = policies.items;
-                inputs.escalation_policies_error = policies.error;
-
-                let schedules = config.client.schedules(&auth_header, deadline).await;
-                if schedules.error == Some(SourceError::ScopeDenied) {
-                    record_missing_scope(&mut inputs, SCOPE_SCHEDULES);
-                }
-                inputs.schedules = schedules.items;
-                inputs.schedules_error = schedules.error;
-
-                let oncalls = config.client.oncalls(&auth_header, deadline).await;
-                if oncalls.error == Some(SourceError::ScopeDenied) {
-                    record_missing_scope(&mut inputs, SCOPE_ONCALLS);
-                }
-                inputs.oncalls = oncalls.items;
-                inputs.oncalls_error = oncalls.error;
-
-                let users = config.client.users(&auth_header, deadline).await;
-                if users.error == Some(SourceError::ScopeDenied) {
-                    record_missing_scope(&mut inputs, SCOPE_USERS);
-                }
-                inputs.users = users.items;
-                inputs.users_error = users.error;
-            }
-            None
-        }
     };
 
     inputs.failure = failure;
@@ -541,14 +737,17 @@ pub async fn observe(
     }
 }
 
-/// Resolves PagerDuty test settings (none for Stage 1) and performs collection over HTTP with no
-/// database transaction held open.
+/// Resolves workspace PagerDuty test settings from PostgreSQL, releases the connection, and
+/// performs collection over HTTP with no database transaction held open.
 pub async fn collect(
-    _pool: &PgPool,
+    pool: &PgPool,
     config: &Config,
     deadline: tokio::time::Instant,
 ) -> Result<Collected, sqlx::Error> {
-    let settings = Settings::defaults(&[]);
+    let settings = {
+        let mut connection = pool.acquire().await?;
+        RuleSettings::resolve(&mut connection, &config.workspace).await?
+    };
     Ok(observe(config, &settings, deadline).await)
 }
 
@@ -605,8 +804,8 @@ pub(crate) fn run_complete(collected: &Collected, results: &[&CheckResult]) -> b
     collected.failure.is_none() && results.iter().copied().all(check_complete_for_run)
 }
 
-/// Stores one run in the caller's transaction: contract check record(s), connection health, full
-/// receipt, and for a manual run its Activity event. Refuses recording if the connector was
+/// Stores one run in the caller's transaction: all four contract check records, connection health,
+/// full receipt, and for a manual run its Activity event. Refuses recording if the connector was
 /// disconnected while the run read.
 pub async fn store_run(
     connection: &mut PgConnection,
@@ -629,10 +828,49 @@ pub async fn store_run(
         &receipt.assessments.service_coverage,
         collected.started_at,
     );
+    let timings_result = rules::incident_timings_result(
+        &config.workspace,
+        &target_id,
+        &target_name,
+        &receipt.inputs,
+        &receipt.assessments.incident_timings,
+        &collected.settings.incident_timings,
+        collected.started_at,
+    );
+    let reviews_result = rules::post_incident_reviews_result(
+        &config.workspace,
+        &target_id,
+        &target_name,
+        &receipt.inputs,
+        &receipt.assessments.post_incident_reviews,
+        &collected.settings.post_incident_reviews,
+        collected.started_at,
+    );
+    let audit_result = rules::audit_trail_result(
+        &config.workspace,
+        &target_id,
+        &target_name,
+        &receipt.inputs,
+        &receipt.assessments.audit_trail,
+        collected.started_at,
+    );
     let service_coverage_check_id =
         store::record(connection, &config.workspace, &service_result).await?;
+    let incident_timings_check_id =
+        store::record(connection, &config.workspace, &timings_result).await?;
+    let post_incident_reviews_check_id =
+        store::record(connection, &config.workspace, &reviews_result).await?;
+    let audit_trail_check_id = store::record(connection, &config.workspace, &audit_result).await?;
     health::record_change(connection, &config.workspace, PROVIDER, collected.health).await?;
-    let complete = run_complete(&collected, &[&service_result]);
+    let complete = run_complete(
+        &collected,
+        &[
+            &service_result,
+            &timings_result,
+            &reviews_result,
+            &audit_result,
+        ],
+    );
     let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO pagerduty_runs (workspace_id, target_id, trigger,
              requested_by_member_id, started_at, finished_at, complete, failure,
@@ -653,9 +891,9 @@ pub async fn store_run(
     .bind(complete)
     .bind(collected.failure.map(Failure::as_str))
     .bind(&service_coverage_check_id)
-    .bind(None::<String>)
-    .bind(None::<String>)
-    .bind(None::<String>)
+    .bind(Some(&incident_timings_check_id))
+    .bind(Some(&post_incident_reviews_check_id))
+    .bind(Some(&audit_trail_check_id))
     .bind(Json(receipt))
     .fetch_one(&mut *connection)
     .await?;
@@ -673,6 +911,12 @@ pub async fn store_run(
         id,
         service_coverage_check_id,
         service_coverage_outcome: receipt.assessments.service_coverage.outcome,
+        incident_timings_check_id,
+        incident_timings_outcome: receipt.assessments.incident_timings.outcome,
+        post_incident_reviews_check_id,
+        post_incident_reviews_outcome: receipt.assessments.post_incident_reviews.outcome,
+        audit_trail_check_id,
+        audit_trail_outcome: receipt.assessments.audit_trail.outcome,
         complete,
     })
 }
