@@ -1625,7 +1625,7 @@ async fn collect_all_with_m365_renews_lease_and_stops_on_closed_or_disconnected_
                             &mut tx,
                             &self.workspace,
                             Provider::Entra,
-                            &[],
+                            &[TENANT.to_owned()],
                             "priya",
                         )
                         .await
