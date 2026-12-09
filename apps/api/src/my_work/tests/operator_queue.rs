@@ -940,11 +940,14 @@ async fn a_revoked_connection_waits_on_every_operator_until_it_is_verified_again
     let ines = sign_in(&pool, &app, &workspace, "ines-ortega", Role::Reviewer).await;
 
     // Each connection's latest event decides: Azure is revoked, Slack was verified and then revoked,
-    // AWS was revoked and then verified again, and Google Workspace was never set up.
+    // BambooHR is degraded, Deel is revoked, AWS was revoked and then verified again, and Google
+    // Workspace was never set up.
     for (provider, state, recorded_at) in [
         ("azure", "revoked", "2026-12-01T08:00:00Z"),
         ("slack", "verified", "2026-11-20T08:00:00Z"),
         ("slack", "revoked", "2026-12-02T08:00:00Z"),
+        ("bamboohr", "degraded", "2026-12-03T08:00:00Z"),
+        ("deel", "revoked", "2026-12-04T08:00:00Z"),
         ("aws", "revoked", "2026-11-25T08:00:00Z"),
         ("aws", "verified", "2026-11-26T08:00:00Z"),
         ("google_workspace", "not_configured", "2026-11-20T08:00:00Z"),
@@ -969,7 +972,9 @@ async fn a_revoked_connection_waits_on_every_operator_until_it_is_verified_again
             rows(&body, "waiting"),
             [
                 row("connector_attention", "azure", 1),
-                row("connector_attention", "slack", 1)
+                row("connector_attention", "slack", 1),
+                row("connector_attention", "bamboohr", 1),
+                row("connector_attention", "deel", 1),
             ]
         );
         let waiting = &body["groups"]["waiting"]["items"];
@@ -978,6 +983,10 @@ async fn a_revoked_connection_waits_on_every_operator_until_it_is_verified_again
         assert_eq!(waiting[0]["waitingSince"], "2026-12-01");
         assert_eq!(waiting[1]["title"], "Slack");
         assert_eq!(waiting[1]["waitingSince"], "2026-12-02");
+        assert_eq!(waiting[2]["title"], "BambooHR");
+        assert_eq!(waiting[2]["waitingSince"], "2026-12-03");
+        assert_eq!(waiting[3]["title"], "Deel");
+        assert_eq!(waiting[3]["waitingSince"], "2026-12-04");
     }
     let (_, body) = call(&app, MY_WORK, Some(&ines), None).await;
     assert_eq!(rows(&body, "waiting"), []);

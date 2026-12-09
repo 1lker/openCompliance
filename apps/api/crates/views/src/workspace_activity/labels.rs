@@ -510,6 +510,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "microsoft_defender_endpoint_schedule_configured",
         "Microsoft Defender for Endpoint schedule updated",
     ),
+    ("bamboohr_collected", "BambooHR check run"),
+    ("bamboohr_schedule_configured", "BambooHR schedule updated"),
+    ("deel_collected", "Deel check run"),
+    ("deel_schedule_configured", "Deel schedule updated"),
 ];
 
 /// Returns true when `kind` is a known `access_events.kind` value.
@@ -554,7 +558,7 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = include_str!("../../../../migrations/0164_edr_device_coverage.sql");
+        let migration = include_str!("../../../../migrations/0172_bamboohr_and_deel_connectors.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");

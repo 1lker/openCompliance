@@ -2433,3 +2433,118 @@ async fn activity_export_enforces_workspace_isolation_digests_notice_validation_
     let cross_csv = String::from_utf8(cross_csv_bytes).unwrap();
     assert_eq!(cross_csv.lines().count(), 1, "header only: {cross_csv}");
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn bamboohr_and_deel_activity_kinds_filter_search_and_export_cleanly() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+
+    for kind in [
+        "bamboohr_collected",
+        "bamboohr_schedule_configured",
+        "deel_collected",
+        "deel_schedule_configured",
+    ] {
+        sqlx::query(
+            "INSERT INTO access_events (workspace_id, member_id, kind)
+             VALUES ($1, 'owner', $2)",
+        )
+        .bind(&workspace)
+        .bind(kind)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    // Individual ?kind= filters succeed (HTTP 200, never 400).
+    for kind in [
+        "bamboohr_collected",
+        "bamboohr_schedule_configured",
+        "deel_collected",
+        "deel_schedule_configured",
+    ] {
+        let (status, body) = get(&app, &format!("{ACTIVITY}?kind={kind}"), Some(&owner)).await;
+        assert_eq!(status, StatusCode::OK, "{kind}: {body}");
+        let events = body["events"].as_array().unwrap();
+        assert_eq!(events.len(), 1, "{kind}: {body}");
+        assert_eq!(events[0]["kind"], kind);
+    }
+
+    // ?recordType=connector includes all four BambooHR and Deel events.
+    let (status, body) = get(&app, &format!("{ACTIVITY}?recordType=connector"), Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let connector_kinds: Vec<&str> = body["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["kind"].as_str().unwrap())
+        .collect();
+    for kind in [
+        "bamboohr_collected",
+        "bamboohr_schedule_configured",
+        "deel_collected",
+        "deel_schedule_configured",
+    ] {
+        assert!(
+            connector_kinds.contains(&kind),
+            "missing {kind} in recordType=connector: {connector_kinds:?}"
+        );
+    }
+
+    // Free-text ?q=BambooHR and ?q=Deel find both collected and schedule events via EVENT_LABELS.
+    for (query, expected) in [
+        (
+            "BambooHR",
+            ["bamboohr_collected", "bamboohr_schedule_configured"],
+        ),
+        ("Deel", ["deel_collected", "deel_schedule_configured"]),
+    ] {
+        let (status, body) = get(&app, &format!("{ACTIVITY}?q={query}"), Some(&owner)).await;
+        assert_eq!(status, StatusCode::OK, "{query}: {body}");
+        let matched: Vec<&str> = body["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["kind"].as_str().unwrap())
+            .collect();
+        for kind in expected {
+            assert!(matched.contains(&kind), "q={query} missed {kind}: {matched:?}");
+        }
+    }
+
+    // JSON export carries plain labels rather than "Recorded activity".
+    let (status, _, bytes) = get_raw(
+        &app,
+        "/api/workspace/activity/export?format=json&recordType=connector",
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let exported: Value = serde_json::from_slice(&bytes).unwrap();
+    let exported_events = exported["events"].as_array().unwrap();
+    for (kind, label) in [
+        ("bamboohr_collected", "BambooHR check run"),
+        ("bamboohr_schedule_configured", "BambooHR schedule updated"),
+        ("deel_collected", "Deel check run"),
+        ("deel_schedule_configured", "Deel schedule updated"),
+    ] {
+        let event = exported_events
+            .iter()
+            .find(|item| item["kind"] == kind)
+            .unwrap_or_else(|| panic!("missing {kind} in export: {exported}"));
+        assert_eq!(event["action"], label, "{kind}");
+    }
+}
