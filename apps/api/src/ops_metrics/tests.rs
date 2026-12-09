@@ -1342,15 +1342,15 @@ async fn bamboohr_and_deel_metrics_report_schedule_lag_complete_runs_failures_an
             1.0,
             "{connector} failed runs"
         );
-        assert_eq!(
-            metric(
-                &parsed,
-                &format!("open_compliance_connector_due_schedules{{connector=\"{connector}\"}}")
-            ),
-            1.0,
-            "{connector} due schedules"
-        );
     }
+    assert_eq!(
+        metric(
+            &parsed,
+            "open_compliance_due_work_queue{kind=\"connector_schedules\"}"
+        ),
+        2.0,
+        "bamboohr + deel due schedules"
+    );
 
     scratch.cleanup().await;
 }

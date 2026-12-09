@@ -983,11 +983,43 @@ async fn rippling_disconnects_and_reconnects_on_the_connectors_screen() {
     assert_eq!(status, StatusCode::ACCEPTED);
     recorded_run(&pool, &workspace, 1).await;
 
+    // Without Rippling configured on the server, an active roster row can still be disconnected
+    // (returning `not_configured` and clearing the ghost row) so operators can resolve an HR
+    // source conflict after removing env vars; reconnect while unconfigured and any subsequent
+    // disconnect after the ghost row is cleared return 404.
     let elsewhere = app(&pool, None);
+    let (status, _) = post(
+        &elsewhere,
+        "/api/connectors/inventory/rippling/reconnect",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, cleared) = post(
+        &elsewhere,
+        "/api/connectors/inventory/rippling/disconnect",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{cleared}");
+    assert_eq!(cleared["connector"]["collection"], "not_configured");
     let (status, _) = post(
         &elsewhere,
         "/api/connectors/inventory/rippling/disconnect",
         &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let other_workspace = access::random_token().unwrap();
+    let other_operator =
+        sign_in(&pool, &elsewhere, &other_workspace, "alex", Role::Operator).await;
+    let (status, _) = post(
+        &elsewhere,
+        "/api/connectors/inventory/rippling/disconnect",
+        &other_operator,
         json!({}),
     )
     .await;

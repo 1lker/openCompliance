@@ -2525,26 +2525,30 @@ async fn bamboohr_and_deel_activity_kinds_filter_search_and_export_cleanly() {
         }
     }
 
-    // JSON export carries plain labels rather than "Recorded activity".
+    // CSV export carries plain labels in the `action` column rather than "Recorded activity".
     let (status, _, bytes) = get_raw(
         &app,
-        "/api/workspace/activity/export?format=json&recordType=connector",
+        "/api/workspace/activity/export?format=csv&recordType=connector",
         Some(&owner),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    let exported: Value = serde_json::from_slice(&bytes).unwrap();
-    let exported_events = exported["events"].as_array().unwrap();
+    let exported_csv = String::from_utf8(bytes).unwrap();
+    let rows: Vec<Vec<&str>> = exported_csv
+        .lines()
+        .skip(1)
+        .map(|line| line.split(',').collect())
+        .collect();
     for (kind, label) in [
         ("bamboohr_collected", "BambooHR check run"),
         ("bamboohr_schedule_configured", "BambooHR schedule updated"),
         ("deel_collected", "Deel check run"),
         ("deel_schedule_configured", "Deel schedule updated"),
     ] {
-        let event = exported_events
+        let row = rows
             .iter()
-            .find(|item| item["kind"] == kind)
-            .unwrap_or_else(|| panic!("missing {kind} in export: {exported}"));
-        assert_eq!(event["action"], label, "{kind}");
+            .find(|cols| cols.get(2) == Some(&kind))
+            .unwrap_or_else(|| panic!("missing {kind} in CSV export: {exported_csv}"));
+        assert_eq!(row[3], label, "{kind}");
     }
 }

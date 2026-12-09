@@ -526,7 +526,7 @@ async fn bootstraps(
                 .await
                 .map_err(errors::database_unavailable)?;
                 (
-                    subdomain.into_iter().collect(),
+                    vec![subdomain.unwrap_or_else(|| Provider::Bamboohr.as_str().to_owned())],
                     SecretReference::setting("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE"),
                 )
             }
