@@ -5,7 +5,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useMemo } from "react";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
-import { ContentStack, DividerRows, InlineRow, TightStack } from "../ui/layout";
+import { ContentStack, DividerRows, InlineFacts, InlineRow, TightStack } from "../ui/layout";
 import { Person, type PersonRecord } from "../ui/Person";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -73,7 +73,7 @@ export function RemediationTimeline({
           )}
         </InlineRow>
         <Text as="p" color="secondary">
-          Chronological audit history recorded from actual state changes (idempotent no-op retries do not duplicate entries).
+          Recorded state changes, newest first.
         </Text>
       </TightStack>
 
@@ -101,21 +101,27 @@ export function RemediationTimeline({
                 {isVerified && <RemediationStatusText status="verified" />}
               </InlineRow>
 
-              <Text type="supporting" color="secondary" hasTabularNumbers>
-                <CheckTimestamp value={entry.occurredAt} />
-                {isFailure && failureRun && (
-                  <>
-                    {" · "}Window <CheckTimestamp value={failureRun.windowFrom} /> to{" "}
-                    <CheckTimestamp value={failureRun.windowUntil} />
-                  </>
-                )}
-                {isVerified && entry.proofCheckId && (
-                  <>
-                    {" · "}<Link href={evidenceHref(entry.proofCheckId)} type="inherit" hasUnderline>Later passing check</Link>
-                    {entry.proofObservedAt && <> · observed <CheckTimestamp value={entry.proofObservedAt} /></>}
-                  </>
-                )}
-              </Text>
+              <InlineFacts
+                items={[
+                  <CheckTimestamp key="at" value={entry.occurredAt} />,
+                  isFailure && failureRun && (
+                    <>
+                      Window <CheckTimestamp value={failureRun.windowFrom} /> to{" "}
+                      <CheckTimestamp value={failureRun.windowUntil} />
+                    </>
+                  ),
+                  isVerified && entry.proofCheckId && (
+                    <Link key="proof" href={evidenceHref(entry.proofCheckId)} type="inherit" hasUnderline>
+                      Later passing check
+                    </Link>
+                  ),
+                  isVerified && entry.proofCheckId && entry.proofObservedAt && (
+                    <>
+                      observed <CheckTimestamp value={entry.proofObservedAt} />
+                    </>
+                  ),
+                ]}
+              />
 
               {isFailure && entry.detail && (
                 <WrittenText as="p">
@@ -123,11 +129,11 @@ export function RemediationTimeline({
                 </WrittenText>
               )}
 
-              {entry.kind === "assigned" && (
-                <TightStack>
+              {entry.kind === "assigned" && (entry.actor || entry.owner) && (
+                <InlineRow>
                   {entry.actor && people(entry.actor, "Assigned by")}
                   {entry.owner && people(entry.owner, "Owner")}
-                </TightStack>
+                </InlineRow>
               )}
 
               {isVerified && entry.actor && people(entry.actor, "Verified by")}
