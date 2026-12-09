@@ -4,16 +4,23 @@ import { Text } from "@astryxdesign/core/Text";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { reasonText, testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
-import { InlineRow, RegisterTable, TightStack } from "../ui/layout";
+import { InlineFacts, InlineRow, MachineText, RegisterTable, TightStack } from "../ui/layout";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import type {
-  JumpcloudAdministrator,
-  JumpcloudRuleSummary,
-  JumpcloudRun,
-  JumpcloudTestResult,
+import {
+  DISK_ENCRYPTION_RULE_ID,
+  type JumpcloudAdministrator,
+  type JumpcloudDiskEncryptionDevice,
+  type JumpcloudRuleSummary,
+  type JumpcloudRun,
+  type JumpcloudTestResult,
 } from "./transport";
+
+export const DISK_ENCRYPTION_PARAMETER_NAMES: Record<string, string> = {
+  maxDaysSinceLastCheckin: "Check-in age window",
+  excludedSystemIds: "Excluded systems",
+};
 
 const SHIPPED_TESTS = [
   {
@@ -36,6 +43,11 @@ const SHIPPED_TESTS = [
     title: "Directory Insights is enabled",
     summaryOf: (run: JumpcloudRun) => run.receipt.assessment.directoryInsights,
   },
+  {
+    ruleId: DISK_ENCRYPTION_RULE_ID,
+    title: "Full-disk encryption is enabled on every managed JumpCloud computer",
+    summaryOf: (run: JumpcloudRun) => run.receipt.assessment.diskEncryption ?? null,
+  },
 ] as const;
 
 const COVERAGE_KINDS: Record<JumpcloudRuleSummary["coverage"], Coverage> = {
@@ -49,18 +61,29 @@ type JumpcloudTestRow = {
   title: string;
   check: JumpcloudTestResult | null;
   summary: JumpcloudRuleSummary | null;
+  unsetSettings?: readonly string[];
   finishedAt: string | null;
 };
 
 function buildTestRows(run: JumpcloudRun | null): JumpcloudTestRow[] {
   const checksById = new Map((run?.checks ?? []).map((check) => [check.ruleId, check]));
-  return SHIPPED_TESTS.map((test) => ({
-    ruleId: test.ruleId,
-    title: test.title,
-    check: checksById.get(test.ruleId) ?? null,
-    summary: run ? test.summaryOf(run) : null,
-    finishedAt: run?.finishedAt ?? null,
-  }));
+  const diskEncryptionMissing = (run?.receipt.assessment.diskEncryptionDetail?.missingParameters ?? [])
+    .map((name) => DISK_ENCRYPTION_PARAMETER_NAMES[name] ?? name);
+  return SHIPPED_TESTS.map((test) => {
+    const check = checksById.get(test.ruleId) ?? null;
+    const summary = run ? test.summaryOf(run) : null;
+    const unsetSettings = test.ruleId === DISK_ENCRYPTION_RULE_ID && diskEncryptionMissing.length > 0
+      ? diskEncryptionMissing
+      : undefined;
+    return {
+      ruleId: test.ruleId,
+      title: test.title,
+      check,
+      summary,
+      unsetSettings,
+      finishedAt: run && (check !== null || summary !== null) ? run.finishedAt : null,
+    };
+  });
 }
 
 export function JumpcloudTestsTable({ run, running }: { run: JumpcloudRun | null; running: boolean }) {
@@ -74,7 +97,9 @@ export function JumpcloudTestsTable({ run, running }: { run: JumpcloudRun | null
         <CheckResultBadge result={outcome} />
         <CoverageText
           coverage={COVERAGE_KINDS[row.summary.coverage]}
-          detail={row.summary.coverageReasons.length > 0 ? reasonText(row.summary.coverageReasons) : undefined}
+          detail={row.summary.coverageReasons.length > 0
+            ? reasonText(row.summary.coverageReasons, row.unsetSettings)
+            : undefined}
         />
       </TightStack>
     );
@@ -201,6 +226,134 @@ export function JumpcloudAdministratorsTable({ administrators }: { administrator
       aria-label="JumpCloud administrators"
       data={administrators}
       idKey="id"
+      columns={columns}
+      narrowColumns={narrowColumns}
+    />
+  );
+}
+
+const PLATFORM_LABELS: Record<JumpcloudDiskEncryptionDevice["platform"], string> = {
+  macos: "macOS",
+  windows: "Windows",
+  linux: "Linux",
+  ios: "iOS",
+  ipados: "iPadOS",
+  android: "Android",
+  chromeos: "ChromeOS",
+  other: "Unknown",
+};
+
+function deviceTitle(device: JumpcloudDiskEncryptionDevice): string {
+  return device.displayName?.trim()
+    || device.hostname?.trim()
+    || device.serialNumber?.trim()
+    || device.systemId;
+}
+
+type DeviceSubtitle = { kind: "machine"; value: string } | { kind: "missing_serial" } | null;
+
+function deviceSubtitle(device: JumpcloudDiskEncryptionDevice): DeviceSubtitle {
+  const label = device.displayName?.trim() || device.hostname?.trim() || null;
+  const serial = device.serialNumber?.trim() || null;
+  const id = device.systemId.trim() || null;
+  if (!serial) return { kind: "missing_serial" };
+  if (label) return { kind: "machine", value: serial };
+  return id && id !== serial ? { kind: "machine", value: id } : null;
+}
+
+function devicePlatformText(device: JumpcloudDiskEncryptionDevice): string {
+  const base = PLATFORM_LABELS[device.platform];
+  const version = device.osVersion?.trim();
+  if (device.platform === "other" && device.os?.trim()) return device.os.trim();
+  return version ? `${base} ${version}` : base;
+}
+
+function deviceKeyText(device: JumpcloudDiskEncryptionDevice): string {
+  if (device.platform === "linux") return "Not supported";
+  if (device.keyPresent === true) return "Escrowed";
+  if (device.keyPresent === false) return "Not escrowed";
+  return "Not reported";
+}
+
+export function JumpcloudDiskEncryptionTable({ devices }: { devices: readonly JumpcloudDiskEncryptionDevice[] }) {
+  const computerCell = (device: JumpcloudDiskEncryptionDevice) => {
+    const subtitle = deviceSubtitle(device);
+    return (
+      <TightStack>
+        <Text weight="semibold">{deviceTitle(device)}</Text>
+        {subtitle?.kind === "machine" && (
+          <MachineText type="supporting" color="secondary">{subtitle.value}</MachineText>
+        )}
+        {subtitle?.kind === "missing_serial" && (
+          <Text type="supporting" color="secondary">Missing serial</Text>
+        )}
+      </TightStack>
+    );
+  };
+
+  const platformCell = (device: JumpcloudDiskEncryptionDevice) => (
+    <Text>{devicePlatformText(device)}</Text>
+  );
+
+  const keyCell = (device: JumpcloudDiskEncryptionDevice) => (
+    device.platform === "linux" || device.keyPresent === null
+      ? <Text color="secondary">{deviceKeyText(device)}</Text>
+      : <Text>{deviceKeyText(device)}</Text>
+  );
+
+  const contactCell = (device: JumpcloudDiskEncryptionDevice) => (
+    <TightStack>
+      {device.lastContact ? <DateText value={device.lastContact} withTime /> : <Text color="secondary">Never</Text>}
+      {device.active === false && <Text type="supporting" color="secondary">Offline</Text>}
+    </TightStack>
+  );
+
+  const standingCell = (device: JumpcloudDiskEncryptionDevice) => (
+    <LifecycleText kind="jumpcloud_disk_encryption" state={device.standing} />
+  );
+
+  const narrowColumns: TableColumn<JumpcloudDiskEncryptionDevice>[] = [{
+    key: "systemId",
+    header: "Computer",
+    width: proportional(1),
+    renderCell: (device) => {
+      const subtitle = deviceSubtitle(device);
+      return (
+        <TightStack>
+          <Text weight="semibold">{deviceTitle(device)}</Text>
+          <InlineFacts
+            items={[
+              subtitle?.kind === "machine"
+                ? <MachineText type="supporting" color="secondary">{subtitle.value}</MachineText>
+                : subtitle?.kind === "missing_serial"
+                  ? "Missing serial"
+                  : null,
+              devicePlatformText(device),
+              device.platform === "linux" || device.keyPresent !== null ? deviceKeyText(device) : null,
+              device.lastContact ? <>Last contact <DateText value={device.lastContact} withTime /></> : "Never contacted",
+              device.active === false ? "Offline" : null,
+            ]}
+          />
+          {standingCell(device)}
+        </TightStack>
+      );
+    },
+  }];
+
+  const columns: TableColumn<JumpcloudDiskEncryptionDevice>[] = [
+    { key: "systemId", header: "Computer", width: proportional(1.5, { minWidth: 0 }), renderCell: computerCell },
+    { key: "platform", header: "Platform", width: proportional(1.1, { minWidth: 0 }), renderCell: platformCell },
+    { key: "keyPresent", header: "Recovery key", width: proportional(0.9, { minWidth: 0 }), renderCell: keyCell },
+    { key: "lastContact", header: "Last contact", width: proportional(1.1, { minWidth: 0 }), renderCell: contactCell },
+    { key: "standing", header: "Disk encryption", width: proportional(1.2, { minWidth: 0 }), renderCell: standingCell },
+  ];
+
+  return (
+    <RegisterTable
+      kind="log"
+      aria-label="JumpCloud managed computers"
+      data={devices}
+      idKey="systemId"
       columns={columns}
       narrowColumns={narrowColumns}
     />

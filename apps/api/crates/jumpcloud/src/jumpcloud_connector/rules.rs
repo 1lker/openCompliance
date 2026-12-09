@@ -1,5 +1,4 @@
-//! The four critical JumpCloud tests from IAN-220 and the audited JumpCloud research
-//! (`audit-identity/tests-jumpcloud.json`, read 2026-12-04):
+//! The five critical JumpCloud tests from IAN-220 and IAN-562:
 //!
 //! 1. `jumpcloud.admin-mfa`: organisation administrator MFA flag (`settings.requireAdminMFA`,
 //!    Global MFA Requirement under `Settings > Security > Admin Accounts`; does not apply to
@@ -18,6 +17,13 @@
 //!    operator's leaver grace days have passed.
 //! 4. `jumpcloud.directory-insights-enabled`: `settings.features.directoryInsights.enabled` is
 //!    true and the Directory Insights probe (`POST /insights/directory/v1/events/count`) succeeds.
+//! 5. `jumpcloud.disk-encryption`: every managed macOS, Windows, and Linux computer returned by
+//!    `GET /api/systems` outside operator-listed excluded systems (never excluding sleeping
+//!    laptops with `active: false`) reports full-disk encryption enabled without
+//!    `fde.keyPresent = false`, a non-empty serial number, and a recent `lastContact`, verified
+//!    with System Insights (`disk_encryption` / `bitlocker_info`) and with no unrostered System
+//!    Insights computer absent from `/api/systems`. Also builds the shared `device_rosters`
+//!    snapshot.
 //!
 //! Every rule is a pure function of one run's recorded inputs and settings, so both
 //! [`Receipt::replay`] and `connector_contract::portable::Bundle::replay_judged` reproduce every
@@ -25,7 +31,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, Days, NaiveDate, Utc};
+use chrono::{DateTime, Days, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -37,6 +43,7 @@ use crate::{
         catalog::{CatalogRule, RuleVersion},
         portable::{self, Judge, Judged},
     },
+    device_roster,
     hr_roster::{MatchKey, Person, Recorded, Roster, Status},
     test_settings::{self, Kind, Parameter, RuleParameters, Setting, Settings},
 };
@@ -49,11 +56,17 @@ pub(crate) const PROVIDERS_SCOPE: &str = "providers.readonly";
 pub(crate) const USERS_SCOPE: &str = "users.readonly";
 /// Query Directory Insights event counts (`POST /insights/directory/v1/events/count`).
 pub(crate) const DIRECTORY_INSIGHTS_SCOPE: &str = "directoryinsights.readonly";
+/// Read managed systems (`GET /api/systems`).
+pub(crate) const SYSTEMS_SCOPE: &str = "systems.readonly";
+/// Read System Insights disk encryption and BitLocker tables
+/// (`GET /api/v2/systeminsights/disk_encryption`, `GET /api/v2/systeminsights/bitlocker_info`).
+pub(crate) const SYSTEM_INSIGHTS_SCOPE: &str = "systeminsights.readonly";
 
 const ADMIN_MFA_SCOPES: [&str; 2] = [ORGANIZATIONS_SCOPE, PROVIDERS_SCOPE];
 const USERS_MFA_SCOPES: [&str; 1] = [USERS_SCOPE];
 const LEAVERS_SCOPES: [&str; 1] = [USERS_SCOPE];
 const DIRECTORY_INSIGHTS_SCOPES: [&str; 2] = [ORGANIZATIONS_SCOPE, DIRECTORY_INSIGHTS_SCOPE];
+const DISK_ENCRYPTION_SCOPES: [&str; 2] = [SYSTEMS_SCOPE, SYSTEM_INSIGHTS_SCOPE];
 
 const COLLECTOR_VERSION: &str = "jumpcloud-collector@1";
 pub(crate) const RECEIPT_VERSION: &str = "jumpcloud-receipt@1";
@@ -64,6 +77,11 @@ const PROVIDER_ADMINS_SOURCE: &str =
 const USERS_SOURCE: &str = "JumpCloud API v1 /api/systemusers";
 const INSIGHTS_SOURCE: &str =
     "JumpCloud Directory Insights API /insights/directory/v1/events/count";
+const SYSTEMS_SOURCE: &str = "JumpCloud API v1 /api/systems";
+const SYSTEM_INSIGHTS_DISK_ENCRYPTION_SOURCE: &str =
+    "JumpCloud System Insights API /api/v2/systeminsights/disk_encryption";
+const SYSTEM_INSIGHTS_BITLOCKER_SOURCE: &str =
+    "JumpCloud System Insights API /api/v2/systeminsights/bitlocker_info";
 
 pub const ADMIN_MFA: RuleIdentity = RuleIdentity {
     id: "jumpcloud.admin-mfa",
@@ -118,12 +136,24 @@ pub const DIRECTORY_INSIGHTS_ENABLED: RuleIdentity = RuleIdentity {
     statement: "JumpCloud Directory Insights must be enabled for the organisation (requires a qualifying JumpCloud package plan; returns HTTP 402 / out_of_licence otherwise) so administrator and sign-in events are recorded (kept 90 days in JumpCloud; export to long-term storage if the audit period exceeds 90 days).",
 };
 
-/// All four shipped JumpCloud rules, in catalog order.
-pub const RULES: [RuleIdentity; 4] = [
+pub const DISK_ENCRYPTION: RuleIdentity = RuleIdentity {
+    id: "jumpcloud.disk-encryption",
+    version: "jumpcloud.disk-encryption@1",
+    provider: Provider::Jumpcloud,
+    permissions: &DISK_ENCRYPTION_SCOPES,
+    check_prefix: "jumpcloud-disk-encryption",
+    record_addressed: true,
+    title: "Full-disk encryption is enabled on every managed JumpCloud computer",
+    statement: "Every managed macOS, Windows, and Linux computer in JumpCloud outside the operator's excluded systems must report full-disk encryption enabled without an unescrowed recovery key (where reported), a non-empty serial number, and a last contact within the operator's check-in age window, with no System Insights device absent from the managed systems roster.",
+};
+
+/// All five shipped JumpCloud rules, in catalog order.
+pub const RULES: [RuleIdentity; 5] = [
     ADMIN_MFA,
     USERS_MFA_CONFIGURED,
     LEAVERS_SUSPENDED,
     DIRECTORY_INSIGHTS_ENABLED,
+    DISK_ENCRYPTION,
 ];
 
 /// Historical `@1` JumpCloud rules kept replayable offline after a rule version bump.
@@ -190,12 +220,26 @@ const DIRECTORY_INSIGHTS_CATALOG: CatalogRule = CatalogRule {
     }],
 };
 
-/// All four catalog entries for `controls::test_catalog::SHIPPED`.
-pub const CATALOG: [CatalogRule; 4] = [
+const DISK_ENCRYPTION_CATALOG: CatalogRule = CatalogRule {
+    rule: DISK_ENCRYPTION,
+    resource_scope: "Every managed macOS, Windows, and Linux computer returned by GET /api/systems in the connected JumpCloud organisation, excluding operator-listed system IDs (mobile and non-computer platforms such as iOS, iPadOS, Android, and ChromeOS are out of scope).",
+    how_to_fix: "Enable FileVault on macOS, BitLocker on Windows, or LUKS/dm-crypt full-disk encryption on Linux via JumpCloud MDM policies, escrow recovery keys on macOS and Windows, and reconcile any computer missing from /api/systems or reporting a blank serial number. When evidence is insufficient, grant an administrator API key read-only Systems (systems.readonly) and System Insights (systeminsights.readonly) access without recovery-key access, enable the System Insights add-on if you manage Linux computers or computers without reported encryption status, set Check-in age window (max_days_since_last_checkin) in this test's Settings section, and run the check again.",
+    versions: &[RuleVersion {
+        version: DISK_ENCRYPTION.version,
+        checks: "Pages through GET /api/systems (limit 100, sort=_id) and, where licensed, GET /api/v2/systeminsights/disk_encryption and GET /api/v2/systeminsights/bitlocker_info (limit 10000) without ever calling recovery-key endpoints (/fdekey). Evaluates every managed computer regardless of system.active (sleeping laptops stay in scope; staleness uses lastContact against max_days_since_last_checkin). On macOS and Windows, /api/systems fde (active and keyPresent) decides encryption status when System Insights is not licensed or has no rows for that computer; where System Insights is licensed and returns rows, it adds per-volume detail (macOS requires fde.active = true and at least one encrypted osquery volume; Windows checks C: BitLocker rows when present, otherwise all reported volumes, for protection_status = 1 and conversion_status = 1). On Linux, System Insights disk_encryption must report at least one encrypted volume without a contradictory fde.active = false (JumpCloud does not escrow Linux recovery keys).",
+        passes_when: "At least one managed computer is in scope, Check-in age window is set, /api/systems completed cleanly (and System Insights completed cleanly when any in-scope computer requires it), every in-scope computer has a non-empty serial number and lastContact within the window, every in-scope computer satisfies its platform encryption checks without an unescrowed recovery key on macOS or Windows, and no System Insights computer is missing from /api/systems.",
+        fails_when: "Any in-scope computer with a recent lastContact reports fde.active = false, fde.keyPresent = false on macOS or Windows, unencrypted macOS/Linux volumes with no encrypted volume, Windows BitLocker conversion_status in {0, 3, 5} or protection_status = 0 outside in-progress/paused encryption (conversion_status in {2, 4}), or no encryption telemetry when both /api/systems and the relevant System Insights listing completed cleanly, or any non-excluded System Insights system_id is absent from a complete /api/systems listing.",
+        insufficient_when: "Check-in age window (max_days_since_last_checkin) is unset, /api/systems returned an error, a System Insights endpoint returned a permission or API error (or the System Insights add-on is not enabled while at least one in-scope Linux computer or computer without reported encryption status requires it), no managed computer is in scope, or an in-scope computer has an unrecognized OS, missing/stale lastContact, missing serial number, or undecided encryption state.",
+    }],
+};
+
+/// All five catalog entries for `controls::test_catalog::SHIPPED`.
+pub const CATALOG: [CatalogRule; 5] = [
     ADMIN_MFA_CATALOG,
     USERS_MFA_CATALOG,
     LEAVERS_CATALOG,
     DIRECTORY_INSIGHTS_CATALOG,
+    DISK_ENCRYPTION_CATALOG,
 ];
 
 /// Operator-listed JumpCloud service account user IDs excluded from `jumpcloud.users-mfa-configured`.
@@ -223,6 +267,31 @@ pub(crate) const LEAVER_GRACE_DAYS: Parameter = Parameter {
     ignore_case: false,
 };
 
+/// Maximum age of a computer's `lastContact` before its disk encryption state is treated as
+/// undecided. JumpCloud states no default window, so it starts unset (`setting_not_set`).
+pub const MAX_DAYS_SINCE_LAST_CHECKIN: Parameter = Parameter {
+    key: "max_days_since_last_checkin",
+    label: "Check-in age window",
+    description: "The most whole days since a managed computer's last JumpCloud contact (lastContact) before its disk encryption state is treated as undecided.",
+    kind: Kind::Days,
+    default: None,
+    valid_name: test_settings::any_name,
+    name_hint: "",
+    ignore_case: false,
+};
+
+/// Operator-listed JumpCloud system IDs excluded from `jumpcloud.disk-encryption`.
+pub const EXCLUDED_SYSTEM_IDS: Parameter = Parameter {
+    key: "excluded_system_ids",
+    label: "Excluded systems",
+    description: "JumpCloud system IDs excluded from the disk encryption check, such as lab or kiosk machines.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_jumpcloud_id,
+    name_hint: "JumpCloud system ID",
+    ignore_case: false,
+};
+
 pub(crate) const USERS_MFA_PARAMETERS: RuleParameters = RuleParameters {
     rule_id: USERS_MFA_CONFIGURED.id,
     parameters: &[EXCLUDED_ACCOUNTS],
@@ -233,12 +302,21 @@ pub(crate) const LEAVERS_PARAMETERS: RuleParameters = RuleParameters {
     parameters: &[LEAVER_GRACE_DAYS],
 };
 
-/// All JumpCloud rule parameter definitions for `controls::test_catalog::rule_parameters`.
-pub const PARAMETERS: [RuleParameters; 2] = [USERS_MFA_PARAMETERS, LEAVERS_PARAMETERS];
+pub(crate) const DISK_ENCRYPTION_PARAMETERS: RuleParameters = RuleParameters {
+    rule_id: DISK_ENCRYPTION.id,
+    parameters: &[MAX_DAYS_SINCE_LAST_CHECKIN, EXCLUDED_SYSTEM_IDS],
+};
 
-/// Offline replay judges for all four JumpCloud rules, including historical `@1` for
+/// All JumpCloud rule parameter definitions for `controls::test_catalog::rule_parameters`.
+pub const PARAMETERS: [RuleParameters; 3] = [
+    USERS_MFA_PARAMETERS,
+    LEAVERS_PARAMETERS,
+    DISK_ENCRYPTION_PARAMETERS,
+];
+
+/// Offline replay judges for all five JumpCloud rules, including historical `@1` for
 /// `jumpcloud.users-mfa-configured` (`controls::test_catalog::replay_judges`).
-pub const JUDGES: [Judge; 5] = [
+pub const JUDGES: [Judge; 6] = [
     Judge {
         rule_id: ADMIN_MFA.id,
         rule_version: ADMIN_MFA.version,
@@ -264,6 +342,11 @@ pub const JUDGES: [Judge; 5] = [
         rule_version: DIRECTORY_INSIGHTS_ENABLED.version,
         judge: judge_directory_insights,
     },
+    Judge {
+        rule_id: DISK_ENCRYPTION.id,
+        rule_version: DISK_ENCRYPTION.version,
+        judge: judge_disk_encryption,
+    },
 ];
 
 /// Why a JumpCloud API read did not finish.
@@ -276,7 +359,8 @@ pub enum SourceError {
     /// HTTP 403: the administrator role behind the API key lacks the required read-only scope (or
     /// is a Command Runner calling Directory Insights).
     ScopeDenied,
-    /// HTTP 402: Directory Insights is not enabled for the organisation. Distinct from 401/403.
+    /// HTTP 402: Directory Insights or System Insights is not enabled on the organisation's plan.
+    /// Distinct from 401/403.
     PaymentRequired,
     /// HTTP 404: the requested organisation or provider ID was not found.
     NotFound,
@@ -448,6 +532,87 @@ impl From<Recorded> for RecordedRoster {
     }
 }
 
+/// Full-disk encryption summary returned on `GET /api/systems` (`system.fde`).
+/// Never holds recovery key material.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = JumpcloudSystemFde)]
+pub struct SystemFde {
+    #[schema(required = true)]
+    pub active: Option<bool>,
+    #[schema(required = true)]
+    pub key_present: Option<bool>,
+}
+
+/// One managed system returned by `GET /api/systems` (no secret or recovery-key fields).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = JumpcloudManagedSystem)]
+pub struct ManagedSystem {
+    pub id: String,
+    #[schema(required = true)]
+    pub hostname: Option<String>,
+    #[schema(required = true)]
+    pub display_name: Option<String>,
+    #[schema(required = true)]
+    pub serial_number: Option<String>,
+    #[schema(required = true)]
+    pub os: Option<String>,
+    #[schema(required = true)]
+    pub os_version: Option<String>,
+    /// Agent online indicator (telemetry/display only; never excludes sleeping laptops).
+    #[schema(required = true)]
+    pub active: Option<bool>,
+    #[schema(required = true)]
+    pub last_contact: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    pub fde: Option<SystemFde>,
+}
+
+/// One osquery disk-encryption row returned by `GET /api/v2/systeminsights/disk_encryption`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = JumpcloudDiskEncryptionVolume)]
+pub struct DiskEncryptionVolume {
+    pub system_id: String,
+    #[schema(required = true)]
+    pub encrypted: Option<i64>,
+    #[schema(required = true)]
+    pub encryption_status: Option<String>,
+    #[schema(required = true)]
+    pub name: Option<String>,
+    #[schema(required = true)]
+    pub volume_type: Option<String>,
+    #[schema(required = true)]
+    pub uuid: Option<String>,
+    #[schema(required = true)]
+    pub collection_time: Option<String>,
+}
+
+/// One Windows BitLocker row returned by `GET /api/v2/systeminsights/bitlocker_info`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = JumpcloudBitlockerVolume)]
+pub struct BitlockerVolume {
+    pub system_id: String,
+    #[schema(required = true)]
+    pub device_id: Option<String>,
+    #[schema(required = true)]
+    pub persistent_volume_id: Option<String>,
+    #[schema(required = true)]
+    pub drive_letter: Option<String>,
+    #[schema(required = true)]
+    pub protection_status: Option<i64>,
+    #[schema(required = true)]
+    pub conversion_status: Option<i64>,
+    #[schema(required = true)]
+    pub percentage_encrypted: Option<i64>,
+    #[schema(required = true)]
+    pub encryption_method: Option<String>,
+    #[schema(required = true)]
+    pub collection_time: Option<String>,
+}
+
 /// Everything one run observed and the settings snapshot it judged with: the receipt's inputs.
 /// Contains zero API keys or secret material.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -483,10 +648,31 @@ pub struct Inputs {
     /// Latest HR roster available when the run started; null when no HR connector recorded one.
     #[schema(required = true)]
     pub hr_roster: Option<RecordedRoster>,
+    /// Conflicting active HR providers when two or more non-disconnected HR sources had rosters.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hr_roster_conflicts: Vec<Provider>,
     /// Snapshot of `jumpcloud.users-mfa-configured` operator settings at run start.
     pub users_mfa_settings: Vec<Setting>,
     /// Snapshot of `jumpcloud.leavers-suspended` operator settings at run start.
     pub leavers_settings: Vec<Setting>,
+    /// Managed systems returned by `GET /api/systems`. Empty on pre-MDM receipts.
+    #[serde(default)]
+    pub systems: Vec<ManagedSystem>,
+    #[serde(default)]
+    pub systems_error: Option<SourceError>,
+    /// macOS / Linux disk encryption rows returned by `GET /api/v2/systeminsights/disk_encryption`.
+    #[serde(default)]
+    pub disk_encryption_volumes: Vec<DiskEncryptionVolume>,
+    #[serde(default)]
+    pub disk_encryption_error: Option<SourceError>,
+    /// Windows BitLocker rows returned by `GET /api/v2/systeminsights/bitlocker_info`.
+    #[serde(default)]
+    pub bitlocker_volumes: Vec<BitlockerVolume>,
+    #[serde(default)]
+    pub bitlocker_error: Option<SourceError>,
+    /// Snapshot of `jumpcloud.disk-encryption` operator settings at run start.
+    #[serde(default)]
+    pub disk_encryption_settings: Vec<Setting>,
 }
 
 /// Outcome of one JumpCloud check as stored in receipts and run summaries.
@@ -509,6 +695,135 @@ impl Outcome {
             ContractOutcome::NotApplicable => Self::NotApplicable,
         }
     }
+
+    pub(crate) fn contract(self) -> ContractOutcome {
+        match self {
+            Self::Passed => ContractOutcome::Passed,
+            Self::Failed => ContractOutcome::Failed,
+            Self::InsufficientEvidence => ContractOutcome::InsufficientEvidence,
+            Self::NotApplicable => ContractOutcome::NotApplicable,
+        }
+    }
+}
+
+/// What `jumpcloud.disk-encryption` established for one device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = JumpcloudDiskEncryptionStanding)]
+pub enum DiskEncryptionStanding {
+    /// In scope, recent `lastContact`, non-empty serial, platform encryption verified without
+    /// `fde.keyPresent = false`.
+    Encrypted,
+    /// In scope, recent `lastContact`, confirmed not encrypted via `fde.active = false` or System
+    /// Insights volume telemetry.
+    NotEncrypted,
+    /// In scope, recent `lastContact`, `fde.keyPresent = false` reported.
+    KeyNotEscrowed,
+    /// In scope, recent `lastContact`, no `system.fde` and no System Insights rows when both
+    /// `/api/systems` and the relevant System Insights listing completed cleanly.
+    MissingEncryptionReport,
+    /// Reported by System Insights (`disk_encryption` or `bitlocker_info`) but absent from a
+    /// complete `/api/systems` roster.
+    MissingFromRoster,
+    /// In scope, recent `lastContact`, no encryption failure proven, serial number missing or blank.
+    MissingSerial,
+    /// In scope, `lastContact` missing or older than `max_days_since_last_checkin`.
+    CheckinStale,
+    /// In scope, recent `lastContact`, required System Insights endpoint errored or encryption
+    /// telemetry is incomplete or in progress.
+    UndecidedState,
+    /// Managed system omits `os` or reports an unrecognized platform (`Platform::Other`).
+    PlatformUnknown,
+    /// Required operator parameter `max_days_since_last_checkin` is unset.
+    NotDecided,
+    /// Recognized non-computer platform (`iOS`, `iPadOS`, `Android`, `ChromeOS`) or excluded system.
+    OutOfScope,
+}
+
+impl DiskEncryptionStanding {
+    fn failed(self) -> bool {
+        matches!(
+            self,
+            Self::NotEncrypted
+                | Self::KeyNotEscrowed
+                | Self::MissingEncryptionReport
+                | Self::MissingFromRoster
+        )
+    }
+
+    fn undecided(self) -> bool {
+        matches!(
+            self,
+            Self::MissingSerial
+                | Self::CheckinStale
+                | Self::UndecidedState
+                | Self::PlatformUnknown
+                | Self::NotDecided
+        )
+    }
+
+    fn outcome(self) -> Option<Outcome> {
+        match self {
+            Self::Encrypted => Some(Outcome::Passed),
+            standing if standing.failed() => Some(Outcome::Failed),
+            Self::OutOfScope => None,
+            _ => Some(Outcome::InsufficientEvidence),
+        }
+    }
+}
+
+/// Per-device disk encryption receipt record for `jumpcloud.disk-encryption`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = JumpcloudDiskEncryptionDeviceResult)]
+pub struct DiskEncryptionDeviceResult {
+    pub system_id: String,
+    #[schema(required = true)]
+    pub serial_number: Option<String>,
+    #[schema(required = true)]
+    pub display_name: Option<String>,
+    #[schema(required = true)]
+    pub hostname: Option<String>,
+    #[schema(required = true)]
+    pub os: Option<String>,
+    #[schema(required = true)]
+    pub os_version: Option<String>,
+    pub platform: device_roster::Platform,
+    /// Agent online indicator from `/api/systems` (display only; never excludes sleeping laptops).
+    #[schema(required = true)]
+    pub active: Option<bool>,
+    #[schema(required = true)]
+    pub last_contact: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    pub fde_active: Option<bool>,
+    #[schema(required = true)]
+    pub key_present: Option<bool>,
+    #[schema(required = true)]
+    pub collection_time: Option<String>,
+    pub standing: DiskEncryptionStanding,
+    #[schema(required = true)]
+    pub outcome: Option<Outcome>,
+    pub reason: String,
+}
+
+/// Detailed fleet disk-encryption assessment embedded in `Assessment::disk_encryption_detail`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = JumpcloudDiskEncryptionAssessment)]
+pub struct DiskEncryptionAssessment {
+    pub outcome: Outcome,
+    pub reason: String,
+    pub coverage: CoverageState,
+    pub coverage_reasons: Vec<CoverageReason>,
+    pub missing_parameters: Vec<String>,
+    pub in_scope: u32,
+    pub encrypted: u32,
+    pub not_encrypted: u32,
+    pub key_not_escrowed: u32,
+    pub missing_from_roster: u32,
+    pub missing_encryption_report: u32,
+    pub undecided: u32,
+    pub devices: Vec<DiskEncryptionDeviceResult>,
 }
 
 /// Summary of one rule inside a JumpCloud run receipt.
@@ -524,7 +839,9 @@ pub struct RuleSummary {
     pub description: String,
 }
 
-/// Combined assessment of all four JumpCloud critical tests from one run's inputs.
+/// Combined assessment of JumpCloud critical tests from one run's inputs.
+/// Historical pre-MDM `jumpcloud-receipt@1` rows carry `disk_encryption: None` and
+/// `disk_encryption_detail: None`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = JumpcloudAssessment)]
@@ -533,12 +850,16 @@ pub struct Assessment {
     pub users_mfa: RuleSummary,
     pub leavers: RuleSummary,
     pub directory_insights: RuleSummary,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disk_encryption: Option<RuleSummary>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disk_encryption_detail: Option<DiskEncryptionAssessment>,
 }
 
 impl Assessment {
     #[cfg(test)]
-    pub(crate) fn outcomes(&self) -> [(&str, Outcome); 4] {
-        [
+    pub(crate) fn outcomes(&self) -> Vec<(&str, Outcome)> {
+        let mut out = vec![
             (self.admin_mfa.rule_id.as_str(), self.admin_mfa.outcome),
             (self.users_mfa.rule_id.as_str(), self.users_mfa.outcome),
             (self.leavers.rule_id.as_str(), self.leavers.outcome),
@@ -546,11 +867,15 @@ impl Assessment {
                 self.directory_insights.rule_id.as_str(),
                 self.directory_insights.outcome,
             ),
-        ]
+        ];
+        if let Some(de) = &self.disk_encryption {
+            out.push((de.rule_id.as_str(), de.outcome));
+        }
+        out
     }
 }
 
-/// The stored record of one JumpCloud run: its inputs and the four rule assessments.
+/// The stored record of one JumpCloud run: its inputs and rule assessments.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = JumpcloudReceipt)]
@@ -563,8 +888,7 @@ pub struct Receipt {
 impl Receipt {
     #[cfg(test)]
     pub(crate) fn new(workspace: &str, inputs: Inputs) -> Self {
-        let results = evaluate_all(workspace, &inputs);
-        let assessment = assessment_from_results(&results);
+        let (_, assessment) = evaluate_run(workspace, &inputs);
         Self {
             receipt_version: RECEIPT_VERSION.to_owned(),
             inputs,
@@ -572,10 +896,10 @@ impl Receipt {
         }
     }
 
-    /// Replays all four rules offline from the recorded inputs and settings snapshot without
+    /// Replays JumpCloud rules offline from the recorded inputs and settings snapshot without
     /// contacting JumpCloud or reading live settings. Dispatches `users_mfa` on its recorded
-    /// `rule_version` (`@1` vs `@2`) so historical `@1` receipts preserve their recorded
-    /// evaluation semantics. Returns `None` for an unknown receipt or rule version.
+    /// `rule_version` (`@1` vs `@2`) and preserves historical 4-rule pre-MDM receipts (where
+    /// `disk_encryption` is `None`). Returns `None` for an unknown receipt or rule version.
     pub fn replay(&self, workspace: &str) -> Option<Assessment> {
         if self.receipt_version != RECEIPT_VERSION {
             return None;
@@ -588,19 +912,48 @@ impl Receipt {
         } else {
             return None;
         };
-        let results = [
+        let legacy = [
             admin_mfa_result(workspace, &self.inputs),
             users_mfa_result_for(workspace, &self.inputs, users_mfa_rule),
             leavers_result(workspace, &self.inputs),
             directory_insights_result(&self.inputs),
         ];
-        Some(assessment_from_results(&results))
+        match &self.assessment.disk_encryption {
+            None => {
+                if self.assessment.disk_encryption_detail.is_some() {
+                    return None;
+                }
+                Some(Assessment {
+                    admin_mfa: summary_of(&legacy[0]),
+                    users_mfa: summary_of(&legacy[1]),
+                    leavers: summary_of(&legacy[2]),
+                    directory_insights: summary_of(&legacy[3]),
+                    disk_encryption: None,
+                    disk_encryption_detail: None,
+                })
+            }
+            Some(recorded) => {
+                if recorded.rule_version != DISK_ENCRYPTION.version {
+                    return None;
+                }
+                let detail = assess_disk_encryption(&self.inputs);
+                let de_result = disk_encryption_result(workspace, &self.inputs, &detail);
+                Some(Assessment {
+                    admin_mfa: summary_of(&legacy[0]),
+                    users_mfa: summary_of(&legacy[1]),
+                    leavers: summary_of(&legacy[2]),
+                    directory_insights: summary_of(&legacy[3]),
+                    disk_encryption: Some(summary_of(&de_result)),
+                    disk_encryption_detail: Some(detail),
+                })
+            }
+        }
     }
 }
 
 /// Computes which scopes were granted, refused or unknown during one run.
-/// When JumpCloud refused the API key itself (HTTP 401), every scope is unknown (`None`), never
-/// marked missing or granted.
+/// When JumpCloud refused the API key itself (HTTP 401) or returned HTTP 402 (feature not
+/// licensed on plan), the affected scope is unknown (`None`), never marked missing (`false`).
 pub(crate) fn scope_grants(inputs: &Inputs) -> Vec<(&'static str, Option<bool>)> {
     let org_granted = match (&inputs.organization, inputs.organization_error) {
         (Some(_), None) => Some(true),
@@ -629,12 +982,40 @@ pub(crate) fn scope_grants(inputs: &Inputs) -> Vec<(&'static str, Option<bool>)>
         // HTTP 401 means API key refused, NOT missing scope.
         _ => None,
     };
+    let systems_granted = match inputs.systems_error {
+        None => Some(true),
+        Some(SourceError::ScopeDenied) => Some(false),
+        _ => None,
+    };
+    let system_insights_granted = match (inputs.disk_encryption_error, inputs.bitlocker_error) {
+        (None, None) => Some(true),
+        (Some(SourceError::ScopeDenied), _) | (_, Some(SourceError::ScopeDenied)) => Some(false),
+        // HTTP 402 means System Insights is not enabled on the plan, NOT missing scope.
+        // HTTP 401 means API key refused, NOT missing scope.
+        _ => None,
+    };
     vec![
         (ORGANIZATIONS_SCOPE, org_granted),
         (PROVIDERS_SCOPE, providers_granted),
         (USERS_SCOPE, users_granted),
         (DIRECTORY_INSIGHTS_SCOPE, insights_granted),
+        (SYSTEMS_SCOPE, systems_granted),
+        (SYSTEM_INSIGHTS_SCOPE, system_insights_granted),
     ]
+}
+
+/// Computes scope grants for a stored receipt, leaving MDM scopes unknown (`None`) on historical
+/// pre-MDM 4-rule receipts that never called `/api/systems` or System Insights.
+pub(crate) fn receipt_scope_grants(receipt: &Receipt) -> Vec<(&'static str, Option<bool>)> {
+    let mut grants = scope_grants(&receipt.inputs);
+    if receipt.assessment.disk_encryption.is_none() {
+        for (scope, granted) in &mut grants {
+            if *scope == SYSTEMS_SCOPE || *scope == SYSTEM_INSIGHTS_SCOPE {
+                *granted = None;
+            }
+        }
+    }
+    grants
 }
 
 fn summary_of(result: &CheckResult) -> RuleSummary {
@@ -649,23 +1030,38 @@ fn summary_of(result: &CheckResult) -> RuleSummary {
     }
 }
 
-pub(crate) fn assessment_from_results(results: &[CheckResult; 4]) -> Assessment {
+pub(crate) fn assessment_from_results(
+    results: &[CheckResult; 5],
+    disk_encryption_detail: DiskEncryptionAssessment,
+) -> Assessment {
     Assessment {
         admin_mfa: summary_of(&results[0]),
         users_mfa: summary_of(&results[1]),
         leavers: summary_of(&results[2]),
         directory_insights: summary_of(&results[3]),
+        disk_encryption: Some(summary_of(&results[4])),
+        disk_encryption_detail: Some(disk_encryption_detail),
     }
 }
 
-/// Evaluates all four JumpCloud critical tests from one run's inputs.
-pub(crate) fn evaluate_all(workspace: &str, inputs: &Inputs) -> [CheckResult; 4] {
-    [
+/// Evaluates all five JumpCloud critical tests and builds their combined receipt assessment.
+pub(crate) fn evaluate_run(workspace: &str, inputs: &Inputs) -> ([CheckResult; 5], Assessment) {
+    let detail = assess_disk_encryption(inputs);
+    let results = [
         admin_mfa_result(workspace, inputs),
         users_mfa_result(workspace, inputs),
         leavers_result(workspace, inputs),
         directory_insights_result(inputs),
-    ]
+        disk_encryption_result(workspace, inputs, &detail),
+    ];
+    let assessment = assessment_from_results(&results, detail);
+    (results, assessment)
+}
+
+/// Evaluates all five JumpCloud critical tests from one run's inputs.
+#[cfg(test)]
+pub(crate) fn evaluate_all(workspace: &str, inputs: &Inputs) -> [CheckResult; 5] {
+    evaluate_run(workspace, inputs).0
 }
 
 fn collection(inputs: &Inputs, rule: RuleIdentity, coverage: Coverage) -> Collection {
@@ -735,11 +1131,21 @@ fn error_observation(
                 )
             },
         ),
-        SourceError::PaymentRequired => (
-            "Directory Insights not enabled",
-            "JumpCloud returned HTTP 402 Payment Required: Directory Insights is not enabled on this organisation's JumpCloud package plan."
-                .to_owned(),
-        ),
+        SourceError::PaymentRequired => {
+            if scope == SYSTEM_INSIGHTS_SCOPE {
+                (
+                    "System Insights not enabled",
+                    "System Insights is not enabled on this organisation's JumpCloud plan (requires the System Insights add-on). Linux computers and computers without reported encryption status cannot be judged without System Insights."
+                        .to_owned(),
+                )
+            } else {
+                (
+                    "Directory Insights not enabled",
+                    "JumpCloud returned HTTP 402 Payment Required: Directory Insights is not enabled on this organisation's JumpCloud package plan."
+                        .to_owned(),
+                )
+            }
+        }
         SourceError::NotFound => (
             "Resource not found",
             "JumpCloud returned HTTP 404 Not Found: verify the configured organisation ID (x-org-id) or provider ID."
@@ -1765,19 +2171,12 @@ fn judge_leavers(judged: &Judged<'_>) -> Option<ContractOutcome> {
     ))
 }
 
-fn hr_source_name(provider: Provider) -> &'static str {
-    match provider {
-        Provider::Rippling => "Rippling",
-        other => other.as_str(),
-    }
-}
-
 fn format_day(date: NaiveDate) -> String {
     date.format("%-d %b %Y").to_string()
 }
 
 fn leaver_roster_fact(recorded: &RecordedRoster, observed_at: DateTime<Utc>) -> Observation {
-    let source = hr_source_name(recorded.provider);
+    let source = crate::hr_roster::source_name(recorded.provider);
     let leavers = recorded
         .roster
         .people
@@ -1855,6 +2254,27 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
         );
     }
 
+    if !inputs.hr_roster_conflicts.is_empty() {
+        let detail = crate::hr_roster::multiple_sources_detail(&inputs.hr_roster_conflicts);
+        return leavers_not_judged(
+            inputs,
+            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Observation {
+                key: "evidence-gap-roster".to_owned(),
+                label: "Evidence gap".to_owned(),
+                detail: detail.clone(),
+                source: "Open Compliance people roster".to_owned(),
+                observed_at,
+            },
+            None,
+            &settings,
+            format!(
+                "The JumpCloud accounts of people who left could not be judged in {}: {detail}",
+                inputs.org_name
+            ),
+        );
+    }
+
     let Some(recorded) = inputs
         .hr_roster
         .as_ref()
@@ -1865,9 +2285,9 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
                 .to_owned(),
             Some(recorded) => format!(
                 "The latest people roster, read from {} on {}, was not read in full, so it lists nobody. Run {} again once it can read the whole roster, and run this check again.",
-                hr_source_name(recorded.provider),
+                crate::hr_roster::source_name(recorded.provider),
                 recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
-                hr_source_name(recorded.provider),
+                crate::hr_roster::source_name(recorded.provider),
             ),
         };
         return leavers_not_judged(
@@ -1909,7 +2329,7 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
         );
     }
 
-    let source = hr_source_name(recorded.provider);
+    let source = crate::hr_roster::source_name(recorded.provider);
     let grace = grace_days(&settings);
     let today = observed_at.date_naive();
 
@@ -2403,6 +2823,1307 @@ fn directory_insights_result(inputs: &Inputs) -> CheckResult {
         description,
     )
     .with_judged(serde_json::to_value(&judged).unwrap_or_default())
+}
+
+// ============================================================================
+// Rule 5: jumpcloud.disk-encryption & shared device_rosters producer
+// ============================================================================
+
+const CHECKIN_WINDOW_PARAMETER: &str = "maxDaysSinceLastCheckin";
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct DiskEncryptionParameters {
+    max_days_since_last_checkin: Option<u32>,
+    excluded_system_ids: Vec<String>,
+}
+
+fn normalize_system_ids(values: Vec<String>) -> Vec<String> {
+    values
+        .into_iter()
+        .map(|id| id.trim().to_owned())
+        .filter(|id| valid_jumpcloud_id(id))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+impl DiskEncryptionParameters {
+    fn from_settings(settings: &Settings) -> Self {
+        let max_days_since_last_checkin = settings
+            .days(MAX_DAYS_SINCE_LAST_CHECKIN.key)
+            .map(u32::from);
+        let excluded_system_ids =
+            normalize_system_ids(settings.names(EXCLUDED_SYSTEM_IDS.key).unwrap_or_default());
+        Self {
+            max_days_since_last_checkin,
+            excluded_system_ids,
+        }
+    }
+
+    fn missing(&self) -> Vec<String> {
+        let mut missing = Vec::new();
+        if self.max_days_since_last_checkin.is_none() {
+            missing.push(CHECKIN_WINDOW_PARAMETER.to_owned());
+        }
+        missing
+    }
+}
+
+pub(crate) fn disk_encryption_settings_from_vec(values: Vec<Setting>) -> Settings {
+    if values.is_empty() {
+        Settings::defaults(DISK_ENCRYPTION_PARAMETERS.parameters)
+    } else {
+        Settings::new(values)
+    }
+}
+
+pub(crate) fn disk_encryption_settings_decided(settings: &Settings) -> bool {
+    DiskEncryptionParameters::from_settings(settings)
+        .max_days_since_last_checkin
+        .is_some()
+}
+
+fn disk_encryption_settings_of(inputs: &Inputs) -> Settings {
+    disk_encryption_settings_from_vec(inputs.disk_encryption_settings.clone())
+}
+
+fn latest_systems_by_id(systems: &[ManagedSystem]) -> BTreeMap<&str, &ManagedSystem> {
+    let mut latest = BTreeMap::new();
+    for system in systems {
+        latest.insert(system.id.as_str(), system);
+    }
+    latest
+}
+
+fn disk_encryption_by_system(
+    rows: &[DiskEncryptionVolume],
+) -> BTreeMap<&str, Vec<&DiskEncryptionVolume>> {
+    let mut grouped: BTreeMap<&str, Vec<&DiskEncryptionVolume>> = BTreeMap::new();
+    for row in rows {
+        grouped.entry(row.system_id.as_str()).or_default().push(row);
+    }
+    grouped
+}
+
+fn bitlocker_by_system(rows: &[BitlockerVolume]) -> BTreeMap<&str, Vec<&BitlockerVolume>> {
+    let mut grouped: BTreeMap<&str, Vec<&BitlockerVolume>> = BTreeMap::new();
+    for row in rows {
+        grouped.entry(row.system_id.as_str()).or_default().push(row);
+    }
+    grouped
+}
+
+fn system_platform(system: &ManagedSystem) -> device_roster::Platform {
+    system
+        .os
+        .as_deref()
+        .map(device_roster::Platform::parse)
+        .unwrap_or(device_roster::Platform::Other)
+}
+
+fn has_serial(serial_number: Option<&str>) -> bool {
+    serial_number.is_some_and(|raw| !raw.trim().is_empty())
+}
+
+fn disk_encryption_row_explicitly_unencrypted(row: &DiskEncryptionVolume) -> bool {
+    row.encrypted == Some(0)
+        || row.encryption_status.as_deref().is_some_and(|status| {
+            matches!(
+                status.trim().to_ascii_lowercase().as_str(),
+                "not encrypted" | "unencrypted"
+            )
+        })
+}
+
+fn selected_bitlocker_rows<'a>(rows: &[&'a BitlockerVolume]) -> Vec<&'a BitlockerVolume> {
+    let c_rows: Vec<&'a BitlockerVolume> = rows
+        .iter()
+        .copied()
+        .filter(|row| {
+            row.drive_letter
+                .as_deref()
+                .is_some_and(|letter| letter.trim().eq_ignore_ascii_case("C:"))
+        })
+        .collect();
+    if !c_rows.is_empty() {
+        c_rows
+    } else {
+        rows.to_vec()
+    }
+}
+
+fn bitlocker_row_failed(row: &BitlockerVolume) -> bool {
+    matches!(row.conversion_status, Some(0 | 3 | 5))
+        || (row.protection_status == Some(0) && !matches!(row.conversion_status, Some(2 | 4)))
+}
+
+fn bitlocker_row_encrypted(row: &BitlockerVolume) -> bool {
+    row.protection_status == Some(1) && row.conversion_status == Some(1)
+}
+
+fn latest_collection_time(
+    platform: device_roster::Platform,
+    de_rows: &[&DiskEncryptionVolume],
+    bl_rows: &[&BitlockerVolume],
+) -> Option<String> {
+    match platform {
+        device_roster::Platform::Windows => bl_rows
+            .iter()
+            .filter_map(|row| row.collection_time.as_deref())
+            .max()
+            .map(str::to_owned),
+        _ => de_rows
+            .iter()
+            .filter_map(|row| row.collection_time.as_deref())
+            .max()
+            .map(str::to_owned),
+    }
+}
+
+enum EncryptionFailure {
+    NotEncrypted(String),
+    KeyNotEscrowed(String),
+    MissingEncryptionReport(String),
+}
+
+enum EncryptionPosture {
+    Failed(EncryptionFailure),
+    Encrypted(String),
+    Undecided(String),
+}
+
+/// Evaluates encryption posture of a rostered macOS/Windows/Linux computer independently of
+/// check-in window and serial number, shared verbatim between live assessment and offline
+/// [`DiskEncryptionJudged`].
+fn classify_encryption_posture(
+    system: &ManagedSystem,
+    platform: device_roster::Platform,
+    de_rows: &[&DiskEncryptionVolume],
+    bl_rows: &[&BitlockerVolume],
+    inputs: &Inputs,
+) -> EncryptionPosture {
+    let fde_active = system.fde.as_ref().and_then(|fde| fde.active);
+    let key_present = system.fde.as_ref().and_then(|fde| fde.key_present);
+
+    // 1. Confirmed NotEncrypted signals.
+    if fde_active == Some(false) {
+        return EncryptionPosture::Failed(EncryptionFailure::NotEncrypted(
+            "JumpCloud /api/systems reports fde.active = false on this managed computer."
+                .to_owned(),
+        ));
+    }
+
+    match platform {
+        device_roster::Platform::Macos | device_roster::Platform::Linux => {
+            let has_encrypted = de_rows.iter().any(|row| row.encrypted == Some(1));
+            let has_explicit_unencrypted = de_rows
+                .iter()
+                .copied()
+                .any(disk_encryption_row_explicitly_unencrypted);
+            if !de_rows.is_empty() && !has_encrypted && has_explicit_unencrypted {
+                return EncryptionPosture::Failed(EncryptionFailure::NotEncrypted(
+                    "System Insights disk_encryption reports unencrypted volume(s) and no encrypted volume for this computer."
+                        .to_owned(),
+                ));
+            }
+        }
+        device_roster::Platform::Windows => {
+            let evaluated = selected_bitlocker_rows(bl_rows);
+            if evaluated.iter().copied().any(bitlocker_row_failed) {
+                return EncryptionPosture::Failed(EncryptionFailure::NotEncrypted(
+                    "System Insights bitlocker_info reports BitLocker protection disabled or a decrypted/decrypting volume."
+                        .to_owned(),
+                ));
+            }
+        }
+        _ => {}
+    }
+
+    // 2. Confirmed KeyNotEscrowed signal (only on platforms where JumpCloud supports recovery-key
+    //    escrow; JumpCloud does not escrow Linux LUKS recovery keys).
+    if matches!(
+        platform,
+        device_roster::Platform::Macos | device_roster::Platform::Windows
+    ) && key_present == Some(false)
+    {
+        return EncryptionPosture::Failed(EncryptionFailure::KeyNotEscrowed(
+            "JumpCloud reports fde.keyPresent = false: the recovery key is not escrowed."
+                .to_owned(),
+        ));
+    }
+
+    // 3. Confirmed MissingEncryptionReport: neither fde.active nor fde.keyPresent (covering both
+    //    absent `fde` and empty `"fde": {}`) and no System Insights rows in the relevant endpoint
+    //    when BOTH /api/systems and that endpoint completed without error.
+    let (relevant_error, has_relevant_rows) = match platform {
+        device_roster::Platform::Windows => (inputs.bitlocker_error, !bl_rows.is_empty()),
+        device_roster::Platform::Macos | device_roster::Platform::Linux => {
+            (inputs.disk_encryption_error, !de_rows.is_empty())
+        }
+        _ => (None, false),
+    };
+    if fde_active.is_none()
+        && key_present.is_none()
+        && !has_relevant_rows
+        && inputs.systems_error.is_none()
+        && relevant_error.is_none()
+    {
+        return EncryptionPosture::Failed(EncryptionFailure::MissingEncryptionReport(
+            "Managed computer has no system.fde encryption fields and no System Insights encryption report despite complete listings."
+                .to_owned(),
+        ));
+    }
+
+    // 4. Relevant System Insights endpoint errored.
+    if let Some(error) = relevant_error {
+        if error != SourceError::PaymentRequired {
+            return EncryptionPosture::Undecided(match error {
+                SourceError::ScopeDenied => format!(
+                    "Undecided: JumpCloud denied System Insights access (missing {SYSTEM_INSIGHTS_SCOPE})."
+                ),
+                _ => "Undecided: required System Insights listing did not complete.".to_owned(),
+            });
+        }
+        return match platform {
+            device_roster::Platform::Macos => {
+                if fde_active == Some(true) {
+                    EncryptionPosture::Encrypted(if key_present == Some(true) {
+                        "FileVault full-disk encryption is active with recovery key escrowed (reported by JumpCloud /api/systems)."
+                            .to_owned()
+                    } else {
+                        "FileVault full-disk encryption is active (reported by JumpCloud /api/systems)."
+                            .to_owned()
+                    })
+                } else {
+                    EncryptionPosture::Undecided(
+                        "Undecided: JumpCloud /api/systems did not report fde.active for this Mac and the System Insights add-on is not enabled on this JumpCloud plan."
+                            .to_owned(),
+                    )
+                }
+            }
+            device_roster::Platform::Windows => {
+                if fde_active == Some(true) {
+                    EncryptionPosture::Encrypted(if key_present == Some(true) {
+                        "BitLocker OS-volume full-disk encryption is active with recovery key escrowed (reported by JumpCloud /api/systems)."
+                            .to_owned()
+                    } else {
+                        "BitLocker OS-volume full-disk encryption is active (reported by JumpCloud /api/systems)."
+                            .to_owned()
+                    })
+                } else {
+                    EncryptionPosture::Undecided(
+                        "Undecided: JumpCloud /api/systems did not report fde.active for this Windows computer and the System Insights add-on is not enabled on this JumpCloud plan."
+                            .to_owned(),
+                    )
+                }
+            }
+            device_roster::Platform::Linux => EncryptionPosture::Undecided(
+                "Undecided: Linux full-disk encryption requires the System Insights add-on, which is not enabled on this JumpCloud plan."
+                    .to_owned(),
+            ),
+            _ => EncryptionPosture::Undecided(
+                "Undecided: platform could not be verified.".to_owned(),
+            ),
+        };
+    }
+
+    // 5. Relevant System Insights endpoint completed without error.
+    match platform {
+        device_roster::Platform::Macos => {
+            if fde_active != Some(true) {
+                return EncryptionPosture::Undecided(
+                    "Undecided: JumpCloud /api/systems did not report fde.active = true for this Mac."
+                        .to_owned(),
+                );
+            }
+            if !de_rows.is_empty() {
+                let has_encrypted = de_rows.iter().any(|row| row.encrypted == Some(1));
+                if !has_encrypted {
+                    return EncryptionPosture::Undecided(
+                        "Undecided: System Insights disk_encryption did not report an encrypted volume for this Mac."
+                            .to_owned(),
+                    );
+                }
+                EncryptionPosture::Encrypted(if key_present == Some(true) {
+                    "FileVault full-disk encryption is active with recovery key escrowed and verified in System Insights."
+                        .to_owned()
+                } else {
+                    "FileVault full-disk encryption is active and verified in System Insights."
+                        .to_owned()
+                })
+            } else {
+                EncryptionPosture::Encrypted(if key_present == Some(true) {
+                    "FileVault full-disk encryption is active with recovery key escrowed (reported by JumpCloud /api/systems)."
+                        .to_owned()
+                } else {
+                    "FileVault full-disk encryption is active (reported by JumpCloud /api/systems)."
+                        .to_owned()
+                })
+            }
+        }
+        device_roster::Platform::Windows => {
+            let evaluated = selected_bitlocker_rows(bl_rows);
+            if !evaluated.is_empty() {
+                if evaluated.iter().copied().all(bitlocker_row_encrypted) {
+                    EncryptionPosture::Encrypted(if key_present == Some(true) {
+                        "BitLocker protection is on and conversion is fully encrypted with recovery key escrowed."
+                            .to_owned()
+                    } else {
+                        "BitLocker protection is on and conversion is fully encrypted.".to_owned()
+                    })
+                } else {
+                    EncryptionPosture::Undecided(
+                        "Undecided: System Insights bitlocker_info reports encryption in progress, paused, or incomplete status fields."
+                            .to_owned(),
+                    )
+                }
+            } else if fde_active == Some(true) {
+                EncryptionPosture::Encrypted(if key_present == Some(true) {
+                    "BitLocker OS-volume full-disk encryption is active with recovery key escrowed (reported by JumpCloud /api/systems)."
+                        .to_owned()
+                } else {
+                    "BitLocker OS-volume full-disk encryption is active (reported by JumpCloud /api/systems)."
+                        .to_owned()
+                })
+            } else {
+                EncryptionPosture::Undecided(
+                    "Undecided: JumpCloud /api/systems did not report fde.active = true and System Insights bitlocker_info returned no volume rows for this Windows computer."
+                        .to_owned(),
+                )
+            }
+        }
+        device_roster::Platform::Linux => {
+            let has_encrypted = de_rows.iter().any(|row| row.encrypted == Some(1));
+            if !has_encrypted {
+                return EncryptionPosture::Undecided(
+                    "Undecided: System Insights disk_encryption did not report an encrypted volume for this Linux computer."
+                        .to_owned(),
+                );
+            }
+            EncryptionPosture::Encrypted(
+                "Full-disk encryption is verified in System Insights disk_encryption.".to_owned(),
+            )
+        }
+        _ => EncryptionPosture::Undecided("Undecided: platform could not be verified.".to_owned()),
+    }
+}
+
+/// Evaluates one rostered JumpCloud system in exact total-order standing precedence.
+/// `system.active == Some(false)` NEVER excludes a sleeping or offline laptop.
+fn jumpcloud_disk_encryption_standing(
+    system: &ManagedSystem,
+    de_rows: &[&DiskEncryptionVolume],
+    bl_rows: &[&BitlockerVolume],
+    inputs: &Inputs,
+    parameters: &DiskEncryptionParameters,
+) -> (DiskEncryptionStanding, String) {
+    let platform = system_platform(system);
+    // 1. OutOfScope
+    if platform.is_non_computer() {
+        return (
+            DiskEncryptionStanding::OutOfScope,
+            format!(
+                "Out of scope: {} is not a desktop/laptop computer platform.",
+                system.os.as_deref().unwrap_or("non-computer")
+            ),
+        );
+    }
+    if parameters
+        .excluded_system_ids
+        .binary_search(&system.id)
+        .is_ok()
+    {
+        return (
+            DiskEncryptionStanding::OutOfScope,
+            "Out of scope: system ID is listed in excluded systems.".to_owned(),
+        );
+    }
+    // 2. PlatformUnknown
+    if platform == device_roster::Platform::Other {
+        return (
+            DiskEncryptionStanding::PlatformUnknown,
+            "Undecided: JumpCloud did not report a recognized operating system for this system."
+                .to_owned(),
+        );
+    }
+    // 3. NotDecided
+    let Some(days) = parameters.max_days_since_last_checkin else {
+        return (
+            DiskEncryptionStanding::NotDecided,
+            format!("Undecided: operator parameter {CHECKIN_WINDOW_PARAMETER} is not set."),
+        );
+    };
+    // 4. CheckinStale
+    let recent = system.last_contact.is_some_and(|last_contact| {
+        inputs.observed_at - last_contact <= Duration::days(i64::from(days))
+    });
+    if !recent {
+        return (
+            DiskEncryptionStanding::CheckinStale,
+            "Undecided: system lastContact is missing or older than the operator's check-in age window."
+                .to_owned(),
+        );
+    }
+    // 5. Confirmed encryption failure (evaluated BEFORE MissingSerial so a missing serial never
+    //    hides a fresh unencrypted computer or unescrowed recovery key).
+    let posture = classify_encryption_posture(system, platform, de_rows, bl_rows, inputs);
+    if let EncryptionPosture::Failed(failure) = posture {
+        return match failure {
+            EncryptionFailure::NotEncrypted(reason) => {
+                (DiskEncryptionStanding::NotEncrypted, reason)
+            }
+            EncryptionFailure::KeyNotEscrowed(reason) => {
+                (DiskEncryptionStanding::KeyNotEscrowed, reason)
+            }
+            EncryptionFailure::MissingEncryptionReport(reason) => {
+                (DiskEncryptionStanding::MissingEncryptionReport, reason)
+            }
+        };
+    }
+    // 6. MissingSerial
+    if !has_serial(system.serial_number.as_deref()) {
+        return (
+            DiskEncryptionStanding::MissingSerial,
+            "Undecided: system serial number is missing or blank.".to_owned(),
+        );
+    }
+    // 7 & 8. UndecidedState / Encrypted
+    match posture {
+        EncryptionPosture::Undecided(reason) => (DiskEncryptionStanding::UndecidedState, reason),
+        EncryptionPosture::Encrypted(reason) => (DiskEncryptionStanding::Encrypted, reason),
+        EncryptionPosture::Failed(_) => unreachable!(),
+    }
+}
+
+/// Unique System Insights `system_id`s absent from `/api/systems` and not in `excluded_system_ids`,
+/// paired with their latest observed `collection_time` for audit display.
+fn unrostered_system_ids<'a>(
+    systems_by_id: &BTreeMap<&str, &ManagedSystem>,
+    disk_encryption: &'a [DiskEncryptionVolume],
+    bitlocker: &'a [BitlockerVolume],
+    excluded_system_ids: &[String],
+) -> BTreeMap<&'a str, Option<&'a str>> {
+    let mut missing: BTreeMap<&'a str, Option<&'a str>> = BTreeMap::new();
+    for row in disk_encryption {
+        let id = row.system_id.as_str();
+        if !systems_by_id.contains_key(id)
+            && excluded_system_ids
+                .binary_search_by(|candidate| candidate.as_str().cmp(id))
+                .is_err()
+        {
+            let entry = missing.entry(id).or_insert(None);
+            if let Some(ts) = row.collection_time.as_deref()
+                && entry.is_none_or(|prev| ts > prev)
+            {
+                *entry = Some(ts);
+            }
+        }
+    }
+    for row in bitlocker {
+        let id = row.system_id.as_str();
+        if !systems_by_id.contains_key(id)
+            && excluded_system_ids
+                .binary_search_by(|candidate| candidate.as_str().cmp(id))
+                .is_err()
+        {
+            let entry = missing.entry(id).or_insert(None);
+            if let Some(ts) = row.collection_time.as_deref()
+                && entry.is_none_or(|prev| ts > prev)
+            {
+                *entry = Some(ts);
+            }
+        }
+    }
+    missing
+}
+
+fn checked_count_u32<T>(items: &[T], predicate: impl Fn(&T) -> bool) -> Option<u32> {
+    let mut count = 0u32;
+    for item in items {
+        if predicate(item) {
+            count = count.checked_add(1)?;
+        }
+    }
+    Some(count)
+}
+
+pub(crate) fn effective_disk_encryption_error_for(
+    inputs: &Inputs,
+    excluded_system_ids: &[String],
+) -> Option<SourceError> {
+    let error = inputs.disk_encryption_error?;
+    if error != SourceError::PaymentRequired {
+        return Some(error);
+    }
+    let needs_system_insights = latest_systems_by_id(&inputs.systems)
+        .into_values()
+        .any(|system| {
+            if excluded_system_ids.iter().any(|id| id == &system.id) {
+                return false;
+            }
+            let fde_active = system.fde.as_ref().and_then(|fde| fde.active);
+            let key_present = system.fde.as_ref().and_then(|fde| fde.key_present);
+            match system_platform(system) {
+                device_roster::Platform::Linux => fde_active != Some(false),
+                device_roster::Platform::Macos => {
+                    fde_active.is_none() && key_present != Some(false)
+                }
+                _ => false,
+            }
+        });
+    needs_system_insights.then_some(SourceError::PaymentRequired)
+}
+
+pub(crate) fn effective_bitlocker_error_for(
+    inputs: &Inputs,
+    excluded_system_ids: &[String],
+) -> Option<SourceError> {
+    let error = inputs.bitlocker_error?;
+    if error != SourceError::PaymentRequired {
+        return Some(error);
+    }
+    let needs_system_insights = latest_systems_by_id(&inputs.systems)
+        .into_values()
+        .any(|system| {
+            if excluded_system_ids.iter().any(|id| id == &system.id) {
+                return false;
+            }
+            let fde_active = system.fde.as_ref().and_then(|fde| fde.active);
+            let key_present = system.fde.as_ref().and_then(|fde| fde.key_present);
+            matches!(system_platform(system), device_roster::Platform::Windows)
+                && fde_active.is_none()
+                && key_present != Some(false)
+        });
+    needs_system_insights.then_some(SourceError::PaymentRequired)
+}
+
+pub(crate) fn effective_disk_encryption_error(inputs: &Inputs) -> Option<SourceError> {
+    let settings = disk_encryption_settings_of(inputs);
+    let parameters = DiskEncryptionParameters::from_settings(&settings);
+    effective_disk_encryption_error_for(inputs, &parameters.excluded_system_ids)
+}
+
+pub(crate) fn effective_bitlocker_error(inputs: &Inputs) -> Option<SourceError> {
+    let settings = disk_encryption_settings_of(inputs);
+    let parameters = DiskEncryptionParameters::from_settings(&settings);
+    effective_bitlocker_error_for(inputs, &parameters.excluded_system_ids)
+}
+
+fn disk_encryption_coverage(inputs: &Inputs) -> Coverage {
+    let observed_any = !inputs.systems.is_empty()
+        || !inputs.disk_encryption_volumes.is_empty()
+        || !inputs.bitlocker_volumes.is_empty();
+    let mut coverage = Coverage::complete();
+    if let Some(error) = inputs.systems_error {
+        coverage = coverage.and(observed_any, coverage_reason(error));
+    }
+    if let Some(error) = effective_disk_encryption_error(inputs) {
+        coverage = coverage.and(observed_any, coverage_reason(error));
+    }
+    if let Some(error) = effective_bitlocker_error(inputs) {
+        coverage = coverage.and(observed_any, coverage_reason(error));
+    }
+    coverage
+}
+
+fn primary_disk_encryption_error(inputs: &Inputs) -> Option<(SourceError, &'static str)> {
+    let candidates = [
+        (inputs.systems_error, SYSTEMS_SCOPE),
+        (
+            effective_disk_encryption_error(inputs),
+            SYSTEM_INSIGHTS_SCOPE,
+        ),
+        (effective_bitlocker_error(inputs), SYSTEM_INSIGHTS_SCOPE),
+    ];
+    [
+        SourceError::Authentication,
+        SourceError::PaymentRequired,
+        SourceError::ScopeDenied,
+        SourceError::RateLimited,
+        SourceError::PaginationGap,
+        SourceError::NotFound,
+        SourceError::InvalidResponse,
+        SourceError::Unavailable,
+    ]
+    .into_iter()
+    .find_map(|priority| {
+        candidates
+            .iter()
+            .find(|(error, _)| *error == Some(priority))
+            .map(|&(_, scope)| (priority, scope))
+    })
+}
+
+fn disk_encryption_error_summary(error: SourceError, scope: &str) -> String {
+    match error {
+        SourceError::Authentication => {
+            "JumpCloud rejected the API key (HTTP 401).".to_owned()
+        }
+        SourceError::PaymentRequired => {
+            "JumpCloud System Insights is not enabled on this organisation's plan; Linux computers and computers without reported encryption status cannot be judged without the System Insights add-on."
+                .to_owned()
+        }
+        SourceError::ScopeDenied => format!(
+            "JumpCloud denied access with HTTP 403 Forbidden (missing read-only scope {scope})."
+        ),
+        SourceError::RateLimited => {
+            "JumpCloud rate limited requests before device encryption listings completed."
+                .to_owned()
+        }
+        SourceError::PaginationGap => {
+            "A JumpCloud systems or System Insights listing stopped before all pages were read."
+                .to_owned()
+        }
+        SourceError::NotFound => {
+            "JumpCloud returned HTTP 404 Not Found while reading systems or System Insights."
+                .to_owned()
+        }
+        SourceError::InvalidResponse => {
+            "JumpCloud returned an unreadable systems or System Insights response.".to_owned()
+        }
+        SourceError::Unavailable => {
+            "JumpCloud was unavailable while reading systems or System Insights.".to_owned()
+        }
+    }
+}
+
+pub(crate) fn assess_disk_encryption(inputs: &Inputs) -> DiskEncryptionAssessment {
+    let settings = disk_encryption_settings_of(inputs);
+    let parameters = DiskEncryptionParameters::from_settings(&settings);
+    let mut coverage = disk_encryption_coverage(inputs);
+
+    let systems_by_id = latest_systems_by_id(&inputs.systems);
+    let de_by_id = disk_encryption_by_system(&inputs.disk_encryption_volumes);
+    let bl_by_id = bitlocker_by_system(&inputs.bitlocker_volumes);
+
+    let mut devices: Vec<DiskEncryptionDeviceResult> = systems_by_id
+        .values()
+        .map(|system| {
+            let platform = system_platform(system);
+            let de_rows = de_by_id
+                .get(system.id.as_str())
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            let bl_rows = bl_by_id
+                .get(system.id.as_str())
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            let (standing, reason) =
+                jumpcloud_disk_encryption_standing(system, de_rows, bl_rows, inputs, &parameters);
+            DiskEncryptionDeviceResult {
+                system_id: system.id.clone(),
+                serial_number: system.serial_number.clone(),
+                display_name: system.display_name.clone(),
+                hostname: system.hostname.clone(),
+                os: system.os.clone(),
+                os_version: system.os_version.clone(),
+                platform,
+                active: system.active,
+                last_contact: system.last_contact,
+                fde_active: system.fde.as_ref().and_then(|fde| fde.active),
+                key_present: system.fde.as_ref().and_then(|fde| fde.key_present),
+                collection_time: latest_collection_time(platform, de_rows, bl_rows),
+                standing,
+                outcome: standing.outcome(),
+                reason,
+            }
+        })
+        .collect();
+
+    if inputs.systems_error.is_none() {
+        for (system_id, collection_time) in unrostered_system_ids(
+            &systems_by_id,
+            &inputs.disk_encryption_volumes,
+            &inputs.bitlocker_volumes,
+            &parameters.excluded_system_ids,
+        ) {
+            let (standing, reason) = if parameters.max_days_since_last_checkin.is_some() {
+                (
+                    DiskEncryptionStanding::MissingFromRoster,
+                    "System reported by System Insights is absent from the managed /api/systems roster."
+                        .to_owned(),
+                )
+            } else {
+                (
+                    DiskEncryptionStanding::NotDecided,
+                    format!("Undecided: operator parameter {CHECKIN_WINDOW_PARAMETER} is not set."),
+                )
+            };
+            let inferred_platform = if bl_by_id.contains_key(system_id) {
+                device_roster::Platform::Windows
+            } else {
+                device_roster::Platform::Other
+            };
+            devices.push(DiskEncryptionDeviceResult {
+                system_id: system_id.to_owned(),
+                serial_number: None,
+                display_name: None,
+                hostname: None,
+                os: None,
+                os_version: None,
+                platform: inferred_platform,
+                active: None,
+                last_contact: None,
+                fde_active: None,
+                key_present: None,
+                collection_time: collection_time.map(str::to_owned),
+                standing,
+                outcome: standing.outcome(),
+                reason,
+            });
+        }
+    }
+
+    devices.sort_by(|a, b| (&a.serial_number, &a.system_id).cmp(&(&b.serial_number, &b.system_id)));
+
+    let counts = (|| {
+        let encrypted = checked_count_u32(&devices, |d| {
+            d.standing == DiskEncryptionStanding::Encrypted
+        })?;
+        let not_encrypted = checked_count_u32(&devices, |d| {
+            d.standing == DiskEncryptionStanding::NotEncrypted
+        })?;
+        let key_not_escrowed = checked_count_u32(&devices, |d| {
+            d.standing == DiskEncryptionStanding::KeyNotEscrowed
+        })?;
+        let missing_from_roster = checked_count_u32(&devices, |d| {
+            d.standing == DiskEncryptionStanding::MissingFromRoster
+        })?;
+        let missing_encryption_report = checked_count_u32(&devices, |d| {
+            d.standing == DiskEncryptionStanding::MissingEncryptionReport
+        })?;
+        let undecided = checked_count_u32(&devices, |d| d.standing.undecided())?;
+        let failed = not_encrypted
+            .checked_add(key_not_escrowed)?
+            .checked_add(missing_from_roster)?
+            .checked_add(missing_encryption_report)?;
+        let in_scope = encrypted.checked_add(failed)?.checked_add(undecided)?;
+        Some((
+            in_scope,
+            encrypted,
+            not_encrypted,
+            key_not_escrowed,
+            missing_from_roster,
+            missing_encryption_report,
+            failed,
+            undecided,
+        ))
+    })();
+
+    let (
+        in_scope,
+        encrypted,
+        not_encrypted,
+        key_not_escrowed,
+        missing_from_roster,
+        missing_encryption_report,
+        failed,
+        undecided,
+        overflow,
+    ) = match counts {
+        Some((
+            in_scope,
+            encrypted,
+            not_encrypted,
+            key_not_escrowed,
+            missing_from_roster,
+            missing_encryption_report,
+            failed,
+            undecided,
+        )) => (
+            in_scope,
+            encrypted,
+            not_encrypted,
+            key_not_escrowed,
+            missing_from_roster,
+            missing_encryption_report,
+            failed,
+            undecided,
+            false,
+        ),
+        None => (u32::MAX, 0, 0, 0, 0, 0, 0, u32::MAX, true),
+    };
+
+    let missing_parameters = parameters.missing();
+    let (outcome, reason) = if overflow {
+        (
+            Outcome::InsufficientEvidence,
+            "Device counts exceeded supported bounds.".to_owned(),
+        )
+    } else if !missing_parameters.is_empty() {
+        let observed = coverage.state() != CoverageState::Unknown
+            || !inputs.systems.is_empty()
+            || !inputs.disk_encryption_volumes.is_empty()
+            || !inputs.bitlocker_volumes.is_empty();
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
+        (
+            Outcome::InsufficientEvidence,
+            format!(
+                "Required operator parameter not set: {}.",
+                missing_parameters.join(", ")
+            ),
+        )
+    } else if failed > 0 {
+        (
+            Outcome::Failed,
+            format!(
+                "{failed} of {in_scope} managed computers in scope failed disk encryption verification ({not_encrypted} not encrypted, {key_not_escrowed} key not escrowed, {missing_encryption_report} missing encryption report, {missing_from_roster} missing from roster)."
+            ),
+        )
+    } else if let Some((error, scope)) = primary_disk_encryption_error(inputs) {
+        (
+            Outcome::InsufficientEvidence,
+            disk_encryption_error_summary(error, scope),
+        )
+    } else if coverage.state() != CoverageState::Complete {
+        (
+            Outcome::InsufficientEvidence,
+            "JumpCloud systems or System Insights coverage is incomplete.".to_owned(),
+        )
+    } else if in_scope == 0 {
+        (
+            Outcome::InsufficientEvidence,
+            "No managed computers were found in scope.".to_owned(),
+        )
+    } else if undecided > 0 {
+        (
+            Outcome::InsufficientEvidence,
+            format!(
+                "{undecided} of {in_scope} managed computers in scope are undecided (stale contact, missing serial, unrecognized OS, or incomplete telemetry)."
+            ),
+        )
+    } else {
+        (
+            Outcome::Passed,
+            format!(
+                "All {encrypted} managed computers in scope report full-disk encryption enabled with recent contact and valid serial numbers."
+            ),
+        )
+    };
+
+    DiskEncryptionAssessment {
+        outcome,
+        reason,
+        coverage: coverage.state(),
+        coverage_reasons: coverage.reasons().to_vec(),
+        missing_parameters,
+        in_scope,
+        encrypted,
+        not_encrypted,
+        key_not_escrowed,
+        missing_from_roster,
+        missing_encryption_report,
+        undecided,
+        devices,
+    }
+}
+
+fn sorted_unique_jumpcloud_ids(ids: &[String]) -> bool {
+    ids.iter().all(|id| valid_jumpcloud_id(id)) && ids.windows(2).all(|pair| pair[0] < pair[1])
+}
+
+/// Compact summary of judged inputs for `jumpcloud.disk-encryption@1`, bounded independently of
+/// fleet size so portable check exports fit within `portable::MAX_BYTES` while replaying
+/// accurately against `excluded_system_ids`, `max_days_since_last_checkin`, and `finished_at`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DiskEncryptionJudged {
+    excluded_system_ids: Vec<String>,
+    /// Window-independent failures (System Insights system_ids absent from completed /api/systems).
+    missing_from_roster: u32,
+    /// Rostered computers with valid serial, lastContact, and verified encryption posture.
+    encrypted: u32,
+    oldest_encrypted_checkin_at: Option<DateTime<Utc>>,
+    /// Rostered computers with lastContact that fail encryption, key escrow, or missing-report.
+    failing_rostered: u32,
+    newest_failing_checkin_at: Option<DateTime<Utc>>,
+    /// Rostered computers undecided regardless of check-in window (no lastContact, unknown OS,
+    /// incomplete telemetry, or missing serial on a non-failing computer).
+    undecided: u32,
+    /// True when any of `/api/systems`, `disk_encryption`, or `bitlocker_info` returned an error.
+    source_incomplete: bool,
+}
+
+impl DiskEncryptionJudged {
+    fn of(inputs: &Inputs, parameters: &DiskEncryptionParameters) -> Option<Self> {
+        let excluded_system_ids = parameters.excluded_system_ids.clone();
+        let systems_by_id = latest_systems_by_id(&inputs.systems);
+        let de_by_id = disk_encryption_by_system(&inputs.disk_encryption_volumes);
+        let bl_by_id = bitlocker_by_system(&inputs.bitlocker_volumes);
+        let source_incomplete = inputs.systems_error.is_some()
+            || effective_disk_encryption_error_for(inputs, &excluded_system_ids).is_some()
+            || effective_bitlocker_error_for(inputs, &excluded_system_ids).is_some();
+
+        let mut judged = Self {
+            excluded_system_ids,
+            source_incomplete,
+            ..Self::default()
+        };
+
+        for system in systems_by_id.values() {
+            let platform = system_platform(system);
+            if platform.is_non_computer()
+                || judged.excluded_system_ids.binary_search(&system.id).is_ok()
+            {
+                continue;
+            }
+            if platform == device_roster::Platform::Other {
+                judged.undecided = judged.undecided.checked_add(1)?;
+                continue;
+            }
+            let Some(last_contact) = system.last_contact else {
+                judged.undecided = judged.undecided.checked_add(1)?;
+                continue;
+            };
+            let de_rows = de_by_id
+                .get(system.id.as_str())
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            let bl_rows = bl_by_id
+                .get(system.id.as_str())
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+
+            match classify_encryption_posture(system, platform, de_rows, bl_rows, inputs) {
+                EncryptionPosture::Failed(_) => {
+                    judged.failing_rostered = judged.failing_rostered.checked_add(1)?;
+                    judged.newest_failing_checkin_at = Some(
+                        judged
+                            .newest_failing_checkin_at
+                            .map_or(last_contact, |newest| newest.max(last_contact)),
+                    );
+                }
+                EncryptionPosture::Encrypted(_) => {
+                    if !has_serial(system.serial_number.as_deref()) {
+                        judged.undecided = judged.undecided.checked_add(1)?;
+                    } else {
+                        judged.encrypted = judged.encrypted.checked_add(1)?;
+                        judged.oldest_encrypted_checkin_at = Some(
+                            judged
+                                .oldest_encrypted_checkin_at
+                                .map_or(last_contact, |oldest| oldest.min(last_contact)),
+                        );
+                    }
+                }
+                EncryptionPosture::Undecided(_) => {
+                    judged.undecided = judged.undecided.checked_add(1)?;
+                }
+            }
+        }
+
+        if inputs.systems_error.is_none() {
+            let unrostered = unrostered_system_ids(
+                &systems_by_id,
+                &inputs.disk_encryption_volumes,
+                &inputs.bitlocker_volumes,
+                &judged.excluded_system_ids,
+            );
+            for _ in unrostered.keys() {
+                judged.missing_from_roster = judged.missing_from_roster.checked_add(1)?;
+            }
+        }
+
+        Some(judged)
+    }
+
+    fn consistent(&self, expected_excluded: &[String]) -> bool {
+        if self.excluded_system_ids != expected_excluded
+            || !sorted_unique_jumpcloud_ids(&self.excluded_system_ids)
+            || (self.encrypted > 0) != self.oldest_encrypted_checkin_at.is_some()
+            || (self.failing_rostered > 0) != self.newest_failing_checkin_at.is_some()
+        {
+            return false;
+        }
+        self.missing_from_roster
+            .checked_add(self.encrypted)
+            .and_then(|total| total.checked_add(self.failing_rostered))
+            .and_then(|total| total.checked_add(self.undecided))
+            .is_some()
+    }
+
+    fn outcome(
+        &self,
+        parameters: &DiskEncryptionParameters,
+        observed_at: DateTime<Utc>,
+    ) -> Option<ContractOutcome> {
+        let Some(days) = parameters.max_days_since_last_checkin else {
+            return Some(ContractOutcome::InsufficientEvidence);
+        };
+        let window = Duration::try_days(i64::from(days))?;
+        let has_in_scope = self.missing_from_roster > 0
+            || self.encrypted > 0
+            || self.failing_rostered > 0
+            || self.undecided > 0;
+        let has_failed = self.missing_from_roster > 0
+            || self
+                .newest_failing_checkin_at
+                .is_some_and(|newest| observed_at - newest <= window);
+        let has_undecided = self.source_incomplete
+            || self.undecided > 0
+            || self
+                .newest_failing_checkin_at
+                .is_some_and(|newest| observed_at - newest > window)
+            || self
+                .oldest_encrypted_checkin_at
+                .is_some_and(|oldest| observed_at - oldest > window);
+        Some(if has_failed {
+            ContractOutcome::Failed
+        } else if has_undecided || !has_in_scope {
+            ContractOutcome::InsufficientEvidence
+        } else {
+            ContractOutcome::Passed
+        })
+    }
+}
+
+fn judge_disk_encryption(judged: &Judged<'_>) -> Option<ContractOutcome> {
+    if !judged
+        .settings
+        .conforms(DISK_ENCRYPTION_PARAMETERS.parameters)
+    {
+        return None;
+    }
+    let parameters = DiskEncryptionParameters::from_settings(&judged.settings);
+    let parsed = serde_json::from_value::<DiskEncryptionJudged>(judged.judged.clone())
+        .ok()
+        .filter(|value| value.consistent(&parameters.excluded_system_ids))?;
+    parsed.outcome(&parameters, judged.finished_at)
+}
+
+fn rebuilt_coverage(state: CoverageState, reasons: &[CoverageReason]) -> Coverage {
+    let observed_any = state == CoverageState::Partial;
+    reasons
+        .iter()
+        .fold(Coverage::complete(), |coverage, reason| {
+            coverage.and(observed_any, *reason)
+        })
+}
+
+fn when_utc(value: Option<DateTime<Utc>>) -> String {
+    value.map_or_else(
+        || "never".to_owned(),
+        |value| value.format("%-d %b %Y, %H:%M UTC").to_string(),
+    )
+}
+
+fn disk_encryption_observation(
+    device: &DiskEncryptionDeviceResult,
+    observed_at: DateTime<Utc>,
+) -> Observation {
+    let name = device
+        .display_name
+        .as_deref()
+        .or(device.hostname.as_deref())
+        .unwrap_or("unknown");
+    let os_label = match (device.os.as_deref(), device.os_version.as_deref()) {
+        (Some(os), Some(version)) => format!("{os} {version}"),
+        (Some(os), None) => os.to_owned(),
+        (None, Some(version)) => version.to_owned(),
+        (None, None) => "unknown".to_owned(),
+    };
+    let detail = format!(
+        "Name {name}; serial {}; OS {os_label}; active {}; fde.active {}; fde.keyPresent {}; lastContact {}; collectionTime {}. {}",
+        device.serial_number.as_deref().unwrap_or("missing"),
+        opt_bool(device.active),
+        opt_bool(device.fde_active),
+        opt_bool(device.key_present),
+        when_utc(device.last_contact),
+        device.collection_time.as_deref().unwrap_or("absent"),
+        device.reason,
+    );
+    Observation {
+        key: format!("system-{}", device.system_id),
+        label: format!(
+            "System {}",
+            device
+                .serial_number
+                .as_deref()
+                .or(device.display_name.as_deref())
+                .or(device.hostname.as_deref())
+                .unwrap_or(&device.system_id)
+        ),
+        detail,
+        source: format!("{SYSTEMS_SOURCE}, system {}", device.system_id),
+        observed_at,
+    }
+}
+
+fn disk_encryption_result(
+    workspace: &str,
+    inputs: &Inputs,
+    assessment: &DiskEncryptionAssessment,
+) -> CheckResult {
+    let observed_at = inputs.observed_at;
+    let settings = disk_encryption_settings_of(inputs);
+    let parameters = DiskEncryptionParameters::from_settings(&settings);
+    let failed = assessment
+        .not_encrypted
+        .saturating_add(assessment.key_not_escrowed)
+        .saturating_add(assessment.missing_from_roster)
+        .saturating_add(assessment.missing_encryption_report);
+    let mut facts = vec![Observation {
+        key: "devices".to_owned(),
+        label: "Managed computers in scope".to_owned(),
+        detail: format!(
+            "{} of {} managed computers in scope are encrypted; {} failed, {} undecided. {}",
+            assessment.encrypted,
+            assessment.in_scope,
+            failed,
+            assessment.undecided,
+            assessment.reason,
+        ),
+        source: SYSTEMS_SOURCE.to_owned(),
+        observed_at,
+    }];
+    if !assessment.missing_parameters.is_empty() {
+        facts.push(Observation {
+            key: format!("parameter-{CHECKIN_WINDOW_PARAMETER}"),
+            label: "Parameter not set".to_owned(),
+            detail: format!(
+                "{} ({}) is not set on this test's Settings page, so the check cannot decide.",
+                MAX_DAYS_SINCE_LAST_CHECKIN.label, MAX_DAYS_SINCE_LAST_CHECKIN.key
+            ),
+            source: "Open Compliance test settings".to_owned(),
+            observed_at,
+        });
+    }
+    if let Some(error) = inputs.systems_error {
+        facts.push(error_observation(
+            "evidence-gap-systems",
+            SYSTEMS_SCOPE,
+            SYSTEMS_SOURCE,
+            error,
+            observed_at,
+        ));
+    }
+    if let Some(error) = effective_disk_encryption_error(inputs) {
+        facts.push(error_observation(
+            "evidence-gap-system-insights-disk-encryption",
+            SYSTEM_INSIGHTS_SCOPE,
+            SYSTEM_INSIGHTS_DISK_ENCRYPTION_SOURCE,
+            error,
+            observed_at,
+        ));
+    }
+    if let Some(error) = effective_bitlocker_error(inputs) {
+        facts.push(error_observation(
+            "evidence-gap-system-insights-bitlocker",
+            SYSTEM_INSIGHTS_SCOPE,
+            SYSTEM_INSIGHTS_BITLOCKER_SOURCE,
+            error,
+            observed_at,
+        ));
+    }
+
+    let judged_json = DiskEncryptionJudged::of(inputs, &parameters)
+        .and_then(|value| serde_json::to_value(value).ok())
+        .unwrap_or_default();
+    let blocking_settings: Vec<&'static str> = if assessment
+        .coverage_reasons
+        .contains(&CoverageReason::SettingNotSet)
+    {
+        vec![MAX_DAYS_SINCE_LAST_CHECKIN.key]
+    } else {
+        Vec::new()
+    };
+    let mut listed: Vec<&DiskEncryptionDeviceResult> = assessment
+        .devices
+        .iter()
+        .filter(|device| device.standing != DiskEncryptionStanding::OutOfScope)
+        .collect();
+    listed.sort_by_key(|device| {
+        if device.standing.failed() {
+            0
+        } else if device.standing == DiskEncryptionStanding::Encrypted {
+            2
+        } else {
+            1
+        }
+    });
+    let coverage = rebuilt_coverage(assessment.coverage, &assessment.coverage_reasons);
+    let description = format!(
+        "Full-disk encryption of {} managed computers in scope in {}.",
+        assessment.in_scope, inputs.org_name
+    );
+
+    let build = |kept: usize| {
+        let mut observations = facts.clone();
+        observations.extend(
+            listed[..kept]
+                .iter()
+                .map(|device| disk_encryption_observation(device, observed_at)),
+        );
+        if kept < listed.len() {
+            observations.push(Observation {
+                key: "devices-not-listed".to_owned(),
+                label: "Not listed".to_owned(),
+                detail: format!(
+                    "{} more managed computers in scope are counted above and not listed here; the run's receipt holds each of them.",
+                    listed.len() - kept
+                ),
+                source: SYSTEMS_SOURCE.to_owned(),
+                observed_at,
+            });
+        }
+        CheckResult::new(
+            collection(inputs, DISK_ENCRYPTION, coverage.clone()),
+            assessment.outcome.contract(),
+            observations,
+            description.clone(),
+        )
+        .with_judged(judged_json.clone())
+        .with_settings(settings.clone())
+        .with_blocking_settings(blocking_settings.iter().copied())
+    };
+    fit_rows(workspace, listed.len(), build)
+}
+
+/// The shared device roster one JumpCloud run read from `GET /api/systems`.
+///
+/// Complete whenever `/api/systems` succeeded without error. Every managed system in `/api/systems`
+/// (including sleeping/offline laptops with `active: false`) is included with its parsed
+/// [`device_roster::Platform`]; blank serial numbers remain `None`. An incomplete roster lists no
+/// devices.
+pub(crate) fn device_roster(inputs: &Inputs) -> device_roster::Roster {
+    if inputs.systems_error.is_some() {
+        return device_roster::Roster {
+            as_of: inputs.observed_at,
+            complete: false,
+            devices: Vec::new(),
+        };
+    }
+    let latest = latest_systems_by_id(&inputs.systems);
+    let devices = latest
+        .into_values()
+        .map(|system| {
+            let serial_number = system
+                .serial_number
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned);
+            let hostname = system
+                .hostname
+                .as_deref()
+                .or(system.display_name.as_deref())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned);
+            device_roster::Device {
+                id: system.id.clone(),
+                serial_number,
+                hostname,
+                entra_device_id: None,
+                platform: system_platform(system),
+                source_platform: system.os.clone(),
+            }
+        })
+        .collect();
+    device_roster::Roster {
+        as_of: inputs.observed_at,
+        complete: true,
+        devices,
+    }
 }
 
 /// Binary-searches the maximum number of detail rows that still fit inside one 64 KiB portable

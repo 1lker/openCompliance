@@ -245,6 +245,22 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(crate) nonconformity_title: Option<String>,
+    /// Title of the ISO/IEC 27001:2022 Statement of Applicability version an event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) iso27001_soa_title: Option<String>,
+    /// Title of the frozen Risk Assessment Snapshot an event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) risk_snapshot_title: Option<String>,
+    /// Title of the risk treatment plan item an event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) risk_treatment_item_title: Option<String>,
+    /// Title of the Clause 6.2 ISMS objective an event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) isms_objective_title: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -432,7 +448,11 @@ fn select_prefix() -> String {
                 resolved.dsr_ref,
                 resolved.internal_audit_title,
                 resolved.management_review_title,
-                resolved.nonconformity_title
+                resolved.nonconformity_title,
+                resolved.iso27001_soa_title,
+                resolved.risk_snapshot_title,
+                resolved.risk_treatment_item_title,
+                resolved.isms_objective_title
          FROM access_events a
          LEFT JOIN checks check_record
            ON (check_record.workspace_id, check_record.id) = (a.workspace_id, a.check_id)
@@ -558,7 +578,34 @@ fn select_prefix() -> String {
                      THEN (SELECT rev.title FROM nonconformity_revisions rev
                            WHERE (rev.workspace_id, rev.nonconformity_id) = (a.workspace_id, a.audit_item_id::bigint)
                            ORDER BY rev.revision DESC LIMIT 1)
-                END AS nonconformity_title
+                END AS nonconformity_title,
+                CASE WHEN a.kind IN (
+                    'iso27001_soa_draft_created', 'iso27001_soa_draft_updated',
+                    'iso27001_soa_approved', 'iso27001_soa_exported',
+                    'audit_iso27001_soa_selected', 'audit_iso27001_soa_removed',
+                    'audit_iso27001_soa_read'
+                ) AND a.audit_item_id ~ '^[1-9][0-9]*$'
+                     THEN (SELECT soa.title FROM iso27001_soa_versions soa
+                           WHERE (soa.workspace_id, soa.id) = (a.workspace_id, a.audit_item_id::bigint))
+                END AS iso27001_soa_title,
+                CASE WHEN a.kind IN (
+                    'risk_snapshot_created', 'risk_snapshot_exported',
+                    'audit_risk_snapshot_selected', 'audit_risk_snapshot_removed',
+                    'audit_risk_snapshot_read'
+                ) AND a.audit_item_id ~ '^[1-9][0-9]*$'
+                     THEN (SELECT snap.title FROM program_risk_assessment_snapshots snap
+                           WHERE (snap.workspace_id, snap.id) = (a.workspace_id, a.audit_item_id::bigint))
+                END AS risk_snapshot_title,
+                CASE WHEN a.kind IN ('risk_treatment_item_created', 'risk_treatment_item_updated')
+                      AND a.audit_item_id ~ '^[1-9][0-9]*$'
+                     THEN (SELECT item.title FROM program_risk_treatment_items item
+                           WHERE (item.workspace_id, item.id) = (a.workspace_id, a.audit_item_id::bigint))
+                END AS risk_treatment_item_title,
+                CASE WHEN a.kind = 'isms_objective_recorded'
+                      AND a.audit_item_id ~ '^[1-9][0-9]*$'
+                     THEN (SELECT obj.title FROM isms_objectives obj
+                           WHERE (obj.workspace_id, obj.id) = (a.workspace_id, a.audit_item_id::bigint))
+                END AS isms_objective_title
               OFFSET 0
          ) resolved ON true
          WHERE a.workspace_id = ",
@@ -858,6 +905,10 @@ mod tests {
             nonconformity_title: None,
             retention_due_at: None,
             lifecycle_event: None,
+            iso27001_soa_title: None,
+            risk_snapshot_title: None,
+            risk_treatment_item_title: None,
+            isms_objective_title: None,
         }
     }
 

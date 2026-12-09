@@ -213,7 +213,8 @@ pub async fn set_connected(
         "UPDATE connector_inventory
          SET disconnected_at = CASE WHEN $3 THEN NULL ELSE statement_timestamp() END,
              disconnected_by_member_id = CASE WHEN $3 THEN NULL ELSE $4 END,
-             updated_by_member_id = $4, updated_at = statement_timestamp()
+             updated_by_member_id = $4,
+             updated_at = GREATEST(statement_timestamp(), updated_at + interval '1 microsecond')
          WHERE workspace_id = $1 AND provider = $2",
     )
     .bind(workspace)
@@ -480,6 +481,19 @@ pub(crate) async fn run_times(
                 (SELECT next_due_at FROM jamf_pro_check_schedules
                  WHERE workspace_id = $1 AND enabled) AS next_run_at"
         }
+        Provider::Kandji => {
+            "SELECT
+                (SELECT max(finished_at) FROM kandji_runs
+                 WHERE workspace_id = $1 AND api_host = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM kandji_runs
+                 WHERE workspace_id = $1 AND api_host = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM kandji_runs
+                 WHERE workspace_id = $1 AND api_host = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM kandji_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
         Provider::AzureDevops => {
             "SELECT
                 (SELECT max(r.finished_at) FROM azure_devops_runs r
@@ -617,6 +631,56 @@ pub(crate) async fn run_times(
                 (SELECT next_due_at FROM pagerduty_check_schedules
                  WHERE workspace_id = $1 AND enabled) AS next_run_at"
         }
+        Provider::Bamboohr => {
+            "SELECT
+                (SELECT max(finished_at) FROM bamboohr_runs
+                 WHERE workspace_id = $1 AND subdomain = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM bamboohr_runs
+                 WHERE workspace_id = $1 AND subdomain = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM bamboohr_runs
+                 WHERE workspace_id = $1 AND subdomain = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM bamboohr_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::Deel => {
+            "SELECT
+                (SELECT max(finished_at) FROM deel_runs WHERE workspace_id = $1)
+                    AS last_attempt_at,
+                (SELECT max(finished_at) FROM deel_runs WHERE workspace_id = $1 AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM deel_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1)
+                    AS last_run_complete,
+                (SELECT next_due_at FROM deel_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::Jira => {
+            "SELECT
+                (SELECT max(finished_at) FROM jira_runs
+                 WHERE workspace_id = $1 AND cloud_id = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM jira_runs
+                 WHERE workspace_id = $1 AND cloud_id = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM jira_runs
+                 WHERE workspace_id = $1 AND cloud_id = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM jira_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::Linear => {
+            "SELECT
+                (SELECT max(finished_at) FROM linear_runs
+                 WHERE workspace_id = $1 AND organization = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM linear_runs
+                 WHERE workspace_id = $1 AND organization = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM linear_runs
+                 WHERE workspace_id = $1 AND organization = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM linear_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
     };
     let query = sqlx::query_as::<_, RunTimes>(query).bind(workspace);
     match provider {
@@ -628,12 +692,16 @@ pub(crate) async fn run_times(
         | Provider::Netlify
         | Provider::Intune
         | Provider::JamfPro
+        | Provider::Kandji
         | Provider::CrowdstrikeFalcon
         | Provider::MicrosoftDefenderEndpoint
         | Provider::Datadog
         | Provider::Knowbe4
         | Provider::Onepassword
-        | Provider::Pagerduty => query.bind(resources),
+        | Provider::Pagerduty
+        | Provider::Bamboohr
+        | Provider::Jira
+        | Provider::Linear => query.bind(resources),
         _ => query,
     }
     .fetch_one(connection)

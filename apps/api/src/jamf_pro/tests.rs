@@ -1357,3 +1357,27 @@ async fn jamf_pro_run_records_complete_and_incomplete_device_rosters() {
     assert!(!replaced.roster.complete);
     assert!(replaced.roster.devices.is_empty());
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn jamf_pro_disconnect_serializes_and_fences_in_flight_runs() {
+    let pool = pool().await;
+    let fake = FakeJamfPro::start().await;
+    fake.all_passing();
+    let (_dir, secret_path) = secret_file();
+    crate::test_support::assert_mdm_disconnect_serializes_and_fences_runs(
+        pool,
+        crate::test_support::MdmRaceTarget::JamfPro(fake.origin.clone(), secret_path),
+        |pool, workspace| async move {
+            seed_settings(
+                &pool,
+                &workspace,
+                "priya",
+                &filevault_parameters(),
+                &antimalware_parameters(),
+            )
+            .await;
+        },
+    )
+    .await;
+}

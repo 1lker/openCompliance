@@ -220,6 +220,11 @@ const operatorViews: ViewCase[] = [
     mock: (page) => page.route(connections.jamfPro.path, (route) => route.fulfill({ json: connections.jamfPro.connected })),
   },
   {
+    name: "Kandji (Iru), connected", path: viewPaths.kandji, title: "Kandji (Iru)",
+    actions: ["Run again", "Kandji (Iru) connection actions"],
+    mock: (page) => page.route(connections.kandji.path, (route) => route.fulfill({ json: connections.kandji.connected })),
+  },
+  {
     name: "Azure DevOps, connected", path: viewPaths["azure-devops"], title: "Azure DevOps",
     actions: ["Run again", "Azure DevOps connection actions"],
     mock: async (page) => {
@@ -273,6 +278,26 @@ const operatorViews: ViewCase[] = [
     name: "PagerDuty, connected", path: viewPaths.pagerduty, title: "PagerDuty",
     actions: ["Run again", "PagerDuty connection actions"],
     mock: (page) => page.route(connections.pagerduty.path, (route) => route.fulfill({ json: connections.pagerduty.connected })),
+  },
+  {
+    name: "BambooHR, connected", path: viewPaths.bamboohr, title: "BambooHR",
+    actions: ["Run again", "BambooHR connection actions"],
+    mock: (page) => page.route(connections.bamboohr.path, (route) => route.fulfill({ json: connections.bamboohr.connected })),
+  },
+  {
+    name: "Deel, connected", path: viewPaths.deel, title: "Deel",
+    actions: ["Run again", "Deel connection actions"],
+    mock: (page) => page.route(connections.deel.path, (route) => route.fulfill({ json: connections.deel.connected })),
+  },
+  {
+    name: "Jira Cloud, connected", path: viewPaths.jira, title: "Jira Cloud",
+    actions: ["Run again", "Jira Cloud connection actions"],
+    mock: (page) => page.route(connections.jira.path, (route) => route.fulfill({ json: connections.jira.connected })),
+  },
+  {
+    name: "Linear, connected", path: viewPaths.linear, title: "Linear",
+    actions: ["Run again", "Linear connection actions"],
+    mock: (page) => page.route(connections.linear.path, (route) => route.fulfill({ json: connections.linear.connected })),
   },
   { name: "Vendors", path: viewPaths.vendors, primary: "Add vendor" },
   {

@@ -71,6 +71,7 @@ open-compliance-digitalocean.workspace = true
 open-compliance-mongodb-atlas.workspace = true
 open-compliance-intune.workspace = true
 open-compliance-jamf-pro.workspace = true
+open-compliance-kandji.workspace = true
 open-compliance-azure-devops.workspace = true
 open-compliance-bitbucket.workspace = true
 open-compliance-gitlab.workspace = true
@@ -80,6 +81,8 @@ open-compliance-datadog.workspace = true
 open-compliance-knowbe4.workspace = true
 open-compliance-onepassword.workspace = true
 open-compliance-pagerduty.workspace = true
+open-compliance-jira.workspace = true
+open-compliance-linear.workspace = true
 
 [dev-dependencies]
 flate2.workspace = true
@@ -108,6 +111,7 @@ open-compliance-digitalocean = { workspace = true, features = ["test-support"] }
 open-compliance-mongodb-atlas = { workspace = true, features = ["test-support"] }
 open-compliance-intune = { workspace = true, features = ["test-support"] }
 open-compliance-jamf-pro = { workspace = true, features = ["test-support"] }
+open-compliance-kandji = { workspace = true, features = ["test-support"] }
 open-compliance-azure-devops = { workspace = true, features = ["test-support"] }
 open-compliance-bitbucket = { workspace = true, features = ["test-support"] }
 open-compliance-gitlab = { workspace = true, features = ["test-support"] }
@@ -117,3 +121,5 @@ open-compliance-datadog = { workspace = true, features = ["test-support"] }
 open-compliance-knowbe4 = { workspace = true, features = ["test-support"] }
 open-compliance-onepassword = { workspace = true, features = ["test-support"] }
 open-compliance-pagerduty = { workspace = true, features = ["test-support"] }
+open-compliance-jira = { workspace = true, features = ["test-support"] }
+open-compliance-linear = { workspace = true, features = ["test-support"] }

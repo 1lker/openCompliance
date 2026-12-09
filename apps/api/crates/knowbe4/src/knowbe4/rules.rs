@@ -412,6 +412,8 @@ pub struct Inputs {
     pub observed_at: DateTime<Utc>,
     #[schema(required = true)]
     pub roster: Option<RecordedRoster>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hr_roster_conflicts: Vec<Provider>,
     #[schema(required = true)]
     pub account: Option<Account>,
     pub users: Vec<KnowBe4User>,
@@ -992,6 +994,23 @@ fn evaluate_detailed(
                 inputs.account.as_ref(),
                 roster_source,
                 roster_complete,
+                campaign_counts,
+            ),
+            JudgedInputs::default(),
+            BTreeMap::new(),
+        );
+    }
+
+    if !inputs.hr_roster_conflicts.is_empty() {
+        let coverage = Coverage::interrupted(false, CoverageReason::SourceUnavailable);
+        return (
+            empty_assessment(
+                &coverage,
+                None,
+                false,
+                inputs.account.as_ref(),
+                None,
+                false,
                 campaign_counts,
             ),
             JudgedInputs::default(),
@@ -1868,6 +1887,8 @@ pub fn result(
 
     let summary_detail = if let Some(error) = inputs.source_error {
         source_error_detail(error).to_owned()
+    } else if !inputs.hr_roster_conflicts.is_empty() {
+        hr_roster::multiple_sources_detail(&inputs.hr_roster_conflicts)
     } else if inputs.roster.is_none() {
         "No HR connector has recorded a people roster for this workspace yet, so active people cannot be judged."
             .to_owned()
@@ -1921,6 +1942,16 @@ pub fn result(
                 assessment.cancelled_campaigns_ignored,
             ),
             source: SOURCE.to_owned(),
+            observed_at: finished_at,
+        });
+    }
+
+    if inputs.source_error.is_none() && !inputs.hr_roster_conflicts.is_empty() {
+        facts.push(Observation {
+            key: "evidence-gap-roster".to_owned(),
+            label: "Evidence gap".to_owned(),
+            detail: hr_roster::multiple_sources_detail(&inputs.hr_roster_conflicts),
+            source: "Open Compliance people roster".to_owned(),
             observed_at: finished_at,
         });
     }

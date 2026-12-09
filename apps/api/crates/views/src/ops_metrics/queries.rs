@@ -38,7 +38,7 @@ pub struct NotificationAndAlertCounts {
 }
 
 /// Every connector provider in deterministic catalog order.
-pub const ALL_PROVIDERS: [Provider; 30] = [
+pub const ALL_PROVIDERS: [Provider; 35] = [
     Provider::Github,
     Provider::GoogleWorkspace,
     Provider::GoogleCloud,
@@ -60,6 +60,7 @@ pub const ALL_PROVIDERS: [Provider; 30] = [
     Provider::MongodbAtlas,
     Provider::Intune,
     Provider::JamfPro,
+    Provider::Kandji,
     Provider::AzureDevops,
     Provider::Bitbucket,
     Provider::Gitlab,
@@ -69,6 +70,10 @@ pub const ALL_PROVIDERS: [Provider; 30] = [
     Provider::Knowbe4,
     Provider::Onepassword,
     Provider::Pagerduty,
+    Provider::Bamboohr,
+    Provider::Deel,
+    Provider::Jira,
+    Provider::Linear,
 ];
 
 fn clamp_non_negative(value: f64) -> f64 {
@@ -673,6 +678,32 @@ pub async fn connector_snapshots(
                     AND inv.disconnected_at IS NOT NULL
               )
         ),
+        kandji_sched AS (
+            SELECT s.workspace_id,
+                   s.next_due_at,
+                   s.lease_until,
+                   (SELECT min(r.started_at)
+                    FROM kandji_runs r
+                    WHERE r.workspace_id = s.workspace_id
+                      AND NOT r.complete
+                      AND r.id > COALESCE(
+                          (SELECT max(done.id)
+                           FROM kandji_runs done
+                           WHERE done.workspace_id = s.workspace_id
+                             AND done.complete),
+                          0
+                      )) AS failed_since
+            FROM kandji_check_schedules s
+            WHERE s.enabled
+              AND s.next_due_at IS NOT NULL
+              AND s.workspace_id <> $1
+              AND NOT EXISTS (
+                  SELECT 1 FROM connector_inventory inv
+                  WHERE inv.workspace_id = s.workspace_id
+                    AND inv.provider = 'kandji'
+                    AND inv.disconnected_at IS NOT NULL
+              )
+        ),
         azure_devops_sched AS (
             SELECT s.workspace_id,
                    s.next_due_at,
@@ -898,6 +929,108 @@ pub async fn connector_snapshots(
                   SELECT 1 FROM connector_inventory inv
                   WHERE inv.workspace_id = s.workspace_id
                     AND inv.provider = 'pagerduty'
+                    AND inv.disconnected_at IS NOT NULL
+              )
+        ),
+        bamboohr_sched AS (
+            SELECT s.workspace_id,
+                   s.next_due_at,
+                   s.lease_until,
+                   (SELECT min(r.started_at)
+                    FROM bamboohr_runs r
+                    WHERE r.workspace_id = s.workspace_id
+                      AND (NOT r.complete OR NOT r.roster_complete)
+                      AND r.id > COALESCE(
+                          (SELECT max(done.id)
+                           FROM bamboohr_runs done
+                           WHERE done.workspace_id = s.workspace_id
+                             AND done.complete AND done.roster_complete),
+                          0
+                      )) AS failed_since
+            FROM bamboohr_check_schedules s
+            WHERE s.enabled
+              AND s.next_due_at IS NOT NULL
+              AND s.workspace_id <> $1
+              AND NOT EXISTS (
+                  SELECT 1 FROM connector_inventory inv
+                  WHERE inv.workspace_id = s.workspace_id
+                    AND inv.provider = 'bamboohr'
+                    AND inv.disconnected_at IS NOT NULL
+              )
+        ),
+        deel_sched AS (
+            SELECT s.workspace_id,
+                   s.next_due_at,
+                   s.lease_until,
+                   (SELECT min(r.started_at)
+                    FROM deel_runs r
+                    WHERE r.workspace_id = s.workspace_id
+                      AND (NOT r.complete OR NOT r.roster_complete)
+                      AND r.id > COALESCE(
+                          (SELECT max(done.id)
+                           FROM deel_runs done
+                           WHERE done.workspace_id = s.workspace_id
+                             AND done.complete AND done.roster_complete),
+                          0
+                      )) AS failed_since
+            FROM deel_check_schedules s
+            WHERE s.enabled
+              AND s.next_due_at IS NOT NULL
+              AND s.workspace_id <> $1
+              AND NOT EXISTS (
+                  SELECT 1 FROM connector_inventory inv
+                  WHERE inv.workspace_id = s.workspace_id
+                    AND inv.provider = 'deel'
+                    AND inv.disconnected_at IS NOT NULL
+              )
+        ),
+        jira_sched AS (
+            SELECT s.workspace_id,
+                   s.next_due_at,
+                   s.lease_until,
+                   (SELECT min(r.started_at)
+                    FROM jira_runs r
+                    WHERE r.workspace_id = s.workspace_id
+                      AND NOT r.complete
+                      AND r.id > COALESCE(
+                          (SELECT max(done.id)
+                           FROM jira_runs done
+                           WHERE done.workspace_id = s.workspace_id AND done.complete),
+                          0
+                      )) AS failed_since
+            FROM jira_check_schedules s
+            WHERE s.enabled
+              AND s.next_due_at IS NOT NULL
+              AND s.workspace_id <> $1
+              AND NOT EXISTS (
+                  SELECT 1 FROM connector_inventory inv
+                  WHERE inv.workspace_id = s.workspace_id
+                    AND inv.provider = 'jira'
+                    AND inv.disconnected_at IS NOT NULL
+              )
+        ),
+        linear_sched AS (
+            SELECT s.workspace_id,
+                   s.next_due_at,
+                   s.lease_until,
+                   (SELECT min(r.started_at)
+                    FROM linear_runs r
+                    WHERE r.workspace_id = s.workspace_id
+                      AND NOT r.complete
+                      AND r.id > COALESCE(
+                          (SELECT max(done.id)
+                           FROM linear_runs done
+                           WHERE done.workspace_id = s.workspace_id AND done.complete),
+                          0
+                      )) AS failed_since
+            FROM linear_check_schedules s
+            WHERE s.enabled
+              AND s.next_due_at IS NOT NULL
+              AND s.workspace_id <> $1
+              AND NOT EXISTS (
+                  SELECT 1 FROM connector_inventory inv
+                  WHERE inv.workspace_id = s.workspace_id
+                    AND inv.provider = 'linear'
                     AND inv.disconnected_at IS NOT NULL
               )
         )
@@ -1421,6 +1554,29 @@ pub async fn connector_snapshots(
 
         UNION ALL
 
+        SELECT 'kandji'::text,
+               COALESCE((
+                   SELECT max(GREATEST(
+                       0.0::double precision,
+                       EXTRACT(EPOCH FROM (statement_timestamp() - next_due_at))::double precision,
+                       COALESCE(
+                           EXTRACT(EPOCH FROM (statement_timestamp() - failed_since))::double precision,
+                           0.0::double precision
+                       )
+                   ))
+                   FROM kandji_sched
+               ), 0.0::double precision),
+               COALESCE(EXTRACT(EPOCH FROM (
+                   SELECT max(finished_at) FROM kandji_runs WHERE workspace_id <> $1 AND complete
+               ))::double precision, 0.0::double precision),
+               (SELECT count(*) FROM kandji_runs WHERE workspace_id <> $1 AND NOT complete),
+               (SELECT count(*)
+                FROM kandji_sched
+                WHERE next_due_at <= statement_timestamp()
+                  AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
+
+        UNION ALL
+
         SELECT 'azure_devops'::text,
                COALESCE((
                    SELECT max(GREATEST(
@@ -1641,6 +1797,114 @@ pub async fn connector_snapshots(
                 WHERE workspace_id <> $1 AND NOT complete),
                (SELECT count(*)
                 FROM pagerduty_sched
+                WHERE next_due_at <= statement_timestamp()
+                  AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
+
+        UNION ALL
+
+        SELECT 'bamboohr'::text,
+               COALESCE((
+                   SELECT max(GREATEST(
+                       0.0::double precision,
+                       EXTRACT(EPOCH FROM (statement_timestamp() - next_due_at))::double precision,
+                       COALESCE(
+                           EXTRACT(EPOCH FROM (statement_timestamp() - failed_since))::double precision,
+                           0.0::double precision
+                       )
+                   ))
+                   FROM bamboohr_sched
+               ), 0.0::double precision),
+               COALESCE(EXTRACT(EPOCH FROM (
+                   SELECT max(finished_at)
+                   FROM bamboohr_runs
+                   WHERE workspace_id <> $1 AND complete AND roster_complete
+               ))::double precision, 0.0::double precision),
+               (SELECT count(*)
+                FROM bamboohr_runs
+                WHERE workspace_id <> $1 AND (NOT complete OR NOT roster_complete)),
+               (SELECT count(*)
+                FROM bamboohr_sched
+                WHERE next_due_at <= statement_timestamp()
+                  AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
+
+        UNION ALL
+
+        SELECT 'deel'::text,
+               COALESCE((
+                   SELECT max(GREATEST(
+                       0.0::double precision,
+                       EXTRACT(EPOCH FROM (statement_timestamp() - next_due_at))::double precision,
+                       COALESCE(
+                           EXTRACT(EPOCH FROM (statement_timestamp() - failed_since))::double precision,
+                           0.0::double precision
+                       )
+                   ))
+                   FROM deel_sched
+               ), 0.0::double precision),
+               COALESCE(EXTRACT(EPOCH FROM (
+                   SELECT max(finished_at)
+                   FROM deel_runs
+                   WHERE workspace_id <> $1 AND complete AND roster_complete
+               ))::double precision, 0.0::double precision),
+               (SELECT count(*)
+                FROM deel_runs
+                WHERE workspace_id <> $1 AND (NOT complete OR NOT roster_complete)),
+               (SELECT count(*)
+                FROM deel_sched
+                WHERE next_due_at <= statement_timestamp()
+                  AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
+
+        UNION ALL
+
+        SELECT 'jira'::text,
+               COALESCE((
+                   SELECT max(GREATEST(
+                       0.0::double precision,
+                       EXTRACT(EPOCH FROM (statement_timestamp() - next_due_at))::double precision,
+                       COALESCE(
+                           EXTRACT(EPOCH FROM (statement_timestamp() - failed_since))::double precision,
+                           0.0::double precision
+                       )
+                   ))
+                   FROM jira_sched
+               ), 0.0::double precision),
+               COALESCE(EXTRACT(EPOCH FROM (
+                   SELECT max(finished_at)
+                   FROM jira_runs
+                   WHERE workspace_id <> $1 AND complete
+               ))::double precision, 0.0::double precision),
+               (SELECT count(*)
+                FROM jira_runs
+                WHERE workspace_id <> $1 AND NOT complete),
+               (SELECT count(*)
+                FROM jira_sched
+                WHERE next_due_at <= statement_timestamp()
+                  AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
+
+        UNION ALL
+
+        SELECT 'linear'::text,
+               COALESCE((
+                   SELECT max(GREATEST(
+                       0.0::double precision,
+                       EXTRACT(EPOCH FROM (statement_timestamp() - next_due_at))::double precision,
+                       COALESCE(
+                           EXTRACT(EPOCH FROM (statement_timestamp() - failed_since))::double precision,
+                           0.0::double precision
+                       )
+                   ))
+                   FROM linear_sched
+               ), 0.0::double precision),
+               COALESCE(EXTRACT(EPOCH FROM (
+                   SELECT max(finished_at)
+                   FROM linear_runs
+                   WHERE workspace_id <> $1 AND complete
+               ))::double precision, 0.0::double precision),
+               (SELECT count(*)
+                FROM linear_runs
+                WHERE workspace_id <> $1 AND NOT complete),
+               (SELECT count(*)
+                FROM linear_sched
                 WHERE next_due_at <= statement_timestamp()
                   AND (lease_until IS NULL OR lease_until <= statement_timestamp()))",
     )

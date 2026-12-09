@@ -21,6 +21,7 @@ const probeIds = new Set<string>([
   "heroku_connection", "heroku_workspace", "render_connection", "render_workspace", "digitalocean_connection", "digitalocean_workspace",
   "mongodb_atlas_connection", "mongodb_atlas_workspace",
   "intune_connection", "intune_workspace", "jamf_pro_connection", "jamf_pro_workspace",
+  "kandji_connection", "kandji_workspace",
   "azure_devops_connection", "azure_devops_workspace", "bitbucket_connection", "bitbucket_workspace", "gitlab_connection", "gitlab_workspace",
   "crowdstrike_falcon_connection", "crowdstrike_falcon_workspace",
   "microsoft_defender_endpoint_connection", "microsoft_defender_endpoint_workspace",
@@ -28,6 +29,9 @@ const probeIds = new Set<string>([
   "knowbe4_connection", "knowbe4_workspace",
   "onepassword_connection", "onepassword_workspace",
   "pagerduty_connection", "pagerduty_workspace",
+  "bamboohr_connection", "bamboohr_workspace",
+  "deel_connection", "deel_workspace",
+  "jira_connection", "jira_workspace", "linear_connection", "linear_workspace",
   "tls_certificate", "evidence_directory", "clock_skew", "active_operator",
 ]);
 const probeStatuses = new Set<string>(["ok", "warning", "failed", "skipped"]);

@@ -30,6 +30,8 @@ const defaultScopes = [
   { scope: "providers.readonly", purpose: "Lists provider administrators.", granted: null as boolean | null },
   { scope: "users.readonly", purpose: "Lists system users.", granted: true as boolean | null },
   { scope: "directoryinsights.readonly", purpose: "Probes Directory Insights events.", granted: true as boolean | null },
+  { scope: "systems.readonly", purpose: "Lists managed systems and full-disk encryption summary.", granted: true as boolean | null },
+  { scope: "systeminsights.readonly", purpose: "Reads System Insights disk encryption and BitLocker tables.", granted: true as boolean | null },
 ];
 
 const providerAdmins: JumpcloudAdministrator[] = [
@@ -51,6 +53,7 @@ function makeRun(overrides: Partial<JumpcloudRun> = {}): JumpcloudRun {
       { ruleId: "jumpcloud.users-mfa-configured", checkId: "jc-chk-users-mfa", outcome: "passed", description: "All active users have MFA configured." },
       { ruleId: "jumpcloud.leavers-suspended", checkId: "jc-chk-leavers", outcome: "failed", description: "One leaver remains active." },
       { ruleId: "jumpcloud.directory-insights-enabled", checkId: "jc-chk-insights", outcome: "passed", description: "Directory Insights is enabled and responded." },
+      { ruleId: "jumpcloud.disk-encryption", checkId: "jc-chk-disk-encryption", outcome: "passed", description: "All managed computers report full-disk encryption." },
     ],
     receipt: {
       receiptVersion: "jumpcloud-receipt@1",
@@ -111,6 +114,47 @@ function makeRun(overrides: Partial<JumpcloudRun> = {}): JumpcloudRun {
           coverage: "complete",
           coverageReasons: [],
           description: "Directory Insights is enabled and responded.",
+        },
+        diskEncryption: {
+          ruleId: "jumpcloud.disk-encryption",
+          ruleVersion: "jumpcloud.disk-encryption@1",
+          outcome: "passed",
+          coverage: "complete",
+          coverageReasons: [],
+          description: "All managed computers report full-disk encryption.",
+        },
+        diskEncryptionDetail: {
+          outcome: "passed",
+          coverage: "complete",
+          coverageReasons: [],
+          missingParameters: [],
+          inScope: 1,
+          encrypted: 1,
+          notEncrypted: 0,
+          keyNotEscrowed: 0,
+          missingEncryptionReport: 0,
+          missingFromRoster: 0,
+          undecided: 0,
+          reason: "All managed computers report full-disk encryption.",
+          devices: [
+            {
+              systemId: "sys-mac-1",
+              hostname: "northwind-mac-01",
+              displayName: "Northwind Mac 01",
+              serialNumber: "C02JCMAC01",
+              os: "Mac OS X",
+              osVersion: "15.1",
+              platform: "macos",
+              active: true,
+              lastContact: "2026-12-06T08:30:00Z",
+              fdeActive: true,
+              keyPresent: true,
+              collectionTime: "2026-12-06T08:25:00Z",
+              standing: "encrypted",
+              outcome: "passed",
+              reason: "FileVault active with key escrowed.",
+            },
+          ],
         },
       },
     },
@@ -237,7 +281,7 @@ test("connects single-org and MSP JumpCloud tenants without sending an API key a
   ]);
 });
 
-test("displays all four JumpCloud tests, scopes, check links, and provider administrators when present", { tag: "@narrow" }, async ({ page }) => {
+test("displays all five JumpCloud tests, scopes, check links, managed computers, and provider administrators when present", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, operator);
   const mspRun = makeRun();
   mspRun.receipt.inputs.providerId = "prov-northwind";
@@ -255,6 +299,31 @@ test("displays all four JumpCloud tests, scopes, check links, and provider admin
     coverage: "complete",
     coverageReasons: [],
     description: "One active provider administrator lacks MFA.",
+  };
+  mspRun.receipt.assessment.diskEncryptionDetail = {
+    ...mspRun.receipt.assessment.diskEncryptionDetail!,
+    inScope: 2,
+    encrypted: 2,
+    devices: [
+      ...mspRun.receipt.assessment.diskEncryptionDetail!.devices,
+      {
+        systemId: "sys-linux-2",
+        hostname: "northwind-linux-02",
+        displayName: "Northwind Linux 02",
+        serialNumber: "LNXJC002",
+        os: "Ubuntu",
+        osVersion: "24.04",
+        platform: "linux",
+        active: true,
+        lastContact: "2026-12-06T08:25:00Z",
+        fdeActive: true,
+        keyPresent: null,
+        collectionTime: "2026-12-06T08:20:00Z",
+        standing: "encrypted",
+        outcome: "passed",
+        reason: "System Insights reports encrypted root volume.",
+      },
+    ],
   };
   const mspConnection = makeConnection({
     scopes: defaultScopes.map((scope) => ({ ...scope, granted: true })),
@@ -276,10 +345,11 @@ test("displays all four JumpCloud tests, scopes, check links, and provider admin
     "jumpcloud.users-mfa-configured",
     "jumpcloud.leavers-suspended",
     "jumpcloud.directory-insights-enabled",
+    "jumpcloud.disk-encryption",
   ]) {
     await expect(testsRegion.locator(`a[href="/tests?rule=${ruleId}"]`)).toBeVisible();
   }
-  for (const checkId of ["jc-chk-admin-mfa", "jc-chk-users-mfa", "jc-chk-leavers", "jc-chk-insights"]) {
+  for (const checkId of ["jc-chk-admin-mfa", "jc-chk-users-mfa", "jc-chk-leavers", "jc-chk-insights", "jc-chk-disk-encryption"]) {
     await expect(testsRegion.locator(`a[href="/evidence?check=${checkId}"]`)).toBeVisible();
   }
   await expect(testsRegion).toContainText("One active provider administrator lacks MFA.");
@@ -296,14 +366,236 @@ test("displays all four JumpCloud tests, scopes, check links, and provider admin
   await expect(adminsRegion).toContainText("Not counted");
   await expect(adminsRegion).toContainText("Not reported");
 
+  const computersRegion = page.getByRole("region", { name: "Managed computers" });
+  await expect(computersRegion.locator('a[href="/tests?rule=jumpcloud.disk-encryption&tab=settings"]')).toBeVisible();
+  await expect(computersRegion).toContainText("Northwind Mac 01");
+  await expect(computersRegion).toContainText("Encrypted");
+  const linuxRow = computersRegion.getByRole("row").filter({ hasText: "Northwind Linux 02" });
+  await expect(linuxRow).toContainText("Not supported");
+  await expect(linuxRow).not.toContainText("Not escrowed");
+  await expect(linuxRow).not.toContainText("Not reported");
+
   const accessRegion = page.getByRole("region", { name: "Access" });
   await expect(accessRegion).toContainText("64d1f2a01234567890abcdef");
   await expect(accessRegion).toContainText("prov-northwind");
-  await expect(accessRegion.getByRole("list", { name: "JumpCloud access" }).getByRole("listitem")).toHaveCount(4);
+  await expect(accessRegion).toContainText("systems.readonly");
+  await expect(accessRegion).toContainText("systeminsights.readonly");
+  await expect(accessRegion.getByRole("list", { name: "JumpCloud access" }).getByRole("listitem")).toHaveCount(6);
 
   const results = await scanAccessibility(page, (axe) =>
     axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
   expect(results.violations.map(({ id }) => id)).toEqual([]);
+});
+
+test("displays JumpCloud System Insights notices across blocking, info, and identity-only states, disk encryption standings, and decodes legacy 4-rule runs cleanly", async ({ page }) => {
+  await mockSession(page, operator);
+
+  // (1a) System Insights unlicensed blocking scope (out_of_licence) shows plain-language warning without HTTP 402 or raw enum codes.
+  const sysInsightsBlockedRun = makeRun();
+  sysInsightsBlockedRun.receipt.inputs.diskEncryptionError = "payment_required";
+  sysInsightsBlockedRun.receipt.assessment.diskEncryption = {
+    ...sysInsightsBlockedRun.receipt.assessment.diskEncryption!,
+    outcome: "failed",
+    coverage: "partial",
+    coverageReasons: ["out_of_licence"],
+  };
+  sysInsightsBlockedRun.receipt.assessment.diskEncryptionDetail = {
+    ...sysInsightsBlockedRun.receipt.assessment.diskEncryptionDetail!,
+    outcome: "failed",
+    coverage: "partial",
+    coverageReasons: ["out_of_licence"],
+    inScope: 3,
+    encrypted: 0,
+    notEncrypted: 1,
+    keyNotEscrowed: 0,
+    missingEncryptionReport: 0,
+    missingFromRoster: 1,
+    undecided: 1,
+    devices: [
+      {
+        systemId: "sys-sleep",
+        hostname: "sleeping-laptop",
+        displayName: "Sleeping Laptop",
+        serialNumber: "C02SLEEP01",
+        os: "Mac OS X",
+        osVersion: "15.1",
+        platform: "macos",
+        active: false,
+        lastContact: "2026-12-06T08:00:00Z",
+        fdeActive: false,
+        keyPresent: true,
+        collectionTime: null,
+        standing: "not_encrypted",
+        outcome: "failed",
+        reason: "FDE disabled on sleeping laptop.",
+      },
+      {
+        systemId: "sys-orphan",
+        hostname: "orphan-win",
+        displayName: null,
+        serialNumber: null,
+        os: "Windows",
+        osVersion: "11",
+        platform: "windows",
+        active: null,
+        lastContact: null,
+        fdeActive: null,
+        keyPresent: null,
+        collectionTime: null,
+        standing: "missing_from_roster",
+        outcome: "failed",
+        reason: "System Insights row missing from /api/systems.",
+      },
+      {
+        systemId: "sys-linux",
+        hostname: "ubuntu-eng-01",
+        displayName: "Ubuntu Eng 01",
+        serialNumber: "LNX001",
+        os: "Ubuntu",
+        osVersion: "24.04",
+        platform: "linux",
+        active: true,
+        lastContact: "2026-12-06T08:00:00Z",
+        fdeActive: true,
+        keyPresent: false,
+        collectionTime: null,
+        standing: "undecided_state",
+        outcome: "insufficient_evidence",
+        reason: "System Insights is required to verify Linux disk encryption.",
+      },
+      {
+        systemId: "sys-ios",
+        hostname: "company-iphone",
+        displayName: "Company iPhone",
+        serialNumber: "IOS001",
+        os: "iOS",
+        osVersion: "18",
+        platform: "ios",
+        active: true,
+        lastContact: "2026-12-06T08:00:00Z",
+        fdeActive: null,
+        keyPresent: null,
+        collectionTime: null,
+        standing: "out_of_scope",
+        outcome: null,
+        reason: "Non-computer device.",
+      },
+    ],
+  };
+  let state = makeConnection({ latestRun: sysInsightsBlockedRun });
+  await page.route(basePath, (route) => route.fulfill({ json: state }));
+
+  await page.goto("/jumpcloud");
+  const blockedBanner = page.getByRole("status").filter({ hasText: /System Insights is not enabled/i });
+  await expect(blockedBanner).toBeVisible();
+  await expect(blockedBanner).toContainText(/undecided/i);
+  await expect(page.getByText("payment_required")).toHaveCount(0);
+  await expect(page.getByText(/HTTP 402/i)).toHaveCount(0);
+  await expect(page.getByText("out_of_licence")).toHaveCount(0);
+
+  const computers = page.getByRole("region", { name: "Managed computers" });
+  await expect(computers).toContainText("Sleeping Laptop");
+  await expect(computers).toContainText("Offline");
+  await expect(computers).toContainText("Not encrypted");
+  await expect(computers).toContainText("orphan-win");
+  await expect(computers).toContainText("Missing from roster");
+  await expect(computers).toContainText("Missing serial");
+  await expect(computers).toContainText("Ubuntu Eng 01");
+  await expect(computers).not.toContainText("Company iPhone");
+  const linuxRow = computers.getByRole("row").filter({ hasText: "Ubuntu Eng 01" });
+  await expect(linuxRow.getByRole("cell").nth(2)).toHaveText("Not supported");
+  await expect(linuxRow.getByRole("cell").nth(2)).not.toContainText("Not escrowed");
+  const sleepingRow = computers.getByRole("row").filter({ hasText: "Sleeping Laptop" });
+  await expect(sleepingRow.getByRole("cell").nth(2)).toHaveText("Escrowed");
+
+  // (1b) System Insights unlicensed on macOS/Windows fleet (no out_of_licence, inScope > 0) renders info banner cleanly.
+  const sysInsightsInfoRun = makeRun();
+  sysInsightsInfoRun.receipt.inputs.diskEncryptionError = "payment_required";
+  sysInsightsInfoRun.receipt.inputs.bitlockerError = "payment_required";
+  state = makeConnection({ latestRun: sysInsightsInfoRun });
+  await page.goto("/jumpcloud");
+  const infoBanner = page.getByRole("status").filter({ hasText: /System Insights is not enabled/i });
+  await expect(infoBanner).toBeVisible();
+  await expect(infoBanner).not.toContainText(/undecided/i);
+  await expect(page.getByText(/HTTP 402/i)).toHaveCount(0);
+  await expect(page.getByText("out_of_licence")).toHaveCount(0);
+
+  // (1c) Identity-only JumpCloud org (inScope === 0, no out_of_licence) does NOT show a System Insights banner.
+  const identityOnlyRun = makeRun();
+  identityOnlyRun.receipt.inputs.diskEncryptionError = "payment_required";
+  identityOnlyRun.receipt.inputs.bitlockerError = "payment_required";
+  identityOnlyRun.receipt.assessment.diskEncryptionDetail = {
+    ...identityOnlyRun.receipt.assessment.diskEncryptionDetail!,
+    inScope: 0,
+    encrypted: 0,
+    devices: [],
+  };
+  state = makeConnection({ latestRun: identityOnlyRun });
+  await page.goto("/jumpcloud");
+  await expect(page.getByRole("status").filter({ hasText: /System Insights/i })).toHaveCount(0);
+
+  // (2) Legacy pre-MDM 4-rule jumpcloud-receipt@1 without diskEncryption or diskEncryptionDetail.
+  const legacyRun = makeRun();
+  legacyRun.checks = legacyRun.checks.filter((c) => c.ruleId !== "jumpcloud.disk-encryption");
+  delete legacyRun.receipt.assessment.diskEncryption;
+  delete legacyRun.receipt.assessment.diskEncryptionDetail;
+  state = makeConnection({ latestRun: legacyRun });
+  await page.goto("/jumpcloud");
+
+  await expect(page.getByRole("region", { name: "Managed computers" })).toHaveCount(0);
+  const diskRow = page.getByRole("table", { name: "JumpCloud tests" }).getByRole("row").filter({ hasText: "Full-disk encryption" });
+  await expect(diskRow).toContainText("Not run");
+  await expect(diskRow).toContainText("Not run yet");
+
+  // (3) Failed run (key_refused) omits Managed computers so 0 of 0 never appears beneath "Nothing was read".
+  const refusedRun = makeRun({ complete: false, failure: "key_refused" });
+  refusedRun.receipt.assessment.diskEncryptionDetail = {
+    ...refusedRun.receipt.assessment.diskEncryptionDetail!,
+    outcome: "insufficient_evidence",
+    coverage: "unknown",
+    coverageReasons: ["source_unavailable"],
+    inScope: 0,
+    encrypted: 0,
+    devices: [],
+    reason: "JumpCloud refused the API key.",
+  };
+  state = makeConnection({ health: "revoked", latestRun: refusedRun });
+  await page.goto("/jumpcloud");
+
+  await expect(page.getByRole("alert")).toContainText(/Nothing was read/i);
+  await expect(page.getByRole("region", { name: "Managed computers" })).toHaveCount(0);
+  await expect(page.getByText("0 of 0")).toHaveCount(0);
+  await expect(page.getByText("No managed computers in scope in the latest run.")).toHaveCount(0);
+
+  // (4) Unreadable systems listing (systemsError: scope_denied, 0 devices) omits 0 of 0 and shows the reason.
+  const systemsDeniedRun = makeRun({ complete: false, failure: null });
+  systemsDeniedRun.receipt.inputs.systemsError = "scope_denied";
+  systemsDeniedRun.receipt.inputs.missingScopes = ["systems.readonly"];
+  systemsDeniedRun.receipt.assessment.diskEncryptionDetail = {
+    ...systemsDeniedRun.receipt.assessment.diskEncryptionDetail!,
+    outcome: "insufficient_evidence",
+    coverage: "unknown",
+    coverageReasons: ["missing_permission"],
+    inScope: 0,
+    encrypted: 0,
+    devices: [],
+    reason: "JumpCloud denied systems.readonly when listing managed systems.",
+  };
+  state = makeConnection({
+    health: "degraded",
+    scopes: defaultScopes.map((scope) => ({
+      ...scope,
+      granted: scope.scope === "systems.readonly" ? false : true,
+    })),
+    latestRun: systemsDeniedRun,
+  });
+  await page.goto("/jumpcloud");
+
+  const deniedRegion = page.getByRole("region", { name: "Managed computers" });
+  await expect(deniedRegion).toBeVisible();
+  await expect(deniedRegion).toContainText("JumpCloud denied systems.readonly when listing managed systems.");
+  await expect(deniedRegion).not.toContainText("0 of 0");
+  await expect(deniedRegion).not.toContainText("No managed computers in scope in the latest run.");
 });
 
 test("shows missing scope, HTTP 402 payment-required, and run failure notices without exposing raw API codes", async ({ page }) => {
@@ -326,14 +618,16 @@ test("shows missing scope, HTTP 402 payment-required, and run failure notices wi
   await expect(missingScopeBanner).toBeVisible();
   await expect(page.getByRole("list", { name: "JumpCloud access" }).getByRole("listitem").filter({ hasText: "users.readonly" })).toContainText("Missing");
 
-  // HTTP 402 Directory Insights out of licence.
+  // Directory Insights out of licence (plain wording without HTTP 402 or raw enum codes).
   const outOfLicenceRun = makeRun();
   outOfLicenceRun.receipt.inputs.insightsError = "payment_required";
   state = makeConnection({ latestRun: outOfLicenceRun });
   await page.goto("/jumpcloud");
-  const outOfLicenceBanner = page.getByRole("status").filter({ hasText: "402" });
+  const outOfLicenceBanner = page.getByRole("status").filter({ hasText: /Directory Insights is not enabled/i });
   await expect(outOfLicenceBanner).toBeVisible();
   await expect(page.getByText("payment_required")).toHaveCount(0);
+  await expect(page.getByText(/HTTP 402/i)).toHaveCount(0);
+  await expect(page.getByText("out_of_licence")).toHaveCount(0);
 
   // Run failure (refused key).
   state = makeConnection({
@@ -343,6 +637,50 @@ test("shows missing scope, HTTP 402 payment-required, and run failure notices wi
   await page.goto("/jumpcloud");
   await expect(page.getByRole("alert")).toBeVisible();
   await expect(page.getByText("key_refused")).toHaveCount(0);
+});
+
+test("shows Check-in age window not set banner and unset-setting state on the disk encryption test row", async ({ page }) => {
+  await mockSession(page, operator);
+  const unsetRun = makeRun({ complete: false, failure: null });
+  unsetRun.checks = unsetRun.checks.map((check) => (
+    check.ruleId === "jumpcloud.disk-encryption"
+      ? {
+        ...check,
+        outcome: "insufficient_evidence",
+        description: "Full-disk encryption of 1 managed computers in scope in Northwind Corp.",
+      }
+      : check
+  ));
+  unsetRun.receipt.assessment.diskEncryption = {
+    ...unsetRun.receipt.assessment.diskEncryption!,
+    outcome: "insufficient_evidence",
+    coverage: "partial",
+    coverageReasons: ["setting_not_set"],
+    description: "Full-disk encryption of 1 managed computers in scope in Northwind Corp.",
+  };
+  unsetRun.receipt.assessment.diskEncryptionDetail = {
+    ...unsetRun.receipt.assessment.diskEncryptionDetail!,
+    outcome: "insufficient_evidence",
+    coverage: "partial",
+    coverageReasons: ["setting_not_set"],
+    missingParameters: ["maxDaysSinceLastCheckin"],
+    encrypted: 0,
+    undecided: 1,
+    reason: "Required operator parameter not set: maxDaysSinceLastCheckin.",
+  };
+  await page.route(basePath, (route) => route.fulfill({ json: makeConnection({ latestRun: unsetRun }) }));
+
+  await page.goto("/jumpcloud");
+  const settingBanner = page.getByRole("status").filter({ hasText: "Check-in age window not set" });
+  await expect(settingBanner).toBeVisible();
+  await expect(settingBanner.locator('a[href="/tests?rule=jumpcloud.disk-encryption&tab=settings"]')).toBeVisible();
+
+  const diskRow = page.getByRole("table", { name: "JumpCloud tests" })
+    .getByRole("row")
+    .filter({ hasText: "Full-disk encryption" });
+  const resultCell = diskRow.getByRole("cell").nth(1);
+  await expect(resultCell).toContainText("Insufficient evidence");
+  await expect(resultCell).toContainText("Check-in age window is not set");
 });
 
 test("verifies, updates preserving schedule, runs now, edits and disables schedule, and handles 409 and 404 conflicts", async ({ page }) => {
@@ -686,7 +1024,7 @@ test("suppresses stale run failure notices and disconnected copy when no connect
   await page.goto("/jumpcloud");
   await expect(page.getByRole("button", { name: "Connect JumpCloud" })).toBeEnabled();
   await expect(main.getByRole("alert")).toHaveCount(0);
-  await expect(main.getByRole("status").filter({ hasText: /users\.readonly|402/i })).toHaveCount(0);
+  await expect(main.getByRole("status").filter({ hasText: /users\.readonly|Directory Insights is not enabled/i })).toHaveCount(0);
   const testsRegion = page.getByRole("region", { name: "Tests" });
   await expect(testsRegion).toBeVisible();
   await expect(testsRegion).not.toContainText(/after JumpCloud is disconnected/i);

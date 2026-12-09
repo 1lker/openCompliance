@@ -532,6 +532,7 @@ test("Microsoft Intune and Jamf Pro connections needing attention open their own
       waiting: group([
         item({ kind: "connector_attention", id: "intune", title: "Microsoft Intune", waitingSince: "2026-12-02" }),
         item({ kind: "connector_attention", id: "jamf_pro", title: "Jamf Pro", waitingSince: "2026-12-02" }),
+        item({ kind: "connector_attention", id: "kandji", title: "Kandji (Iru)", waitingSince: "2026-12-02" }),
       ]),
     }),
   }));
@@ -541,9 +542,11 @@ test("Microsoft Intune and Jamf Pro connections needing attention open their own
   await expect(rowLink(page, intuneRow, "Microsoft Intune", "Open connection")).toHaveAttribute("href", "/intune");
   const jamfRow = waiting.getByRole("row").filter({ hasText: "Jamf Pro" });
   await expect(rowLink(page, jamfRow, "Jamf Pro", "Open connection")).toHaveAttribute("href", "/jamf-pro");
+  const kandjiRow = waiting.getByRole("row").filter({ hasText: "Kandji (Iru)" });
+  await expect(rowLink(page, kandjiRow, "Kandji (Iru)", "Open connection")).toHaveAttribute("href", "/kandji");
 });
 
-test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Password and PagerDuty connections needing attention open their own screens", async ({ page }) => {
+test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Password, PagerDuty, BambooHR, Deel, Jira Cloud and Linear connections needing attention open their own screens", async ({ page }) => {
   await routeSession(page, operator, async () => ({
     status: 200,
     json: queue(operator, {
@@ -554,6 +557,10 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Pa
         item({ kind: "connector_attention", id: "knowbe4", title: "KnowBe4", waitingSince: "2026-12-02" }),
         item({ kind: "connector_attention", id: "onepassword", title: "1Password", waitingSince: "2026-12-02" }),
         item({ kind: "connector_attention", id: "pagerduty", title: "PagerDuty", waitingSince: "2026-12-02" }),
+        item({ kind: "connector_attention", id: "bamboohr", title: "BambooHR", waitingSince: "2026-12-08" }),
+        item({ kind: "connector_attention", id: "deel", title: "Deel", waitingSince: "2026-12-08" }),
+        item({ kind: "connector_attention", id: "jira", title: "Jira Cloud", waitingSince: "2026-12-08" }),
+        item({ kind: "connector_attention", id: "linear", title: "Linear", waitingSince: "2026-12-08" }),
       ]),
     }),
   }));
@@ -571,6 +578,14 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Pa
   await expect(rowLink(page, onepasswordRow, "1Password", "Open connection")).toHaveAttribute("href", "/onepassword");
   const pagerdutyRow = waiting.getByRole("row").filter({ hasText: "PagerDuty" });
   await expect(rowLink(page, pagerdutyRow, "PagerDuty", "Open connection")).toHaveAttribute("href", "/pagerduty");
+  const bamboohrRow = waiting.getByRole("row").filter({ hasText: "BambooHR" });
+  await expect(rowLink(page, bamboohrRow, "BambooHR", "Open connection")).toHaveAttribute("href", "/bamboohr");
+  const deelRow = waiting.getByRole("row").filter({ hasText: "Deel" });
+  await expect(rowLink(page, deelRow, "Deel", "Open connection")).toHaveAttribute("href", "/deel");
+  const jiraRow = waiting.getByRole("row").filter({ hasText: "Jira Cloud" });
+  await expect(rowLink(page, jiraRow, "Jira Cloud", "Open connection")).toHaveAttribute("href", "/jira");
+  const linearRow = waiting.getByRole("row").filter({ hasText: "Linear" });
+  await expect(rowLink(page, linearRow, "Linear", "Open connection")).toHaveAttribute("href", "/linear");
 });
 
 test("lists a risk acceptance waiting on an approver and one due for review, each opening the risk register", async ({ page }) => {

@@ -354,6 +354,8 @@ pub struct Inputs {
     pub observed_at: DateTime<Utc>,
     pub window_from: DateTime<Utc>,
     pub roster: Option<RosterSnapshot>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hr_roster_conflicts: Vec<Provider>,
     /// Explicit scopes reported by `POST /v1/oauth/token`, if any (scope names only; never tokens).
     pub token_scopes: Option<Vec<String>>,
     pub users: Vec<User>,
@@ -693,7 +695,14 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
         );
     }
 
-    // 3. Missing or incomplete HR roster -> InsufficientEvidence.
+    // 3. Conflicting, missing, or incomplete HR roster -> InsufficientEvidence.
+    if !inputs.hr_roster_conflicts.is_empty() {
+        let coverage = Coverage::interrupted(false, CoverageReason::SourceUnavailable);
+        return (
+            empty_assessment(inputs, coverage, None, false),
+            JudgedInputs::default(),
+        );
+    }
     let Some(snapshot) = inputs
         .roster
         .as_ref()
@@ -1385,6 +1394,8 @@ pub fn result(
     } else if inputs.users.is_empty() {
         "1Password returned zero users (empty listing). Confirm the Account ID and check whether SCIM automated provisioning is active on the account."
             .to_owned()
+    } else if !inputs.hr_roster_conflicts.is_empty() {
+        hr_roster::multiple_sources_detail(&inputs.hr_roster_conflicts)
     } else if inputs.roster.is_none() {
         "No HR connector has recorded a people roster for this workspace yet, so 1Password workforce enrolment and leaver suspension cannot be judged."
             .to_owned()
@@ -1495,6 +1506,18 @@ pub fn result(
     }
 
     if inputs.users_error.is_none()
+        && inputs.audit_events_error.is_none()
+        && !inputs.users.is_empty()
+        && !inputs.hr_roster_conflicts.is_empty()
+    {
+        facts.push(Observation {
+            key: "evidence-gap-roster".to_owned(),
+            label: "Evidence gap".to_owned(),
+            detail: hr_roster::multiple_sources_detail(&inputs.hr_roster_conflicts),
+            source: "Open Compliance people roster".to_owned(),
+            observed_at: finished_at,
+        });
+    } else if inputs.users_error.is_none()
         && inputs.audit_events_error.is_none()
         && !inputs.users.is_empty()
         && !assessment.roster_complete

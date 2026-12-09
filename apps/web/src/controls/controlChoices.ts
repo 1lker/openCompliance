@@ -1,6 +1,7 @@
 import type { WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
+import { withRequestTimeout } from "../shared/timeouts";
 import { ControlScopeError, listControlRevisions, listControls, type Control } from "./transport";
 
 export function isRevisionNumber(value: unknown): value is number {
@@ -23,6 +24,22 @@ export async function listControlChoices(access: WorkspaceAccess, before: string
   const { controls, nextBefore } = await listControls(access, before, signal);
   if (controls.some(({ revision }) => !isRevisionNumber(revision))) throw new ControlScopeError();
   return validatePage(controls, before, nextBefore);
+}
+
+/**
+ * Loads every control in the workspace by walking cursor pages monotonically via `listControlChoices`
+ * (whose `validatePage` enforces strictly decreasing numeric IDs and throws `ControlScopeError` on cycles).
+ */
+export async function drainWorkspaceControls(access: WorkspaceAccess, signal: AbortSignal): Promise<Control[]> {
+  const all: Control[] = [];
+  let cursor: string | null = null;
+  for (;;) {
+    const { items, nextBefore } = await listControlChoices(access, cursor, withRequestTimeout(signal));
+    all.push(...items);
+    if (nextBefore === null || items.length === 0) break;
+    cursor = nextBefore;
+  }
+  return all;
 }
 
 export async function listOlderControlChoices(access: WorkspaceAccess, control: Control, before: string | null, signal: AbortSignal) {

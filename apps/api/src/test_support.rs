@@ -1,6 +1,10 @@
 //! Shared `#[cfg(test)]` helpers for `open-compliance-api` library tests.
 
+pub(crate) mod mdm_races;
+
 use sqlx::PgPool;
+
+pub(crate) use mdm_races::{MdmRaceTarget, assert_mdm_disconnect_serializes_and_fences_runs};
 
 /// Runs migrations at most once per steady-state default-`public`-schema database URL in this test
 /// binary process. Callers still own their per-test [`PgPool`].

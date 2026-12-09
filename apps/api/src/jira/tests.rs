@@ -1,0 +1,967 @@
+//! Jira Cloud + Jira Service Management router and database integration tests against a
+//! disposable PostgreSQL database and synthetic local Jira server. No test calls a live
+//! Atlassian API.
+
+use std::path::Path;
+
+use axum::{
+    Extension, Router,
+    body::{Body, to_bytes},
+    http::{Request, StatusCode, header},
+};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use chrono::Utc;
+use open_compliance_core::scratch_database::ScratchDatabase;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+use super::{
+    Config, claim_due,
+    rules::{
+        APPROVED_STATUSES, IMPLEMENTED_STATUSES, ISSUE_TYPES, LOOKBACK_DAYS, Outcome, PROJECT_KEYS,
+        RULE, Receipt,
+    },
+    test_support::{ACCOUNT_EMAIL, API_TOKEN, CLOUD_ID, FakeJira, Page, SITE_URL, token_file},
+};
+use crate::{
+    access::{self, Role},
+    connector_contract::portable,
+    control_register::starter_controls::library,
+    installation_identity,
+    test_catalog::{
+        replay_judges, replayable_rules,
+        tests::{app, get, post, sign_in},
+    },
+};
+
+const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
+const ROUTER_ORIGIN: &str = "http://127.0.0.1:3000";
+
+async fn pool() -> PgPool {
+    crate::test_support::connect_and_migrate_env(DATABASE).await
+}
+
+async fn count(pool: &PgPool, sql: &str, workspace: &str) -> i64 {
+    sqlx::query_scalar(sql)
+        .bind(workspace)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn put(deployment: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Value) {
+    let response = deployment
+        .clone()
+        .oneshot(
+            Request::put(path)
+                .header(header::COOKIE, cookie)
+                .header(header::ORIGIN, ROUTER_ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+async fn post_raw(
+    deployment: &Router,
+    path: &str,
+    cookie: &str,
+    body: Value,
+) -> (StatusCode, Vec<u8>) {
+    let response = deployment
+        .clone()
+        .oneshot(
+            Request::post(path)
+                .header(header::COOKIE, cookie)
+                .header(header::ORIGIN, ROUTER_ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024)
+        .await
+        .unwrap()
+        .to_vec();
+    (status, bytes)
+}
+
+async fn export_check(
+    deployment: &Router,
+    cookie: &str,
+    workspace: &str,
+    check_id: &str,
+) -> (Vec<u8>, String) {
+    let response = deployment
+        .clone()
+        .oneshot(
+            Request::post(format!("/api/checks/{check_id}/connector-record"))
+                .header(header::COOKIE, cookie)
+                .header(header::ORIGIN, ROUTER_ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "workspaceId": workspace }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let digest = response.headers()["x-content-sha256"]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024)
+        .await
+        .unwrap()
+        .to_vec();
+    (bytes, digest)
+}
+
+async fn recorded_jira_runs(pool: &PgPool, workspace: &str, runs: i64) {
+    for _ in 0..1000 {
+        if count(
+            pool,
+            "SELECT count(*) FROM jira_runs WHERE workspace_id = $1",
+            workspace,
+        )
+        .await
+            >= runs
+            && count(
+                pool,
+                "SELECT count(*) FROM jira_check_schedules
+                 WHERE workspace_id = $1 AND lease_until IS NOT NULL",
+                workspace,
+            )
+            .await
+                == 0
+        {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("the Jira Cloud run did not record");
+}
+
+async fn configure_jira_settings(deployment: &Router, cookie: &str) {
+    for (key, value) in [
+        (
+            PROJECT_KEYS.key,
+            json!({ "state": "operator", "value": { "kind": "names", "names": ["CHG"] } }),
+        ),
+        (
+            ISSUE_TYPES.key,
+            json!({ "state": "operator", "value": { "kind": "names", "names": ["Change", "Access Request"] } }),
+        ),
+        (
+            IMPLEMENTED_STATUSES.key,
+            json!({ "state": "operator", "value": { "kind": "names", "names": ["Done", "Implemented"] } }),
+        ),
+        (
+            LOOKBACK_DAYS.key,
+            json!({ "state": "operator", "value": { "kind": "days", "days": 30 } }),
+        ),
+    ] {
+        let (status, saved) = put(
+            deployment,
+            &format!("/api/test-catalog/{}/settings/{key}", RULE.id),
+            cookie,
+            value,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{key}: {saved}");
+    }
+}
+
+async fn jira_coverage_test(deployment: &Router, cookie: &str) -> Value {
+    let (status, coverage) = get(deployment, "/api/connector-coverage", cookie).await;
+    assert_eq!(status, StatusCode::OK, "{coverage}");
+    let connector = coverage["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["provider"] == "jira")
+        .expect("jira missing from connector coverage");
+    connector["tests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["ruleId"] == RULE.id)
+        .expect("jira.change-and-access-approvals missing from connector coverage")
+        .clone()
+}
+
+fn assert_no_secrets_leaked(haystacks: &[String], secrets: &[&str]) {
+    for secret in secrets {
+        for text in haystacks {
+            assert!(
+                !text.contains(secret),
+                "unexpected secret leaked in stored or returned output"
+            );
+        }
+    }
+}
+
+#[test]
+fn setup_doc_documents_jira_scopes_permissions_plan_and_settings() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/connector-setup.md");
+    let doc = std::fs::read_to_string(&path).expect("docs/connector-setup.md readable");
+    let start = doc
+        .find("## Jira Cloud setup")
+        .expect("Jira Cloud setup section missing");
+    let section = &doc[start..];
+
+    for expected in [
+        "read:jira-work",
+        "read:servicedesk-request",
+        "read:jira-user",
+        "Browse projects",
+        "Issue security level",
+        "OPEN_COMPLIANCE_JIRA_WORKSPACE",
+        "OPEN_COMPLIANCE_JIRA_CLOUD_ID",
+        "OPEN_COMPLIANCE_JIRA_TOKEN_FILE",
+        "OPEN_COMPLIANCE_JIRA_ACCOUNT_EMAIL",
+        "OPEN_COMPLIANCE_JIRA_SITE_URL",
+        "project_keys",
+        "issue_types",
+        "approved_statuses",
+        "implemented_statuses",
+        "lookback_days",
+        "projectTypeKey",
+        "service_desk",
+        "Issue Linking",
+        "change-approval",
+        "separation-of-duties",
+        "non-code-change-management",
+        "GET /rest/api/3/search/jql",
+        "GET /rest/servicedeskapi/request/{key}/approval",
+    ] {
+        assert!(
+            section.contains(expected),
+            "docs/connector-setup.md Jira Cloud section missing {expected:?}"
+        );
+    }
+    let jira_only = section.split("## Linear setup").next().unwrap_or(section);
+    assert!(
+        !jira_only.contains("access-requests"),
+        "docs/connector-setup.md Jira Cloud section must not reference access-requests"
+    );
+
+    let direct = crate::test_catalog::direct::shipped().expect("shipped direct mappings");
+    let codes: Vec<&str> = direct
+        .of(RULE.id)
+        .iter()
+        .map(|supported| supported.identifier)
+        .collect();
+    for kept in [
+        "CC8.1",
+        "A.5.3",
+        "A.8.32",
+        "CIR-1.2.5",
+        "CIR-6.4.1",
+        "RTS-1774-ART-17",
+        "RTS-1774-ART-38",
+    ] {
+        assert!(codes.contains(&kept), "Jira missing {kept}: {codes:?}");
+    }
+    for removed in [
+        "CC6.2",
+        "A.5.18",
+        "CIR-11.2.2",
+        "RTS-1774-ART-21",
+        "RTS-1774-ART-33",
+    ] {
+        assert!(
+            !codes.contains(&removed),
+            "Jira must exclude {removed}: {codes:?}"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn end_to_end_jira_fixtures_pass_fail_insufficient_replay_and_cover() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    let fake = FakeJira::start().await;
+    fake.expect_basic_auth(ACCOUNT_EMAIL, API_TOKEN);
+    fake.serve_approved(Utc::now());
+
+    let (_dir, token_path) = token_file();
+    let config = Config::fixture(
+        &workspace,
+        fake.origin.clone(),
+        CLOUD_ID,
+        token_path,
+        Some(ACCOUNT_EMAIL),
+        Some(SITE_URL),
+    );
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    // Activate ISO 27001 and verify starter control mappings include Jira.
+    let (status, _) = post(
+        &deployment,
+        "/api/framework-packs/shipped/iso-iec-27001/2022/activation",
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "activate-iso-jira",
+            "active": true,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, catalog_detail) = get(
+        &deployment,
+        &format!("/api/test-catalog/{}", RULE.id),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{catalog_detail}");
+    let starter_ids: Vec<&str> = catalog_detail["starterControls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["entryId"].as_str())
+        .collect();
+    assert!(starter_ids.contains(&"change-approval"), "{starter_ids:?}");
+    assert!(
+        starter_ids.contains(&"separation-of-duties"),
+        "{starter_ids:?}"
+    );
+    assert!(
+        starter_ids.contains(&"non-code-change-management"),
+        "{starter_ids:?}"
+    );
+    assert!(!starter_ids.contains(&"access-requests"), "{starter_ids:?}");
+    let iso_requirements: Vec<&str> = catalog_detail["entry"]["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["identifier"].as_str())
+        .collect();
+    assert!(
+        iso_requirements.contains(&"A.5.3") && iso_requirements.contains(&"A.8.32"),
+        "{iso_requirements:?}"
+    );
+    assert!(
+        !iso_requirements.contains(&"A.5.18"),
+        "{iso_requirements:?}"
+    );
+
+    let shipped = library::shipped().expect("shipped starter library");
+    assert_eq!(shipped.version, 52);
+
+    // Reject invalid settings (lookback_days = 0, invalid project key).
+    let (status, _) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            RULE.id, LOOKBACK_DAYS.key
+        ),
+        &operator,
+        json!({ "state": "operator", "value": { "kind": "days", "days": 0 } }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, _) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            RULE.id, PROJECT_KEYS.key
+        ),
+        &operator,
+        json!({ "state": "operator", "value": { "kind": "names", "names": ["123-bad"] } }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    configure_jira_settings(&deployment, &operator).await;
+
+    let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
+
+    // 1. Approved fixture -> Pass + offline replay + coverage + zero leaked secrets.
+    let (status, accepted) = post(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{accepted}");
+    assert_eq!(accepted["running"], true);
+    recorded_jira_runs(&pool, &workspace, 1).await;
+
+    let (status, connection) = get(&deployment, "/api/connectors/jira", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{connection}");
+    assert_eq!(connection["configured"], true);
+    assert_eq!(connection["cloudId"], CLOUD_ID);
+    assert_eq!(connection["siteUrl"], SITE_URL);
+    assert_eq!(connection["authMode"], "scoped_api_token");
+    assert_eq!(connection["health"], "verified");
+    assert_eq!(connection["scopes"][0]["scope"], "read:jira-work");
+    assert_eq!(connection["scopes"][0]["granted"], true);
+    assert_eq!(connection["scopes"][1]["scope"], "read:servicedesk-request");
+    assert_eq!(connection["scopes"][1]["granted"], true);
+    assert_eq!(connection["scopes"][2]["scope"], "read:jira-user");
+    assert_eq!(connection["scopes"][2]["granted"], true);
+    assert_eq!(connection["latestRun"]["outcome"], "passed");
+    assert_eq!(connection["latestRun"]["trigger"], "manual");
+    assert_eq!(connection["latestRun"]["assessment"]["sampledTickets"], 1);
+    assert_eq!(connection["latestRun"]["assessment"]["approved"], 1);
+    assert_eq!(
+        connection["latestRun"]["assessment"]["tickets"][0]["standing"],
+        "approved"
+    );
+    assert_eq!(
+        connection["latestRun"]["assessment"]["tickets"][0]["linkedPullRequests"][0]["url"],
+        "https://github.com/northwind/infra/pull/412"
+    );
+    let check_id = connection["latestRun"]["checkId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, &check_id).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "passed");
+
+    let stored_receipt: Value = sqlx::query_scalar(
+        "SELECT receipt FROM jira_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let receipt: Receipt = serde_json::from_value(stored_receipt.clone()).unwrap();
+    assert_eq!(receipt.replay().unwrap().outcome, Outcome::Passed);
+
+    let stored_record: Value = sqlx::query_scalar(
+        "SELECT record FROM connector_check_records
+         WHERE workspace_id = $1 AND check_id = $2",
+    )
+    .bind(&workspace)
+    .bind(&check_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let basic_encoded = STANDARD.encode(format!("{ACCOUNT_EMAIL}:{API_TOKEN}").as_bytes());
+    assert_no_secrets_leaked(
+        &[
+            connection.to_string(),
+            stored_receipt.to_string(),
+            stored_record.to_string(),
+            String::from_utf8_lossy(&bytes).into_owned(),
+        ],
+        &[API_TOKEN, &basic_encoded, "Authorization"],
+    );
+
+    let covered = jira_coverage_test(&deployment, &operator).await;
+    assert_eq!(covered["covers"], true, "{covered}");
+
+    // 2. Self-approved fixture -> Fail + offline replay.
+    fake.serve_self_approved(Utc::now());
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_jira_runs(&pool, &workspace, 2).await;
+
+    let (status, conn_self) = get(&deployment, "/api/connectors/jira", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(conn_self["latestRun"]["outcome"], "failed");
+    assert_eq!(
+        conn_self["latestRun"]["assessment"]["tickets"][0]["standing"],
+        "self_approved"
+    );
+    let self_check_id = conn_self["latestRun"]["checkId"].as_str().unwrap();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, self_check_id).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "failed");
+
+    // 3. Unapproved fixture -> Fail + offline replay.
+    fake.serve_unapproved(Utc::now());
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_jira_runs(&pool, &workspace, 3).await;
+
+    let (status, conn_unapproved) = get(&deployment, "/api/connectors/jira", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(conn_unapproved["latestRun"]["outcome"], "failed");
+    assert_eq!(
+        conn_unapproved["latestRun"]["assessment"]["tickets"][0]["standing"],
+        "unapproved"
+    );
+
+    // 4. Unreadable listing -> InsufficientEvidence + degraded health.
+    fake.serve_unreadable_listing();
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_jira_runs(&pool, &workspace, 4).await;
+
+    let (status, conn_unreadable) = get(&deployment, "/api/connectors/jira", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        conn_unreadable["latestRun"]["outcome"],
+        "insufficient_evidence"
+    );
+    assert_eq!(conn_unreadable["health"], "degraded");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn wrong_role_refused_403_and_other_workspace_isolated_404() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+
+    let fake = FakeJira::start().await;
+    let (_dir, token_path) = token_file();
+    let config = Config::fixture(
+        &workspace,
+        fake.origin.clone(),
+        CLOUD_ID,
+        token_path,
+        None,
+        None,
+    );
+    let deployment = app(&pool, None).layer(Extension(config));
+    let unconfigured = app(&pool, None);
+
+    let reviewer = sign_in(&pool, &deployment, &workspace, "auditor", Role::Reviewer).await;
+    let other_operator = sign_in(&pool, &deployment, &other_workspace, "sam", Role::Operator).await;
+
+    // Reviewer refused with 403 role_not_allowed on every Jira route.
+    let (status, body) = get(&deployment, "/api/connectors/jira", &reviewer).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"], "role_not_allowed");
+
+    let (status, body) = post(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &reviewer,
+        json!({ "workspaceId": workspace, "memberId": "auditor" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"], "role_not_allowed");
+
+    let (status, body) = post(
+        &deployment,
+        "/api/connectors/jira/schedule",
+        &reviewer,
+        json!({ "workspaceId": workspace, "memberId": "auditor", "intervalHours": 24, "enabled": true }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"], "role_not_allowed");
+
+    // Cross-workspace isolation: other workspace reads configured=false and gets byte-identical
+    // 404 on runs and schedule as an unconfigured deployment.
+    let (status, other_read) = get(&deployment, "/api/connectors/jira", &other_operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(other_read["configured"], false);
+    assert_eq!(other_read["cloudId"], Value::Null);
+
+    let run_payload = json!({ "workspaceId": other_workspace, "memberId": "sam" });
+    let (status_a, bytes_a) = post_raw(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &other_operator,
+        run_payload.clone(),
+    )
+    .await;
+    let (status_b, bytes_b) = post_raw(
+        &unconfigured,
+        "/api/connectors/jira/runs",
+        &other_operator,
+        run_payload,
+    )
+    .await;
+    assert_eq!(status_a, StatusCode::NOT_FOUND);
+    assert_eq!(status_b, StatusCode::NOT_FOUND);
+    assert_eq!(bytes_a, bytes_b);
+
+    let sched_payload = json!({
+        "workspaceId": other_workspace,
+        "memberId": "sam",
+        "intervalHours": 24,
+        "enabled": true,
+    });
+    let (status_a, bytes_a) = post_raw(
+        &deployment,
+        "/api/connectors/jira/schedule",
+        &other_operator,
+        sched_payload.clone(),
+    )
+    .await;
+    let (status_b, bytes_b) = post_raw(
+        &unconfigured,
+        "/api/connectors/jira/schedule",
+        &other_operator,
+        sched_payload,
+    )
+    .await;
+    assert_eq!(status_a, StatusCode::NOT_FOUND);
+    assert_eq!(status_b, StatusCode::NOT_FOUND);
+    assert_eq!(bytes_a, bytes_b);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn conflict_409_schedule_disconnect_and_reconnect_preserve_history() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    let fake = FakeJira::start().await;
+    fake.serve_approved(Utc::now());
+    let (_dir, token_path) = token_file();
+    let config = Config::fixture(
+        &workspace,
+        fake.origin.clone(),
+        CLOUD_ID,
+        token_path,
+        None,
+        Some(SITE_URL),
+    );
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    // Schedule validation & save.
+    let (status, bad) = post(
+        &deployment,
+        "/api/connectors/jira/schedule",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya", "intervalHours": 0, "enabled": true }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(bad["error"], "invalid_schedule_interval");
+
+    let (status, scheduled) = post(
+        &deployment,
+        "/api/connectors/jira/schedule",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya", "intervalHours": 24, "enabled": true }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{scheduled}");
+    assert_eq!(scheduled["schedule"]["enabled"], true);
+    assert_eq!(scheduled["schedule"]["intervalHours"], 24);
+    assert!(scheduled["nextRunAt"].is_string());
+
+    // Active lease causes 409 jira_run_in_progress.
+    sqlx::query(
+        "UPDATE jira_check_schedules
+         SET lease_until = statement_timestamp() + interval '5 minutes'
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, conflict) = post(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
+    assert_eq!(conflict["error"], "jira_run_in_progress");
+
+    // Release lease, disconnect in inventory -> blocks Run now with 409 connector_disconnected.
+    sqlx::query("UPDATE jira_check_schedules SET lease_until = NULL WHERE workspace_id = $1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/inventory/jira/disconnect",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, disconnected) = get(&deployment, "/api/connectors/jira", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(disconnected["disconnected"], true);
+    assert_eq!(disconnected["nextRunAt"], Value::Null);
+
+    let (status, blocked) = post(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(blocked["error"], "connector_disconnected");
+
+    // Reconnect restores collection.
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/inventory/jira/reconnect",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, reconnected) = get(&deployment, "/api/connectors/jira", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(reconnected["disconnected"], false);
+    assert!(reconnected["nextRunAt"].is_string());
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn restored_installation_pause_blocks_manual_and_scheduled_jira_runs() {
+    let base_url = std::env::var(DATABASE).unwrap();
+    ScratchDatabase::run(&base_url, "oc_jira_pause", |pool| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        let workspace = access::random_token().unwrap();
+        let fake = FakeJira::start().await;
+        fake.serve_approved(Utc::now());
+        let (_dir, token_path) = token_file();
+        let config = Config::fixture(
+            &workspace,
+            fake.origin.clone(),
+            CLOUD_ID,
+            token_path,
+            None,
+            None,
+        );
+        let deployment = app(&pool, None).layer(Extension(config));
+        let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+        sqlx::query(
+            "INSERT INTO jira_check_schedules
+                 (workspace_id, interval_hours, enabled, next_due_at, updated_by_member_id)
+             VALUES ($1, 6, true, '2026-01-01T00:00:00Z', 'priya')",
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        {
+            let mut tx = pool.begin().await.unwrap();
+            installation_identity::mark_restored(&mut tx, Utc::now(), None)
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+        }
+        installation_identity::reconcile_on_startup(&pool, ROUTER_ORIGIN)
+            .await
+            .unwrap();
+
+        // Scheduled claim returns None while paused.
+        assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
+
+        // Manual run refused by post_collecting guard with 409 collection_paused.
+        let (status, paused) = post(
+            &deployment,
+            "/api/connectors/jira/runs",
+            &operator,
+            json!({ "workspaceId": workspace, "memberId": "priya" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{paused}");
+        assert_eq!(paused["error"], "collection_paused");
+        assert_eq!(fake.search_queries().len(), 0);
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn software_project_workflow_and_remotelink_modes_work_end_to_end() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    let fake = FakeJira::start().await;
+    fake.serve_software_approved(Utc::now());
+
+    let (_dir, token_path) = token_file();
+    let config = Config::fixture(
+        &workspace,
+        fake.origin.clone(),
+        CLOUD_ID,
+        token_path,
+        None,
+        Some(SITE_URL),
+    );
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    for (key, value) in [
+        (
+            PROJECT_KEYS.key,
+            json!({ "state": "operator", "value": { "kind": "names", "names": ["ENG"] } }),
+        ),
+        (
+            ISSUE_TYPES.key,
+            json!({ "state": "operator", "value": { "kind": "names", "names": ["Change"] } }),
+        ),
+        (
+            APPROVED_STATUSES.key,
+            json!({ "state": "operator", "value": { "kind": "names", "names": ["Approved"] } }),
+        ),
+        (
+            IMPLEMENTED_STATUSES.key,
+            json!({ "state": "operator", "value": { "kind": "names", "names": ["Done"] } }),
+        ),
+        (
+            LOOKBACK_DAYS.key,
+            json!({ "state": "operator", "value": { "kind": "days", "days": 30 } }),
+        ),
+    ] {
+        let (status, saved) = put(
+            &deployment,
+            &format!("/api/test-catalog/{}/settings/{key}", RULE.id),
+            &operator,
+            value,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{key}: {saved}");
+    }
+
+    let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
+
+    // 1. Pure Jira Software passes without calling /approval, with read:servicedesk-request null.
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_jira_runs(&pool, &workspace, 1).await;
+    assert_eq!(fake.hits("approval:ENG-101:0"), 0);
+
+    let (status, conn) = get(&deployment, "/api/connectors/jira", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{conn}");
+    assert_eq!(conn["health"], "verified");
+    assert_eq!(conn["scopes"][0]["granted"], true);
+    assert_eq!(conn["scopes"][1]["granted"], Value::Null);
+    assert_eq!(conn["scopes"][2]["granted"], true);
+    assert_eq!(conn["latestRun"]["outcome"], "passed");
+    assert_eq!(
+        conn["latestRun"]["assessment"]["issueLinkingDisabled"],
+        false
+    );
+    assert_eq!(
+        conn["latestRun"]["assessment"]["tickets"][0]["approvalRule"],
+        "workflow_status_transition"
+    );
+    let check_id = conn["latestRun"]["checkId"].as_str().unwrap();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, check_id).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "passed");
+
+    // 2. Disabled Issue Linking 403 on /remotelink -> Passed, Verified, issueLinkingDisabled=true.
+    fake.set_remote_links(
+        "ENG-101",
+        vec![Page::json_status(
+            StatusCode::FORBIDDEN,
+            json!({
+                "errorMessages": ["Issue linking is currently disabled."],
+                "errors": {}
+            }),
+        )],
+    );
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_jira_runs(&pool, &workspace, 2).await;
+
+    let (status, conn_dis) = get(&deployment, "/api/connectors/jira", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(conn_dis["health"], "verified");
+    assert_eq!(conn_dis["scopes"][0]["granted"], true);
+    assert_eq!(conn_dis["latestRun"]["outcome"], "passed");
+    assert_eq!(
+        conn_dis["latestRun"]["assessment"]["issueLinkingDisabled"],
+        true
+    );
+
+    // 3. Generic 403 on /remotelink after proven read:jira-work -> InsufficientEvidence, scope true.
+    fake.set_remote_links("ENG-101", vec![Page::status(StatusCode::FORBIDDEN)]);
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_jira_runs(&pool, &workspace, 3).await;
+
+    let (status, conn_403) = get(&deployment, "/api/connectors/jira", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(conn_403["scopes"][0]["granted"], true);
+    assert_eq!(conn_403["latestRun"]["outcome"], "insufficient_evidence");
+
+    // 4. HTTP 404 on /remotelink -> InsufficientEvidence, Degraded.
+    fake.set_remote_links("ENG-101", vec![Page::status(StatusCode::NOT_FOUND)]);
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_jira_runs(&pool, &workspace, 4).await;
+
+    let (status, conn_404) = get(&deployment, "/api/connectors/jira", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(conn_404["health"], "degraded");
+    assert_eq!(conn_404["latestRun"]["outcome"], "insufficient_evidence");
+}

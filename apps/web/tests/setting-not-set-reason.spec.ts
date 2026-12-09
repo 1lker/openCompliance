@@ -15,6 +15,7 @@ type Entry = components["schemas"]["TestCatalogEntry"];
 type Detail = components["schemas"]["TestRuleDetail"];
 type IntuneConnection = components["schemas"]["IntuneConnection"];
 type JamfProConnection = components["schemas"]["JamfProConnection"];
+type KandjiConnection = components["schemas"]["KandjiConnection"];
 type TestCatalog = components["schemas"]["TestCatalog"];
 
 const workspaceAdmin: WorkspaceAccess = {
@@ -987,4 +988,79 @@ test("Jamf Pro tests table names missing settings on both run-backed and catalog
 
   await expect(antimalwareRow).toContainText("Approved anti-malware applications");
   await expect(filevaultRow).toContainText("Inventory report age window");
+});
+
+test("Kandji (Iru) tests table names missing check-in age window setting on run-backed row", async ({ page }) => {
+  const kandjiHost = "northwind.api.kandji.io";
+  const kandjiConnection: KandjiConnection = {
+    access: workspaceAdmin,
+    configured: true,
+    apiHost: kandjiHost,
+    health: "verified",
+    healthReason: null,
+    disconnected: false,
+    schedule: { enabled: true, intervalHours: 24 },
+    nextRunAt: "2026-12-06T09:00:00Z",
+    running: false,
+    permissions: [
+      { permission: "Device information", purpose: "Read managed devices.", granted: true },
+      { permission: "FileVault", purpose: "Read FileVault status.", granted: true },
+    ],
+    parameters: {
+      excludedBlueprintIds: [],
+      maxDaysSinceLastCheckin: null,
+    },
+    latestRun: {
+      checkId: "check-kandji-filevault",
+      startedAt: "2026-12-05T08:59:30Z",
+      finishedAt: CONNECTOR_FINISHED_AT,
+      trigger: "manual",
+      outcome: "insufficient_evidence",
+      failure: null,
+      filevault: {
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        missingParameters: ["maxDaysSinceLastCheckin"],
+        inScope: 1,
+        encrypted: 0,
+        notEncrypted: 0,
+        keyNotEscrowed: 0,
+        missingEncryptionReport: 0,
+        missingFromRoster: 0,
+        undecided: 1,
+        reason: "Check-in age window is not set.",
+        computers: [],
+      },
+    },
+  };
+  const catalog: TestCatalog = {
+    access: workspaceAdmin,
+    entries: [
+      connectorCatalogEntry({
+        ruleId: "kandji.filevault-enabled",
+        title: "FileVault disk encryption enabled on managed Macs",
+        provider: "kandji",
+        targetId: kandjiHost,
+        targetName: kandjiHost,
+        checkId: "check-kandji-filevault",
+        checkedAt: CONNECTOR_FINISHED_AT,
+        result: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        unsetSettings: ["Check-in age window"],
+      }),
+    ],
+    unknown: [],
+  };
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: workspaceAdmin }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+  await page.route("**/api/connectors/kandji", (route) => route.fulfill({ json: kandjiConnection }));
+  await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({ json: catalog }));
+
+  await page.goto("/kandji");
+  const table = page.getByRole("table", { name: "Kandji (Iru) tests" });
+  const filevaultRow = table.getByRole("row").filter({ hasText: "FileVault disk encryption enabled on managed Macs" });
+  await expect(filevaultRow).toContainText("Check-in age window");
 });

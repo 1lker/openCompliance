@@ -1,5 +1,5 @@
 //! Operator-only routes of the JumpCloud connection: read its state, connect from the server's
-//! API key file, verify the connection, run all four tests now, configure the schedule, and
+//! API key file, verify the connection, run all five tests now, configure the schedule, and
 //! disconnect.
 //!
 //! Every route that calls JumpCloud calls `access::current_member` before the network call with no
@@ -24,8 +24,8 @@ use super::{
     CONNECTED, Config, DISCONNECTED, Failure, Region, SCHEDULE_CONFIGURED, Trigger,
     client::{ApiKey, valid_jumpcloud_id},
     rules::{
-        self, DIRECTORY_INSIGHTS_SCOPE, ORGANIZATIONS_SCOPE, PROVIDERS_SCOPE, Receipt, SourceError,
-        USERS_SCOPE,
+        self, DIRECTORY_INSIGHTS_SCOPE, ORGANIZATIONS_SCOPE, PROVIDERS_SCOPE, Receipt,
+        SYSTEM_INSIGHTS_SCOPE, SYSTEMS_SCOPE, SourceError, USERS_SCOPE,
     },
     schedule::{self, RunError},
     store::{self, NewConnection, TestResult},
@@ -39,7 +39,7 @@ use crate::{
         schedule::INTERVAL_HOURS,
     },
     connector_inventory::{self, CollectionState},
-    errors,
+    device_roster, errors,
     people::PersonRef,
 };
 
@@ -49,7 +49,7 @@ const INVENTORY_RESOURCE: &str = "jumpcloud";
 
 /// What each read-only JumpCloud scope lets the connector read, as documented in
 /// `docs/connector-setup.md`.
-const SCOPE_PURPOSES: [(&str, &str); 4] = [
+const SCOPE_PURPOSES: [(&str, &str); 6] = [
     (
         ORGANIZATIONS_SCOPE,
         "Reads organisation settings including settings.requireAdminMFA and settings.features.directoryInsights.",
@@ -64,7 +64,15 @@ const SCOPE_PURPOSES: [(&str, &str); 4] = [
     ),
     (
         DIRECTORY_INSIGHTS_SCOPE,
-        "Probes Directory Insights events over the 90-day retention window. Requires a qualifying JumpCloud package plan with Directory Insights enabled (HTTP 402 otherwise) and a non-Command Runner administrator role (HTTP 403 otherwise).",
+        "Checks Directory Insights events over the 90-day retention window. Requires a JumpCloud plan with Directory Insights included and an administrator role with read access to Insights.",
+    ),
+    (
+        SYSTEMS_SCOPE,
+        "Lists managed systems with serial numbers, operating system, last contact, and full-disk encryption status, and supplies the shared device roster. Never reads recovery keys.",
+    ),
+    (
+        SYSTEM_INSIGHTS_SCOPE,
+        "Adds per-volume disk encryption detail for macOS, Windows, and Linux where the System Insights add-on is licensed. Without System Insights, macOS and Windows computers are still judged from the systems inventory, while Linux computers and computers without reported encryption status stay undecided. Never reads recovery keys.",
     ),
 ];
 
@@ -124,7 +132,7 @@ pub struct Scope {
     pub purpose: &'static str,
     /// Whether the latest run succeeded under this scope; null before the first run, when the
     /// scope does not apply (e.g. `providers.readonly` on a single-org tenant), when the API key
-    /// was refused (HTTP 401), or when Directory Insights returned HTTP 402.
+    /// was refused (HTTP 401), or when Directory Insights or System Insights returned HTTP 402.
     #[schema(required = true)]
     pub granted: Option<bool>,
 }
@@ -225,7 +233,7 @@ async fn view(
         let trigger = run.trigger_enum();
         let failure = run.failure_enum();
         if failure.is_none() {
-            let grants = rules::scope_grants(&run.receipt.0.inputs);
+            let grants = rules::receipt_scope_grants(&run.receipt.0);
             for scope in &mut scopes {
                 scope.granted = grants
                     .iter()
@@ -494,7 +502,7 @@ pub async fn connect(
     {
         return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     }
-    store::connect(
+    let previous_org_id = store::connect(
         &mut tx,
         &member,
         NewConnection {
@@ -509,6 +517,11 @@ pub async fn connect(
     )
     .await
     .map_err(errors::database_input)?;
+    if previous_org_id.as_deref() != Some(org_id.as_str()) {
+        device_roster::remove(&mut tx, &member.workspace_id, Provider::Jumpcloud)
+            .await
+            .map_err(errors::database_unavailable)?;
+    }
     health::record_change(
         &mut tx,
         &member.workspace_id,
@@ -680,7 +693,7 @@ pub async fn verify(
     path = "/api/connectors/jumpcloud/runs",
     operation_id = "runJumpcloudTests",
     responses(
-        (status = 200, description = "All four JumpCloud tests ran and recorded checks and an offline-replayable receipt", body = Connection),
+        (status = 200, description = "All five JumpCloud tests ran and recorded checks and an offline-replayable receipt", body = Connection),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
         (status = 404, description = "No JumpCloud connection in this workspace, or it changed during the run", body = ApiError),
@@ -803,6 +816,7 @@ pub async fn finish_disconnect(
         .await?;
     }
     let deleted = store::disconnect(&mut *connection, workspace).await?;
+    device_roster::remove(&mut *connection, workspace, Provider::Jumpcloud).await?;
     if deleted {
         health::record_change(
             &mut *connection,

@@ -276,6 +276,8 @@ pub(crate) struct RunInputs {
     pub(crate) repository_permissions: Vec<RepositoryPermission>,
     pub(crate) repository_permissions_failure: Option<CallFailure>,
     pub(crate) hr_roster: Option<RecordedHrRoster>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) hr_roster_conflicts: Vec<crate::connector_contract::Provider>,
     pub(crate) manual_evidence: Vec<ManualEvidenceRecord>,
 }
 
@@ -569,7 +571,14 @@ pub(crate) fn evaluate_run(
     ));
 
     // 7. bitbucket-accounts-linked-to-current-people (automated, using HR roster)
-    let recorded_roster = inputs.hr_roster.as_ref().map(RecordedHrRoster::as_recorded);
+    let latest_roster = if !inputs.hr_roster_conflicts.is_empty() {
+        hr_roster::Latest::Multiple(inputs.hr_roster_conflicts.clone())
+    } else {
+        match inputs.hr_roster.as_ref().map(RecordedHrRoster::as_recorded) {
+            Some(recorded) => hr_roster::Latest::One(recorded),
+            None => hr_roster::Latest::None,
+        }
+    };
     results.push(workspace::evaluate_accounts_linked(
         workspace_id,
         &inputs.bb_workspace,
@@ -577,7 +586,7 @@ pub(crate) fn evaluate_run(
         &inputs.members,
         inputs.members_failure.as_ref(),
         inputs.member_emails_failure.as_ref(),
-        recorded_roster.as_ref(),
+        &latest_roster,
         &settings.accounts_linked,
         started_at,
         finished_at,

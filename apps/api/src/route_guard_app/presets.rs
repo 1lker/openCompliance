@@ -368,6 +368,9 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/jamf-pro"),
         (Method::POST, "/api/connectors/jamf-pro/runs"),
         (Method::POST, "/api/connectors/jamf-pro/schedule"),
+        (Method::GET, "/api/connectors/kandji"),
+        (Method::POST, "/api/connectors/kandji/runs"),
+        (Method::POST, "/api/connectors/kandji/schedule"),
         (Method::GET, "/api/connectors/azure-devops"),
         (Method::POST, "/api/connectors/azure-devops/connect"),
         (Method::POST, "/api/connectors/azure-devops/disconnect"),
@@ -429,6 +432,26 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/pagerduty"),
         (Method::POST, "/api/connectors/pagerduty/runs"),
         (Method::POST, "/api/connectors/pagerduty/schedule"),
+        (Method::GET, "/api/connectors/bamboohr"),
+        (
+            Method::GET,
+            "/api/connectors/bamboohr/joiners-and-leavers?from=2026-01-01&to=2026-03-31",
+        ),
+        (Method::POST, "/api/connectors/bamboohr/runs"),
+        (Method::POST, "/api/connectors/bamboohr/schedule"),
+        (Method::GET, "/api/connectors/deel"),
+        (
+            Method::GET,
+            "/api/connectors/deel/joiners-and-leavers?from=2026-01-01&to=2026-03-31",
+        ),
+        (Method::POST, "/api/connectors/deel/runs"),
+        (Method::POST, "/api/connectors/deel/schedule"),
+        (Method::GET, "/api/connectors/jira"),
+        (Method::POST, "/api/connectors/jira/runs"),
+        (Method::POST, "/api/connectors/jira/schedule"),
+        (Method::GET, "/api/connectors/linear"),
+        (Method::POST, "/api/connectors/linear/runs"),
+        (Method::POST, "/api/connectors/linear/schedule"),
         (Method::GET, "/api/members"),
         (Method::POST, "/api/members"),
         (Method::GET, "/api/audit-engagements"),
@@ -894,6 +917,7 @@ const CLOUDFLARE: &str = "/api/connectors/cloudflare";
 const NETLIFY: &str = "/api/connectors/netlify";
 const INTUNE: &str = "/api/connectors/intune";
 const JAMF_PRO: &str = "/api/connectors/jamf-pro";
+const KANDJI: &str = "/api/connectors/kandji";
 const AZURE_DEVOPS: &str = "/api/connectors/azure-devops";
 const BITBUCKET: &str = "/api/connectors/bitbucket";
 const GITLAB: &str = "/api/connectors/gitlab";
@@ -902,6 +926,10 @@ const MICROSOFT_DEFENDER_ENDPOINT: &str = "/api/connectors/microsoft-defender-en
 const KNOWBE4: &str = "/api/connectors/knowbe4";
 const ONEPASSWORD: &str = "/api/connectors/onepassword";
 const PAGERDUTY: &str = "/api/connectors/pagerduty";
+const BAMBOOHR: &str = "/api/connectors/bamboohr";
+const DEEL: &str = "/api/connectors/deel";
+const JIRA: &str = "/api/connectors/jira";
+const LINEAR: &str = "/api/connectors/linear";
 const REVIEWS: &str = "/api/controls/1/reviews";
 const POLICY_TEMPLATES: &str = "/api/program/policies/templates";
 const VENDOR_QUESTIONS: &str = "/api/vendors/1/review-questions";
@@ -922,7 +950,7 @@ const RELEASE_LEGAL_HOLD: &str = "/api/retention/legal-holds/1/release";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 123] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 138] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1063,6 +1091,10 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 123] = [
     (Preset::Administrator, "GET", JAMF_PRO, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", JAMF_PRO, Pinned::Refused),
     (Preset::Contributor, "GET", JAMF_PRO, Pinned::Refused),
+    // And Kandji (Iru).
+    (Preset::Administrator, "GET", KANDJI, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", KANDJI, Pinned::Refused),
+    (Preset::Contributor, "GET", KANDJI, Pinned::Refused),
     // And Azure DevOps.
     (Preset::Administrator, "GET", AZURE_DEVOPS, Pinned::Admitted),
     (
@@ -1135,6 +1167,22 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 123] = [
     (Preset::Administrator, "GET", PAGERDUTY, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", PAGERDUTY, Pinned::Refused),
     (Preset::Contributor, "GET", PAGERDUTY, Pinned::Refused),
+    // And BambooHR.
+    (Preset::Administrator, "GET", BAMBOOHR, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", BAMBOOHR, Pinned::Refused),
+    (Preset::Contributor, "GET", BAMBOOHR, Pinned::Refused),
+    // And Deel.
+    (Preset::Administrator, "GET", DEEL, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", DEEL, Pinned::Refused),
+    (Preset::Contributor, "GET", DEEL, Pinned::Refused),
+    // And Jira Cloud.
+    (Preset::Administrator, "GET", JIRA, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", JIRA, Pinned::Refused),
+    (Preset::Contributor, "GET", JIRA, Pinned::Refused),
+    // And Linear.
+    (Preset::Administrator, "GET", LINEAR, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", LINEAR, Pinned::Refused),
+    (Preset::Contributor, "GET", LINEAR, Pinned::Refused),
     // A control's reviews are read with the control: by whoever reads controls.
     (Preset::Administrator, "GET", REVIEWS, Pinned::Refused),
     (Preset::ControlOwner, "GET", REVIEWS, Pinned::Admitted),

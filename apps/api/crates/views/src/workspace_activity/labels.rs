@@ -24,6 +24,8 @@ pub const VIEWED_EVENT_KINDS: &[&str] = &[
     "audit_nonconformity_read",
     "audit_policy_read",
     "audit_policy_roster_read",
+    "audit_iso27001_soa_read",
+    "audit_risk_snapshot_read",
 ];
 
 /// Every `access_events.kind` admitted on main paired with its plain-English label.
@@ -467,6 +469,11 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ),
     ("jamf_pro_collected", "Jamf Pro check run"),
     ("jamf_pro_schedule_configured", "Jamf Pro schedule updated"),
+    ("kandji_collected", "Kandji (Iru) check run"),
+    (
+        "kandji_schedule_configured",
+        "Kandji (Iru) schedule updated",
+    ),
     ("azure_devops_connected", "Azure DevOps connected"),
     ("azure_devops_disconnected", "Azure DevOps disconnected"),
     ("azure_devops_collected", "Azure DevOps check run"),
@@ -553,6 +560,69 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "pagerduty_schedule_configured",
         "PagerDuty schedule updated",
     ),
+    ("bamboohr_collected", "BambooHR check run"),
+    ("bamboohr_schedule_configured", "BambooHR schedule updated"),
+    ("deel_collected", "Deel check run"),
+    ("deel_schedule_configured", "Deel schedule updated"),
+    (
+        "iso27001_soa_draft_created",
+        "ISO 27001 Statement of Applicability draft created",
+    ),
+    (
+        "iso27001_soa_draft_updated",
+        "ISO 27001 Statement of Applicability draft updated",
+    ),
+    (
+        "iso27001_soa_approved",
+        "ISO 27001 Statement of Applicability approved",
+    ),
+    (
+        "iso27001_soa_exported",
+        "ISO 27001 Statement of Applicability exported",
+    ),
+    ("risk_method_updated", "Risk assessment method updated"),
+    (
+        "risk_treatment_item_created",
+        "Risk treatment plan item added",
+    ),
+    (
+        "risk_treatment_item_updated",
+        "Risk treatment plan item updated",
+    ),
+    ("risk_snapshot_created", "Risk assessment snapshot frozen"),
+    (
+        "risk_snapshot_exported",
+        "Risk assessment snapshot exported",
+    ),
+    ("isms_objective_recorded", "ISMS objective recorded"),
+    (
+        "audit_iso27001_soa_selected",
+        "ISO 27001 Statement of Applicability selected for audit",
+    ),
+    (
+        "audit_iso27001_soa_removed",
+        "ISO 27001 Statement of Applicability removed from audit",
+    ),
+    (
+        "audit_iso27001_soa_read",
+        "Selected ISO 27001 Statement of Applicability viewed",
+    ),
+    (
+        "audit_risk_snapshot_selected",
+        "Risk assessment snapshot selected for audit",
+    ),
+    (
+        "audit_risk_snapshot_removed",
+        "Risk assessment snapshot removed from audit",
+    ),
+    (
+        "audit_risk_snapshot_read",
+        "Selected risk assessment snapshot viewed",
+    ),
+    ("jira_collected", "Jira Cloud check run"),
+    ("jira_schedule_configured", "Jira Cloud schedule updated"),
+    ("linear_collected", "Linear check run"),
+    ("linear_schedule_configured", "Linear schedule updated"),
     ("retention_rule_updated", "Evidence retention rule updated"),
     (
         "retention_run_completed",
@@ -613,7 +683,7 @@ mod tests {
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
         let migration =
-            include_str!("../../../../migrations/0174_evidence_retention_redaction.sql");
+            include_str!("../../../../migrations/0178_evidence_retention_redaction.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");

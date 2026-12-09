@@ -682,6 +682,8 @@ pub(crate) struct Inputs {
     pub(crate) parameters: Parameters,
     pub(crate) hr_roster: Option<hr_roster::Roster>,
     pub(crate) hr_roster_provider: Option<Provider>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) hr_roster_conflicts: Vec<Provider>,
     pub(crate) account: Option<Account>,
     pub(crate) account_error: Option<SourceError>,
     pub(crate) enterprise_accounts: Vec<EnterpriseAccount>,
@@ -750,6 +752,7 @@ impl Inputs {
             parameters: Parameters::default(),
             hr_roster: None,
             hr_roster_provider: None,
+            hr_roster_conflicts: Vec::new(),
             account: None,
             account_error: None,
             enterprise_accounts: Vec::new(),

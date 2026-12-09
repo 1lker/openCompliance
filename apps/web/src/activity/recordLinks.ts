@@ -23,6 +23,8 @@ const CONNECTOR_KIND_PREFIXES = [
   "entra_",
   "okta_",
   "rippling_",
+  "bamboohr_",
+  "deel_",
   "jumpcloud_",
   "supabase_",
   "vercel_",
@@ -34,6 +36,7 @@ const CONNECTOR_KIND_PREFIXES = [
   "mongodb_atlas_",
   "intune_",
   "jamf_pro_",
+  "kandji_",
   "bitbucket_",
   "gitlab_",
   "email_domain_",
@@ -44,6 +47,8 @@ const CONNECTOR_KIND_PREFIXES = [
   "knowbe4_",
   "onepassword_",
   "pagerduty_",
+  "jira_",
+  "linear_",
 ] as const;
 
 export function isDsrEventKind(kind: string): boolean {

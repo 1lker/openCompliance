@@ -93,12 +93,17 @@ const sourceNouns: Record<CheckSource["provider"], SourceNoun> = {
   mongodb_atlas: { label: "MongoDB Atlas organization", identifier: false },
   intune: { label: "Microsoft Intune tenant", identifier: false },
   jamf_pro: { label: "Jamf Pro server", identifier: false },
+  kandji: { label: "Kandji (Iru) tenant", identifier: false },
   crowdstrike_falcon: { label: "CrowdStrike Falcon tenant", identifier: false },
   microsoft_defender_endpoint: { label: "Microsoft Defender for Endpoint tenant", identifier: false },
   datadog: { label: "Datadog site", identifier: false },
   knowbe4: { label: "KnowBe4 account", identifier: false },
   onepassword: { label: "1Password account", identifier: false },
   pagerduty: { label: "PagerDuty account", identifier: false },
+  bamboohr: { label: "BambooHR company", identifier: false },
+  deel: { label: "Deel organization", identifier: false },
+  jira: { label: "Jira Cloud site", identifier: false },
+  linear: { label: "Linear workspace", identifier: false },
 };
 
 /** The noun a source is known by, and whether its name is a machine identifier users copy. */

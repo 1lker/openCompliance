@@ -219,12 +219,16 @@ export function FormRow({ children }: { children?: ReactNode }) {
   return <FormLayout direction={narrow ? "vertical" : "horizontal"}>{children}</FormLayout>;
 }
 
-/**
- * One nested item under a parent entry (for example a remediation item under a review, DESIGN-GATE check 6),
+/** One nested item under a parent entry (for example a remediation item under a review, DESIGN-GATE check 6),
  * indented by one spacing step (`--spacing-4`) inside `src/ui`.
  */
 export function IndentedRow({ children }: { children?: ReactNode }) {
   return <div className="oc-indented-row">{children}</div>;
+}
+
+/** Caps prose to the product reading measure (`42rem`, DESIGN.md §3.1) inside full-width register tables. */
+export function ProseMeasure({ children }: { children?: ReactNode }) {
+  return <div className="oc-prose-measure">{children}</div>;
 }
 
 /**

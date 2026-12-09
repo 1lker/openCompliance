@@ -391,11 +391,13 @@ pub fn deadline() -> tokio::time::Instant {
     tokio::time::Instant::now() + Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()))
 }
 
-/// A run's hold on the workspace's schedule row: only the newest claim may record.
+/// A run's hold on the workspace's schedule row and its connector inventory change fence: only the
+/// newest claim from the same connected session may record.
 #[derive(Clone, Debug)]
 pub struct Claim {
     workspace: String,
     fence: i64,
+    inventory_fence: Option<DateTime<Utc>>,
 }
 
 /// Whether a run finished without a connection or provider gap. Checks left undecided only by an
@@ -410,21 +412,15 @@ pub(crate) fn run_complete(
         && antimalware.collection().coverage.complete_for_connection()
 }
 
-/// Stores a run in the caller's transaction: both critical checks through the connector contract,
-/// connection health, the receipt, and (for manual runs) an Activity event. Refused when the
-/// connector was disconnected while the run read.
-pub async fn store_run(
+/// Persists a run's checks, health, receipt, device roster, and optional manual Activity event in
+/// the caller's transaction after connection state and claim ownership are verified.
+async fn write_run(
     connection: &mut PgConnection,
     config: &Config,
     trigger: Trigger,
     member: Option<&str>,
     collected: Collected,
 ) -> Result<i64, RunError> {
-    if connector_inventory::disconnected_held(connection, &config.workspace, Provider::JamfPro)
-        .await?
-    {
-        return Err(RunError::Disconnected);
-    }
     let receipt = &collected.receipt;
     let filevault = rules::filevault_result(
         &config.workspace,
@@ -490,6 +486,25 @@ pub async fn store_run(
         .await?;
     }
     Ok(id)
+}
+
+/// Stores a run in the caller's transaction: both critical checks through the connector contract,
+/// connection health, the receipt, and (for manual runs) an Activity event. Refused when the
+/// connector was disconnected while the run read.
+pub async fn store_run(
+    connection: &mut PgConnection,
+    config: &Config,
+    trigger: Trigger,
+    member: Option<&str>,
+    collected: Collected,
+) -> Result<i64, RunError> {
+    device_roster::lock(connection, &config.workspace, Provider::JamfPro).await?;
+    if connector_inventory::disconnected_held(connection, &config.workspace, Provider::JamfPro)
+        .await?
+    {
+        return Err(RunError::Disconnected);
+    }
+    write_run(connection, config, trigger, member, collected).await
 }
 
 /// Whether both the current test settings and the latest recorded run for `(workspace, server_host)`
@@ -570,10 +585,20 @@ pub async fn run(
         drop(connection);
         let collected = observe(config, &filevault_settings, &antimalware_settings, deadline).await;
         let mut tx = pool.begin().await?;
+        if !device_roster::lock_connected_since(
+            &mut tx,
+            &config.workspace,
+            Provider::JamfPro,
+            claim.inventory_fence,
+        )
+        .await?
+        {
+            return Err(RunError::Disconnected);
+        }
         if !lock_claim(&mut tx, claim).await? {
             return Err(RunError::Superseded);
         }
-        let id = store_run(&mut tx, config, trigger, member, collected).await?;
+        let id = write_run(&mut tx, config, trigger, member, collected).await?;
         release(&mut tx, claim).await?;
         tx.commit().await?;
         Ok(id)
@@ -615,12 +640,17 @@ pub async fn run_logged(
 const TAKE: &str = "claim_fence = jamf_pro_check_schedules.claim_fence + 1,
      lease_until = statement_timestamp() + make_interval(secs => $1)";
 
-/// Claims the workspace's schedule when enabled, due, and no run holds the lease.
+/// Claims the workspace's schedule when enabled, due, connected, and no run holds the lease.
 pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, sqlx::Error> {
     let mut tx = pool.begin().await?;
     if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
         return Ok(None);
     }
+    let connector_inventory::ConnectedFence::Connected(inventory_fence) =
+        connector_inventory::connected_fence(&mut tx, workspace, Provider::JamfPro).await?
+    else {
+        return Ok(None);
+    };
     let claim = sqlx::query_scalar::<_, i64>(&format!(
         "UPDATE jamf_pro_check_schedules
          SET {TAKE}, next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
@@ -635,16 +665,16 @@ pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, 
     .map(|fence| Claim {
         workspace: workspace.to_owned(),
         fence,
+        inventory_fence,
     });
     tx.commit().await?;
     Ok(claim)
 }
 
-/// Takes the lease for a manual run in the caller's transaction. Returns `None` while another
-/// run holds the lease.
-pub async fn claim_now(
+pub(crate) async fn claim_now_with_fence(
     connection: &mut PgConnection,
     workspace: &str,
+    inventory_fence: Option<DateTime<Utc>>,
 ) -> Result<Option<Claim>, sqlx::Error> {
     Ok(sqlx::query_scalar::<_, i64>(&format!(
         "INSERT INTO jamf_pro_check_schedules (workspace_id, lease_until, claim_fence)
@@ -661,7 +691,19 @@ pub async fn claim_now(
     .map(|fence| Claim {
         workspace: workspace.to_owned(),
         fence,
+        inventory_fence,
     }))
+}
+
+/// Takes the lease for a manual run in the caller's transaction. Returns `None` while another
+/// run holds the lease.
+pub async fn claim_now(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<Claim>, sqlx::Error> {
+    let inventory_fence =
+        connector_inventory::changed_at(connection, workspace, Provider::JamfPro).await?;
+    claim_now_with_fence(connection, workspace, inventory_fence).await
 }
 
 async fn lock_claim(connection: &mut PgConnection, claim: &Claim) -> Result<bool, sqlx::Error> {

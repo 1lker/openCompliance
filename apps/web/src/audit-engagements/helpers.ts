@@ -15,6 +15,7 @@ import {
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { formatDate } from "../ui/format";
 import type { PersonRecord } from "../ui/Person";
+import { personName } from "../ui/personName";
 import {
   EngagementApiError,
   type AuditEngagement,
@@ -25,6 +26,7 @@ import {
   type EngagementState,
   type ExternalReport,
   type FeedbackSelection,
+  type Iso27001SoaHeader,
   type ManualEvidenceSelection,
   type ParsedEngagementParams,
   type PeriodRecord,
@@ -40,6 +42,7 @@ import {
   type RedactionSummary,
   type ReportOutcome,
   type RestrictedExportClass,
+  type RiskAssessmentSnapshotHeader,
   type SelectedDocumentVersion,
   type SelectedPolicy,
   type SelectedPolicyRosterSummary,
@@ -278,12 +281,23 @@ export function isPolicyFeedbackTarget(value: unknown): value is PolicyFeedbackT
   return false;
 }
 
-function isFeedbackSelection(value: unknown): value is FeedbackSelection {
-  return isAuditSelection(value)
-    || isPolicyFeedbackTarget(value)
-    || (isRecord(value) && value.kind === "manual_evidence"
-      && isProgramRecordId(value.controlId) && isProgramRecordId(value.manualEvidenceId)
-      && isRevisionNumber(value.controlRevision) && typeof value.documentDigest === "string" && isValidSha256(value.documentDigest));
+export function isFeedbackSelection(value: unknown): value is FeedbackSelection {
+  if (isAuditSelection(value) || isPolicyFeedbackTarget(value)) return true;
+  if (!isRecord(value)) return false;
+  if (value.kind === "manual_evidence") {
+    return isProgramRecordId(value.controlId)
+      && isProgramRecordId(value.manualEvidenceId)
+      && isRevisionNumber(value.controlRevision)
+      && typeof value.documentDigest === "string"
+      && isValidSha256(value.documentDigest);
+  }
+  if (value.kind === "iso27001_soa") {
+    return isProgramRecordId(value.soaVersionId);
+  }
+  if (value.kind === "risk_snapshot") {
+    return isProgramRecordId(value.snapshotId);
+  }
+  return false;
 }
 
 export function isAuditFeedbackEvent(value: unknown): value is AuditFeedbackEvent {
@@ -483,6 +497,10 @@ export function feedbackSelectionKey(selection: FeedbackSelection): string {
       return policyVersionSelectionKey(selection);
     case "policy_roster":
       return policyRosterTargetKey(selection.policyRosterId);
+    case "iso27001_soa":
+      return isoSoaSelectionKey(selection.soaVersionId);
+    case "risk_snapshot":
+      return riskSnapshotSelectionKey(selection.snapshotId);
   }
 }
 
@@ -608,6 +626,26 @@ export function manualSelectionKey({ controlId, manualEvidenceId }: ManualEviden
   return `manual_evidence:${controlId}:${manualEvidenceId}`;
 }
 
+/** The key of an ISO 27001 Statement of Applicability selection in `SelectionTitles`. */
+export function isoSoaSelectionKey(soaVersionId: string): string {
+  return `iso27001_soa:${soaVersionId}`;
+}
+
+/** The key of a frozen Risk Assessment Snapshot selection in `SelectionTitles`. */
+export function riskSnapshotSelectionKey(snapshotId: string): string {
+  return `risk_snapshot:${snapshotId}`;
+}
+
+/** Pinned ISO 27001 Statement of Applicability label by version number and title. */
+export function pinnedIsoSoaLabel(soa: Pick<Iso27001SoaHeader, "versionNumber" | "title">): string {
+  return `ISO 27001 Statement of Applicability · Version ${soa.versionNumber} · ${soa.title}`;
+}
+
+/** Pinned frozen Risk Assessment Snapshot label by title. */
+export function pinnedRiskSnapshotLabel(snapshot: Pick<RiskAssessmentSnapshotHeader, "title">): string {
+  return `Risk assessment snapshot · ${snapshot.title}`;
+}
+
 /** A pinned policy version by its title and version number. */
 export function pinnedPolicyLabel(policy: Pick<SelectedPolicy, "title" | "revision">): string {
   return `Policy · ${policy.title}, version ${policy.revision}`;
@@ -632,13 +670,22 @@ export function selectionTitles(
   manualEvidence: readonly PinnedManualEvidenceSelection[] = [],
   policies: readonly SelectedPolicy[] = [],
   policyRosters: readonly SelectedPolicyRosterSummary[] = [],
+  iso27001Soa?: Iso27001SoaHeader | null,
+  riskSnapshots: readonly RiskAssessmentSnapshotHeader[] = [],
 ): SelectionTitles {
-  return new Map([
+  const entries: [string, string][] = [
     ...selections.map((selection): [string, string] => [selectionKey(selection), pinnedSelectionLabel(selection)]),
     ...manualEvidence.map((item): [string, string] => [manualSelectionKey(item), pinnedManualEvidenceLabel(item)]),
     ...policies.map((policy): [string, string] => [policyVersionSelectionKey(policy), pinnedPolicyLabel(policy)]),
     ...policyRosters.map((roster): [string, string] => [policyRosterTargetKey(roster.id), pinnedPolicyRosterLabel(roster)]),
-  ]);
+  ];
+  if (iso27001Soa) {
+    entries.push([isoSoaSelectionKey(iso27001Soa.id), pinnedIsoSoaLabel(iso27001Soa)]);
+  }
+  for (const snapshot of riskSnapshots) {
+    entries.push([riskSnapshotSelectionKey(snapshot.id), pinnedRiskSnapshotLabel(snapshot)]);
+  }
+  return new Map(entries);
 }
 
 /** Human titles keyed by `<targetKind>:<recordId>` for handoff missing-redaction banners. */
@@ -674,6 +721,10 @@ export function formatSelectionLabel(selection: FeedbackSelection, titles: Selec
       return titles.get(policyVersionSelectionKey(selection)) ?? `Policy version ${selection.revision}`;
     case "policy_roster":
       return titles.get(policyRosterTargetKey(selection.policyRosterId)) ?? "Policy acknowledgement roster";
+    case "iso27001_soa":
+      return titles.get(isoSoaSelectionKey(selection.soaVersionId)) ?? "ISO 27001 Statement of Applicability";
+    case "risk_snapshot":
+      return titles.get(riskSnapshotSelectionKey(selection.snapshotId)) ?? "Risk assessment snapshot";
     case "check":
     case "report":
       return titles.get(selectionKey(selection)) ?? (selection.kind === "check" ? "Check" : "External report");
@@ -749,4 +800,9 @@ export function roleLabel(role: WorkspaceAccess["role"]): string {
   if (role === "operator") return "Operator";
   if (role === "reviewer") return "Reviewer";
   return "Tester";
+}
+
+export function reviewerDisplayName(entry: AuditFeedbackEvent): string | null {
+  if (entry.author) return personName(entry.author);
+  return entry.authorDisplayName?.trim() || null;
 }

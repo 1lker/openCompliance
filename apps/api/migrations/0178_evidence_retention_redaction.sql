@@ -468,7 +468,7 @@ ALTER TABLE access_events ADD CONSTRAINT access_events_lifecycle_target_check CH
     END
 );
 
--- Restate access_events_kind_check (from 0170) with every kind on main plus evidence retention,
+-- Restate access_events_kind_check (from 0177) with every kind on main plus evidence retention,
 -- legal hold, redaction, restricted export, withdrawal, and DSR erasure lifecycle events.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
@@ -573,6 +573,17 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'knowbe4_collected', 'knowbe4_schedule_configured',
     'onepassword_collected', 'onepassword_schedule_configured',
     'pagerduty_collected', 'pagerduty_schedule_configured',
+    'bamboohr_collected', 'bamboohr_schedule_configured',
+    'deel_collected', 'deel_schedule_configured',
+    'iso27001_soa_draft_created', 'iso27001_soa_draft_updated',
+    'iso27001_soa_approved', 'iso27001_soa_exported',
+    'risk_method_updated', 'risk_treatment_item_created', 'risk_treatment_item_updated',
+    'risk_snapshot_created', 'risk_snapshot_exported', 'isms_objective_recorded',
+    'audit_iso27001_soa_selected', 'audit_iso27001_soa_removed', 'audit_iso27001_soa_read',
+    'audit_risk_snapshot_selected', 'audit_risk_snapshot_removed', 'audit_risk_snapshot_read',
+    'jira_collected', 'jira_schedule_configured',
+    'linear_collected', 'linear_schedule_configured',
+    'kandji_collected', 'kandji_schedule_configured',
     'retention_rule_updated', 'retention_run_completed',
     'legal_hold_placed', 'legal_hold_released',
     'evidence_redacted', 'audit_export_restriction_updated',

@@ -13,16 +13,17 @@ use sqlx::{Postgres, Transaction};
 use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
-    aws_connector, azure, azure_devops, bitbucket, cloudflare,
+    aws_connector, azure, azure_devops, bamboohr, bitbucket, cloudflare,
     connector_contract::{
         Provider,
         health::{self, HealthState},
     },
     connector_inventory::{self, CollectionState},
     control_register::starter_controls::library,
-    crowdstrike_falcon, datadog, digitalocean_connector, errors, github_inventory as github,
-    gitlab, google_cloud, heroku_connector, intune, jamf_pro, jumpcloud_connector, knowbe4,
-    microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector, onepassword,
+    crowdstrike_falcon, datadog, deel, digitalocean_connector, errors, github_inventory as github,
+    gitlab, google_cloud, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji,
+    knowbe4, linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
+    onepassword,
     page_cursor::{AfterQuery, after_cursor},
     pagerduty_connector, render_connector, rippling, supabase,
     test_catalog::{SHIPPED, direct},
@@ -57,6 +58,7 @@ pub(crate) type DigitaloceanConfig = Option<Extension<Arc<digitalocean_connector
 pub(crate) type MongodbAtlasConfig = Option<Extension<Arc<mongodb_atlas_connector::Config>>>;
 pub(crate) type IntuneConfig = Option<Extension<Arc<intune::Config>>>;
 pub(crate) type JamfProConfig = Option<Extension<Arc<jamf_pro::Config>>>;
+pub(crate) type KandjiConfig = Option<Extension<Arc<kandji::Config>>>;
 pub(crate) type AzureDevopsConfig = Option<Extension<Arc<azure_devops::Config>>>;
 pub(crate) type BitbucketConfig = Option<Extension<Arc<bitbucket::Config>>>;
 pub(crate) type GitlabConfig = Option<Extension<Arc<gitlab::Config>>>;
@@ -67,6 +69,10 @@ pub(crate) type DatadogConfig = Option<Extension<Arc<datadog::Config>>>;
 pub(crate) type Knowbe4Config = Option<Extension<Arc<knowbe4::Config>>>;
 pub(crate) type OnepasswordConfig = Option<Extension<Arc<onepassword::Config>>>;
 pub(crate) type PagerdutyConfig = Option<Extension<Arc<pagerduty_connector::Config>>>;
+pub(crate) type BamboohrConfig = Option<Extension<Arc<bamboohr::Config>>>;
+pub(crate) type DeelConfig = Option<Extension<Arc<deel::Config>>>;
+pub(crate) type JiraConfig = Option<Extension<Arc<jira::Config>>>;
+pub(crate) type LinearConfig = Option<Extension<Arc<linear::Config>>>;
 
 /// Deployment configurations of the platform, device, and code-host connectors bundled into one
 /// extractor so handlers stay within Axum's extractor limit.
@@ -82,6 +88,7 @@ pub struct PlatformConfigs {
     pub mongodb_atlas: MongodbAtlasConfig,
     pub intune: IntuneConfig,
     pub jamf_pro: JamfProConfig,
+    pub kandji: KandjiConfig,
     pub azure_devops: AzureDevopsConfig,
     pub bitbucket: BitbucketConfig,
     pub gitlab: GitlabConfig,
@@ -91,6 +98,10 @@ pub struct PlatformConfigs {
     pub knowbe4: Knowbe4Config,
     pub onepassword: OnepasswordConfig,
     pub pagerduty: PagerdutyConfig,
+    pub bamboohr: BamboohrConfig,
+    pub deel: DeelConfig,
+    pub jira: JiraConfig,
+    pub linear: LinearConfig,
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
@@ -148,6 +159,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .get::<Arc<jamf_pro::Config>>()
                 .cloned()
                 .map(Extension),
+            kandji: parts
+                .extensions
+                .get::<Arc<kandji::Config>>()
+                .cloned()
+                .map(Extension),
             azure_devops: parts
                 .extensions
                 .get::<Arc<azure_devops::Config>>()
@@ -191,6 +207,26 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             pagerduty: parts
                 .extensions
                 .get::<Arc<pagerduty_connector::Config>>()
+                .cloned()
+                .map(Extension),
+            bamboohr: parts
+                .extensions
+                .get::<Arc<bamboohr::Config>>()
+                .cloned()
+                .map(Extension),
+            deel: parts
+                .extensions
+                .get::<Arc<deel::Config>>()
+                .cloned()
+                .map(Extension),
+            jira: parts
+                .extensions
+                .get::<Arc<jira::Config>>()
+                .cloned()
+                .map(Extension),
+            linear: parts
+                .extensions
+                .get::<Arc<linear::Config>>()
                 .cloned()
                 .map(Extension),
         })
@@ -672,6 +708,14 @@ pub(crate) async fn sources(
         "jamf_pro_check_schedules",
     )
     .await?;
+    let (kandji, kandji_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Kandji,
+        kandji::routes::configured_for(&platforms.kandji, workspace).is_some(),
+        "kandji_check_schedules",
+    )
+    .await?;
     let azure_devops_row =
         if azure_devops::routes::configured_for(&platforms.azure_devops, workspace).is_some() {
             sqlx::query_as::<_, (Option<i32>, bool)>(
@@ -980,6 +1024,80 @@ pub(crate) async fn sources(
     } else {
         None
     };
+    let (bamboohr, bamboohr_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Bamboohr,
+        bamboohr::routes::configured_for(&platforms.bamboohr, workspace).is_some(),
+        "bamboohr_check_schedules",
+    )
+    .await?;
+    let (deel, deel_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Deel,
+        deel::routes::configured_for(&platforms.deel, workspace).is_some(),
+        "deel_check_schedules",
+    )
+    .await?;
+    // Jira Cloud is configured by the deployment for one workspace; before its first run it reads
+    // as configured.
+    let jira_configured = jira::routes::configured_for(&platforms.jira, workspace).is_some();
+    let jira = if jira_configured {
+        match connector_inventory::collection_state(tx, workspace, Provider::Jira, true)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            CollectionState::Connected => match health::current(tx, workspace, Provider::Jira)
+                .await
+                .map_err(errors::database_unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            },
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let jira_interval_hours = if jira != HealthState::NotConfigured {
+        jira::interval_hours(tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
+    // Linear is configured by the deployment for one workspace; before its first run it reads as
+    // configured.
+    let linear_configured = linear::routes::configured_for(&platforms.linear, workspace).is_some();
+    let linear = if linear_configured {
+        match connector_inventory::collection_state(tx, workspace, Provider::Linear, true)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            CollectionState::Connected => match health::current(tx, workspace, Provider::Linear)
+                .await
+                .map_err(errors::database_unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            },
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let linear_interval_hours = if linear != HealthState::NotConfigured {
+        linear::interval_hours(tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -1003,6 +1121,7 @@ pub(crate) async fn sources(
             (Provider::MongodbAtlas, mongodb_atlas),
             (Provider::Intune, intune),
             (Provider::JamfPro, jamf_pro),
+            (Provider::Kandji, kandji),
             (Provider::AzureDevops, azure_devops),
             (Provider::Bitbucket, bitbucket),
             (Provider::Gitlab, gitlab),
@@ -1015,6 +1134,10 @@ pub(crate) async fn sources(
             (Provider::Knowbe4, knowbe4),
             (Provider::Onepassword, onepassword),
             (Provider::Pagerduty, pagerduty),
+            (Provider::Bamboohr, bamboohr),
+            (Provider::Deel, deel),
+            (Provider::Jira, jira),
+            (Provider::Linear, linear),
         ],
         github_installation,
         github_interval_hours,
@@ -1036,6 +1159,7 @@ pub(crate) async fn sources(
         mongodb_atlas_interval_hours,
         intune_interval_hours,
         jamf_pro_interval_hours,
+        kandji_interval_hours,
         azure_devops_interval_hours,
         bitbucket_interval_hours,
         gitlab_interval_hours,
@@ -1045,6 +1169,10 @@ pub(crate) async fn sources(
         knowbe4_interval_hours,
         onepassword_interval_hours,
         pagerduty_interval_hours,
+        bamboohr_interval_hours,
+        deel_interval_hours,
+        jira_interval_hours,
+        linear_interval_hours,
     })
 }
 

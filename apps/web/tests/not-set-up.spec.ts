@@ -187,6 +187,21 @@ const notSetUpConnectors: ReadonlyArray<{
     },
   },
   {
+    name: "Kandji (Iru)",
+    path: viewPaths.kandji,
+    apiPath: "**/api/connectors/kandji",
+    payload: {
+      access: operator, configured: false, apiHost: null, health: "not_configured", healthReason: null,
+      disconnected: false, schedule: null, nextRunAt: null, running: false,
+      permissions: [
+        { permission: "Device information", purpose: "Read managed device inventory.", granted: null },
+        { permission: "FileVault", purpose: "Read macOS FileVault encryption and escrow status.", granted: null },
+      ],
+      parameters: { excludedBlueprintIds: [], maxDaysSinceLastCheckin: null },
+      latestRun: null,
+    },
+  },
+  {
     name: "CrowdStrike Falcon",
     path: viewPaths["crowdstrike-falcon"],
     apiPath: "**/api/connectors/crowdstrike-falcon",
@@ -286,6 +301,58 @@ const notSetUpConnectors: ReadonlyArray<{
         { scope: "audit_records.read", purpose: "Optional scope to check whether the PagerDuty account audit trail API is available on this plan.", granted: null, state: "unchecked", planGated: true },
       ],
       parameters: { incidentLookbackDays: 30, reviewLookbackDays: 30, majorIncidentPriorities: null },
+      latestRun: null,
+    },
+  },
+  {
+    name: "BambooHR",
+    path: viewPaths.bamboohr,
+    apiPath: "**/api/connectors/bamboohr",
+    payload: {
+      access: operator, configured: false, subdomain: null, credentialSource: null,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      scopes: [{ scope: "employee", purpose: "Required today: read employee roster fields.", granted: null }],
+      latestRun: null, roster: null,
+    },
+  },
+  {
+    name: "Deel",
+    path: viewPaths.deel,
+    apiPath: "**/api/connectors/deel",
+    payload: {
+      access: operator, configured: false,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      scopes: [{ scope: "people:read", purpose: "Required today: lists people in the organization.", granted: null }],
+      latestRun: null, roster: null,
+    },
+  },
+  {
+    name: "Jira Cloud",
+    path: viewPaths.jira,
+    apiPath: "**/api/connectors/jira",
+    payload: {
+      access: operator, configured: false, cloudId: null, siteUrl: null, authMode: null,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      scopes: [
+        { scope: "read:jira-work", purpose: "Search issues in configured projects, read status transition history, and read linked pull requests.", granted: null },
+        { scope: "read:servicedesk-request", purpose: "Read Jira Service Management approval records, decisions, approvers, and completion timestamps.", granted: null },
+        { scope: "read:jira-user", purpose: "Read requester and approver account identities on issues, changelogs, and approval records to verify separation of duties.", granted: null },
+      ],
+      parameters: { projectKeys: null, issueTypes: null, approvedStatuses: null, implementedStatuses: null, lookbackDays: null },
+      latestRun: null,
+    },
+  },
+  {
+    name: "Linear",
+    path: viewPaths.linear,
+    apiPath: "**/api/connectors/linear",
+    payload: {
+      access: operator, configured: false, organization: null,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      scopes: [
+        { scope: "read", purpose: "Read-only GraphQL access to workspace identity, accessible teams, issues in configured teams, workflow state transitions, and pull-request attachments.", granted: null },
+      ],
+      parameters: { teamKeys: null, ticketLabels: null, approvedStates: null, implementedStates: null, lookbackDays: null },
       latestRun: null,
     },
   },

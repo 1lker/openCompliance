@@ -783,7 +783,7 @@ Each run keeps a receipt with everything the rule read: the roster and exclusion
 
 ## Rippling setup
 
-The Rippling connector reads one Rippling company's people roster and the devices Rippling IT manages. From the roster it lists the joiners and leavers of any period an operator chooses, and it runs two checks: from the devices, every managed, active device on a platform in scope reports its disk encrypted and has synced with device management recently; from the workers, every worker who left has an end date recorded. It reads with an API token that holds only read scopes and writes nothing to Rippling. Each run also records the roster in the common people roster of the workspace, which the people tests of other connectors read, such as the Google Workspace leaver test; a run that read the roster in part records it as read in part, so those tests decide nothing until a later run reads it in full.
+The Rippling connector reads one Rippling company's people roster and the devices Rippling IT manages. From the roster it lists the joiners and leavers of any period an operator chooses, and it runs two checks: from the devices, every managed, active device on a platform in scope reports its disk encrypted and has synced with device management recently; from the workers, every worker who left has an end date recorded. It reads with an API token that holds only read scopes and writes nothing to Rippling. Each run also records the roster in the common people roster of the workspace, which the people tests of other connectors read, such as the Google Workspace leaver test; a run that read the roster in part records it as read in part, so those tests decide nothing until a later run reads it in full. Only one HR connector (Rippling, BambooHR, or Deel) may be configured per workspace at a time: configuring two HR connectors for the same workspace is refused at startup, and if two non-disconnected HR providers have rosters recorded for a workspace, every downstream check fails closed (`insufficient_evidence`) until the unused HR connector is disconnected on **Connectors**.
 
 ### Create the API token
 
@@ -1411,17 +1411,17 @@ Open **Microsoft Entra ID** in the evidence workspace as an operator. **Run now*
 
 ## JumpCloud setup
 
-The JumpCloud connector reads one JumpCloud organisation through an administrator API key (`x-api-key`) and records four read-only checks: **JumpCloud administrator MFA** (`jumpcloud.admin-mfa`), **JumpCloud users MFA configured** (`jumpcloud.users-mfa-configured`), **JumpCloud leavers suspended** (`jumpcloud.leavers-suspended`), and **JumpCloud Directory Insights enabled** (`jumpcloud.directory-insights-enabled`). It writes nothing to JumpCloud (`POST /insights/directory/v1/events/count` is a read-only event count query). Like the other identity connectors, it requires [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) and `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`, and refuses to start in public demo mode.
+The JumpCloud connector reads one JumpCloud organisation through an administrator API key (`x-api-key`) and records five read-only checks: **JumpCloud administrator MFA** (`jumpcloud.admin-mfa`), **JumpCloud users MFA configured** (`jumpcloud.users-mfa-configured`), **JumpCloud leavers suspended** (`jumpcloud.leavers-suspended`), **JumpCloud Directory Insights enabled** (`jumpcloud.directory-insights-enabled`), and **JumpCloud disk encryption** (`jumpcloud.disk-encryption`). When the organisation manages devices in JumpCloud MDM, it also feeds the shared device roster (`device_rosters`) used by endpoint EDR sensor-coverage checks (such as CrowdStrike Falcon and Microsoft Defender for Endpoint). It writes nothing to JumpCloud (`POST /insights/directory/v1/events/count` is a read-only event count query) and **never** calls recovery-key endpoints (`GET /api/v2/systems/{system_id}/fdekey`). Like the other identity and device connectors, it requires [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) and `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`, and refuses to start in public demo mode.
 
 ### Required read-only scopes
 
 Create a dedicated read-only administrator account in the JumpCloud Admin Portal and generate its API key (`x-api-key`):
 
-1. Sign in as an **Administrator with Billing**, open **Settings > Administrators > + Admin**, assign the built-in **`Read Only`** role (or a narrower Custom Admin Role created under **Settings > Administrators > Custom Roles** covering only the read permissions below — **not** a Command Runner role, which receives HTTP `403` from Directory Insights), and check **Enable API access** (API access is disabled by default for new administrators).
+1. Sign in as an **Administrator with Billing**, open **Settings > Administrators > + Admin**, assign the built-in **`Read Only`** role (or a narrower Custom Admin Role created under **Settings > Administrators > Custom Roles** covering only the read permissions below — **not** a Command Runner role, which receives HTTP `403` from Directory Insights, and **never** grant recovery-key retrieval permissions such as `GET /api/v2/systems/{system_id}/fdekey`), and check **Enable API access** (API access is disabled by default for new administrators).
 2. Sign in to the JumpCloud Admin Portal as that dedicated administrator and open **bottom-left account name > My API Key > Generate New API Key** (keys use the `jca_` prefix).
 3. Plan API key rotation: newly generated JumpCloud API keys default to a **90-day expiration** (configurable to 30, 60, or 90 days, Custom up to 365 days, or No Expiration; JumpCloud sends daily warning emails before expiry).
 
-> **Prerequisites & scope notes:** JumpCloud also offers OAuth 2.0 Service Accounts under **Settings > Service Accounts**; Open Compliance authenticates with an administrator API key (`x-api-key`). `jumpcloud.directory-insights-enabled` requires a qualifying JumpCloud package plan with Directory Insights enabled (returning HTTP `402` / `out_of_licence` otherwise). The `.readonly` strings in the table below are JumpCloud OpenAPI `x-scopes` diagnostic identifiers reported by Open Compliance on HTTP `403`, not Admin Portal UI checkboxes.
+> **Prerequisites & scope notes:** JumpCloud also offers OAuth 2.0 Service Accounts under **Settings > Service Accounts**; Open Compliance authenticates with an administrator API key (`x-api-key`). `jumpcloud.directory-insights-enabled` requires a qualifying JumpCloud package plan with Directory Insights enabled. `jumpcloud.disk-encryption` reads `/api/systems` (included in JumpCloud MDM) and, where licensed, System Insights disk encryption / BitLocker tables (paid **System Insights** add-on). Without System Insights (or when System Insights returns no rows for a computer), `/api/systems` `fde` (`active`, `keyPresent`) still decides macOS and Windows computers, while Linux computers and computers without `fde.active` stay undecided until System Insights is enabled. Never grant access to recovery-key endpoints (`GET /api/v2/systems/{system_id}/fdekey`); Open Compliance never requests, parses, or stores recovery keys. The `.readonly` strings in the table below are JumpCloud OpenAPI `x-scopes` diagnostic identifiers reported by Open Compliance on HTTP `403`, not Admin Portal UI checkboxes.
 
 | Scope (`x-scopes`) | What it lets the connector read | Tests that require it |
 | --- | --- | --- |
@@ -1429,6 +1429,8 @@ Create a dedicated read-only administrator account in the JumpCloud Admin Portal
 | `providers.readonly` | Provider (MSP) tenants only: lists provider administrators (`GET /api/v2/providers/{provider_id}/administrators`, `sort=id`) with `suspended`, `roleName`/`roleNames`, and `enableMultiFactor`. | `jumpcloud.admin-mfa` (provider tenants) |
 | `users.readonly` | Pages through system users (`GET /api/systemusers`, `limit=100`, `sort=_id`, stopping on a short page) with `activated`, `suspended`, `mfa`, `totp_enabled`, `enable_user_portal_multifactor`, and `mfaEnrollment`. Conditional Access Policies are not read. | `jumpcloud.users-mfa-configured`, `jumpcloud.leavers-suspended` |
 | `directoryinsights.readonly` | Probes Directory Insights (`POST /insights/directory/v1/events/count`) over the documented 90-day retention window and records only the returned event count. Requires a qualifying JumpCloud package plan with Directory Insights enabled (HTTP `402` / `out_of_licence` otherwise) and a non-Command Runner administrator role (Command Runner roles receive HTTP `403`). | `jumpcloud.directory-insights-enabled` |
+| `systems.readonly` | Pages through managed systems (`GET /api/systems`, `limit=100`, `sort=_id`) for `hostname`, `displayName`, `serialNumber`, `os`, `version`/`osVersionDetail`, `active` (display only), `lastContact`, and `fde` (`active`, `keyPresent` — never calls `/fdekey`). Also feeds the shared device roster when JumpCloud manages devices in the workspace. | `jumpcloud.disk-encryption`, shared device roster |
+| `systeminsights.readonly` | Pages through System Insights disk encryption (`GET /api/v2/systeminsights/disk_encryption`, macOS/Linux, `sort=system_id,name,uuid`) and BitLocker (`GET /api/v2/systeminsights/bitlocker_info`, Windows, `sort=system_id,device_id,drive_letter,persistent_volume_id`) arrays (`limit=10000`). Adds per-volume detail where the paid System Insights add-on is licensed; without System Insights, macOS and Windows computers are still judged from `/api/systems` `fde` while Linux computers and computers missing `fde.active` stay undecided. | `jumpcloud.disk-encryption` |
 
 Whenever a run receives HTTP `403 Forbidden` on an endpoint, the affected check records insufficient evidence with coverage reason `missing_permission` and names the exact missing scope above.
 
@@ -1450,7 +1452,7 @@ Put only the JumpCloud administrator API key in a private file on the server rea
 A workspace operator connects via `POST /api/connectors/jumpcloud/connect`:
 
 - **Single-organisation administrator:** omit `orgId` and `providerId`. The server resolves the organisation from `GET /api/organizations` and connects without sending an `x-org-id` header.
-- **Multi-tenant (MSP) administrator:** JumpCloud returns multiple organisations from `GET /api/organizations` and requires the target organisation ID in the `x-org-id` header on org-scoped endpoints (`/api/organizations/{id}`, `/api/systemusers`, `/insights/directory/v1/events/count`). Pass `orgId` (so org-scoped requests send `x-org-id`) and pass `providerId` so `jumpcloud.admin-mfa` can list provider administrators via `GET /api/v2/providers/{provider_id}/administrators` (which omits `x-org-id` because JumpCloud's v2 API documents HTTP `403` when `x-org-id` is sent on unsupported routes). Omitting `orgId` on a multi-organisation key returns HTTP `409` (`jumpcloud_org_id_required`).
+- **Multi-tenant (MSP) administrator:** JumpCloud returns multiple organisations from `GET /api/organizations` and requires the target organisation ID in the `x-org-id` header on org-scoped endpoints (`/api/organizations/{id}`, `/api/systemusers`, `/api/systems`, `/api/v2/systeminsights/disk_encryption`, `/api/v2/systeminsights/bitlocker_info`, `/insights/directory/v1/events/count`). Pass `orgId` (so org-scoped requests send `x-org-id`) and pass `providerId` so `jumpcloud.admin-mfa` can list provider administrators via `GET /api/v2/providers/{provider_id}/administrators` (which omits `x-org-id` because JumpCloud's v2 API documents HTTP `403` when `x-org-id` is sent on unsupported routes). Omitting `orgId` on a multi-organisation key returns HTTP `409` (`jumpcloud_org_id_required`).
 
 ### Single-organisation administrator MFA limitation (manual evidence required)
 
@@ -1461,21 +1463,24 @@ JumpCloud's API exposes no documented endpoint for a single-organisation tenant 
 - On a **provider (MSP) tenant** with `providerId` configured and `providers.readonly` granted, `jumpcloud.admin-mfa` passes only when `settings.requireAdminMFA` is `true` and every active (non-suspended) provider administrator has `enableMultiFactor: true`. Any active administrator with `enableMultiFactor: false` fails the check.
 - **Global MFA Requirement & Sign in with Google caveat:** `settings.requireAdminMFA` reflects JumpCloud's Admin Portal Global MFA Requirement under **Settings > Security > Admin Accounts**. JumpCloud's Admin Portal Global MFA Requirement does **not** apply to administrators signing in with **Sign in with Google**, who rely on MFA configured on their Google account instead.
 
-### Directory Insights HTTP 402 and 90-day retention
+### Directory Insights and System Insights HTTP 402 and retention
 
-- **HTTP `402 Payment Required`:** JumpCloud returns HTTP `402` from `POST /insights/directory/v1/events/count` when Directory Insights is not enabled for the organisation. Open Compliance records this as `out_of_licence` — distinct from HTTP `401` (revoked/reset API key) and HTTP `403` (missing `directoryinsights.readonly` scope) — and never marks `directoryinsights.readonly` as missing on a `402`. When `settings.features.directoryInsights.enabled` is `false` or absent, `jumpcloud.directory-insights-enabled` fails.
+- **Directory Insights HTTP `402 Payment Required`:** JumpCloud returns HTTP `402` from `POST /insights/directory/v1/events/count` when Directory Insights is not enabled for the organisation. Open Compliance records this as `out_of_licence` — distinct from HTTP `401` (revoked/reset API key) and HTTP `403` (missing `directoryinsights.readonly` scope) — and never marks `directoryinsights.readonly` as missing on a `402`. When `settings.features.directoryInsights.enabled` is `false` or absent, `jumpcloud.directory-insights-enabled` fails.
+- **System Insights licensing:** When the System Insights add-on is not enabled on the organisation's JumpCloud plan, macOS and Windows computers that report `fde.active` in `/api/systems` are still judged directly from JumpCloud's systems inventory without degrading connection health or marking the run incomplete. Linux computers and any computer missing `fde.active` stay undecided (`out_of_licence`) until System Insights is enabled, and `systeminsights.readonly` is never marked as missing when the add-on is unlicensed.
 - **90-day retention:** JumpCloud Directory Insights retains administrator and sign-in events for 90 days (JumpCloud Directory Insights API 1.0 specification). If your audit period exceeds 90 days, export Directory Insights events to long-term storage (for example, Amazon S3 via JumpCloud's AWS Serverless Application) and attach that export configuration as manual evidence.
 
 ### Resetting or rotating the API key
 
 **Warning:** Newly generated JumpCloud API keys default to a **90-day expiration** (configurable to 30, 60, or 90 days, Custom up to 365 days, or No Expiration), and resetting or letting the API key expire in the JumpCloud Admin Portal immediately invalidates the old key and breaks the JumpCloud connection. JumpCloud responds with HTTP `401 Unauthorized`, which Open Compliance records as `Revoked` connection health (`reason: null`, never `missing_permission`), `latestRun.failure: "key_refused"` on collection runs, and HTTP `409 Conflict` (`jumpcloud_api_key_refused`) on `POST /api/connectors/jumpcloud/verify` and `POST /api/connectors/jumpcloud/connect`. To rotate or recover after a reset, write the new API key to `OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE` on the server and call `POST /api/connectors/jumpcloud/connect` again so the new key is verified and sealed. Re-running `connect` replaces the stored connection settings (`orgId`, `providerId`, `intervalHours`, and `enabled`), so re-supply `orgId`, `providerId`, and your schedule settings if your connection uses them.
 
-### Test settings, schedule, disconnect and offline replay
+### Test settings, shared device roster, schedule, disconnect and offline replay
 
 - **User MFA exclusions (`jumpcloud.users-mfa-configured`):** set **Excluded service accounts** (`excluded_accounts`) on the test's page under **Tests** to exclude JumpCloud system user IDs of non-human service accounts. Every other active user (`activated: true` and `suspended: false`) must have MFA configured (`mfa.configured: true` when the `mfa` object is present, or `totp_enabled: true` when `mfa` is absent), no MFA exclusion (`mfa.exclusion != true`), **and** per-user User Portal MFA required (`enable_user_portal_multifactor: true`; `false` fails and an absent field records insufficient evidence). `totp_enabled: false` never fails a user on its own when `mfa.configured: true` because WebAuthn, Push, and JumpCloud Go users carry it. Conditional Access Policies (**Security > Conditional Access Policies**) are not read by this connector (they require additional `authn.readonly` and group-read scopes), and `mfa.configured` counts SMS enrolment (`mfaEnrollment.smsStatus`, recorded in observations) alongside TOTP, Push, WebAuthn, and JumpCloud Go.
 - **Leavers suspended (`jumpcloud.leavers-suspended`):** reads the latest complete people roster recorded by an HR connector in the same workspace (such as Rippling) and matches leavers by work email (case-insensitively). Set **Leaver grace days** (`leaver_grace_days`, no default) on the test's page under **Tests**. Without a complete HR people roster, or when a leaver is still active after their end date while grace days is unset, the check records insufficient evidence stating why.
+- **Disk encryption (`jumpcloud.disk-encryption`):** set **Check-in age window** (`max_days_since_last_checkin`, starts unset and records insufficient evidence with `setting_not_set` until set) and optional **Excluded systems** (`excluded_system_ids`, JumpCloud system IDs) on the test's page under **Tests**. Every managed macOS, Windows, and Linux computer in `/api/systems` stays in scope even when `system.active` is `false` (sleeping laptops are judged by `lastContact` against `max_days_since_last_checkin`). On macOS and Windows, `/api/systems` `fde` (`active`, `keyPresent`) decides encryption status when System Insights is not licensed or returns no rows for a computer; where System Insights is licensed and returns rows, it adds per-volume detail (Windows checks `C:` BitLocker rows, or all reported volumes when `C:` is absent, for `protection_status = 1` and `conversion_status = 1`; macOS requires `fde.active = true` and at least one encrypted `disk_encryption` volume row). On Linux, System Insights `disk_encryption` must report at least one encrypted volume row without `fde.active = false` (JumpCloud does not escrow Linux recovery keys, so `fde.keyPresent = false` only fails macOS and Windows). Missing serial numbers record insufficient evidence (without masking confirmed non-encryption), and System Insights systems absent from `/api/systems` fail.
+- **Shared device roster (`device_rosters`) for EDR coverage:** `device_rosters` composes every active (non-disconnected) MDM connector's latest roster into one fleet for CrowdStrike Falcon and Microsoft Defender for Endpoint sensor-coverage checks (failing closed if any contributing MDM is incomplete, namespacing provider-local IDs, and deduplicating dual-enrolled computers by normalized serial number or Entra device ID). A complete JumpCloud run with at least one managed system records JumpCloud's fleet (including sleeping laptops with `active: false`). When JumpCloud drops back to identity-only (zero enrolled systems or HTTP `403` on `/api/systems`) or is disconnected, JumpCloud removes its `device_rosters` row so it stops contributing while other active MDMs continue unaffected; switching JumpCloud organizations via `POST /api/connectors/jumpcloud/connect` also removes the previous organization's `device_rosters` row so the new organization contributes only after its next run records a roster. A transient `/api/systems` error while JumpCloud still manages systems marks its row incomplete so EDR checks fail closed.
 - **Schedule and disconnect:** `POST /api/connectors/jumpcloud/connect` accepts optional `intervalHours` (1 to 168) and `enabled: true` to configure and start scheduled collection immediately; when omitted, scheduled collection starts off until enabled via `POST /api/connectors/jumpcloud/schedule`. Calling either `POST /api/connectors/jumpcloud/disconnect` or `POST /api/connectors/inventory/jumpcloud/disconnect` marks JumpCloud disconnected in the connector inventory, deletes the sealed API key and connection row, records `NotConfigured` connection health, and stops manual and scheduled collection immediately while keeping earlier runs, checks, and receipts readable. After disconnecting, `connect` and `schedule` with `enabled: true` return HTTP `409 Conflict` (`connector_disconnected`), while `verify`, `runs`, and `schedule` with `enabled: false` return HTTP `404 Not Found` (`not_found`) because disconnect deletes the stored connection and sealed API key; call `POST /api/connectors/inventory/jumpcloud/reconnect` and `connect` again to resume collection.
-- **Offline replay:** every run stores a receipt containing the observed inputs and settings snapshot (with zero API key material) and records four connector checks that can be exported (`POST /api/checks/{id}/connector-record`) and replayed offline with `open-compliance-api verify-connector-check <file> <sha256:digest>`.
+- **Offline replay:** every run stores a receipt containing the observed inputs and settings snapshot (with zero API key or recovery-key material) and records five connector checks that can be exported (`POST /api/checks/{id}/connector-record`) and replayed offline with `open-compliance-api verify-connector-check <file> <sha256:digest>`. Historical 4-rule JumpCloud receipts continue to deserialize and replay offline without modification.
 
 ## Supabase setup
 
@@ -2213,9 +2218,23 @@ Create a dedicated Jamf Pro **API Role** with only **`Read Computers`** and assi
 
 Each test's decision parameters (`max_days_since_inventory_report`, `excluded_computer_group_ids`, `approved_antimalware_applications`) are configured on that test's **Settings** page under **Tests** and start unset; while a required parameter is unset, the test records insufficient evidence naming the missing setting. Operators run checks on demand (`POST /api/connectors/jamf-pro/runs`), configure the 1–168 hour schedule (`POST /api/connectors/jamf-pro/schedule`), inspect recorded runs (`GET /api/connectors/jamf-pro`), and disconnect or reconnect via **Connectors**.
 
+## Kandji (Iru) setup
+
+The Kandji (Iru Endpoint Management) connector reads managed device inventory (`GET /api/v1/prism/device_information`) and macOS FileVault status (`GET /api/v1/prism/filevault`) from one Kandji (Iru) tenant through a read-only Bearer API token, records the shared managed device roster for endpoint EDR checks, and evaluates **FileVault disk encryption enabled on managed Macs** (`kandji.filevault-enabled@1`). It issues strictly HTTP `GET` requests with redirects disabled, writes nothing to Kandji (Iru), and never requests FileVault recovery keys, bypass codes, or recovery passwords. Like the other enterprise connectors it requires [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) and refuses to start without shared sign-in or in public demo mode. See [Kandji (Iru) setup](kandji-setup.md) for the complete token permission, service-admin, Prism enablement, test-settings, and troubleshooting guide.
+
+### Kandji (Iru) settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_KANDJI_WORKSPACE` | The private workspace ID that owns the connector (never `demo`) |
+| `OPEN_COMPLIANCE_KANDJI_URL` | Official tenant API origin (`https://{subdomain}.api.{,eu.}{kandji.io,iru.com}`), with no path or port |
+| `OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE` | Path to the regular file holding the read-only Bearer API token (<= 64 KiB) |
+
+With Docker Compose, `compose.yaml` forwards all three variables and `compose.kandji.yaml` mounts the token file read-only at `/run/secrets/kandji_api_token`. Create the token under a dedicated service admin account (deleting the creator deletes their tokens), grant only read-only `Device information` and `FileVault` (Prism read-only `GET`) permissions — **never** `Device FileVault recovery key`, `Device bypass code`, `Device recovery password`, or any write permission — and confirm API / Prism enablement with your Customer Success Manager if Prism endpoints return HTTP `404`. Kandji (Iru) enforces 10,000 requests/hour per tenant shared across all tokens. Configure `max_days_since_last_checkin` and optional `excluded_blueprint_ids` under **Tests** > **Settings**; operators run checks on demand (`POST /api/connectors/kandji/runs`), configure the 1–168 hour schedule (`POST /api/connectors/kandji/schedule`), inspect recorded runs (`GET /api/connectors/kandji`), and disconnect or reconnect via **Connectors**.
+
 ## CrowdStrike Falcon setup
 
-The CrowdStrike Falcon connector lists every host in one Falcon tenant through a read-only OAuth2 API client, joins those hosts against the workspace's latest recorded device roster, and runs the **CrowdStrike Falcon sensor coverage of managed computers** check (`crowdstrike-falcon-sensor-coverage@1`). It calls only read endpoints (`POST /oauth2/token` and `GET /devices/combined/devices/v1`) and writes nothing to CrowdStrike. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the connector refuses to start without shared sign-in and is unavailable in public demo mode.
+The CrowdStrike Falcon connector lists every host in one Falcon tenant through a read-only OAuth2 API client, joins those hosts against the workspace's composed fleet device roster, and runs the **CrowdStrike Falcon sensor coverage of managed computers** check (`crowdstrike-falcon-sensor-coverage@1`). It calls only read endpoints (`POST /oauth2/token` and `GET /devices/combined/devices/v1`) and writes nothing to CrowdStrike. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the connector refuses to start without shared sign-in and is unavailable in public demo mode.
 
 ### Create the API client
 
@@ -2246,7 +2265,7 @@ An operator starts a manual run with `POST /api/connectors/crowdstrike-falcon/ru
 
 ### Device roster prerequisite and test settings
 
-This connector reads no device management system directly. Each run reads the latest device roster recorded for the same workspace by a device connector (Rippling, Microsoft Intune, or Jamf Pro; see [Rippling setup](#rippling-setup), [Microsoft Intune setup](microsoft-intune-setup.md), and [Jamf Pro setup](jamf-pro-setup.md)). Without a recorded roster, or when the latest roster is incomplete, the run records insufficient evidence naming why.
+This connector reads no device management system directly. Each run reads the composed fleet device roster across every active (non-disconnected) device connector that has recorded a roster for the workspace (Rippling, Microsoft Intune, Jamf Pro, Kandji (Iru), and JumpCloud MDM; see [Rippling setup](#rippling-setup), [Microsoft Intune setup](microsoft-intune-setup.md), [Jamf Pro setup](jamf-pro-setup.md), [Kandji (Iru) setup](kandji-setup.md), and [JumpCloud setup](#jumpcloud-setup)), deduplicating dual-enrolled computers across providers by normalized serial number or Entra device ID while never merging keys repeated within one provider across providers. Without any active recorded roster, or when any active contributing connector's latest roster is incomplete (for example, an incomplete Kandji (Iru) run marks its row incomplete while retaining its prior stored `devices` array in PostgreSQL, and the composed fleet roster fails closed), the run records `insufficient_evidence` naming the incomplete connector(s) and active connectors. Disconnecting a device connector removes its `device_rosters` row so it contributes again only after completing a new run after reconnect.
 
 Managed computers (`macos`, `windows`, `linux`) are matched against deduplicated Falcon hosts by normalized serial number first, falling back to exact normalized hostname when no serial match exists. Non-computer mobile and ChromeOS devices are out of scope; computers with an unknown platform or ambiguous matches stay undecided (`insufficient_evidence`).
 
@@ -2267,7 +2286,7 @@ Configure the three parameters for `crowdstrike-falcon-sensor-coverage@1` on the
 
 ## Microsoft Defender for Endpoint setup
 
-The Microsoft Defender for Endpoint connector authenticates with its own Microsoft Entra app registration (independent of the Microsoft Entra ID connector), lists every machine in one tenant from `GET https://api.security.microsoft.com/api/machines`, joins them against the workspace's latest recorded device roster, and runs the **Every managed computer is onboarded to Defender for Endpoint and reporting** check (`microsoft-defender-endpoint-sensor-coverage@1`). It calls only read endpoints and writes nothing to Microsoft Entra or Microsoft Defender for Endpoint. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the connector refuses to start without shared sign-in and is unavailable in public demo mode.
+The Microsoft Defender for Endpoint connector authenticates with its own Microsoft Entra app registration (independent of the Microsoft Entra ID connector), lists every machine in one tenant from `GET https://api.security.microsoft.com/api/machines`, joins them against the workspace's composed fleet device roster, and runs the **Every managed computer is onboarded to Defender for Endpoint and reporting** check (`microsoft-defender-endpoint-sensor-coverage@1`). It calls only read endpoints and writes nothing to Microsoft Entra or Microsoft Defender for Endpoint. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the connector refuses to start without shared sign-in and is unavailable in public demo mode.
 
 ### Create the app registration
 
@@ -2299,7 +2318,7 @@ An operator starts a manual run with `POST /api/connectors/microsoft-defender-en
 
 ### Device roster prerequisite and test settings
 
-This connector reads no device management system directly. Each run reads the latest device roster recorded for the same workspace by a device connector (Microsoft Intune, Jamf Pro, or Rippling; Microsoft Intune supplies Microsoft Entra device IDs from `azureADDeviceId` alongside hostnames and serial numbers). Without a recorded roster, or when the latest roster is incomplete, the run records insufficient evidence naming why.
+This connector reads no device management system directly. Each run reads the composed fleet device roster across every active (non-disconnected) device connector that has recorded a roster for the workspace (Microsoft Intune, Jamf Pro, Kandji (Iru), JumpCloud MDM, and Rippling; Microsoft Intune supplies Microsoft Entra device IDs from `azureADDeviceId` alongside hostnames and serial numbers), deduplicating dual-enrolled computers across providers by normalized serial number or Entra device ID while never merging keys repeated within one provider across providers. Without any active recorded roster, or when any active contributing connector's latest roster is incomplete (for example, an incomplete Kandji (Iru) run marks its row incomplete while retaining its prior stored `devices` array in PostgreSQL, and the composed fleet roster fails closed), the run records `insufficient_evidence` naming the incomplete connector(s) and active connectors. Disconnecting a device connector removes its `device_rosters` row so it contributes again only after completing a new run after reconnect.
 
 Managed computers (`macos`, `windows`, `linux`) are matched against deduplicated Defender machines by Microsoft Entra device ID (`aadDeviceId`) first, falling back to exact normalized hostname (`computerDnsName`). Because Microsoft Defender for Endpoint's `/api/machines` API does not return hardware serial numbers, a roster that provides only serial numbers (with neither `entra_device_id` nor `hostname`) leaves managed computers undecided (`insufficient_evidence`) until a device roster source supplies Entra device IDs or hostnames.
 
@@ -2423,6 +2442,115 @@ Open Compliance inspects token scopes via `GET /api/v4/personal_access_tokens/se
 - **Token expiry warning:** Each run checks `expires_at` from `GET /api/v4/personal_access_tokens/self` ([personal access tokens API](https://docs.gitlab.com/api/personal_access_tokens/#self-inform)) and records a connector health warning whenever the token expires within the connection's `tokenExpiryWarningDays` setting (`0..=400`, bounded by GitLab's documented maximum access-token lifetime) or before the next scheduled run, without changing check outcomes.
 - **Published API limits:** Open Compliance uses offset pagination up to `per_page=100` following consecutive `x-next-page` / `Link` `rel="next"` headers ([GitLab REST API pagination](https://docs.gitlab.com/api/rest/)). GitLab.com Free enforces 5,000 requests per hour and 100 requests per minute per authenticated user ([GitLab.com rate limits](https://docs.gitlab.com/user/gitlab_com/rate_limits/)); Self-Managed limits are set by the instance administrator. On HTTP 429 or HTTP 401, Open Compliance stops the read immediately and records `insufficient_evidence` (`rate_limit` / `authentication`, never passing partial listings).
 - **Operator parameters and retrospective approvals:** `emergency_label`, `retrospective_approval_days`, and `required_approvals` start unset with no defaults; leaving `required_approvals` unset causes `gitlab-approval-rule-on-production-branch` to record `insufficient_evidence` naming `required_approvals`. On save, `required_approvals` enforces GitLab's documented range of `1..=100` required approvals (`min >= 1`, `max <= 100`, `min <= max`). Retrospective approvals for emergency merge requests require a well-formed GitLab username read for that project that is not the MR author, can be replaced by a later valid approval, and fail `gitlab-merged-mr-approved` (`failed`) if still missing when `retrospective_approval_days` passes. (`tokenExpiryWarningDays` is a connection/schedule setting rather than a test parameter.)
+
+## BambooHR setup
+
+The BambooHR connector reads one BambooHR company's unfiltered employee directory (`GET /api/v1/employees?fields=workEmail,hireDate,terminationDate,departmentName,reportsToId&page[limit]=2500`), publishes the people roster to the workspace's shared HR roster (`hr_rosters`) for all downstream offboarding and account-linking checks, lists joiners and leavers for any period an operator chooses, and runs **BambooHR people roster is complete and current** (`bamboohr.roster-complete@1`). It issues read-only `GET` requests only, keeps zero personal PII (`homeEmail`, `birthDate`, `addressLine1`, `payRate`, `ssn`), requires shared OIDC sign-in, and is unavailable in public demo mode.
+
+### Single active HR source
+
+Open Compliance supports strictly **one active HR source per workspace** (Rippling, BambooHR, or Deel). Configuring two or more HR connectors for the same workspace is refused at startup and reported by `check-deployment` and **Setup check**. If two non-disconnected HR providers have rows in `hr_rosters` for the same workspace, every downstream offboarding and account-linking check fails closed (`insufficient_evidence`) until the unused HR provider is disconnected — it never picks one over the other. Merging populations across two simultaneously active HR systems is not supported.
+
+To switch HR providers for a workspace:
+1. Either disconnect the old HR connector on **Connectors** first, **or** replace (do not leave both sets of) the server's `OPEN_COMPLIANCE_{RIPPLING,BAMBOOHR,DEEL}_*` environment variables with the new HR connector's settings before restarting (leaving two HR connectors configured for the same workspace refuses startup).
+2. Connect and run the new HR connector.
+3. If the previous HR connector was not disconnected before swapping server settings, open **Connectors** and click **Disconnect** on the previous HR connector (Open Compliance keeps any unconfigured HR provider that still has an active roster row disconnectable on **Connectors** until cleared). Once disconnected, downstream checks immediately read only the new active HR roster.
+
+### Credentials, scopes, and read-only verification
+
+BambooHR supports two mutually exclusive authentication modes — configure strictly one:
+
+- **API key (`OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE`):** Sent as HTTP Basic Auth (`Authorization: Basic base64("{api_key}:x")`). API keys must not contain `:`, whitespace, newlines, or control characters.
+- **OAuth 2.0 access token (`OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE`):** Sent as `Authorization: Bearer {access_token}`.
+
+Setting both credential file variables at the same time is refused at startup and reported by `check-deployment --live` and **Setup check**.
+
+| Scope | Status | What it lets the connector read |
+| --- | --- | --- |
+| `employee` | Required today | Each employee's ID, status, hire date, termination date, work email, department, job title, and manager (`GET /api/v1/employees`). |
+| `offline_access` | Optional (OAuth refresh only) | Keeps OAuth authorization renewable without manual re-consent; not used with an API key. |
+| `training` | Optional (future) | Employee training completion records; not requested by the people roster check today. |
+| `onboarding` | Optional (future) | New-hire packet and onboarding status; not requested by the people roster check today. |
+| `user` | Optional (future) | BambooHR user accounts; not requested by the people roster check today. |
+
+- **Read-only access-level caveat:** BambooHR's API documentation still lists plain `employee` on write endpoints (`POST /api/v1/employees/{id}`), and an API key inherits its BambooHR user's access level. Create a **dedicated BambooHR service user** with a **custom View-only access level** granting view access to every required roster field (`status`, `hireDate`, `terminationDate`, `workEmail`, `departmentName`, `jobTitleName`, `reportsToId`) and **no Edit permissions** on any employee field. Before production use, verify in your BambooHR tenant that employee update requests using this credential return HTTP `403` while `GET /api/v1/employees` succeeds.
+- **Plan note:** BambooHR offers `Core`, `Pro`, and `Elite` plans; BambooHR does not publish a minimum plan tier for Open API access. Confirm Open API entitlement with BambooHR if your tenant returns HTTP `403` or `404`.
+
+### Connect the server
+
+Put only the API key or OAuth access token in a server file readable by the app container's UID 10001 and mount it read-only. The file is read fresh at the start of every run so credential rotation needs no restart.
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE` | Private workspace ID that owns the BambooHR connector (never `demo`). |
+| `OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN` | BambooHR company subdomain (letters, digits, and hyphens only; used to build `https://{subdomain}.bamboohr.com`). |
+| `OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE` | Path to a readable server file holding the BambooHR API key (mutually exclusive with `OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE`). With Docker Compose and `compose.bamboohr.yaml`, set this in `.env` to the host path. |
+| `OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE` | Path to a readable server file holding the BambooHR OAuth 2.0 Bearer access token (mutually exclusive with `OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE`). |
+
+```sh
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.bamboohr.yaml run --rm --no-deps app check-deployment
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.bamboohr.yaml up -d
+```
+
+### People roster, restricted fields, and offline replay
+
+Each run reads the full cursor-paged listing (`page[limit]=2500`, following `meta.page.nextCursor` via `page[after]`, capped at 1,000 pages and the run lease deadline). If any employee row reports one of the 8 watched fields (`employeeId`, `status`, `hireDate`, `terminationDate`, `workEmail`, `departmentName`, `jobTitleName`, `reportsToId`) in `_restrictedFields`, the run stops with `insufficient_evidence` (`missing_permission`) and marks the roster incomplete; unwatched fields such as `photoUrl` are ignored. Empty listings (`0` employees), pagination gaps, cursor loops, and listings returning fewer distinct employees than `max(meta.total)` also record `insufficient_evidence` and mark the roster incomplete so downstream offboarding checks never decide on partial or empty data.
+
+Every run stores a full receipt (`bamboohr_runs.receipt`, with no credentials or personal PII) that replays offline, and exports a portable `open-compliance.connector-check.v1` check record verified by `open-compliance-api verify-connector-check`.
+
+## Deel setup
+
+The Deel connector reads one Deel organization's unfiltered people directory (`GET /rest/people?offset={offset}` against `https://api.letsdeel.com`), publishes the people roster to the workspace's shared HR roster (`hr_rosters`) for all downstream offboarding and account-linking checks, lists joiners and leavers for any period an operator chooses, and runs **Deel people roster is complete and current** (`deel.roster-complete@1`). It issues read-only `GET` requests only, discards all personal PII (`personal` email addresses, `birth_date`, `addresses`, `payment`, `nationalities`, `additional_details`) immediately at decode time, requires shared OIDC sign-in, and is unavailable in public demo mode.
+
+### Single active HR source
+
+Open Compliance supports strictly **one active HR source per workspace** (Rippling, BambooHR, or Deel). Configuring two or more HR connectors for the same workspace is refused at startup and reported by `check-deployment` and **Setup check**. If two non-disconnected HR providers have rows in `hr_rosters` for the same workspace, every downstream offboarding and account-linking check fails closed (`insufficient_evidence`) until the unused HR provider is disconnected — it never picks one over the other. Merging populations across two simultaneously active HR systems is not supported.
+
+To switch HR providers for a workspace:
+1. Either disconnect the old HR connector on **Connectors** first, **or** replace (do not leave both sets of) the server's `OPEN_COMPLIANCE_{RIPPLING,BAMBOOHR,DEEL}_*` environment variables with the new HR connector's settings before restarting (leaving two HR connectors configured for the same workspace refuses startup).
+2. Connect and run the new HR connector.
+3. If the previous HR connector was not disconnected before swapping server settings, open **Connectors** and click **Disconnect** on the previous HR connector (Open Compliance keeps any unconfigured HR provider that still has an active roster row disconnectable on **Connectors** until cleared). Once disconnected, downstream checks immediately read only the new active HR roster.
+
+### Organization API token, Read-only preset scopes, and CDD requirements
+
+Create an **Organization API token** in Deel Developer Center using the **`Read-only`** preset (Organization tokens survive staff turnover and keep immutable scopes):
+
+| Scope | Status | What it lets the connector read |
+| --- | --- | --- |
+| `people:read` | Required today | Lists every person in the organization with status, start and completion dates, work email, manager, department, and job title (`GET /rest/people`). |
+| `worker:read` | Required today | Required alongside `people:read` by `GET /rest/people` to read worker records. |
+| `contracts:read` | Included in `Read-only` preset (future) | Signed worker and client contracts; not read by the people roster check today. |
+| `screenings:read` | Included in `Read-only` preset (future) | Identity verification (KYC) and AML screening records; not read by the people roster check today. |
+
+- **Customer Due Diligence (CDD) requirement:** Creating Deel API tokens requires a completed **Customer Due Diligence (CDD)** check for the organization and the `developer_center.manage` permission. If Deel returns HTTP `403` when creating a token, contact your Deel representative to confirm CDD completion.
+- **Privacy toggles:** Enable **Hide compensation data** when generating the token. Do **not** enable **Hide personally identifiable information** — hiding work emails causes the connector to detect redacted or omitted work emails and mark the roster incomplete (`insufficient_evidence`).
+- **Token expiry:** Deel Organization API tokens default to a **90-day expiry**. Rotate the token file before expiry (the server reads the file fresh on every run so rotation needs no restart).
+
+### Connect the server
+
+Put only the Organization API token in a server file readable by the app container's UID 10001 and mount it read-only.
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_DEEL_WORKSPACE` | Private workspace ID that owns the Deel connector (never `demo`). |
+| `OPEN_COMPLIANCE_DEEL_TOKEN_FILE` | Path to a readable server file holding the Deel Organization API token. With Docker Compose and `compose.deel.yaml`, set this in `.env` to the host path. |
+
+```sh
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.deel.yaml run --rm --no-deps app check-deployment
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.deel.yaml up -d
+```
+
+### Rate limits, offset pagination, and offline replay
+
+Deel enforces **5 requests per second per organization** (rolling 1-second window) and does not return rate-limit headers on HTTP `429`. Open Compliance spaces consecutive page requests by at least 200 ms and retries HTTP `429` with `Retry-After` if present or exponential backoff within the run lease deadline.
+
+Each run reads the full offset-paged listing (`GET /rest/people?offset={offset}`, sending `X-Version: 2026-01-01` and omitting `limit` so Deel applies its server page size, capped at 1,000 pages and the run lease deadline) and verifies `max(page.total_rows)` across all pages. Redaction sentinels (`***`, `[REDACTED]`, `REDACTED`), population-wide omission of required roster keys across every person, empty listings (`0` people), pagination gaps, and listings returning fewer distinct people than `max(page.total_rows)` record `insufficient_evidence` and mark the roster incomplete so downstream offboarding checks never decide on partial or empty data.
+
+Every run stores a full receipt (`deel_runs.receipt`, with no API token or personal PII) that replays offline, and exports a portable `open-compliance.connector-check.v1` check record verified by `open-compliance-api verify-connector-check`.
 
 ## Datadog setup
 
@@ -2652,3 +2780,115 @@ Configure PagerDuty rule parameters on each test's **Settings** page under **Tes
 - **Scheduling and on-demand runs:** Nothing runs on a schedule until an operator enables it on the **PagerDuty** screen (`POST /api/connectors/pagerduty/schedule`, 1 to 168 hours). Choose **Run now** (`POST /api/connectors/pagerduty/runs`) for an on-demand run.
 - **Pagination and rate limits:** Classic offset endpoints send `limit=100`, `offset`, and `total=true`; exceeding PagerDuty's 10,000-record classic ceiling, truncating below `total`, or returning an empty page with `more: true` fails closed as `insufficient_evidence` (`pagination_gap`). Cursor endpoints (`/incidents/reviews`, `/incidents/reviews/action_items`, `/audit/records`) guard against repeated/blank cursors and `more: true` with no cursor. On HTTP `429` (PagerDuty documents 960 requests/min per token/key), the connector waits using `ratelimit-reset` or `Retry-After` (or exponential backoff) within the run deadline and fails closed as `rate_limit` if throttling persists.
 - **Offline replay and secret hygiene:** Every run saves a complete receipt in PostgreSQL with all normalized inputs (no keys, client secrets, or bearer tokens) and records four portable checks with compact judged inputs that stay within the 64 KiB export limit and verify offline (see [Replay a connector check](#replay-a-connector-check)). Open **Setup check** as a workspace operator to verify **PagerDuty connection** and **PagerDuty workspace** without exposing secret contents.
+
+## Jira Cloud setup
+
+The Jira Cloud and Jira Service Management connector reads one Atlassian Cloud site over HTTPS through the official Atlassian API gateway (`https://api.atlassian.com/ex/jira/{cloudId}`) and evaluates `jira.change-and-access-approvals@1`: every sampled change or access request implemented within the audit period must receive independent approval by someone other than the requester before reaching an implemented status. The project's Jira Cloud `projectTypeKey` decides which approval rule applies per ticket: Jira Service Management (`service_desk`) projects use JSM approval records exclusively and never fall back to workflow transitions, while other Jira project types (such as Jira Software `software`, `business`, or `product_discovery`) use native workflow status transitions into operator-configured `approved_statuses`. It issues strictly read-only HTTP `GET` requests, reads metadata fields only (never issue descriptions or comments), requires shared OIDC sign-in, and is unavailable in public demo or approval example modes.
+
+### Deployment settings and authentication
+
+Credentials stay in an operator-managed regular file on the server (at most 64 KiB, opened non-blocking without following symlinks) and are read fresh on every run so rotating a token file needs no server restart. Tokens never enter browser payloads, PostgreSQL, logs, checks, or receipts.
+
+Two read-only Atlassian token modes work against the same `https://api.atlassian.com/ex/jira/{cloudId}` gateway and classic scopes:
+
+- **Atlassian Scoped API Token (recommended for unattended/scheduled runs):** Create a scoped API token for a dedicated read-only Atlassian user with only the required scopes below (valid up to 1 year), put the token in the file named by `OPEN_COMPLIANCE_JIRA_TOKEN_FILE`, and set `OPEN_COMPLIANCE_JIRA_ACCOUNT_EMAIL` to that Atlassian account's email address. Open Compliance sends `Authorization: Basic base64(email:token)`.
+- **Atlassian OAuth 2.0 (3LO) Bearer token:** Leave `OPEN_COMPLIANCE_JIRA_ACCOUNT_EMAIL` unset and store a read-only OAuth 2.0 access token in `OPEN_COMPLIANCE_JIRA_TOKEN_FILE`. Open Compliance sends `Authorization: Bearer <token>`. Note that Atlassian OAuth 2.0 3LO access tokens expire after 1 hour, so unattended schedules require external token refresh or a Scoped API Token.
+
+| Setting | Required | Purpose |
+| --- | --- | --- |
+| `OPEN_COMPLIANCE_JIRA_WORKSPACE` | Yes (when enabled) | Private workspace ID that owns the Jira Cloud connector |
+| `OPEN_COMPLIANCE_JIRA_CLOUD_ID` | Yes (when enabled) | Atlassian Cloud ID UUID (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`); all API calls route exclusively to `https://api.atlassian.com/ex/jira/{cloudId}` |
+| `OPEN_COMPLIANCE_JIRA_TOKEN_FILE` | Yes (when enabled) | Path to an operator-managed regular file (at most 64 KiB) holding the read-only Atlassian Scoped API Token or OAuth 2.0 access token |
+| `OPEN_COMPLIANCE_JIRA_ACCOUNT_EMAIL` | Optional | Atlassian account email for HTTP Basic authentication with a Scoped API Token; omit for OAuth 2.0 Bearer authentication |
+| `OPEN_COMPLIANCE_JIRA_SITE_URL` | Optional | Display-only Jira Cloud site origin (`https://<subdomain>.atlassian.net` with no path, query, or fragment) used for human-readable target labels; never used as an API target |
+
+### Required scopes, Jira permissions, and JSM plan notes
+
+Never grant write or admin scopes (`write:jira-work`, `manage:jira-project`, `manage:jira-configuration`, or `write:servicedesk-request`).
+
+| Scope | Access | Why Open Compliance needs it |
+| --- | --- | --- |
+| `read:jira-work` | Read-only (`GET`) | Search issues in configured projects (`GET /rest/api/3/search/jql`, metadata fields only including `project.projectTypeKey`), read native status transition history (`GET /rest/api/3/issue/{key}/changelog`), and read remote pull request links (`GET /rest/api/3/issue/{key}/remotelink`) |
+| `read:servicedesk-request` | Read-only (`GET`, `service_desk` projects only) | Read Jira Service Management approval records (`GET /rest/servicedeskapi/request/{key}/approval`: `finalDecision`, `approvers`, `createdDate`, and `completedDate`); never requested and not required when no `service_desk` project is in scope |
+| `read:jira-user` | Read-only (`GET`) | Read requester and approver account identities (`accountId` and `displayName`) on issues, changelogs, and approval records so separation of duties is verified on immutable account IDs rather than display names |
+
+In addition to token scopes, the dedicated read-only Atlassian user needs these Jira permissions:
+
+- **Browse projects** (labeled **Browse spaces** in newer Jira UI) on every configured project; without it, Jira silently omits issues.
+- **Issue security level** access for every security level applied to change or access tickets; otherwise Jira silently omits secured tickets.
+- **Customer-request view permission** on Jira Service Management (`service_desk`) projects so `/rest/servicedeskapi/request/{key}/approval` is readable.
+- **Project-type rule selection and JSM plan note:** Each ticket's Jira Cloud `projectTypeKey` decides the rule:
+  - **`service_desk` projects (Jira Service Management):** Use `/rest/servicedeskapi/request/{key}/approval` exclusively and never fall back to workflow status transitions. Atlassian's published pricing places JSM Change Management on **JSM Premium** or **Enterprise** (behaviour of `/approval` on JSM Free or Standard plans is undocumented and may return HTTP `404`, which fails closed to `insufficient_evidence` / `approval_record_unavailable`).
+  - **Other Jira project types (`software`, `business`, `product_discovery`):** Skip `/rest/servicedeskapi/request/{key}/approval` completely (so pure Jira Software sites never need `read:servicedesk-request`) and verify native workflow status transitions (`fieldId == "status"`, `fieldtype == "jira"`) into `approved_statuses`. If `approved_statuses` is unset or empty when a non-`service_desk` ticket is sampled, the ticket records `setting_not_set` (`insufficient_evidence`).
+  - **Missing `projectTypeKey`:** Fails closed to `insufficient_evidence` (`unreadable_approval`, `source_unavailable`) and degrades connection health.
+
+### Test settings
+
+Configure parameters for `jira.change-and-access-approvals@1` on the test's **Settings** page under **Tests**. Every parameter starts unset (`default: None`):
+
+| Setting | Key | Meaning | When unset |
+| --- | --- | --- | --- |
+| Jira project keys | `project_keys` | Project keys (for example `CHG`, `IT`) to sample (`[A-Za-z][A-Za-z0-9_]*`, max 64 chars, case-insensitive) | `insufficient_evidence` (`setting_not_set`) |
+| Change and access issue types | `issue_types` | Issue type names (for example `Change`, `Access Request`); confirming **None** includes all issue types in the configured projects | `insufficient_evidence` (`setting_not_set`) |
+| Approved statuses | `approved_statuses` | Workflow statuses marking approval for non-`service_desk` projects (for example `Approved`); must be disjoint from `implemented_statuses` | Allowed for `service_desk`-only sites; `insufficient_evidence` (`setting_not_set`) if any non-`service_desk` ticket is sampled or if overlapping `implemented_statuses` |
+| Implemented statuses | `implemented_statuses` | Workflow statuses marking implementation (for example `Done`, `Implemented`); must be disjoint from `approved_statuses` | `insufficient_evidence` (`setting_not_set`) |
+| Audit period in days | `lookback_days` | Positive whole number of days back from the run time (`1..=65535`) | `insufficient_evidence` (`setting_not_set`) |
+
+### Error classification, pagination, and offline replay
+
+- **Evaluation precedence:** On `service_desk` projects, every JSM approval gate must end independently approved (`finalDecision == "approved"`, `completedDate <= implemented_at`, approving `accountId != requester.accountId`); a `declined` record is superseded only by a strictly later independent `approved` record on the same gate, while `pending`, `self_approved`, post-implementation, undated `declined`, or missing-identity records are never superseded. On non-`service_desk` projects, the latest pre-implementation native status transition into `approved_statuses` (`fromString != toString`) must be authored by an account with `accountId != requester.accountId`. Reopened tickets re-implemented inside the audit window require a fresh approval strictly after the prior implementation. Self-approvals, unapproved tickets, and post-implementation approvals all **fail**. Zero sampled tickets in the audit period stay `insufficient_evidence` because missing **Browse projects** or issue security levels silently hide tickets.
+- **Error classification:** HTTP `401` marks connection health `revoked` with `source_unavailable` (never `missing_permission`). HTTP `403` marks health `degraded` with `missing_permission` naming the refused scope (`read:jira-work` or `read:servicedesk-request`), except when another call in the same run already proved that scope granted (per-issue `403`s fail closed as `source_unavailable` without reporting an already-proven scope missing). HTTP `404` on `/approval` records `approval_record_unavailable` (`source_unavailable`), and HTTP `404` on `/remotelink` fails closed (`source_unavailable`, `degraded`). HTTP `429` retries honoring `Retry-After` or exponential backoff within the run deadline before recording `rate_limit`. Contradictory pagination flags, repeated `nextPageToken` cycles, `size != values.len()`, missing `isLast`/`isLastPage`, unknown `finalDecision` values, or deadline expiry all fail closed (`pagination_gap` / `insufficient_evidence`).
+- **Linked pull requests and disabled Issue Linking:** Remote links matching pull/merge request paths (`/pull/`, `/merge_requests/`, `/pull-requests/`, `/pullrequest/`) are sanitized to `https` only, refusing URLs with `userinfo` and stripping query strings and fragments before storage. When global Jira **Issue Linking** is disabled on the site and `/remotelink` returns Jira's HTTP `403` issue-linking-disabled response, Open Compliance records an informational `issue-linking-disabled` observation, keeps connection health `verified`, does not report `read:jira-work` missing, and completes approval verification normally.
+- **Offline replay:** Every run stores a normalized receipt in `jira_runs.receipt` (no tokens, descriptions, or comments) and a compact portable check record (`<= 64 KiB`) pinned to `change-approval`, `separation-of-duties`, and `non-code-change-management`. Both `Receipt::replay()` and `POST /api/checks/{id}/connector-record` (`portable::verify_judged`) reproduce the exact verdict offline, including which approval rule decided each ticket.
+
+## Linear setup
+
+The Linear connector reads one Linear workspace over HTTPS through Linear's official GraphQL endpoint (`https://api.linear.app/graphql`) and evaluates `linear.change-and-access-approvals@1`: every sampled change or access request implemented within the audit period must have an independent workflow state transition (`IssueHistory`) into an operator-configured approved state by someone other than the issue creator before entering an implemented state. It issues strictly read-only GraphQL queries (zero mutations), reads metadata fields only (never issue descriptions, comments, or user emails), requires shared OIDC sign-in, and is unavailable in public demo or approval example modes.
+
+### Deployment settings and authentication
+
+Credentials stay in an operator-managed regular file on the server (at most 64 KiB, opened non-blocking without following symlinks) and are read fresh on every run so rotating a token file needs no server restart. Tokens never enter browser payloads, PostgreSQL, logs, checks, or receipts.
+
+- **OAuth 2.0 (`read` scope) bearer token only — recommended `client_credentials` (`actor=app`) with external rotation:** Open Compliance sends `Authorization: Bearer <token>` using the token read fresh from `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` on every run (no server restart needed after rotation). Under Linear's OAuth 2.0 token lifetimes (migrated April 1, 2026):
+  - **`client_credentials` (`actor=app`) app tokens (recommended for unattended/scheduled runs):** Valid for **30 days**; mint a `read`-scope app token and rotate it externally into `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` before expiry. Private-team access for `actor=app` tokens is granted on the OAuth app's details page in Linear rather than via individual user team membership.
+  - **Authorization-code user tokens:** Access tokens expire after **24 hours** (with **30-day** rotating refresh tokens), so unattended schedules require external refresh into `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` at least daily.
+- **Personal API Keys (`lin_api_...`) are explicitly refused:** Open Compliance requires OAuth 2.0 `Authorization: Bearer <token>` tokens. Linear Personal API Keys use a different header format (`Authorization: <key>` without `Bearer`) and their scopes cannot be checked from the key string, so `lin_api_` keys are rejected during token validation and setup checks before any network request is made.
+
+| Setting | Required | Purpose |
+| --- | --- | --- |
+| `OPEN_COMPLIANCE_LINEAR_WORKSPACE` | Yes (when enabled) | Private workspace ID that owns the Linear connector |
+| `OPEN_COMPLIANCE_LINEAR_ORGANIZATION` | Yes (when enabled) | Linear workspace `urlKey` slug (lowercase ASCII letters, digits, and hyphens, max 64 chars); verified case-insensitively against `organization.urlKey` on every run so a misdirected token never reads another organization |
+| `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` | Yes (when enabled) | Path to an operator-managed regular file (at most 64 KiB) holding the read-only Linear OAuth 2.0 (`read` scope) bearer access token (`lin_api_` keys are refused) |
+
+### Required scope, workflow model, and plan notes
+
+Never grant write or admin scopes (`write`, `issues:create`, `comments:create`, or `admin`).
+
+| Scope | Access | Why Open Compliance needs it |
+| --- | --- | --- |
+| `read` | Read-only GraphQL (`POST /graphql`, queries only) | Verify workspace identity (`organization.urlKey`), list accessible teams (`teams`), list active and archived issues and labels in configured teams (`issues` with `includeArchived: true`), read per-issue workflow state transitions (`IssueHistory`), and read linked pull request attachments (`attachments`) |
+
+Plan and coverage notes:
+
+- **Plan support:** GraphQL read access (`read` scope) works on **every Linear plan including Free**. Linear's workspace Audit Log (`auditEntries`, 90-day retention) requires **Linear Enterprise** and is not queried by this check.
+- **State-transition approval model:** Linear has no native approval object, so approvals are verified from `IssueHistory` transitions where `fromState != toState`, `toState` matches `approved_states`, `createdAt <= implemented_at`, and `actor.id != creator.id`.
+- **Private teams:** Private teams are invisible to Linear's API unless the OAuth app has been granted access to those private teams on its app details page (for `client_credentials` / `actor=app` tokens) or the authorizing user belongs to those teams (for authorization-code tokens). Open Compliance resolves every configured `team_keys` entry against accessible `teams` before querying issues; any missing or hidden private team fails closed to `insufficient_evidence` (`missing_permission`).
+
+### Test settings
+
+Configure parameters for `linear.change-and-access-approvals@1` on the test's **Settings** page under **Tests**. Every parameter starts unset (`default: None`):
+
+| Setting | Key | Meaning | When unset |
+| --- | --- | --- | --- |
+| Linear team keys | `team_keys` | Team keys (for example `ENG`, `SEC`) to sample (`[A-Za-z0-9_-]+`, max 64 chars, case-insensitive) | `insufficient_evidence` (`setting_not_set`) |
+| Change and access issue labels | `ticket_labels` | Issue label names (for example `change`, `access-request`); confirming **None** includes all issues in the configured teams | `insufficient_evidence` (`setting_not_set`) |
+| Approved workflow states | `approved_states` | Workflow state names marking approval (for example `Approved`); must be disjoint from `implemented_states` | `insufficient_evidence` (`setting_not_set`) |
+| Implemented workflow states | `implemented_states` | Workflow state names marking implementation (for example `Done`, `Deployed`); must be disjoint from `approved_states` | `insufficient_evidence` (`setting_not_set`) |
+| Audit period in days | `lookback_days` | Positive whole number of days back from the run time (`1..=65535`) | `insufficient_evidence` (`setting_not_set`) |
+
+### Error classification, pagination, and offline replay
+
+- **Evaluation precedence:** All issue, label, history, and attachment queries pass `includeArchived: true` so archived implemented issues within the audit window are evaluated. A sampled implemented issue passes only when `approved_states` and `implemented_states` are disjoint and the latest pre-implementation `IssueHistory` transition into `approved_states` (`fromState != toState`, `createdAt <= implemented_at`) was authored by a non-empty `actor.id != creator.id`. Reopened issues re-implemented inside the audit window require a fresh approval transition strictly after the prior implementation. Self-approvals (including after rework), missing approval transitions, and post-implementation approvals all **fail**. Missing `creator.id`, missing `actor.id` on the latest pre-implementation approval transition, overlapping `approved_states`/`implemented_states`, hidden/missing teams, organization mismatch, or zero sampled issues stay `insufficient_evidence`.
+- **Error classification:** HTTP `401`, GraphQL `AUTHENTICATION_ERROR`, rejected `lin_api_` keys, or `organization.urlKey` mismatch mark connection health `revoked` with `source_unavailable` (never `missing_permission`). HTTP `403`, GraphQL `FORBIDDEN`, or inaccessible private teams mark health `degraded` with `missing_permission`. HTTP `429` or GraphQL `RATELIMITED` retry honoring `Retry-After`, `X-RateLimit-Requests-Reset`, `X-RateLimit-Complexity-Reset`, or exponential backoff within the run deadline before recording `rate_limit`. Any unexpected GraphQL `errors` array, missing/empty/repeated `endCursor` when `hasNextPage == true`, or deadline expiry fails closed (`insufficient_evidence`).
+- **Linked pull requests:** Attachments with PR `sourceType` (`github`, `gitlab`, `bitbucket`, `azure_devops`) or pull/merge request URL paths (`/pull/`, `/merge_requests/`, `/pull-requests/`, `/pullrequest/`) are sanitized to `https` only, refusing URLs with `userinfo` and stripping query strings and fragments before storage.
+- **Offline replay:** Every run stores a normalized receipt in `linear_runs.receipt` (no tokens, descriptions, comments, or emails) and a compact portable check record (`<= 64 KiB`) pinned to `change-approval`, `separation-of-duties`, and `non-code-change-management`. Both `Receipt::replay()` and `POST /api/checks/{id}/connector-record` (`portable::verify_judged`) reproduce the exact verdict offline.

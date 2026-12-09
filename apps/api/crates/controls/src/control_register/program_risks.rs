@@ -29,14 +29,18 @@ use crate::{
 };
 
 pub mod acceptances;
+pub mod method;
 pub mod revisions;
+pub mod snapshots;
 pub mod treatment_controls;
+pub mod treatment_items;
 
 macro_rules! risk_fields_head {
     () => {
         concat!(
             "risk.id::text AS id, snapshot.title, snapshot.risk_statement, snapshot.owner_member_id,
-    snapshot.likelihood, snapshot.impact, risk.created_at, risk.created_by_member_id,
+    snapshot.likelihood, snapshot.impact, snapshot.residual_likelihood, snapshot.residual_impact,
+    snapshot.annex_a_codes, risk.created_at, risk.created_by_member_id,
     snapshot.revision, snapshot.revised_at, snapshot.revised_by_member_id, ",
             person_sql!("risk.workspace_id", "snapshot.owner_member_id"),
             " AS owner, ",
@@ -67,23 +71,36 @@ macro_rules! risk_fields_head {
 }
 
 macro_rules! risk_fields_tail {
-    () => {
+    ($item_filter:expr) => {
         concat!(
             "
     ), '[]'::jsonb) AS exceptions, ",
             acceptances::acceptance_sql!(),
             " AS acceptance, ",
             acceptances::owner_acceptance_sql!(),
-            " AS owner_acceptance"
+            " AS owner_acceptance,
+    (SELECT jsonb_build_object(
+        'total', count(*)::bigint,
+        'open', count(*) FILTER (WHERE item.status = 'open')::bigint,
+        'inProgress', count(*) FILTER (WHERE item.status = 'in_progress')::bigint,
+        'completed', count(*) FILTER (WHERE item.status = 'completed')::bigint,
+        'overdue', count(*) FILTER (
+            WHERE item.status <> 'completed'
+              AND item.due_on < (statement_timestamp() AT TIME ZONE 'UTC')::date
+        )::bigint
+     ) FROM program_risk_treatment_items item
+     WHERE (item.workspace_id, item.risk_id) = (risk.workspace_id, risk.id)",
+            $item_filter,
+            ") AS treatment_item_counts"
         )
     };
 }
 
-const FIELDS: &str = concat!(risk_fields_head!(), risk_fields_tail!());
+const FIELDS: &str = concat!(risk_fields_head!(), risk_fields_tail!(""));
 const OWNER_ACCEPTED_FIELDS: &str = concat!(
     risk_fields_head!(),
     " AND p.proposed_at <= $4",
-    risk_fields_tail!()
+    risk_fields_tail!(" AND item.created_at <= $4")
 );
 const SCOPE_JOIN: &str = "LEFT JOIN LATERAL (
     SELECT jsonb_agg(jsonb_build_object('id', entry.id::text, 'kind', entry.kind, 'name', entry.name)
@@ -98,7 +115,7 @@ const SCOPE_JOIN: &str = "LEFT JOIN LATERAL (
     JOIN program_scope_current_entries entry ON (entry.workspace_id,entry.id)=(risk.workspace_id,pin.scope_entry_id)
 ) scope ON TRUE";
 
-#[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "risk_level", rename_all = "snake_case")]
 pub enum RiskLevel {
@@ -107,7 +124,7 @@ pub enum RiskLevel {
     High,
 }
 
-#[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "risk_treatment_strategy", rename_all = "snake_case")]
 pub enum RiskTreatmentStrategy {
@@ -117,12 +134,22 @@ pub enum RiskTreatmentStrategy {
     Transfer,
 }
 
-#[derive(Deserialize, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RiskTreatment {
-    strategy: RiskTreatmentStrategy,
+    pub strategy: RiskTreatmentStrategy,
     /// Explanation of the planned treatment, up to 2,000 characters after trimming.
-    rationale: String,
+    pub rationale: String,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TreatmentItemCounts {
+    pub total: i64,
+    pub open: i64,
+    pub in_progress: i64,
+    pub completed: i64,
+    pub overdue: i64,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -143,7 +170,15 @@ pub struct CreateProgramRisk {
     scope_entry_ids: Vec<String>,
     likelihood: Option<RiskLevel>,
     impact: Option<RiskLevel>,
+    #[serde(default)]
+    residual_likelihood: Option<RiskLevel>,
+    #[serde(default)]
+    residual_impact: Option<RiskLevel>,
     treatment: Option<RiskTreatment>,
+    /// Optional validated ISO/IEC 27001:2022 Annex A identifiers (`A.5.1`-`A.8.34`).
+    #[serde(default)]
+    #[schema(max_items = 93)]
+    annex_a_codes: Vec<String>,
 }
 
 impl CreateProgramRisk {
@@ -157,6 +192,7 @@ impl CreateProgramRisk {
         if !valid_id(&self.request_id)
             || !valid_id(&self.owner_member_id)
             || self.scope_entry_ids.len() > PAGE_SIZE
+            || self.annex_a_codes.len() > super::iso27001_soa::annex_a_controls().len()
         {
             return Err(invalid());
         }
@@ -165,6 +201,17 @@ impl CreateProgramRisk {
         if let Some(treatment) = &mut self.treatment {
             treatment.rationale = text(&treatment.rationale, limits::TEXT_MAX)?;
         }
+        let mut codes: Vec<String> = Vec::with_capacity(self.annex_a_codes.len());
+        for raw in &self.annex_a_codes {
+            let trimmed = raw.trim();
+            if !super::iso27001_soa::is_valid_annex_a_code(trimmed) {
+                return Err(invalid());
+            }
+            codes.push(trimmed.to_owned());
+        }
+        codes.sort_unstable();
+        codes.dedup();
+        self.annex_a_codes = codes;
         let mut ids = self
             .scope_entry_ids
             .iter()
@@ -197,9 +244,18 @@ struct ProgramRisk {
     likelihood: Option<RiskLevel>,
     #[schema(required = true)]
     impact: Option<RiskLevel>,
+    #[schema(required = false)]
+    residual_likelihood: Option<RiskLevel>,
+    #[schema(required = false)]
+    residual_impact: Option<RiskLevel>,
     #[schema(required = true)]
     #[sqlx(json)]
     treatment: Option<RiskTreatment>,
+    #[schema(required = false)]
+    annex_a_codes: Vec<String>,
+    #[schema(required = false)]
+    #[sqlx(json)]
+    treatment_item_counts: TreatmentItemCounts,
     created_at: DateTime<Utc>,
     created_by_member_id: String,
     revision: i32,
@@ -269,7 +325,10 @@ impl ProgramRisk {
             && self.owner_member_id == input.owner_member_id
             && self.likelihood == input.likelihood
             && self.impact == input.impact
+            && self.residual_likelihood == input.residual_likelihood
+            && self.residual_impact == input.residual_impact
             && self.treatment == input.treatment
+            && self.annex_a_codes == input.annex_a_codes
             && self
                 .scope_entries
                 .iter()
@@ -374,8 +433,9 @@ pub async fn create(
         require_active_scope(&mut tx, &member, &input.owner_member_id, &scope_ids).await?;
         let created = sqlx::query_scalar::<_, i64>(
             "INSERT INTO program_risks (workspace_id,title,risk_statement,owner_member_id,active_owner_member_id,
-                 likelihood,impact,treatment_strategy,treatment_rationale,created_by_member_id,request_id)
-             VALUES ($1,$2,$3,$4,$4,$5,$6,$7,$8,$9,$10)
+                 likelihood,impact,residual_likelihood,residual_impact,treatment_strategy,treatment_rationale,
+                 annex_a_codes,created_by_member_id,request_id)
+             VALUES ($1,$2,$3,$4,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
              ON CONFLICT (workspace_id,created_by_member_id,request_id) DO NOTHING RETURNING id",
         )
         .bind(&member.workspace_id)
@@ -384,8 +444,11 @@ pub async fn create(
         .bind(&input.owner_member_id)
         .bind(input.likelihood)
         .bind(input.impact)
+        .bind(input.residual_likelihood)
+        .bind(input.residual_impact)
         .bind(input.treatment.as_ref().map(|plan| plan.strategy))
         .bind(input.treatment.as_ref().map(|plan| plan.rationale.as_str()))
+        .bind(&input.annex_a_codes)
         .bind(&member.member_id)
         .bind(&input.request_id)
         .fetch_optional(&mut *tx)

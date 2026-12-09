@@ -296,7 +296,23 @@ pub async fn observe(
     settings: &RunSettings,
     deadline: tokio::time::Instant,
 ) -> Collected {
+    let latest = match roster {
+        Some(recorded) => hr_roster::Latest::One(recorded),
+        None => hr_roster::Latest::None,
+    };
+    observe_latest(config, latest, settings, deadline).await
+}
+
+/// Same as [`observe`], accepting the full [`hr_roster::Latest`] state so multi-HR conflicts fail
+/// closed.
+pub async fn observe_latest(
+    config: &Config,
+    roster: hr_roster::Latest,
+    settings: &RunSettings,
+    deadline: tokio::time::Instant,
+) -> Collected {
     let started_at = Utc::now();
+    let (roster, hr_roster_conflicts) = roster.into_parts();
     let mut inputs = Inputs {
         target: config.target.clone(),
         started_at,
@@ -313,6 +329,7 @@ pub async fn observe(
             provider: recorded.provider,
             roster: recorded.roster,
         }),
+        hr_roster_conflicts,
         leaver_settings: settings.leavers.all().to_vec(),
         storage_settings: settings.storage_buckets.all().to_vec(),
     };
@@ -638,7 +655,7 @@ pub async fn run(
             .await?,
         };
         drop(connection);
-        let collected = observe(config, roster, &settings, deadline).await;
+        let collected = observe_latest(config, roster, &settings, deadline).await;
         let mut tx = pool.begin().await?;
         if !lock_claim(&mut tx, claim).await? {
             return Err(RunError::Superseded);

@@ -126,6 +126,11 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Server",
     setup: { href: workspaceHref("jamf-pro"), label: "Open Jamf Pro", guideAnchor: "jamf-pro-setup" },
   },
+  kandji: {
+    label: "Kandji (Iru)",
+    resources: "Tenant",
+    setup: { href: workspaceHref("kandji"), label: "Open Kandji (Iru)", guideAnchor: "kandji-iru-setup" },
+  },
   azure_devops: {
     label: "Azure DevOps",
     resources: "Organisation and repositories",
@@ -178,6 +183,26 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     label: "PagerDuty",
     resources: "Account and services",
     setup: { href: workspaceHref("pagerduty"), label: "Open PagerDuty", guideAnchor: "pagerduty-setup" },
+  },
+  bamboohr: {
+    label: "BambooHR",
+    resources: "Company",
+    setup: { href: workspaceHref("bamboohr"), label: "Open BambooHR", guideAnchor: "bamboohr-setup" },
+  },
+  deel: {
+    label: "Deel",
+    resources: "Organization",
+    setup: { href: workspaceHref("deel"), label: "Open Deel", guideAnchor: "deel-setup" },
+  },
+  jira: {
+    label: "Jira Cloud",
+    resources: "Site and projects",
+    setup: { href: workspaceHref("jira"), label: "Open Jira Cloud", guideAnchor: "jira-cloud-setup" },
+  },
+  linear: {
+    label: "Linear",
+    resources: "Workspace and teams",
+    setup: { href: workspaceHref("linear"), label: "Open Linear", guideAnchor: "linear-setup" },
   },
 };
 

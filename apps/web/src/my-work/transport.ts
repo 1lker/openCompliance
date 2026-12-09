@@ -123,6 +123,7 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   mongodb_atlas: "mongodb-atlas",
   intune: "intune",
   jamf_pro: "jamf-pro",
+  kandji: "kandji",
   azure_devops: "azure-devops",
   bitbucket: "bitbucket",
   gitlab: "gitlab",
@@ -132,6 +133,10 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   knowbe4: "knowbe4",
   onepassword: "onepassword",
   pagerduty: "pagerduty",
+  bamboohr: "bamboohr",
+  deel: "deel",
+  jira: "jira",
+  linear: "linear",
 };
 
 /** The response does not describe the signed-in member's own queue. */

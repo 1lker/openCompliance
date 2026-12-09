@@ -186,26 +186,26 @@ pub fn roster_device(
 
 /// Builds a complete recorded device roster.
 pub fn complete_roster(provider: Provider, as_of: DateTime<Utc>, devices: Vec<Device>) -> Recorded {
-    Recorded {
+    Recorded::single(
         provider,
-        roster: Roster {
+        Roster {
             as_of,
             complete: true,
             devices,
         },
-    }
+    )
 }
 
 /// Builds an incomplete recorded device roster.
 pub fn incomplete_roster(provider: Provider, as_of: DateTime<Utc>) -> Recorded {
-    Recorded {
+    Recorded::single(
         provider,
-        roster: Roster {
+        Roster {
             as_of,
             complete: false,
             devices: Vec::new(),
         },
-    }
+    )
 }
 
 /// Northwind synthetic device roster containing one device per core case: covered, stale,

@@ -83,6 +83,9 @@ test("every view hides by the capability its route requires in the contract", ()
   for (const route of ["POST /api/connectors/jamf-pro/schedule", "POST /api/connectors/jamf-pro/runs"]) {
     expect(contractRequirement(route), route).toBe(viewRequirements["jamf-pro"]?.requires);
   }
+  for (const route of ["POST /api/connectors/kandji/schedule", "POST /api/connectors/kandji/runs"]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements.kandji?.requires);
+  }
   for (const route of [
     "POST /api/connectors/azure-devops/connect", "POST /api/connectors/azure-devops/disconnect",
     "POST /api/connectors/azure-devops/runs", "POST /api/connectors/azure-devops/schedule",
@@ -125,6 +128,26 @@ test("every view hides by the capability its route requires in the contract", ()
   }
   for (const route of ["POST /api/connectors/pagerduty/schedule", "POST /api/connectors/pagerduty/runs"]) {
     expect(contractRequirement(route), route).toBe(viewRequirements.pagerduty?.requires);
+  }
+  for (const route of [
+    "GET /api/connectors/bamboohr/joiners-and-leavers",
+    "POST /api/connectors/bamboohr/schedule",
+    "POST /api/connectors/bamboohr/runs",
+  ]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements.bamboohr?.requires);
+  }
+  for (const route of [
+    "GET /api/connectors/deel/joiners-and-leavers",
+    "POST /api/connectors/deel/schedule",
+    "POST /api/connectors/deel/runs",
+  ]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements.deel?.requires);
+  }
+  for (const route of ["POST /api/connectors/jira/schedule", "POST /api/connectors/jira/runs"]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements.jira?.requires);
+  }
+  for (const route of ["POST /api/connectors/linear/schedule", "POST /api/connectors/linear/runs"]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements.linear?.requires);
   }
   for (const action of ["evidence-requests", "framework-references", "scope-links"]) {
     expect(contractRequirement(`POST /api/controls/{id}/${action}`), action).toBe(MANAGE_CONTROL_REQUIRES);
@@ -173,6 +196,7 @@ test("a member's served capabilities decide which views they see", () => {
   expect(lacksViewCapability(controlOwner, "mongodb-atlas")).toBe(true);
   expect(lacksViewCapability(controlOwner, "intune")).toBe(true);
   expect(lacksViewCapability(controlOwner, "jamf-pro")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "kandji")).toBe(true);
   expect(lacksViewCapability(controlOwner, "azure-devops")).toBe(true);
   expect(lacksViewCapability(controlOwner, "bitbucket")).toBe(true);
   expect(lacksViewCapability(controlOwner, "gitlab")).toBe(true);
@@ -182,6 +206,10 @@ test("a member's served capabilities decide which views they see", () => {
   expect(lacksViewCapability(controlOwner, "knowbe4")).toBe(true);
   expect(lacksViewCapability(controlOwner, "onepassword")).toBe(true);
   expect(lacksViewCapability(controlOwner, "pagerduty")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "bamboohr")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "deel")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "jira")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "linear")).toBe(true);
   expect(lacksViewCapability(controlOwner, "engagements")).toBe(true);
   expect(meets(controlOwner, CREATE_CONTROL_REQUIRES)).toBe(false);
   expect(meets(controlOwner, MANAGE_CONTROL_REQUIRES)).toBe(false);

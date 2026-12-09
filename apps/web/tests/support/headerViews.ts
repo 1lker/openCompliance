@@ -357,6 +357,42 @@ export const connections = {
       },
     },
   },
+  kandji: {
+    path: "**/api/connectors/kandji",
+    notSetUp: {
+      access: operator, configured: false, apiHost: null, health: "not_configured", healthReason: null,
+      disconnected: false, schedule: null, nextRunAt: null, running: false,
+      permissions: [
+        { permission: "Device information", purpose: "Read managed device inventory.", granted: null },
+        { permission: "FileVault", purpose: "Read macOS FileVault encryption and escrow status.", granted: null },
+      ],
+      parameters: { excludedBlueprintIds: [], maxDaysSinceLastCheckin: null },
+      latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, apiHost: "northwind.api.kandji.io", health: "verified", healthReason: null,
+      disconnected: false, schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      permissions: [
+        { permission: "Device information", purpose: "Read managed device inventory.", granted: true },
+        { permission: "FileVault", purpose: "Read macOS FileVault encryption and escrow status.", granted: true },
+      ],
+      parameters: { excludedBlueprintIds: [], maxDaysSinceLastCheckin: 7 },
+      latestRun: {
+        checkId: "check-kandji-filevault",
+        startedAt: "2026-12-05T08:59:30Z",
+        finishedAt: "2026-12-05T09:00:00Z",
+        trigger: "scheduled",
+        outcome: "passed",
+        failure: null,
+        filevault: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          inScope: 1, encrypted: 1, notEncrypted: 0, keyNotEscrowed: 0, missingEncryptionReport: 0,
+          missingFromRoster: 0, undecided: 0, reason: "All managed Macs have FileVault enabled.",
+          computers: [],
+        },
+      },
+    },
+  },
   crowdstrikeFalcon: {
     path: "**/api/connectors/crowdstrike-falcon",
     notSetUp: {
@@ -617,6 +653,144 @@ export const connections = {
           summary: "Audit trail is enabled and readable (12 records read).",
         },
         incidents: [],
+      },
+    },
+  },
+  bamboohr: {
+    path: "**/api/connectors/bamboohr",
+    notSetUp: {
+      access: operator, configured: false, subdomain: null, credentialSource: null,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      scopes: [{ scope: "employee", purpose: "Required today: read employee roster fields.", granted: null }],
+      latestRun: null, roster: null,
+    },
+    connected: {
+      access: operator, configured: true, subdomain: "northwind", credentialSource: "api_key",
+      health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-09T09:00:00Z", running: false,
+      scopes: [{ scope: "employee", purpose: "Required today: read employee roster fields.", granted: true }],
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-08T08:59:30Z", finishedAt: "2026-12-08T09:00:00Z",
+        outcome: "passed", failure: null, checkId: "check-bamboohr-1",
+        assessment: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], rosterComplete: true,
+          totalPeople: 1, active: 1, leavers: 0, notStarted: 0, other: 0,
+          peopleWithMissingFields: 0, leaversWithoutEndDate: 0,
+          people: [{
+            id: "emp-1", status: "active", sourceStatus: "Active",
+            startDate: "2026-01-12", endDate: null, workEmail: "ana@northwind.example", missingFields: [],
+          }],
+        },
+      },
+      roster: {
+        asOf: "2026-12-08T09:00:00Z", complete: true,
+        people: [{
+          id: "emp-1", status: "active", sourceStatus: "Active",
+          startDate: "2026-01-12", endDate: null, workEmail: "ana@northwind.example",
+          managerId: null, department: "Engineering", title: "Engineer",
+        }],
+      },
+    },
+  },
+  deel: {
+    path: "**/api/connectors/deel",
+    notSetUp: {
+      access: operator, configured: false,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      scopes: [{ scope: "people:read", purpose: "Required today: lists people in the organization.", granted: null }],
+      latestRun: null, roster: null,
+    },
+    connected: {
+      access: operator, configured: true,
+      health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-09T09:00:00Z", running: false,
+      scopes: [{ scope: "people:read", purpose: "Required today: lists people in the organization.", granted: true }],
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-08T08:59:30Z", finishedAt: "2026-12-08T09:00:00Z",
+        outcome: "passed", failure: null, checkId: "check-deel-1",
+        assessment: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], rosterComplete: true,
+          totalPeople: 1, active: 1, leavers: 0, notStarted: 0, other: 0,
+          peopleWithMissingFields: 0, leaversWithoutEndDate: 0,
+          people: [{
+            id: "deel-1", status: "active", sourceStatus: "active",
+            startDate: "2026-01-15", endDate: null, workEmail: "nina@northwind.example", missingFields: [],
+          }],
+        },
+      },
+      roster: {
+        asOf: "2026-12-08T09:00:00Z", complete: true,
+        people: [{
+          id: "deel-1", status: "active", sourceStatus: "active",
+          startDate: "2026-01-15", endDate: null, workEmail: "nina@northwind.example",
+          managerId: null, department: "Platform", title: "Engineer",
+        }],
+      },
+    },
+  },
+  jira: {
+    path: "**/api/connectors/jira",
+    notSetUp: {
+      access: operator, configured: false, cloudId: null, siteUrl: null, authMode: null,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      scopes: [
+        { scope: "read:jira-work", purpose: "Search issues in configured projects, read status transition history, and read linked pull requests.", granted: null },
+        { scope: "read:servicedesk-request", purpose: "Read Jira Service Management approval records, decisions, approvers, and completion timestamps.", granted: null },
+        { scope: "read:jira-user", purpose: "Read requester and approver account identities on issues, changelogs, and approval records to verify separation of duties.", granted: null },
+      ],
+      parameters: { projectKeys: null, issueTypes: null, approvedStatuses: null, implementedStatuses: null, lookbackDays: null },
+      latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, cloudId: "11111111-2222-3333-4444-555555555555",
+      siteUrl: "https://northwind.atlassian.net", authMode: "scoped_api_token",
+      health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-09T09:00:00Z", running: false,
+      scopes: [
+        { scope: "read:jira-work", purpose: "Search issues in configured projects, read status transition history, and read linked pull requests.", granted: true },
+        { scope: "read:servicedesk-request", purpose: "Read Jira Service Management approval records, decisions, approvers, and completion timestamps.", granted: true },
+        { scope: "read:jira-user", purpose: "Read requester and approver account identities on issues, changelogs, and approval records to verify separation of duties.", granted: true },
+      ],
+      parameters: { projectKeys: ["chg"], issueTypes: ["change"], approvedStatuses: ["approved"], implementedStatuses: ["done"], lookbackDays: 30 },
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-08T08:59:30Z", finishedAt: "2026-12-08T09:00:00Z",
+        outcome: "passed", failure: null, checkId: "check-jira-1",
+        assessment: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          issueLinkingDisabled: false,
+          sampledTickets: 1, approved: 1, selfApproved: 0, unapproved: 0, approvedAfterImplementation: 0, undecided: 0,
+          tickets: [], ticketsWithoutApproval: [],
+        },
+      },
+    },
+  },
+  linear: {
+    path: "**/api/connectors/linear",
+    notSetUp: {
+      access: operator, configured: false, organization: null,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      scopes: [
+        { scope: "read", purpose: "Read-only GraphQL access to workspace identity, accessible teams, issues in configured teams, workflow state transitions, and pull-request attachments.", granted: null },
+      ],
+      parameters: { teamKeys: null, ticketLabels: null, approvedStates: null, implementedStates: null, lookbackDays: null },
+      latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, organization: "northwind-eng",
+      health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-09T09:00:00Z", running: false,
+      scopes: [
+        { scope: "read", purpose: "Read-only GraphQL access to workspace identity, accessible teams, issues in configured teams, workflow state transitions, and pull-request attachments.", granted: true },
+      ],
+      parameters: { teamKeys: ["chg"], ticketLabels: ["change"], approvedStates: ["approved"], implementedStates: ["done"], lookbackDays: 30 },
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-08T08:59:30Z", finishedAt: "2026-12-08T09:00:00Z",
+        outcome: "passed", failure: null, checkId: "check-linear-1",
+        assessment: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          sampledTickets: 1, approved: 1, selfApproved: 0, unapproved: 0, approvedAfterImplementation: 0, undecided: 0,
+          tickets: [], ticketsWithoutApproval: [],
+        },
       },
     },
   },
@@ -1285,6 +1459,31 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
       imports: [],
       nextAfter: null,
     }],
+    ["/api/iso-27001/readiness", {
+      packActivated: false,
+      readiness: null,
+      soaSummary: {
+        latestApproved: null,
+        activeDraft: null,
+        approvedCount: 0,
+        canSeedFromAdopted: false,
+        adoptedIsoControlCount: 0,
+      },
+      riskSummary: {
+        methodDocumented: false,
+        methodUpdatedAt: null,
+        totalRisks: 0,
+        untreatedCount: 0,
+        acceptedWithoutApprovalCount: 0,
+        overdueTreatmentItemCount: 0,
+        latestSnapshot: null,
+        snapshotCount: 0,
+      },
+      clauses: [],
+      traceability: [],
+      gaps: [],
+      reviewerDispositions: [],
+    }],
   ];
   for (const [path, body] of pages) ok(path, { access: operator, ...body });
   ok("/api/workspace/setup-check", {
@@ -1336,6 +1535,7 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   ok(connPath(connections.mongodbAtlas.path), connections.mongodbAtlas.notSetUp);
   ok(connPath(connections.intune.path), connections.intune.notSetUp);
   ok(connPath(connections.jamfPro.path), connections.jamfPro.notSetUp);
+  ok(connPath(connections.kandji.path), connections.kandji.notSetUp);
   ok(connPath(connections.azureDevOps.path), connections.azureDevOps.notSetUp);
   ok(connPath(connections.bitbucket.path), connections.bitbucket.notSetUp);
   ok(connPath(connections.gitlab.path), connections.gitlab.notSetUp);
@@ -1345,6 +1545,10 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   ok(connPath(connections.knowbe4.path), connections.knowbe4.notSetUp);
   ok(connPath(connections.onepassword.path), connections.onepassword.notSetUp);
   ok(connPath(connections.pagerduty.path), connections.pagerduty.notSetUp);
+  ok(connPath(connections.bamboohr.path), connections.bamboohr.notSetUp);
+  ok(connPath(connections.deel.path), connections.deel.notSetUp);
+  ok(connPath(connections.jira.path), connections.jira.notSetUp);
+  ok(connPath(connections.linear.path), connections.linear.notSetUp);
   ok(connPath(connections.slack.path), connections.slack.notConnected);
   ok("/api/email-domains", emailDomains.empty);
   ok("/api/connectors/google-workspace/status", googleWorkspace.notConnected.status);

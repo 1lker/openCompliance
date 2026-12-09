@@ -543,6 +543,13 @@ test("lists Microsoft Intune and Jamf Pro probes with their marks, connection st
       hint: "Set OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE before restarting.",
     },
     { id: "jamf_pro_workspace", status: "skipped", code: "not_configured" },
+    {
+      id: "kandji_connection",
+      status: "failed",
+      code: "missing_setting",
+      hint: "Set OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE before restarting.",
+    },
+    { id: "kandji_workspace", status: "skipped", code: "not_configured" },
   ];
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(deviceProbes, "fix_failed_probes") }));
   await page.goto("/setup-check");
@@ -564,6 +571,15 @@ test("lists Microsoft Intune and Jamf Pro probes with their marks, connection st
   const jamfWorkspace = connectors.getByRole("listitem").filter({ hasText: "Jamf Pro connector workspace" });
   await expect(jamfWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
   await expect(jamfWorkspace.locator("[data-mark]")).toHaveCount(1);
+
+  const kandji = connectors.getByRole("listitem").filter({ hasText: "Kandji (Iru) connection" });
+  await expect(kandji.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(kandji.locator("[data-mark]")).toHaveCount(1);
+  await expect(kandji.locator("code", { hasText: "OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE" })).toHaveCount(1);
+
+  const kandjiWorkspace = connectors.getByRole("listitem").filter({ hasText: "Kandji (Iru) connector workspace" });
+  await expect(kandjiWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
+  await expect(kandjiWorkspace.locator("[data-mark]")).toHaveCount(1);
 });
 
 test("lists Azure DevOps, Bitbucket Cloud and GitLab probes with their marks, connection states and setting names", async ({ page }) => {
@@ -604,7 +620,7 @@ test("lists Azure DevOps, Bitbucket Cloud and GitLab probes with their marks, co
   await expect(connectors.getByRole("listitem").filter({ hasText: "GitLab connector workspace" })).toBeVisible();
 });
 
-test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Password and PagerDuty probes with their marks, connection states and setting names", async ({ page }) => {
+test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Password, PagerDuty, BambooHR, Deel, Jira Cloud and Linear probes with their marks, connection states and setting names", async ({ page }) => {
   await mockSession(page, operator);
   const connectorProbes: Probe[] = [
     ...working,
@@ -645,6 +661,29 @@ test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe
       hint: "Check OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE names a readable secret file before restarting.",
     },
     { id: "pagerduty_workspace", status: "ok", code: "workspace_exists" },
+    { id: "bamboohr_connection", status: "ok", code: "bamboohr_configured" },
+    { id: "bamboohr_workspace", status: "ok", code: "workspace_exists" },
+    {
+      id: "deel_connection",
+      status: "failed",
+      code: "missing_setting",
+      hint: "Set OPEN_COMPLIANCE_DEEL_TOKEN_FILE before restarting.",
+    },
+    { id: "deel_workspace", status: "skipped", code: "not_configured" },
+    {
+      id: "jira_connection",
+      status: "failed",
+      code: "missing_setting",
+      hint: "Set OPEN_COMPLIANCE_JIRA_TOKEN_FILE before restarting.",
+    },
+    { id: "jira_workspace", status: "skipped", code: "not_configured" },
+    {
+      id: "linear_connection",
+      status: "failed",
+      code: "missing_setting",
+      hint: "Set OPEN_COMPLIANCE_LINEAR_TOKEN_FILE before restarting.",
+    },
+    { id: "linear_workspace", status: "skipped", code: "not_configured" },
   ];
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(connectorProbes, "fix_failed_probes") }));
   await page.goto("/setup-check");
@@ -703,4 +742,39 @@ test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe
   const pagerdutyWorkspace = connectors.getByRole("listitem").filter({ hasText: "PagerDuty connector workspace" });
   await expect(pagerdutyWorkspace.locator('[data-status-form="on"]')).toBeVisible();
   await expect(pagerdutyWorkspace.locator("[data-mark]")).toHaveCount(1);
+
+  const bamboohr = connectors.getByRole("listitem").filter({ hasText: "BambooHR connection" });
+  await expect(bamboohr.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(bamboohr.locator("[data-mark]")).toHaveCount(1);
+
+  const bamboohrWorkspace = connectors.getByRole("listitem").filter({ hasText: "BambooHR connector workspace" });
+  await expect(bamboohrWorkspace.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(bamboohrWorkspace.locator("[data-mark]")).toHaveCount(1);
+
+  const deel = connectors.getByRole("listitem").filter({ hasText: "Deel connection" });
+  await expect(deel.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(deel.locator("[data-mark]")).toHaveCount(1);
+  await expect(deel.locator("code", { hasText: "OPEN_COMPLIANCE_DEEL_TOKEN_FILE" })).toHaveCount(1);
+
+  const deelWorkspace = connectors.getByRole("listitem").filter({ hasText: "Deel connector workspace" });
+  await expect(deelWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
+  await expect(deelWorkspace.locator("[data-mark]")).toHaveCount(1);
+
+  const jira = connectors.getByRole("listitem").filter({ hasText: "Jira Cloud connection" });
+  await expect(jira.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(jira.locator("[data-mark]")).toHaveCount(1);
+  await expect(jira.locator("code", { hasText: "OPEN_COMPLIANCE_JIRA_TOKEN_FILE" })).toHaveCount(1);
+
+  const jiraWorkspace = connectors.getByRole("listitem").filter({ hasText: "Jira Cloud connector workspace" });
+  await expect(jiraWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
+  await expect(jiraWorkspace.locator("[data-mark]")).toHaveCount(1);
+
+  const linear = connectors.getByRole("listitem").filter({ hasText: "Linear connection" });
+  await expect(linear.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(linear.locator("[data-mark]")).toHaveCount(1);
+  await expect(linear.locator("code", { hasText: "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE" })).toHaveCount(1);
+
+  const linearWorkspace = connectors.getByRole("listitem").filter({ hasText: "Linear connector workspace" });
+  await expect(linearWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
+  await expect(linearWorkspace.locator("[data-mark]")).toHaveCount(1);
 });

@@ -16,16 +16,16 @@ use sqlx::PgConnection;
 
 use super::ScopeKind;
 use crate::{
-    azure, azure_devops, bitbucket, cloudflare,
+    azure, azure_devops, bamboohr, bitbucket, cloudflare,
     connector_contract::{CoverageReason, Provider},
     connector_inventory::{self, CollectionState},
-    crowdstrike_falcon, datadog, digitalocean_connector,
+    crowdstrike_falcon, datadog, deel, digitalocean_connector,
     github_tests::rules::ORGANIZATION_RULES,
     gitlab,
     google_cloud::Scope,
-    google_routes, heroku_connector, intune, jamf_pro, jumpcloud_connector, knowbe4,
-    microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector, onepassword,
-    pagerduty_connector, render_connector, rippling, supabase,
+    google_routes, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4,
+    linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
+    onepassword, pagerduty_connector, render_connector, rippling, supabase,
     test_catalog::reads_email_domain,
     test_catalog_routes::{
         AwsConfig, AzureConfig, AzureDevopsConfig, BitbucketConfig, EntraConfig, GitlabConfig,
@@ -161,6 +161,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::MongodbAtlas => ScopeKind::Organization,
         Provider::Intune => ScopeKind::Tenant,
         Provider::JamfPro => ScopeKind::Server,
+        Provider::Kandji => ScopeKind::Tenant,
         Provider::AzureDevops if ADO_ORGANIZATION_RULES.contains(&rule_id) => {
             ScopeKind::Organization
         }
@@ -175,27 +176,34 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Knowbe4 => ScopeKind::Account,
         Provider::Onepassword => ScopeKind::Account,
         Provider::Pagerduty => ScopeKind::Account,
+        Provider::Bamboohr => ScopeKind::Company,
+        Provider::Deel => ScopeKind::Organization,
+        Provider::Jira => ScopeKind::Tenant,
+        Provider::Linear => ScopeKind::Organization,
     }
 }
 
 /// The scopes of each connector that lists them, plus whether settings and latest runs are
 /// decided enough to count as coverage. GitHub, Azure DevOps, Bitbucket, and email domains split
-/// configured scopes per rule, while Rippling devices, Intune, Jamf Pro, CrowdStrike Falcon,
-/// Microsoft Defender for Endpoint, Datadog, KnowBe4, and 1Password track decidedness separately so
-/// partial or
-/// unset-setting runs still report unread scopes, partial reasons, unset settings, and earlier
-/// complete run times.
+/// configured scopes per rule, while Rippling devices, Intune, Jamf Pro, Kandji, CrowdStrike
+/// Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Password, Jira Cloud, and Linear
+/// track decidedness separately so partial or unset-setting runs still report unread scopes,
+/// partial reasons, unset settings, and earlier complete run times.
 pub(super) struct Configured {
     github_repositories: BTreeSet<String>,
     github_organization: BTreeSet<String>,
     rippling_devices_decided: bool,
+    jumpcloud_disk_encryption_decided: bool,
     intune_decided: BTreeSet<&'static str>,
     jamf_pro_decided: BTreeSet<&'static str>,
+    kandji_decided: BTreeSet<&'static str>,
     crowdstrike_decided: bool,
     defender_decided: bool,
     datadog_decided: bool,
     knowbe4_decided: bool,
     onepassword_decided: bool,
+    jira_decided: bool,
+    linear_decided: bool,
     sending_domains: BTreeSet<String>,
     parked_domains: BTreeSet<String>,
     ado_organization: BTreeSet<String>,
@@ -301,24 +309,24 @@ impl Configured {
                 params.decided() && rippling::latest_run_decided(connection, workspace).await?;
         }
         listed.push((Provider::Rippling, Listed::Only(rippling_scopes)));
-        let jumpcloud_scopes =
-            match jumpcloud_connector::routes::configured_for(jumpcloud, workspace) {
-                Some(_) => match jumpcloud_org(connection, workspace).await? {
-                    Some((org_id, org_name)) => {
-                        names.insert(
-                            (
-                                Provider::Jumpcloud.as_str(),
-                                ScopeKind::Organization,
-                                org_id.clone(),
-                            ),
-                            org_name,
-                        );
-                        BTreeSet::from([org_id])
-                    }
-                    None => BTreeSet::new(),
-                },
-                None => BTreeSet::new(),
-            };
+        let mut jumpcloud_scopes = BTreeSet::new();
+        let mut jumpcloud_disk_encryption_decided = false;
+        if jumpcloud_connector::routes::configured_for(jumpcloud, workspace).is_some()
+            && let Some((org_id, org_name)) = jumpcloud_org(connection, workspace).await?
+        {
+            names.insert(
+                (
+                    Provider::Jumpcloud.as_str(),
+                    ScopeKind::Organization,
+                    org_id.clone(),
+                ),
+                org_name,
+            );
+            jumpcloud_disk_encryption_decided =
+                jumpcloud_connector::disk_encryption_scope_decided(connection, workspace, &org_id)
+                    .await?;
+            jumpcloud_scopes.insert(org_id);
+        }
         listed.push((Provider::Jumpcloud, Listed::Only(jumpcloud_scopes)));
         listed.push((
             Provider::Supabase,
@@ -387,6 +395,19 @@ impl Configured {
             }
         }
         listed.push((Provider::JamfPro, Listed::Only(jamf_pro_scopes)));
+        let mut kandji_scopes = BTreeSet::new();
+        let mut kandji_decided = BTreeSet::new();
+        if let Some(config) = kandji::routes::configured_for(&platforms.kandji, workspace) {
+            kandji_scopes.insert(config.api_host().to_owned());
+            for rule in kandji::rules::RULES {
+                if kandji::rule_scope_decided(connection, workspace, config.api_host(), rule.id)
+                    .await?
+                {
+                    kandji_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Kandji, Listed::Only(kandji_scopes)));
         // CrowdStrike Falcon reads the deployment's cloud base URL. Keeping that target in scope
         // preserves unread scopes, partial reasons, and earlier complete run times while
         // `crowdstrike_decided` keeps the test uncovered unless the latest run replays to a
@@ -519,6 +540,81 @@ impl Configured {
             pagerduty_scopes.insert(target_id);
         }
         listed.push((Provider::Pagerduty, Listed::Only(pagerduty_scopes)));
+        listed.push((
+            Provider::Bamboohr,
+            Listed::Only(
+                match bamboohr::routes::configured_for(&platforms.bamboohr, workspace) {
+                    Some(config) => BTreeSet::from([config.subdomain().to_owned()]),
+                    None => BTreeSet::new(),
+                },
+            ),
+        ));
+        listed.push((
+            Provider::Deel,
+            Listed::Only(
+                match deel::routes::configured_for(&platforms.deel, workspace) {
+                    Some(_) => {
+                        names.insert(
+                            (
+                                Provider::Deel.as_str(),
+                                ScopeKind::Organization,
+                                deel::rules::TARGET_ID.to_owned(),
+                            ),
+                            deel::rules::TARGET_NAME.to_owned(),
+                        );
+                        BTreeSet::from([deel::rules::TARGET_ID.to_owned()])
+                    }
+                    None => BTreeSet::new(),
+                },
+            ),
+        ));
+        // Jira Cloud reads the deployment's Atlassian Cloud ID. Keeping that target in scope
+        // preserves unread scopes, partial reasons, unset settings, and earlier complete run times
+        // while `jira_decided` keeps the test uncovered unless the latest run replays to a
+        // decided outcome under current settings.
+        let mut jira_scopes = BTreeSet::new();
+        let mut jira_decided = false;
+        if let Some(config) = jira::routes::configured_for(&platforms.jira, workspace) {
+            let target_id = config.cloud_id().to_owned();
+            names.insert(
+                (
+                    Provider::Jira.as_str(),
+                    ScopeKind::Tenant,
+                    target_id.clone(),
+                ),
+                config.target_name(),
+            );
+            jira_scopes.insert(target_id);
+            let settings = test_settings::resolve(connection, workspace, &jira::PARAMETERS).await?;
+            jira_decided =
+                jira::latest_run_decided(connection, workspace, config.cloud_id(), &settings)
+                    .await?;
+        }
+        listed.push((Provider::Jira, Listed::Only(jira_scopes)));
+        // Linear reads the deployment's organization slug. Keeping that target in scope preserves
+        // unread scopes, partial reasons, unset settings, and earlier complete run times while
+        // `linear_decided` keeps the test uncovered unless the latest run replays to a decided
+        // outcome under current settings.
+        let mut linear_scopes = BTreeSet::new();
+        let mut linear_decided = false;
+        if let Some(config) = linear::routes::configured_for(&platforms.linear, workspace) {
+            let target_id = config.organization().to_owned();
+            names.insert(
+                (
+                    Provider::Linear.as_str(),
+                    ScopeKind::Organization,
+                    target_id.clone(),
+                ),
+                config.target_name(),
+            );
+            linear_scopes.insert(target_id);
+            let settings =
+                test_settings::resolve(connection, workspace, &linear::PARAMETERS).await?;
+            linear_decided =
+                linear::latest_run_decided(connection, workspace, config.organization(), &settings)
+                    .await?;
+        }
+        listed.push((Provider::Linear, Listed::Only(linear_scopes)));
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {
             listed.push((Provider::GoogleCloud, projects));
         }
@@ -689,13 +785,17 @@ impl Configured {
             github_repositories,
             github_organization,
             rippling_devices_decided,
+            jumpcloud_disk_encryption_decided,
             intune_decided,
             jamf_pro_decided,
+            kandji_decided,
             crowdstrike_decided,
             defender_decided,
             datadog_decided,
             knowbe4_decided,
             onepassword_decided,
+            jira_decided,
+            linear_decided,
             sending_domains,
             parked_domains,
             ado_organization: ado.organization,
@@ -730,13 +830,19 @@ impl Configured {
         match provider {
             Provider::Rippling if rule_id == rippling::leavers::END_DATE_RULE.id => true,
             Provider::Rippling => self.rippling_devices_decided,
+            Provider::Jumpcloud if rule_id == jumpcloud_connector::rules::DISK_ENCRYPTION.id => {
+                self.jumpcloud_disk_encryption_decided
+            }
             Provider::Intune => self.intune_decided.contains(rule_id),
             Provider::JamfPro => self.jamf_pro_decided.contains(rule_id),
+            Provider::Kandji => self.kandji_decided.contains(rule_id),
             Provider::CrowdstrikeFalcon => self.crowdstrike_decided,
             Provider::MicrosoftDefenderEndpoint => self.defender_decided,
             Provider::Datadog => self.datadog_decided,
             Provider::Knowbe4 => self.knowbe4_decided,
             Provider::Onepassword => self.onepassword_decided,
+            Provider::Jira => self.jira_decided,
+            Provider::Linear => self.linear_decided,
             _ => true,
         }
     }

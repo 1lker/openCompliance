@@ -102,6 +102,7 @@ open-compliance-digitalocean = { path = "apps/api/crates/digitalocean" }
 open-compliance-mongodb-atlas = { path = "apps/api/crates/mongodb-atlas" }
 open-compliance-intune = { path = "apps/api/crates/intune" }
 open-compliance-jamf-pro = { path = "apps/api/crates/jamf-pro" }
+open-compliance-kandji = { path = "apps/api/crates/kandji" }
 open-compliance-azure-devops = { path = "apps/api/crates/azure-devops" }
 open-compliance-bitbucket = { path = "apps/api/crates/bitbucket" }
 open-compliance-gitlab = { path = "apps/api/crates/gitlab" }
@@ -111,6 +112,8 @@ open-compliance-datadog = { path = "apps/api/crates/datadog" }
 open-compliance-knowbe4 = { path = "apps/api/crates/knowbe4" }
 open-compliance-onepassword = { path = "apps/api/crates/onepassword" }
 open-compliance-pagerduty = { path = "apps/api/crates/pagerduty" }
+open-compliance-jira = { path = "apps/api/crates/jira" }
+open-compliance-linear = { path = "apps/api/crates/linear" }
 # Router tests of a feature crate reach the router through this dev-dependency.
 open-compliance-api = { path = "apps/api" }
 

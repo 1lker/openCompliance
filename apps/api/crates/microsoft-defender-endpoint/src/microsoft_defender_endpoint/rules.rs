@@ -22,8 +22,7 @@ use crate::{
         portable::{self, Judge, Judged},
     },
     device_roster::{
-        self, Device, Platform, Recorded, normalize_entra_device_id, normalize_hostname,
-        normalize_serial,
+        Device, Platform, Recorded, normalize_entra_device_id, normalize_hostname, normalize_serial,
     },
     test_settings::{
         self, Fixed, Kind, Parameter, RuleParameters, Settings as TestSettings, Sourced,
@@ -768,10 +767,15 @@ fn evaluate_matched(
 
 /// Evaluates Microsoft Defender for Endpoint sensor coverage over `inputs` and `settings`.
 pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
-    let roster_source = inputs
-        .roster
-        .as_ref()
-        .map(|recorded| device_roster::source_name(recorded.provider).to_owned());
+    let roster_source = inputs.roster.as_ref().map(|recorded| {
+        if recorded.roster.complete {
+            recorded.source_label()
+        } else {
+            recorded
+                .incomplete_source_label()
+                .unwrap_or_else(|| recorded.source_label())
+        }
+    });
     let roster_as_of = inputs.roster.as_ref().map(|recorded| recorded.roster.as_of);
 
     if let Some(error) = inputs.machines_error {
@@ -1328,10 +1332,18 @@ fn summary_detail(inputs: &Inputs, assessment: &Assessment) -> String {
             .to_owned();
     };
     if !recorded.roster.complete {
-        return format!(
-            "The latest device roster from {} is incomplete, so endpoint coverage is undecided.",
-            device_roster::source_name(recorded.provider),
-        );
+        let all = recorded.source_label();
+        return match recorded.incomplete_source_label() {
+            Some(incomplete) if incomplete != all => format!(
+                "The latest device roster from {incomplete} is incomplete (active device connectors: {all}), so endpoint coverage is undecided."
+            ),
+            Some(incomplete) => format!(
+                "The latest device roster from {incomplete} is incomplete, so endpoint coverage is undecided."
+            ),
+            None => format!(
+                "The latest device roster from {all} is incomplete, so endpoint coverage is undecided."
+            ),
+        };
     }
     format!(
         "{} of {} computers in scope are onboarded and reporting; {} not onboarded, {} stale, {} unmatched, {} undecided, {} excluded.",

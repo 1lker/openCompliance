@@ -1,0 +1,783 @@
+//! Linear router and database integration tests against a disposable PostgreSQL database and
+//! synthetic local Linear GraphQL server. No test calls a live Linear API.
+
+use std::path::Path;
+
+use axum::{
+    Extension, Router,
+    body::{Body, to_bytes},
+    http::{Request, StatusCode, header},
+};
+use chrono::Utc;
+use open_compliance_core::scratch_database::ScratchDatabase;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+use super::{
+    Config, claim_due,
+    rules::{
+        APPROVED_STATES, IMPLEMENTED_STATES, LOOKBACK_DAYS, Outcome, RULE, Receipt, TEAM_KEYS,
+        TICKET_LABELS,
+    },
+    test_support::{FakeLinear, OAUTH_TOKEN, ORGANIZATION, token_file},
+};
+use crate::{
+    access::{self, Role},
+    connector_contract::portable,
+    control_register::starter_controls::library,
+    installation_identity,
+    test_catalog::{
+        replay_judges, replayable_rules,
+        tests::{app, get, post, sign_in},
+    },
+};
+
+const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
+const ROUTER_ORIGIN: &str = "http://127.0.0.1:3000";
+
+async fn pool() -> PgPool {
+    crate::test_support::connect_and_migrate_env(DATABASE).await
+}
+
+async fn count(pool: &PgPool, sql: &str, workspace: &str) -> i64 {
+    sqlx::query_scalar(sql)
+        .bind(workspace)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn put(deployment: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Value) {
+    let response = deployment
+        .clone()
+        .oneshot(
+            Request::put(path)
+                .header(header::COOKIE, cookie)
+                .header(header::ORIGIN, ROUTER_ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+async fn post_raw(
+    deployment: &Router,
+    path: &str,
+    cookie: &str,
+    body: Value,
+) -> (StatusCode, Vec<u8>) {
+    let response = deployment
+        .clone()
+        .oneshot(
+            Request::post(path)
+                .header(header::COOKIE, cookie)
+                .header(header::ORIGIN, ROUTER_ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024)
+        .await
+        .unwrap()
+        .to_vec();
+    (status, bytes)
+}
+
+async fn export_check(
+    deployment: &Router,
+    cookie: &str,
+    workspace: &str,
+    check_id: &str,
+) -> (Vec<u8>, String) {
+    let response = deployment
+        .clone()
+        .oneshot(
+            Request::post(format!("/api/checks/{check_id}/connector-record"))
+                .header(header::COOKIE, cookie)
+                .header(header::ORIGIN, ROUTER_ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "workspaceId": workspace }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let digest = response.headers()["x-content-sha256"]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024)
+        .await
+        .unwrap()
+        .to_vec();
+    (bytes, digest)
+}
+
+async fn recorded_linear_runs(pool: &PgPool, workspace: &str, runs: i64) {
+    for _ in 0..1000 {
+        if count(
+            pool,
+            "SELECT count(*) FROM linear_runs WHERE workspace_id = $1",
+            workspace,
+        )
+        .await
+            >= runs
+            && count(
+                pool,
+                "SELECT count(*) FROM linear_check_schedules
+                 WHERE workspace_id = $1 AND lease_until IS NOT NULL",
+                workspace,
+            )
+            .await
+                == 0
+        {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("the Linear run did not record");
+}
+
+async fn configure_linear_settings(deployment: &Router, cookie: &str) {
+    for (key, value) in [
+        (
+            TEAM_KEYS.key,
+            json!({ "state": "operator", "value": { "kind": "names", "names": ["ENG"] } }),
+        ),
+        (
+            TICKET_LABELS.key,
+            json!({ "state": "operator", "value": { "kind": "names", "names": ["change", "access-request"] } }),
+        ),
+        (
+            APPROVED_STATES.key,
+            json!({ "state": "operator", "value": { "kind": "names", "names": ["Approved"] } }),
+        ),
+        (
+            IMPLEMENTED_STATES.key,
+            json!({ "state": "operator", "value": { "kind": "names", "names": ["Done", "Deployed"] } }),
+        ),
+        (
+            LOOKBACK_DAYS.key,
+            json!({ "state": "operator", "value": { "kind": "days", "days": 30 } }),
+        ),
+    ] {
+        let (status, saved) = put(
+            deployment,
+            &format!("/api/test-catalog/{}/settings/{key}", RULE.id),
+            cookie,
+            value,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{key}: {saved}");
+    }
+}
+
+async fn linear_coverage_test(deployment: &Router, cookie: &str) -> Value {
+    let (status, coverage) = get(deployment, "/api/connector-coverage", cookie).await;
+    assert_eq!(status, StatusCode::OK, "{coverage}");
+    let connector = coverage["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["provider"] == "linear")
+        .expect("linear missing from connector coverage");
+    connector["tests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["ruleId"] == RULE.id)
+        .expect("linear.change-and-access-approvals missing from connector coverage")
+        .clone()
+}
+
+fn assert_no_secrets_leaked(haystacks: &[String], secrets: &[&str]) {
+    for secret in secrets {
+        for text in haystacks {
+            assert!(
+                !text.contains(secret),
+                "unexpected secret leaked in stored or returned output"
+            );
+        }
+    }
+}
+
+#[test]
+fn setup_doc_documents_linear_scope_plan_rejection_and_settings() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/connector-setup.md");
+    let doc = std::fs::read_to_string(&path).expect("docs/connector-setup.md readable");
+    let start = doc
+        .find("## Linear setup")
+        .expect("Linear setup section missing");
+    let section = &doc[start..];
+
+    for expected in [
+        "`read`",
+        "lin_api_",
+        "client_credentials",
+        "actor=app",
+        "24 hours",
+        "30 days",
+        "app's details page",
+        "includeArchived: true",
+        "Enterprise",
+        "IssueHistory",
+        "Private teams",
+        "OPEN_COMPLIANCE_LINEAR_WORKSPACE",
+        "OPEN_COMPLIANCE_LINEAR_ORGANIZATION",
+        "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE",
+        "team_keys",
+        "ticket_labels",
+        "approved_states",
+        "implemented_states",
+        "lookback_days",
+        "change-approval",
+        "separation-of-duties",
+        "non-code-change-management",
+        "https://api.linear.app/graphql",
+    ] {
+        assert!(
+            section.contains(expected),
+            "docs/connector-setup.md Linear section missing {expected:?}"
+        );
+    }
+    assert!(
+        !section.contains("access-requests"),
+        "docs/connector-setup.md Linear section must not reference access-requests"
+    );
+    assert!(
+        !section.to_ascii_lowercase().contains("read/write"),
+        "docs/connector-setup.md Linear section must not claim Personal API Keys grant read/write access"
+    );
+
+    let direct = crate::test_catalog::direct::shipped().expect("shipped direct mappings");
+    let codes: Vec<&str> = direct
+        .of(RULE.id)
+        .iter()
+        .map(|supported| supported.identifier)
+        .collect();
+    for kept in [
+        "CC8.1",
+        "A.5.3",
+        "A.8.32",
+        "CIR-1.2.5",
+        "CIR-6.4.1",
+        "RTS-1774-ART-17",
+        "RTS-1774-ART-38",
+    ] {
+        assert!(codes.contains(&kept), "Linear missing {kept}: {codes:?}");
+    }
+    for removed in [
+        "CC6.2",
+        "A.5.18",
+        "CIR-11.2.2",
+        "RTS-1774-ART-21",
+        "RTS-1774-ART-33",
+    ] {
+        assert!(
+            !codes.contains(&removed),
+            "Linear must exclude {removed}: {codes:?}"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn end_to_end_linear_fixtures_pass_fail_insufficient_replay_and_cover() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    let fake = FakeLinear::start().await;
+    fake.serve_approved(Utc::now());
+
+    let (_dir, token_path) = token_file();
+    let config = Config::fixture(&workspace, fake.origin.clone(), ORGANIZATION, token_path);
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    // Activate ISO 27001 and verify starter control mappings include Linear.
+    let (status, _) = post(
+        &deployment,
+        "/api/framework-packs/shipped/iso-iec-27001/2022/activation",
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "activate-iso-linear",
+            "active": true,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, catalog_detail) = get(
+        &deployment,
+        &format!("/api/test-catalog/{}", RULE.id),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{catalog_detail}");
+    let starter_ids: Vec<&str> = catalog_detail["starterControls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["entryId"].as_str())
+        .collect();
+    assert!(starter_ids.contains(&"change-approval"), "{starter_ids:?}");
+    assert!(
+        starter_ids.contains(&"separation-of-duties"),
+        "{starter_ids:?}"
+    );
+    assert!(
+        starter_ids.contains(&"non-code-change-management"),
+        "{starter_ids:?}"
+    );
+    assert!(!starter_ids.contains(&"access-requests"), "{starter_ids:?}");
+    let iso_requirements: Vec<&str> = catalog_detail["entry"]["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["identifier"].as_str())
+        .collect();
+    assert!(
+        iso_requirements.contains(&"A.5.3") && iso_requirements.contains(&"A.8.32"),
+        "{iso_requirements:?}"
+    );
+    assert!(
+        !iso_requirements.contains(&"A.5.18"),
+        "{iso_requirements:?}"
+    );
+
+    let shipped = library::shipped().expect("shipped starter library");
+    assert_eq!(shipped.version, 52);
+
+    // Reject invalid settings (lookback_days = 0, invalid team key).
+    let (status, _) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            RULE.id, LOOKBACK_DAYS.key
+        ),
+        &operator,
+        json!({ "state": "operator", "value": { "kind": "days", "days": 0 } }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, _) = put(
+        &deployment,
+        &format!("/api/test-catalog/{}/settings/{}", RULE.id, TEAM_KEYS.key),
+        &operator,
+        json!({ "state": "operator", "value": { "kind": "names", "names": ["bad/key"] } }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    configure_linear_settings(&deployment, &operator).await;
+
+    let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
+
+    // 1. Approved fixture -> Pass + offline replay + coverage + zero leaked secrets.
+    let (status, accepted) = post(
+        &deployment,
+        "/api/connectors/linear/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{accepted}");
+    assert_eq!(accepted["running"], true);
+    recorded_linear_runs(&pool, &workspace, 1).await;
+
+    let (status, connection) = get(&deployment, "/api/connectors/linear", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{connection}");
+    assert_eq!(connection["configured"], true);
+    assert_eq!(connection["organization"], ORGANIZATION);
+    assert_eq!(connection["health"], "verified");
+    assert_eq!(connection["scopes"][0]["scope"], "read");
+    assert_eq!(connection["scopes"][0]["granted"], true);
+    assert_eq!(connection["latestRun"]["outcome"], "passed");
+    assert_eq!(connection["latestRun"]["trigger"], "manual");
+    assert_eq!(connection["latestRun"]["assessment"]["sampledTickets"], 1);
+    assert_eq!(connection["latestRun"]["assessment"]["approved"], 1);
+    assert_eq!(
+        connection["latestRun"]["assessment"]["tickets"][0]["identifier"],
+        "ENG-101"
+    );
+    assert_eq!(
+        connection["latestRun"]["assessment"]["tickets"][0]["standing"],
+        "approved"
+    );
+    assert_eq!(
+        connection["latestRun"]["assessment"]["tickets"][0]["linkedPullRequests"][0]["url"],
+        "https://github.com/northwind/platform/pull/88"
+    );
+    let check_id = connection["latestRun"]["checkId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, &check_id).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "passed");
+
+    let stored_receipt: Value = sqlx::query_scalar(
+        "SELECT receipt FROM linear_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let receipt: Receipt = serde_json::from_value(stored_receipt.clone()).unwrap();
+    assert_eq!(receipt.replay().unwrap().outcome, Outcome::Passed);
+
+    let stored_record: Value = sqlx::query_scalar(
+        "SELECT record FROM connector_check_records
+         WHERE workspace_id = $1 AND check_id = $2",
+    )
+    .bind(&workspace)
+    .bind(&check_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    assert_no_secrets_leaked(
+        &[
+            connection.to_string(),
+            stored_receipt.to_string(),
+            stored_record.to_string(),
+            String::from_utf8_lossy(&bytes).into_owned(),
+        ],
+        &[OAUTH_TOKEN, "Bearer ", "Authorization", "secret-query"],
+    );
+
+    let covered = linear_coverage_test(&deployment, &operator).await;
+    assert_eq!(covered["covers"], true, "{covered}");
+
+    // 2. Self-approved fixture -> Fail + offline replay.
+    fake.serve_self_approved(Utc::now());
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/linear/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_linear_runs(&pool, &workspace, 2).await;
+
+    let (status, conn_self) = get(&deployment, "/api/connectors/linear", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(conn_self["latestRun"]["outcome"], "failed");
+    assert_eq!(
+        conn_self["latestRun"]["assessment"]["tickets"][0]["standing"],
+        "self_approved"
+    );
+    let self_check_id = conn_self["latestRun"]["checkId"].as_str().unwrap();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, self_check_id).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "failed");
+
+    // 3. Unapproved fixture -> Fail + offline replay.
+    fake.serve_unapproved(Utc::now());
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/linear/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_linear_runs(&pool, &workspace, 3).await;
+
+    let (status, conn_unapproved) = get(&deployment, "/api/connectors/linear", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(conn_unapproved["latestRun"]["outcome"], "failed");
+    assert_eq!(
+        conn_unapproved["latestRun"]["assessment"]["tickets"][0]["standing"],
+        "unapproved"
+    );
+
+    // 4. Unreadable listing -> InsufficientEvidence + degraded health.
+    fake.serve_unreadable_listing();
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/linear/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_linear_runs(&pool, &workspace, 4).await;
+
+    let (status, conn_unreadable) = get(&deployment, "/api/connectors/linear", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        conn_unreadable["latestRun"]["outcome"],
+        "insufficient_evidence"
+    );
+    assert_eq!(conn_unreadable["health"], "degraded");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn wrong_role_refused_403_and_other_workspace_isolated_404() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+
+    let fake = FakeLinear::start().await;
+    let (_dir, token_path) = token_file();
+    let config = Config::fixture(&workspace, fake.origin.clone(), ORGANIZATION, token_path);
+    let deployment = app(&pool, None).layer(Extension(config));
+    let unconfigured = app(&pool, None);
+
+    let reviewer = sign_in(&pool, &deployment, &workspace, "auditor", Role::Reviewer).await;
+    let other_operator = sign_in(&pool, &deployment, &other_workspace, "sam", Role::Operator).await;
+
+    // Reviewer refused with 403 role_not_allowed on every Linear route.
+    let (status, body) = get(&deployment, "/api/connectors/linear", &reviewer).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"], "role_not_allowed");
+
+    let (status, body) = post(
+        &deployment,
+        "/api/connectors/linear/runs",
+        &reviewer,
+        json!({ "workspaceId": workspace, "memberId": "auditor" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"], "role_not_allowed");
+
+    let (status, body) = post(
+        &deployment,
+        "/api/connectors/linear/schedule",
+        &reviewer,
+        json!({ "workspaceId": workspace, "memberId": "auditor", "intervalHours": 24, "enabled": true }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"], "role_not_allowed");
+
+    // Cross-workspace isolation: other workspace reads configured=false and gets byte-identical
+    // 404 on runs and schedule as an unconfigured deployment.
+    let (status, other_read) = get(&deployment, "/api/connectors/linear", &other_operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(other_read["configured"], false);
+    assert_eq!(other_read["organization"], Value::Null);
+
+    let run_payload = json!({ "workspaceId": other_workspace, "memberId": "sam" });
+    let (status_a, bytes_a) = post_raw(
+        &deployment,
+        "/api/connectors/linear/runs",
+        &other_operator,
+        run_payload.clone(),
+    )
+    .await;
+    let (status_b, bytes_b) = post_raw(
+        &unconfigured,
+        "/api/connectors/linear/runs",
+        &other_operator,
+        run_payload,
+    )
+    .await;
+    assert_eq!(status_a, StatusCode::NOT_FOUND);
+    assert_eq!(status_b, StatusCode::NOT_FOUND);
+    assert_eq!(bytes_a, bytes_b);
+
+    let sched_payload = json!({
+        "workspaceId": other_workspace,
+        "memberId": "sam",
+        "intervalHours": 24,
+        "enabled": true,
+    });
+    let (status_a, bytes_a) = post_raw(
+        &deployment,
+        "/api/connectors/linear/schedule",
+        &other_operator,
+        sched_payload.clone(),
+    )
+    .await;
+    let (status_b, bytes_b) = post_raw(
+        &unconfigured,
+        "/api/connectors/linear/schedule",
+        &other_operator,
+        sched_payload,
+    )
+    .await;
+    assert_eq!(status_a, StatusCode::NOT_FOUND);
+    assert_eq!(status_b, StatusCode::NOT_FOUND);
+    assert_eq!(bytes_a, bytes_b);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn conflict_409_schedule_disconnect_and_reconnect_preserve_history() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    let fake = FakeLinear::start().await;
+    fake.serve_approved(Utc::now());
+    let (_dir, token_path) = token_file();
+    let config = Config::fixture(&workspace, fake.origin.clone(), ORGANIZATION, token_path);
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    // Schedule validation & save.
+    let (status, bad) = post(
+        &deployment,
+        "/api/connectors/linear/schedule",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya", "intervalHours": 0, "enabled": true }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(bad["error"], "invalid_schedule_interval");
+
+    let (status, scheduled) = post(
+        &deployment,
+        "/api/connectors/linear/schedule",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya", "intervalHours": 24, "enabled": true }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{scheduled}");
+    assert_eq!(scheduled["schedule"]["enabled"], true);
+    assert_eq!(scheduled["schedule"]["intervalHours"], 24);
+    assert!(scheduled["nextRunAt"].is_string());
+
+    // Active lease causes 409 linear_run_in_progress.
+    sqlx::query(
+        "UPDATE linear_check_schedules
+         SET lease_until = statement_timestamp() + interval '5 minutes'
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, conflict) = post(
+        &deployment,
+        "/api/connectors/linear/runs",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
+    assert_eq!(conflict["error"], "linear_run_in_progress");
+
+    // Release lease, disconnect in inventory -> blocks Run now with 409 connector_disconnected.
+    sqlx::query("UPDATE linear_check_schedules SET lease_until = NULL WHERE workspace_id = $1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/inventory/linear/disconnect",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, disconnected) = get(&deployment, "/api/connectors/linear", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(disconnected["disconnected"], true);
+    assert_eq!(disconnected["nextRunAt"], Value::Null);
+
+    let (status, blocked) = post(
+        &deployment,
+        "/api/connectors/linear/runs",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(blocked["error"], "connector_disconnected");
+
+    // Reconnect restores collection.
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/inventory/linear/reconnect",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, reconnected) = get(&deployment, "/api/connectors/linear", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(reconnected["disconnected"], false);
+    assert!(reconnected["nextRunAt"].is_string());
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn restored_installation_pause_blocks_manual_and_scheduled_linear_runs() {
+    let base_url = std::env::var(DATABASE).unwrap();
+    ScratchDatabase::run(&base_url, "oc_linear_pause", |pool| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        let workspace = access::random_token().unwrap();
+        let fake = FakeLinear::start().await;
+        fake.serve_approved(Utc::now());
+        let (_dir, token_path) = token_file();
+        let config = Config::fixture(&workspace, fake.origin.clone(), ORGANIZATION, token_path);
+        let deployment = app(&pool, None).layer(Extension(config));
+        let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+        sqlx::query(
+            "INSERT INTO linear_check_schedules
+                 (workspace_id, interval_hours, enabled, next_due_at, updated_by_member_id)
+             VALUES ($1, 6, true, '2026-01-01T00:00:00Z', 'priya')",
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        {
+            let mut tx = pool.begin().await.unwrap();
+            installation_identity::mark_restored(&mut tx, Utc::now(), None)
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+        }
+        installation_identity::reconcile_on_startup(&pool, ROUTER_ORIGIN)
+            .await
+            .unwrap();
+
+        // Scheduled claim returns None while paused.
+        assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
+
+        // Manual run refused by post_collecting guard with 409 collection_paused.
+        let (status, paused) = post(
+            &deployment,
+            "/api/connectors/linear/runs",
+            &operator,
+            json!({ "workspaceId": workspace, "memberId": "priya" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{paused}");
+        assert_eq!(paused["error"], "collection_paused");
+        assert_eq!(fake.queries().len(), 0);
+    })
+    .await;
+}

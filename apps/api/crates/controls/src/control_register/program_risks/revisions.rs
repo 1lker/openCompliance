@@ -40,7 +40,14 @@ pub struct ReviseProgramRisk {
     scope_entry_ids: Vec<String>,
     likelihood: Option<RiskLevel>,
     impact: Option<RiskLevel>,
+    #[serde(default)]
+    residual_likelihood: Option<RiskLevel>,
+    #[serde(default)]
+    residual_impact: Option<RiskLevel>,
     treatment: Option<RiskTreatment>,
+    #[serde(default)]
+    #[schema(max_items = 93)]
+    annex_a_codes: Vec<String>,
 }
 
 impl From<ReviseProgramRisk> for CreateProgramRisk {
@@ -55,7 +62,10 @@ impl From<ReviseProgramRisk> for CreateProgramRisk {
             scope_entry_ids: revision.scope_entry_ids,
             likelihood: revision.likelihood,
             impact: revision.impact,
+            residual_likelihood: revision.residual_likelihood,
+            residual_impact: revision.residual_impact,
             treatment: revision.treatment,
+            annex_a_codes: revision.annex_a_codes,
         }
     }
 }
@@ -194,9 +204,9 @@ pub async fn append(
         eligibility?;
         sqlx::query(
             "INSERT INTO program_risk_revisions (workspace_id,risk_id,revision,title,risk_statement,
-                 owner_member_id,active_owner_member_id,likelihood,impact,treatment_strategy,treatment_rationale,
-                 revised_by_member_id,request_id)
-             VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8,$9,$10,$11,$12)",
+                 owner_member_id,active_owner_member_id,likelihood,impact,residual_likelihood,residual_impact,
+                 treatment_strategy,treatment_rationale,annex_a_codes,revised_by_member_id,request_id)
+             VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)",
         )
         .bind(&member.workspace_id)
         .bind(id)
@@ -206,8 +216,11 @@ pub async fn append(
         .bind(&input.owner_member_id)
         .bind(input.likelihood)
         .bind(input.impact)
+        .bind(input.residual_likelihood)
+        .bind(input.residual_impact)
         .bind(input.treatment.as_ref().map(|plan| plan.strategy))
         .bind(input.treatment.as_ref().map(|plan| plan.rationale.as_str()))
+        .bind(&input.annex_a_codes)
         .bind(&member.member_id)
         .bind(&input.request_id)
         .execute(&mut *tx)

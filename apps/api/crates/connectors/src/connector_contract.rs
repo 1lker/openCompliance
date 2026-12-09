@@ -48,6 +48,7 @@ pub enum Provider {
     MongodbAtlas,
     Intune,
     JamfPro,
+    Kandji,
     AzureDevops,
     Bitbucket,
     Gitlab,
@@ -57,6 +58,10 @@ pub enum Provider {
     Knowbe4,
     Onepassword,
     Pagerduty,
+    Bamboohr,
+    Deel,
+    Jira,
+    Linear,
 }
 
 impl Provider {
@@ -83,6 +88,7 @@ impl Provider {
             Self::MongodbAtlas => "mongodb_atlas",
             Self::Intune => "intune",
             Self::JamfPro => "jamf_pro",
+            Self::Kandji => "kandji",
             Self::AzureDevops => "azure_devops",
             Self::Bitbucket => "bitbucket",
             Self::Gitlab => "gitlab",
@@ -92,6 +98,10 @@ impl Provider {
             Self::Knowbe4 => "knowbe4",
             Self::Onepassword => "onepassword",
             Self::Pagerduty => "pagerduty",
+            Self::Bamboohr => "bamboohr",
+            Self::Deel => "deel",
+            Self::Jira => "jira",
+            Self::Linear => "linear",
         }
     }
 

@@ -201,6 +201,8 @@ async fn common_roster(pool: &PgPool, workspace: &str) -> Recorded {
     let recorded = hr_roster::latest(&mut connection, workspace)
         .await
         .unwrap()
+        .single()
+        .cloned()
         .expect("the run recorded no roster");
     assert_eq!(recorded.provider, Provider::Rippling);
     recorded
@@ -659,6 +661,8 @@ async fn an_older_roster_never_replaces_a_newer_one() {
         let latest = hr_roster::latest(&mut connection, &workspace)
             .await
             .unwrap()
+            .single()
+            .cloned()
             .unwrap();
         assert_eq!(latest.roster.complete, latest_complete, "{as_of}");
         assert_eq!(latest.roster.people.len(), usize::from(latest_complete));
@@ -979,11 +983,42 @@ async fn rippling_disconnects_and_reconnects_on_the_connectors_screen() {
     assert_eq!(status, StatusCode::ACCEPTED);
     recorded_run(&pool, &workspace, 1).await;
 
+    // Without Rippling configured on the server, an active roster row can still be disconnected
+    // (returning `not_configured` and clearing the ghost row) so operators can resolve an HR
+    // source conflict after removing env vars; reconnect while unconfigured and any subsequent
+    // disconnect after the ghost row is cleared return 404.
     let elsewhere = app(&pool, None);
+    let (status, _) = post(
+        &elsewhere,
+        "/api/connectors/inventory/rippling/reconnect",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, cleared) = post(
+        &elsewhere,
+        "/api/connectors/inventory/rippling/disconnect",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{cleared}");
+    assert_eq!(cleared["connector"]["collection"], "not_configured");
     let (status, _) = post(
         &elsewhere,
         "/api/connectors/inventory/rippling/disconnect",
         &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let other_workspace = access::random_token().unwrap();
+    let other_operator = sign_in(&pool, &elsewhere, &other_workspace, "alex", Role::Operator).await;
+    let (status, _) = post(
+        &elsewhere,
+        "/api/connectors/inventory/rippling/disconnect",
+        &other_operator,
         json!({}),
     )
     .await;
@@ -1859,4 +1894,21 @@ async fn rippling_runs_persist_and_invalidate_the_shared_device_roster_without_c
     assert!(!after_unknown.roster.complete);
     assert!(after_unknown.roster.devices.is_empty());
     assert!(after_unknown.roster.as_of > recovered.roster.as_of);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn rippling_disconnect_serializes_and_fences_in_flight_runs() {
+    let pool = pool().await;
+    let fake = FakeRippling::start().await;
+    fake.only_encrypted();
+    let (_dir, token_path) = token_file();
+    crate::test_support::assert_mdm_disconnect_serializes_and_fences_runs(
+        pool,
+        crate::test_support::MdmRaceTarget::Rippling(fake.origin.clone(), token_path),
+        |pool, workspace| async move {
+            seed_settings(&pool, &workspace, "priya", &parameters()).await;
+        },
+    )
+    .await;
 }

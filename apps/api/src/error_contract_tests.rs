@@ -1206,10 +1206,24 @@ impl TestHarness {
                 &workspace,
                 crate::pagerduty_connector::auth::Region::Us,
                 Some("northwind"),
-                synthetic_origin,
-                secret_path,
+                synthetic_origin.clone(),
+                secret_path.clone(),
             ),
-        ));
+        ))
+        .layer(Extension(crate::jira::Config::fixture(
+            &workspace,
+            synthetic_origin.clone(),
+            crate::jira::test_support::CLOUD_ID,
+            secret_path.clone(),
+            None,
+            Some(crate::jira::test_support::SITE_URL),
+        )))
+        .layer(Extension(crate::linear::Config::fixture(
+            &workspace,
+            synthetic_origin,
+            crate::linear::test_support::ORGANIZATION,
+            secret_path,
+        )));
 
         let operator = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &PRESETS).await;
         let reviewer = sign_in_as(&pool, &app, &workspace, "auditor", Role::Reviewer, &[]).await;
@@ -2319,6 +2333,48 @@ async fn input_constraint_violations_return_4xx_across_modules() {
             table: "pagerduty_check_schedules",
             method: Method::POST,
             path: "/api/connectors/pagerduty/schedule",
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "intervalHours": 24,
+                "enabled": false
+            }),
+        },
+    )
+    .await;
+
+    // 28k. jira
+    assert_check_constraint_returns_400(
+        pool,
+        workspace,
+        app,
+        operator,
+        ConstraintCase {
+            module: "jira",
+            table: "jira_check_schedules",
+            method: Method::POST,
+            path: "/api/connectors/jira/schedule",
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "intervalHours": 24,
+                "enabled": false
+            }),
+        },
+    )
+    .await;
+
+    // 28l. linear
+    assert_check_constraint_returns_400(
+        pool,
+        workspace,
+        app,
+        operator,
+        ConstraintCase {
+            module: "linear",
+            table: "linear_check_schedules",
+            method: Method::POST,
+            path: "/api/connectors/linear/schedule",
             body: json!({
                 "workspaceId": workspace,
                 "memberId": "priya",
@@ -3454,6 +3510,44 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
             check_expr: ws_reject.clone(),
             method: Method::POST,
             path: "/api/connectors/pagerduty/runs",
+            cookie: operator,
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya"
+            }),
+            expected_code: "access_unavailable",
+        },
+    )
+    .await;
+    assert_constraint_returns_500_and_logs(
+        pool,
+        workspace,
+        app,
+        InternalConstraintCase {
+            label: "jira_claim_now",
+            table: "jira_check_schedules",
+            check_expr: ws_reject.clone(),
+            method: Method::POST,
+            path: "/api/connectors/jira/runs",
+            cookie: operator,
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya"
+            }),
+            expected_code: "access_unavailable",
+        },
+    )
+    .await;
+    assert_constraint_returns_500_and_logs(
+        pool,
+        workspace,
+        app,
+        InternalConstraintCase {
+            label: "linear_claim_now",
+            table: "linear_check_schedules",
+            check_expr: ws_reject.clone(),
+            method: Method::POST,
+            path: "/api/connectors/linear/runs",
             cookie: operator,
             body: json!({
                 "workspaceId": workspace,

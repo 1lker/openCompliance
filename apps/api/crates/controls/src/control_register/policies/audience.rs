@@ -1481,148 +1481,153 @@ pub async fn sync_people(
         leavers_closed_count += 1;
     }
 
-    // Sync latest complete HR roster if present in `hr_rosters`.
+    // Sync latest complete HR roster if a single active HR source is present in `hr_rosters`.
+    // When two or more non-disconnected HR sources have rosters (`Latest::Multiple`), fail closed
+    // just like an incomplete roster: never pick one source and leave `hr_provider` unset until
+    // the unused HR source is disconnected.
     let mut hr_provider = None;
-    if let Some(recorded) = hr_roster::latest(&mut tx, &member.workspace_id)
+    match hr_roster::latest(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?
-        && recorded.roster.complete
     {
-        hr_provider = Some(recorded.provider.as_str().to_owned());
-        for hr_person in &recorded.roster.people {
-            let clean_id: String = hr_person
-                .id
-                .trim()
-                .chars()
-                .filter(|ch| !ch.is_control())
-                .collect();
-            if clean_id.is_empty() {
-                continue;
-            }
-            let ext_ref: String = format!("{}:{clean_id}", recorded.provider.as_str())
-                .chars()
-                .take(EXTERNAL_REF_MAX)
-                .collect();
-            let email = hr_person
-                .work_email
-                .as_deref()
-                .and_then(|raw| validation::single_line_text(raw, limits::EMAIL_MAX));
-            let dept = hr_person
-                .department
-                .as_deref()
-                .and_then(|raw| validation::single_line_text(raw, limits::TITLE_MAX));
+        hr_roster::Latest::One(recorded) if recorded.roster.complete => {
+            hr_provider = Some(recorded.provider.as_str().to_owned());
+            for hr_person in &recorded.roster.people {
+                let clean_id: String = hr_person
+                    .id
+                    .trim()
+                    .chars()
+                    .filter(|ch| !ch.is_control())
+                    .collect();
+                if clean_id.is_empty() {
+                    continue;
+                }
+                let ext_ref: String = format!("{}:{clean_id}", recorded.provider.as_str())
+                    .chars()
+                    .take(EXTERNAL_REF_MAX)
+                    .collect();
+                let email = hr_person
+                    .work_email
+                    .as_deref()
+                    .and_then(|raw| validation::single_line_text(raw, limits::EMAIL_MAX));
+                let dept = hr_person
+                    .department
+                    .as_deref()
+                    .and_then(|raw| validation::single_line_text(raw, limits::TITLE_MAX));
 
-            let matched: Option<(i64, bool)> = sqlx::query_as(
-                "SELECT id, active FROM policy_directory_people
-                 WHERE workspace_id = $1 AND external_ref = $2",
-            )
-            .bind(&member.workspace_id)
-            .bind(&ext_ref)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(errors::database_unavailable)?;
+                let matched: Option<(i64, bool)> = sqlx::query_as(
+                    "SELECT id, active FROM policy_directory_people
+                     WHERE workspace_id = $1 AND external_ref = $2",
+                )
+                .bind(&member.workspace_id)
+                .bind(&ext_ref)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(errors::database_unavailable)?;
 
-            let matched = match matched {
-                Some(found) => Some(found),
-                None => {
-                    if let Some(ref em) = email {
-                        let by_email: Vec<(i64, bool)> = sqlx::query_as(
-                            "SELECT id, active FROM policy_directory_people
-                             WHERE workspace_id = $1 AND lower(email) = lower($2)
-                             LIMIT 2",
-                        )
-                        .bind(&member.workspace_id)
-                        .bind(em)
-                        .fetch_all(&mut *tx)
-                        .await
-                        .map_err(errors::database_unavailable)?;
-                        if by_email.len() == 1 {
-                            Some(by_email[0])
+                let matched = match matched {
+                    Some(found) => Some(found),
+                    None => {
+                        if let Some(ref em) = email {
+                            let by_email: Vec<(i64, bool)> = sqlx::query_as(
+                                "SELECT id, active FROM policy_directory_people
+                                 WHERE workspace_id = $1 AND lower(email) = lower($2)
+                                 LIMIT 2",
+                            )
+                            .bind(&member.workspace_id)
+                            .bind(em)
+                            .fetch_all(&mut *tx)
+                            .await
+                            .map_err(errors::database_unavailable)?;
+                            if by_email.len() == 1 {
+                                Some(by_email[0])
+                            } else {
+                                None
+                            }
                         } else {
                             None
                         }
-                    } else {
-                        None
                     }
-                }
-            };
+                };
 
-            match hr_person.status {
-                HrStatus::Active => {
-                    if let Some((person_id, _was_active)) = matched {
-                        sqlx::query(
-                            "UPDATE policy_directory_people
-                             SET external_ref = COALESCE(external_ref, $3),
-                                 email = COALESCE($4, email),
-                                 department = COALESCE($5, department),
-                                 updated_at = statement_timestamp()
-                             WHERE workspace_id = $1 AND id = $2",
-                        )
-                        .bind(&member.workspace_id)
-                        .bind(person_id)
-                        .bind(&ext_ref)
-                        .bind(&email)
-                        .bind(&dept)
-                        .execute(&mut *tx)
-                        .await
-                        .map_err(errors::database_unavailable)?;
-                        updated_count += 1;
-                    } else {
-                        let display: String = email
-                            .as_deref()
-                            .unwrap_or(clean_id.as_str())
-                            .chars()
-                            .take(limits::TITLE_MAX)
-                            .collect();
-                        let display = if display.is_empty() {
-                            ext_ref.chars().take(limits::TITLE_MAX).collect()
+                match hr_person.status {
+                    HrStatus::Active => {
+                        if let Some((person_id, _was_active)) = matched {
+                            sqlx::query(
+                                "UPDATE policy_directory_people
+                                 SET external_ref = COALESCE(external_ref, $3),
+                                     email = COALESCE($4, email),
+                                     department = COALESCE($5, department),
+                                     updated_at = statement_timestamp()
+                                 WHERE workspace_id = $1 AND id = $2",
+                            )
+                            .bind(&member.workspace_id)
+                            .bind(person_id)
+                            .bind(&ext_ref)
+                            .bind(&email)
+                            .bind(&dept)
+                            .execute(&mut *tx)
+                            .await
+                            .map_err(errors::database_unavailable)?;
+                            updated_count += 1;
                         } else {
-                            display
-                        };
-                        let joined = hr_person
-                            .start_date
-                            .and_then(|day| validate_calendar_date(day).ok())
-                            .unwrap_or(today);
-                        sqlx::query(
-                            "INSERT INTO policy_directory_people
-                                 (workspace_id, external_ref, display_name, email, department, active, joined_on)
-                             VALUES ($1, $2, $3, $4, $5, true, $6)
-                             ON CONFLICT (workspace_id, external_ref) WHERE external_ref IS NOT NULL DO NOTHING",
-                        )
-                        .bind(&member.workspace_id)
-                        .bind(&ext_ref)
-                        .bind(&display)
-                        .bind(&email)
-                        .bind(&dept)
-                        .bind(joined)
-                        .execute(&mut *tx)
-                        .await
-                        .map_err(errors::database_unavailable)?;
-                        added_count += 1;
+                            let display: String = email
+                                .as_deref()
+                                .unwrap_or(clean_id.as_str())
+                                .chars()
+                                .take(limits::TITLE_MAX)
+                                .collect();
+                            let display = if display.is_empty() {
+                                ext_ref.chars().take(limits::TITLE_MAX).collect()
+                            } else {
+                                display
+                            };
+                            let joined = hr_person
+                                .start_date
+                                .and_then(|day| validate_calendar_date(day).ok())
+                                .unwrap_or(today);
+                            sqlx::query(
+                                "INSERT INTO policy_directory_people
+                                     (workspace_id, external_ref, display_name, email, department, active, joined_on)
+                                 VALUES ($1, $2, $3, $4, $5, true, $6)
+                                 ON CONFLICT (workspace_id, external_ref) WHERE external_ref IS NOT NULL DO NOTHING",
+                            )
+                            .bind(&member.workspace_id)
+                            .bind(&ext_ref)
+                            .bind(&display)
+                            .bind(&email)
+                            .bind(&dept)
+                            .bind(joined)
+                            .execute(&mut *tx)
+                            .await
+                            .map_err(errors::database_unavailable)?;
+                            added_count += 1;
+                        }
                     }
-                }
-                HrStatus::Leaver => {
-                    if let Some((person_id, true)) = matched {
-                        let left_on = hr_person
-                            .end_date
-                            .and_then(|day| validate_calendar_date(day).ok())
-                            .unwrap_or(today);
-                        close_person_as_leaver_in_tx(
-                            &mut tx,
-                            &member.workspace_id,
-                            person_id,
-                            left_on,
-                            None,
-                            LEFT_WORKSPACE_REASON,
-                            Some(&member.member_id),
-                        )
-                        .await?;
-                        leavers_closed_count += 1;
+                    HrStatus::Leaver => {
+                        if let Some((person_id, true)) = matched {
+                            let left_on = hr_person
+                                .end_date
+                                .and_then(|day| validate_calendar_date(day).ok())
+                                .unwrap_or(today);
+                            close_person_as_leaver_in_tx(
+                                &mut tx,
+                                &member.workspace_id,
+                                person_id,
+                                left_on,
+                                None,
+                                LEFT_WORKSPACE_REASON,
+                                Some(&member.member_id),
+                            )
+                            .await?;
+                            leavers_closed_count += 1;
+                        }
                     }
+                    HrStatus::NotStarted | HrStatus::Other => {}
                 }
-                HrStatus::NotStarted | HrStatus::Other => {}
             }
         }
+        hr_roster::Latest::None | hr_roster::Latest::One(_) | hr_roster::Latest::Multiple(_) => {}
     }
 
     // Re-enroll currently active re-joiners whose prior open-round rows were closed as leavers.

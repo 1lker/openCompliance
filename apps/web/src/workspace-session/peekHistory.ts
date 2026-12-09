@@ -71,6 +71,7 @@ export function canonicalViewSearch(search: string): string {
  * - `entry` on `program-scope`
  * - `document` on `evidence` (`section=documents`) and `trust-center`
  * - `finding` on `prowler-scans`
+ * - `entry`, `snapshot`, `risk` on `iso27001-isms`
  */
 export function listSearchWithoutPeek(canonicalSearch: string): { hasPeek: boolean; listSearch: string } {
   const params = new URLSearchParams(canonicalSearch);
@@ -97,6 +98,14 @@ export function listSearchWithoutPeek(canonicalSearch: string): { hasPeek: boole
     hasPeek = true;
     params.delete("finding");
   }
+  if (view === "iso27001-isms") {
+    for (const key of ["entry", "snapshot", "risk"] as const) {
+      if (params.has(key)) {
+        hasPeek = true;
+        params.delete(key);
+      }
+    }
+  }
 
   if (!hasPeek) return { hasPeek: false, listSearch: canonicalSearch };
   const query = params.toString();
@@ -107,10 +116,10 @@ export function listSearchWithoutPeek(canonicalSearch: string): { hasPeek: boole
  * Produces a deterministic comparison key for a list search string: strips default-equivalent
  * query parameters (`show=active` on `program-scope`, `page=1` on paginated registers,
  * `status=all` on `trust-center`, `status=active` on `processing-activities`,
- * `section=audits` on `internal-audits`, `list=all` on `vendors`, `mode=incidents` on
- * `incidents`, `sort=newest` on `controls`), normalizes comma-separated vs repeated multi-value
- * facet parameters, and sorts `[key, value]` pairs lexicographically so parameter encoding or
- * order never breaks peek origin matching.
+ * `section=audits` on `internal-audits`, `section=overview` on `iso27001-isms`, `list=all` on
+ * `vendors`, `mode=incidents` on `incidents`, `sort=newest` on `controls`), normalizes
+ * comma-separated vs repeated multi-value facet parameters, and sorts `[key, value]` pairs
+ * lexicographically so parameter encoding or order never breaks peek origin matching.
  */
 export function normalizedSearchKey(search: string): string {
   const canonical = canonicalViewSearch(search);
@@ -121,6 +130,7 @@ export function normalizedSearchKey(search: string): string {
   if (view === "trust-center") deleteDefaultParam(params, "status", "all");
   if (view === "processing-activities") deleteDefaultParam(params, "status", "active");
   if (view === "internal-audits") deleteDefaultParam(params, "section", "audits");
+  if (view === "iso27001-isms") deleteDefaultParam(params, "section", "overview");
   if (view === "vendors") deleteDefaultParam(params, "list", "all");
   if (view === "incidents") deleteDefaultParam(params, "mode", "incidents");
   if (view === "controls") deleteDefaultParam(params, "sort", "newest");

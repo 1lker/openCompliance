@@ -369,7 +369,7 @@ for (const leave of ["Close", "See the requirements"] as const) {
     await mockWorkspace(page, ["aicpa-soc2-security"]);
     await page.goto(SOC2_REQUIREMENTS);
     await expect(requirementCounts(page)).toContainText(/No control\s*33/);
-    await expect(requirementCounts(page)).toContainText(/Mapped\s*0/);
+    await expect(requirementCounts(page)).toContainText(/Controls mapped\s*0 of 33 have a control/);
     await bodyOpener(page).click();
     const drawer = drawerOf(page);
     await drawer.getByRole("button", { name: "Continue" }).click();
@@ -381,7 +381,7 @@ for (const leave of ["Close", "See the requirements"] as const) {
     await expect(drawer).toBeHidden();
     await expect(page).toHaveURL(/\/frameworks\?pack=shipped%2Faicpa-soc2-security%2F2017$/);
     await expect(requirementCounts(page)).toContainText(/No control\s*9/);
-    await expect(requirementCounts(page)).toContainText(/Mapped\s*24/);
+    await expect(requirementCounts(page)).toContainText(/Controls mapped\s*24 of 33 have a control/);
     await expect(bodyOpener(page)).toBeFocused();
   });
 }

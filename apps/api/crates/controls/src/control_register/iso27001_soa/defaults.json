@@ -1,0 +1,617 @@
+{
+  "formatVersion": 1,
+  "entries": [
+    {
+      "starterControlId": "leadership-oversight",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.4"
+      ]
+    },
+    {
+      "starterControlId": "internal-audit",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.35",
+        "A.5.36",
+        "A.8.34"
+      ]
+    },
+    {
+      "starterControlId": "security-policy",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.1"
+      ]
+    },
+    {
+      "starterControlId": "roles-and-responsibilities",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.2"
+      ]
+    },
+    {
+      "starterControlId": "separation-of-duties",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.3"
+      ]
+    },
+    {
+      "starterControlId": "code-of-conduct",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.6.2",
+        "A.6.4"
+      ]
+    },
+    {
+      "starterControlId": "background-checks",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.6.1"
+      ]
+    },
+    {
+      "starterControlId": "confidentiality-terms",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.6.2",
+        "A.6.6"
+      ]
+    },
+    {
+      "starterControlId": "awareness-training",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.6.3"
+      ]
+    },
+    {
+      "starterControlId": "leavers-and-movers",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.11",
+        "A.5.18",
+        "A.6.5"
+      ]
+    },
+    {
+      "starterControlId": "access-control-rules",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.15",
+        "A.8.3"
+      ]
+    },
+    {
+      "starterControlId": "access-requests",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.16",
+        "A.5.18"
+      ]
+    },
+    {
+      "starterControlId": "access-review",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.18",
+        "A.8.2"
+      ]
+    },
+    {
+      "starterControlId": "privileged-access",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.18",
+        "A.8.2"
+      ]
+    },
+    {
+      "starterControlId": "admin-two-step-verification",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.17",
+        "A.8.5"
+      ]
+    },
+    {
+      "starterControlId": "authentication-standard",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.17",
+        "A.8.5"
+      ]
+    },
+    {
+      "starterControlId": "source-code-access",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.4"
+      ]
+    },
+    {
+      "starterControlId": "change-approval",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.32"
+      ]
+    },
+    {
+      "starterControlId": "secure-development",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.25",
+        "A.8.26",
+        "A.8.27",
+        "A.8.28"
+      ]
+    },
+    {
+      "starterControlId": "security-testing",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.29",
+        "A.8.33"
+      ]
+    },
+    {
+      "starterControlId": "environment-separation",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.31"
+      ]
+    },
+    {
+      "starterControlId": "outsourced-development",
+      "defaultExclusion": true,
+      "annexACodes": [
+        "A.8.30"
+      ]
+    },
+    {
+      "starterControlId": "asset-inventory",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.9"
+      ]
+    },
+    {
+      "starterControlId": "acceptable-use",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.10",
+        "A.7.7"
+      ]
+    },
+    {
+      "starterControlId": "endpoint-management",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.7.9",
+        "A.8.1"
+      ]
+    },
+    {
+      "starterControlId": "remote-working",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.6.7",
+        "A.7.9"
+      ]
+    },
+    {
+      "starterControlId": "malware-protection",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.7"
+      ]
+    },
+    {
+      "starterControlId": "vulnerability-management",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.8"
+      ]
+    },
+    {
+      "starterControlId": "configuration-management",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.37",
+        "A.8.19",
+        "A.8.9"
+      ]
+    },
+    {
+      "starterControlId": "information-classification",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.12",
+        "A.5.13"
+      ]
+    },
+    {
+      "starterControlId": "information-transfer",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.14"
+      ]
+    },
+    {
+      "starterControlId": "encryption",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.24"
+      ]
+    },
+    {
+      "starterControlId": "deletion-and-disposal",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.7.10",
+        "A.7.14",
+        "A.8.10"
+      ]
+    },
+    {
+      "starterControlId": "data-leakage-prevention",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.11",
+        "A.8.12"
+      ]
+    },
+    {
+      "starterControlId": "backups",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.13"
+      ]
+    },
+    {
+      "starterControlId": "capacity-and-redundancy",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.14",
+        "A.8.6"
+      ]
+    },
+    {
+      "starterControlId": "logging-and-monitoring",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.15",
+        "A.8.16",
+        "A.8.17"
+      ]
+    },
+    {
+      "starterControlId": "network-security",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.20",
+        "A.8.21",
+        "A.8.22",
+        "A.8.23"
+      ]
+    },
+    {
+      "starterControlId": "cloud-services",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.23"
+      ]
+    },
+    {
+      "starterControlId": "supplier-security",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.19",
+        "A.5.20",
+        "A.5.21",
+        "A.5.22"
+      ]
+    },
+    {
+      "starterControlId": "incident-response",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.24",
+        "A.5.25",
+        "A.5.26",
+        "A.6.8"
+      ]
+    },
+    {
+      "starterControlId": "incident-review",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.27",
+        "A.5.28"
+      ]
+    },
+    {
+      "starterControlId": "business-continuity",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.29",
+        "A.5.30"
+      ]
+    },
+    {
+      "starterControlId": "legal-requirements",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.31",
+        "A.5.32"
+      ]
+    },
+    {
+      "starterControlId": "records-protection",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.33"
+      ]
+    },
+    {
+      "starterControlId": "external-contacts",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.5",
+        "A.5.6"
+      ]
+    },
+    {
+      "starterControlId": "threat-intelligence",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.7"
+      ]
+    },
+    {
+      "starterControlId": "security-in-projects",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.8"
+      ]
+    },
+    {
+      "starterControlId": "physical-access",
+      "defaultExclusion": true,
+      "annexACodes": [
+        "A.7.1",
+        "A.7.2",
+        "A.7.3",
+        "A.7.4",
+        "A.7.6"
+      ]
+    },
+    {
+      "starterControlId": "equipment-protection",
+      "defaultExclusion": true,
+      "annexACodes": [
+        "A.7.11",
+        "A.7.12",
+        "A.7.13",
+        "A.7.5",
+        "A.7.8"
+      ]
+    },
+    {
+      "starterControlId": "processing-records",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.34"
+      ]
+    },
+    {
+      "starterControlId": "lawful-basis",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.34"
+      ]
+    },
+    {
+      "starterControlId": "privacy-notices",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.34"
+      ]
+    },
+    {
+      "starterControlId": "data-subject-requests",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.34"
+      ]
+    },
+    {
+      "starterControlId": "automated-decisions",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.34"
+      ]
+    },
+    {
+      "starterControlId": "privacy-by-design",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.34"
+      ]
+    },
+    {
+      "starterControlId": "impact-assessments",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.34"
+      ]
+    },
+    {
+      "starterControlId": "processing-arrangements",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.20",
+        "A.5.34"
+      ]
+    },
+    {
+      "starterControlId": "breach-notification",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.26",
+        "A.5.34"
+      ]
+    },
+    {
+      "starterControlId": "international-transfers",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.14"
+      ]
+    },
+    {
+      "starterControlId": "privacy-accountability",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.34"
+      ]
+    },
+    {
+      "starterControlId": "backup-policy",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.13"
+      ]
+    },
+    {
+      "starterControlId": "secrets-management",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.17",
+        "A.8.24"
+      ]
+    },
+    {
+      "starterControlId": "non-human-identities",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.15",
+        "A.5.16",
+        "A.5.18"
+      ]
+    },
+    {
+      "starterControlId": "oauth-and-shadow-saas-governance",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.23"
+      ]
+    },
+    {
+      "starterControlId": "software-supply-chain-integrity",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.21",
+        "A.8.25",
+        "A.8.28"
+      ]
+    },
+    {
+      "starterControlId": "non-code-change-management",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.32"
+      ]
+    },
+    {
+      "starterControlId": "tenant-isolation",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.26",
+        "A.8.29"
+      ]
+    },
+    {
+      "starterControlId": "api-and-ddos-protection",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.26"
+      ]
+    },
+    {
+      "starterControlId": "web-application-and-server-hardening",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.26"
+      ]
+    },
+    {
+      "starterControlId": "domain-dns-and-certificates",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.24"
+      ]
+    },
+    {
+      "starterControlId": "email-domain-and-mail-security",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.14"
+      ]
+    },
+    {
+      "starterControlId": "ai-governance-and-acceptable-use",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.10"
+      ]
+    },
+    {
+      "starterControlId": "key-person-and-break-glass-continuity",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.29"
+      ]
+    },
+    {
+      "starterControlId": "authority-and-legal-data-requests",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.31",
+        "A.5.5"
+      ]
+    },
+    {
+      "starterControlId": "application-control",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.19"
+      ]
+    },
+    {
+      "starterControlId": "network-access-and-device-hardening",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.20"
+      ]
+    },
+    {
+      "starterControlId": "centralised-identity-and-session-controls",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.5.15",
+        "A.8.5"
+      ]
+    },
+    {
+      "starterControlId": "os-and-database-server-hardening",
+      "defaultExclusion": false,
+      "annexACodes": [
+        "A.8.9"
+      ]
+    }
+  ]
+}

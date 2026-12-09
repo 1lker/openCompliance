@@ -7,11 +7,12 @@ use utoipa::ToSchema;
 
 use super::{
     Failure, Trigger,
-    rules::{Outcome, Receipt},
+    rules::{self, Outcome, Receipt},
 };
 use crate::{
     connector_contract::schedule::LEASE_SECONDS,
     people::{PersonRef, person_sql},
+    test_settings,
 };
 
 /// Column limit of `jumpcloud_connections.org_name` (`CHECK (length(org_name) BETWEEN 1 AND 256)`
@@ -157,12 +158,19 @@ pub(crate) struct NewConnection<'a> {
 }
 
 /// Stores or replaces the workspace's JumpCloud connection and raises `claim_fence` so any
-/// in-flight run from an earlier connection records nothing.
+/// in-flight run from an earlier connection records nothing. Returns the previously connected
+/// `org_id`, if any.
 pub(crate) async fn connect(
     connection: &mut PgConnection,
     member: &crate::access::Member,
     new: NewConnection<'_>,
-) -> Result<(), sqlx::Error> {
+) -> Result<Option<String>, sqlx::Error> {
+    let previous_org_id = sqlx::query_scalar::<_, String>(
+        "SELECT org_id FROM jumpcloud_connections WHERE workspace_id = $1 FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .fetch_optional(&mut *connection)
+    .await?;
     let org_name = bounded_org_name(new.org_name, new.org_id);
     sqlx::query(
         "INSERT INTO jumpcloud_connections
@@ -200,7 +208,7 @@ pub(crate) async fn connect(
     .bind(&member.member_id)
     .execute(connection)
     .await?;
-    Ok(())
+    Ok(previous_org_id)
 }
 
 /// Locks the connection and returns whether it is still the one with `claim_fence`.
@@ -447,4 +455,49 @@ pub(crate) async fn latest_run(
     .bind(workspace)
     .fetch_optional(connection)
     .await
+}
+
+/// Returns whether `workspace` already has a JumpCloud row in `device_rosters`.
+///
+/// Used so JumpCloud identity-only workspaces (HTTP 403 on `/api/systems` or zero enrolled
+/// systems) do not clobber another MDM's device roster, while workspaces where JumpCloud has
+/// previously recorded a roster still overwrite stale data on later failures or scope loss.
+pub(crate) async fn has_device_roster(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM device_rosters WHERE workspace_id = $1 AND provider = 'jumpcloud')",
+    )
+    .bind(workspace)
+    .fetch_one(connection)
+    .await
+}
+
+/// Whether `jumpcloud.disk-encryption` has both its required operator parameter
+/// (`max_days_since_last_checkin`) currently set and a decided latest run for `(workspace, org_id)`.
+pub async fn disk_encryption_scope_decided(
+    connection: &mut PgConnection,
+    workspace: &str,
+    org_id: &str,
+) -> Result<bool, sqlx::Error> {
+    let settings =
+        test_settings::resolve(connection, workspace, &rules::DISK_ENCRYPTION_PARAMETERS).await?;
+    if !rules::disk_encryption_settings_decided(&settings) {
+        return Ok(false);
+    }
+    let latest = sqlx::query_scalar::<_, Option<Json<Vec<test_settings::Setting>>>>(
+        "SELECT receipt #> '{inputs,diskEncryptionSettings}'
+         FROM jumpcloud_runs
+         WHERE workspace_id = $1 AND org_id = $2
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(workspace)
+    .bind(org_id)
+    .fetch_optional(connection)
+    .await?;
+    Ok(latest.flatten().is_some_and(|Json(values)| {
+        let run_settings = rules::disk_encryption_settings_from_vec(values);
+        rules::disk_encryption_settings_decided(&run_settings)
+    }))
 }

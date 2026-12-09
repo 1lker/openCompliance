@@ -27,6 +27,7 @@ export {
   MachineText,
   NativeDateTimeInput,
   NavigationRoot,
+  ProseMeasure,
   SelectionToolbarFrame,
   SelectionToolbarSlot,
   SettingCode,

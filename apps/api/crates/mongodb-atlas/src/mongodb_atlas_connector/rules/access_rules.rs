@@ -637,6 +637,26 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
     let mut coverage = Coverage::complete();
     let scope = vec![ctx.inputs.target().id];
 
+    if !ctx.inputs.hr_roster_conflicts.is_empty() {
+        let detail = crate::hr_roster::multiple_sources_detail(&ctx.inputs.hr_roster_conflicts);
+        coverage = coverage.and(false, CoverageReason::SourceUnavailable);
+        facts.push_gap(
+            "gap-hr-roster",
+            "Multiple HR sources",
+            &detail,
+            "Open Compliance HR roster",
+        );
+        return ctx.finish(
+            catalog::LEAVERS_REMOVED,
+            scope,
+            None,
+            coverage,
+            Outcome::InsufficientEvidence,
+            facts,
+            detail,
+        );
+    }
+
     let Some(roster) = ctx.inputs.hr_roster.as_ref() else {
         coverage = coverage.and(false, CoverageReason::SourceUnavailable);
         facts.push_gap(
@@ -754,7 +774,7 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
     let roster_source = ctx
         .inputs
         .hr_roster_provider
-        .map_or("HR roster", |provider| provider.as_str());
+        .map_or("HR roster", crate::hr_roster::source_name);
 
     let mut roster_email_counts: BTreeMap<String, usize> = BTreeMap::new();
     for person in &roster.people {

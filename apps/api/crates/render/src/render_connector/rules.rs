@@ -1313,6 +1313,8 @@ pub struct Inputs {
     pub hr_roster: Option<hr_roster::Roster>,
     #[serde(default)]
     pub hr_roster_provider: Option<Provider>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hr_roster_conflicts: Vec<Provider>,
     #[serde(default)]
     pub org_id: Option<String>,
     #[serde(default)]
@@ -1393,6 +1395,7 @@ impl Inputs {
             parameters: parameters.normalized(),
             hr_roster: None,
             hr_roster_provider: None,
+            hr_roster_conflicts: Vec::new(),
             org_id: None,
             org_audit_token_configured: false,
             expected_owner_id: None,
@@ -1428,6 +1431,11 @@ impl Inputs {
             resource_log_streams: Vec::new(),
             resource_log_streams_error: None,
         }
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn empty_for_test(observed_at: DateTime<Utc>, plan: Plan, parameters: Parameters) -> Self {
+        Self::empty(observed_at, plan, parameters)
     }
 
     /// First non-plan-gated API error across primary and per-resource sub-endpoints, prioritizing
@@ -1661,6 +1669,15 @@ pub(crate) fn evaluate_all(
     finished_at: DateTime<Utc>,
 ) -> Vec<CheckResult> {
     eval::evaluate_all(inputs, started_at, finished_at)
+}
+
+#[cfg(any(test, feature = "test-support"))]
+pub fn evaluate_all_for_test(
+    inputs: &Inputs,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+) -> Vec<CheckResult> {
+    evaluate_all(inputs, started_at, finished_at)
 }
 
 #[cfg(test)]

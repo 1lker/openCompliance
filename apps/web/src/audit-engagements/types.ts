@@ -51,13 +51,15 @@ export type AuditEngagementPage =
   & { engagements: AuditEngagement[] };
 export type AuditEngagementDetail =
   Omit<paths["/api/audit-engagements/{id}"]["get"]["responses"][200]["content"]["application/json"],
-    "engagement" | "applicabilityStatement" | "policies" | "policyRosters" | "reviewSummary" | "risks" | "internalAudits" | "managementReviews" | "nonconformities">
+    "engagement" | "applicabilityStatement" | "policies" | "policyRosters" | "reviewSummary" | "risks" | "internalAudits" | "managementReviews" | "nonconformities" | "iso27001Soa" | "riskSnapshots">
   & {
     engagement: AuditEngagement;
     applicabilityStatement?: Statement;
     githubWindowSample?: WindowSample;
     policies?: SelectedPolicy[];
     policyRosters?: SelectedPolicyRosterSummary[];
+    iso27001Soa?: Iso27001SoaHeader;
+    riskSnapshots?: RiskAssessmentSnapshotHeader[];
     reviewSummary?: ReviewSummary;
     risks?: SelectedRisk[];
     internalAudits?: SelectedInternalAudit[];
@@ -117,6 +119,14 @@ export type FeedbackSelection = components["schemas"]["FeedbackSelection"];
 export type DispositionSelection = components["schemas"]["DispositionSelection"];
 export type ManualFeedbackTarget = components["schemas"]["ManualFeedbackTarget"];
 export type PolicyFeedbackTarget = components["schemas"]["PolicyFeedbackTarget"];
+export type Iso27001FeedbackTarget = components["schemas"]["Iso27001FeedbackTarget"];
+export type Iso27001SoaHeader = components["schemas"]["Iso27001SoaHeader"];
+export type Iso27001SoaEntry = components["schemas"]["Iso27001SoaEntry"];
+export type Iso27001SoaDetail = components["schemas"]["Iso27001SoaDetail"];
+export type RiskAssessmentSnapshotHeader = components["schemas"]["RiskAssessmentSnapshotHeader"];
+export type RiskAssessmentSnapshot = components["schemas"]["RiskAssessmentSnapshot"];
+export type FrozenRiskEntry = components["schemas"]["FrozenRiskEntry"];
+export type RiskAssessmentMethod = components["schemas"]["RiskAssessmentMethod"];
 export type AuditFeedbackEvent = components["schemas"]["AuditFeedbackEvent"];
 export type AuditFeedbackKind = components["schemas"]["AuditFeedbackKind"];
 export type AuditFeedbackPage =

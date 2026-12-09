@@ -43,6 +43,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "mongodb-atlas": { route: "GET /api/connectors/mongodb-atlas", requires: "workspace_administration:workspace" },
   intune: { route: "GET /api/connectors/intune", requires: "workspace_administration:workspace" },
   "jamf-pro": { route: "GET /api/connectors/jamf-pro", requires: "workspace_administration:workspace" },
+  kandji: { route: "GET /api/connectors/kandji", requires: "workspace_administration:workspace" },
   "azure-devops": { route: "GET /api/connectors/azure-devops", requires: "workspace_administration:workspace" },
   bitbucket: { route: "GET /api/connectors/bitbucket", requires: "workspace_administration:workspace" },
   gitlab: { route: "GET /api/connectors/gitlab", requires: "workspace_administration:workspace" },
@@ -52,6 +53,10 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   knowbe4: { route: "GET /api/connectors/knowbe4", requires: "workspace_administration:workspace" },
   onepassword: { route: "GET /api/connectors/onepassword", requires: "workspace_administration:workspace" },
   pagerduty: { route: "GET /api/connectors/pagerduty", requires: "workspace_administration:workspace" },
+  bamboohr: { route: "GET /api/connectors/bamboohr", requires: "workspace_administration:workspace" },
+  deel: { route: "GET /api/connectors/deel", requires: "workspace_administration:workspace" },
+  jira: { route: "GET /api/connectors/jira", requires: "workspace_administration:workspace" },
+  linear: { route: "GET /api/connectors/linear", requires: "workspace_administration:workspace" },
   connectors: { route: "GET /api/connectors/inventory", requires: "workspace_administration:workspace" },
   "connector-coverage": {
     route: "GET /api/connector-coverage", requires: "workspace_administration:workspace | program_management:workspace",
@@ -73,6 +78,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "applicability-statements": { route: "GET /api/program/applicability-statements", requires: "program_management:workspace" },
   policies: { route: "GET /api/program/policies", requires: "program_management:workspace" },
   frameworks: { route: "GET /api/framework-packs", requires: "program_management:workspace" },
+  "iso27001-isms": { route: "GET /api/iso-27001/readiness", requires: "program_management:workspace" },
   members: { route: "GET /api/members", requires: "workspace_administration:workspace" },
   "api-tokens": { route: "GET /api/api-tokens", requires: "workspace_administration:workspace" },
   activity: { route: "GET /api/workspace/activity", requires: "workspace_administration:workspace" },
@@ -211,6 +217,22 @@ export const sectionRequirements = {
   },
   reassignControlOwners: {
     route: "POST /api/controls/reassign-owner",
+    requires: "program_management:workspace",
+  },
+  manageIso27001Soa: {
+    route: "POST /api/iso-27001/soa-versions",
+    requires: "program_management:workspace",
+  },
+  approveIso27001Soa: {
+    route: "POST /api/iso-27001/soa-versions/{id}/approve",
+    requires: "approval:workspace",
+  },
+  manageRiskAssessment: {
+    route: "PUT /api/program/risks/method",
+    requires: "program_management:workspace",
+  },
+  manageIsmsObjectives: {
+    route: "POST /api/iso-27001/objectives",
     requires: "program_management:workspace",
   },
 } as const satisfies Record<string, { route: string; requires: string }>;

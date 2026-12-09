@@ -101,6 +101,50 @@ pub async fn disconnected_held(
     disconnected(connection, workspace, provider, "FOR SHARE").await
 }
 
+/// Result of checking whether a connector is connected and capturing its inventory change fence
+/// in one `FOR SHARE` query.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConnectedFence {
+    /// Connected; holds the inventory row's `updated_at` (`None` when no inventory row exists yet).
+    Connected(Option<DateTime<Utc>>),
+    /// Disconnected in `connector_inventory`.
+    Disconnected,
+}
+
+/// Checks whether `provider` is connected for `workspace` and reads its `updated_at` change fence
+/// atomically in one `FOR SHARE` query.
+pub async fn connected_fence(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+) -> Result<ConnectedFence, sqlx::Error> {
+    let row = sqlx::query_as::<_, (bool, DateTime<Utc>)>(
+        "SELECT disconnected_at IS NOT NULL, updated_at FROM connector_inventory
+         WHERE workspace_id = $1 AND provider = $2 FOR SHARE",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .fetch_optional(connection)
+    .await?;
+    Ok(match row {
+        None => ConnectedFence::Connected(None),
+        Some((true, _)) => ConnectedFence::Disconnected,
+        Some((false, updated_at)) => ConnectedFence::Connected(Some(updated_at)),
+    })
+}
+
+/// Whether `provider` is connected for `workspace` and its inventory row's `updated_at` still
+/// equals `fence` captured at claim time, holding any existing row `FOR SHARE` until the
+/// transaction ends.
+pub async fn connected_since(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    fence: Option<DateTime<Utc>>,
+) -> Result<bool, sqlx::Error> {
+    Ok(connected_fence(connection, workspace, provider).await? == ConnectedFence::Connected(fence))
+}
+
 async fn disconnected(
     connection: &mut PgConnection,
     workspace: &str,
@@ -271,6 +315,14 @@ pub struct Connector {
     #[schema(required = true)]
     secret_problem: Option<SecretProblem>,
     actions: Actions,
+}
+
+impl Connector {
+    /// Marks a disconnected response as unconfigured when no server settings remain (for example,
+    /// after disconnecting an unconfigured HR provider that still had an active roster row).
+    pub fn mark_unconfigured(&mut self) {
+        self.collection = CollectionState::NotConfigured;
+    }
 }
 
 /// The bootstrap a provider starts from: environment settings read at start.

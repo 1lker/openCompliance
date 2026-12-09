@@ -240,6 +240,17 @@ export function TrustCenterIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+/** A document with a check mark: ISO 27001 ISMS Statement of Applicability, risk treatment and clauses 4–10. */
+export function Iso27001IsmsIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <path d="M6 3h8l4 4v14H6V3Z" />
+      <path d="M14 3v4h4" />
+      <path d="m9.5 14 2 2 3.5-4" />
+    </NavIcon>
+  );
+}
+
 /** A shield with an exclamation mark: security incidents and personal data breaches. */
 export function IncidentsIcon(props: SVGProps<SVGSVGElement>) {
   return (

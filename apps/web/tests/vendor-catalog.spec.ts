@@ -1548,6 +1548,7 @@ test("catalogMark maps every connector-backed shipped vendor and every vendor ma
     "mongodb-atlas": "mongodb_atlas",
     "microsoft-intune": "intune",
     jamf: "jamf_pro",
+    kandji: "kandji",
     "azure-devops": "azure_devops",
     bitbucket: "bitbucket",
     gitlab: "gitlab",
@@ -1557,6 +1558,10 @@ test("catalogMark maps every connector-backed shipped vendor and every vendor ma
     knowbe4: "knowbe4",
     "1password": "onepassword",
     pagerduty: "pagerduty",
+    bamboohr: "bamboohr",
+    deel: "deel",
+    atlassian: "jira",
+    linear: "linear",
   };
   const byId = new Map(shipped.map((vendor) => [vendor.id, vendor]));
 

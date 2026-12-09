@@ -1423,7 +1423,8 @@ async fn defender_evaluates_managed_computers_recorded_by_intune_and_jamf_pro() 
 
     // Run 1 matches Intune's computer strictly by Entra device ID (`aadDeviceId` == Intune
     // `azureADDeviceId`, even with a different DNS suffix on `computerDnsName`).
-    // Run 2 matches Jamf Pro's Mac by exact hostname (`computerDnsName` == Jamf Pro `GENERAL.name`).
+    // Run 2 evaluates the composed Intune + Jamf Pro fleet, matching Intune's computer by Entra
+    // device ID and Jamf Pro's Mac by exact hostname.
     fake.set(
         "/api/machines?$top=10000",
         vec![
@@ -1440,15 +1441,26 @@ async fn defender_evaluates_managed_computers_recorded_by_intune_and_jamf_pro() 
                 None,
             )),
             Page::ok(machines_page(
-                vec![machine(
-                    "mde-jamf-1",
-                    Some("mac-jamf-501.corp.example"),
-                    None,
-                    "macOS",
-                    "Onboarded",
-                    "Active",
-                    Some(1),
-                )],
+                vec![
+                    machine(
+                        "mde-intune-1",
+                        Some("win-other-dns.corp.example"),
+                        Some(aad_id),
+                        "Windows11",
+                        "Onboarded",
+                        "Active",
+                        Some(1),
+                    ),
+                    machine(
+                        "mde-jamf-1",
+                        Some("mac-jamf-501.corp.example"),
+                        None,
+                        "macOS",
+                        "Onboarded",
+                        "Active",
+                        Some(1),
+                    ),
+                ],
                 None,
             )),
         ],
@@ -1601,23 +1613,26 @@ async fn defender_evaluates_managed_computers_recorded_by_intune_and_jamf_pro() 
     .await;
     assert_eq!(status, StatusCode::ACCEPTED);
     recorded_defender_runs(&pool, &workspace, 2).await;
-    let (_, conn_jamf) = get(
+    let (_, conn_combined) = get(
         &deployment,
         "/api/connectors/microsoft-defender-endpoint",
         &operator,
     )
     .await;
-    assert_eq!(conn_jamf["latestRun"]["outcome"], "passed");
+    assert_eq!(conn_combined["latestRun"]["outcome"], "passed");
     assert_eq!(
-        conn_jamf["latestRun"]["assessment"]["rosterSource"],
-        "Jamf Pro"
+        conn_combined["latestRun"]["assessment"]["rosterSource"],
+        "Microsoft Intune, Jamf Pro"
     );
-    assert_eq!(conn_jamf["latestRun"]["assessment"]["inScope"], 1);
-    assert_eq!(conn_jamf["latestRun"]["assessment"]["onboarded"], 1);
-    assert_eq!(
-        conn_jamf["latestRun"]["assessment"]["computers"][0]["matchedBy"],
-        "hostname"
-    );
+    assert_eq!(conn_combined["latestRun"]["assessment"]["inScope"], 2);
+    assert_eq!(conn_combined["latestRun"]["assessment"]["onboarded"], 2);
+    let matched_by: Vec<&str> = conn_combined["latestRun"]["assessment"]["computers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|computer| computer["matchedBy"].as_str())
+        .collect();
+    assert_eq!(matched_by, vec!["entra_device_id", "hostname"]);
 }
 
 #[tokio::test]
@@ -1828,4 +1843,908 @@ async fn unset_exclusions_record_setting_not_set_keep_run_complete_and_expose_un
         portable::verify_judged(&bytes2[..], &digest2, replayable_rules(), &replay_judges())
             .unwrap();
     assert_eq!(verified2.outcome.as_str(), "failed");
+}
+
+async fn confirm_defender_no_exclusions(deployment: &Router, operator: &str) {
+    let (status, _) = put(
+        deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            RULE.id, EXCLUDED_DEVICE_NAMES.key
+        ),
+        operator,
+        json!({"state": "none"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+async fn disconnect_mdm(pool: &PgPool, workspace: &str, provider: Provider) {
+    let mut tx = pool.begin().await.unwrap();
+    let resources = [provider.as_str().to_owned()];
+    open_compliance_connectors::connector_inventory::store::lock(
+        &mut tx, workspace, provider, &resources, "priya",
+    )
+    .await
+    .unwrap();
+    open_compliance_connectors::connector_inventory::store::set_connected(
+        &mut tx, workspace, provider, false, "priya",
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
+async fn check_observation_details(pool: &PgPool, workspace: &str, check_id: &str) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT detail FROM observations WHERE workspace_id = $1 AND check_id = $2 ORDER BY id",
+    )
+    .bind(workspace)
+    .bind(check_id)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn defender_multi_mdm_disjoint_fleets_and_disconnect_exclusion() {
+    use chrono::{DateTime, Utc};
+    use device_roster::{Device, Platform, Roster};
+
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let fake = FakeDefender::start().await;
+    let older_as_of = DateTime::parse_from_rfc3339("2026-12-08T09:00:00Z")
+        .unwrap()
+        .with_timezone(&Utc);
+    let newer_as_of = DateTime::parse_from_rfc3339("2026-12-08T10:00:00Z")
+        .unwrap()
+        .with_timezone(&Utc);
+    let aad_id = "11111111-2222-4333-8444-555555555551";
+
+    let (_dir, secret_path) = secret_file();
+    let config = Config::fixture(
+        &workspace,
+        TENANT_ID,
+        CLIENT_ID,
+        fake.origin.clone(),
+        fake.origin.clone(),
+        FixtureCredentials::ClientSecret(secret_path),
+    );
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    confirm_defender_no_exclusions(&deployment, &operator).await;
+
+    // Seed two active MDMs with disjoint fleets: older Intune Windows + newer Kandji Mac.
+    {
+        let mut tx = pool.begin().await.unwrap();
+        device_roster::record(
+            &mut tx,
+            &workspace,
+            Provider::Intune,
+            &Roster {
+                as_of: older_as_of,
+                complete: true,
+                devices: vec![Device {
+                    id: "intune-win-mde-1".to_owned(),
+                    serial_number: Some("SN-INTUNE-MDE-DISJ-1".to_owned()),
+                    hostname: Some("win-mde-disj-1.corp.example".to_owned()),
+                    entra_device_id: Some(aad_id.to_owned()),
+                    platform: Platform::Windows,
+                    source_platform: Some("Windows".to_owned()),
+                }],
+            },
+        )
+        .await
+        .unwrap();
+        device_roster::record(
+            &mut tx,
+            &workspace,
+            Provider::Kandji,
+            &Roster {
+                as_of: newer_as_of,
+                complete: true,
+                devices: vec![Device {
+                    id: "kandji-mac-mde-1".to_owned(),
+                    serial_number: Some("C02KANDJI-MDE-1".to_owned()),
+                    hostname: Some("mac-mde-disj-1.corp.example".to_owned()),
+                    entra_device_id: None,
+                    platform: Platform::Macos,
+                    source_platform: Some("Mac".to_owned()),
+                }],
+            },
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    let member_body = json!({"workspaceId": workspace, "memberId": "priya"});
+
+    // 1) Defender reports ONLY Kandji's Mac -> MUST fail because Intune's Windows host is missing.
+    fake.set(
+        "/api/machines?$top=10000",
+        vec![Page::ok(machines_page(
+            vec![machine(
+                "mde-kandji-1",
+                Some("mac-mde-disj-1.corp.example"),
+                None,
+                "macOS",
+                "Onboarded",
+                "Active",
+                Some(1),
+            )],
+            None,
+        ))],
+    );
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_defender_runs(&pool, &workspace, 1).await;
+    let (_, failed_conn) = get(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint",
+        &operator,
+    )
+    .await;
+    assert_eq!(failed_conn["latestRun"]["outcome"], "failed");
+    assert_eq!(
+        failed_conn["latestRun"]["assessment"]["rosterSource"],
+        "Microsoft Intune, Kandji (Iru)"
+    );
+    assert_eq!(failed_conn["latestRun"]["assessment"]["inScope"], 2);
+    assert_eq!(failed_conn["latestRun"]["assessment"]["onboarded"], 1);
+    assert_eq!(failed_conn["latestRun"]["assessment"]["unmatched"], 1);
+
+    // 2) Defender reports BOTH machines -> passes with both MDMs named and `rosterAsOf` == oldest.
+    fake.set(
+        "/api/machines?$top=10000",
+        vec![Page::ok(machines_page(
+            vec![
+                machine(
+                    "mde-kandji-1",
+                    Some("mac-mde-disj-1.corp.example"),
+                    None,
+                    "macOS",
+                    "Onboarded",
+                    "Active",
+                    Some(1),
+                ),
+                machine(
+                    "mde-intune-1",
+                    Some("win-other.corp.example"),
+                    Some(aad_id),
+                    "Windows11",
+                    "Onboarded",
+                    "Active",
+                    Some(1),
+                ),
+            ],
+            None,
+        ))],
+    );
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_defender_runs(&pool, &workspace, 2).await;
+    let (_, passed_conn) = get(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint",
+        &operator,
+    )
+    .await;
+    assert_eq!(passed_conn["latestRun"]["outcome"], "passed");
+    assert_eq!(
+        passed_conn["latestRun"]["assessment"]["rosterSource"],
+        "Microsoft Intune, Kandji (Iru)"
+    );
+    assert_eq!(passed_conn["latestRun"]["assessment"]["inScope"], 2);
+    assert_eq!(passed_conn["latestRun"]["assessment"]["onboarded"], 2);
+    let observed_as_of = DateTime::parse_from_rfc3339(
+        passed_conn["latestRun"]["assessment"]["rosterAsOf"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap()
+    .with_timezone(&Utc);
+    assert_eq!(observed_as_of, older_as_of);
+
+    // 3) Disconnecting Intune excludes its machine immediately so Kandji alone passes.
+    disconnect_mdm(&pool, &workspace, Provider::Intune).await;
+    fake.set(
+        "/api/machines?$top=10000",
+        vec![Page::ok(machines_page(
+            vec![machine(
+                "mde-kandji-1",
+                Some("mac-mde-disj-1.corp.example"),
+                None,
+                "macOS",
+                "Onboarded",
+                "Active",
+                Some(1),
+            )],
+            None,
+        ))],
+    );
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_defender_runs(&pool, &workspace, 3).await;
+    let (_, after_disconnect) = get(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint",
+        &operator,
+    )
+    .await;
+    assert_eq!(after_disconnect["latestRun"]["outcome"], "passed");
+    assert_eq!(
+        after_disconnect["latestRun"]["assessment"]["rosterSource"],
+        "Kandji (Iru)"
+    );
+    assert_eq!(after_disconnect["latestRun"]["assessment"]["inScope"], 1);
+    assert_eq!(after_disconnect["latestRun"]["assessment"]["onboarded"], 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn defender_multi_mdm_incomplete_kandji_preserves_devices_and_fails_closed() {
+    use chrono::{Duration as ChronoDuration, Utc};
+    use device_roster::{Device, Platform, Roster};
+
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let fake = FakeDefender::start().await;
+    let fake_kandji = crate::kandji::test_support::FakeKandji::start().await;
+    let aad_id = "22222222-3333-4444-8555-666666666662";
+
+    let (_dir, secret_path) = secret_file();
+    let config = Config::fixture(
+        &workspace,
+        TENANT_ID,
+        CLIENT_ID,
+        fake.origin.clone(),
+        fake.origin.clone(),
+        FixtureCredentials::ClientSecret(secret_path),
+    );
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    confirm_defender_no_exclusions(&deployment, &operator).await;
+
+    // Seed healthy Intune Windows device.
+    {
+        let mut tx = pool.begin().await.unwrap();
+        device_roster::record(
+            &mut tx,
+            &workspace,
+            Provider::Intune,
+            &Roster {
+                as_of: Utc::now() - ChronoDuration::minutes(10),
+                complete: true,
+                devices: vec![Device {
+                    id: "intune-win-mde-healthy".to_owned(),
+                    serial_number: Some("SN-INTUNE-MDE-H1".to_owned()),
+                    hostname: Some("win-mde-healthy.corp.example".to_owned()),
+                    entra_device_id: Some(aad_id.to_owned()),
+                    platform: Platform::Windows,
+                    source_platform: Some("Windows".to_owned()),
+                }],
+            },
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    // Run real Kandji healthy collection -> then HTTP 403 failed run (`record_incomplete`).
+    let kandji_devices = vec![crate::kandji::test_support::device_json(
+        crate::kandji::test_support::MAC_ENCRYPTED,
+        "mac-kandji-mde.corp.example",
+        Some("Mac"),
+        Some("C02KANDJI-MDE-INC"),
+        "priya@northwind.example",
+        crate::kandji::test_support::STANDARD_BLUEPRINT_ID,
+        Some(true),
+        Some(1),
+    )];
+    let kandji_fv = vec![crate::kandji::test_support::filevault_json(
+        crate::kandji::test_support::MAC_ENCRYPTED,
+        "mac-kandji-mde.corp.example",
+        Some("C02KANDJI-MDE-INC"),
+        crate::kandji::test_support::STANDARD_BLUEPRINT_ID,
+        Some(true),
+        Some(true),
+    )];
+    fake_kandji.set_device_page(
+        0,
+        vec![crate::kandji::test_support::Page::ok(
+            crate::kandji::test_support::prism_page(0, 300, Some(1), kandji_devices),
+        )],
+    );
+    fake_kandji.set_filevault_page(
+        0,
+        vec![crate::kandji::test_support::Page::ok(
+            crate::kandji::test_support::prism_page(0, 300, Some(1), kandji_fv),
+        )],
+    );
+    let (_kandji_dir, kandji_token) = crate::kandji::test_support::token_file();
+    let kandji_config = crate::kandji::Config::with_origin_for_test(
+        &workspace,
+        fake_kandji.origin.clone(),
+        kandji_token,
+    );
+    let healthy_kandji = crate::kandji::observe(
+        &kandji_config,
+        &crate::kandji::test_support::filevault_settings_from(
+            &crate::kandji::test_support::filevault_parameters(),
+        ),
+        crate::kandji::deadline(),
+    )
+    .await;
+    {
+        let mut tx = pool.begin().await.unwrap();
+        crate::kandji::store_run(
+            &mut tx,
+            &kandji_config,
+            crate::kandji::Trigger::Manual,
+            Some("priya"),
+            healthy_kandji,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    fake_kandji.set_device_page(
+        0,
+        vec![crate::kandji::test_support::Page::status(
+            StatusCode::FORBIDDEN,
+        )],
+    );
+    let failed_kandji = crate::kandji::observe(
+        &kandji_config,
+        &crate::kandji::test_support::filevault_settings_from(
+            &crate::kandji::test_support::filevault_parameters(),
+        ),
+        crate::kandji::deadline(),
+    )
+    .await;
+    {
+        let mut tx = pool.begin().await.unwrap();
+        crate::kandji::store_run(
+            &mut tx,
+            &kandji_config,
+            crate::kandji::Trigger::Manual,
+            Some("priya"),
+            failed_kandji,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    let (row_complete, preserved_devices): (bool, i32) = sqlx::query_as(
+        "SELECT complete, jsonb_array_length(roster->'devices')
+         FROM device_rosters
+         WHERE workspace_id = $1 AND provider = 'kandji'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(!row_complete);
+    assert_eq!(preserved_devices, 1);
+
+    fake.set(
+        "/api/machines?$top=10000",
+        vec![Page::ok(machines_page(
+            vec![machine(
+                "mde-intune-healthy",
+                Some("win-mde-healthy.corp.example"),
+                Some(aad_id),
+                "Windows11",
+                "Onboarded",
+                "Active",
+                Some(1),
+            )],
+            None,
+        ))],
+    );
+    let member_body = json!({"workspaceId": workspace, "memberId": "priya"});
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_defender_runs(&pool, &workspace, 1).await;
+    let (_, inc_conn) = get(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint",
+        &operator,
+    )
+    .await;
+    assert_eq!(inc_conn["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(
+        inc_conn["latestRun"]["assessment"]["rosterSource"],
+        "Kandji (Iru)"
+    );
+    let check_id = inc_conn["latestRun"]["checkId"].as_str().unwrap();
+    let details = check_observation_details(&pool, &workspace, check_id).await;
+    assert!(
+        details.iter().any(|detail| {
+            detail.contains("Kandji (Iru) is incomplete")
+                && detail.contains("active device connectors: Microsoft Intune, Kandji (Iru)")
+        }),
+        "expected incomplete observation naming Kandji and active MDMs, got {details:?}"
+    );
+
+    // Disconnecting incomplete Kandji restores passing coverage for Intune.
+    disconnect_mdm(&pool, &workspace, Provider::Kandji).await;
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_defender_runs(&pool, &workspace, 2).await;
+    let (_, recovered) = get(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint",
+        &operator,
+    )
+    .await;
+    assert_eq!(recovered["latestRun"]["outcome"], "passed");
+    assert_eq!(
+        recovered["latestRun"]["assessment"]["rosterSource"],
+        "Microsoft Intune"
+    );
+    assert_eq!(recovered["latestRun"]["assessment"]["inScope"], 1);
+    assert_eq!(recovered["latestRun"]["assessment"]["onboarded"], 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn defender_multi_mdm_dual_enrolled_colliding_ids_jumpcloud_drop_and_legacy_replay() {
+    use chrono::{Duration as ChronoDuration, Utc};
+    use device_roster::{Device, Platform, Roster};
+
+    let pool = pool().await;
+    let recent = Utc::now() - ChronoDuration::hours(1);
+
+    // Part 1: Dual-enrolled migrating computer (matched in Defender by Intune's backfilled
+    // `entra_device_id`, never flagged `Ambiguous`) + colliding provider-local IDs ("101" in Jamf
+    // Pro and "101" in Kandji).
+    {
+        let workspace = access::random_token().unwrap();
+        let fake = FakeDefender::start().await;
+        let aad_migrate = "33333333-4444-4555-8666-777777777773";
+        let (_dir, secret_path) = secret_file();
+        let config = Config::fixture(
+            &workspace,
+            TENANT_ID,
+            CLIENT_ID,
+            fake.origin.clone(),
+            fake.origin.clone(),
+            FixtureCredentials::ClientSecret(secret_path),
+        );
+        let deployment = app(&pool, None).layer(Extension(config));
+        let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+        confirm_defender_no_exclusions(&deployment, &operator).await;
+
+        let t_older = Utc::now() - ChronoDuration::minutes(10);
+        let t_newer = Utc::now() - ChronoDuration::minutes(5);
+        {
+            let mut tx = pool.begin().await.unwrap();
+            device_roster::record(
+                &mut tx,
+                &workspace,
+                Provider::Intune,
+                &Roster {
+                    as_of: t_older,
+                    complete: true,
+                    devices: vec![Device {
+                        id: "intune-mig-mde".to_owned(),
+                        serial_number: Some("C02MIGMDE01".to_owned()),
+                        hostname: Some("old-name.corp.example".to_owned()),
+                        entra_device_id: Some(aad_migrate.to_owned()),
+                        platform: Platform::Macos,
+                        source_platform: Some("macOS".to_owned()),
+                    }],
+                },
+            )
+            .await
+            .unwrap();
+            device_roster::record(
+                &mut tx,
+                &workspace,
+                Provider::Kandji,
+                &Roster {
+                    as_of: t_newer,
+                    complete: true,
+                    devices: vec![
+                        Device {
+                            id: "kandji-mig-mde".to_owned(),
+                            serial_number: Some("  c02migmde01  ".to_owned()),
+                            hostname: Some("new-name.corp.example".to_owned()),
+                            entra_device_id: None,
+                            platform: Platform::Macos,
+                            source_platform: Some("Mac".to_owned()),
+                        },
+                        Device {
+                            id: "101".to_owned(),
+                            serial_number: Some("C02KANDJIMDE101".to_owned()),
+                            hostname: Some("kandji-101.corp.example".to_owned()),
+                            entra_device_id: None,
+                            platform: Platform::Macos,
+                            source_platform: Some("Mac".to_owned()),
+                        },
+                    ],
+                },
+            )
+            .await
+            .unwrap();
+            device_roster::record(
+                &mut tx,
+                &workspace,
+                Provider::JamfPro,
+                &Roster {
+                    as_of: t_newer,
+                    complete: true,
+                    devices: vec![Device {
+                        id: "101".to_owned(),
+                        serial_number: Some("C02JAMFMDE101".to_owned()),
+                        hostname: Some("jamf-101.corp.example".to_owned()),
+                        entra_device_id: None,
+                        platform: Platform::Macos,
+                        source_platform: Some("macOS".to_owned()),
+                    }],
+                },
+            )
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+        }
+
+        // The migrating machine has a different DNS name in Defender so it MUST match via the
+        // backfilled `aadDeviceId` from Intune!
+        fake.set(
+            "/api/machines?$top=10000",
+            vec![Page::ok(machines_page(
+                vec![
+                    machine(
+                        "mde-mig-1",
+                        Some("unrelated-dns.corp.example"),
+                        Some(aad_migrate),
+                        "macOS",
+                        "Onboarded",
+                        "Active",
+                        Some(1),
+                    ),
+                    machine(
+                        "mde-kandji-101",
+                        Some("kandji-101.corp.example"),
+                        None,
+                        "macOS",
+                        "Onboarded",
+                        "Active",
+                        Some(1),
+                    ),
+                    machine(
+                        "mde-jamf-101",
+                        Some("jamf-101.corp.example"),
+                        None,
+                        "macOS",
+                        "Onboarded",
+                        "Active",
+                        Some(1),
+                    ),
+                ],
+                None,
+            ))],
+        );
+        let (status, _) = post(
+            &deployment,
+            "/api/connectors/microsoft-defender-endpoint/runs",
+            &operator,
+            json!({"workspaceId": workspace, "memberId": "priya"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+        recorded_defender_runs(&pool, &workspace, 1).await;
+        let (_, conn) = get(
+            &deployment,
+            "/api/connectors/microsoft-defender-endpoint",
+            &operator,
+        )
+        .await;
+        assert_eq!(conn["latestRun"]["outcome"], "passed");
+        assert_eq!(
+            conn["latestRun"]["assessment"]["rosterSource"],
+            "Microsoft Intune, Jamf Pro, Kandji (Iru)"
+        );
+        assert_eq!(conn["latestRun"]["assessment"]["inScope"], 3);
+        assert_eq!(conn["latestRun"]["assessment"]["onboarded"], 3);
+        assert_eq!(conn["latestRun"]["assessment"]["undecided"], 0);
+        let computers = conn["latestRun"]["assessment"]["computers"]
+            .as_array()
+            .unwrap();
+        let migrated = computers
+            .iter()
+            .find(|c| c["deviceId"] == "kandji:kandji-mig-mde")
+            .expect("merged migrating computer should keep fresher Kandji ID");
+        assert_eq!(migrated["matchedBy"], "entra_device_id");
+        assert_eq!(migrated["standing"], "onboarded");
+    }
+
+    // Part 2: JumpCloud dropping back to identity-only (200 OK empty and HTTP 403 ScopeDenied)
+    // deletes JumpCloud's row, leaving Kandji intact and passing in Defender.
+    {
+        let workspace = access::random_token().unwrap();
+        let fake_jc = crate::jumpcloud_connector::test_support::FakeJumpCloud::start().await;
+        let fake = FakeDefender::start().await;
+        let jc_dir = tempfile::tempdir().unwrap();
+        let jc_key = jc_dir.path().join("jc-api-key");
+        std::fs::write(
+            &jc_key,
+            crate::jumpcloud_connector::test_support::SYNTHETIC_API_KEY,
+        )
+        .unwrap();
+        let jc_config = crate::jumpcloud_connector::Config::fixture(
+            &workspace,
+            fake_jc.origin.clone(),
+            fake_jc.insights_origin.clone(),
+            jc_key,
+        );
+        let (_dir, secret_path) = secret_file();
+        let config = Config::fixture(
+            &workspace,
+            TENANT_ID,
+            CLIENT_ID,
+            fake.origin.clone(),
+            fake.origin.clone(),
+            FixtureCredentials::ClientSecret(secret_path),
+        );
+        let deployment = app(&pool, None)
+            .layer(Extension(jc_config))
+            .layer(Extension(config));
+        let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+        confirm_defender_no_exclusions(&deployment, &operator).await;
+
+        {
+            let mut tx = pool.begin().await.unwrap();
+            device_roster::record(
+                &mut tx,
+                &workspace,
+                Provider::Kandji,
+                &Roster {
+                    as_of: Utc::now() - ChronoDuration::minutes(5),
+                    complete: true,
+                    devices: vec![Device {
+                        id: "kandji-mde-only".to_owned(),
+                        serial_number: Some("C02KANDJI-MDE-ONLY".to_owned()),
+                        hostname: Some("kandji-mde-only.corp.example".to_owned()),
+                        entra_device_id: None,
+                        platform: Platform::Macos,
+                        source_platform: Some("Mac".to_owned()),
+                    }],
+                },
+            )
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+        }
+
+        let (status, _) = post(
+            &deployment,
+            "/api/connectors/jumpcloud/connect",
+            &operator,
+            json!({ "orgId": crate::jumpcloud_connector::test_support::ORG_ID }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        let managed_systems = json!({
+            "totalCount": 1,
+            "results": [{
+                "_id": "jc-sys-mde-1",
+                "hostname": "jc-mde-win.corp.example",
+                "displayName": "JC MDE Win",
+                "serialNumber": "SN-JC-MDE-1",
+                "os": "Windows",
+                "version": "11 Pro",
+                "active": true,
+                "lastContact": recent.to_rfc3339(),
+                "fde": { "active": true, "keyPresent": true }
+            }]
+        });
+        let member_body = json!({"workspaceId": workspace, "memberId": "priya"});
+        fake.set(
+            "/api/machines?$top=10000",
+            vec![Page::ok(machines_page(
+                vec![machine(
+                    "mde-kandji-only",
+                    Some("kandji-mde-only.corp.example"),
+                    None,
+                    "macOS",
+                    "Onboarded",
+                    "Active",
+                    Some(1),
+                )],
+                None,
+            ))],
+        );
+
+        // (a) Managed -> 200 OK empty removes JumpCloud row.
+        fake_jc.set(
+            "/api/systems?limit=100&skip=0&sort=_id",
+            crate::jumpcloud_connector::test_support::Reply::ok(managed_systems.clone()),
+        );
+        let (status, _) = post(
+            &deployment,
+            "/api/connectors/jumpcloud/runs",
+            &operator,
+            json!({}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            count(
+                &pool,
+                "SELECT count(*) FROM device_rosters WHERE workspace_id = $1 AND provider = 'jumpcloud'",
+                &workspace
+            )
+            .await,
+            1
+        );
+
+        fake_jc.set(
+            "/api/systems?limit=100&skip=0&sort=_id",
+            crate::jumpcloud_connector::test_support::Reply::ok(
+                json!({ "totalCount": 0, "results": [] }),
+            ),
+        );
+        let (status, _) = post(
+            &deployment,
+            "/api/connectors/jumpcloud/runs",
+            &operator,
+            json!({}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            count(
+                &pool,
+                "SELECT count(*) FROM device_rosters WHERE workspace_id = $1 AND provider = 'jumpcloud'",
+                &workspace
+            )
+            .await,
+            0
+        );
+        let (status, _) = post(
+            &deployment,
+            "/api/connectors/microsoft-defender-endpoint/runs",
+            &operator,
+            member_body.clone(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+        recorded_defender_runs(&pool, &workspace, 1).await;
+        let (_, conn_after_empty) = get(
+            &deployment,
+            "/api/connectors/microsoft-defender-endpoint",
+            &operator,
+        )
+        .await;
+        assert_eq!(conn_after_empty["latestRun"]["outcome"], "passed");
+        assert_eq!(
+            conn_after_empty["latestRun"]["assessment"]["rosterSource"],
+            "Kandji (Iru)"
+        );
+
+        // (b) Managed -> HTTP 403 ScopeDenied removes JumpCloud row.
+        fake_jc.set(
+            "/api/systems?limit=100&skip=0&sort=_id",
+            crate::jumpcloud_connector::test_support::Reply::ok(managed_systems),
+        );
+        let (status, _) = post(
+            &deployment,
+            "/api/connectors/jumpcloud/runs",
+            &operator,
+            json!({}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            count(
+                &pool,
+                "SELECT count(*) FROM device_rosters WHERE workspace_id = $1 AND provider = 'jumpcloud'",
+                &workspace
+            )
+            .await,
+            1
+        );
+
+        fake_jc.set(
+            "/api/systems?limit=100&skip=0&sort=_id",
+            crate::jumpcloud_connector::test_support::Reply::status(StatusCode::FORBIDDEN),
+        );
+        let (status, _) = post(
+            &deployment,
+            "/api/connectors/jumpcloud/runs",
+            &operator,
+            json!({}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            count(
+                &pool,
+                "SELECT count(*) FROM device_rosters WHERE workspace_id = $1 AND provider = 'jumpcloud'",
+                &workspace
+            )
+            .await,
+            0
+        );
+        let (status, _) = post(
+            &deployment,
+            "/api/connectors/microsoft-defender-endpoint/runs",
+            &operator,
+            member_body,
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+        recorded_defender_runs(&pool, &workspace, 2).await;
+        let (_, conn_after_403) = get(
+            &deployment,
+            "/api/connectors/microsoft-defender-endpoint",
+            &operator,
+        )
+        .await;
+        assert_eq!(conn_after_403["latestRun"]["outcome"], "passed");
+        assert_eq!(
+            conn_after_403["latestRun"]["assessment"]["rosterSource"],
+            "Kandji (Iru)"
+        );
+
+        // Part 3: Legacy single-MDM receipt JSON (without `providers`/`incompleteProviders`)
+        // stored in PostgreSQL deserializes and replays identically.
+        let stored: sqlx::types::Json<Value> = sqlx::query_scalar(
+            "SELECT receipt FROM microsoft_defender_endpoint_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let mut legacy = stored.0;
+        let roster_obj = legacy["inputs"]["roster"].as_object_mut().unwrap();
+        roster_obj.remove("providers");
+        roster_obj.remove("incompleteProviders");
+        let replayed: Receipt = serde_json::from_value(legacy).unwrap();
+        let replayed_assessment = replayed.replay(&replayed.settings);
+        assert_eq!(replayed_assessment.outcome, Outcome::Passed);
+        assert_eq!(
+            replayed_assessment.roster_source.as_deref(),
+            Some("Kandji (Iru)")
+        );
+    }
 }

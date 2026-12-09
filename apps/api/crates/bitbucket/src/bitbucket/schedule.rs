@@ -91,7 +91,7 @@ pub struct ObservationContext {
     pub open_emergency_prs: BTreeMap<String, Vec<PullRequestObserved>>,
     pub retrospective_approvals: Vec<RetrospectiveApprovalRecord>,
     pub manual_evidence: Vec<ManualEvidenceRecord>,
-    pub hr_roster: Option<hr_roster::Recorded>,
+    pub hr_roster: hr_roster::Latest,
     pub settings: RuleSettings,
 }
 
@@ -153,6 +153,7 @@ pub async fn observe(
             let auth_fail = CallFailure::of(SourceError::Authentication);
             let merged_pr_repositories =
                 aborted_merged_pr_repositories(&context.stored_repositories, &auth_fail);
+            let (hr_roster, hr_roster_conflicts) = context.hr_roster.into_parts();
             let inputs = RunInputs {
                 bb_workspace: context.bb_workspace.clone(),
                 bb_workspace_name: context.bb_workspace.clone(),
@@ -168,7 +169,8 @@ pub async fn observe(
                 workspace_permissions_failure: Some(auth_fail.clone()),
                 repository_permissions: Vec::new(),
                 repository_permissions_failure: Some(auth_fail),
-                hr_roster: context.hr_roster.map(RecordedHrRoster::from),
+                hr_roster: hr_roster.map(RecordedHrRoster::from),
+                hr_roster_conflicts,
                 manual_evidence: context.manual_evidence,
             };
             (inputs, Some(RunFailure::TokenUnreadable))
@@ -198,6 +200,7 @@ async fn collect_with_token(
     deadline: Instant,
 ) -> (RunInputs, Option<RunFailure>) {
     let bb_workspace = context.bb_workspace.clone();
+    let (context_hr_roster, context_hr_conflicts) = context.hr_roster.into_parts();
 
     // 1. Verify workspace metadata (scope: read:workspace:bitbucket).
     let ws_result = client
@@ -224,7 +227,8 @@ async fn collect_with_token(
             workspace_permissions_failure: Some(fatal.clone()),
             repository_permissions: Vec::new(),
             repository_permissions_failure: Some(fatal),
-            hr_roster: context.hr_roster.map(RecordedHrRoster::from),
+            hr_roster: context_hr_roster.map(RecordedHrRoster::from),
+            hr_roster_conflicts: context_hr_conflicts,
             manual_evidence: context.manual_evidence,
         };
         let failure = classify_run_failure(&inputs);
@@ -263,7 +267,8 @@ async fn collect_with_token(
             workspace_permissions_failure: Some(fatal.clone()),
             repository_permissions: Vec::new(),
             repository_permissions_failure: Some(fatal),
-            hr_roster: context.hr_roster.map(RecordedHrRoster::from),
+            hr_roster: context_hr_roster.map(RecordedHrRoster::from),
+            hr_roster_conflicts: context_hr_conflicts,
             manual_evidence: context.manual_evidence,
         };
         let failure = classify_run_failure(&inputs);
@@ -564,7 +569,8 @@ async fn collect_with_token(
             workspace_permissions_failure: Some(fatal.clone()),
             repository_permissions: Vec::new(),
             repository_permissions_failure: Some(fatal),
-            hr_roster: context.hr_roster.map(RecordedHrRoster::from),
+            hr_roster: context_hr_roster.map(RecordedHrRoster::from),
+            hr_roster_conflicts: context_hr_conflicts,
             manual_evidence: context.manual_evidence,
         };
         let failure = classify_run_failure(&inputs);
@@ -597,7 +603,8 @@ async fn collect_with_token(
             workspace_permissions_failure: Some(fatal.clone()),
             repository_permissions: Vec::new(),
             repository_permissions_failure: Some(fatal),
-            hr_roster: context.hr_roster.map(RecordedHrRoster::from),
+            hr_roster: context_hr_roster.map(RecordedHrRoster::from),
+            hr_roster_conflicts: context_hr_conflicts,
             manual_evidence: context.manual_evidence,
         };
         let failure = classify_run_failure(&inputs);
@@ -612,7 +619,7 @@ async fn collect_with_token(
     //     roster, `approved_workspace_admins`, and `approved_service_accounts` even when `hr_roster`
     //     is absent (325-54).
     let mut lookup_email_set: BTreeSet<String> = BTreeSet::new();
-    if let Some(recorded) = context.hr_roster.as_ref() {
+    if let Some(recorded) = context_hr_roster.as_ref() {
         for person in &recorded.roster.people {
             if let Some(email) = person.work_email.as_deref() {
                 let norm = normalize_id(email);
@@ -687,7 +694,8 @@ async fn collect_with_token(
                 workspace_permissions_failure: Some(fatal.clone()),
                 repository_permissions: Vec::new(),
                 repository_permissions_failure: Some(fatal),
-                hr_roster: context.hr_roster.map(RecordedHrRoster::from),
+                hr_roster: context_hr_roster.map(RecordedHrRoster::from),
+                hr_roster_conflicts: context_hr_conflicts,
                 manual_evidence: context.manual_evidence,
             };
             let failure = classify_run_failure(&inputs);
@@ -734,7 +742,8 @@ async fn collect_with_token(
             workspace_permissions_failure: ws_perms_listing.failure,
             repository_permissions: Vec::new(),
             repository_permissions_failure: Some(fatal),
-            hr_roster: context.hr_roster.map(RecordedHrRoster::from),
+            hr_roster: context_hr_roster.map(RecordedHrRoster::from),
+            hr_roster_conflicts: context_hr_conflicts,
             manual_evidence: context.manual_evidence,
         };
         let failure = classify_run_failure(&inputs);
@@ -769,7 +778,8 @@ async fn collect_with_token(
         workspace_permissions_failure: ws_perms_listing.failure,
         repository_permissions: repo_perms_listing.items,
         repository_permissions_failure: repo_perms_listing.failure,
-        hr_roster: context.hr_roster.map(RecordedHrRoster::from),
+        hr_roster: context_hr_roster.map(RecordedHrRoster::from),
+        hr_roster_conflicts: context_hr_conflicts,
         manual_evidence: context.manual_evidence,
     };
     let failure = classify_run_failure(&inputs);

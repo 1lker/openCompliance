@@ -9,18 +9,20 @@ import { Text } from "@astryxdesign/core/Text";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
+import { workspaceHref } from "../routes/paths";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useRecordTitle } from "../ui/documentTitle";
-import { ContentStack, Facts, Page } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, MachineText, Page, Region } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import RiskAcceptanceSection from "./RiskAcceptanceSection";
 import RiskDetails from "./RiskDetails";
 import RiskExceptions from "./RiskExceptions";
 import RiskHistory from "./RiskHistory";
 import { riskListHref, type RiskTab } from "./route";
-import { RiskStatusCell } from "./riskStatus";
+import { formatRatingPair, RiskStatusCell } from "./riskStatus";
 import TreatmentControls from "./TreatmentControls";
-import { riskLevels, treatmentStrategies, type Risk } from "./transport";
+import TreatmentItemsSection from "./TreatmentItemsSection";
+import { treatmentStrategies, type Risk } from "./transport";
 import type { AcceptanceHost } from "./useRiskAcceptance";
 
 /**
@@ -125,19 +127,23 @@ export default function RiskRecordPage({
     </TabList>
   );
 
+  const inherentRating = formatRatingPair(risk.likelihood, risk.impact);
+  const residualRating = formatRatingPair(risk.residualLikelihood, risk.residualImpact);
+  const annexACodes = risk.annexACodes ?? [];
+
   const facts = (
     <Facts placement="page">
       <MetadataListItem label="Owner">
         <MemberPerson person={risk.owner} operator={risk.ownerActive} />
       </MetadataListItem>
-      <MetadataListItem label="Likelihood">
-        <Text color={risk.likelihood ? "primary" : "secondary"}>
-          {risk.likelihood ? riskLevels[risk.likelihood] : "Not assessed"}
+      <MetadataListItem label="Inherent rating">
+        <Text color={inherentRating ? "primary" : "secondary"}>
+          {inherentRating ?? "Not assessed"}
         </Text>
       </MetadataListItem>
-      <MetadataListItem label="Impact">
-        <Text color={risk.impact ? "primary" : "secondary"}>
-          {risk.impact ? riskLevels[risk.impact] : "Not assessed"}
+      <MetadataListItem label="Residual rating">
+        <Text color={residualRating ? "primary" : "secondary"}>
+          {residualRating ?? "Not assessed"}
         </Text>
       </MetadataListItem>
       <MetadataListItem label="Treatment">
@@ -172,15 +178,40 @@ export default function RiskRecordPage({
       overlays={overlays}
     >
       {tab === "controls" && (
-        <TreatmentControls
-          key={treatmentPin}
-          access={access}
-          risk={risk}
-          needsReload={staleTreatmentPins.has(treatmentPin)}
-          onAccessError={onAccessError}
-          onStaleRisk={() => onStaleTreatmentPin(treatmentPin)}
-          onReloadRisk={(signal) => onReloadRisk(risk, signal)}
-        />
+        <>
+          <TreatmentControls
+            key={treatmentPin}
+            access={access}
+            risk={risk}
+            needsReload={staleTreatmentPins.has(treatmentPin)}
+            onAccessError={onAccessError}
+            onStaleRisk={() => onStaleTreatmentPin(treatmentPin)}
+            onReloadRisk={(signal) => onReloadRisk(risk, signal)}
+          />
+          <TreatmentItemsSection
+            key={`items:${risk.id}`}
+            access={access}
+            risk={risk}
+            onAccessError={onAccessError}
+          />
+          {annexACodes.length > 0 && (
+            <Region
+              title="ISO 27001 Annex A references"
+              mark={{ kind: "framework", id: "iso-iec-27001" }}
+              meta={String(annexACodes.length)}
+              actions={(
+                <Link href={workspaceHref("iso27001-isms", { section: "soa" })} hasUnderline>
+                  Open Statement of Applicability
+                </Link>
+              )}
+            >
+              <InlineFacts
+                tone="body"
+                items={annexACodes.map((code) => <MachineText key={code} as="span">{code}</MachineText>)}
+              />
+            </Region>
+          )}
+        </>
       )}
       {tab === "exceptions" && <RiskExceptions exceptions={risk.exceptions} />}
       {tab === "acceptance" && (
