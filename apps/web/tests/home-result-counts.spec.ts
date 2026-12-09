@@ -105,7 +105,7 @@ async function routeHomeAndEvidence(page: Page, checks: readonly Check[]) {
   return summaryRequests;
 }
 
-const checkRows = (page: Page) => page.getByRole("table", { name: "Checks", exact: true }).getByRole("button");
+const checkRows = (page: Page) => page.getByRole("table", { name: "Checks", exact: true }).getByRole("link");
 
 test("each Home result count opens Evidence filtered to that result with matching checks, and Back restores prior states", async ({ page }) => {
   const checks: Check[] = [

@@ -337,8 +337,14 @@ test("the Evidence list and Home recent checks say a check was self-reported", a
 
   await page.goto("/evidence");
   const table = page.getByRole("table", { name: "Checks", exact: true });
-  await expect(table.getByRole("button", { name: `${passed.title} ${passed.repository} Self-reported`, exact: true })).toContainText("Self-reported");
-  await expect(table.getByRole("button", { name: `${connector.title} ${connector.repository}`, exact: true })).not.toContainText("Self-reported");
+  const passedLinkSpec = page.getByRole("link", { name: `${passed.title} ${passed.repository} Self-reported`, exact: true });
+  const passedLink = table.getByRole("link", { name: `${passed.title} ${passed.repository} Self-reported`, exact: true });
+  await expect(passedLink).toHaveAttribute("href", `/evidence?check=${passed.id}`);
+  await expect(table.getByRole("row").filter({ has: passedLinkSpec })).toContainText("Self-reported");
+  const connectorLinkSpec = page.getByRole("link", { name: `${connector.title} ${connector.repository}`, exact: true });
+  const connectorLink = table.getByRole("link", { name: `${connector.title} ${connector.repository}`, exact: true });
+  await expect(connectorLink).toHaveAttribute("href", `/evidence?check=${connector.id}`);
+  await expect(table.getByRole("row").filter({ has: connectorLinkSpec })).not.toContainText("Self-reported");
 });
 
 test("demo operator Home Recent checks puts Self-reported in a pushed custom-rule link's accessible name, and not on a connector check", async ({ page }) => {
@@ -396,10 +402,11 @@ for (const { name, status, coverage, reason, label } of coverageCases) {
     // The review has loaded, and with it the synced evidence, before the opened row is read.
     await expect(page.getByRole("region", { name: "Independent review", exact: true }).getByText("Pending review", { exact: true }))
       .toBeVisible();
-    const row = page.getByRole("table", { name: "Checks", exact: true })
-      .getByRole("button", { name: `${evidence.title} ${evidence.repository} Self-reported`, exact: true });
-    await expect(row).toHaveAttribute("aria-current", "true");
-    await expect(row).toContainText("Self-reported");
+    const table = page.getByRole("table", { name: "Checks", exact: true });
+    const rowLinkSpec = page.getByRole("link", { name: `${evidence.title} ${evidence.repository} Self-reported`, exact: true });
+    const rowLink = table.getByRole("link", { name: `${evidence.title} ${evidence.repository} Self-reported`, exact: true });
+    await expect(rowLink).toHaveAttribute("aria-current", "true");
+    await expect(table.getByRole("row").filter({ has: rowLinkSpec })).toContainText("Self-reported");
     expect(remediationReads).toEqual([]);
   });
 }

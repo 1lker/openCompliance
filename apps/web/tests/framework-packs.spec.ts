@@ -1314,6 +1314,59 @@ test("a refused pack file names each problem's requirement and field, and import
   expect(imports).toEqual([]);
 });
 
+test("a refused pack file names a required policy problem as a policy and a requirement problem as a requirement", async ({ page }) => {
+  await mockSession(page);
+  const imports: string[] = [];
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: packs(false), nextBefore: null },
+  }));
+  await page.route("**/api/framework-packs/imports/preview", (route) => route.fulfill({ json: {
+    access: operator,
+    problems: [
+      { code: "duplicate_field", line: 1, identifier: "data-protection-policy", field: "requiredPolicies.need" },
+      { code: "unknown_policy_need", line: 2, identifier: "access-control-policy", field: "requiredPolicies.need" },
+      { code: "invalid_field", line: 3, identifier: null, field: "requiredPolicies" },
+      { code: "duplicate_field", line: 2, identifier: "ART-5", field: "title" },
+      { code: "duplicate_field", line: null, identifier: null, field: "name" },
+    ],
+    framework: null, edition: null, name: null, requirements: [], unchanged: false,
+  } }));
+  await page.route("**/api/framework-packs/imports", (route) => {
+    imports.push(route.request().url());
+    return route.fulfill({ status: 500, json: { error: "unexpected" } });
+  });
+  await page.goto("/frameworks");
+  await page.getByRole("button", { name: "Import custom pack" }).click();
+  const drawer = page.getByRole("dialog", { name: "Import custom pack" });
+  await drawer.getByRole("radio", { name: "Pack file (JSON)" }).check();
+  const file = '{"formatVersion":2,"framework":"eu-gdpr","requiredPolicies":[{"policy":"data-protection-policy","need":"required","need":"required_when_proportionate"}],"requirements":[]}';
+  await drawer.locator('input[type="file"]').setInputFiles({
+    name: "eu-gdpr.json", mimeType: "application/json", buffer: Buffer.from(file),
+  });
+  await drawer.getByRole("button", { name: "Check file" }).click();
+  const problems = drawer.getByRole("list", { name: "Problems" }).getByRole("listitem");
+  await expect(problems).toHaveCount(5);
+  await expect(problems.nth(0)).toContainText("Policy 1");
+  await expect(problems.nth(0)).toContainText("data-protection-policy");
+  await expect(problems.nth(0)).toContainText("requiredPolicies.need");
+  await expect(problems.nth(0)).not.toContainText("Requirement 1");
+  await expect(problems.nth(1)).toContainText("Policy 2");
+  await expect(problems.nth(1)).toContainText("access-control-policy");
+  await expect(problems.nth(1)).not.toContainText("Requirement 2");
+  await expect(problems.nth(2)).toContainText("Policy 3");
+  await expect(problems.nth(2)).toContainText("requiredPolicies");
+  await expect(problems.nth(2)).not.toContainText("Requirement 3");
+  await expect(problems.nth(3)).toContainText("Requirement 2");
+  await expect(problems.nth(3)).toContainText("ART-5");
+  await expect(problems.nth(3)).toContainText("title");
+  await expect(problems.nth(3)).not.toContainText("Policy 2");
+  await expect(problems.nth(4)).toContainText("name");
+  await expect(problems.nth(4)).not.toContainText("Requirement");
+  await expect(problems.nth(4)).not.toContainText("Policy");
+  await expect(drawer.getByRole("button", { name: "Import and activate" })).toHaveCount(0);
+  expect(imports).toEqual([]);
+});
+
 test("shows the unavailable state when the workspace refuses framework packs", async ({ page }) => {
   await mockSession(page);
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));

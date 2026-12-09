@@ -5,10 +5,14 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { Ref } from "react";
-import { isCheckStatus, type CheckStatus, type CheckSummary } from "../api";
-import { Actions, FilterBar, InlineRow, MachineText, Region, RegisterTable, TableRowButton, TightStack } from "../ui/layout";
+import { isCheckStatus, type CheckCursor, type CheckStatus, type CheckSummary } from "../api";
+import { hrefForViewSearch } from "../routes/paths";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
+import { Actions, FilterBar, InlineRow, ItemLines, MachineText, Region, RegisterTable } from "../ui/layout";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CHECK_RESULT_COLUMN_WIDTH, CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { checkSubjectText, SELF_REPORTED } from "./CheckSourceFacts";
+import { evidencePageSearch, openCheckSearch } from "./route";
 
 const ALL_RESULTS = "all";
 
@@ -22,15 +26,17 @@ const RESULT_OPTIONS: { value: string; label: string }[] = [
 
 export function CheckTable({
   checks,
+  cursor,
   selectedId,
   result = null,
   newestHref,
   olderHref,
-  selectedButtonRef,
+  selectedLinkRef,
   onSelect,
   onResultChange,
 }: {
   checks: CheckSummary[];
+  cursor: CheckCursor | null;
   selectedId: string;
   /** The active result filter from the URL, or null when showing every result. */
   result?: CheckStatus | null;
@@ -38,56 +44,62 @@ export function CheckTable({
   newestHref?: string;
   /** The page after this one, shown only while one exists. */
   olderHref?: string;
-  selectedButtonRef: Ref<HTMLButtonElement>;
+  selectedLinkRef: Ref<HTMLAnchorElement>;
   onSelect: (check: CheckSummary) => void;
   onResultChange?: (result: CheckStatus | null) => void;
 }) {
+  const pageSearch = evidencePageSearch(cursor, result);
+
+  function renderTitleLink(check: CheckSummary, selected: boolean) {
+    const href = hrefForViewSearch(openCheckSearch(pageSearch, check));
+    const label = check.selfReported
+      ? `${check.title} ${check.repository} ${SELF_REPORTED}`
+      : `${check.title} ${check.repository}`;
+    return (
+      <Link
+        ref={selected ? selectedLinkRef : undefined}
+        href={href}
+        aria-label={label}
+        weight="semibold"
+        aria-current={selected ? "true" : undefined}
+        aria-controls="check-detail"
+        onClick={(event) => {
+          if (!isPlainLinkClick(event)) return;
+          event.preventDefault();
+          onSelect(check);
+        }}
+      >
+        {check.title}
+      </Link>
+    );
+  }
+
+  function renderSubject(check: CheckSummary, selected: boolean) {
+    const isGitHubRepo = !check.selfReported && (!check.provider || check.provider === "github");
+    const subject = <bdi><BreakAtSeparators value={checkSubjectText(check)} /></bdi>;
+    return isGitHubRepo ? (
+      <MachineText as="span" type="supporting" color={selected ? "primary" : "secondary"}>
+        {subject}
+      </MachineText>
+    ) : (
+      <Text as="span" type="supporting" color={selected ? "primary" : "secondary"}>
+        {subject}
+      </Text>
+    );
+  }
+
   const columns: TableColumn<CheckSummary>[] = [
     {
       key: "title",
       header: "Check",
-      width: proportional(1, { minWidth: 112 }),
+      width: proportional(1, { minWidth: 160 }),
       renderCell: (check) => {
         const selected = check.id === selectedId;
-        const isGitHubRepo = !check.selfReported && (!check.provider || check.provider === "github");
         return (
-          <TableRowButton
-            selected={selected}
-            aria-controls="check-detail"
-            label={check.selfReported ? `${check.title} ${check.repository} ${SELF_REPORTED}` : `${check.title} ${check.repository}`}
-            buttonRef={selected ? selectedButtonRef : undefined}
-            onClick={() => onSelect(check)}
-          >
-            <TightStack as="span">
-              <Text
-                type="label"
-                weight="semibold"
-                color={selected ? "accent" : "primary"}
-                display="block"
-              >
-                {check.title}
-              </Text>
-              {" "}
-              {isGitHubRepo ? (
-                <MachineText
-                  as="span"
-                  type="supporting"
-                  color={selected ? "primary" : "secondary"}
-                >
-                  {checkSubjectText(check)}
-                </MachineText>
-              ) : (
-                <Text
-                  as="span"
-                  type="supporting"
-                  color={selected ? "primary" : "secondary"}
-                  display="block"
-                >
-                  {checkSubjectText(check)}
-                </Text>
-              )}
-            </TightStack>
-          </TableRowButton>
+          <ItemLines
+            lead={renderTitleLink(check, selected)}
+            supporting={renderSubject(check, selected)}
+          />
         );
       },
     },
@@ -96,6 +108,25 @@ export function CheckTable({
       header: "Status",
       width: pixel(CHECK_RESULT_COLUMN_WIDTH),
       renderCell: (check) => <CheckResultBadge result={check.status} />,
+    },
+  ];
+
+  const narrowColumns: TableColumn<CheckSummary>[] = [
+    {
+      key: "check",
+      header: "Check",
+      width: proportional(1, { minWidth: 0 }),
+      renderCell: (check) => {
+        const selected = check.id === selectedId;
+        return (
+          <ItemLines
+            lead={renderTitleLink(check, selected)}
+            supporting={renderSubject(check, selected)}
+          >
+            <CheckResultBadge result={check.status} />
+          </ItemLines>
+        );
+      },
     },
   ];
 
@@ -114,7 +145,7 @@ export function CheckTable({
   );
 
   return (
-    <Region title="Checks" headingId="checks-heading">
+    <Region title="Checks" headingId="checks-heading" isFocusTarget>
       {onResultChange && (
         <FilterBar label="Filter checks">
           <Selector
@@ -145,11 +176,11 @@ export function CheckTable({
       ) : (
         <RegisterTable
           kind="log"
-          hasHover={false}
           aria-labelledby="checks-heading"
           data={checks}
           idKey="id"
           columns={columns}
+          narrowColumns={narrowColumns}
           pagination={footer}
         />
       )}
