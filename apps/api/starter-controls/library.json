@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 52,
+  "version": 53,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -3338,7 +3338,8 @@
         "aws-config-recorder-enabled@1",
         "render-public-services-approved@1",
         "ado-in-scope-repositories-covered@1",
-        "bitbucket-in-scope-repositories-covered@1"
+        "bitbucket-in-scope-repositories-covered@1",
+        "crowdstrike-falcon-discover-asset-discovery@1"
       ],
       "mappings": [
         {
@@ -3585,7 +3586,9 @@
         "jamf-pro.filevault-enabled@1",
         "jamf-pro.antimalware-installed@1",
         "kandji.filevault-enabled@1",
-        "jumpcloud.disk-encryption@1"
+        "jumpcloud.disk-encryption@1",
+        "crowdstrike-falcon-edr-telemetry-coverage@1",
+        "crowdstrike-falcon-sensor-uninstall-protection@1"
       ],
       "mappings": [
         {
@@ -3814,6 +3817,7 @@
         "microsoft-intune.defender-protection-state@2",
         "jamf-pro.antimalware-installed@1",
         "crowdstrike-falcon-sensor-coverage@1",
+        "crowdstrike-falcon-sensor-uninstall-protection@1",
         "microsoft-defender-endpoint-sensor-coverage@1"
       ],
       "mappings": [
@@ -4004,7 +4008,9 @@
         "mongodb-atlas-supported-mongodb-version@1",
         "ado-advsec-scanning-enabled@1",
         "ado-advsec-critical-high-within-sla@1",
-        "ado-advsec-secret-alerts-resolved@1"
+        "ado-advsec-secret-alerts-resolved@1",
+        "crowdstrike-falcon-discover-asset-discovery@1",
+        "crowdstrike-falcon-spotlight-scanner-active@1"
       ],
       "mappings": [
         {
@@ -4282,7 +4288,8 @@
         "mongodb-atlas-resource-policy-compliance@1",
         "mongodb-atlas-cluster-termination-protection@1",
         "mongodb-atlas-cluster-hardening-process-args@1",
-        "microsoft-entra-id-m365-secure-score-controls@1"
+        "microsoft-entra-id-m365-secure-score-controls@1",
+        "crowdstrike-falcon-sensor-uninstall-protection@1"
       ],
       "mappings": [
         {
@@ -5566,7 +5573,10 @@
         "microsoft-entra-id-m365-secure-score-controls@1",
         "microsoft-entra-id-m365-audit-log-activity@1",
         "datadog-log-retention-archives-and-detection-rules@1",
-        "pagerduty-audit-trail-available@1"
+        "pagerduty-audit-trail-available@1",
+        "crowdstrike-falcon-alerts-triaged@1",
+        "crowdstrike-falcon-edr-telemetry-coverage@1",
+        "crowdstrike-falcon-sensor-uninstall-protection@1"
       ],
       "mappings": [
         {
@@ -6441,7 +6451,8 @@
         "azure-defender-security-contact@1",
         "azure-defender-alert-notifications@1",
         "pagerduty-service-oncall-coverage@1",
-        "pagerduty-incident-acknowledgement-and-resolution@1"
+        "pagerduty-incident-acknowledgement-and-resolution@1",
+        "crowdstrike-falcon-alerts-triaged@1"
       ],
       "mappings": [
         {

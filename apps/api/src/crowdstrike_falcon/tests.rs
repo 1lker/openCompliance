@@ -216,8 +216,19 @@ fn setup_doc_documents_hosts_read_scope_and_falcon_settings() {
 
     for expected in [
         "Hosts: READ",
+        "Alerts: READ",
+        "Assets: READ",
+        "Network scanning: READ",
+        "Sensor update policies: READ",
+        "Vulnerabilities: READ",
         "POST /oauth2/token",
         "GET /devices/combined/devices/v1",
+        "GET /alerts/queries/alerts/v2",
+        "POST /alerts/entities/alerts/v2",
+        "GET /discover/combined/hosts/v1",
+        "GET /netscan/queries/scans/v1",
+        "GET /policy/combined/sensor-update/v2",
+        "GET /spotlight/combined/vulnerabilities/v1",
         "last_seen",
         "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE",
         "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL",
@@ -230,6 +241,11 @@ fn setup_doc_documents_hosts_read_scope_and_falcon_settings() {
         "maxDaysSinceLastSeen",
         "maxComputersWithoutSerial",
         "excludedSerialNumbers",
+        "crowdstrike-falcon-alerts-triaged@1",
+        "crowdstrike-falcon-discover-asset-discovery@1",
+        "crowdstrike-falcon-edr-telemetry-coverage@1",
+        "crowdstrike-falcon-sensor-uninstall-protection@1",
+        "crowdstrike-falcon-spotlight-scanner-active@1",
         "malware-protection",
     ] {
         assert!(
@@ -268,6 +284,7 @@ async fn end_to_end_rippling_to_falcon_passes_replays_covers_and_pins_to_malware
         rippling::Config::fixture(&workspace, fake_rippling.origin.clone(), rippling_token);
 
     let fake_falcon = FakeFalcon::start().await;
+    fake_falcon.serve_extra_endpoints_empty();
     let recent = Utc::now() - Duration::hours(1);
     fake_falcon.set(
         HOSTS_FIRST_PAGE,
@@ -503,6 +520,7 @@ async fn missing_or_incomplete_roster_and_unset_settings_are_insufficient_eviden
         rippling::Config::fixture(&workspace, fake_rippling.origin.clone(), rippling_token);
 
     let fake_falcon = FakeFalcon::start().await;
+    fake_falcon.serve_extra_endpoints_empty();
     let recent = Utc::now() - Duration::hours(1);
     fake_falcon.set(
         HOSTS_FIRST_PAGE,
@@ -1411,6 +1429,7 @@ async fn max_computers_without_serial_count_setting_validates_evaluates_and_repl
     let workspace = access::random_token().unwrap();
 
     let fake_falcon = FakeFalcon::start().await;
+    fake_falcon.serve_extra_endpoints_empty();
     let recent = Utc::now() - Duration::hours(1);
     let page_body = hosts_page(
         vec![

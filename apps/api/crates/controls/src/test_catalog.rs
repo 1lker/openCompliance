@@ -583,7 +583,12 @@ pub const SHIPPED: &[CatalogRule] = &[
     gitlab::CATALOG[1],
     gitlab::CATALOG[2],
     gitlab::CATALOG[3],
-    crowdstrike_falcon::CATALOG,
+    crowdstrike_falcon::CATALOGS[0],
+    crowdstrike_falcon::CATALOGS[1],
+    crowdstrike_falcon::CATALOGS[2],
+    crowdstrike_falcon::CATALOGS[3],
+    crowdstrike_falcon::CATALOGS[4],
+    crowdstrike_falcon::CATALOGS[5],
     microsoft_defender_endpoint::CATALOG,
     datadog::CATALOG,
     knowbe4::CATALOG,
@@ -635,8 +640,8 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(intune::rules::V1_RULES)
     .chain(jamf_pro::rules::RULES)
     .chain(kandji::rules::RULES)
+    .chain(crate::crowdstrike_falcon::RULES)
     .chain([
-        crate::crowdstrike_falcon::RULE,
         crate::microsoft_defender_endpoint::RULE,
         crate::datadog::RULE,
         crate::knowbe4::RULE,
@@ -682,7 +687,6 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain([
             google_directory::LEAVERS_PARAMETERS,
             crate::rippling::rules::PARAMETERS,
-            crate::crowdstrike_falcon::PARAMETERS,
             crate::microsoft_defender_endpoint::PARAMETERS,
             crate::datadog::PARAMETERS,
             crate::knowbe4::PARAMETERS,
@@ -710,6 +714,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(bitbucket::PARAMETERS)
         .chain(gitlab::PARAMETERS)
         .chain(pagerduty_connector::PARAMETERS)
+        .chain(crate::crowdstrike_falcon::ALL_PARAMETERS)
 }
 
 /// The parameters of `rule_id`, or none.
@@ -732,6 +737,7 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .chain(pagerduty_connector::PARAMETER_INPUTS)
         .chain(crate::jira::PARAMETER_INPUTS)
         .chain(crate::linear::PARAMETER_INPUTS)
+        .chain(crate::crowdstrike_falcon::PARAMETER_INPUTS)
         .copied()
 }
 
@@ -752,7 +758,6 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain([
             google_directory::LEAVERS_JUDGE,
             crate::rippling::rules::JUDGE,
-            crate::crowdstrike_falcon::JUDGE,
             crate::microsoft_defender_endpoint::JUDGE,
             crate::datadog::JUDGE,
             crate::knowbe4::JUDGE,
@@ -783,6 +788,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(bitbucket::JUDGES)
         .chain(gitlab::JUDGES)
         .chain(pagerduty_connector::JUDGES)
+        .chain(crate::crowdstrike_falcon::JUDGES)
         .collect()
 }
 

@@ -197,7 +197,7 @@ pub(super) struct Configured {
     intune_decided: BTreeSet<&'static str>,
     jamf_pro_decided: BTreeSet<&'static str>,
     kandji_decided: BTreeSet<&'static str>,
-    crowdstrike_decided: bool,
+    crowdstrike_decided: BTreeSet<&'static str>,
     defender_decided: bool,
     datadog_decided: bool,
     knowbe4_decided: bool,
@@ -410,24 +410,26 @@ impl Configured {
         listed.push((Provider::Kandji, Listed::Only(kandji_scopes)));
         // CrowdStrike Falcon reads the deployment's cloud base URL. Keeping that target in scope
         // preserves unread scopes, partial reasons, and earlier complete run times while
-        // `crowdstrike_decided` keeps the test uncovered unless the latest run replays to a
-        // decided outcome under current settings.
+        // `crowdstrike_decided` tracks per-rule decidedness so each rule stays uncovered unless
+        // the latest run replays to a decided outcome under that rule's current settings.
         let mut crowdstrike_scopes = BTreeSet::new();
-        let mut crowdstrike_decided = false;
+        let mut crowdstrike_decided = BTreeSet::new();
         if let Some(config) =
             crowdstrike_falcon::routes::configured_for(&platforms.crowdstrike_falcon, workspace)
         {
             crowdstrike_scopes.insert(config.base_url().to_owned());
-            let settings =
-                test_settings::resolve(connection, workspace, &crowdstrike_falcon::PARAMETERS)
-                    .await?;
-            crowdstrike_decided = crowdstrike_falcon::latest_run_decided(
-                connection,
-                workspace,
-                config.base_url(),
-                &settings,
-            )
-            .await?;
+            for rule in crowdstrike_falcon::RULES {
+                if crowdstrike_falcon::rule_scope_decided(
+                    connection,
+                    workspace,
+                    config.base_url(),
+                    rule.id,
+                )
+                .await?
+                {
+                    crowdstrike_decided.insert(rule.id);
+                }
+            }
         }
         listed.push((
             Provider::CrowdstrikeFalcon,
@@ -836,7 +838,7 @@ impl Configured {
             Provider::Intune => self.intune_decided.contains(rule_id),
             Provider::JamfPro => self.jamf_pro_decided.contains(rule_id),
             Provider::Kandji => self.kandji_decided.contains(rule_id),
-            Provider::CrowdstrikeFalcon => self.crowdstrike_decided,
+            Provider::CrowdstrikeFalcon => self.crowdstrike_decided.contains(rule_id),
             Provider::MicrosoftDefenderEndpoint => self.defender_decided,
             Provider::Datadog => self.datadog_decided,
             Provider::Knowbe4 => self.knowbe4_decided,
