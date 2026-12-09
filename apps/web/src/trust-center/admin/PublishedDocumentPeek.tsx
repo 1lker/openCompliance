@@ -50,13 +50,10 @@ export default function PublishedDocumentPeek({
 
   const activeDocument = notFound ? undefined : document;
   const published = activeDocument?.status === "published";
-  const statusDetail = activeDocument
-    ? (published
-      ? <>Published <DateText value={activeDocument.publishedAt} withTime /></>
-      : activeDocument.withdrawnAt
-        ? <>Withdrawn <DateText value={activeDocument.withdrawnAt} withTime /></>
-        : undefined)
-    : undefined;
+  const statusTimestamp = activeDocument
+    ? (published ? activeDocument.publishedAt : activeDocument.withdrawnAt)
+    : null;
+  const statusDetail = statusTimestamp ? <DateText value={statusTimestamp} withTime /> : undefined;
 
   return (
     <PeekPanel
@@ -98,8 +95,8 @@ export default function PublishedDocumentPeek({
         <>
           <ContentStack id={TRUST_CENTER_PEEK_ID}>
             <LifecycleText
-              kind="record"
-              state={published ? "active" : "withdrawn"}
+              kind="trust_center_document"
+              state={activeDocument.status}
               detail={statusDetail}
             />
             <Facts placement="peek">
