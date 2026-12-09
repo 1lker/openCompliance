@@ -2599,8 +2599,13 @@ async fn defender_multi_mdm_dual_enrolled_colliding_ids_jumpcloud_drop_and_legac
             "/api/systems?limit=100&skip=0&sort=_id",
             crate::jumpcloud_connector::test_support::Reply::ok(managed_systems.clone()),
         );
-        let (status, _) =
-            post(&deployment, "/api/connectors/jumpcloud/runs", &operator, json!({})).await;
+        let (status, _) = post(
+            &deployment,
+            "/api/connectors/jumpcloud/runs",
+            &operator,
+            json!({}),
+        )
+        .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(
             count(
@@ -2618,8 +2623,13 @@ async fn defender_multi_mdm_dual_enrolled_colliding_ids_jumpcloud_drop_and_legac
                 json!({ "totalCount": 0, "results": [] }),
             ),
         );
-        let (status, _) =
-            post(&deployment, "/api/connectors/jumpcloud/runs", &operator, json!({})).await;
+        let (status, _) = post(
+            &deployment,
+            "/api/connectors/jumpcloud/runs",
+            &operator,
+            json!({}),
+        )
+        .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(
             count(
@@ -2656,8 +2666,13 @@ async fn defender_multi_mdm_dual_enrolled_colliding_ids_jumpcloud_drop_and_legac
             "/api/systems?limit=100&skip=0&sort=_id",
             crate::jumpcloud_connector::test_support::Reply::ok(managed_systems),
         );
-        let (status, _) =
-            post(&deployment, "/api/connectors/jumpcloud/runs", &operator, json!({})).await;
+        let (status, _) = post(
+            &deployment,
+            "/api/connectors/jumpcloud/runs",
+            &operator,
+            json!({}),
+        )
+        .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(
             count(
@@ -2673,8 +2688,13 @@ async fn defender_multi_mdm_dual_enrolled_colliding_ids_jumpcloud_drop_and_legac
             "/api/systems?limit=100&skip=0&sort=_id",
             crate::jumpcloud_connector::test_support::Reply::status(StatusCode::FORBIDDEN),
         );
-        let (status, _) =
-            post(&deployment, "/api/connectors/jumpcloud/runs", &operator, json!({})).await;
+        let (status, _) = post(
+            &deployment,
+            "/api/connectors/jumpcloud/runs",
+            &operator,
+            json!({}),
+        )
+        .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(
             count(

@@ -2087,7 +2087,14 @@ async fn falcon_multi_mdm_disjoint_fleets_and_disconnect_exclusion() {
     .await
     .unwrap();
     assert_eq!(
-        stored_receipt.0.inputs.roster.as_ref().unwrap().roster.as_of,
+        stored_receipt
+            .0
+            .inputs
+            .roster
+            .as_ref()
+            .unwrap()
+            .roster
+            .as_of,
         older_as_of
     );
 
@@ -2329,10 +2336,7 @@ async fn falcon_multi_mdm_incomplete_kandji_preserves_devices_and_fails_closed()
         inc_conn["latestRun"]["assessment"]["rosterSource"],
         "Kandji (Iru)"
     );
-    assert_eq!(
-        inc_conn["latestRun"]["assessment"]["rosterComplete"],
-        false
-    );
+    assert_eq!(inc_conn["latestRun"]["assessment"]["rosterComplete"], false);
     let check_id = inc_conn["latestRun"]["checkId"].as_str().unwrap();
     let details = check_observation_details(&pool, &workspace, check_id).await;
     assert!(
@@ -2406,9 +2410,7 @@ async fn falcon_multi_mdm_dual_enrolled_colliding_ids_jumpcloud_drop_and_legacy_
                         id: "intune-mig-1".to_owned(),
                         serial_number: Some("C02MIGRATE01".to_owned()),
                         hostname: Some("mig-old.corp.example".to_owned()),
-                        entra_device_id: Some(
-                            "33333333-3333-4333-8333-333333333333".to_owned(),
-                        ),
+                        entra_device_id: Some("33333333-3333-4333-8333-333333333333".to_owned()),
                         platform: Platform::Macos,
                         source_platform: Some("macOS".to_owned()),
                     }],
@@ -2622,8 +2624,13 @@ async fn falcon_multi_mdm_dual_enrolled_colliding_ids_jumpcloud_drop_and_legacy_
             "/api/systems?limit=100&skip=0&sort=_id",
             crate::jumpcloud_connector::test_support::Reply::ok(managed_systems.clone()),
         );
-        let (status, _) =
-            post(&deployment, "/api/connectors/jumpcloud/runs", &operator, json!({})).await;
+        let (status, _) = post(
+            &deployment,
+            "/api/connectors/jumpcloud/runs",
+            &operator,
+            json!({}),
+        )
+        .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(
             count(
@@ -2641,8 +2648,13 @@ async fn falcon_multi_mdm_dual_enrolled_colliding_ids_jumpcloud_drop_and_legacy_
                 json!({ "totalCount": 0, "results": [] }),
             ),
         );
-        let (status, _) =
-            post(&deployment, "/api/connectors/jumpcloud/runs", &operator, json!({})).await;
+        let (status, _) = post(
+            &deployment,
+            "/api/connectors/jumpcloud/runs",
+            &operator,
+            json!({}),
+        )
+        .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(
             count(
@@ -2675,8 +2687,13 @@ async fn falcon_multi_mdm_dual_enrolled_colliding_ids_jumpcloud_drop_and_legacy_
             "/api/systems?limit=100&skip=0&sort=_id",
             crate::jumpcloud_connector::test_support::Reply::ok(managed_systems.clone()),
         );
-        let (status, _) =
-            post(&deployment, "/api/connectors/jumpcloud/runs", &operator, json!({})).await;
+        let (status, _) = post(
+            &deployment,
+            "/api/connectors/jumpcloud/runs",
+            &operator,
+            json!({}),
+        )
+        .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(
             count(
@@ -2692,8 +2709,13 @@ async fn falcon_multi_mdm_dual_enrolled_colliding_ids_jumpcloud_drop_and_legacy_
             "/api/systems?limit=100&skip=0&sort=_id",
             crate::jumpcloud_connector::test_support::Reply::status(StatusCode::FORBIDDEN),
         );
-        let (status, _) =
-            post(&deployment, "/api/connectors/jumpcloud/runs", &operator, json!({})).await;
+        let (status, _) = post(
+            &deployment,
+            "/api/connectors/jumpcloud/runs",
+            &operator,
+            json!({}),
+        )
+        .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(
             count(
@@ -2710,8 +2732,13 @@ async fn falcon_multi_mdm_dual_enrolled_colliding_ids_jumpcloud_drop_and_legacy_
             "/api/systems?limit=100&skip=0&sort=_id",
             crate::jumpcloud_connector::test_support::Reply::ok(managed_systems),
         );
-        let (status, _) =
-            post(&deployment, "/api/connectors/jumpcloud/runs", &operator, json!({})).await;
+        let (status, _) = post(
+            &deployment,
+            "/api/connectors/jumpcloud/runs",
+            &operator,
+            json!({}),
+        )
+        .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(
             count(

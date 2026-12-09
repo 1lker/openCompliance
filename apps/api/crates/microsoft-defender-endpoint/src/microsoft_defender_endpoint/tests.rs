@@ -2974,7 +2974,7 @@ async fn unset_exclusions_on_excludable_failure_records_setting_not_set_and_keep
 
 #[tokio::test]
 async fn multi_mdm_incomplete_roster_names_only_incomplete_source_and_legacy_single_receipt_replays()
-{
+ {
     let now = Utc::now();
     let fake = FakeDefender::start().await;
     fake.set(
@@ -3058,7 +3058,10 @@ async fn multi_mdm_incomplete_roster_names_only_incomplete_source_and_legacy_sin
     let replayed: Receipt = serde_json::from_value(legacy_json).unwrap();
     let replayed_assessment = replayed.replay(&replayed.settings);
     assert_eq!(replayed_assessment.outcome, Outcome::Passed);
-    assert_eq!(replayed_assessment.roster_source.as_deref(), Some("Rippling"));
+    assert_eq!(
+        replayed_assessment.roster_source.as_deref(),
+        Some("Rippling")
+    );
     assert_eq!(
         replayed.replay_versioned(&replayed.settings),
         Some(replayed_assessment)

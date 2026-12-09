@@ -1070,7 +1070,10 @@ mod tests {
         .unwrap();
 
         assert_eq!(composed.provider, Provider::JamfPro);
-        assert_eq!(composed.providers(), vec![Provider::JamfPro, Provider::Kandji]);
+        assert_eq!(
+            composed.providers(),
+            vec![Provider::JamfPro, Provider::Kandji]
+        );
         assert!(composed.incomplete_providers().is_empty());
         assert_eq!(composed.source_label(), "Jamf Pro, Kandji (Iru)");
         assert_eq!(composed.incomplete_source_label(), None);
@@ -1115,7 +1118,10 @@ mod tests {
         assert!(!composed.roster.complete);
         assert!(composed.roster.devices.is_empty());
         assert_eq!(composed.roster.as_of, older);
-        assert_eq!(composed.providers(), vec![Provider::Intune, Provider::Kandji]);
+        assert_eq!(
+            composed.providers(),
+            vec![Provider::Intune, Provider::Kandji]
+        );
         assert_eq!(composed.incomplete_providers(), vec![Provider::Kandji]);
         assert_eq!(composed.source_label(), "Microsoft Intune, Kandji (Iru)");
         assert_eq!(
@@ -1160,7 +1166,9 @@ mod tests {
                             id: "i-1".to_owned(),
                             serial_number: Some("C02DUAL01".to_owned()),
                             hostname: Some("old-mac.corp.example".to_owned()),
-                            entra_device_id: Some("AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE".to_owned()),
+                            entra_device_id: Some(
+                                "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE".to_owned(),
+                            ),
                             platform: Platform::Macos,
                             source_platform: Some("macOS 15.1".to_owned()),
                         },
@@ -1169,7 +1177,9 @@ mod tests {
                             id: "i-2".to_owned(),
                             serial_number: Some("SN-WIN-AAD-ONLY".to_owned()),
                             hostname: None,
-                            entra_device_id: Some("11111111-2222-4333-8444-555555555555".to_owned()),
+                            entra_device_id: Some(
+                                "11111111-2222-4333-8444-555555555555".to_owned(),
+                            ),
                             platform: Platform::Windows,
                             source_platform: Some("Windows 11".to_owned()),
                         },
@@ -1225,7 +1235,7 @@ mod tests {
 
     #[test]
     fn compose_refuses_conflicting_identities_preserves_within_provider_duplicates_and_bridges_three_mdms()
-    {
+     {
         let t1 = Utc.with_ymd_and_hms(2026, 12, 8, 8, 0, 0).unwrap();
         let t2 = Utc.with_ymd_and_hms(2026, 12, 8, 9, 0, 0).unwrap();
         let t3 = Utc.with_ymd_and_hms(2026, 12, 8, 10, 0, 0).unwrap();
@@ -1244,7 +1254,9 @@ mod tests {
                             id: "i-oem".to_owned(),
                             serial_number: Some("0".to_owned()),
                             hostname: Some("win-a.corp.example".to_owned()),
-                            entra_device_id: Some("aaaa0000-0000-4000-8000-000000000001".to_owned()),
+                            entra_device_id: Some(
+                                "aaaa0000-0000-4000-8000-000000000001".to_owned(),
+                            ),
                             platform: Platform::Windows,
                             source_platform: Some("Windows".to_owned()),
                         },
@@ -1252,7 +1264,9 @@ mod tests {
                             id: "i-aad".to_owned(),
                             serial_number: Some("SN-REAL-1".to_owned()),
                             hostname: Some("win-c.corp.example".to_owned()),
-                            entra_device_id: Some("bbbb0000-0000-4000-8000-000000000001".to_owned()),
+                            entra_device_id: Some(
+                                "bbbb0000-0000-4000-8000-000000000001".to_owned(),
+                            ),
                             platform: Platform::Windows,
                             source_platform: Some("Windows".to_owned()),
                         },
@@ -1270,7 +1284,9 @@ mod tests {
                             id: "r-oem".to_owned(),
                             serial_number: Some("0".to_owned()),
                             hostname: Some("win-b.corp.example".to_owned()),
-                            entra_device_id: Some("aaaa0000-0000-4000-8000-000000000002".to_owned()),
+                            entra_device_id: Some(
+                                "aaaa0000-0000-4000-8000-000000000002".to_owned(),
+                            ),
                             platform: Platform::Windows,
                             source_platform: Some("Windows".to_owned()),
                         },
@@ -1278,7 +1294,9 @@ mod tests {
                             id: "r-aad".to_owned(),
                             serial_number: Some("SN-REAL-2".to_owned()),
                             hostname: Some("win-d.corp.example".to_owned()),
-                            entra_device_id: Some("bbbb0000-0000-4000-8000-000000000001".to_owned()),
+                            entra_device_id: Some(
+                                "bbbb0000-0000-4000-8000-000000000001".to_owned(),
+                            ),
                             platform: Platform::Windows,
                             source_platform: Some("Windows".to_owned()),
                         },
@@ -1424,7 +1442,9 @@ mod tests {
                             id: "i-only-aad".to_owned(),
                             serial_number: None,
                             hostname: Some("split-2.corp.example".to_owned()),
-                            entra_device_id: Some("dddd0000-0000-4000-8000-000000000001".to_owned()),
+                            entra_device_id: Some(
+                                "dddd0000-0000-4000-8000-000000000001".to_owned(),
+                            ),
                             platform: Platform::Windows,
                             source_platform: Some("Windows".to_owned()),
                         },

@@ -2914,7 +2914,7 @@ async fn normal_last_page_completes_cleanly() {
 
 #[tokio::test]
 async fn multi_mdm_incomplete_roster_names_only_incomplete_source_and_legacy_single_receipt_replays()
-{
+ {
     let now = Utc::now();
     let fake = FakeFalcon::start().await;
     fake.set(
@@ -2954,7 +2954,13 @@ async fn multi_mdm_incomplete_roster_names_only_incomplete_source_and_legacy_sin
             devices: Vec::new(),
         },
     };
-    let collected = observe(&config, Some(multi_incomplete), &settings, super::deadline()).await;
+    let collected = observe(
+        &config,
+        Some(multi_incomplete),
+        &settings,
+        super::deadline(),
+    )
+    .await;
     assert_eq!(
         collected.receipt.assessment.outcome,
         Outcome::InsufficientEvidence
