@@ -2157,7 +2157,7 @@ Atlas restricts several security features to `M10+` dedicated clusters. Open Com
 
 ## Microsoft Intune setup
 
-The Microsoft Intune connector reads one Microsoft Entra tenant's Intune-managed devices and device compliance policies through an app registration and records three checks: **Disk encryption on Intune managed devices**, **Anti-malware compliance policy on Intune Windows devices**, and **Microsoft Defender protection state on Intune Windows devices**. It sends only Microsoft Graph v1.0 `GET` requests and writes nothing to the tenant. Like the Microsoft Entra ID connector it needs [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) and refuses to start without shared sign-in or in public demo mode. See [Microsoft Intune setup](microsoft-intune-setup.md) for the complete app-registration, test-settings, and troubleshooting guide.
+The Microsoft Intune connector reads one Microsoft Entra tenant's Intune-managed devices and device compliance policies through an app registration and records four checks: **Disk encryption on Intune managed devices**, **Anti-malware compliance policy on Intune Windows devices**, **Microsoft Defender protection state on Intune Windows devices**, and **Microsoft Defender Tamper Protection on Intune Windows devices**. It sends only Microsoft Graph v1.0 `GET` requests and writes nothing to the tenant. Like the Microsoft Entra ID connector it needs [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) and refuses to start without shared sign-in or in public demo mode. See [Microsoft Intune setup](microsoft-intune-setup.md) for the complete app-registration, test-settings, and troubleshooting guide.
 
 ### Microsoft Intune settings
 
@@ -2185,7 +2185,7 @@ Grant tenant-wide admin consent for these Microsoft Graph **Application permissi
 
 | Permission | Used by |
 | --- | --- |
-| `DeviceManagementManagedDevices.Read.All` | Managed device inventory, encryption state, sync timestamps, and per-device Windows Defender protection state (`microsoft-intune.disk-encryption`, `microsoft-intune.antimalware-policy`, `microsoft-intune.defender-protection-state`) |
+| `DeviceManagementManagedDevices.Read.All` | Managed device inventory, encryption state, sync timestamps, and per-device Windows Defender protection state (`microsoft-intune.disk-encryption`, `microsoft-intune.antimalware-policy`, `microsoft-intune.defender-protection-state`, `microsoft-intune.defender-tamper-protection`) |
 | `DeviceManagementConfiguration.Read.All` | Device compliance policies, per-device compliance statuses, and setting state summaries (`microsoft-intune.antimalware-policy`) |
 
 Each test's decision parameters (`max_days_since_last_sync`, `included_owner_types`, `included_platforms`, `excluded_device_ids`, `selected_compliance_policy_ids`) are configured on that test's **Settings** page under **Tests** and start unset; while a required parameter is unset, the test records insufficient evidence naming the missing setting. Operators run checks on demand (`POST /api/connectors/intune/runs`), configure the 1–168 hour schedule (`POST /api/connectors/intune/schedule`), inspect recorded runs (`GET /api/connectors/intune`), and disconnect or reconnect via **Connectors**.

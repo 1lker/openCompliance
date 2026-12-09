@@ -14121,6 +14121,37 @@
       ]
     },
     {
+      "rule": "microsoft-intune.defender-tamper-protection",
+      "source": {
+        "file": "tests-microsoft-intune.json",
+        "test": "microsoft-intune-defender-tamper-protection"
+      },
+      "review": "Evidences directly from windowsProtectionState.tamperProtectionEnabled that every managed Windows computer in scope has Microsoft Defender Tamper Protection enabled with fresh device sync (lastSyncDateTime) and protection-state reporting (lastReportedDateTime). Directly evidences endpoint telemetry/security tamper protection for Essential Eight ISM-1815, SOC 2 CC7.1, and ISO/IEC 27001 A.8.15; partial-coverage caveat: does not verify Windows Event Log ACLs (ChannelAccess / wevtutil) or centralised SIEM or archive immutability.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.15"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1815"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "microsoft-intune.disk-encryption",
       "source": {
         "file": "tests-microsoft-intune.json",

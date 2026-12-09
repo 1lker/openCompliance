@@ -22,9 +22,9 @@ use super::{
     routes::{SCHEDULE_CONFIGURED, configure_schedule, read, run_now},
     rule_scope_decided,
     rules::{
-        ANTIMALWARE_POLICY, DEFENDER_PROTECTION_STATE, DISK_ENCRYPTION, DefenderStanding,
-        EXCLUDED_DEVICE_IDS, INCLUDED_OWNER_TYPES, INCLUDED_PLATFORMS, MAX_DAYS_SINCE_LAST_SYNC,
-        Outcome, Receipt, SELECTED_COMPLIANCE_POLICY_IDS,
+        ANTIMALWARE_POLICY, DEFENDER_PROTECTION_STATE, DEFENDER_TAMPER_PROTECTION, DISK_ENCRYPTION,
+        DefenderStanding, EXCLUDED_DEVICE_IDS, INCLUDED_OWNER_TYPES, INCLUDED_PLATFORMS,
+        MAX_DAYS_SINCE_LAST_SYNC, Outcome, Receipt, SELECTED_COMPLIANCE_POLICY_IDS,
     },
     run_with_client, store_run,
     test_support::{
@@ -226,10 +226,21 @@ async fn seed_settings(pool: &PgPool, workspace: &str, member: &str) {
         (
             DEFENDER_PROTECTION_STATE.id,
             &MAX_DAYS_SINCE_LAST_SYNC,
-            sync,
+            sync.clone(),
         ),
-        (DEFENDER_PROTECTION_STATE.id, &INCLUDED_OWNER_TYPES, owners),
-        (DEFENDER_PROTECTION_STATE.id, &EXCLUDED_DEVICE_IDS, excluded),
+        (
+            DEFENDER_PROTECTION_STATE.id,
+            &INCLUDED_OWNER_TYPES,
+            owners.clone(),
+        ),
+        (
+            DEFENDER_PROTECTION_STATE.id,
+            &EXCLUDED_DEVICE_IDS,
+            excluded.clone(),
+        ),
+        (DEFENDER_TAMPER_PROTECTION.id, &MAX_DAYS_SINCE_LAST_SYNC, sync),
+        (DEFENDER_TAMPER_PROTECTION.id, &INCLUDED_OWNER_TYPES, owners),
+        (DEFENDER_TAMPER_PROTECTION.id, &EXCLUDED_DEVICE_IDS, excluded),
     ] {
         test_settings::change(&mut tx, workspace, rule_id, param, change, member)
             .await
@@ -278,6 +289,13 @@ async fn role_boundaries_and_cross_workspace_isolation_are_enforced() {
     assert_eq!(foreign_view, unconfigured_view);
     assert_eq!(foreign_view["configured"], false);
     assert!(foreign_view["tenantId"].is_null());
+    assert!(
+        foreign_view["tests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|test| test["ruleId"] == DEFENDER_TAMPER_PROTECTION.id)
+    );
 
     // Cross-workspace POST answers 404 byte-identically to no connector configured.
     let foreign_run = started(&state, &intune, &foreign, &other, "sam")
@@ -348,6 +366,7 @@ async fn synthetic_run_exports_replays_offline_and_disconnect_stops_collection()
             DISK_ENCRYPTION.id,
             ANTIMALWARE_POLICY.id,
             DEFENDER_PROTECTION_STATE.id,
+            DEFENDER_TAMPER_PROTECTION.id,
         ] {
             assert!(
                 !rule_scope_decided(&mut conn, &workspace, TENANT_ID, rule_id)
@@ -383,6 +402,10 @@ async fn synthetic_run_exports_replays_offline_and_disconnect_stops_collection()
         view["latestRun"]["defenderProtectionState"]["outcome"],
         "passed"
     );
+    assert_eq!(
+        view["latestRun"]["defenderTamperProtection"]["outcome"],
+        "passed"
+    );
 
     // Receipt in intune_runs replays offline to the exact same outcomes.
     let stored_receipt: Value =
@@ -395,6 +418,13 @@ async fn synthetic_run_exports_replays_offline_and_disconnect_stops_collection()
     let replayed = receipt.replay().unwrap();
     assert_eq!(replayed.overall, receipt.overall_outcome());
     assert_eq!(replayed.disk_encryption, receipt.disk_encryption.outcome);
+    assert_eq!(
+        replayed.defender_tamper_protection,
+        receipt
+            .defender_tamper_protection
+            .as_ref()
+            .map(|assessment| assessment.outcome)
+    );
 
     // Every recorded check exports through POST /checks/{id}/connector-record and verifies offline
     // through the catalog's replayable_rules and replay_judges.
@@ -410,7 +440,7 @@ async fn synthetic_run_exports_replays_offline_and_disconnect_stops_collection()
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(checks.len(), 3);
+    assert_eq!(checks.len(), 4);
     let mut disk_check_id = None;
     for (check_id, rule_id, status) in checks {
         if rule_id == DISK_ENCRYPTION.id {
@@ -510,13 +540,14 @@ async fn synthetic_run_exports_replays_offline_and_disconnect_stops_collection()
     assert_eq!(linked["link"]["checkId"], disk_check_id);
     assert_eq!(linked["link"]["result"], "passed");
 
-    // After settings + run, rule_scope_decided is true for all 3 rules.
+    // After settings + run, rule_scope_decided is true for all 4 rules.
     {
         let mut conn = pool.acquire().await.unwrap();
         for rule_id in [
             DISK_ENCRYPTION.id,
             ANTIMALWARE_POLICY.id,
             DEFENDER_PROTECTION_STATE.id,
+            DEFENDER_TAMPER_PROTECTION.id,
         ] {
             assert!(
                 rule_scope_decided(&mut conn, &workspace, TENANT_ID, rule_id)
@@ -1041,6 +1072,10 @@ async fn no_secret_certificate_key_token_or_recovery_key_leaks_and_runtime_error
         .unwrap();
         let (_, view) = shown(&state, &Some(config), &operator).await.unwrap();
         assert_eq!(view["latestRun"]["outcome"], "passed");
+        assert_eq!(
+            view["latestRun"]["defenderTamperProtection"]["outcome"],
+            "passed"
+        );
         assert_eq!(view["health"], "verified");
         healthy_views.push(view);
     }
@@ -1087,6 +1122,10 @@ async fn no_secret_certificate_key_token_or_recovery_key_leaks_and_runtime_error
         .await
         .unwrap();
     assert_eq!(view_403["latestRun"]["diskEncryption"]["outcome"], "passed");
+    assert_eq!(
+        view_403["latestRun"]["defenderTamperProtection"]["outcome"],
+        "passed"
+    );
     assert_eq!(
         view_403["latestRun"]["antimalwarePolicy"]["outcome"],
         "insufficient_evidence"
@@ -1149,6 +1188,10 @@ async fn no_secret_certificate_key_token_or_recovery_key_leaks_and_runtime_error
     assert_eq!(view_429["health"], "degraded");
     assert_eq!(
         view_429["latestRun"]["diskEncryption"]["coverageReasons"],
+        json!(["rate_limit"])
+    );
+    assert_eq!(
+        view_429["latestRun"]["defenderTamperProtection"]["coverageReasons"],
         json!(["rate_limit"])
     );
 
@@ -1233,6 +1276,16 @@ async fn windows_protection_state_http_204_over_tls_is_missing_state_not_error()
         collected.receipt.defender_protection_state.devices[0].standing,
         DefenderStanding::ProtectionStateMissing
     );
+    let tamper_204 = collected
+        .receipt
+        .defender_tamper_protection
+        .as_ref()
+        .expect("tamper assessment present");
+    assert_eq!(tamper_204.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        tamper_204.devices[0].standing,
+        DefenderStanding::ProtectionStateMissing
+    );
     assert_eq!(
         collected.health.state,
         crate::connector_contract::health::HealthState::Verified
@@ -1259,6 +1312,15 @@ async fn transient_http_429_over_tls_honors_retry_after_and_recovers_to_passed()
     );
     assert_eq!(
         collected.receipt.defender_protection_state.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        collected
+            .receipt
+            .defender_tamper_protection
+            .as_ref()
+            .expect("tamper assessment present")
+            .outcome,
         Outcome::Passed
     );
     assert_eq!(

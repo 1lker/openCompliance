@@ -344,21 +344,7 @@ pub async fn observe_with_fetch_until(
 ) -> Collected {
     let started_at = Utc::now();
     let parameters = settings.parameters();
-    let scope = CollectScope {
-        selected_policy_ids: parameters
-            .antimalware_policy
-            .selected_compliance_policy_ids
-            .clone()
-            .unwrap_or_default(),
-        defender_included_owner_types: parameters
-            .defender_protection_state
-            .included_owner_types
-            .clone(),
-        defender_excluded_device_ids: parameters
-            .defender_protection_state
-            .excluded_device_ids
-            .clone(),
-    };
+    let scope: CollectScope = parameters.collect_scope();
     let mut inputs = collect::snapshot(fetch, tenant_id, &scope, deadline).await;
     if inputs.observed_at < started_at {
         inputs.observed_at = started_at;
@@ -491,6 +477,12 @@ async fn write_run(
         &checks.defender_protection_state,
     )
     .await?;
+    store::record(
+        connection,
+        &config.workspace,
+        &checks.defender_tamper_protection,
+    )
+    .await?;
     health::record_change(
         connection,
         &config.workspace,
@@ -576,15 +568,7 @@ pub async fn rule_scope_decided(
         return Ok(false);
     };
     let resolved = test_settings::resolve(connection, workspace, rule_params).await?;
-    let current_decided = if rule_id == rules::DISK_ENCRYPTION.id {
-        rules::DiskEncryptionParameters::from_settings(&resolved).decided()
-    } else if rule_id == rules::ANTIMALWARE_POLICY.id {
-        rules::AntimalwarePolicyParameters::from_settings(&resolved).decided()
-    } else if rule_id == rules::DEFENDER_PROTECTION_STATE.id {
-        rules::DefenderProtectionParameters::from_settings(&resolved).decided()
-    } else {
-        false
-    };
+    let current_decided = rules::settings_decided(rule_id, &resolved);
     if !current_decided {
         return Ok(false);
     }

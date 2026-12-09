@@ -556,6 +556,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     intune::rules::CATALOG[0],
     intune::rules::CATALOG[1],
     intune::rules::CATALOG[2],
+    intune::rules::CATALOG[3],
     jamf_pro::rules::CATALOG[0],
     jamf_pro::rules::CATALOG[1],
     kandji::rules::CATALOG[0],

@@ -1500,6 +1500,7 @@ mod tests {
                 "google-cloud.cloud-logging-app-control-events",
             ]))
             .copied()
+            .filter(|rule| *rule != "microsoft-intune.defender-tamper-protection")
             .collect();
         assert_eq!(rules_with("eu-dora", "RTS-1774-ART-12"), dora_logging);
         assert_eq!(
@@ -1891,6 +1892,7 @@ mod tests {
                 "google-workspace.chrome-browser-version-extensions",
                 &["ISM-1704"],
             ),
+            ("microsoft-intune.defender-tamper-protection", &["ISM-1815"]),
         ];
         for &(rule, ism_codes) in expected {
             let actual: BTreeSet<&str> = mappings()
@@ -1911,7 +1913,9 @@ mod tests {
                 .into_iter()
                 .collect();
         for requirement in &pack.file.requirements {
-            if requirement.parent.as_deref() == Some("E8-CC") {
+            if requirement.parent.as_deref() == Some("E8-CC")
+                && requirement.identifier.as_str() != "ISM-1815"
+            {
                 forbidden.insert(requirement.identifier.as_str());
             }
         }
@@ -1929,7 +1933,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(e8_covered.len(), 43, "{e8_covered:?}");
+        assert_eq!(e8_covered.len(), 44, "{e8_covered:?}");
 
         // Keep requirements.json strictly ordered by rule identifier so each connector's entries
         // remain within its own block for clean merges.
@@ -2062,14 +2066,13 @@ mod tests {
             .filter(|supported| supported.framework == E8)
             .map(|supported| supported.identifier.to_owned())
             .collect();
-        assert_eq!(tested_e8.len(), 43, "{tested_e8:?}");
+        assert_eq!(tested_e8.len(), 44, "{tested_e8:?}");
 
         // Manual-only and out-of-scope controls (ISM-1810, ISM-1582, ISM-1676, ISM-1890,
         // ISM-1703, and E8-CC) remain unmapped.
         for excluded in [
             "ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703", "ISM-0109", "ISM-0123",
-            "ISM-0140", "ISM-1228", "ISM-1807", "ISM-1808", "ISM-1815", "ISM-1819", "ISM-1906",
-            "ISM-1907",
+            "ISM-0140", "ISM-1228", "ISM-1807", "ISM-1808", "ISM-1819", "ISM-1906", "ISM-1907",
         ] {
             assert!(!tested_e8.contains(excluded), "{excluded} must stay manual");
         }
