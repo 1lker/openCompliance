@@ -9,8 +9,8 @@ import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import { useCallback, useMemo } from "react";
+import type { WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import {
@@ -58,7 +58,6 @@ function ReviewPeek({
   onClose,
   onOpenFull,
   onEdit,
-  onAccessChange,
 }: {
   access: WorkspaceAccess;
   reviewId: string;
@@ -69,13 +68,8 @@ function ReviewPeek({
   onClose: () => void;
   onOpenFull: (id: string) => void;
   onEdit: (id: string) => void;
-  onAccessChange: (error?: ApiError) => void;
 }) {
   const detailQuery = useQuery(managementReviewDetailQuery(access, reviewId));
-  useEffect(() => {
-    const err = detailQuery.error;
-    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onAccessChange(err);
-  }, [detailQuery.error, onAccessChange]);
 
   const detail = detailQuery.data;
   const review = detail?.review;
@@ -185,7 +179,6 @@ export default function ManagementReviewsSection({
   onNavigate,
   onCreateReview,
   onEditReview,
-  onAccessChange,
 }: {
   access: WorkspaceAccess;
   route: GovernanceRoute;
@@ -194,7 +187,6 @@ export default function ManagementReviewsSection({
   onNavigate: (next: Partial<GovernanceRoute>, options?: boolean | NavigateSearchOptions) => void;
   onCreateReview: () => void;
   onEditReview: (id: string) => void;
-  onAccessChange: (error?: ApiError) => void;
 }) {
   const narrow = useIsNarrow();
   const queryKey = useMemo(() => governanceKeys.reviewList(access, route.status), [access, route.status]);
@@ -213,7 +205,6 @@ export default function ManagementReviewsSection({
     pageNumber: route.page,
     searchTerm: route.q,
     matches: matchesReview,
-    onAccessChange,
   });
 
   const peekId = route.peek?.kind === "review" ? route.peek.id : null;
@@ -461,7 +452,6 @@ export default function ManagementReviewsSection({
             onNavigate({ peek: null }, { unwindPeek: true, settled: true });
             onEditReview(id);
           }}
-          onAccessChange={onAccessChange}
         />
       )}
     </ContentStack>

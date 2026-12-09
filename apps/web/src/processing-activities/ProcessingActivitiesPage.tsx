@@ -141,7 +141,7 @@ export default function ProcessingActivitiesPage({
   const [statusError, setStatusError] = useState("");
 
   const query = useProcessingActivitiesQuery(access, filters, route.before, onAccessChange);
-  const statusMutation = useChangeActivityStatusMutation(access, onAccessChange);
+  const statusMutation = useChangeActivityStatusMutation(access);
 
   const navigateRoute = (
     patch: Partial<ProcessingActivitiesRoute>,
@@ -460,7 +460,6 @@ export default function ProcessingActivitiesPage({
           onNext={nextActivity ? () => openPeek(nextActivity.id, true) : undefined}
           onClose={closePeek}
           onAction={handleAction}
-          onAccessChange={onAccessChange}
         />
       )}
 

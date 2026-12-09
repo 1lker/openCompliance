@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
@@ -25,11 +25,8 @@ export type ProwlerScansLoadState =
 export function useProwlerScans(
   access: WorkspaceAccess,
   after: string | null,
-  onAccessChange: (error?: ApiError) => void,
 ) {
   const queryClient = useQueryClient();
-  const onAccessChangeRef = useRef(onAccessChange);
-  onAccessChangeRef.current = onAccessChange;
 
   const query = useQuery<ProwlerImportsListReply>({
     queryKey: prowlerRegisterKeys.listPage(access, after),
@@ -41,10 +38,6 @@ export function useProwlerScans(
   const scopeMismatch = error instanceof ControlScopeError;
   const authError = isAuthError(error);
   const notFoundError = isNotFoundError(error);
-
-  useEffect(() => {
-    if (authError) onAccessChangeRef.current(error);
-  }, [authError, error]);
 
   const unavailable = authError || scopeMismatch;
   const data = unavailable || notFoundError ? undefined : query.data;
@@ -77,9 +70,7 @@ export function useProwlerScans(
       invalidateAfterImport();
     },
     onError: (failure) => {
-      if (isAuthError(failure)) {
-        onAccessChangeRef.current(failure);
-      } else if (failure instanceof ApiError && failure.status === 409) {
+      if (failure instanceof ApiError && failure.status === 409) {
         void queryClient.invalidateQueries({ queryKey: prowlerRegisterKeys.settings(access), exact: true });
       }
     },
