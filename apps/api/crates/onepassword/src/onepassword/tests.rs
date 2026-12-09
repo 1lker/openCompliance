@@ -1888,7 +1888,9 @@ fn hr_matching_edge_cases() {
         &settings,
     );
     assert_eq!(no_email.outcome, Outcome::InsufficientEvidence);
-    assert_eq!(no_email.undecided, 2);
+    // 2 HR people with no work email + 1 active unmatched 1Password account awaiting approval.
+    assert_eq!(no_email.undecided, 3);
+    assert_eq!(no_email.unmatched_waiting_approval, 1);
     assert!(
         no_email
             .people
