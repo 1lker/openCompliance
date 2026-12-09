@@ -518,6 +518,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
       </FilterBar>
       {tree.length ? <TreeList items={tree} aria-labelledby="framework-requirements-heading" />
         : <EmptyState title="No requirements match" headingLevel={3}
+          description="Change or clear the search and filters to see more requirements."
           actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />} />}
     </Region>
   );

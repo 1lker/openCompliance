@@ -203,6 +203,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         {value.documents.length === 0 ? (
           <EmptyState
             title="No documents match"
+            description="Change or clear the search and filters to see more documents."
             headingLevel={2}
             isCompact
             actions={<Button label="Clear filters" variant="secondary" onClick={() => vm.setFilters({ search: "", classification: null })} />}

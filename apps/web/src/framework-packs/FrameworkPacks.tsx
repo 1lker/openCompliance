@@ -190,6 +190,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
     return (
       <Page type="register">
         <EmptyState title="Frameworks unavailable" headingLevel={2}
+          description="Recheck access to reload, or ask a workspace administrator to confirm your access."
           actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
       </Page>
     );
@@ -370,6 +371,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
           columns={columns}
           narrowColumns={narrowColumns}
           emptyState={<EmptyState title="No frameworks match" headingLevel={3} isCompact
+            description="Change or clear the search and filters to see more frameworks."
             actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />} />}
         />
       </Region>

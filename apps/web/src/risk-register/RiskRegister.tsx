@@ -113,6 +113,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     return (
       <Page type="register">
         <EmptyState title="Risk register unavailable" headingLevel={2}
+          description="Recheck access to reload, or ask a workspace administrator to confirm your access."
           actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
       </Page>
     );

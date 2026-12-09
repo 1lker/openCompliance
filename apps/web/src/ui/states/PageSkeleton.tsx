@@ -4,6 +4,7 @@ import { Skeleton, type SkeletonRadius } from "@astryxdesign/core/Skeleton";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
+import { useIsNarrow } from "../breakpoints";
 import { Tile, TileGrid } from "../layout/Grids";
 import { Page, type PageType } from "../layout/Page";
 import { useIsInsidePage } from "../layout/PageContext";
@@ -43,6 +44,42 @@ function SkeletonRows({ count }: { count: number }) {
         </VStack>
       ))}
     </VStack>
+  );
+}
+
+const FILTER_BAR_WIDTHS = ["7rem", "7rem", "9.5rem", "6.5rem", "8rem"] as const;
+
+/** Companion placeholder for a register's FilterBar (DESIGN.md §4.9). */
+function RegisterFilterSkeleton({ filters }: { filters: number }) {
+  const narrow = useIsNarrow();
+  const count = Math.max(0, filters);
+  if (narrow) {
+    return (
+      <VStack gap={3} aria-hidden="true">
+        <VStack gap={2}>
+          {Array.from({ length: count + 1 }, (_, index) => (
+            <Bar key={index} height={11} />
+          ))}
+        </VStack>
+        <Bar width="5.5rem" height={4} />
+      </VStack>
+    );
+  }
+  return (
+    <HStack gap={3} wrap="wrap" vAlign="center" justify="between" aria-hidden="true">
+      <HStack gap={3} wrap="wrap" vAlign="center">
+        <Skeleton width="min(100%, 16.5rem)" height="var(--size-element-md)" radius={1} />
+        {Array.from({ length: count }, (_, index) => (
+          <Skeleton
+            key={index}
+            width={FILTER_BAR_WIDTHS[index % FILTER_BAR_WIDTHS.length]}
+            height="var(--size-element-md)"
+            radius={1}
+          />
+        ))}
+      </HStack>
+      <Bar width="5.5rem" height={3} />
+    </HStack>
   );
 }
 
@@ -269,11 +306,13 @@ export function PageSkeleton({
   kind,
   label,
   rows = 5,
+  filters = 3,
   hideHeader = false,
 }: {
   kind: PageSkeletonKind;
   label: string;
   rows?: number;
+  filters?: number;
   hideHeader?: boolean;
 }) {
   const insidePage = useIsInsidePage();
@@ -300,7 +339,11 @@ export function PageSkeleton({
 
   if (insidePage) return body;
   return (
-    <Page type={pageType} hideHeader={hideHeader}>
+    <Page
+      type={pageType}
+      toolbar={kind === "register" ? <RegisterFilterSkeleton filters={filters} /> : undefined}
+      hideHeader={hideHeader}
+    >
       {body}
     </Page>
   );
