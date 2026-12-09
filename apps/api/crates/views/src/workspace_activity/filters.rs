@@ -561,6 +561,9 @@ const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "COALESCE(exception_proposal.reason_code, proposed_exception.reason_code)",
     "COALESCE(google_account.primary_email, roster_decision.user_id)",
     "roster_decision.reason",
+    "COALESCE(okta_account.login, okta_decision.user_id)",
+    "okta_decision.user_id",
+    "okta_decision.reason",
     "restore_drill.notes",
 ];
 

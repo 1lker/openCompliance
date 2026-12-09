@@ -113,6 +113,22 @@ pub(crate) struct ActivityEvent {
     /// The reason the operator gave for the roster decision.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) google_roster_reason: Option<String>,
+    /// The Okta administrator a roster decision is about: the login, else the user ID.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) okta_administrator: Option<String>,
+    /// The Okta roster decision: expected, excluded or removed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) okta_roster_decision: Option<String>,
+    /// The reason the operator gave for the Okta roster decision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) okta_roster_reason: Option<String>,
+    /// The last UTC date an Okta roster exclusion covers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) okta_roster_expires_on: Option<NaiveDate>,
     /// Title of the check the event is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) check_title: Option<String>,
@@ -392,6 +408,11 @@ fn select_prefix() -> String {
                     AS google_administrator,
                 roster_decision.decision AS google_roster_decision,
                 roster_decision.reason AS google_roster_reason,
+                COALESCE(okta_account.login, okta_decision.user_id)
+                    AS okta_administrator,
+                okta_decision.decision AS okta_roster_decision,
+                okta_decision.reason AS okta_roster_reason,
+                okta_decision.expires_on AS okta_roster_expires_on,
                 check_record.title AS check_title,
                 finding.title AS external_finding_title,
                 CASE WHEN a.control_revision = 1 THEN control.title
@@ -480,6 +501,13 @@ fn select_prefix() -> String {
          LEFT JOIN google_admin_accounts google_account
            ON (google_account.workspace_id, google_account.user_id)
             = (roster_decision.workspace_id, roster_decision.user_id)
+         LEFT JOIN okta_roster_decisions okta_decision
+           ON a.kind = 'okta_roster_changed'
+          AND (okta_decision.workspace_id, okta_decision.id::text)
+            = (a.workspace_id, a.audit_item_id)
+         LEFT JOIN okta_admin_accounts okta_account
+           ON (okta_account.workspace_id, okta_account.user_id)
+            = (okta_decision.workspace_id, okta_decision.user_id)
          LEFT JOIN api_tokens api_token
            ON (api_token.workspace_id, api_token.id) = (a.workspace_id, a.api_token_id)
          LEFT JOIN custom_rules custom_rule
@@ -860,6 +888,10 @@ mod tests {
             google_administrator: None,
             google_roster_decision: None,
             google_roster_reason: None,
+            okta_administrator: None,
+            okta_roster_decision: None,
+            okta_roster_reason: None,
+            okta_roster_expires_on: None,
             check_title: None,
             external_finding_title: None,
             control_title: None,
