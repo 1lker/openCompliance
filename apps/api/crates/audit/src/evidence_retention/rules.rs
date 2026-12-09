@@ -83,9 +83,21 @@ async fn class_stats(
 ) -> Result<ClassStatsRow, sqlx::Error> {
     let sql = match evidence_class {
         EvidenceRetentionClass::ConnectorReceipts => {
+            "SELECT count(*)::bigint AS record_count, min(retention_due_at) AS next_due_at
+             FROM checks
+             WHERE workspace_id = $1 AND tombstoned_at IS NULL"
+        }
+        EvidenceRetentionClass::UploadedDocuments => {
+            "SELECT count(*)::bigint AS record_count, min(retention_due_at) AS next_due_at
+             FROM evidence_document_versions
+             WHERE workspace_id = $1 AND tombstoned_at IS NULL"
+        }
+        EvidenceRetentionClass::PeopleRecords => {
             "SELECT (
-                 (SELECT count(*) FROM checks
-                  WHERE workspace_id = $1 AND tombstoned_at IS NULL)
+                 (SELECT count(*) FROM workspace_member_profiles
+                  WHERE workspace_id = $1 AND deactivated_at IS NOT NULL AND tombstoned_at IS NULL)
+                 + (SELECT count(*) FROM google_admin_accounts WHERE workspace_id = $1)
+                 + (SELECT count(*) FROM hr_rosters WHERE workspace_id = $1)
                  + (SELECT count(*) FROM azure_devops_identities WHERE workspace_id = $1)
                  + (SELECT count(*) FROM azure_devops_pr_authors WHERE workspace_id = $1)
                  + (SELECT count(*) FROM bitbucket_workspace_identities WHERE workspace_id = $1)
@@ -94,8 +106,15 @@ async fn class_stats(
                  + (SELECT count(*) FROM gitlab_retrospective_approvals WHERE workspace_id = $1)
              )::bigint AS record_count,
              (SELECT min(due_at) FROM (
-                 SELECT retention_due_at AS due_at FROM checks
-                 WHERE workspace_id = $1 AND tombstoned_at IS NULL AND retention_due_at IS NOT NULL
+                 SELECT retention_due_at AS due_at FROM workspace_member_profiles
+                 WHERE workspace_id = $1 AND deactivated_at IS NOT NULL AND tombstoned_at IS NULL
+                   AND retention_due_at IS NOT NULL
+                 UNION ALL
+                 SELECT retention_due_at AS due_at FROM google_admin_accounts
+                 WHERE workspace_id = $1 AND retention_due_at IS NOT NULL
+                 UNION ALL
+                 SELECT retention_due_at AS due_at FROM hr_rosters
+                 WHERE workspace_id = $1 AND retention_due_at IS NOT NULL
                  UNION ALL
                  SELECT retention_due_at AS due_at FROM azure_devops_identities
                  WHERE workspace_id = $1 AND retention_due_at IS NOT NULL
@@ -113,30 +132,6 @@ async fn class_stats(
                  WHERE workspace_id = $1 AND retention_due_at IS NOT NULL
                  UNION ALL
                  SELECT retention_due_at AS due_at FROM gitlab_retrospective_approvals
-                 WHERE workspace_id = $1 AND retention_due_at IS NOT NULL
-             ) combined) AS next_due_at"
-        }
-        EvidenceRetentionClass::UploadedDocuments => {
-            "SELECT count(*)::bigint AS record_count, min(retention_due_at) AS next_due_at
-             FROM evidence_document_versions
-             WHERE workspace_id = $1 AND tombstoned_at IS NULL"
-        }
-        EvidenceRetentionClass::PeopleRecords => {
-            "SELECT (
-                 (SELECT count(*) FROM workspace_member_profiles
-                  WHERE workspace_id = $1 AND deactivated_at IS NOT NULL AND tombstoned_at IS NULL)
-                 + (SELECT count(*) FROM google_admin_accounts WHERE workspace_id = $1)
-                 + (SELECT count(*) FROM hr_rosters WHERE workspace_id = $1)
-             )::bigint AS record_count,
-             (SELECT min(due_at) FROM (
-                 SELECT retention_due_at AS due_at FROM workspace_member_profiles
-                 WHERE workspace_id = $1 AND deactivated_at IS NOT NULL AND tombstoned_at IS NULL
-                   AND retention_due_at IS NOT NULL
-                 UNION ALL
-                 SELECT retention_due_at AS due_at FROM google_admin_accounts
-                 WHERE workspace_id = $1 AND retention_due_at IS NOT NULL
-                 UNION ALL
-                 SELECT retention_due_at AS due_at FROM hr_rosters
                  WHERE workspace_id = $1 AND retention_due_at IS NOT NULL
              ) combined) AS next_due_at"
         }
@@ -194,9 +189,23 @@ async fn max_class_anchor(
 ) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
     let sql = match evidence_class {
         EvidenceRetentionClass::ConnectorReceipts => {
+            "SELECT max(checked_at) FROM checks
+             WHERE workspace_id = $1 AND tombstoned_at IS NULL"
+        }
+        EvidenceRetentionClass::UploadedDocuments => {
+            "SELECT max(uploaded_at) FROM evidence_document_versions
+             WHERE workspace_id = $1 AND tombstoned_at IS NULL"
+        }
+        EvidenceRetentionClass::PeopleRecords => {
             "SELECT max(anchor) FROM (
-                 SELECT max(checked_at) AS anchor FROM checks
-                 WHERE workspace_id = $1 AND tombstoned_at IS NULL
+                 SELECT max(deactivated_at) AS anchor FROM workspace_member_profiles
+                 WHERE workspace_id = $1 AND deactivated_at IS NOT NULL AND tombstoned_at IS NULL
+                 UNION ALL
+                 SELECT max(read_at) AS anchor FROM google_admin_accounts
+                 WHERE workspace_id = $1
+                 UNION ALL
+                 SELECT max(as_of) AS anchor FROM hr_rosters
+                 WHERE workspace_id = $1
                  UNION ALL
                  SELECT max(last_seen_at) AS anchor FROM azure_devops_identities
                  WHERE workspace_id = $1
@@ -214,22 +223,6 @@ async fn max_class_anchor(
                  WHERE workspace_id = $1
                  UNION ALL
                  SELECT max(approved_at) AS anchor FROM gitlab_retrospective_approvals
-                 WHERE workspace_id = $1
-             ) anchors"
-        }
-        EvidenceRetentionClass::UploadedDocuments => {
-            "SELECT max(uploaded_at) FROM evidence_document_versions
-             WHERE workspace_id = $1 AND tombstoned_at IS NULL"
-        }
-        EvidenceRetentionClass::PeopleRecords => {
-            "SELECT max(anchor) FROM (
-                 SELECT max(deactivated_at) AS anchor FROM workspace_member_profiles
-                 WHERE workspace_id = $1 AND deactivated_at IS NOT NULL AND tombstoned_at IS NULL
-                 UNION ALL
-                 SELECT max(read_at) AS anchor FROM google_admin_accounts
-                 WHERE workspace_id = $1
-                 UNION ALL
-                 SELECT max(as_of) AS anchor FROM hr_rosters
                  WHERE workspace_id = $1
              ) anchors"
         }
@@ -304,6 +297,102 @@ async fn bulk_update_retention_due_at(
                  END
                  FROM locked
                  WHERE c.workspace_id = $1 AND c.id = locked.id",
+            )
+            .bind(workspace_id)
+            .bind(retention_days)
+            .execute(&mut *connection)
+            .await?
+            .rows_affected();
+
+            Ok(checks as i64)
+        }
+        EvidenceRetentionClass::UploadedDocuments => {
+            let result = sqlx::query(
+                "WITH locked AS MATERIALIZED (
+                     SELECT document_id, version
+                     FROM evidence_document_versions
+                     WHERE workspace_id = $1 AND tombstoned_at IS NULL
+                     ORDER BY document_id ASC, version ASC
+                     FOR NO KEY UPDATE
+                 )
+                 UPDATE evidence_document_versions v
+                 SET retention_due_at = CASE
+                     WHEN $2::integer IS NULL THEN NULL
+                     ELSE v.uploaded_at + make_interval(days => $2)
+                 END
+                 FROM locked
+                 WHERE v.workspace_id = $1
+                   AND v.document_id = locked.document_id
+                   AND v.version = locked.version",
+            )
+            .bind(workspace_id)
+            .bind(retention_days)
+            .execute(connection)
+            .await?;
+            Ok(result.rows_affected() as i64)
+        }
+        EvidenceRetentionClass::PeopleRecords => {
+            let profiles = sqlx::query(
+                "WITH locked AS MATERIALIZED (
+                     SELECT member_id
+                     FROM workspace_member_profiles
+                     WHERE workspace_id = $1
+                       AND deactivated_at IS NOT NULL
+                       AND tombstoned_at IS NULL
+                     ORDER BY member_id COLLATE \"C\" ASC
+                     FOR NO KEY UPDATE
+                 )
+                 UPDATE workspace_member_profiles p
+                 SET retention_due_at = CASE
+                     WHEN $2::integer IS NULL THEN NULL
+                     ELSE p.deactivated_at + make_interval(days => $2)
+                 END
+                 FROM locked
+                 WHERE p.workspace_id = $1 AND p.member_id = locked.member_id",
+            )
+            .bind(workspace_id)
+            .bind(retention_days)
+            .execute(&mut *connection)
+            .await?
+            .rows_affected();
+
+            let google = sqlx::query(
+                "WITH locked AS MATERIALIZED (
+                     SELECT user_id
+                     FROM google_admin_accounts
+                     WHERE workspace_id = $1
+                     ORDER BY user_id COLLATE \"C\" ASC
+                     FOR NO KEY UPDATE
+                 )
+                 UPDATE google_admin_accounts g
+                 SET retention_due_at = CASE
+                     WHEN $2::integer IS NULL THEN NULL
+                     ELSE g.read_at + make_interval(days => $2)
+                 END
+                 FROM locked
+                 WHERE g.workspace_id = $1 AND g.user_id = locked.user_id",
+            )
+            .bind(workspace_id)
+            .bind(retention_days)
+            .execute(&mut *connection)
+            .await?
+            .rows_affected();
+
+            let hr = sqlx::query(
+                "WITH locked AS MATERIALIZED (
+                     SELECT provider
+                     FROM hr_rosters
+                     WHERE workspace_id = $1
+                     ORDER BY provider COLLATE \"C\" ASC
+                     FOR NO KEY UPDATE
+                 )
+                 UPDATE hr_rosters h
+                 SET retention_due_at = CASE
+                     WHEN $2::integer IS NULL THEN NULL
+                     ELSE h.as_of + make_interval(days => $2)
+                 END
+                 FROM locked
+                 WHERE h.workspace_id = $1 AND h.provider = locked.provider",
             )
             .bind(workspace_id)
             .bind(retention_days)
@@ -451,109 +540,15 @@ async fn bulk_update_retention_due_at(
             .await?
             .rows_affected();
 
-            Ok((checks
+            Ok((profiles
+                + google
+                + hr
                 + ado_identities
                 + ado_authors
                 + bb_identities
                 + gl_identities
                 + gl_mrs
                 + gl_approvals) as i64)
-        }
-        EvidenceRetentionClass::UploadedDocuments => {
-            let result = sqlx::query(
-                "WITH locked AS MATERIALIZED (
-                     SELECT document_id, version
-                     FROM evidence_document_versions
-                     WHERE workspace_id = $1 AND tombstoned_at IS NULL
-                     ORDER BY document_id ASC, version ASC
-                     FOR NO KEY UPDATE
-                 )
-                 UPDATE evidence_document_versions v
-                 SET retention_due_at = CASE
-                     WHEN $2::integer IS NULL THEN NULL
-                     ELSE v.uploaded_at + make_interval(days => $2)
-                 END
-                 FROM locked
-                 WHERE v.workspace_id = $1
-                   AND v.document_id = locked.document_id
-                   AND v.version = locked.version",
-            )
-            .bind(workspace_id)
-            .bind(retention_days)
-            .execute(connection)
-            .await?;
-            Ok(result.rows_affected() as i64)
-        }
-        EvidenceRetentionClass::PeopleRecords => {
-            let profiles = sqlx::query(
-                "WITH locked AS MATERIALIZED (
-                     SELECT member_id
-                     FROM workspace_member_profiles
-                     WHERE workspace_id = $1
-                       AND deactivated_at IS NOT NULL
-                       AND tombstoned_at IS NULL
-                     ORDER BY member_id COLLATE \"C\" ASC
-                     FOR NO KEY UPDATE
-                 )
-                 UPDATE workspace_member_profiles p
-                 SET retention_due_at = CASE
-                     WHEN $2::integer IS NULL THEN NULL
-                     ELSE p.deactivated_at + make_interval(days => $2)
-                 END
-                 FROM locked
-                 WHERE p.workspace_id = $1 AND p.member_id = locked.member_id",
-            )
-            .bind(workspace_id)
-            .bind(retention_days)
-            .execute(&mut *connection)
-            .await?
-            .rows_affected();
-
-            let google = sqlx::query(
-                "WITH locked AS MATERIALIZED (
-                     SELECT user_id
-                     FROM google_admin_accounts
-                     WHERE workspace_id = $1
-                     ORDER BY user_id COLLATE \"C\" ASC
-                     FOR NO KEY UPDATE
-                 )
-                 UPDATE google_admin_accounts g
-                 SET retention_due_at = CASE
-                     WHEN $2::integer IS NULL THEN NULL
-                     ELSE g.read_at + make_interval(days => $2)
-                 END
-                 FROM locked
-                 WHERE g.workspace_id = $1 AND g.user_id = locked.user_id",
-            )
-            .bind(workspace_id)
-            .bind(retention_days)
-            .execute(&mut *connection)
-            .await?
-            .rows_affected();
-
-            let hr = sqlx::query(
-                "WITH locked AS MATERIALIZED (
-                     SELECT provider
-                     FROM hr_rosters
-                     WHERE workspace_id = $1
-                     ORDER BY provider COLLATE \"C\" ASC
-                     FOR NO KEY UPDATE
-                 )
-                 UPDATE hr_rosters h
-                 SET retention_due_at = CASE
-                     WHEN $2::integer IS NULL THEN NULL
-                     ELSE h.as_of + make_interval(days => $2)
-                 END
-                 FROM locked
-                 WHERE h.workspace_id = $1 AND h.provider = locked.provider",
-            )
-            .bind(workspace_id)
-            .bind(retention_days)
-            .execute(&mut *connection)
-            .await?
-            .rows_affected();
-
-            Ok((profiles + google + hr) as i64)
         }
         EvidenceRetentionClass::ActivityLog => {
             let result = sqlx::query(

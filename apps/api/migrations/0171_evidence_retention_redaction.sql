@@ -342,27 +342,27 @@ CREATE TRIGGER checks_set_retention_due_at
 
 CREATE TRIGGER azure_devops_identities_set_retention_due_at
     BEFORE INSERT OR UPDATE OF last_seen_at ON azure_devops_identities
-    FOR EACH ROW EXECUTE FUNCTION set_evidence_retention_due_at('connector_receipts');
+    FOR EACH ROW EXECUTE FUNCTION set_evidence_retention_due_at('people_records');
 
 CREATE TRIGGER azure_devops_pr_authors_set_retention_due_at
     BEFORE INSERT OR UPDATE OF updated_at ON azure_devops_pr_authors
-    FOR EACH ROW EXECUTE FUNCTION set_evidence_retention_due_at('connector_receipts');
+    FOR EACH ROW EXECUTE FUNCTION set_evidence_retention_due_at('people_records');
 
 CREATE TRIGGER bitbucket_workspace_identities_set_retention_due_at
     BEFORE INSERT OR UPDATE OF last_seen_at ON bitbucket_workspace_identities
-    FOR EACH ROW EXECUTE FUNCTION set_evidence_retention_due_at('connector_receipts');
+    FOR EACH ROW EXECUTE FUNCTION set_evidence_retention_due_at('people_records');
 
 CREATE TRIGGER gitlab_project_identities_set_retention_due_at
     BEFORE INSERT OR UPDATE OF last_seen_at ON gitlab_project_identities
-    FOR EACH ROW EXECUTE FUNCTION set_evidence_retention_due_at('connector_receipts');
+    FOR EACH ROW EXECUTE FUNCTION set_evidence_retention_due_at('people_records');
 
 CREATE TRIGGER gitlab_observed_mrs_set_retention_due_at
     BEFORE INSERT OR UPDATE OF updated_at ON gitlab_observed_mrs
-    FOR EACH ROW EXECUTE FUNCTION set_evidence_retention_due_at('connector_receipts');
+    FOR EACH ROW EXECUTE FUNCTION set_evidence_retention_due_at('people_records');
 
 CREATE TRIGGER gitlab_retrospective_approvals_set_retention_due_at
     BEFORE INSERT OR UPDATE OF approved_at ON gitlab_retrospective_approvals
-    FOR EACH ROW EXECUTE FUNCTION set_evidence_retention_due_at('connector_receipts');
+    FOR EACH ROW EXECUTE FUNCTION set_evidence_retention_due_at('people_records');
 
 CREATE TRIGGER evidence_document_versions_set_retention_due_at
     BEFORE INSERT ON evidence_document_versions

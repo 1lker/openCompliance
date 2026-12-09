@@ -17,9 +17,10 @@ use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
 
 use super::types::{
-    BlockerKind, ConnectorReceiptRecordRef, EvidenceRetentionClass, MAX_RECORD_ID_LEN,
-    PeopleRecordRef, RecordRetentionStatusResponse, RetentionBlocker,
-    parse_connector_receipt_record_id, parse_document_version_record_id, parse_people_record_id,
+    BlockerKind, CanonicalLockKey, ConnectorReceiptRecordRef, EvidenceRetentionClass,
+    MAX_RECORD_ID_LEN, PeopleRecordRef, RecordRetentionStatusResponse, RetentionBlocker,
+    TextKeyRef, parse_connector_receipt_record_id, parse_document_version_record_id,
+    parse_people_record_id,
 };
 use crate::{
     ApiError, AppError, AppState, access,
@@ -35,6 +36,7 @@ pub struct RecordMeta {
     pub recorded_at: DateTime<Utc>,
     pub retention_due_at: Option<DateTime<Utc>>,
     pub tombstoned_at: Option<DateTime<Utc>>,
+    pub lock_key: CanonicalLockKey,
 }
 
 #[derive(sqlx::FromRow)]
@@ -367,7 +369,16 @@ pub async fn evaluate_blockers(
                     });
                 }
             }
-            Some(PeopleRecordRef::HrRoster(_)) | None => {}
+            Some(
+                PeopleRecordRef::HrRoster(_)
+                | PeopleRecordRef::AzureDevOpsIdentity(_)
+                | PeopleRecordRef::AzureDevOpsPrAuthor { .. }
+                | PeopleRecordRef::BitbucketIdentity(_)
+                | PeopleRecordRef::GitLabIdentity { .. }
+                | PeopleRecordRef::GitLabMrAuthor { .. }
+                | PeopleRecordRef::GitLabRetrospectiveApproval { .. },
+            )
+            | None => {}
         },
         EvidenceRetentionClass::ActivityLog => {}
     }
@@ -400,6 +411,15 @@ pub async fn evaluate_blockers(
 
 #[derive(sqlx::FromRow)]
 struct LookupRow {
+    label: String,
+    recorded_at: DateTime<Utc>,
+    retention_due_at: Option<DateTime<Utc>>,
+    tombstoned_at: Option<DateTime<Utc>>,
+}
+
+#[derive(sqlx::FromRow)]
+struct LookupTextPkRow {
+    pk_text: String,
     label: String,
     recorded_at: DateTime<Utc>,
     retention_due_at: Option<DateTime<Utc>>,
@@ -459,7 +479,7 @@ async fn lookup_record_inner(
         return Ok(None);
     }
 
-    let row: Option<LookupRow> = match evidence_class {
+    let found: Option<(LookupRow, CanonicalLockKey)> = match evidence_class {
         EvidenceRetentionClass::ConnectorReceipts => match parse_connector_receipt_record_id(record_id)
         {
             Some(ConnectorReceiptRecordRef::Check(check_id)) => {
@@ -473,123 +493,12 @@ async fn lookup_record_inner(
                      FROM checks
                      WHERE workspace_id = $1 AND id = $2"
                 };
-                sqlx::query_as(sql)
+                sqlx::query_as::<_, LookupRow>(sql)
                     .bind(workspace_id)
                     .bind(check_id)
                     .fetch_optional(connection)
                     .await?
-            }
-            Some(ConnectorReceiptRecordRef::AzureDevOpsIdentity(identity_key)) => {
-                let lock = if for_share { " FOR SHARE" } else { "" };
-                let sql = format!(
-                    "SELECT COALESCE(principal_name, mail_address, identity_key) AS label,
-                            last_seen_at AS recorded_at,
-                            retention_due_at,
-                            NULL::timestamptz AS tombstoned_at
-                     FROM azure_devops_identities
-                     WHERE workspace_id = $1 AND identity_key = $2{lock}"
-                );
-                sqlx::query_as(&sql)
-                    .bind(workspace_id)
-                    .bind(identity_key)
-                    .fetch_optional(connection)
-                    .await?
-            }
-            Some(ConnectorReceiptRecordRef::AzureDevOpsPrAuthor {
-                repository_id,
-                pull_request_id,
-            }) => {
-                let lock = if for_share { " FOR SHARE" } else { "" };
-                let sql = format!(
-                    "SELECT COALESCE(created_by_unique_name, created_by_id, repository_id || ' #' || pull_request_id::text) AS label,
-                            updated_at AS recorded_at,
-                            retention_due_at,
-                            NULL::timestamptz AS tombstoned_at
-                     FROM azure_devops_pr_authors
-                     WHERE workspace_id = $1 AND repository_id = $2 AND pull_request_id = $3{lock}"
-                );
-                sqlx::query_as(&sql)
-                    .bind(workspace_id)
-                    .bind(repository_id)
-                    .bind(pull_request_id)
-                    .fetch_optional(connection)
-                    .await?
-            }
-            Some(ConnectorReceiptRecordRef::BitbucketIdentity(user_uuid)) => {
-                let lock = if for_share { " FOR SHARE" } else { "" };
-                let sql = format!(
-                    "SELECT COALESCE(display_name, account_id, user_uuid) AS label,
-                            last_seen_at AS recorded_at,
-                            retention_due_at,
-                            NULL::timestamptz AS tombstoned_at
-                     FROM bitbucket_workspace_identities
-                     WHERE workspace_id = $1 AND user_uuid = $2{lock}"
-                );
-                sqlx::query_as(&sql)
-                    .bind(workspace_id)
-                    .bind(user_uuid)
-                    .fetch_optional(connection)
-                    .await?
-            }
-            Some(ConnectorReceiptRecordRef::GitLabIdentity {
-                project_id,
-                username_lower,
-            }) => {
-                let lock = if for_share { " FOR SHARE" } else { "" };
-                let sql = format!(
-                    "SELECT username AS label,
-                            last_seen_at AS recorded_at,
-                            retention_due_at,
-                            NULL::timestamptz AS tombstoned_at
-                     FROM gitlab_project_identities
-                     WHERE workspace_id = $1 AND project_id = $2 AND username_lower = $3{lock}"
-                );
-                sqlx::query_as(&sql)
-                    .bind(workspace_id)
-                    .bind(project_id)
-                    .bind(username_lower)
-                    .fetch_optional(connection)
-                    .await?
-            }
-            Some(ConnectorReceiptRecordRef::GitLabMrAuthor {
-                project_id,
-                merge_request_iid,
-            }) => {
-                let lock = if for_share { " FOR SHARE" } else { "" };
-                let sql = format!(
-                    "SELECT (author_username || ' !' || merge_request_iid::text) AS label,
-                            updated_at AS recorded_at,
-                            retention_due_at,
-                            NULL::timestamptz AS tombstoned_at
-                     FROM gitlab_observed_mrs
-                     WHERE workspace_id = $1 AND project_id = $2 AND merge_request_iid = $3{lock}"
-                );
-                sqlx::query_as(&sql)
-                    .bind(workspace_id)
-                    .bind(project_id)
-                    .bind(merge_request_iid)
-                    .fetch_optional(connection)
-                    .await?
-            }
-            Some(ConnectorReceiptRecordRef::GitLabRetrospectiveApproval {
-                project_id,
-                merge_request_iid,
-            }) => {
-                let lock = if for_share { " FOR SHARE" } else { "" };
-                let sql = format!(
-                    "SELECT (approver_gitlab_username || ' !' || merge_request_iid::text) AS label,
-                            approved_at AS recorded_at,
-                            retention_due_at,
-                            NULL::timestamptz AS tombstoned_at
-                     FROM gitlab_retrospective_approvals
-                     WHERE workspace_id = $1 AND project_id = $2 AND merge_request_iid = $3{lock}"
-                );
-                sqlx::query_as(&sql)
-                    .bind(workspace_id)
-                    .bind(project_id)
-                    .bind(merge_request_iid)
-                    .fetch_optional(connection)
-                    .await?
+                    .map(|row| (row, CanonicalLockKey::Check(check_id.to_owned())))
             }
             None => return Ok(None),
         },
@@ -617,17 +526,18 @@ async fn lookup_record_inner(
                    ON (d.workspace_id, d.id) = (v.workspace_id, v.document_id)
                  WHERE v.workspace_id = $1 AND v.document_id = $2 AND v.version = $3"
             };
-            sqlx::query_as(sql)
+            sqlx::query_as::<_, LookupRow>(sql)
                 .bind(workspace_id)
                 .bind(document_id)
                 .bind(version)
                 .fetch_optional(connection)
                 .await?
+                .map(|row| (row, CanonicalLockKey::DocumentVersion(document_id, version)))
         }
         EvidenceRetentionClass::PeopleRecords => match parse_people_record_id(record_id) {
             Some(PeopleRecordRef::Member(member_id)) if for_share => {
                 // PostgreSQL forbids FOR SHARE on the nullable side of FULL JOIN; lock each table
-                // independently in deterministic order.
+                // independently in deterministic order (PR.0 workspace_members -> PR.1 profiles).
                 let active: Option<MemberShareRow> = sqlx::query_as(
                     "SELECT member_id, statement_timestamp() AS now_ts
                      FROM workspace_members
@@ -680,17 +590,20 @@ async fn lookup_record_inner(
                         } else {
                             None
                         };
-                        Some(LookupRow {
-                            label,
-                            recorded_at,
-                            retention_due_at,
-                            tombstoned_at,
-                        })
+                        Some((
+                            LookupRow {
+                                label,
+                                recorded_at,
+                                retention_due_at,
+                                tombstoned_at,
+                            },
+                            CanonicalLockKey::MemberProfile(member_id.to_owned()),
+                        ))
                     }
                 }
             }
             Some(PeopleRecordRef::Member(member_id)) => {
-                sqlx::query_as(
+                sqlx::query_as::<_, LookupRow>(
                     "SELECT COALESCE(p.display_name, m.member_id, p.member_id) AS label,
                             COALESCE(p.deactivated_at, p.created_at, statement_timestamp()) AS recorded_at,
                             CASE WHEN m.member_id IS NULL THEN p.retention_due_at END AS retention_due_at,
@@ -703,6 +616,7 @@ async fn lookup_record_inner(
                 .bind(member_id)
                 .fetch_optional(connection)
                 .await?
+                .map(|row| (row, CanonicalLockKey::MemberProfile(member_id.to_owned())))
             }
             Some(PeopleRecordRef::GoogleAdmin(user_id)) => {
                 let sql = if for_share {
@@ -721,11 +635,12 @@ async fn lookup_record_inner(
                      FROM google_admin_accounts
                      WHERE workspace_id = $1 AND user_id = $2"
                 };
-                sqlx::query_as(sql)
+                sqlx::query_as::<_, LookupRow>(sql)
                     .bind(workspace_id)
                     .bind(user_id)
                     .fetch_optional(connection)
                     .await?
+                    .map(|row| (row, CanonicalLockKey::GoogleAdmin(user_id.to_owned())))
             }
             Some(PeopleRecordRef::HrRoster(provider)) => {
                 let sql = if for_share {
@@ -744,11 +659,287 @@ async fn lookup_record_inner(
                      FROM hr_rosters
                      WHERE workspace_id = $1 AND provider = $2"
                 };
-                sqlx::query_as(sql)
+                sqlx::query_as::<_, LookupRow>(sql)
                     .bind(workspace_id)
                     .bind(provider)
                     .fetch_optional(connection)
                     .await?
+                    .map(|row| (row, CanonicalLockKey::HrRoster(provider.to_owned())))
+            }
+            Some(PeopleRecordRef::AzureDevOpsIdentity(key)) => {
+                let lock = if for_share { " FOR SHARE" } else { "" };
+                let row: Option<LookupTextPkRow> = match key {
+                    TextKeyRef::Exact(identity_key) => {
+                        let sql = format!(
+                            "SELECT identity_key AS pk_text,
+                                    COALESCE(principal_name, mail_address, identity_key) AS label,
+                                    last_seen_at AS recorded_at,
+                                    retention_due_at,
+                                    NULL::timestamptz AS tombstoned_at
+                             FROM azure_devops_identities
+                             WHERE workspace_id = $1 AND identity_key = $2{lock}"
+                        );
+                        sqlx::query_as(&sql)
+                            .bind(workspace_id)
+                            .bind(identity_key)
+                            .fetch_optional(connection)
+                            .await?
+                    }
+                    TextKeyRef::Sha256(hex) => {
+                        let sql = format!(
+                            "SELECT identity_key AS pk_text,
+                                    COALESCE(principal_name, mail_address, identity_key) AS label,
+                                    last_seen_at AS recorded_at,
+                                    retention_due_at,
+                                    NULL::timestamptz AS tombstoned_at
+                             FROM azure_devops_identities
+                             WHERE workspace_id = $1
+                               AND encode(sha256(convert_to(identity_key, 'UTF8')), 'hex') = $2
+                               AND (char_length('azure_devops_identity:' || identity_key) > 256
+                                    OR identity_key LIKE 'sha256:%')
+                             ORDER BY identity_key COLLATE \"C\" ASC{lock}"
+                        );
+                        sqlx::query_as(&sql)
+                            .bind(workspace_id)
+                            .bind(hex)
+                            .fetch_optional(connection)
+                            .await?
+                    }
+                };
+                row.map(|row| {
+                    (
+                        LookupRow {
+                            label: row.label,
+                            recorded_at: row.recorded_at,
+                            retention_due_at: row.retention_due_at,
+                            tombstoned_at: row.tombstoned_at,
+                        },
+                        CanonicalLockKey::AzureDevOpsIdentity(row.pk_text),
+                    )
+                })
+            }
+            Some(PeopleRecordRef::AzureDevOpsPrAuthor {
+                repository_id,
+                pull_request_id,
+            }) => {
+                let lock = if for_share { " FOR SHARE" } else { "" };
+                let row: Option<LookupTextPkRow> = match repository_id {
+                    TextKeyRef::Exact(repo_id) => {
+                        let sql = format!(
+                            "SELECT repository_id AS pk_text,
+                                    COALESCE(created_by_unique_name, created_by_id, repository_id || ' #' || pull_request_id::text) AS label,
+                                    updated_at AS recorded_at,
+                                    retention_due_at,
+                                    NULL::timestamptz AS tombstoned_at
+                             FROM azure_devops_pr_authors
+                             WHERE workspace_id = $1 AND repository_id = $2 AND pull_request_id = $3{lock}"
+                        );
+                        sqlx::query_as(&sql)
+                            .bind(workspace_id)
+                            .bind(repo_id)
+                            .bind(pull_request_id)
+                            .fetch_optional(connection)
+                            .await?
+                    }
+                    TextKeyRef::Sha256(hex) => {
+                        let sql = format!(
+                            "SELECT repository_id AS pk_text,
+                                    COALESCE(created_by_unique_name, created_by_id, repository_id || ' #' || pull_request_id::text) AS label,
+                                    updated_at AS recorded_at,
+                                    retention_due_at,
+                                    NULL::timestamptz AS tombstoned_at
+                             FROM azure_devops_pr_authors
+                             WHERE workspace_id = $1
+                               AND pull_request_id = $3
+                               AND encode(sha256(convert_to(repository_id, 'UTF8')), 'hex') = $2
+                               AND (char_length('azure_devops_pr_author:' || repository_id || ':' || pull_request_id::text) > 256
+                                    OR repository_id LIKE 'sha256:%')
+                             ORDER BY repository_id COLLATE \"C\" ASC, pull_request_id ASC{lock}"
+                        );
+                        sqlx::query_as(&sql)
+                            .bind(workspace_id)
+                            .bind(hex)
+                            .bind(pull_request_id)
+                            .fetch_optional(connection)
+                            .await?
+                    }
+                };
+                row.map(|row| {
+                    (
+                        LookupRow {
+                            label: row.label,
+                            recorded_at: row.recorded_at,
+                            retention_due_at: row.retention_due_at,
+                            tombstoned_at: row.tombstoned_at,
+                        },
+                        CanonicalLockKey::AzureDevOpsPrAuthor(row.pk_text, pull_request_id),
+                    )
+                })
+            }
+            Some(PeopleRecordRef::BitbucketIdentity(key)) => {
+                let lock = if for_share { " FOR SHARE" } else { "" };
+                let row: Option<LookupTextPkRow> = match key {
+                    TextKeyRef::Exact(user_uuid) => {
+                        let sql = format!(
+                            "SELECT user_uuid AS pk_text,
+                                    COALESCE(display_name, account_id, user_uuid) AS label,
+                                    last_seen_at AS recorded_at,
+                                    retention_due_at,
+                                    NULL::timestamptz AS tombstoned_at
+                             FROM bitbucket_workspace_identities
+                             WHERE workspace_id = $1 AND user_uuid = $2{lock}"
+                        );
+                        sqlx::query_as(&sql)
+                            .bind(workspace_id)
+                            .bind(user_uuid)
+                            .fetch_optional(connection)
+                            .await?
+                    }
+                    TextKeyRef::Sha256(hex) => {
+                        let sql = format!(
+                            "SELECT user_uuid AS pk_text,
+                                    COALESCE(display_name, account_id, user_uuid) AS label,
+                                    last_seen_at AS recorded_at,
+                                    retention_due_at,
+                                    NULL::timestamptz AS tombstoned_at
+                             FROM bitbucket_workspace_identities
+                             WHERE workspace_id = $1
+                               AND encode(sha256(convert_to(user_uuid, 'UTF8')), 'hex') = $2
+                               AND (char_length('bitbucket_identity:' || user_uuid) > 256
+                                    OR user_uuid LIKE 'sha256:%')
+                             ORDER BY user_uuid COLLATE \"C\" ASC{lock}"
+                        );
+                        sqlx::query_as(&sql)
+                            .bind(workspace_id)
+                            .bind(hex)
+                            .fetch_optional(connection)
+                            .await?
+                    }
+                };
+                row.map(|row| {
+                    (
+                        LookupRow {
+                            label: row.label,
+                            recorded_at: row.recorded_at,
+                            retention_due_at: row.retention_due_at,
+                            tombstoned_at: row.tombstoned_at,
+                        },
+                        CanonicalLockKey::BitbucketIdentity(row.pk_text),
+                    )
+                })
+            }
+            Some(PeopleRecordRef::GitLabIdentity {
+                project_id,
+                username_lower,
+            }) => {
+                let lock = if for_share { " FOR SHARE" } else { "" };
+                let row: Option<LookupTextPkRow> = match username_lower {
+                    TextKeyRef::Exact(username) => {
+                        let sql = format!(
+                            "SELECT username_lower AS pk_text,
+                                    username AS label,
+                                    last_seen_at AS recorded_at,
+                                    retention_due_at,
+                                    NULL::timestamptz AS tombstoned_at
+                             FROM gitlab_project_identities
+                             WHERE workspace_id = $1 AND project_id = $2 AND username_lower = $3{lock}"
+                        );
+                        sqlx::query_as(&sql)
+                            .bind(workspace_id)
+                            .bind(project_id)
+                            .bind(username)
+                            .fetch_optional(connection)
+                            .await?
+                    }
+                    TextKeyRef::Sha256(hex) => {
+                        let sql = format!(
+                            "SELECT username_lower AS pk_text,
+                                    username AS label,
+                                    last_seen_at AS recorded_at,
+                                    retention_due_at,
+                                    NULL::timestamptz AS tombstoned_at
+                             FROM gitlab_project_identities
+                             WHERE workspace_id = $1
+                               AND project_id = $2
+                               AND encode(sha256(convert_to(username_lower, 'UTF8')), 'hex') = $3
+                               AND (char_length('gitlab_identity:' || project_id::text || ':' || username_lower) > 256
+                                    OR username_lower LIKE 'sha256:%')
+                             ORDER BY project_id ASC, username_lower COLLATE \"C\" ASC{lock}"
+                        );
+                        sqlx::query_as(&sql)
+                            .bind(workspace_id)
+                            .bind(project_id)
+                            .bind(hex)
+                            .fetch_optional(connection)
+                            .await?
+                    }
+                };
+                row.map(|row| {
+                    (
+                        LookupRow {
+                            label: row.label,
+                            recorded_at: row.recorded_at,
+                            retention_due_at: row.retention_due_at,
+                            tombstoned_at: row.tombstoned_at,
+                        },
+                        CanonicalLockKey::GitLabIdentity(project_id, row.pk_text),
+                    )
+                })
+            }
+            Some(PeopleRecordRef::GitLabMrAuthor {
+                project_id,
+                merge_request_iid,
+            }) => {
+                let lock = if for_share { " FOR SHARE" } else { "" };
+                let sql = format!(
+                    "SELECT (author_username || ' !' || merge_request_iid::text) AS label,
+                            updated_at AS recorded_at,
+                            retention_due_at,
+                            NULL::timestamptz AS tombstoned_at
+                     FROM gitlab_observed_mrs
+                     WHERE workspace_id = $1 AND project_id = $2 AND merge_request_iid = $3{lock}"
+                );
+                sqlx::query_as::<_, LookupRow>(&sql)
+                    .bind(workspace_id)
+                    .bind(project_id)
+                    .bind(merge_request_iid)
+                    .fetch_optional(connection)
+                    .await?
+                    .map(|row| {
+                        (
+                            row,
+                            CanonicalLockKey::GitLabMrAuthor(project_id, merge_request_iid),
+                        )
+                    })
+            }
+            Some(PeopleRecordRef::GitLabRetrospectiveApproval {
+                project_id,
+                merge_request_iid,
+            }) => {
+                let lock = if for_share { " FOR SHARE" } else { "" };
+                let sql = format!(
+                    "SELECT (approver_gitlab_username || ' !' || merge_request_iid::text) AS label,
+                            approved_at AS recorded_at,
+                            retention_due_at,
+                            NULL::timestamptz AS tombstoned_at
+                     FROM gitlab_retrospective_approvals
+                     WHERE workspace_id = $1 AND project_id = $2 AND merge_request_iid = $3{lock}"
+                );
+                sqlx::query_as::<_, LookupRow>(&sql)
+                    .bind(workspace_id)
+                    .bind(project_id)
+                    .bind(merge_request_iid)
+                    .fetch_optional(connection)
+                    .await?
+                    .map(|row| {
+                        (
+                            row,
+                            CanonicalLockKey::GitLabRetrospectiveApproval(
+                                project_id,
+                                merge_request_iid,
+                            ),
+                        )
+                    })
             }
             None => return Ok(None),
         },
@@ -772,20 +963,22 @@ async fn lookup_record_inner(
                  FROM access_events
                  WHERE workspace_id = $1 AND id = $2"
             };
-            sqlx::query_as(sql)
+            sqlx::query_as::<_, LookupRow>(sql)
                 .bind(workspace_id)
                 .bind(event_id)
                 .fetch_optional(connection)
                 .await?
+                .map(|row| (row, CanonicalLockKey::ActivityLog(event_id)))
         }
     };
 
-    Ok(row.map(|row| RecordMeta {
+    Ok(found.map(|(row, lock_key)| RecordMeta {
         record_id: record_id.to_owned(),
         label: row.label,
         recorded_at: row.recorded_at,
         retention_due_at: row.retention_due_at,
         tombstoned_at: row.tombstoned_at,
+        lock_key,
     }))
 }
 
@@ -795,7 +988,7 @@ async fn lookup_record_inner(
     operation_id = "getRecordRetentionStatus",
     params(
         ("evidence_class" = EvidenceRetentionClass, Path, description = "Evidence retention class"),
-        ("record_id" = String, Path, description = "Record identifier within the evidence class")
+        ("record_id" = String, Path, description = "Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, or `gitlab_retrospective_approval:<project_id>:<mr_iid>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log)")
     ),
     responses(
         (status = 200, description = "Scheduled retention date, tombstone timestamp, and active holders for the record", body = RecordRetentionStatusResponse),

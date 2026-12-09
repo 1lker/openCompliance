@@ -68,13 +68,15 @@ use super::{
     holders::evaluate_blockers,
     rules::RunRow,
     types::{
-        ConnectorReceiptRecordRef, DEFAULT_PREVIEW_LIMIT, DeletionTrigger, EvidenceRetentionClass,
-        MAX_PREVIEW_LIMIT, PAGE_SIZE, PeopleRecordRef, RetentionHeldItem, RetentionPreviewItem,
-        RetentionPreviewQuery, RetentionPreviewResponse, RetentionRunResponse, RetentionRunSummary,
-        RetentionTombstone, RetentionTombstonePage, RunRetentionRequest, TombstoneQuery,
-        bind_actor, canonical_request_digest, canonical_sha256_prefixed,
-        parse_connector_receipt_record_id, parse_document_version_record_id,
-        parse_people_record_id,
+        CanonicalLockKey, ConnectorReceiptRecordRef, DEFAULT_PREVIEW_LIMIT, DeletionTrigger,
+        EvidenceRetentionClass, MAX_PREVIEW_LIMIT, PAGE_SIZE, PeopleRecordRef, RetentionHeldItem,
+        RetentionPreviewItem, RetentionPreviewQuery, RetentionPreviewResponse,
+        RetentionRunResponse, RetentionRunSummary, RetentionTombstone, RetentionTombstonePage,
+        RunRetentionRequest, TextKeyRef, TombstoneQuery, bind_actor, canonical_request_digest,
+        canonical_sha256_prefixed, format_azure_devops_identity_record_id,
+        format_azure_devops_pr_author_record_id, format_bitbucket_identity_record_id,
+        format_gitlab_identity_record_id, parse_connector_receipt_record_id,
+        parse_document_version_record_id, parse_people_record_id,
     },
 };
 use crate::{
@@ -95,11 +97,56 @@ struct DueCandidate {
     label: String,
     recorded_at: DateTime<Utc>,
     retention_due_at: DateTime<Utc>,
+    lock_key: CanonicalLockKey,
 }
 
 #[derive(FromRow)]
-struct CandidateSqlRow {
-    record_id: String,
+struct TextPkCandidateRow {
+    pk_text: String,
+    label: String,
+    recorded_at: DateTime<Utc>,
+    retention_due_at: DateTime<Utc>,
+}
+
+#[derive(FromRow)]
+struct DocCandidateRow {
+    document_id: i64,
+    version: i32,
+    label: String,
+    recorded_at: DateTime<Utc>,
+    retention_due_at: DateTime<Utc>,
+}
+
+#[derive(FromRow)]
+struct TextIntPkCandidateRow {
+    pk_text: String,
+    pk_int: i64,
+    label: String,
+    recorded_at: DateTime<Utc>,
+    retention_due_at: DateTime<Utc>,
+}
+
+#[derive(FromRow)]
+struct IntTextPkCandidateRow {
+    pk_int: i64,
+    pk_text: String,
+    label: String,
+    recorded_at: DateTime<Utc>,
+    retention_due_at: DateTime<Utc>,
+}
+
+#[derive(FromRow)]
+struct IntIntPkCandidateRow {
+    pk_a: i64,
+    pk_b: i64,
+    label: String,
+    recorded_at: DateTime<Utc>,
+    retention_due_at: DateTime<Utc>,
+}
+
+#[derive(FromRow)]
+struct IntPkCandidateRow {
+    pk_int: i64,
     label: String,
     recorded_at: DateTime<Utc>,
     retention_due_at: DateTime<Utc>,
@@ -288,70 +335,14 @@ async fn due_candidates(
     for &class in classes {
         match class {
             EvidenceRetentionClass::ConnectorReceipts => {
-                let rows: Vec<CandidateSqlRow> = sqlx::query_as(
-                    "SELECT record_id, label, recorded_at, retention_due_at FROM (
-                         SELECT id AS record_id, title AS label, checked_at AS recorded_at, retention_due_at
-                         FROM checks
-                         WHERE workspace_id = $1
-                           AND tombstoned_at IS NULL
-                           AND retention_due_at IS NOT NULL
-                           AND retention_due_at <= statement_timestamp()
-                         UNION ALL
-                         SELECT ('azure_devops_identity:' || identity_key) AS record_id,
-                                COALESCE(principal_name, mail_address, identity_key) AS label,
-                                last_seen_at AS recorded_at,
-                                retention_due_at
-                         FROM azure_devops_identities
-                         WHERE workspace_id = $1
-                           AND retention_due_at IS NOT NULL
-                           AND retention_due_at <= statement_timestamp()
-                         UNION ALL
-                         SELECT ('azure_devops_pr_author:' || repository_id || ':' || pull_request_id::text) AS record_id,
-                                COALESCE(created_by_unique_name, created_by_id, repository_id || ' #' || pull_request_id::text) AS label,
-                                updated_at AS recorded_at,
-                                retention_due_at
-                         FROM azure_devops_pr_authors
-                         WHERE workspace_id = $1
-                           AND retention_due_at IS NOT NULL
-                           AND retention_due_at <= statement_timestamp()
-                         UNION ALL
-                         SELECT ('bitbucket_identity:' || user_uuid) AS record_id,
-                                COALESCE(display_name, account_id, user_uuid) AS label,
-                                last_seen_at AS recorded_at,
-                                retention_due_at
-                         FROM bitbucket_workspace_identities
-                         WHERE workspace_id = $1
-                           AND retention_due_at IS NOT NULL
-                           AND retention_due_at <= statement_timestamp()
-                         UNION ALL
-                         SELECT ('gitlab_identity:' || project_id::text || ':' || username_lower) AS record_id,
-                                username AS label,
-                                last_seen_at AS recorded_at,
-                                retention_due_at
-                         FROM gitlab_project_identities
-                         WHERE workspace_id = $1
-                           AND retention_due_at IS NOT NULL
-                           AND retention_due_at <= statement_timestamp()
-                         UNION ALL
-                         SELECT ('gitlab_mr_author:' || project_id::text || ':' || merge_request_iid::text) AS record_id,
-                                (author_username || ' !' || merge_request_iid::text) AS label,
-                                updated_at AS recorded_at,
-                                retention_due_at
-                         FROM gitlab_observed_mrs
-                         WHERE workspace_id = $1
-                           AND retention_due_at IS NOT NULL
-                           AND retention_due_at <= statement_timestamp()
-                         UNION ALL
-                         SELECT ('gitlab_retrospective_approval:' || project_id::text || ':' || merge_request_iid::text) AS record_id,
-                                (approver_gitlab_username || ' !' || merge_request_iid::text) AS label,
-                                approved_at AS recorded_at,
-                                retention_due_at
-                         FROM gitlab_retrospective_approvals
-                         WHERE workspace_id = $1
-                           AND retention_due_at IS NOT NULL
-                           AND retention_due_at <= statement_timestamp()
-                     ) due_connector
-                     ORDER BY retention_due_at ASC, record_id ASC",
+                let rows: Vec<TextPkCandidateRow> = sqlx::query_as(
+                    "SELECT id AS pk_text, title AS label, checked_at AS recorded_at, retention_due_at
+                     FROM checks
+                     WHERE workspace_id = $1
+                       AND tombstoned_at IS NULL
+                       AND retention_due_at IS NOT NULL
+                       AND retention_due_at <= statement_timestamp()
+                     ORDER BY retention_due_at ASC, id COLLATE \"C\" ASC",
                 )
                 .bind(workspace_id)
                 .fetch_all(&mut *connection)
@@ -359,7 +350,8 @@ async fn due_candidates(
                 for row in rows {
                     out.push(DueCandidate {
                         evidence_class: class,
-                        record_id: row.record_id,
+                        lock_key: CanonicalLockKey::Check(row.pk_text.clone()),
+                        record_id: row.pk_text,
                         label: row.label,
                         recorded_at: row.recorded_at,
                         retention_due_at: row.retention_due_at,
@@ -367,8 +359,9 @@ async fn due_candidates(
                 }
             }
             EvidenceRetentionClass::UploadedDocuments => {
-                let rows: Vec<CandidateSqlRow> = sqlx::query_as(
-                    "SELECT (v.document_id::text || ':v' || v.version::text) AS record_id,
+                let rows: Vec<DocCandidateRow> = sqlx::query_as(
+                    "SELECT v.document_id,
+                            v.version,
                             (d.title || ' v' || v.version::text) AS label,
                             v.uploaded_at AS recorded_at,
                             v.retention_due_at
@@ -387,16 +380,17 @@ async fn due_candidates(
                 for row in rows {
                     out.push(DueCandidate {
                         evidence_class: class,
-                        record_id: row.record_id,
+                        record_id: format!("{}:v{}", row.document_id, row.version),
                         label: row.label,
                         recorded_at: row.recorded_at,
                         retention_due_at: row.retention_due_at,
+                        lock_key: CanonicalLockKey::DocumentVersion(row.document_id, row.version),
                     });
                 }
             }
             EvidenceRetentionClass::PeopleRecords => {
-                let profiles: Vec<CandidateSqlRow> = sqlx::query_as(
-                    "SELECT ('member:' || member_id) AS record_id,
+                let profiles: Vec<TextPkCandidateRow> = sqlx::query_as(
+                    "SELECT member_id AS pk_text,
                             COALESCE(display_name, member_id) AS label,
                             deactivated_at AS recorded_at,
                             retention_due_at
@@ -406,13 +400,24 @@ async fn due_candidates(
                        AND tombstoned_at IS NULL
                        AND retention_due_at IS NOT NULL
                        AND retention_due_at <= statement_timestamp()
-                     ORDER BY retention_due_at ASC, member_id ASC",
+                     ORDER BY retention_due_at ASC, member_id COLLATE \"C\" ASC",
                 )
                 .bind(workspace_id)
                 .fetch_all(&mut *connection)
                 .await?;
-                let google_admins: Vec<CandidateSqlRow> = sqlx::query_as(
-                    "SELECT ('google_admin:' || user_id) AS record_id,
+                for row in profiles {
+                    out.push(DueCandidate {
+                        evidence_class: class,
+                        record_id: format!("member:{}", row.pk_text),
+                        label: row.label,
+                        recorded_at: row.recorded_at,
+                        retention_due_at: row.retention_due_at,
+                        lock_key: CanonicalLockKey::MemberProfile(row.pk_text),
+                    });
+                }
+
+                let google_admins: Vec<TextPkCandidateRow> = sqlx::query_as(
+                    "SELECT user_id AS pk_text,
                             COALESCE(full_name, primary_email, user_id) AS label,
                             read_at AS recorded_at,
                             retention_due_at
@@ -420,13 +425,24 @@ async fn due_candidates(
                      WHERE workspace_id = $1
                        AND retention_due_at IS NOT NULL
                        AND retention_due_at <= statement_timestamp()
-                     ORDER BY retention_due_at ASC, user_id ASC",
+                     ORDER BY retention_due_at ASC, user_id COLLATE \"C\" ASC",
                 )
                 .bind(workspace_id)
                 .fetch_all(&mut *connection)
                 .await?;
-                let rosters: Vec<CandidateSqlRow> = sqlx::query_as(
-                    "SELECT ('hr_roster:' || provider) AS record_id,
+                for row in google_admins {
+                    out.push(DueCandidate {
+                        evidence_class: class,
+                        record_id: format!("google_admin:{}", row.pk_text),
+                        label: row.label,
+                        recorded_at: row.recorded_at,
+                        retention_due_at: row.retention_due_at,
+                        lock_key: CanonicalLockKey::GoogleAdmin(row.pk_text),
+                    });
+                }
+
+                let rosters: Vec<TextPkCandidateRow> = sqlx::query_as(
+                    "SELECT provider AS pk_text,
                             ('HR roster (' || provider || ')') AS label,
                             as_of AS recorded_at,
                             retention_due_at
@@ -434,24 +450,187 @@ async fn due_candidates(
                      WHERE workspace_id = $1
                        AND retention_due_at IS NOT NULL
                        AND retention_due_at <= statement_timestamp()
-                     ORDER BY retention_due_at ASC, provider ASC",
+                     ORDER BY retention_due_at ASC, provider COLLATE \"C\" ASC",
                 )
                 .bind(workspace_id)
                 .fetch_all(&mut *connection)
                 .await?;
-                for row in profiles.into_iter().chain(google_admins).chain(rosters) {
+                for row in rosters {
                     out.push(DueCandidate {
                         evidence_class: class,
-                        record_id: row.record_id,
+                        record_id: format!("hr_roster:{}", row.pk_text),
                         label: row.label,
                         recorded_at: row.recorded_at,
                         retention_due_at: row.retention_due_at,
+                        lock_key: CanonicalLockKey::HrRoster(row.pk_text),
+                    });
+                }
+
+                let ado_identities: Vec<TextPkCandidateRow> = sqlx::query_as(
+                    "SELECT identity_key AS pk_text,
+                            COALESCE(principal_name, mail_address, identity_key) AS label,
+                            last_seen_at AS recorded_at,
+                            retention_due_at
+                     FROM azure_devops_identities
+                     WHERE workspace_id = $1
+                       AND retention_due_at IS NOT NULL
+                       AND retention_due_at <= statement_timestamp()
+                     ORDER BY retention_due_at ASC, identity_key COLLATE \"C\" ASC",
+                )
+                .bind(workspace_id)
+                .fetch_all(&mut *connection)
+                .await?;
+                for row in ado_identities {
+                    out.push(DueCandidate {
+                        evidence_class: class,
+                        record_id: format_azure_devops_identity_record_id(&row.pk_text),
+                        label: row.label,
+                        recorded_at: row.recorded_at,
+                        retention_due_at: row.retention_due_at,
+                        lock_key: CanonicalLockKey::AzureDevOpsIdentity(row.pk_text),
+                    });
+                }
+
+                let ado_authors: Vec<TextIntPkCandidateRow> = sqlx::query_as(
+                    "SELECT repository_id AS pk_text,
+                            pull_request_id AS pk_int,
+                            COALESCE(created_by_unique_name, created_by_id, repository_id || ' #' || pull_request_id::text) AS label,
+                            updated_at AS recorded_at,
+                            retention_due_at
+                     FROM azure_devops_pr_authors
+                     WHERE workspace_id = $1
+                       AND retention_due_at IS NOT NULL
+                       AND retention_due_at <= statement_timestamp()
+                     ORDER BY retention_due_at ASC, repository_id COLLATE \"C\" ASC, pull_request_id ASC",
+                )
+                .bind(workspace_id)
+                .fetch_all(&mut *connection)
+                .await?;
+                for row in ado_authors {
+                    out.push(DueCandidate {
+                        evidence_class: class,
+                        record_id: format_azure_devops_pr_author_record_id(
+                            &row.pk_text,
+                            row.pk_int,
+                        ),
+                        label: row.label,
+                        recorded_at: row.recorded_at,
+                        retention_due_at: row.retention_due_at,
+                        lock_key: CanonicalLockKey::AzureDevOpsPrAuthor(row.pk_text, row.pk_int),
+                    });
+                }
+
+                let bb_identities: Vec<TextPkCandidateRow> = sqlx::query_as(
+                    "SELECT user_uuid AS pk_text,
+                            COALESCE(display_name, account_id, user_uuid) AS label,
+                            last_seen_at AS recorded_at,
+                            retention_due_at
+                     FROM bitbucket_workspace_identities
+                     WHERE workspace_id = $1
+                       AND retention_due_at IS NOT NULL
+                       AND retention_due_at <= statement_timestamp()
+                     ORDER BY retention_due_at ASC, user_uuid COLLATE \"C\" ASC",
+                )
+                .bind(workspace_id)
+                .fetch_all(&mut *connection)
+                .await?;
+                for row in bb_identities {
+                    out.push(DueCandidate {
+                        evidence_class: class,
+                        record_id: format_bitbucket_identity_record_id(&row.pk_text),
+                        label: row.label,
+                        recorded_at: row.recorded_at,
+                        retention_due_at: row.retention_due_at,
+                        lock_key: CanonicalLockKey::BitbucketIdentity(row.pk_text),
+                    });
+                }
+
+                let gl_identities: Vec<IntTextPkCandidateRow> = sqlx::query_as(
+                    "SELECT project_id AS pk_int,
+                            username_lower AS pk_text,
+                            username AS label,
+                            last_seen_at AS recorded_at,
+                            retention_due_at
+                     FROM gitlab_project_identities
+                     WHERE workspace_id = $1
+                       AND retention_due_at IS NOT NULL
+                       AND retention_due_at <= statement_timestamp()
+                     ORDER BY retention_due_at ASC, project_id ASC, username_lower COLLATE \"C\" ASC",
+                )
+                .bind(workspace_id)
+                .fetch_all(&mut *connection)
+                .await?;
+                for row in gl_identities {
+                    out.push(DueCandidate {
+                        evidence_class: class,
+                        record_id: format_gitlab_identity_record_id(row.pk_int, &row.pk_text),
+                        label: row.label,
+                        recorded_at: row.recorded_at,
+                        retention_due_at: row.retention_due_at,
+                        lock_key: CanonicalLockKey::GitLabIdentity(row.pk_int, row.pk_text),
+                    });
+                }
+
+                let gl_mrs: Vec<IntIntPkCandidateRow> = sqlx::query_as(
+                    "SELECT project_id AS pk_a,
+                            merge_request_iid AS pk_b,
+                            (author_username || ' !' || merge_request_iid::text) AS label,
+                            updated_at AS recorded_at,
+                            retention_due_at
+                     FROM gitlab_observed_mrs
+                     WHERE workspace_id = $1
+                       AND retention_due_at IS NOT NULL
+                       AND retention_due_at <= statement_timestamp()
+                     ORDER BY retention_due_at ASC, project_id ASC, merge_request_iid ASC",
+                )
+                .bind(workspace_id)
+                .fetch_all(&mut *connection)
+                .await?;
+                for row in gl_mrs {
+                    out.push(DueCandidate {
+                        evidence_class: class,
+                        record_id: format!("gitlab_mr_author:{}:{}", row.pk_a, row.pk_b),
+                        label: row.label,
+                        recorded_at: row.recorded_at,
+                        retention_due_at: row.retention_due_at,
+                        lock_key: CanonicalLockKey::GitLabMrAuthor(row.pk_a, row.pk_b),
+                    });
+                }
+
+                let gl_approvals: Vec<IntIntPkCandidateRow> = sqlx::query_as(
+                    "SELECT project_id AS pk_a,
+                            merge_request_iid AS pk_b,
+                            (approver_gitlab_username || ' !' || merge_request_iid::text) AS label,
+                            approved_at AS recorded_at,
+                            retention_due_at
+                     FROM gitlab_retrospective_approvals
+                     WHERE workspace_id = $1
+                       AND retention_due_at IS NOT NULL
+                       AND retention_due_at <= statement_timestamp()
+                     ORDER BY retention_due_at ASC, project_id ASC, merge_request_iid ASC",
+                )
+                .bind(workspace_id)
+                .fetch_all(&mut *connection)
+                .await?;
+                for row in gl_approvals {
+                    out.push(DueCandidate {
+                        evidence_class: class,
+                        record_id: format!(
+                            "gitlab_retrospective_approval:{}:{}",
+                            row.pk_a, row.pk_b
+                        ),
+                        label: row.label,
+                        recorded_at: row.recorded_at,
+                        retention_due_at: row.retention_due_at,
+                        lock_key: CanonicalLockKey::GitLabRetrospectiveApproval(
+                            row.pk_a, row.pk_b,
+                        ),
                     });
                 }
             }
             EvidenceRetentionClass::ActivityLog => {
-                let rows: Vec<CandidateSqlRow> = sqlx::query_as(
-                    "SELECT id::text AS record_id,
+                let rows: Vec<IntPkCandidateRow> = sqlx::query_as(
+                    "SELECT id AS pk_int,
                             (kind || ' #' || id::text) AS label,
                             occurred_at AS recorded_at,
                             retention_due_at
@@ -467,10 +646,11 @@ async fn due_candidates(
                 for row in rows {
                     out.push(DueCandidate {
                         evidence_class: class,
-                        record_id: row.record_id,
+                        record_id: row.pk_int.to_string(),
                         label: row.label,
                         recorded_at: row.recorded_at,
                         retention_due_at: row.retention_due_at,
+                        lock_key: CanonicalLockKey::ActivityLog(row.pk_int),
                     });
                 }
             }
@@ -499,6 +679,7 @@ struct CheckHashRow {
 
 #[derive(FromRow)]
 struct AdoIdentityHashRow {
+    identity_key: String,
     identity_id: Option<String>,
     principal_name: Option<String>,
     mail_address: Option<String>,
@@ -508,6 +689,7 @@ struct AdoIdentityHashRow {
 
 #[derive(FromRow)]
 struct AdoPrAuthorHashRow {
+    repository_id: String,
     created_by_id: Option<String>,
     created_by_unique_name: Option<String>,
     updated_at: DateTime<Utc>,
@@ -516,6 +698,7 @@ struct AdoPrAuthorHashRow {
 
 #[derive(FromRow)]
 struct BitbucketIdentityHashRow {
+    user_uuid: String,
     account_id: Option<String>,
     display_name: Option<String>,
     last_seen_at: DateTime<Utc>,
@@ -524,6 +707,7 @@ struct BitbucketIdentityHashRow {
 
 #[derive(FromRow)]
 struct GitLabIdentityHashRow {
+    username_lower: String,
     gitlab_user_id: Option<i64>,
     username: String,
     last_seen_at: DateTime<Utc>,
@@ -687,167 +871,6 @@ pub async fn compute_original_digest(
                     }));
                     Ok(Some((digest, check.checked_at, check.retention_due_at)))
                 }
-                Some(ConnectorReceiptRecordRef::AzureDevOpsIdentity(identity_key)) => {
-                    let Some(row) = sqlx::query_as::<_, AdoIdentityHashRow>(
-                    "SELECT identity_id, principal_name, mail_address, last_seen_at, retention_due_at
-                     FROM azure_devops_identities
-                     WHERE workspace_id = $1 AND identity_key = $2",
-                )
-                .bind(workspace_id)
-                .bind(identity_key)
-                .fetch_optional(connection)
-                .await?
-                else {
-                    return Ok(None);
-                };
-                    let digest = canonical_sha256_prefixed(&json!({
-                        "workspaceId": workspace_id,
-                        "table": "azure_devops_identities",
-                        "identityKey": identity_key,
-                        "identityId": row.identity_id,
-                        "principalName": row.principal_name,
-                        "mailAddress": row.mail_address,
-                        "lastSeenAt": row.last_seen_at,
-                    }));
-                    Ok(Some((digest, row.last_seen_at, row.retention_due_at)))
-                }
-                Some(ConnectorReceiptRecordRef::AzureDevOpsPrAuthor {
-                    repository_id,
-                    pull_request_id,
-                }) => {
-                    let Some(row) = sqlx::query_as::<_, AdoPrAuthorHashRow>(
-                        "SELECT created_by_id, created_by_unique_name, updated_at, retention_due_at
-                     FROM azure_devops_pr_authors
-                     WHERE workspace_id = $1 AND repository_id = $2 AND pull_request_id = $3",
-                    )
-                    .bind(workspace_id)
-                    .bind(repository_id)
-                    .bind(pull_request_id)
-                    .fetch_optional(connection)
-                    .await?
-                    else {
-                        return Ok(None);
-                    };
-                    let digest = canonical_sha256_prefixed(&json!({
-                        "workspaceId": workspace_id,
-                        "table": "azure_devops_pr_authors",
-                        "repositoryId": repository_id,
-                        "pullRequestId": pull_request_id,
-                        "createdById": row.created_by_id,
-                        "createdByUniqueName": row.created_by_unique_name,
-                        "updatedAt": row.updated_at,
-                    }));
-                    Ok(Some((digest, row.updated_at, row.retention_due_at)))
-                }
-                Some(ConnectorReceiptRecordRef::BitbucketIdentity(user_uuid)) => {
-                    let Some(row) = sqlx::query_as::<_, BitbucketIdentityHashRow>(
-                        "SELECT account_id, display_name, last_seen_at, retention_due_at
-                     FROM bitbucket_workspace_identities
-                     WHERE workspace_id = $1 AND user_uuid = $2",
-                    )
-                    .bind(workspace_id)
-                    .bind(user_uuid)
-                    .fetch_optional(connection)
-                    .await?
-                    else {
-                        return Ok(None);
-                    };
-                    let digest = canonical_sha256_prefixed(&json!({
-                        "workspaceId": workspace_id,
-                        "table": "bitbucket_workspace_identities",
-                        "userUuid": user_uuid,
-                        "accountId": row.account_id,
-                        "displayName": row.display_name,
-                        "lastSeenAt": row.last_seen_at,
-                    }));
-                    Ok(Some((digest, row.last_seen_at, row.retention_due_at)))
-                }
-                Some(ConnectorReceiptRecordRef::GitLabIdentity {
-                    project_id,
-                    username_lower,
-                }) => {
-                    let Some(row) = sqlx::query_as::<_, GitLabIdentityHashRow>(
-                        "SELECT gitlab_user_id, username, last_seen_at, retention_due_at
-                     FROM gitlab_project_identities
-                     WHERE workspace_id = $1 AND project_id = $2 AND username_lower = $3",
-                    )
-                    .bind(workspace_id)
-                    .bind(project_id)
-                    .bind(username_lower)
-                    .fetch_optional(connection)
-                    .await?
-                    else {
-                        return Ok(None);
-                    };
-                    let digest = canonical_sha256_prefixed(&json!({
-                        "workspaceId": workspace_id,
-                        "table": "gitlab_project_identities",
-                        "projectId": project_id,
-                        "usernameLower": username_lower,
-                        "gitlabUserId": row.gitlab_user_id,
-                        "username": row.username,
-                        "lastSeenAt": row.last_seen_at,
-                    }));
-                    Ok(Some((digest, row.last_seen_at, row.retention_due_at)))
-                }
-                Some(ConnectorReceiptRecordRef::GitLabMrAuthor {
-                    project_id,
-                    merge_request_iid,
-                }) => {
-                    let Some(row) = sqlx::query_as::<_, GitLabMrAuthorHashRow>(
-                        "SELECT author_user_id, author_username, updated_at, retention_due_at
-                     FROM gitlab_observed_mrs
-                     WHERE workspace_id = $1 AND project_id = $2 AND merge_request_iid = $3",
-                    )
-                    .bind(workspace_id)
-                    .bind(project_id)
-                    .bind(merge_request_iid)
-                    .fetch_optional(connection)
-                    .await?
-                    else {
-                        return Ok(None);
-                    };
-                    let digest = canonical_sha256_prefixed(&json!({
-                        "workspaceId": workspace_id,
-                        "table": "gitlab_observed_mrs",
-                        "projectId": project_id,
-                        "mergeRequestIid": merge_request_iid,
-                        "authorUserId": row.author_user_id,
-                        "authorUsername": row.author_username,
-                        "updatedAt": row.updated_at,
-                    }));
-                    Ok(Some((digest, row.updated_at, row.retention_due_at)))
-                }
-                Some(ConnectorReceiptRecordRef::GitLabRetrospectiveApproval {
-                    project_id,
-                    merge_request_iid,
-                }) => {
-                    let Some(row) = sqlx::query_as::<_, GitLabApprovalHashRow>(
-                        "SELECT approver_member_id, approver_gitlab_username, approver_email,
-                            approved_at, retention_due_at
-                     FROM gitlab_retrospective_approvals
-                     WHERE workspace_id = $1 AND project_id = $2 AND merge_request_iid = $3",
-                    )
-                    .bind(workspace_id)
-                    .bind(project_id)
-                    .bind(merge_request_iid)
-                    .fetch_optional(connection)
-                    .await?
-                    else {
-                        return Ok(None);
-                    };
-                    let digest = canonical_sha256_prefixed(&json!({
-                        "workspaceId": workspace_id,
-                        "table": "gitlab_retrospective_approvals",
-                        "projectId": project_id,
-                        "mergeRequestIid": merge_request_iid,
-                        "approverMemberId": row.approver_member_id,
-                        "approverGitlabUsername": row.approver_gitlab_username,
-                        "approverEmail": row.approver_email,
-                        "approvedAt": row.approved_at,
-                    }));
-                    Ok(Some((digest, row.approved_at, row.retention_due_at)))
-                }
                 None => Ok(None),
             }
         }
@@ -965,6 +988,247 @@ pub async fn compute_original_digest(
                 }));
                 Ok(Some((digest, row.as_of, row.retention_due_at)))
             }
+            Some(PeopleRecordRef::AzureDevOpsIdentity(key)) => {
+                let Some(row) = (match key {
+                    TextKeyRef::Exact(identity_key) => {
+                        sqlx::query_as::<_, AdoIdentityHashRow>(
+                            "SELECT identity_key, identity_id, principal_name, mail_address,
+                                    last_seen_at, retention_due_at
+                             FROM azure_devops_identities
+                             WHERE workspace_id = $1 AND identity_key = $2",
+                        )
+                        .bind(workspace_id)
+                        .bind(identity_key)
+                        .fetch_optional(connection)
+                        .await?
+                    }
+                    TextKeyRef::Sha256(hex) => {
+                        sqlx::query_as::<_, AdoIdentityHashRow>(
+                            "SELECT identity_key, identity_id, principal_name, mail_address,
+                                    last_seen_at, retention_due_at
+                             FROM azure_devops_identities
+                             WHERE workspace_id = $1
+                               AND encode(sha256(convert_to(identity_key, 'UTF8')), 'hex') = $2
+                               AND (char_length('azure_devops_identity:' || identity_key) > 256
+                                    OR identity_key LIKE 'sha256:%')
+                             ORDER BY identity_key COLLATE \"C\" ASC",
+                        )
+                        .bind(workspace_id)
+                        .bind(hex)
+                        .fetch_optional(connection)
+                        .await?
+                    }
+                }) else {
+                    return Ok(None);
+                };
+                let digest = canonical_sha256_prefixed(&json!({
+                    "workspaceId": workspace_id,
+                    "table": "azure_devops_identities",
+                    "identityKey": row.identity_key,
+                    "identityId": row.identity_id,
+                    "principalName": row.principal_name,
+                    "mailAddress": row.mail_address,
+                    "lastSeenAt": row.last_seen_at,
+                }));
+                Ok(Some((digest, row.last_seen_at, row.retention_due_at)))
+            }
+            Some(PeopleRecordRef::AzureDevOpsPrAuthor {
+                repository_id,
+                pull_request_id,
+            }) => {
+                let Some(row) = (match repository_id {
+                    TextKeyRef::Exact(repo_id) => {
+                        sqlx::query_as::<_, AdoPrAuthorHashRow>(
+                            "SELECT repository_id, created_by_id, created_by_unique_name,
+                                    updated_at, retention_due_at
+                             FROM azure_devops_pr_authors
+                             WHERE workspace_id = $1 AND repository_id = $2 AND pull_request_id = $3",
+                        )
+                        .bind(workspace_id)
+                        .bind(repo_id)
+                        .bind(pull_request_id)
+                        .fetch_optional(connection)
+                        .await?
+                    }
+                    TextKeyRef::Sha256(hex) => {
+                        sqlx::query_as::<_, AdoPrAuthorHashRow>(
+                            "SELECT repository_id, created_by_id, created_by_unique_name,
+                                    updated_at, retention_due_at
+                             FROM azure_devops_pr_authors
+                             WHERE workspace_id = $1
+                               AND pull_request_id = $3
+                               AND encode(sha256(convert_to(repository_id, 'UTF8')), 'hex') = $2
+                               AND (char_length('azure_devops_pr_author:' || repository_id || ':' || pull_request_id::text) > 256
+                                    OR repository_id LIKE 'sha256:%')
+                             ORDER BY repository_id COLLATE \"C\" ASC, pull_request_id ASC",
+                        )
+                        .bind(workspace_id)
+                        .bind(hex)
+                        .bind(pull_request_id)
+                        .fetch_optional(connection)
+                        .await?
+                    }
+                }) else {
+                    return Ok(None);
+                };
+                let digest = canonical_sha256_prefixed(&json!({
+                    "workspaceId": workspace_id,
+                    "table": "azure_devops_pr_authors",
+                    "repositoryId": row.repository_id,
+                    "pullRequestId": pull_request_id,
+                    "createdById": row.created_by_id,
+                    "createdByUniqueName": row.created_by_unique_name,
+                    "updatedAt": row.updated_at,
+                }));
+                Ok(Some((digest, row.updated_at, row.retention_due_at)))
+            }
+            Some(PeopleRecordRef::BitbucketIdentity(key)) => {
+                let Some(row) = (match key {
+                    TextKeyRef::Exact(user_uuid) => {
+                        sqlx::query_as::<_, BitbucketIdentityHashRow>(
+                            "SELECT user_uuid, account_id, display_name, last_seen_at, retention_due_at
+                             FROM bitbucket_workspace_identities
+                             WHERE workspace_id = $1 AND user_uuid = $2",
+                        )
+                        .bind(workspace_id)
+                        .bind(user_uuid)
+                        .fetch_optional(connection)
+                        .await?
+                    }
+                    TextKeyRef::Sha256(hex) => {
+                        sqlx::query_as::<_, BitbucketIdentityHashRow>(
+                            "SELECT user_uuid, account_id, display_name, last_seen_at, retention_due_at
+                             FROM bitbucket_workspace_identities
+                             WHERE workspace_id = $1
+                               AND encode(sha256(convert_to(user_uuid, 'UTF8')), 'hex') = $2
+                               AND (char_length('bitbucket_identity:' || user_uuid) > 256
+                                    OR user_uuid LIKE 'sha256:%')
+                             ORDER BY user_uuid COLLATE \"C\" ASC",
+                        )
+                        .bind(workspace_id)
+                        .bind(hex)
+                        .fetch_optional(connection)
+                        .await?
+                    }
+                }) else {
+                    return Ok(None);
+                };
+                let digest = canonical_sha256_prefixed(&json!({
+                    "workspaceId": workspace_id,
+                    "table": "bitbucket_workspace_identities",
+                    "userUuid": row.user_uuid,
+                    "accountId": row.account_id,
+                    "displayName": row.display_name,
+                    "lastSeenAt": row.last_seen_at,
+                }));
+                Ok(Some((digest, row.last_seen_at, row.retention_due_at)))
+            }
+            Some(PeopleRecordRef::GitLabIdentity {
+                project_id,
+                username_lower,
+            }) => {
+                let Some(row) = (match username_lower {
+                    TextKeyRef::Exact(username) => {
+                        sqlx::query_as::<_, GitLabIdentityHashRow>(
+                            "SELECT username_lower, gitlab_user_id, username, last_seen_at, retention_due_at
+                             FROM gitlab_project_identities
+                             WHERE workspace_id = $1 AND project_id = $2 AND username_lower = $3",
+                        )
+                        .bind(workspace_id)
+                        .bind(project_id)
+                        .bind(username)
+                        .fetch_optional(connection)
+                        .await?
+                    }
+                    TextKeyRef::Sha256(hex) => {
+                        sqlx::query_as::<_, GitLabIdentityHashRow>(
+                            "SELECT username_lower, gitlab_user_id, username, last_seen_at, retention_due_at
+                             FROM gitlab_project_identities
+                             WHERE workspace_id = $1
+                               AND project_id = $2
+                               AND encode(sha256(convert_to(username_lower, 'UTF8')), 'hex') = $3
+                               AND (char_length('gitlab_identity:' || project_id::text || ':' || username_lower) > 256
+                                    OR username_lower LIKE 'sha256:%')
+                             ORDER BY project_id ASC, username_lower COLLATE \"C\" ASC",
+                        )
+                        .bind(workspace_id)
+                        .bind(project_id)
+                        .bind(hex)
+                        .fetch_optional(connection)
+                        .await?
+                    }
+                }) else {
+                    return Ok(None);
+                };
+                let digest = canonical_sha256_prefixed(&json!({
+                    "workspaceId": workspace_id,
+                    "table": "gitlab_project_identities",
+                    "projectId": project_id,
+                    "usernameLower": row.username_lower,
+                    "gitlabUserId": row.gitlab_user_id,
+                    "username": row.username,
+                    "lastSeenAt": row.last_seen_at,
+                }));
+                Ok(Some((digest, row.last_seen_at, row.retention_due_at)))
+            }
+            Some(PeopleRecordRef::GitLabMrAuthor {
+                project_id,
+                merge_request_iid,
+            }) => {
+                let Some(row) = sqlx::query_as::<_, GitLabMrAuthorHashRow>(
+                    "SELECT author_user_id, author_username, updated_at, retention_due_at
+                     FROM gitlab_observed_mrs
+                     WHERE workspace_id = $1 AND project_id = $2 AND merge_request_iid = $3",
+                )
+                .bind(workspace_id)
+                .bind(project_id)
+                .bind(merge_request_iid)
+                .fetch_optional(connection)
+                .await?
+                else {
+                    return Ok(None);
+                };
+                let digest = canonical_sha256_prefixed(&json!({
+                    "workspaceId": workspace_id,
+                    "table": "gitlab_observed_mrs",
+                    "projectId": project_id,
+                    "mergeRequestIid": merge_request_iid,
+                    "authorUserId": row.author_user_id,
+                    "authorUsername": row.author_username,
+                    "updatedAt": row.updated_at,
+                }));
+                Ok(Some((digest, row.updated_at, row.retention_due_at)))
+            }
+            Some(PeopleRecordRef::GitLabRetrospectiveApproval {
+                project_id,
+                merge_request_iid,
+            }) => {
+                let Some(row) = sqlx::query_as::<_, GitLabApprovalHashRow>(
+                    "SELECT approver_member_id, approver_gitlab_username, approver_email,
+                            approved_at, retention_due_at
+                     FROM gitlab_retrospective_approvals
+                     WHERE workspace_id = $1 AND project_id = $2 AND merge_request_iid = $3",
+                )
+                .bind(workspace_id)
+                .bind(project_id)
+                .bind(merge_request_iid)
+                .fetch_optional(connection)
+                .await?
+                else {
+                    return Ok(None);
+                };
+                let digest = canonical_sha256_prefixed(&json!({
+                    "workspaceId": workspace_id,
+                    "table": "gitlab_retrospective_approvals",
+                    "projectId": project_id,
+                    "mergeRequestIid": merge_request_iid,
+                    "approverMemberId": row.approver_member_id,
+                    "approverGitlabUsername": row.approver_gitlab_username,
+                    "approverEmail": row.approver_email,
+                    "approvedAt": row.approved_at,
+                }));
+                Ok(Some((digest, row.approved_at, row.retention_due_at)))
+            }
             None => Ok(None),
         },
         EvidenceRetentionClass::ActivityLog => {
@@ -1042,6 +1306,13 @@ struct LockStateRow {
 
 #[derive(FromRow)]
 struct DueOnlyLockRow {
+    retention_due_at: Option<DateTime<Utc>>,
+    now_ts: DateTime<Utc>,
+}
+
+#[derive(FromRow)]
+struct TextPkDueLockRow {
+    pk_text: String,
     retention_due_at: Option<DateTime<Utc>>,
     now_ts: DateTime<Utc>,
 }
@@ -1409,440 +1680,6 @@ pub async fn delete_record_to_tombstone(
                         },
                     )))
                 }
-                Some(ConnectorReceiptRecordRef::AzureDevOpsIdentity(identity_key)) => {
-                    let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
-                        "SELECT retention_due_at, statement_timestamp() AS now_ts
-                     FROM azure_devops_identities
-                     WHERE workspace_id = $1 AND identity_key = $2
-                     FOR UPDATE",
-                    )
-                    .bind(params.workspace_id)
-                    .bind(identity_key)
-                    .fetch_optional(&mut *tx)
-                    .await
-                    .map_err(database_unavailable)?
-                    else {
-                        return Err(not_found());
-                    };
-                    if params.verify_due && row.retention_due_at.is_none_or(|due| due > row.now_ts)
-                    {
-                        return Ok(DeleteRecordOutcome::NoLongerDue);
-                    }
-                    if params.check_blockers {
-                        let blockers = evaluate_blockers(
-                            tx,
-                            params.workspace_id,
-                            params.evidence_class,
-                            params.record_id,
-                        )
-                        .await
-                        .map_err(database_unavailable)?;
-                        if !blockers.is_empty() {
-                            return Ok(DeleteRecordOutcome::Held(blockers));
-                        }
-                    }
-                    let Some((original_digest, recorded_at, retention_due_at)) =
-                        compute_original_digest(
-                            tx,
-                            params.workspace_id,
-                            params.evidence_class,
-                            params.record_id,
-                        )
-                        .await
-                        .map_err(database_unavailable)?
-                    else {
-                        return Err(not_found());
-                    };
-                    let tombstone = insert_tombstone(
-                        tx,
-                        &params,
-                        &original_digest,
-                        recorded_at,
-                        retention_due_at,
-                    )
-                    .await
-                    .map_err(database_unavailable)?;
-                    sqlx::query(
-                        "DELETE FROM azure_devops_identities
-                     WHERE workspace_id = $1 AND identity_key = $2",
-                    )
-                    .bind(params.workspace_id)
-                    .bind(identity_key)
-                    .execute(&mut *tx)
-                    .await
-                    .map_err(database_unavailable)?;
-                    Ok(DeleteRecordOutcome::Deleted(Box::new(
-                        DeletedRecordOutcome {
-                            tombstone,
-                            candidate_digests,
-                        },
-                    )))
-                }
-                Some(ConnectorReceiptRecordRef::AzureDevOpsPrAuthor {
-                    repository_id,
-                    pull_request_id,
-                }) => {
-                    let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
-                        "SELECT retention_due_at, statement_timestamp() AS now_ts
-                     FROM azure_devops_pr_authors
-                     WHERE workspace_id = $1 AND repository_id = $2 AND pull_request_id = $3
-                     FOR UPDATE",
-                    )
-                    .bind(params.workspace_id)
-                    .bind(repository_id)
-                    .bind(pull_request_id)
-                    .fetch_optional(&mut *tx)
-                    .await
-                    .map_err(database_unavailable)?
-                    else {
-                        return Err(not_found());
-                    };
-                    if params.verify_due && row.retention_due_at.is_none_or(|due| due > row.now_ts)
-                    {
-                        return Ok(DeleteRecordOutcome::NoLongerDue);
-                    }
-                    if params.check_blockers {
-                        let blockers = evaluate_blockers(
-                            tx,
-                            params.workspace_id,
-                            params.evidence_class,
-                            params.record_id,
-                        )
-                        .await
-                        .map_err(database_unavailable)?;
-                        if !blockers.is_empty() {
-                            return Ok(DeleteRecordOutcome::Held(blockers));
-                        }
-                    }
-                    let Some((original_digest, recorded_at, retention_due_at)) =
-                        compute_original_digest(
-                            tx,
-                            params.workspace_id,
-                            params.evidence_class,
-                            params.record_id,
-                        )
-                        .await
-                        .map_err(database_unavailable)?
-                    else {
-                        return Err(not_found());
-                    };
-                    let tombstone = insert_tombstone(
-                        tx,
-                        &params,
-                        &original_digest,
-                        recorded_at,
-                        retention_due_at,
-                    )
-                    .await
-                    .map_err(database_unavailable)?;
-                    sqlx::query(
-                        "DELETE FROM azure_devops_pr_authors
-                     WHERE workspace_id = $1 AND repository_id = $2 AND pull_request_id = $3",
-                    )
-                    .bind(params.workspace_id)
-                    .bind(repository_id)
-                    .bind(pull_request_id)
-                    .execute(&mut *tx)
-                    .await
-                    .map_err(database_unavailable)?;
-                    Ok(DeleteRecordOutcome::Deleted(Box::new(
-                        DeletedRecordOutcome {
-                            tombstone,
-                            candidate_digests,
-                        },
-                    )))
-                }
-                Some(ConnectorReceiptRecordRef::BitbucketIdentity(user_uuid)) => {
-                    let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
-                        "SELECT retention_due_at, statement_timestamp() AS now_ts
-                     FROM bitbucket_workspace_identities
-                     WHERE workspace_id = $1 AND user_uuid = $2
-                     FOR UPDATE",
-                    )
-                    .bind(params.workspace_id)
-                    .bind(user_uuid)
-                    .fetch_optional(&mut *tx)
-                    .await
-                    .map_err(database_unavailable)?
-                    else {
-                        return Err(not_found());
-                    };
-                    if params.verify_due && row.retention_due_at.is_none_or(|due| due > row.now_ts)
-                    {
-                        return Ok(DeleteRecordOutcome::NoLongerDue);
-                    }
-                    if params.check_blockers {
-                        let blockers = evaluate_blockers(
-                            tx,
-                            params.workspace_id,
-                            params.evidence_class,
-                            params.record_id,
-                        )
-                        .await
-                        .map_err(database_unavailable)?;
-                        if !blockers.is_empty() {
-                            return Ok(DeleteRecordOutcome::Held(blockers));
-                        }
-                    }
-                    let Some((original_digest, recorded_at, retention_due_at)) =
-                        compute_original_digest(
-                            tx,
-                            params.workspace_id,
-                            params.evidence_class,
-                            params.record_id,
-                        )
-                        .await
-                        .map_err(database_unavailable)?
-                    else {
-                        return Err(not_found());
-                    };
-                    let tombstone = insert_tombstone(
-                        tx,
-                        &params,
-                        &original_digest,
-                        recorded_at,
-                        retention_due_at,
-                    )
-                    .await
-                    .map_err(database_unavailable)?;
-                    sqlx::query(
-                        "DELETE FROM bitbucket_workspace_identities
-                     WHERE workspace_id = $1 AND user_uuid = $2",
-                    )
-                    .bind(params.workspace_id)
-                    .bind(user_uuid)
-                    .execute(&mut *tx)
-                    .await
-                    .map_err(database_unavailable)?;
-                    Ok(DeleteRecordOutcome::Deleted(Box::new(
-                        DeletedRecordOutcome {
-                            tombstone,
-                            candidate_digests,
-                        },
-                    )))
-                }
-                Some(ConnectorReceiptRecordRef::GitLabIdentity {
-                    project_id,
-                    username_lower,
-                }) => {
-                    let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
-                        "SELECT retention_due_at, statement_timestamp() AS now_ts
-                     FROM gitlab_project_identities
-                     WHERE workspace_id = $1 AND project_id = $2 AND username_lower = $3
-                     FOR UPDATE",
-                    )
-                    .bind(params.workspace_id)
-                    .bind(project_id)
-                    .bind(username_lower)
-                    .fetch_optional(&mut *tx)
-                    .await
-                    .map_err(database_unavailable)?
-                    else {
-                        return Err(not_found());
-                    };
-                    if params.verify_due && row.retention_due_at.is_none_or(|due| due > row.now_ts)
-                    {
-                        return Ok(DeleteRecordOutcome::NoLongerDue);
-                    }
-                    if params.check_blockers {
-                        let blockers = evaluate_blockers(
-                            tx,
-                            params.workspace_id,
-                            params.evidence_class,
-                            params.record_id,
-                        )
-                        .await
-                        .map_err(database_unavailable)?;
-                        if !blockers.is_empty() {
-                            return Ok(DeleteRecordOutcome::Held(blockers));
-                        }
-                    }
-                    let Some((original_digest, recorded_at, retention_due_at)) =
-                        compute_original_digest(
-                            tx,
-                            params.workspace_id,
-                            params.evidence_class,
-                            params.record_id,
-                        )
-                        .await
-                        .map_err(database_unavailable)?
-                    else {
-                        return Err(not_found());
-                    };
-                    let tombstone = insert_tombstone(
-                        tx,
-                        &params,
-                        &original_digest,
-                        recorded_at,
-                        retention_due_at,
-                    )
-                    .await
-                    .map_err(database_unavailable)?;
-                    sqlx::query(
-                        "DELETE FROM gitlab_project_identities
-                     WHERE workspace_id = $1 AND project_id = $2 AND username_lower = $3",
-                    )
-                    .bind(params.workspace_id)
-                    .bind(project_id)
-                    .bind(username_lower)
-                    .execute(&mut *tx)
-                    .await
-                    .map_err(database_unavailable)?;
-                    Ok(DeleteRecordOutcome::Deleted(Box::new(
-                        DeletedRecordOutcome {
-                            tombstone,
-                            candidate_digests,
-                        },
-                    )))
-                }
-                Some(ConnectorReceiptRecordRef::GitLabMrAuthor {
-                    project_id,
-                    merge_request_iid,
-                }) => {
-                    let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
-                        "SELECT retention_due_at, statement_timestamp() AS now_ts
-                     FROM gitlab_observed_mrs
-                     WHERE workspace_id = $1 AND project_id = $2 AND merge_request_iid = $3
-                     FOR UPDATE",
-                    )
-                    .bind(params.workspace_id)
-                    .bind(project_id)
-                    .bind(merge_request_iid)
-                    .fetch_optional(&mut *tx)
-                    .await
-                    .map_err(database_unavailable)?
-                    else {
-                        return Err(not_found());
-                    };
-                    if params.verify_due && row.retention_due_at.is_none_or(|due| due > row.now_ts)
-                    {
-                        return Ok(DeleteRecordOutcome::NoLongerDue);
-                    }
-                    if params.check_blockers {
-                        let blockers = evaluate_blockers(
-                            tx,
-                            params.workspace_id,
-                            params.evidence_class,
-                            params.record_id,
-                        )
-                        .await
-                        .map_err(database_unavailable)?;
-                        if !blockers.is_empty() {
-                            return Ok(DeleteRecordOutcome::Held(blockers));
-                        }
-                    }
-                    let Some((original_digest, recorded_at, retention_due_at)) =
-                        compute_original_digest(
-                            tx,
-                            params.workspace_id,
-                            params.evidence_class,
-                            params.record_id,
-                        )
-                        .await
-                        .map_err(database_unavailable)?
-                    else {
-                        return Err(not_found());
-                    };
-                    let tombstone = insert_tombstone(
-                        tx,
-                        &params,
-                        &original_digest,
-                        recorded_at,
-                        retention_due_at,
-                    )
-                    .await
-                    .map_err(database_unavailable)?;
-                    sqlx::query(
-                        "DELETE FROM gitlab_observed_mrs
-                     WHERE workspace_id = $1 AND project_id = $2 AND merge_request_iid = $3",
-                    )
-                    .bind(params.workspace_id)
-                    .bind(project_id)
-                    .bind(merge_request_iid)
-                    .execute(&mut *tx)
-                    .await
-                    .map_err(database_unavailable)?;
-                    Ok(DeleteRecordOutcome::Deleted(Box::new(
-                        DeletedRecordOutcome {
-                            tombstone,
-                            candidate_digests,
-                        },
-                    )))
-                }
-                Some(ConnectorReceiptRecordRef::GitLabRetrospectiveApproval {
-                    project_id,
-                    merge_request_iid,
-                }) => {
-                    let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
-                        "SELECT retention_due_at, statement_timestamp() AS now_ts
-                     FROM gitlab_retrospective_approvals
-                     WHERE workspace_id = $1 AND project_id = $2 AND merge_request_iid = $3
-                     FOR UPDATE",
-                    )
-                    .bind(params.workspace_id)
-                    .bind(project_id)
-                    .bind(merge_request_iid)
-                    .fetch_optional(&mut *tx)
-                    .await
-                    .map_err(database_unavailable)?
-                    else {
-                        return Err(not_found());
-                    };
-                    if params.verify_due && row.retention_due_at.is_none_or(|due| due > row.now_ts)
-                    {
-                        return Ok(DeleteRecordOutcome::NoLongerDue);
-                    }
-                    if params.check_blockers {
-                        let blockers = evaluate_blockers(
-                            tx,
-                            params.workspace_id,
-                            params.evidence_class,
-                            params.record_id,
-                        )
-                        .await
-                        .map_err(database_unavailable)?;
-                        if !blockers.is_empty() {
-                            return Ok(DeleteRecordOutcome::Held(blockers));
-                        }
-                    }
-                    let Some((original_digest, recorded_at, retention_due_at)) =
-                        compute_original_digest(
-                            tx,
-                            params.workspace_id,
-                            params.evidence_class,
-                            params.record_id,
-                        )
-                        .await
-                        .map_err(database_unavailable)?
-                    else {
-                        return Err(not_found());
-                    };
-                    let tombstone = insert_tombstone(
-                        tx,
-                        &params,
-                        &original_digest,
-                        recorded_at,
-                        retention_due_at,
-                    )
-                    .await
-                    .map_err(database_unavailable)?;
-                    sqlx::query(
-                        "DELETE FROM gitlab_retrospective_approvals
-                     WHERE workspace_id = $1 AND project_id = $2 AND merge_request_iid = $3",
-                    )
-                    .bind(params.workspace_id)
-                    .bind(project_id)
-                    .bind(merge_request_iid)
-                    .execute(&mut *tx)
-                    .await
-                    .map_err(database_unavailable)?;
-                    Ok(DeleteRecordOutcome::Deleted(Box::new(
-                        DeletedRecordOutcome {
-                            tombstone,
-                            candidate_digests,
-                        },
-                    )))
-                }
                 None => Err(not_found()),
             }
         }
@@ -2193,6 +2030,496 @@ pub async fn delete_record_to_tombstone(
                     },
                 )))
             }
+            Some(PeopleRecordRef::AzureDevOpsIdentity(key)) => {
+                let Some(row) = (match key {
+                    TextKeyRef::Exact(identity_key) => {
+                        sqlx::query_as::<_, TextPkDueLockRow>(
+                            "SELECT identity_key AS pk_text, retention_due_at,
+                                    statement_timestamp() AS now_ts
+                             FROM azure_devops_identities
+                             WHERE workspace_id = $1 AND identity_key = $2
+                             FOR UPDATE",
+                        )
+                        .bind(params.workspace_id)
+                        .bind(identity_key)
+                        .fetch_optional(&mut *tx)
+                        .await
+                        .map_err(database_unavailable)?
+                    }
+                    TextKeyRef::Sha256(hex) => {
+                        sqlx::query_as::<_, TextPkDueLockRow>(
+                            "SELECT identity_key AS pk_text, retention_due_at,
+                                    statement_timestamp() AS now_ts
+                             FROM azure_devops_identities
+                             WHERE workspace_id = $1
+                               AND encode(sha256(convert_to(identity_key, 'UTF8')), 'hex') = $2
+                               AND (char_length('azure_devops_identity:' || identity_key) > 256
+                                    OR identity_key LIKE 'sha256:%')
+                             ORDER BY identity_key COLLATE \"C\" ASC
+                             FOR UPDATE",
+                        )
+                        .bind(params.workspace_id)
+                        .bind(hex)
+                        .fetch_optional(&mut *tx)
+                        .await
+                        .map_err(database_unavailable)?
+                    }
+                }) else {
+                    return Err(not_found());
+                };
+                if params.verify_due && row.retention_due_at.is_none_or(|due| due > row.now_ts) {
+                    return Ok(DeleteRecordOutcome::NoLongerDue);
+                }
+                if params.check_blockers {
+                    let blockers = evaluate_blockers(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?;
+                    if !blockers.is_empty() {
+                        return Ok(DeleteRecordOutcome::Held(blockers));
+                    }
+                }
+                let Some((original_digest, recorded_at, retention_due_at)) =
+                    compute_original_digest(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                let tombstone =
+                    insert_tombstone(tx, &params, &original_digest, recorded_at, retention_due_at)
+                        .await
+                        .map_err(database_unavailable)?;
+                sqlx::query(
+                    "DELETE FROM azure_devops_identities
+                     WHERE workspace_id = $1 AND identity_key = $2",
+                )
+                .bind(params.workspace_id)
+                .bind(&row.pk_text)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
+                Ok(DeleteRecordOutcome::Deleted(Box::new(
+                    DeletedRecordOutcome {
+                        tombstone,
+                        candidate_digests,
+                    },
+                )))
+            }
+            Some(PeopleRecordRef::AzureDevOpsPrAuthor {
+                repository_id,
+                pull_request_id,
+            }) => {
+                let Some(row) = (match repository_id {
+                    TextKeyRef::Exact(repo_id) => {
+                        sqlx::query_as::<_, TextPkDueLockRow>(
+                            "SELECT repository_id AS pk_text, retention_due_at,
+                                    statement_timestamp() AS now_ts
+                             FROM azure_devops_pr_authors
+                             WHERE workspace_id = $1 AND repository_id = $2 AND pull_request_id = $3
+                             FOR UPDATE",
+                        )
+                        .bind(params.workspace_id)
+                        .bind(repo_id)
+                        .bind(pull_request_id)
+                        .fetch_optional(&mut *tx)
+                        .await
+                        .map_err(database_unavailable)?
+                    }
+                    TextKeyRef::Sha256(hex) => {
+                        sqlx::query_as::<_, TextPkDueLockRow>(
+                            "SELECT repository_id AS pk_text, retention_due_at,
+                                    statement_timestamp() AS now_ts
+                             FROM azure_devops_pr_authors
+                             WHERE workspace_id = $1
+                               AND pull_request_id = $3
+                               AND encode(sha256(convert_to(repository_id, 'UTF8')), 'hex') = $2
+                               AND (char_length('azure_devops_pr_author:' || repository_id || ':' || pull_request_id::text) > 256
+                                    OR repository_id LIKE 'sha256:%')
+                             ORDER BY repository_id COLLATE \"C\" ASC, pull_request_id ASC
+                             FOR UPDATE",
+                        )
+                        .bind(params.workspace_id)
+                        .bind(hex)
+                        .bind(pull_request_id)
+                        .fetch_optional(&mut *tx)
+                        .await
+                        .map_err(database_unavailable)?
+                    }
+                }) else {
+                    return Err(not_found());
+                };
+                if params.verify_due && row.retention_due_at.is_none_or(|due| due > row.now_ts) {
+                    return Ok(DeleteRecordOutcome::NoLongerDue);
+                }
+                if params.check_blockers {
+                    let blockers = evaluate_blockers(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?;
+                    if !blockers.is_empty() {
+                        return Ok(DeleteRecordOutcome::Held(blockers));
+                    }
+                }
+                let Some((original_digest, recorded_at, retention_due_at)) =
+                    compute_original_digest(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                let tombstone =
+                    insert_tombstone(tx, &params, &original_digest, recorded_at, retention_due_at)
+                        .await
+                        .map_err(database_unavailable)?;
+                sqlx::query(
+                    "DELETE FROM azure_devops_pr_authors
+                     WHERE workspace_id = $1 AND repository_id = $2 AND pull_request_id = $3",
+                )
+                .bind(params.workspace_id)
+                .bind(&row.pk_text)
+                .bind(pull_request_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
+                Ok(DeleteRecordOutcome::Deleted(Box::new(
+                    DeletedRecordOutcome {
+                        tombstone,
+                        candidate_digests,
+                    },
+                )))
+            }
+            Some(PeopleRecordRef::BitbucketIdentity(key)) => {
+                let Some(row) = (match key {
+                    TextKeyRef::Exact(user_uuid) => {
+                        sqlx::query_as::<_, TextPkDueLockRow>(
+                            "SELECT user_uuid AS pk_text, retention_due_at,
+                                    statement_timestamp() AS now_ts
+                             FROM bitbucket_workspace_identities
+                             WHERE workspace_id = $1 AND user_uuid = $2
+                             FOR UPDATE",
+                        )
+                        .bind(params.workspace_id)
+                        .bind(user_uuid)
+                        .fetch_optional(&mut *tx)
+                        .await
+                        .map_err(database_unavailable)?
+                    }
+                    TextKeyRef::Sha256(hex) => {
+                        sqlx::query_as::<_, TextPkDueLockRow>(
+                            "SELECT user_uuid AS pk_text, retention_due_at,
+                                    statement_timestamp() AS now_ts
+                             FROM bitbucket_workspace_identities
+                             WHERE workspace_id = $1
+                               AND encode(sha256(convert_to(user_uuid, 'UTF8')), 'hex') = $2
+                               AND (char_length('bitbucket_identity:' || user_uuid) > 256
+                                    OR user_uuid LIKE 'sha256:%')
+                             ORDER BY user_uuid COLLATE \"C\" ASC
+                             FOR UPDATE",
+                        )
+                        .bind(params.workspace_id)
+                        .bind(hex)
+                        .fetch_optional(&mut *tx)
+                        .await
+                        .map_err(database_unavailable)?
+                    }
+                }) else {
+                    return Err(not_found());
+                };
+                if params.verify_due && row.retention_due_at.is_none_or(|due| due > row.now_ts) {
+                    return Ok(DeleteRecordOutcome::NoLongerDue);
+                }
+                if params.check_blockers {
+                    let blockers = evaluate_blockers(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?;
+                    if !blockers.is_empty() {
+                        return Ok(DeleteRecordOutcome::Held(blockers));
+                    }
+                }
+                let Some((original_digest, recorded_at, retention_due_at)) =
+                    compute_original_digest(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                let tombstone =
+                    insert_tombstone(tx, &params, &original_digest, recorded_at, retention_due_at)
+                        .await
+                        .map_err(database_unavailable)?;
+                sqlx::query(
+                    "DELETE FROM bitbucket_workspace_identities
+                     WHERE workspace_id = $1 AND user_uuid = $2",
+                )
+                .bind(params.workspace_id)
+                .bind(&row.pk_text)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
+                Ok(DeleteRecordOutcome::Deleted(Box::new(
+                    DeletedRecordOutcome {
+                        tombstone,
+                        candidate_digests,
+                    },
+                )))
+            }
+            Some(PeopleRecordRef::GitLabIdentity {
+                project_id,
+                username_lower,
+            }) => {
+                let Some(row) = (match username_lower {
+                    TextKeyRef::Exact(username) => {
+                        sqlx::query_as::<_, TextPkDueLockRow>(
+                            "SELECT username_lower AS pk_text, retention_due_at,
+                                    statement_timestamp() AS now_ts
+                             FROM gitlab_project_identities
+                             WHERE workspace_id = $1 AND project_id = $2 AND username_lower = $3
+                             FOR UPDATE",
+                        )
+                        .bind(params.workspace_id)
+                        .bind(project_id)
+                        .bind(username)
+                        .fetch_optional(&mut *tx)
+                        .await
+                        .map_err(database_unavailable)?
+                    }
+                    TextKeyRef::Sha256(hex) => {
+                        sqlx::query_as::<_, TextPkDueLockRow>(
+                            "SELECT username_lower AS pk_text, retention_due_at,
+                                    statement_timestamp() AS now_ts
+                             FROM gitlab_project_identities
+                             WHERE workspace_id = $1
+                               AND project_id = $2
+                               AND encode(sha256(convert_to(username_lower, 'UTF8')), 'hex') = $3
+                               AND (char_length('gitlab_identity:' || project_id::text || ':' || username_lower) > 256
+                                    OR username_lower LIKE 'sha256:%')
+                             ORDER BY project_id ASC, username_lower COLLATE \"C\" ASC
+                             FOR UPDATE",
+                        )
+                        .bind(params.workspace_id)
+                        .bind(project_id)
+                        .bind(hex)
+                        .fetch_optional(&mut *tx)
+                        .await
+                        .map_err(database_unavailable)?
+                    }
+                }) else {
+                    return Err(not_found());
+                };
+                if params.verify_due && row.retention_due_at.is_none_or(|due| due > row.now_ts) {
+                    return Ok(DeleteRecordOutcome::NoLongerDue);
+                }
+                if params.check_blockers {
+                    let blockers = evaluate_blockers(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?;
+                    if !blockers.is_empty() {
+                        return Ok(DeleteRecordOutcome::Held(blockers));
+                    }
+                }
+                let Some((original_digest, recorded_at, retention_due_at)) =
+                    compute_original_digest(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                let tombstone =
+                    insert_tombstone(tx, &params, &original_digest, recorded_at, retention_due_at)
+                        .await
+                        .map_err(database_unavailable)?;
+                sqlx::query(
+                    "DELETE FROM gitlab_project_identities
+                     WHERE workspace_id = $1 AND project_id = $2 AND username_lower = $3",
+                )
+                .bind(params.workspace_id)
+                .bind(project_id)
+                .bind(&row.pk_text)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
+                Ok(DeleteRecordOutcome::Deleted(Box::new(
+                    DeletedRecordOutcome {
+                        tombstone,
+                        candidate_digests,
+                    },
+                )))
+            }
+            Some(PeopleRecordRef::GitLabMrAuthor {
+                project_id,
+                merge_request_iid,
+            }) => {
+                let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
+                    "SELECT retention_due_at, statement_timestamp() AS now_ts
+                     FROM gitlab_observed_mrs
+                     WHERE workspace_id = $1 AND project_id = $2 AND merge_request_iid = $3
+                     FOR UPDATE",
+                )
+                .bind(params.workspace_id)
+                .bind(project_id)
+                .bind(merge_request_iid)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                if params.verify_due && row.retention_due_at.is_none_or(|due| due > row.now_ts) {
+                    return Ok(DeleteRecordOutcome::NoLongerDue);
+                }
+                if params.check_blockers {
+                    let blockers = evaluate_blockers(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?;
+                    if !blockers.is_empty() {
+                        return Ok(DeleteRecordOutcome::Held(blockers));
+                    }
+                }
+                let Some((original_digest, recorded_at, retention_due_at)) =
+                    compute_original_digest(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                let tombstone =
+                    insert_tombstone(tx, &params, &original_digest, recorded_at, retention_due_at)
+                        .await
+                        .map_err(database_unavailable)?;
+                sqlx::query(
+                    "DELETE FROM gitlab_observed_mrs
+                     WHERE workspace_id = $1 AND project_id = $2 AND merge_request_iid = $3",
+                )
+                .bind(params.workspace_id)
+                .bind(project_id)
+                .bind(merge_request_iid)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
+                Ok(DeleteRecordOutcome::Deleted(Box::new(
+                    DeletedRecordOutcome {
+                        tombstone,
+                        candidate_digests,
+                    },
+                )))
+            }
+            Some(PeopleRecordRef::GitLabRetrospectiveApproval {
+                project_id,
+                merge_request_iid,
+            }) => {
+                let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
+                    "SELECT retention_due_at, statement_timestamp() AS now_ts
+                     FROM gitlab_retrospective_approvals
+                     WHERE workspace_id = $1 AND project_id = $2 AND merge_request_iid = $3
+                     FOR UPDATE",
+                )
+                .bind(params.workspace_id)
+                .bind(project_id)
+                .bind(merge_request_iid)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                if params.verify_due && row.retention_due_at.is_none_or(|due| due > row.now_ts) {
+                    return Ok(DeleteRecordOutcome::NoLongerDue);
+                }
+                if params.check_blockers {
+                    let blockers = evaluate_blockers(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?;
+                    if !blockers.is_empty() {
+                        return Ok(DeleteRecordOutcome::Held(blockers));
+                    }
+                }
+                let Some((original_digest, recorded_at, retention_due_at)) =
+                    compute_original_digest(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                let tombstone =
+                    insert_tombstone(tx, &params, &original_digest, recorded_at, retention_due_at)
+                        .await
+                        .map_err(database_unavailable)?;
+                sqlx::query(
+                    "DELETE FROM gitlab_retrospective_approvals
+                     WHERE workspace_id = $1 AND project_id = $2 AND merge_request_iid = $3",
+                )
+                .bind(params.workspace_id)
+                .bind(project_id)
+                .bind(merge_request_iid)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
+                Ok(DeleteRecordOutcome::Deleted(Box::new(
+                    DeletedRecordOutcome {
+                        tombstone,
+                        candidate_digests,
+                    },
+                )))
+            }
             None => Err(not_found()),
         },
         EvidenceRetentionClass::ActivityLog => {
@@ -2521,24 +2848,7 @@ pub async fn execute_retention_run_in_tx(
         let mut candidates = due_candidates(tx, params.workspace_id, Some(class))
             .await
             .map_err(database_unavailable)?;
-        candidates.sort_by(|a, b| {
-            let a_doc = (a.evidence_class == EvidenceRetentionClass::UploadedDocuments)
-                .then(|| parse_document_version_record_id(&a.record_id))
-                .flatten();
-            let b_doc = (b.evidence_class == EvidenceRetentionClass::UploadedDocuments)
-                .then(|| parse_document_version_record_id(&b.record_id))
-                .flatten();
-            let a_event = (a.evidence_class == EvidenceRetentionClass::ActivityLog)
-                .then(|| parse_positive_id(&a.record_id))
-                .flatten();
-            let b_event = (b.evidence_class == EvidenceRetentionClass::ActivityLog)
-                .then(|| parse_positive_id(&b.record_id))
-                .flatten();
-            a_doc
-                .cmp(&b_doc)
-                .then_with(|| a_event.cmp(&b_event))
-                .then_with(|| a.record_id.cmp(&b.record_id))
-        });
+        candidates.sort_by(|a, b| a.lock_key.cmp(&b.lock_key));
 
         for candidate in candidates {
             match delete_record_to_tombstone(

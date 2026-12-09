@@ -1029,6 +1029,14 @@ pub struct SelectDsrEngagement {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ErasureTarget {
     pub evidence_class: EvidenceRetentionClass,
+    /// Record identifier within `evidenceClass`: check ID (`connector_receipts`),
+    /// `<document_id>:v<version>` (`uploaded_documents`), `<event_id>` (`activity_log`), or under
+    /// `people_records`: `member:<member_id>`, `google_admin:<user_id>`, `hr_roster:<provider>`,
+    /// `azure_devops_identity:<identity_key>`, `azure_devops_pr_author:<repository_id>:<pr_id>`,
+    /// `bitbucket_identity:<user_uuid>`, `gitlab_identity:<project_id>:<username_lower>`,
+    /// `gitlab_mr_author:<project_id>:<mr_iid>`, or
+    /// `gitlab_retrospective_approval:<project_id>:<mr_iid>` (with deterministic `:sha256:<64-hex>`
+    /// compact form when a code-host key exceeds 256 characters or starts with `sha256:`).
     #[schema(min_length = 1, max_length = 256)]
     pub record_id: String,
 }

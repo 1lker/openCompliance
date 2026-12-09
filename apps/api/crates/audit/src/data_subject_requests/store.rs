@@ -41,7 +41,7 @@ use crate::{
         compute_original_digest, delete_record_to_tombstone,
         engine::{TombstoneRow, lock_lifecycle_exclusive, lock_rule_shared},
         evaluate_blockers, lookup_record,
-        types::{EvidenceRetentionClass, RetentionBlocker, RetentionTombstone},
+        types::{CanonicalLockKey, EvidenceRetentionClass, RetentionBlocker, RetentionTombstone},
     },
     limits::TEXT_MAX,
     people::{self, PersonRef, person_json},
@@ -2815,6 +2815,7 @@ pub async fn execute_erasure(
         target: ErasureTarget,
         blockers: Vec<RetentionBlocker>,
         legal_basis: Option<String>,
+        lock_key: CanonicalLockKey,
     }
 
     let mut plans = Vec::with_capacity(targets.len());
@@ -2860,6 +2861,7 @@ pub async fn execute_erasure(
             target: target.clone(),
             blockers,
             legal_basis,
+            lock_key: meta.lock_key,
         });
     }
 
@@ -2881,31 +2883,11 @@ pub async fn execute_erasure(
     let mut retained_item_ids: Vec<i64> = Vec::new();
     let mut candidate_digests = Vec::new();
 
-    // Process non-ActivityLog classes before ActivityLog, and sort records canonically within each
-    // class, so advisory/row lock ordering stays a DAG with `rules::update_rule`, retention runs,
-    // and `set_evidence_retention_due_at`.
-    plans.sort_by(|a, b| {
-        let class_rank = |c| match c {
-            EvidenceRetentionClass::ConnectorReceipts => 0u8,
-            EvidenceRetentionClass::UploadedDocuments => 1u8,
-            EvidenceRetentionClass::PeopleRecords => 2u8,
-            EvidenceRetentionClass::ActivityLog => 3u8,
-        };
-        let a_doc = (a.target.evidence_class == EvidenceRetentionClass::UploadedDocuments)
-            .then(|| {
-                crate::evidence_retention::parse_document_version_record_id(&a.target.record_id)
-            })
-            .flatten();
-        let b_doc = (b.target.evidence_class == EvidenceRetentionClass::UploadedDocuments)
-            .then(|| {
-                crate::evidence_retention::parse_document_version_record_id(&b.target.record_id)
-            })
-            .flatten();
-        class_rank(a.target.evidence_class)
-            .cmp(&class_rank(b.target.evidence_class))
-            .then_with(|| a_doc.cmp(&b_doc))
-            .then_with(|| a.target.record_id.cmp(&b.target.record_id))
-    });
+    // Sort targets by the shared CanonicalLockKey (class -> table -> raw DB PK tuple in
+    // COLLATE "C" / numeric ascending order) documented in `evidence_retention::engine`, so
+    // advisory/row lock ordering stays a DAG with `rules::update_rule`, retention runs,
+    // `set_evidence_retention_due_at`, and the `0162` code-host writers.
+    plans.sort_by(|a, b| a.lock_key.cmp(&b.lock_key));
 
     let mut locked_rule_class: Option<EvidenceRetentionClass> = None;
     for plan in plans {

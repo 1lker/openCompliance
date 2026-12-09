@@ -8594,7 +8594,7 @@ async fn w2_356_12_code_host_identities_and_prowler_shared_scan_retention_erasur
     let workspace = access::random_token().unwrap();
     let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
 
-    // --- Part A: All 6 `0162` code-host identity tables under connector_receipts ---
+    // --- Part A: All 6 `0162` code-host identity tables live under people_records (356-47) ---
     let old_ts = "2025-01-01T00:00:00Z";
     sqlx::query(
         "INSERT INTO azure_devops_identities
@@ -8658,7 +8658,84 @@ async fn w2_356_12_code_host_identities_and_prowler_shared_scan_retention_erasur
     .await
     .unwrap();
 
-    // Hold bitbucket identity; erase azure_devops_pr_author (colon-containing repo id) via DSR.
+    // Negative check (356-47): none of the six `0162` tables are governed by `connector_receipts`.
+    let (st, wrong_hold) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/legal-holds",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "w2-12-hold-bb-wrong-class",
+            "evidenceClass": "connector_receipts",
+            "recordId": "bitbucket_identity:{bb-uuid-1}",
+            "title": "Wrong class hold",
+            "reason": "Must fail under connector_receipts",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND, "{wrong_hold}");
+
+    let (st, wrong_status) = send_json(
+        &app,
+        Method::GET,
+        "/api/retention/records/connector_receipts/bitbucket_identity:%7Bbb-uuid-1%7D/status",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND, "{wrong_status}");
+
+    // Configure 1-day retention on connector_receipts (also used by Part B Prowler) and prove it
+    // neither previews nor deletes any of the six `0162` identity rows.
+    let (st, cr_rule) = send_json(
+        &app,
+        Method::PUT,
+        "/api/retention/rules/connector_receipts",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "retentionDays": 1,
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{cr_rule}");
+
+    let (st, cr_preview) = send_json(
+        &app,
+        Method::GET,
+        "/api/retention/preview?evidenceClass=connector_receipts",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{cr_preview}");
+    assert!(
+        cr_preview["items"].as_array().unwrap().is_empty(),
+        "0162 rows must not appear in connector_receipts preview: {cr_preview}"
+    );
+
+    let (st, cr_run) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/run",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "w2-12-run-cr-empty",
+            "evidenceClass": "connector_receipts",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{cr_run}");
+    assert_eq!(cr_run["deletedCount"], 0, "{cr_run}");
+    assert_eq!(cr_run["heldCount"], 0, "{cr_run}");
+
+    // Hold bitbucket identity under `people_records`; erase azure_devops_pr_author (colon-containing
+    // repo id) via DSR under `people_records`.
     let (st, hold) = send_json(
         &app,
         Method::POST,
@@ -8668,7 +8745,7 @@ async fn w2_356_12_code_host_identities_and_prowler_shared_scan_retention_erasur
             "workspaceId": workspace,
             "memberId": "operator",
             "requestId": "w2-12-hold-bb",
-            "evidenceClass": "connector_receipts",
+            "evidenceClass": "people_records",
             "recordId": "bitbucket_identity:{bb-uuid-1}",
             "title": "Hold Bitbucket identity",
             "reason": "Audit preservation",
@@ -8676,6 +8753,24 @@ async fn w2_356_12_code_host_identities_and_prowler_shared_scan_retention_erasur
     )
     .await;
     assert_eq!(st, StatusCode::CREATED, "{hold}");
+
+    let (st, bb_status) = send_json(
+        &app,
+        Method::GET,
+        "/api/retention/records/people_records/bitbucket_identity:%7Bbb-uuid-1%7D/status",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{bb_status}");
+    assert!(
+        bb_status["blockers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|b| b["kind"] == "legal_hold"),
+        "expected legal_hold blocker under people_records: {bb_status}"
+    );
 
     let (st, dsr) = send_json(
         &app,
@@ -8698,6 +8793,25 @@ async fn w2_356_12_code_host_identities_and_prowler_shared_scan_retention_erasur
     .await;
     assert_eq!(st, StatusCode::CREATED, "{dsr}");
     let dsr_id = dsr["request"]["id"].as_str().unwrap();
+
+    let (st, wrong_erased) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "w2-12-dsr-exec-wrong-class",
+            "targets": [{
+                "evidenceClass": "connector_receipts",
+                "recordId": "azure_devops_pr_author:org:proj:repo-1:42",
+            }],
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND, "{wrong_erased}");
+
     let (st, erased) = send_json(
         &app,
         Method::POST,
@@ -8708,7 +8822,7 @@ async fn w2_356_12_code_host_identities_and_prowler_shared_scan_retention_erasur
             "memberId": "operator",
             "requestId": "w2-12-dsr-exec",
             "targets": [{
-                "evidenceClass": "connector_receipts",
+                "evidenceClass": "people_records",
                 "recordId": "azure_devops_pr_author:org:proj:repo-1:42",
             }],
         })),
@@ -8716,12 +8830,16 @@ async fn w2_356_12_code_host_identities_and_prowler_shared_scan_retention_erasur
     .await;
     assert_eq!(st, StatusCode::OK, "{erased}");
     assert_eq!(erased["tombstones"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        erased["tombstones"][0]["evidenceClass"], "people_records",
+        "{erased}"
+    );
 
-    // Configure 1-day retention on connector_receipts and run: deletes remaining 4 due rows, holds 1!
+    // Configure 1-day retention on people_records and run: deletes remaining 4 due rows, holds 1!
     let (st, rule) = send_json(
         &app,
         Method::PUT,
-        "/api/retention/rules/connector_receipts",
+        "/api/retention/rules/people_records",
         &operator,
         Some(json!({
             "workspaceId": workspace,
@@ -8731,6 +8849,34 @@ async fn w2_356_12_code_host_identities_and_prowler_shared_scan_retention_erasur
     )
     .await;
     assert_eq!(st, StatusCode::OK, "{rule}");
+
+    let (st, pr_preview) = send_json(
+        &app,
+        Method::GET,
+        "/api/retention/preview?evidenceClass=people_records",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{pr_preview}");
+    let preview_ids: BTreeSet<&str> = pr_preview["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["recordId"].as_str())
+        .collect();
+    assert_eq!(
+        preview_ids,
+        BTreeSet::from([
+            "azure_devops_identity:ado-key-1",
+            "bitbucket_identity:{bb-uuid-1}",
+            "gitlab_identity:101:dave",
+            "gitlab_mr_author:101:55",
+            "gitlab_retrospective_approval:101:55",
+        ]),
+        "{pr_preview}"
+    );
+
     let (st, run_id) = send_json(
         &app,
         Method::POST,
@@ -8740,7 +8886,7 @@ async fn w2_356_12_code_host_identities_and_prowler_shared_scan_retention_erasur
             "workspaceId": workspace,
             "memberId": "operator",
             "requestId": "w2-12-run-identities",
-            "evidenceClass": "connector_receipts",
+            "evidenceClass": "people_records",
         })),
     )
     .await;
@@ -8755,6 +8901,25 @@ async fn w2_356_12_code_host_identities_and_prowler_shared_scan_retention_erasur
     .await
     .unwrap();
     assert_eq!(bb_left, 1);
+    for emptied_table in [
+        "azure_devops_identities",
+        "azure_devops_pr_authors",
+        "gitlab_project_identities",
+        "gitlab_observed_mrs",
+        "gitlab_retrospective_approvals",
+    ] {
+        let count: i64 = sqlx::query_scalar(&format!(
+            "SELECT count(*) FROM {emptied_table} WHERE workspace_id = $1"
+        ))
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            count, 0,
+            "{emptied_table} must be emptied by people_records retention/DSR"
+        );
+    }
 
     // --- Part B: Prowler 0163 shared-scan sibling safety, blob unlinking & 409 evidence_tombstoned ---
     let (st, settings) = send_json(
@@ -12029,4 +12194,1101 @@ async fn b75c_356_55_tombstone_race_returns_409_in_text_redaction_and_github_win
         live_missing_resp["error"], "document_unavailable",
         "{live_missing_resp}"
     );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn b75c_356_56_compact_0162_record_ids_handle_max_ado_email_and_canonicality() {
+    let pool = test_pool().await;
+    let (_dir, _store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+
+    // Construct two distinct 254-char emails at the exact `EMAIL_MAX` limit accepted by Azure
+    // DevOps (`valid_email`) sharing their first 249 characters.
+    let long_email_1 = format!(
+        "{}@{}.{}.{}.ex01.com",
+        "a".repeat(64),
+        "b".repeat(60),
+        "c".repeat(60),
+        "d".repeat(58),
+    );
+    let long_email_2 = format!(
+        "{}@{}.{}.{}.ex02.com",
+        "a".repeat(64),
+        "b".repeat(60),
+        "c".repeat(60),
+        "d".repeat(58),
+    );
+    assert_eq!(long_email_1.len(), open_compliance_core::limits::EMAIL_MAX);
+    assert_eq!(long_email_2.len(), open_compliance_core::limits::EMAIL_MAX);
+
+    // Ingest through the real Azure DevOps connector store helper (`valid_email` path).
+    let mut tx = pool.begin().await.unwrap();
+    open_compliance_azure_devops::azure_devops::store::record_known_identities_for_test(
+        &mut tx,
+        &workspace,
+        &[
+            (None, Some(long_email_1.as_str()), Some(long_email_1.as_str())),
+            (None, Some(long_email_2.as_str()), Some(long_email_2.as_str())),
+            (None, Some("alice@contoso.com"), Some("alice@contoso.com")),
+        ],
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let ado_ingested: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM azure_devops_identities WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        ado_ingested, 3,
+        "connector must accept both 254-char EMAIL_MAX identities plus short email"
+    );
+
+    // Also test a literal `sha256:`-prefixed identity key (collision-free escaping) and a
+    // 250-char GitLab username exceeding MAX_RECORD_ID_LEN when prefixed.
+    let literal_sha_key = "sha256:literal-key";
+    let long_gl_user = "g".repeat(250);
+    let old_ts = "2025-01-01T00:00:00Z";
+    sqlx::query(
+        "INSERT INTO azure_devops_identities
+             (workspace_id, identity_key, last_seen_at)
+         VALUES ($1, $2, $3::timestamptz)",
+    )
+    .bind(&workspace)
+    .bind(literal_sha_key)
+    .bind(old_ts)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO gitlab_project_identities
+             (workspace_id, project_id, username_lower, gitlab_user_id, username, last_seen_at)
+         VALUES ($1, 77, $2, 9001, $2, $3::timestamptz)",
+    )
+    .bind(&workspace)
+    .bind(&long_gl_user)
+    .bind(old_ts)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE azure_devops_identities
+         SET last_seen_at = $2::timestamptz
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .bind(old_ts)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (st, rule) = send_json(
+        &app,
+        Method::PUT,
+        "/api/retention/rules/people_records",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "retentionDays": 1,
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{rule}");
+
+    let id_1 = format_azure_devops_identity_record_id(&long_email_1);
+    let id_2 = format_azure_devops_identity_record_id(&long_email_2);
+    let id_short = format_azure_devops_identity_record_id("alice@contoso.com");
+    let id_literal = format_azure_devops_identity_record_id(literal_sha_key);
+    let id_gl = format_gitlab_identity_record_id(77, &long_gl_user);
+    assert!(id_1.starts_with("azure_devops_identity:sha256:"));
+    assert_eq!(id_1.len(), 93);
+    assert_ne!(id_1, id_2);
+    assert_eq!(id_short, "azure_devops_identity:alice@contoso.com");
+    assert!(id_literal.starts_with("azure_devops_identity:sha256:"));
+    assert!(id_gl.starts_with("gitlab_identity:77:sha256:"));
+
+    // Preview emits every due record ID within MAX_RECORD_ID_LEN (256 chars).
+    let (st, preview) = send_json(
+        &app,
+        Method::GET,
+        "/api/retention/preview?evidenceClass=people_records",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{preview}");
+    let preview_items = preview["items"].as_array().unwrap();
+    for item in preview_items {
+        let rid = item["recordId"].as_str().unwrap();
+        assert!(
+            rid.chars().count() <= MAX_RECORD_ID_LEN,
+            "preview recordId exceeds MAX_RECORD_ID_LEN: {rid}"
+        );
+    }
+    let preview_ids: BTreeSet<&str> = preview_items
+        .iter()
+        .filter_map(|item| item["recordId"].as_str())
+        .collect();
+    assert_eq!(
+        preview_ids,
+        BTreeSet::from([
+            id_1.as_str(),
+            id_2.as_str(),
+            id_short.as_str(),
+            id_literal.as_str(),
+            id_gl.as_str(),
+        ]),
+        "{preview}"
+    );
+
+    // Place legal holds on compact `id_2` and plain `id_short`.
+    let (st, hold_2) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/legal-holds",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "b75c-56-hold-2",
+            "evidenceClass": "people_records",
+            "recordId": id_2,
+            "title": "Hold 254-char ADO identity #2",
+            "reason": "Litigation hold on max-length identity",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{hold_2}");
+    let hold_2_id = hold_2["hold"]["id"].as_str().unwrap().to_owned();
+
+    let (st, hold_short) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/legal-holds",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "b75c-56-hold-short",
+            "evidenceClass": "people_records",
+            "recordId": id_short,
+            "title": "Hold short ADO identity",
+            "reason": "Verify canonicality anti-bypass",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{hold_short}");
+
+    // Per-record status resolves compact ID and reports the legal hold blocker.
+    let (st, status_2) = send_json(
+        &app,
+        Method::GET,
+        &format!("/api/retention/records/people_records/{id_2}/status"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{status_2}");
+    assert!(
+        status_2["blockers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|b| b["kind"] == "legal_hold"),
+        "{status_2}"
+    );
+
+    // Canonicality anti-bypass: targeting short key `"alice@contoso.com"` via hashed `:sha256:`
+    // MUST return 404 across status, legal holds, and DSR erasure so holds cannot be bypassed.
+    let spoofed_short_hash = format!(
+        "azure_devops_identity:sha256:{}",
+        sha256_hex(b"alice@contoso.com")
+    );
+    let (st, spoof_status) = send_json(
+        &app,
+        Method::GET,
+        &format!("/api/retention/records/people_records/{spoofed_short_hash}/status"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND, "{spoof_status}");
+
+    let (st, spoof_hold) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/legal-holds",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "b75c-56-spoof-hold",
+            "evidenceClass": "people_records",
+            "recordId": spoofed_short_hash,
+            "title": "Non-canonical hold",
+            "reason": "Must reject hashed form for short key",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND, "{spoof_hold}");
+
+    let (st, dsr) = send_json(
+        &app,
+        Method::POST,
+        "/api/data-subject-requests",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "b75c-56-dsr",
+            "receivedOn": "2026-01-10",
+            "intakeChannel": "email",
+            "processingRole": "controller",
+            "requesterType": "employee",
+            "requestTypes": ["erasure"],
+            "summary": "Erase compact ADO identity",
+            "ownerMemberId": "operator",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{dsr}");
+    let dsr_id = dsr["request"]["id"].as_str().unwrap();
+
+    let (st, spoof_dsr) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "b75c-56-dsr-spoof",
+            "targets": [{
+                "evidenceClass": "people_records",
+                "recordId": spoofed_short_hash,
+            }],
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND, "{spoof_dsr}");
+
+    // Retention run deletes unheld `id_1`, `id_literal`, and `id_gl`, leaving held `id_2` and
+    // `id_short` intact in PostgreSQL with compact tombstones fitting MAX_RECORD_ID_LEN.
+    let (st, run_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/run",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "b75c-56-run",
+            "evidenceClass": "people_records",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{run_resp}");
+    assert_eq!(run_resp["deletedCount"], 3, "{run_resp}");
+    assert_eq!(run_resp["heldCount"], 2, "{run_resp}");
+
+    let remaining_ado: BTreeSet<String> = sqlx::query_scalar(
+        "SELECT identity_key FROM azure_devops_identities WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap()
+    .into_iter()
+    .collect();
+    assert_eq!(
+        remaining_ado,
+        BTreeSet::from(["alice@contoso.com".to_owned(), long_email_2.clone()])
+    );
+    let remaining_gl: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM gitlab_project_identities WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(remaining_gl, 0);
+
+    let (st, tomb_page) = send_json(
+        &app,
+        Method::GET,
+        "/api/retention/tombstones?evidenceClass=people_records",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{tomb_page}");
+    let tomb_ids: BTreeSet<&str> = tomb_page["tombstones"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t["recordId"].as_str())
+        .collect();
+    assert_eq!(
+        tomb_ids,
+        BTreeSet::from([id_1.as_str(), id_literal.as_str(), id_gl.as_str()]),
+        "{tomb_page}"
+    );
+    for rid in &tomb_ids {
+        assert!(rid.chars().count() <= MAX_RECORD_ID_LEN);
+    }
+
+    // Release hold on `id_2` and erase it via DSR using its compact record ID.
+    let (st, rel) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/retention/legal-holds/{hold_2_id}/release"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "b75c-56-rel-2",
+            "reason": "Release hold before DSR erasure",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{rel}");
+
+    let (st, dsr_ok) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "b75c-56-dsr-ok",
+            "targets": [{
+                "evidenceClass": "people_records",
+                "recordId": id_2,
+            }],
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{dsr_ok}");
+    assert_eq!(dsr_ok["tombstones"][0]["recordId"], id_2, "{dsr_ok}");
+
+    let final_ado: Vec<String> = sqlx::query_scalar(
+        "SELECT identity_key FROM azure_devops_identities WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(final_ado, vec!["alice@contoso.com".to_owned()]);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn b75c_356_48_activity_filter_accepts_retention_scheduler_actor() {
+    let pool = test_pool().await;
+    let (_dir, store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+
+    insert_check_with_observation(
+        &pool,
+        &workspace,
+        "chk-b75c-48",
+        "2025-01-01T00:00:00Z",
+        "Expired check for retention scheduler actor filter test",
+    )
+    .await;
+
+    // Configure 1-day retention (creates a human operator `retention_rule_updated` event).
+    let (st, rule) = send_json(
+        &app,
+        Method::PUT,
+        "/api/retention/rules/connector_receipts",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "retentionDays": 1,
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{rule}");
+
+    // Execute a scheduled retention run attributed to `SYSTEM_RETENTION_ACTOR`.
+    let outcome = execute_retention_run(
+        &pool,
+        Some(&store),
+        ExecuteRunParams {
+            workspace_id: &workspace,
+            actor_member_id: SYSTEM_RETENTION_ACTOR,
+            trigger: DeletionTrigger::Schedule,
+            evidence_class: Some(EvidenceRetentionClass::ConnectorReceipts),
+            reason: None,
+            request_id: None,
+            request_digest: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(outcome.deleted_count, 1);
+
+    // Filter Workspace Activity by `actor=system:retention-scheduler` -> 200 with ONLY scheduled event.
+    let (st, filtered) = send_json(
+        &app,
+        Method::GET,
+        "/api/workspace/activity?actor=system:retention-scheduler",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{filtered}");
+    let events = filtered["events"].as_array().unwrap();
+    assert_eq!(events.len(), 1, "{filtered}");
+    assert_eq!(events[0]["kind"], "retention_run_completed", "{filtered}");
+    assert_eq!(
+        events[0]["memberId"], SYSTEM_RETENTION_ACTOR,
+        "{filtered}"
+    );
+
+    // Text search for the UI label `"Retention scheduler"` matches the scheduled run event.
+    let (st, searched) = send_json(
+        &app,
+        Method::GET,
+        "/api/workspace/activity?q=Retention%20scheduler",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{searched}");
+    assert!(
+        searched["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["kind"] == "retention_run_completed"
+                && e["memberId"] == SYSTEM_RETENTION_ACTOR),
+        "{searched}"
+    );
+
+    // CSV export accepts `actor=system:retention-scheduler` and renders "Retention scheduler".
+    let (st, _, csv_bytes) = raw_request(
+        &app,
+        Method::GET,
+        "/api/workspace/activity/export?format=csv&actor=system:retention-scheduler",
+        &operator,
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let csv = String::from_utf8(csv_bytes).unwrap();
+    assert!(csv.contains(SYSTEM_RETENTION_ACTOR), "{csv}");
+    assert!(csv.contains("Retention scheduler"), "{csv}");
+    assert!(!csv.contains("retention_rule_updated"), "{csv}");
+
+    // Unknown `system:*` actors must still be rejected with 400 invalid_request.
+    let (st, bad_actor) = send_json(
+        &app,
+        Method::GET,
+        "/api/workspace/activity?actor=system:bogus",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{bad_actor}");
+    assert_eq!(bad_actor["error"], "invalid_request", "{bad_actor}");
+
+    let (st, bad_export) = send_json(
+        &app,
+        Method::GET,
+        "/api/workspace/activity/export?format=csv&actor=system:bogus",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{bad_export}");
+    assert_eq!(bad_export["error"], "invalid_request", "{bad_export}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn b75c_356_45b_retention_vs_0162_code_host_writers_no_deadlock() {
+    let pool = test_pool().await;
+    let (_dir, _store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+
+    let (st, rule) = send_json(
+        &app,
+        Method::PUT,
+        "/api/retention/rules/people_records",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "retentionDays": 1,
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{rule}");
+
+    let old_ts = "2025-01-01T00:00:00Z";
+
+    // --- Sub-case 1: Azure DevOps PR.4 -> PR.5 canonical lock order ---
+    // Seed reversed physical order: `key-z@ado.test` before `key-a@ado.test`.
+    sqlx::query(
+        "INSERT INTO azure_devops_identities (workspace_id, identity_key, last_seen_at)
+         VALUES ($1, 'key-z@ado.test', $2::timestamptz), ($1, 'key-a@ado.test', $2::timestamptz)",
+    )
+    .bind(&workspace)
+    .bind(old_ts)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO azure_devops_pr_authors
+             (workspace_id, repository_id, pull_request_id, created_by_unique_name, updated_at)
+         VALUES ($1, 'repo-a', 1, 'key-a@ado.test', $2::timestamptz)",
+    )
+    .bind(&workspace)
+    .bind(old_ts)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // 1A: `purge_org_data` locks PR.4 ('key-a' -> 'key-z') BEFORE PR.5 ('repo-a', 1).
+    let mut tx_h = pool.begin().await.unwrap();
+    let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_h)
+        .await
+        .unwrap();
+    sqlx::query(
+        "SELECT 1 FROM azure_devops_identities
+         WHERE workspace_id = $1 AND identity_key = 'key-a@ado.test' FOR UPDATE",
+    )
+    .bind(&workspace)
+    .execute(&mut *tx_h)
+    .await
+    .unwrap();
+
+    let w_pool = pool.clone();
+    let w_ws = workspace.clone();
+    let purge_ado_task = tokio::spawn(async move {
+        let mut tx = w_pool.begin().await?;
+        open_compliance_azure_devops::azure_devops::store::purge_org_data(&mut tx, &w_ws).await?;
+        tx.commit().await
+    });
+    assert!(
+        wait_for_pg_blocker(&pool, holder_pid, &purge_ado_task).await,
+        "ADO purge_org_data must lock key-a@ado.test first in ascending COLLATE C order"
+    );
+    sqlx::query(
+        "SELECT 1 FROM azure_devops_identities
+         WHERE workspace_id = $1 AND identity_key = 'key-z@ado.test' FOR UPDATE",
+    )
+    .bind(&workspace)
+    .execute(&mut *tx_h)
+    .await
+    .unwrap();
+    sqlx::query(
+        "SELECT 1 FROM azure_devops_pr_authors
+         WHERE workspace_id = $1 AND repository_id = 'repo-a' AND pull_request_id = 1 FOR UPDATE",
+    )
+    .bind(&workspace)
+    .execute(&mut *tx_h)
+    .await
+    .unwrap();
+    tx_h.commit().await.unwrap();
+    purge_ado_task.await.unwrap().unwrap();
+
+    // 1B: `record_known_identities_for_test` given reversed `[z, a]` locks `'key-a'` before `'key-z'`.
+    sqlx::query(
+        "INSERT INTO azure_devops_identities (workspace_id, identity_key, last_seen_at)
+         VALUES ($1, 'key-z@ado.test', $2::timestamptz), ($1, 'key-a@ado.test', $2::timestamptz)",
+    )
+    .bind(&workspace)
+    .bind(old_ts)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut tx_h = pool.begin().await.unwrap();
+    let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_h)
+        .await
+        .unwrap();
+    sqlx::query(
+        "SELECT 1 FROM azure_devops_identities
+         WHERE workspace_id = $1 AND identity_key = 'key-a@ado.test' FOR UPDATE",
+    )
+    .bind(&workspace)
+    .execute(&mut *tx_h)
+    .await
+    .unwrap();
+
+    let w_pool = pool.clone();
+    let w_ws = workspace.clone();
+    let upsert_ado_task = tokio::spawn(async move {
+        let mut tx = w_pool.begin().await?;
+        open_compliance_azure_devops::azure_devops::store::record_known_identities_for_test(
+            &mut tx,
+            &w_ws,
+            &[
+                (None, Some("key-z@ado.test"), None),
+                (None, Some("key-a@ado.test"), None),
+            ],
+        )
+        .await?;
+        tx.commit().await
+    });
+    assert!(
+        wait_for_pg_blocker(&pool, holder_pid, &upsert_ado_task).await,
+        "ADO record_known_identities must sort keys so key-a@ado.test is locked before key-z@ado.test"
+    );
+    sqlx::query(
+        "SELECT 1 FROM azure_devops_identities
+         WHERE workspace_id = $1 AND identity_key = 'key-z@ado.test' FOR UPDATE",
+    )
+    .bind(&workspace)
+    .execute(&mut *tx_h)
+    .await
+    .unwrap();
+    tx_h.commit().await.unwrap();
+    upsert_ado_task.await.unwrap().unwrap();
+
+    // Clean ADO rows before GitLab sub-case so `execute_retention_run_in_tx(PeopleRecords)` hits
+    // GitLab PR.7 (2, 'zoe') first.
+    sqlx::query("DELETE FROM azure_devops_identities WHERE workspace_id = $1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    // --- Sub-case 2: GitLab PR.7 -> PR.8 -> PR.9 numeric project_id order (2 < 10) ---
+    sqlx::query(
+        "INSERT INTO gitlab_connections
+             (workspace_id, base_url, disconnected_at, connected_by_member_id)
+         VALUES ($1, 'https://old.gitlab.example', statement_timestamp(), 'operator')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let seed_gitlab = |pool: PgPool, ws: String| async move {
+        sqlx::query(
+            "INSERT INTO gitlab_project_identities
+                 (workspace_id, project_id, username_lower, gitlab_user_id, username, last_seen_at)
+             VALUES ($1, 10, 'alice', 10, 'alice', $2::timestamptz),
+                    ($1, 2, 'zoe', 2, 'zoe', $2::timestamptz)",
+        )
+        .bind(&ws)
+        .bind(old_ts)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO gitlab_observed_mrs
+                 (workspace_id, project_id, merge_request_iid, author_user_id, author_username, updated_at)
+             VALUES ($1, 10, 1, 10, 'alice', $2::timestamptz),
+                    ($1, 2, 5, 2, 'zoe', $2::timestamptz)",
+        )
+        .bind(&ws)
+        .bind(old_ts)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO gitlab_retrospective_approvals
+                 (workspace_id, project_id, merge_request_iid, approver_member_id,
+                  approver_gitlab_username, approved_at, reason)
+             VALUES ($1, 2, 5, 'operator', 'zoe', $2::timestamptz, 'Emergency hotfix')",
+        )
+        .bind(&ws)
+        .bind(old_ts)
+        .execute(&pool)
+        .await
+        .unwrap();
+    };
+    seed_gitlab(pool.clone(), workspace.clone()).await;
+
+    // 2A: `execute_retention_run_in_tx(PeopleRecords)` locks PR.7 (2, 'zoe') BEFORE (10, 'alice'),
+    // PR.8, and PR.9 (proving numeric `project_id` ordering via `CanonicalLockKey`).
+    let mut tx_h = pool.begin().await.unwrap();
+    let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_h)
+        .await
+        .unwrap();
+    sqlx::query(
+        "SELECT 1 FROM gitlab_project_identities
+         WHERE workspace_id = $1 AND project_id = 2 AND username_lower = 'zoe' FOR UPDATE",
+    )
+    .bind(&workspace)
+    .execute(&mut *tx_h)
+    .await
+    .unwrap();
+
+    let r_pool = pool.clone();
+    let r_ws = workspace.clone();
+    let ret_gl_task = tokio::spawn(async move {
+        let mut tx = r_pool.begin().await.unwrap();
+        let outcome = execute_retention_run_in_tx(
+            &mut tx,
+            ExecuteRunParams {
+                workspace_id: &r_ws,
+                actor_member_id: "operator",
+                trigger: DeletionTrigger::Manual,
+                evidence_class: Some(EvidenceRetentionClass::PeopleRecords),
+                reason: Some("Cycle b GitLab canonical order check"),
+                request_id: Some("b75c-45b-gl-ret"),
+                request_digest: Some(&[4u8; 32]),
+            },
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        outcome
+    });
+    assert!(
+        wait_for_pg_blocker(&pool, holder_pid, &ret_gl_task).await,
+        "retention run must lock numeric project_id=2 before project_id=10, PR.8, and PR.9"
+    );
+    sqlx::query(
+        "SELECT 1 FROM gitlab_project_identities
+         WHERE workspace_id = $1 AND project_id = 10 AND username_lower = 'alice' FOR UPDATE",
+    )
+    .bind(&workspace)
+    .execute(&mut *tx_h)
+    .await
+    .unwrap();
+    sqlx::query(
+        "SELECT 1 FROM gitlab_observed_mrs
+         WHERE workspace_id = $1 AND project_id = 2 AND merge_request_iid = 5 FOR UPDATE",
+    )
+    .bind(&workspace)
+    .execute(&mut *tx_h)
+    .await
+    .unwrap();
+    sqlx::query(
+        "SELECT 1 FROM gitlab_retrospective_approvals
+         WHERE workspace_id = $1 AND project_id = 2 AND merge_request_iid = 5 FOR UPDATE",
+    )
+    .bind(&workspace)
+    .execute(&mut *tx_h)
+    .await
+    .unwrap();
+    tx_h.commit().await.unwrap();
+    let ret_outcome = ret_gl_task.await.unwrap();
+    assert_eq!(ret_outcome.deleted_count, 5);
+
+    // 2B: `sync_observed_projects_for_test` given reversed `[project 10, project 2]` flushes
+    // PR.7 (2, 'zoe') BEFORE PR.7 (10, 'alice') and BEFORE PR.8 (`gitlab_observed_mrs`).
+    seed_gitlab(pool.clone(), workspace.clone()).await;
+    let mut tx_h = pool.begin().await.unwrap();
+    let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_h)
+        .await
+        .unwrap();
+    sqlx::query(
+        "SELECT 1 FROM gitlab_project_identities
+         WHERE workspace_id = $1 AND project_id = 2 AND username_lower = 'zoe' FOR UPDATE",
+    )
+    .bind(&workspace)
+    .execute(&mut *tx_h)
+    .await
+    .unwrap();
+
+    let w_pool = pool.clone();
+    let w_ws = workspace.clone();
+    let sync_gl_task = tokio::spawn(async move {
+        let mut tx = w_pool.begin().await?;
+        open_compliance_gitlab::gitlab::store::sync_observed_projects_for_test(
+            &mut tx,
+            &w_ws,
+            &[(10, 10, "alice"), (2, 2, "zoe")],
+            &[(10, 1, 10, "alice"), (2, 5, 2, "zoe")],
+        )
+        .await?;
+        tx.commit().await
+    });
+    assert!(
+        wait_for_pg_blocker(&pool, holder_pid, &sync_gl_task).await,
+        "GitLab multi-project flush must sort PR.7 before PR.8 with project_id=2 before 10"
+    );
+    sqlx::query(
+        "SELECT 1 FROM gitlab_project_identities
+         WHERE workspace_id = $1 AND project_id = 10 AND username_lower = 'alice' FOR UPDATE",
+    )
+    .bind(&workspace)
+    .execute(&mut *tx_h)
+    .await
+    .unwrap();
+    sqlx::query(
+        "SELECT 1 FROM gitlab_observed_mrs
+         WHERE workspace_id = $1 AND project_id = 2 AND merge_request_iid = 5 FOR UPDATE",
+    )
+    .bind(&workspace)
+    .execute(&mut *tx_h)
+    .await
+    .unwrap();
+    tx_h.commit().await.unwrap();
+    sync_gl_task.await.unwrap().unwrap();
+
+    // 2C: `save_connection_for_test` disconnected target-switch purge locks PR.7 (2, 'zoe') BEFORE
+    // PR.7 (10, 'alice'), PR.8, and PR.9.
+    let mut tx_h = pool.begin().await.unwrap();
+    let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_h)
+        .await
+        .unwrap();
+    sqlx::query(
+        "SELECT 1 FROM gitlab_project_identities
+         WHERE workspace_id = $1 AND project_id = 2 AND username_lower = 'zoe' FOR UPDATE",
+    )
+    .bind(&workspace)
+    .execute(&mut *tx_h)
+    .await
+    .unwrap();
+
+    let w_pool = pool.clone();
+    let w_ws = workspace.clone();
+    let switch_gl_task = tokio::spawn(async move {
+        let mut tx = w_pool.begin().await?;
+        let member = access::Member {
+            workspace_id: w_ws,
+            member_id: "operator".to_owned(),
+            role: Role::Operator,
+            presets: Vec::new(),
+        };
+        let saved = open_compliance_gitlab::gitlab::store::save_connection_for_test(
+            &mut tx,
+            &member,
+            "https://new.gitlab.example",
+            b"sealed-token",
+        )
+        .await?;
+        tx.commit().await?;
+        Ok::<bool, sqlx::Error>(saved)
+    });
+    assert!(
+        wait_for_pg_blocker(&pool, holder_pid, &switch_gl_task).await,
+        "GitLab target-switch purge must lock PR.7 (2, 'zoe') first"
+    );
+    sqlx::query(
+        "SELECT 1 FROM gitlab_project_identities
+         WHERE workspace_id = $1 AND project_id = 10 AND username_lower = 'alice' FOR UPDATE",
+    )
+    .bind(&workspace)
+    .execute(&mut *tx_h)
+    .await
+    .unwrap();
+    sqlx::query(
+        "SELECT 1 FROM gitlab_observed_mrs
+         WHERE workspace_id = $1 AND project_id = 2 AND merge_request_iid = 5 FOR UPDATE",
+    )
+    .bind(&workspace)
+    .execute(&mut *tx_h)
+    .await
+    .unwrap();
+    sqlx::query(
+        "SELECT 1 FROM gitlab_retrospective_approvals
+         WHERE workspace_id = $1 AND project_id = 2 AND merge_request_iid = 5 FOR UPDATE",
+    )
+    .bind(&workspace)
+    .execute(&mut *tx_h)
+    .await
+    .unwrap();
+    tx_h.commit().await.unwrap();
+    assert!(switch_gl_task.await.unwrap().unwrap());
+
+    // --- Sub-case 3: Bitbucket PR.6 stale-delete pre-lock + L3(S, PR) -> L4(PR.6) + purge ---
+    sqlx::query(
+        "INSERT INTO bitbucket_workspace_identities
+             (workspace_id, user_uuid, account_id, display_name, last_seen_at)
+         VALUES ($1, '{zzzz-2}', 'acc-z', 'Zoe', $2::timestamptz),
+                ($1, '{aaaa-1}', 'acc-a', 'Alice', $2::timestamptz)",
+    )
+    .bind(&workspace)
+    .bind(old_ts)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // 3A: `sync_workspace_identities_for_test` keeping `{zzzz-2}` and pruning stale `{aaaa-1}`
+    // pre-locks existing rows in ascending `user_uuid COLLATE "C"` order (`{aaaa-1}` BEFORE `{zzzz-2}`).
+    let mut tx_h = pool.begin().await.unwrap();
+    let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_h)
+        .await
+        .unwrap();
+    sqlx::query(
+        "SELECT 1 FROM bitbucket_workspace_identities
+         WHERE workspace_id = $1 AND user_uuid = '{aaaa-1}' FOR UPDATE",
+    )
+    .bind(&workspace)
+    .execute(&mut *tx_h)
+    .await
+    .unwrap();
+
+    let w_pool = pool.clone();
+    let w_ws = workspace.clone();
+    let sync_bb_task = tokio::spawn(async move {
+        let mut tx = w_pool.begin().await?;
+        open_compliance_bitbucket::bitbucket::test_support::sync_workspace_identities_for_test(
+            &mut tx,
+            &w_ws,
+            &[("{zzzz-2}".to_owned(), Some("acc-z".to_owned()), Some("Zoe".to_owned()))],
+            true,
+        )
+        .await?;
+        tx.commit().await
+    });
+    assert!(
+        wait_for_pg_blocker(&pool, holder_pid, &sync_bb_task).await,
+        "Bitbucket sync must pre-lock stale {{aaaa-1}} before upserting kept {{zzzz-2}}"
+    );
+    sqlx::query(
+        "SELECT 1 FROM bitbucket_workspace_identities
+         WHERE workspace_id = $1 AND user_uuid = '{zzzz-2}' FOR UPDATE",
+    )
+    .bind(&workspace)
+    .execute(&mut *tx_h)
+    .await
+    .unwrap();
+    tx_h.commit().await.unwrap();
+    sync_bb_task.await.unwrap().unwrap();
+
+    let remaining_bb: Vec<String> = sqlx::query_scalar(
+        "SELECT user_uuid FROM bitbucket_workspace_identities
+         WHERE workspace_id = $1 ORDER BY user_uuid COLLATE \"C\" ASC",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(remaining_bb, vec!["{zzzz-2}".to_owned()]);
+
+    // 3B: `sync_workspace_identities_for_test` takes `L3(S, PR)` BEFORE pre-locking PR.6 rows so
+    // it cannot invert against `rules::update_rule(PeopleRecords)` (`L3(X, PR) -> L4(PR.6)`).
+    sqlx::query(
+        "INSERT INTO bitbucket_workspace_identities
+             (workspace_id, user_uuid, account_id, display_name, last_seen_at)
+         VALUES ($1, '{aaaa-1}', 'acc-a', 'Alice', $2::timestamptz)",
+    )
+    .bind(&workspace)
+    .bind(old_ts)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let mut tx_r = pool.begin().await.unwrap();
+    let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_r)
+        .await
+        .unwrap();
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(
+             hashtextextended('evidence-retention-rule:' || $1 || ':people_records', 0)
+         )",
+    )
+    .bind(&workspace)
+    .execute(&mut *tx_r)
+    .await
+    .unwrap();
+
+    let w_pool = pool.clone();
+    let w_ws = workspace.clone();
+    let sync_bb_l3_task = tokio::spawn(async move {
+        let mut tx = w_pool.begin().await?;
+        open_compliance_bitbucket::bitbucket::test_support::sync_workspace_identities_for_test(
+            &mut tx,
+            &w_ws,
+            &[("{zzzz-2}".to_owned(), Some("acc-z".to_owned()), Some("Zoe".to_owned()))],
+            true,
+        )
+        .await?;
+        tx.commit().await
+    });
+    assert!(
+        wait_for_pg_blocker(&pool, holder_pid, &sync_bb_l3_task).await,
+        "Bitbucket sync must wait on L3(S, people_records) before taking FOR UPDATE on PR.6"
+    );
+    sqlx::query(
+        "SELECT 1 FROM bitbucket_workspace_identities
+         WHERE workspace_id = $1
+         ORDER BY user_uuid COLLATE \"C\" ASC
+         FOR NO KEY UPDATE",
+    )
+    .bind(&workspace)
+    .execute(&mut *tx_r)
+    .await
+    .unwrap();
+    tx_r.commit().await.unwrap();
+    sync_bb_l3_task.await.unwrap().unwrap();
+
+    // 3C: `purge_target_data_for_test` locks `{aaaa-1}` BEFORE `{zzzz-2}` in ascending COLLATE C order.
+    sqlx::query(
+        "INSERT INTO bitbucket_workspace_identities
+             (workspace_id, user_uuid, account_id, display_name, last_seen_at)
+         VALUES ($1, '{aaaa-1}', 'acc-a', 'Alice', $2::timestamptz)",
+    )
+    .bind(&workspace)
+    .bind(old_ts)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let mut tx_h = pool.begin().await.unwrap();
+    let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_h)
+        .await
+        .unwrap();
+    sqlx::query(
+        "SELECT 1 FROM bitbucket_workspace_identities
+         WHERE workspace_id = $1 AND user_uuid = '{aaaa-1}' FOR UPDATE",
+    )
+    .bind(&workspace)
+    .execute(&mut *tx_h)
+    .await
+    .unwrap();
+
+    let w_pool = pool.clone();
+    let w_ws = workspace.clone();
+    let purge_bb_task = tokio::spawn(async move {
+        let mut tx = w_pool.begin().await?;
+        open_compliance_bitbucket::bitbucket::test_support::purge_target_data_for_test(
+            &mut tx, &w_ws,
+        )
+        .await?;
+        tx.commit().await
+    });
+    assert!(
+        wait_for_pg_blocker(&pool, holder_pid, &purge_bb_task).await,
+        "Bitbucket purge_target_data must lock {{aaaa-1}} before {{zzzz-2}}"
+    );
+    sqlx::query(
+        "SELECT 1 FROM bitbucket_workspace_identities
+         WHERE workspace_id = $1 AND user_uuid = '{zzzz-2}' FOR UPDATE",
+    )
+    .bind(&workspace)
+    .execute(&mut *tx_h)
+    .await
+    .unwrap();
+    tx_h.commit().await.unwrap();
+    purge_bb_task.await.unwrap().unwrap();
+
+    let bb_after_purge: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM bitbucket_workspace_identities WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(bb_after_purge, 0);
 }
