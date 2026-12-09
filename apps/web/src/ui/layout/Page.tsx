@@ -1,6 +1,6 @@
 import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useState, type ReactNode } from "react";
+import { isValidElement, useEffect, useState, type ReactNode } from "react";
 import { useIsNarrow } from "../breakpoints";
 import {
   HeaderAreasContext,
@@ -41,6 +41,72 @@ const CONTENT_WIDTH_BY_TYPE: Record<PageType, number | undefined> = {
   settings: 960,
   form: 640,
 };
+
+const TAB_SELECTOR = '[role="tab"], [data-tab-value]';
+const TAB_STOP_SELECTOR = '[role="tab"], [data-tab-value], [data-tab-menu]';
+
+function getActiveTabValue(tabs: ReactNode): string | undefined {
+  if (!isValidElement<{ value?: unknown; current?: unknown }>(tabs)) return undefined;
+  if (typeof tabs.props.value === "string") return tabs.props.value;
+  if (typeof tabs.props.current === "string") return tabs.props.current;
+  return undefined;
+}
+
+function findActiveTab(container: HTMLElement, activeValue: string | undefined): HTMLElement | null {
+  const tabs = container.querySelectorAll<HTMLElement>(TAB_SELECTOR);
+  if (activeValue !== undefined) {
+    for (const tab of tabs) {
+      if (tab.getAttribute("data-tab-value") === activeValue) return tab;
+    }
+  }
+  for (const tab of tabs) {
+    if (
+      tab.getAttribute("aria-selected") === "true" ||
+      tab.getAttribute("aria-current") === "true" ||
+      tab.getAttribute("aria-current") === "page" ||
+      tab.hasAttribute("data-selected")
+    ) {
+      return tab;
+    }
+  }
+  return null;
+}
+
+function findTabStrip(container: HTMLElement, activeTab: HTMLElement): HTMLElement | null {
+  let current: HTMLElement | null = activeTab.parentElement;
+  while (current && current !== container) {
+    if (current.scrollWidth > current.clientWidth + 1) return current;
+    current = current.parentElement;
+  }
+  return activeTab.parentElement && activeTab.parentElement !== container ? activeTab.parentElement : null;
+}
+
+function isFocusOnAnotherTab(container: HTMLElement, activeTab: HTMLElement): boolean {
+  const focused = document.activeElement;
+  if (!(focused instanceof Element) || !container.contains(focused)) return false;
+  const focusedStop = focused.closest(TAB_STOP_SELECTOR);
+  return focusedStop !== null && focusedStop !== activeTab;
+}
+
+function measureScrollArrowInsets(container: HTMLElement, stripRect: DOMRect): { start: number; end: number } {
+  const stripMid = (stripRect.left + stripRect.right) / 2;
+  let start = 0;
+  let end = 0;
+  for (const button of container.querySelectorAll<HTMLButtonElement>("button")) {
+    if (button.matches(TAB_STOP_SELECTOR) || button.closest(TAB_STOP_SELECTOR)) continue;
+    const rect = button.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) continue;
+    const style = getComputedStyle(button);
+    if (style.display === "none" || style.visibility === "hidden") continue;
+    if ((rect.left + rect.right) / 2 < stripMid) {
+      start = Math.max(start, rect.right - stripRect.left);
+    } else {
+      end = Math.max(end, stripRect.right - rect.left);
+    }
+  }
+  const fallback = Math.max(start, end);
+  return { start: start || fallback, end: end || fallback };
+}
 
 export type PageProps = Partial<PageHeaderProps> & {
   /** Page type deciding frame and `contentWidth` (LAYOUT-SPEC §2). */
@@ -140,339 +206,108 @@ export function Page({
     };
   }, [bodyEl, scrollEl, type, isAutoHeight]);
 
-  // Keep the active tab cleanly visible clear of TabList's `<`/`>` scroll arrows on narrow viewports
-  // (pin tabs clear of the right arrow left, pin the last tab or right-aligned tabs full right so the
-  // right arrow clears, center middle tabs). Only real user scrolling (horizontal wheel, touch swipe,
-  // scroll-arrow button press, or dragging a scrollbar) pauses alignment until the active tab changes;
-  // TabList's own focus/selection scrolling never counts as user scroll, and async label/font growth
-  // before user scroll realigns cleanly.
+  const activeTabValue = getActiveTabValue(tabs);
+
+  // Align an overflowing tab strip on mount and active-tab changes, measuring clearance from the
+  // visible scroll arrows' own bounds. Resize realignment runs only when the strip is still at the
+  // recorded scroll position and keyboard focus is not on another tab.
   useEffect(() => {
     if (!tabsContainer) return;
+    const activeTab = findActiveTab(tabsContainer, activeTabValue);
+    if (!activeTab) return;
+    const strip = findTabStrip(tabsContainer, activeTab);
+    if (!strip) return;
 
-    const TAB_SELECTOR = '[role="tab"], [data-tab-value]';
-    const TAB_STOP_SELECTOR = '[role="tab"], [data-tab-value], [data-tab-menu]';
-    const ARROW_CLEARANCE_PX = 52;
-    let rafIds: number[] = [];
-    let settleTimer: number | null = null;
-    let pendingForce = false;
-    let lastAlignedKey = "";
-    let lastActiveTabKey: string | null = null;
-    let userScrolled = false;
-    let pointerOnScroller = false;
-    let cancelled = false;
-    const observedResizeEls = new Set<Element>();
-    let resizeObserver: ResizeObserver | null = null;
+    const isOverflowing = () => strip.scrollWidth > strip.clientWidth + 1;
+    let rafId: number | null = null;
+    let recordedScrollLeft: number | null = null;
+    let wasOverflowing = isOverflowing();
 
-    const isActiveTab = (tab: HTMLElement): boolean =>
-      tab.getAttribute("aria-selected") === "true" ||
-      tab.getAttribute("aria-current") === "true" ||
-      tab.getAttribute("aria-current") === "page" ||
-      tab.hasAttribute("data-selected");
-
-    const getActiveTabKey = (tab: HTMLElement, index: number): string =>
-      tab.getAttribute("data-tab-value") || tab.getAttribute("id") || String(index);
-
-    const findActiveTab = (): {
-      allTabs: HTMLElement[];
-      activeIndex: number;
-      activeTab: HTMLElement;
-      activeTabKey: string;
-    } | null => {
-      const allTabs = Array.from(tabsContainer.querySelectorAll<HTMLElement>(TAB_SELECTOR));
-      if (allTabs.length === 0) return null;
-      const activeIndex = allTabs.findIndex(isActiveTab);
-      if (activeIndex < 0) return null;
-      const activeTab = allTabs[activeIndex];
-      if (!activeTab) return null;
-      return {
-        allTabs,
-        activeIndex,
-        activeTab,
-        activeTabKey: getActiveTabKey(activeTab, activeIndex),
-      };
-    };
-
-    const findScroller = (activeTab: HTMLElement): HTMLElement | null => {
-      let current: HTMLElement | null = activeTab.parentElement;
-      while (current && current !== tabsContainer) {
-        if (current.scrollWidth > current.clientWidth + 1) {
-          return current;
-        }
-        current = current.parentElement;
-      }
-      return null;
-    };
-
-    const hasOverflowingScroller = (): boolean => {
-      const activeInfo = findActiveTab();
-      return activeInfo !== null && findScroller(activeInfo.activeTab) !== null;
-    };
-
-    const syncResizeTargets = (activeTab?: HTMLElement | null) => {
-      if (!resizeObserver) return;
-      const nextTargets = new Set<Element>([tabsContainer]);
-      if (activeTab && tabsContainer.contains(activeTab)) {
-        nextTargets.add(activeTab);
-        if (activeTab.parentElement && tabsContainer.contains(activeTab.parentElement)) {
-          nextTargets.add(activeTab.parentElement);
-        }
-      }
-      for (const el of observedResizeEls) {
-        if (!nextTargets.has(el)) {
-          resizeObserver.unobserve(el);
-          observedResizeEls.delete(el);
-        }
-      }
-      for (const el of nextTargets) {
-        if (!observedResizeEls.has(el)) {
-          resizeObserver.observe(el);
-          observedResizeEls.add(el);
-        }
+    const cancelFrame = () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
       }
     };
 
-    const clearScheduled = () => {
-      for (const id of rafIds) cancelAnimationFrame(id);
-      rafIds = [];
-      if (settleTimer !== null) {
-        window.clearTimeout(settleTimer);
-        settleTimer = null;
-      }
-      pendingForce = false;
-    };
+    const isAtRecordedPosition = () =>
+      recordedScrollLeft !== null
+      && Math.abs(strip.scrollLeft - Math.min(recordedScrollLeft, strip.scrollWidth - strip.clientWidth)) <= 1;
 
-    const clearAlignmentState = () => {
-      lastAlignedKey = "";
-      userScrolled = false;
-      pointerOnScroller = false;
-    };
-
-    const markUserScrolled = () => {
-      userScrolled = true;
-      clearScheduled();
-    };
-
-    const alignActiveTab = (force: boolean) => {
-      const activeInfo = findActiveTab();
-      if (!activeInfo) {
-        clearAlignmentState();
-        lastActiveTabKey = null;
+    const align = (checkRecordedPosition: boolean) => {
+      rafId = null;
+      if (!isOverflowing()) {
+        wasOverflowing = false;
+        recordedScrollLeft = null;
         return;
       }
-      const { allTabs, activeIndex, activeTab, activeTabKey } = activeInfo;
-      syncResizeTargets(activeTab);
-      if (activeTabKey !== lastActiveTabKey) {
-        clearAlignmentState();
-        lastActiveTabKey = activeTabKey;
-      }
+      if (isFocusOnAnotherTab(tabsContainer, activeTab)) return;
+      if (checkRecordedPosition && !isAtRecordedPosition()) return;
 
-      const scroller = findScroller(activeTab);
-      if (!scroller) {
-        clearScheduled();
-        clearAlignmentState();
-        return;
-      }
-      if (userScrolled) return;
-
-      const maxScroll = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
-      const stateKey = [
-        activeTabKey,
-        activeTab.textContent ?? "",
-        Math.round(scroller.clientWidth),
-        Math.round(scroller.scrollWidth),
-        Math.round(activeTab.offsetLeft),
-        Math.round(activeTab.offsetWidth),
-      ].join("|");
-      if (!force && stateKey === lastAlignedKey) return;
-
-      const scrollerRect = scroller.getBoundingClientRect();
+      const maxScroll = strip.scrollWidth - strip.clientWidth;
+      const stripRect = strip.getBoundingClientRect();
       const tabRect = activeTab.getBoundingClientRect();
-      const tabLeftInScroller = (tabRect.left - scrollerRect.left) + scroller.scrollLeft;
-      const tabRightInScroller = tabLeftInScroller + tabRect.width;
+      const { start, end } = measureScrollArrowInsets(tabsContainer, stripRect);
+      const tabLeft = tabRect.left - stripRect.left + strip.scrollLeft;
+      const tabRight = tabLeft + tabRect.width;
 
       let targetLeft: number;
-      if (activeIndex === 0 || tabRightInScroller <= scroller.clientWidth - ARROW_CLEARANCE_PX) {
+      if (activeTab === strip.firstElementChild || (end > 0 && tabRight <= strip.clientWidth - end)) {
         targetLeft = 0;
-      } else if (activeIndex === allTabs.length - 1 || tabLeftInScroller >= maxScroll + ARROW_CLEARANCE_PX) {
+      } else if (activeTab === strip.lastElementChild || (start > 0 && tabLeft >= maxScroll + start)) {
         targetLeft = maxScroll;
       } else {
-        const tabCenterInScroller = tabLeftInScroller + tabRect.width / 2;
-        targetLeft = Math.max(0, Math.min(maxScroll, Math.round(tabCenterInScroller - scroller.clientWidth / 2)));
+        const safeCenter = (start + strip.clientWidth - end) / 2;
+        targetLeft = Math.max(0, Math.min(maxScroll, tabLeft + tabRect.width / 2 - safeCenter));
       }
 
-      if (Math.abs(scroller.scrollLeft - targetLeft) > 1) {
-        if (typeof scroller.scrollTo === "function") {
-          scroller.scrollTo({ left: targetLeft, behavior: "instant" });
+      if (Math.abs(strip.scrollLeft - targetLeft) > 1) {
+        if (typeof strip.scrollTo === "function") {
+          strip.scrollTo({ left: targetLeft, behavior: "instant" });
+        } else {
+          strip.scrollLeft = targetLeft;
         }
-        if (Math.abs(scroller.scrollLeft - targetLeft) > 1) {
-          scroller.scrollLeft = targetLeft;
-        }
-        scroller.dispatchEvent(new Event("scroll"));
+        strip.dispatchEvent(new Event("scroll"));
       }
-      lastAlignedKey = stateKey;
+      recordedScrollLeft = strip.scrollLeft;
     };
 
-    const scheduleAlign = (force = false) => {
-      const nextForce = pendingForce || force;
-      clearScheduled();
-      pendingForce = nextForce;
-      const run = () => alignActiveTab(pendingForce);
-      rafIds.push(requestAnimationFrame(() => {
-        run();
-        rafIds.push(requestAnimationFrame(run));
-      }));
-      settleTimer = window.setTimeout(() => {
-        settleTimer = null;
-        const shouldForce = pendingForce;
-        pendingForce = false;
-        if (!userScrolled) alignActiveTab(shouldForce);
-      }, 150);
+    const scheduleAlign = (checkRecordedPosition: boolean) => {
+      cancelFrame();
+      rafId = requestAnimationFrame(() => align(checkRecordedPosition));
     };
 
-    const onScroll = (event: Event) => {
-      if (!pointerOnScroller) return;
-      const target = event.target instanceof HTMLElement ? event.target : null;
-      if (!target || !tabsContainer.contains(target) || target.scrollWidth <= target.clientWidth + 1) return;
-      markUserScrolled();
-    };
-
-    const onWheel = (event: WheelEvent) => {
-      if (
-        (Math.abs(event.deltaX) > 0 || (event.shiftKey && Math.abs(event.deltaY) > 0))
-        && hasOverflowingScroller()
-      ) {
-        markUserScrolled();
-      }
-    };
-
-    const onTouchMove = () => {
-      if (hasOverflowingScroller()) {
-        markUserScrolled();
-      }
-    };
-
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target instanceof Element ? event.target : null;
-      if (!target || target.closest(TAB_STOP_SELECTOR) || !hasOverflowingScroller()) {
-        pointerOnScroller = false;
-        return;
-      }
-      if (target.closest("button")) {
-        pointerOnScroller = false;
-        markUserScrolled();
-        return;
-      }
-      pointerOnScroller = true;
-    };
-
-    const onClick = (event: MouseEvent) => {
-      const target = event.target instanceof Element ? event.target : null;
-      if (!target || target.closest(TAB_STOP_SELECTOR) || !hasOverflowingScroller()) return;
-      if (target.closest("button")) {
-        markUserScrolled();
-      }
-    };
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Enter" && event.key !== " ") return;
-      const target = event.target instanceof Element ? event.target : null;
-      if (!target || target.closest(TAB_STOP_SELECTOR) || !hasOverflowingScroller()) return;
-      if (target.closest("button")) {
-        markUserScrolled();
-      }
-    };
-
-    const clearPointerOnScroller = () => {
-      pointerOnScroller = false;
-    };
-
-    tabsContainer.addEventListener("scroll", onScroll, { capture: true, passive: true });
-    tabsContainer.addEventListener("wheel", onWheel, { passive: true });
-    tabsContainer.addEventListener("touchmove", onTouchMove, { passive: true });
-    tabsContainer.addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
-    tabsContainer.addEventListener("click", onClick, { capture: true, passive: true });
-    tabsContainer.addEventListener("keydown", onKeyDown, { capture: true, passive: true });
-    window.addEventListener("pointerup", clearPointerOnScroller, { passive: true });
-    window.addEventListener("pointercancel", clearPointerOnScroller, { passive: true });
-    window.addEventListener("blur", clearPointerOnScroller);
-
-    resizeObserver = typeof ResizeObserver !== "undefined"
-      ? new ResizeObserver(() => {
-          if (!hasOverflowingScroller()) {
-            clearScheduled();
-            clearAlignmentState();
-            return;
-          }
-          if (!userScrolled) scheduleAlign(false);
-        })
-      : null;
-
-    alignActiveTab(true);
-    scheduleAlign(true);
-    syncResizeTargets(findActiveTab()?.activeTab);
-
-    const nodeContainsTab = (node: Node): boolean =>
-      node instanceof Element && Boolean(node.matches(TAB_SELECTOR) || node.querySelector(TAB_SELECTOR));
-
-    const mutationObserver = typeof MutationObserver !== "undefined"
-      ? new MutationObserver((records) => {
-          const activeInfo = findActiveTab();
-          const activeChanged = activeInfo !== null && activeInfo.activeTabKey !== lastActiveTabKey;
-          if (userScrolled && !activeChanged) return;
-          const relevant = activeChanged || records.some((record) => {
-            const targetEl = record.target instanceof Element ? record.target : record.target.parentElement;
-            if (!targetEl) return false;
-            if (record.type === "characterData" || record.type === "attributes") {
-              return Boolean(targetEl.closest(TAB_SELECTOR));
-            }
-            if (record.type === "childList") {
-              return Boolean(targetEl.closest(TAB_SELECTOR))
-                || Array.from(record.addedNodes).some(nodeContainsTab)
-                || Array.from(record.removedNodes).some(nodeContainsTab);
-            }
-            return false;
-          });
-          if (!relevant) return;
-          if (activeInfo) syncResizeTargets(activeInfo.activeTab);
-          if (activeChanged) {
-            alignActiveTab(true);
-            scheduleAlign(true);
-          } else {
-            scheduleAlign(false);
-          }
-        })
-      : null;
-    mutationObserver?.observe(tabsContainer, {
-      attributes: true,
-      attributeFilter: ["aria-selected", "aria-current", "data-selected"],
-      childList: true,
-      characterData: true,
-      subtree: true,
-    });
-
-    if (typeof document !== "undefined" && document.fonts) {
-      void document.fonts.ready.then(() => {
-        if (!cancelled && !userScrolled) scheduleAlign(false);
-      });
+    if (wasOverflowing) {
+      scheduleAlign(false);
     }
 
+    const resizeObserver = typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(() => {
+          if (!isOverflowing()) {
+            wasOverflowing = false;
+            recordedScrollLeft = null;
+            cancelFrame();
+            return;
+          }
+          if (!wasOverflowing) {
+            wasOverflowing = true;
+            scheduleAlign(false);
+            return;
+          }
+          if (!isFocusOnAnotherTab(tabsContainer, activeTab) && isAtRecordedPosition()) {
+            scheduleAlign(true);
+          }
+        })
+      : null;
+
+    resizeObserver?.observe(strip);
+    resizeObserver?.observe(activeTab);
+
     return () => {
-      cancelled = true;
-      clearScheduled();
-      tabsContainer.removeEventListener("scroll", onScroll, { capture: true });
-      tabsContainer.removeEventListener("wheel", onWheel);
-      tabsContainer.removeEventListener("touchmove", onTouchMove);
-      tabsContainer.removeEventListener("pointerdown", onPointerDown, { capture: true });
-      tabsContainer.removeEventListener("click", onClick, { capture: true });
-      tabsContainer.removeEventListener("keydown", onKeyDown, { capture: true });
-      window.removeEventListener("pointerup", clearPointerOnScroller);
-      window.removeEventListener("pointercancel", clearPointerOnScroller);
-      window.removeEventListener("blur", clearPointerOnScroller);
-      mutationObserver?.disconnect();
+      cancelFrame();
       resizeObserver?.disconnect();
-      observedResizeEls.clear();
     };
-  }, [tabsContainer]);
+  }, [tabsContainer, activeTabValue]);
   const resolvedTitle = title ?? shell?.header?.title;
   const resolvedMark = mark !== undefined ? mark : (isRecord ? undefined : shell?.header?.mark);
   const resolvedDescription = description !== undefined ? description : (isRecord ? undefined : shell?.header?.description);
