@@ -5038,14 +5038,13 @@ fn tokenize_log_filter(input: &str) -> Option<Vec<FilterToken>> {
             }
             _ => {
                 let start = i;
-                while i < chars.len()
-                    && !chars[i].is_whitespace()
-                    && !matches!(
-                        chars[i],
-                        '(' | ')' | '"' | '=' | '!' | ':' | '>' | '<' | '~'
-                    )
-                    && !(chars[i] == '-' && chars.get(i + 1) == Some(&'-'))
-                {
+                while let Some(&ch) = chars.get(i) {
+                    if ch.is_whitespace()
+                        || matches!(ch, '(' | ')' | '"' | '=' | '!' | ':' | '>' | '<' | '~')
+                        || (ch == '-' && chars.get(i + 1) == Some(&'-'))
+                    {
+                        break;
+                    }
                     i += 1;
                 }
                 let word: String = chars[start..i].iter().collect();
