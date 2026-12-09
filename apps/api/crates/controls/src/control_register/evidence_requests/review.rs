@@ -17,8 +17,9 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     control_register::{
-        ControlActivity, evidence_schedule::periods::PersonRef, record_activity,
-        revisions::require_control,
+        ControlActivity, current_control_definitions, evidence_schedule::periods::PersonRef,
+        record_activity,
+        revisions::{require_control, require_own_control},
     },
     errors::{self, conflict, forbidden, invalid},
     limits, valid_id,
@@ -135,7 +136,7 @@ pub(super) struct EvidenceRequestParent {
         (status=201, description="Workspace review of the submitted custody record and any linked follow-up", body=EvidenceRequestResponse),
         (status=400, description="Invalid review or follow-up fields", body=ApiError),
         (status=401, description="Sign-in required", body=ApiError),
-        (status=403, description="Origin or actor binding refused, or the submitter reviews their own submission while another member could review it (evidence_review_not_independent)", body=ApiError),
+        (status=403, description="Origin, actor binding or role refused, or the submitter reviews their own submission while another member could review it (evidence_review_not_independent)", body=ApiError),
         (status=404, description="Control, request or assignee unavailable in this scope", body=ApiError),
         (status=409, description="Submission or review unavailable for the requested action, or request ID reused", body=ApiError),
         (status=500, description="Review could not be recorded", body=ApiError)
@@ -165,6 +166,7 @@ pub async fn record(
         serde_json::to_vec(&(request_id, input.attempt, &input.review)).map_err(|_| invalid())?;
     let digest = Sha256::digest(serialized);
     require_control(&mut tx, &member, control_id, false).await?;
+    require_own_control(&mut tx, &member, control_id).await?;
     let (recorded, eligible) = match replay(
         &mut tx,
         &member,
@@ -184,6 +186,7 @@ pub async fn record(
                 Ok(())
             };
             require_control(&mut tx, &member, control_id, true).await?;
+            require_own_control(&mut tx, &member, control_id).await?;
             (
                 replay(
                     &mut tx,
@@ -216,7 +219,7 @@ pub async fn record(
         return Err(conflict(ErrorCode::EvidenceRequestAlreadyReviewed));
     }
     if submission.submitted_by_member_id == member.member_id
-        && another_reviewer(&mut tx, &member).await?
+        && another_reviewer(&mut tx, &member, control_id).await?
     {
         return Err(forbidden(ErrorCode::EvidenceReviewNotIndependent));
     }
@@ -331,20 +334,32 @@ async fn accept(
     Ok(evidence_id)
 }
 
-/// Whether an active member other than the reviewer could review a submission. When none
-/// could, the submitter may review their own, and the review says it is not independent. The
-/// server decides this; the client never does.
+/// Whether an active member other than the reviewer could review a submission on `control_id`:
+/// either a workspace-wide contributor or the control's current owner (while their presets admit
+/// the review route). When none could, the submitter may review their own, and the review says it
+/// is not independent. The server decides this; the client never does.
 async fn another_reviewer(
     connection: &mut PgConnection,
     member: &Member,
+    control_id: i64,
 ) -> Result<bool, AppError> {
     sqlx::query_scalar::<_, bool>(&format!(
-        "SELECT EXISTS (SELECT 1 FROM workspace_members other
-                        WHERE other.workspace_id=$1 AND other.member_id<>$2 AND {})",
-        roles::REVIEWERS.member_sql("other")
+        "SELECT EXISTS (
+             SELECT 1 FROM workspace_members other
+             WHERE other.workspace_id=$1 AND other.member_id<>$2
+               AND ({workspace} OR ({own} AND other.member_id = (
+                   SELECT current.definition->>'ownerMemberId'
+                   FROM ({current}) current
+                   WHERE current.id=$3
+               )))
+         )",
+        workspace = roles::WORKSPACE_REVIEWERS.member_sql("other"),
+        own = roles::OWN_CONTROL_REVIEWERS.member_sql("other"),
+        current = current_control_definitions(),
     ))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
+    .bind(control_id)
     .fetch_one(connection)
     .await
     .map_err(errors::database_unavailable)

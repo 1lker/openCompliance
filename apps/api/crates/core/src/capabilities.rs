@@ -84,8 +84,8 @@ pub const CAPABILITIES: [Capability; 7] = [
 pub enum Reach {
     /// The evidence requests and remediation tasks assigned to the member.
     AssignedWork,
-    /// Reads every control; changes and adds evidence only to controls the member owns, besides
-    /// the work assigned to them.
+    /// Reads every control; changes, adds evidence, requests evidence and reviews submissions
+    /// only on controls the member owns, besides the work assigned to them.
     OwnControls,
     /// Every record of the workspace.
     Workspace,

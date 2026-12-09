@@ -2,16 +2,20 @@
 
 use crate::{
     access::{Member, Role},
-    route_guard::{ASSIGNED_WORK, Admits, MANAGE_PROGRAM},
+    capabilities::{Capability, Reach},
+    route_guard::{ASSIGNED_WORK, Admits, OWN_CONTROLS},
 };
 
 /// Members who may be assigned an evidence request and answer it: those the request's submit
 /// route admits. Testers and audit reviewers read evidence; they are never asked to provide it.
 pub const ASSIGNEES: Admits = ASSIGNED_WORK.or(&[Role::Participant]);
 
-/// Members who review a submission: those the review route admits. The reviewer is never the
-/// submitter, unless no other member the review route admits could review it.
-pub(crate) const REVIEWERS: Admits = MANAGE_PROGRAM;
+/// Members who may review a submission on any control of the workspace.
+pub(crate) const WORKSPACE_REVIEWERS: Admits =
+    Admits::holding(Capability::Contribution, Reach::Workspace);
+
+/// Members who may review a submission on a control they own.
+pub(crate) const OWN_CONTROL_REVIEWERS: Admits = OWN_CONTROLS;
 
 pub(crate) fn assignable(member: &Member) -> bool {
     ASSIGNEES.admits(member)

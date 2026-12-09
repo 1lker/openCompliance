@@ -42,7 +42,7 @@ import ReassignEvidenceRequestDialog from "./ReassignEvidenceRequestDialog";
 import { submissionFailure } from "./RequestSubmissionDrawer";
 import { ControlScopeError, type Control } from "./transport";
 import { useActionToast } from "../ui/feedback";
-import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
+import { changesControl, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 
 type Action = { kind: "create" } | { kind: "submit" | "reassign"; id: string } | { kind: "review"; id: string; source: EvidenceRequest };
@@ -362,11 +362,12 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
     const selected = action?.kind !== "create" && action?.id === request.id ? action : undefined;
     const waiting = awaitsSubmission(request);
     const canSubmit = waiting && request.assigneeActive && request.assigneeMemberId === access.memberId;
-    const canReassign = waiting && access.role === "operator";
+    const canReassign = waiting && meets(access, MANAGE_CONTROL_REQUIRES);
+    const canReview = changesControl(access, control);
     const subject = selected?.kind === "review" && reviewSubject?.id === request.id ? reviewSubject : undefined;
     const caption = `evidence-request-${request.id}`;
     const onAuthFailure = (failure?: ApiError) => void records.rejectScope(failure ?? new ControlScopeError());
-    const showReviewTrigger = Boolean(request.submission && !request.review && selected?.kind !== "review");
+    const showReviewTrigger = Boolean(canReview && request.submission && !request.review && selected?.kind !== "review");
     const hasActions = canSubmit || canReassign || showReviewTrigger
       || Boolean(request.review?.followUpRequestId || request.followsUpOn);
     const reviewHeadingId = `evidence-request-review-${request.id}`;
@@ -463,7 +464,7 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
           <ReassignEvidenceRequestDialog access={access} request={request} busy={busy} error={error} onCancel={close}
             onConfirm={(input) => saveReassignment(request, input)} onAuthFailure={onAuthFailure} />
         )}
-        {request.submission && !request.review && selected?.kind === "review" && (
+        {canReview && request.submission && !request.review && selected?.kind === "review" && (
           subject ? (
             <EvidenceRequestReviewForm access={access} request={subject} busy={busy} error={error} onCancel={close}
               onConfirm={saveReview} onAuthFailure={onAuthFailure} />
@@ -488,7 +489,7 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
       level={sectionLevel}
       headingId="evidence-requests-heading"
       isFocusTarget
-      actions={!linked && !needsReload && action?.kind !== "create" && meets(access, MANAGE_CONTROL_REQUIRES) ? (
+      actions={!linked && !needsReload && action?.kind !== "create" && changesControl(access, control) ? (
         <Button ref={createButton} label="Request evidence" variant="secondary" isDisabled={!canAct || Boolean(action)}
           onClick={() => open({ kind: "create" })} />
       ) : undefined}
