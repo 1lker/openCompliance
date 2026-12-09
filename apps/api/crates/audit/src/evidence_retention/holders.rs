@@ -322,6 +322,22 @@ struct LookupRow {
     tombstoned_at: Option<DateTime<Utc>>,
 }
 
+#[derive(sqlx::FromRow)]
+struct MemberShareRow {
+    member_id: String,
+    now_ts: DateTime<Utc>,
+}
+
+#[derive(sqlx::FromRow)]
+struct MemberProfileShareRow {
+    display_name: Option<String>,
+    created_at: Option<DateTime<Utc>>,
+    deactivated_at: Option<DateTime<Utc>>,
+    retention_due_at: Option<DateTime<Utc>>,
+    tombstoned_at: Option<DateTime<Utc>>,
+    now_ts: DateTime<Utc>,
+}
+
 /// Looks up one record in `workspace_id` across the 4 evidence classes. Returns `Ok(None)` when
 /// the record does not exist in this workspace (including cross-workspace IDs).
 pub async fn lookup_record(
@@ -329,6 +345,28 @@ pub async fn lookup_record(
     workspace_id: &str,
     evidence_class: EvidenceRetentionClass,
     record_id: &str,
+) -> Result<Option<RecordMeta>, sqlx::Error> {
+    lookup_record_inner(connection, workspace_id, evidence_class, record_id, false).await
+}
+
+/// Looks up one record in `workspace_id` while acquiring `FOR SHARE` row locks on the target
+/// table(s) so concurrent retention or DSR tombstoning cannot commit while this transaction
+/// attaches a blocker (e.g., record-specific legal hold).
+pub async fn lookup_record_for_share(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    evidence_class: EvidenceRetentionClass,
+    record_id: &str,
+) -> Result<Option<RecordMeta>, sqlx::Error> {
+    lookup_record_inner(connection, workspace_id, evidence_class, record_id, true).await
+}
+
+async fn lookup_record_inner(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    evidence_class: EvidenceRetentionClass,
+    record_id: &str,
+    for_share: bool,
 ) -> Result<Option<RecordMeta>, sqlx::Error> {
     if record_id.is_empty()
         || record_id.contains('\0')
@@ -339,21 +377,27 @@ pub async fn lookup_record(
 
     let row: Option<LookupRow> = match evidence_class {
         EvidenceRetentionClass::ConnectorReceipts => {
-            sqlx::query_as(
+            let sql = if for_share {
                 "SELECT title AS label, checked_at AS recorded_at, retention_due_at, tombstoned_at
                  FROM checks
-                 WHERE workspace_id = $1 AND id = $2",
-            )
-            .bind(workspace_id)
-            .bind(record_id)
-            .fetch_optional(connection)
-            .await?
+                 WHERE workspace_id = $1 AND id = $2
+                 FOR SHARE"
+            } else {
+                "SELECT title AS label, checked_at AS recorded_at, retention_due_at, tombstoned_at
+                 FROM checks
+                 WHERE workspace_id = $1 AND id = $2"
+            };
+            sqlx::query_as(sql)
+                .bind(workspace_id)
+                .bind(record_id)
+                .fetch_optional(connection)
+                .await?
         }
         EvidenceRetentionClass::UploadedDocuments => {
             let Some((document_id, version)) = parse_document_version_record_id(record_id) else {
                 return Ok(None);
             };
-            sqlx::query_as(
+            let sql = if for_share {
                 "SELECT (d.title || ' v' || v.version::text) AS label,
                         v.uploaded_at AS recorded_at,
                         v.retention_due_at,
@@ -361,15 +405,90 @@ pub async fn lookup_record(
                  FROM evidence_document_versions v
                  JOIN evidence_documents d
                    ON (d.workspace_id, d.id) = (v.workspace_id, v.document_id)
-                 WHERE v.workspace_id = $1 AND v.document_id = $2 AND v.version = $3",
-            )
-            .bind(workspace_id)
-            .bind(document_id)
-            .bind(version)
-            .fetch_optional(connection)
-            .await?
+                 WHERE v.workspace_id = $1 AND v.document_id = $2 AND v.version = $3
+                 FOR SHARE OF v"
+            } else {
+                "SELECT (d.title || ' v' || v.version::text) AS label,
+                        v.uploaded_at AS recorded_at,
+                        v.retention_due_at,
+                        v.tombstoned_at
+                 FROM evidence_document_versions v
+                 JOIN evidence_documents d
+                   ON (d.workspace_id, d.id) = (v.workspace_id, v.document_id)
+                 WHERE v.workspace_id = $1 AND v.document_id = $2 AND v.version = $3"
+            };
+            sqlx::query_as(sql)
+                .bind(workspace_id)
+                .bind(document_id)
+                .bind(version)
+                .fetch_optional(connection)
+                .await?
         }
         EvidenceRetentionClass::PeopleRecords => match parse_people_record_id(record_id) {
+            Some(PeopleRecordRef::Member(member_id)) if for_share => {
+                // PostgreSQL forbids FOR SHARE on the nullable side of FULL JOIN; lock each table
+                // independently in deterministic order.
+                let active: Option<MemberShareRow> = sqlx::query_as(
+                    "SELECT member_id, statement_timestamp() AS now_ts
+                     FROM workspace_members
+                     WHERE workspace_id = $1 AND member_id = $2
+                     FOR SHARE",
+                )
+                .bind(workspace_id)
+                .bind(member_id)
+                .fetch_optional(&mut *connection)
+                .await?;
+
+                let profile: Option<MemberProfileShareRow> = sqlx::query_as(
+                    "SELECT display_name, created_at, deactivated_at,
+                            retention_due_at, tombstoned_at,
+                            statement_timestamp() AS now_ts
+                     FROM workspace_member_profiles
+                     WHERE workspace_id = $1 AND member_id = $2
+                     FOR SHARE",
+                )
+                .bind(workspace_id)
+                .bind(member_id)
+                .fetch_optional(&mut *connection)
+                .await?;
+
+                match (active, profile) {
+                    (None, None) => None,
+                    (active, profile) => {
+                        let active_id = active.as_ref().map(|row| row.member_id.clone());
+                        let fallback_now = profile
+                            .as_ref()
+                            .map(|row| row.now_ts)
+                            .or_else(|| active.as_ref().map(|row| row.now_ts))
+                            .unwrap_or_else(Utc::now);
+                        let label = profile
+                            .as_ref()
+                            .and_then(|row| row.display_name.clone())
+                            .or(active_id.clone())
+                            .unwrap_or_else(|| member_id.to_owned());
+                        let recorded_at = profile
+                            .as_ref()
+                            .and_then(|row| row.deactivated_at.or(row.created_at))
+                            .unwrap_or(fallback_now);
+                        let retention_due_at = if active_id.is_none() {
+                            profile.as_ref().and_then(|row| row.retention_due_at)
+                        } else {
+                            None
+                        };
+                        let tombstoned_at = if active_id.is_none() {
+                            profile.as_ref().and_then(|row| row.tombstoned_at)
+                        } else {
+                            None
+                        };
+                        Some(LookupRow {
+                            label,
+                            recorded_at,
+                            retention_due_at,
+                            tombstoned_at,
+                        })
+                    }
+                }
+            }
             Some(PeopleRecordRef::Member(member_id)) => {
                 sqlx::query_as(
                     "SELECT COALESCE(p.display_name, m.member_id, p.member_id) AS label,
@@ -386,32 +505,50 @@ pub async fn lookup_record(
                 .await?
             }
             Some(PeopleRecordRef::GoogleAdmin(user_id)) => {
-                sqlx::query_as(
+                let sql = if for_share {
                     "SELECT COALESCE(full_name, primary_email, user_id) AS label,
                             read_at AS recorded_at,
                             retention_due_at,
                             NULL::timestamptz AS tombstoned_at
                      FROM google_admin_accounts
-                     WHERE workspace_id = $1 AND user_id = $2",
-                )
-                .bind(workspace_id)
-                .bind(user_id)
-                .fetch_optional(connection)
-                .await?
+                     WHERE workspace_id = $1 AND user_id = $2
+                     FOR SHARE"
+                } else {
+                    "SELECT COALESCE(full_name, primary_email, user_id) AS label,
+                            read_at AS recorded_at,
+                            retention_due_at,
+                            NULL::timestamptz AS tombstoned_at
+                     FROM google_admin_accounts
+                     WHERE workspace_id = $1 AND user_id = $2"
+                };
+                sqlx::query_as(sql)
+                    .bind(workspace_id)
+                    .bind(user_id)
+                    .fetch_optional(connection)
+                    .await?
             }
             Some(PeopleRecordRef::HrRoster(provider)) => {
-                sqlx::query_as(
+                let sql = if for_share {
                     "SELECT ('HR roster (' || provider || ')') AS label,
                             as_of AS recorded_at,
                             retention_due_at,
                             NULL::timestamptz AS tombstoned_at
                      FROM hr_rosters
-                     WHERE workspace_id = $1 AND provider = $2",
-                )
-                .bind(workspace_id)
-                .bind(provider)
-                .fetch_optional(connection)
-                .await?
+                     WHERE workspace_id = $1 AND provider = $2
+                     FOR SHARE"
+                } else {
+                    "SELECT ('HR roster (' || provider || ')') AS label,
+                            as_of AS recorded_at,
+                            retention_due_at,
+                            NULL::timestamptz AS tombstoned_at
+                     FROM hr_rosters
+                     WHERE workspace_id = $1 AND provider = $2"
+                };
+                sqlx::query_as(sql)
+                    .bind(workspace_id)
+                    .bind(provider)
+                    .fetch_optional(connection)
+                    .await?
             }
             None => return Ok(None),
         },
@@ -419,18 +556,27 @@ pub async fn lookup_record(
             let Some(event_id) = parse_positive_id(record_id) else {
                 return Ok(None);
             };
-            sqlx::query_as(
+            let sql = if for_share {
                 "SELECT (kind || ' #' || id::text) AS label,
                         occurred_at AS recorded_at,
                         retention_due_at,
                         NULL::timestamptz AS tombstoned_at
                  FROM access_events
-                 WHERE workspace_id = $1 AND id = $2",
-            )
-            .bind(workspace_id)
-            .bind(event_id)
-            .fetch_optional(connection)
-            .await?
+                 WHERE workspace_id = $1 AND id = $2
+                 FOR SHARE"
+            } else {
+                "SELECT (kind || ' #' || id::text) AS label,
+                        occurred_at AS recorded_at,
+                        retention_due_at,
+                        NULL::timestamptz AS tombstoned_at
+                 FROM access_events
+                 WHERE workspace_id = $1 AND id = $2"
+            };
+            sqlx::query_as(sql)
+                .bind(workspace_id)
+                .bind(event_id)
+                .fetch_optional(connection)
+                .await?
         }
     };
 

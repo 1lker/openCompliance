@@ -18,7 +18,8 @@ use super::{
         EVENT_LEGAL_HOLD_PLACED, EVENT_LEGAL_HOLD_RELEASED, LifecycleEvent, TARGET_LEGAL_HOLD,
         record_lifecycle_event,
     },
-    holders::lookup_record,
+    engine::{lock_lifecycle_shared, lock_rule_shared},
+    holders::lookup_record_for_share,
     types::{
         EvidenceRetentionClass, LegalHold, LegalHoldPage, LegalHoldQuery, LegalHoldResponse,
         LegalHoldStatusFilter, MAX_RECORD_ID_LEN, PAGE_SIZE, PlaceLegalHoldRequest,
@@ -236,8 +237,23 @@ pub async fn place_hold(
         return Err(conflict(ErrorCode::RequestIdReused));
     }
 
+    lock_lifecycle_shared(&mut tx, &member.workspace_id, input.evidence_class)
+        .await
+        .map_err(database_unavailable)?;
+
     if let Some(ref target_record_id) = record_id {
-        let Some(meta) = lookup_record(
+        // Acquire L3(S, ActivityLog) before L4(S, ActivityLog) so place_hold(activity_log)
+        // obeys the same lock order as rules::update_rule(activity_log) and never deadlocks.
+        if input.evidence_class == EvidenceRetentionClass::ActivityLog {
+            lock_rule_shared(
+                &mut tx,
+                &member.workspace_id,
+                &[EvidenceRetentionClass::ActivityLog],
+            )
+            .await
+            .map_err(database_unavailable)?;
+        }
+        let Some(meta) = lookup_record_for_share(
             &mut tx,
             &member.workspace_id,
             input.evidence_class,

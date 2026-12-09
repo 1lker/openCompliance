@@ -660,7 +660,7 @@ pub(super) async fn attach(
            ON (v.workspace_id, v.document_id, v.version, v.content_digest)
             = (p.workspace_id, p.document_id, p.document_version, p.content_digest)
          WHERE p.workspace_id = $1 AND p.control_id = $2 AND p.id = $3
-         FOR SHARE OF p",
+         FOR SHARE OF p, v",
     )
     .bind(&engagement.workspace_id)
     .bind(control)

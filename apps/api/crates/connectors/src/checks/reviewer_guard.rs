@@ -75,20 +75,25 @@ pub async fn deny_audit_record_access(
 #[derive(sqlx::FromRow)]
 struct ReviewerCheckSelection {
     engagement_id: String,
+    is_open_and_active: bool,
     withdrawn: bool,
     restricted: bool,
 }
 
-/// Enforces engagement-level check withdrawal and `check_receipts` restricted export on direct
-/// check read/export/review routes when called by an external reviewer.
+/// Enforces engagement-level check withdrawal, `check_receipts` restricted export, and ended
+/// engagement access on direct check read/export/review routes when called by an external reviewer.
 ///
 /// - Non-reviewers pass through unchanged without extra queries.
-/// - If the reviewer has no open engagement selecting `check_id`, passes through unchanged so
-///   existing scope/404 handling stays byte-identical (including cross-workspace IDs).
-/// - If any open engagement of this reviewer grants unrestricted, non-withdrawn access to
-///   `check_id`, passes through unchanged.
-/// - Otherwise commits `audit_record_access_denied` and returns `403 unredacted_export_restricted`
-///   or `403 audit_record_withdrawn`.
+/// - If the reviewer holds neither a `review_grants` row nor an open released engagement selecting
+///   `check_id`, passes through unchanged so existing scope/404 handling stays byte-identical and
+///   unreleased draft engagements never leak existence via `403`.
+/// - If the reviewer has no released engagement history for `check_id` (standalone `review_grants`),
+///   passes through unchanged.
+/// - If any currently open, active, released engagement of this reviewer grants unrestricted,
+///   non-withdrawn access to `check_id`, passes through unchanged.
+/// - Otherwise fails closed: commits `audit_record_access_denied` and returns `403
+///   unredacted_export_restricted` or `403 audit_record_withdrawn` when restricted/withdrawn, or
+///   returns `404` when every released engagement selecting `check_id` has ended.
 pub async fn enforce_reviewer_check_access(
     mut tx: Transaction<'static, Postgres>,
     member: &Member,
@@ -98,8 +103,52 @@ pub async fn enforce_reviewer_check_access(
         return Ok(tx);
     }
 
+    let (has_review_grant, has_team_open): (bool, bool) = sqlx::query_as(
+        "SELECT EXISTS (
+                    SELECT 1 FROM review_grants
+                    WHERE workspace_id = $1 AND check_id = $2 AND member_id = $3
+                ),
+                EXISTS (
+                    SELECT 1 FROM audit_engagement_checks c
+                    JOIN audit_engagements e
+                      ON (e.workspace_id, e.id) = (c.workspace_id, c.engagement_id)
+                    JOIN audit_engagement_reviewers r
+                      ON (r.workspace_id, r.engagement_id) = (e.workspace_id, e.id)
+                    WHERE c.workspace_id = $1
+                      AND c.check_id = $2
+                      AND r.member_id = $3
+                      AND r.removed_at IS NULL
+                      AND e.completed_at IS NULL
+                      AND e.revoked_at IS NULL
+                      AND e.released_at IS NOT NULL
+                      AND (
+                          e.access_starts_on IS NULL
+                          OR (now() AT TIME ZONE 'UTC')::date BETWEEN e.access_starts_on AND e.access_ends_on
+                      )
+                )",
+    )
+    .bind(&member.workspace_id)
+    .bind(check_id)
+    .bind(&member.member_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    if !has_review_grant && !has_team_open {
+        return Ok(tx);
+    }
+
     let selections: Vec<ReviewerCheckSelection> = sqlx::query_as(
         "SELECT e.id AS engagement_id,
+                (
+                    r.removed_at IS NULL
+                    AND e.completed_at IS NULL
+                    AND e.revoked_at IS NULL
+                    AND (
+                        e.access_starts_on IS NULL
+                        OR (now() AT TIME ZONE 'UTC')::date BETWEEN e.access_starts_on AND e.access_ends_on
+                    )
+                ) AS is_open_and_active,
                 c.withdrawn_at IS NOT NULL AS withdrawn,
                 ('check_receipts' = ANY(e.restricted_export_classes) OR c.redaction_id IS NOT NULL)
                     AS restricted
@@ -111,14 +160,7 @@ pub async fn enforce_reviewer_check_access(
          WHERE c.workspace_id = $1
            AND c.check_id = $2
            AND r.member_id = $3
-           AND r.removed_at IS NULL
-           AND e.completed_at IS NULL
-           AND e.revoked_at IS NULL
            AND e.released_at IS NOT NULL
-           AND (
-               e.access_starts_on IS NULL
-               OR (now() AT TIME ZONE 'UTC')::date BETWEEN e.access_starts_on AND e.access_ends_on
-           )
          ORDER BY e.id ASC",
     )
     .bind(&member.workspace_id)
@@ -134,14 +176,19 @@ pub async fn enforce_reviewer_check_access(
 
     if selections
         .iter()
-        .any(|row| !row.withdrawn && !row.restricted)
+        .any(|row| row.is_open_and_active && !row.withdrawn && !row.restricted)
     {
         return Ok(tx);
     }
 
     if let Some(restricted) = selections
         .iter()
-        .find(|row| !row.withdrawn && row.restricted)
+        .find(|row| row.is_open_and_active && !row.withdrawn && row.restricted)
+        .or_else(|| {
+            selections
+                .iter()
+                .find(|row| !row.withdrawn && row.restricted)
+        })
     {
         return Err(deny_audit_record_access(
             tx,
@@ -155,15 +202,22 @@ pub async fn enforce_reviewer_check_access(
         .await);
     }
 
-    let engagement_id = selections[0].engagement_id.as_str();
-    Err(deny_audit_record_access(
-        tx,
-        member,
-        Some(engagement_id),
-        "check_receipt",
-        check_id,
-        "withdrawn",
-        ErrorCode::AuditRecordWithdrawn,
-    )
-    .await)
+    if let Some(withdrawn) = selections
+        .iter()
+        .find(|row| row.is_open_and_active && row.withdrawn)
+        .or_else(|| selections.iter().find(|row| row.withdrawn))
+    {
+        return Err(deny_audit_record_access(
+            tx,
+            member,
+            Some(&withdrawn.engagement_id),
+            "check_receipt",
+            check_id,
+            "withdrawn",
+            ErrorCode::AuditRecordWithdrawn,
+        )
+        .await);
+    }
+
+    Err(errors::not_found())
 }

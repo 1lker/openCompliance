@@ -34,12 +34,12 @@ use crate::{
     control_register::{PAGE_SIZE, TODAY_UTC},
     errors::{self, conflict, invalid, invalid_code, not_found},
     evidence_retention::{
-        DeleteRecordParams, DeletionTrigger,
+        DeleteRecordOutcome, DeleteRecordParams, DeletionTrigger,
         activity::{
             EVENT_DSR_ERASURE_EXECUTED, LifecycleEvent, TARGET_DSR_ERASURE, record_lifecycle_event,
         },
         compute_original_digest, delete_record_to_tombstone,
-        engine::TombstoneRow,
+        engine::{TombstoneRow, lock_lifecycle_exclusive, lock_rule_shared},
         evaluate_blockers, lookup_record,
         types::{EvidenceRetentionClass, RetentionBlocker, RetentionTombstone},
     },
@@ -2803,6 +2803,14 @@ pub async fn execute_erasure(
         })
         .collect();
 
+    // L2(X): serialize DSR erasure against concurrent legal hold placement across all targeted
+    // classes in deterministic EvidenceRetentionClass::ALL order.
+    let target_classes: Vec<EvidenceRetentionClass> =
+        targets.iter().map(|target| target.evidence_class).collect();
+    lock_lifecycle_exclusive(&mut *connection, &member.workspace_id, &target_classes)
+        .await
+        .map_err(errors::database_unavailable)?;
+
     struct TargetPlan {
         target: ErasureTarget,
         blockers: Vec<RetentionBlocker>,
@@ -2874,7 +2882,7 @@ pub async fn execute_erasure(
     let mut candidate_digests = Vec::new();
 
     // Process non-ActivityLog classes before ActivityLog so advisory/row lock ordering stays a DAG
-    // with `rules::update_rule` and `evidence_set_retention_due_at`.
+    // with `rules::update_rule` and `set_evidence_retention_due_at`.
     plans.sort_by_key(|plan| match plan.target.evidence_class {
         EvidenceRetentionClass::ConnectorReceipts => 0,
         EvidenceRetentionClass::UploadedDocuments => 1,
@@ -2882,6 +2890,7 @@ pub async fn execute_erasure(
         EvidenceRetentionClass::ActivityLog => 3,
     });
 
+    let mut locked_rule_class: Option<EvidenceRetentionClass> = None;
     for plan in plans {
         if let Some(legal_basis) = plan.legal_basis {
             let (original_digest, _, _) = compute_original_digest(
@@ -2933,7 +2942,19 @@ pub async fn execute_erasure(
             }
             retained_items.push(item);
         } else {
-            let outcome = delete_record_to_tombstone(
+            // Acquire L3(S, class) right before locking/deleting each class in phased ALL order so
+            // L3(S, ActivityLog) is never held while waiting on non-ActivityLog row locks.
+            if locked_rule_class != Some(plan.target.evidence_class) {
+                lock_rule_shared(
+                    &mut *connection,
+                    &member.workspace_id,
+                    &[plan.target.evidence_class],
+                )
+                .await
+                .map_err(errors::database_unavailable)?;
+                locked_rule_class = Some(plan.target.evidence_class);
+            }
+            let outcome = match delete_record_to_tombstone(
                 &mut *connection,
                 DeleteRecordParams {
                     workspace_id: &member.workspace_id,
@@ -2943,9 +2964,31 @@ pub async fn execute_erasure(
                     trigger: DeletionTrigger::DsrErasure,
                     reason: &deletion_reason,
                     dsr_request_id: Some(dsr_id),
+                    verify_due: false,
+                    check_blockers: true,
                 },
             )
-            .await?;
+            .await?
+            {
+                DeleteRecordOutcome::Deleted(outcome) => outcome,
+                DeleteRecordOutcome::AlreadyTombstoned | DeleteRecordOutcome::NoLongerDue => {
+                    return Err(conflict(ErrorCode::EvidenceTombstoned));
+                }
+                DeleteRecordOutcome::Held(blockers) => {
+                    return Err(AppError::with_payload(
+                        StatusCode::CONFLICT,
+                        ErrorCode::RetentionLegalBasisRequired,
+                        DsrErasureBlockedError {
+                            error: ErrorCode::RetentionLegalBasisRequired,
+                            blocked_items: vec![DsrErasureBlockedItem {
+                                evidence_class: plan.target.evidence_class,
+                                record_id: plan.target.record_id,
+                                blockers,
+                            }],
+                        },
+                    ));
+                }
+            };
             if let Ok(parsed_id) = outcome.tombstone.id.parse::<i64>() {
                 tombstone_ids.push(parsed_id);
             }

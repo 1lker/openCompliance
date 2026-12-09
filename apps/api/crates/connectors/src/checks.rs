@@ -46,9 +46,9 @@ pub fn open_task_names(member: &str, check: &str) -> String {
 }
 
 /// The checks a member reads: every check of the workspace for an operator, those shared with a
-/// reviewer through a grant (excluding checks restricted or withdrawn across the reviewer's open
-/// released engagements without another unrestricted open engagement), and those an assignee's
-/// open tasks name. `$2` is the reviewer or the assignee, null for an operator.
+/// reviewer through a grant (failing closed once any released engagement selecting the check has
+/// restricted, withdrawn, or ended access without another unrestricted open engagement), and those
+/// an assignee's open tasks name. `$2` is the reviewer or the assignee, null for an operator.
 fn check_scope() -> String {
     let team_open = "e.completed_at IS NULL
          AND e.revoked_at IS NULL
@@ -75,8 +75,7 @@ fn check_scope() -> String {
                  WHERE c.workspace_id = checks.workspace_id
                    AND c.check_id = checks.id
                    AND r.member_id = $2
-                   AND r.removed_at IS NULL
-                   AND {team_open}
+                   AND e.released_at IS NOT NULL
              )
              OR EXISTS (
                  SELECT 1 FROM audit_engagement_checks c

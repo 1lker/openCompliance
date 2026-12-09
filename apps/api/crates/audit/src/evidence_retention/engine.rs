@@ -32,6 +32,7 @@ use super::{
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access,
+    canonical_json::canonical_sha256_prefixed as core_canonical_sha256_prefixed,
     errors::{conflict, database_unavailable, invalid, not_found},
     evidence_store::EvidenceStore,
     limits::TEXT_MAX,
@@ -91,6 +92,85 @@ impl From<TombstoneRow> for RetentionTombstone {
     }
 }
 
+use super::types::RetentionBlocker;
+
+fn class_order_rank(class: EvidenceRetentionClass) -> u8 {
+    match class {
+        EvidenceRetentionClass::ConnectorReceipts => 0,
+        EvidenceRetentionClass::UploadedDocuments => 1,
+        EvidenceRetentionClass::PeopleRecords => 2,
+        EvidenceRetentionClass::ActivityLog => 3,
+    }
+}
+
+pub(crate) fn ordered_classes(classes: &[EvidenceRetentionClass]) -> Vec<EvidenceRetentionClass> {
+    let mut ordered: Vec<EvidenceRetentionClass> = classes.to_vec();
+    ordered.sort_by_key(|class| class_order_rank(*class));
+    ordered.dedup();
+    ordered
+}
+
+/// Level 2 shared lock (`L2(S)`): serializes legal hold placement against retention/DSR deletions
+/// without blocking concurrent `place_hold` calls or triggering false `retention_run_in_progress`.
+pub(crate) async fn lock_lifecycle_shared(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    class: EvidenceRetentionClass,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock_shared(
+             hashtextextended('evidence-retention-lifecycle:' || $1 || ':' || $2, 0)
+         )",
+    )
+    .bind(workspace_id)
+    .bind(class.as_str())
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+/// Level 2 exclusive lock (`L2(X)`): acquired in deterministic `EvidenceRetentionClass::ALL` order
+/// before retention or DSR erasure begins scanning/deleting records.
+pub(crate) async fn lock_lifecycle_exclusive(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    classes: &[EvidenceRetentionClass],
+) -> Result<(), sqlx::Error> {
+    for class in ordered_classes(classes) {
+        sqlx::query(
+            "SELECT pg_advisory_xact_lock(
+                 hashtextextended('evidence-retention-lifecycle:' || $1 || ':' || $2, 0)
+             )",
+        )
+        .bind(workspace_id)
+        .bind(class.as_str())
+        .execute(&mut *connection)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Level 3 shared rule lock (`L3(S, c)`): serializes candidate selection and deletion against
+/// `PUT /api/retention/rules/{class}` in phased `EvidenceRetentionClass::ALL` order.
+pub(crate) async fn lock_rule_shared(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    classes: &[EvidenceRetentionClass],
+) -> Result<(), sqlx::Error> {
+    for class in ordered_classes(classes) {
+        sqlx::query(
+            "SELECT pg_advisory_xact_lock_shared(
+                 hashtextextended('evidence-retention-rule:' || $1 || ':' || $2, 0)
+             )",
+        )
+        .bind(workspace_id)
+        .bind(class.as_str())
+        .execute(&mut *connection)
+        .await?;
+    }
+    Ok(())
+}
+
 /// Parameters for deleting one record to a digest tombstone inside an active transaction.
 pub struct DeleteRecordParams<'a> {
     pub workspace_id: &'a str,
@@ -100,13 +180,28 @@ pub struct DeleteRecordParams<'a> {
     pub trigger: DeletionTrigger,
     pub reason: &'a str,
     pub dsr_request_id: Option<i64>,
+    /// When `true`, re-verify `retention_due_at IS NOT NULL AND retention_due_at <= statement_timestamp()`
+    /// under the `FOR UPDATE` row lock (used by scheduled and manual retention runs).
+    pub verify_due: bool,
+    /// When `true`, re-evaluate active blockers under the `FOR UPDATE` row lock before deleting.
+    pub check_blockers: bool,
 }
 
 /// Result of deleting one record inside a transaction, carrying candidate `EvidenceStore` digests
 /// to safely unlink after the transaction commits.
+#[derive(Debug)]
 pub struct DeletedRecordOutcome {
     pub tombstone: RetentionTombstone,
     pub candidate_digests: Vec<String>,
+}
+
+/// Outcome of attempting to tombstone one record under a `FOR UPDATE` row lock.
+#[derive(Debug)]
+pub enum DeleteRecordOutcome {
+    Deleted(Box<DeletedRecordOutcome>),
+    AlreadyTombstoned,
+    NoLongerDue,
+    Held(Vec<RetentionBlocker>),
 }
 
 /// Parameters for executing a workspace retention run inside a transaction.
@@ -120,7 +215,8 @@ pub struct ExecuteRunParams<'a> {
 
 /// Result of a retention run inside a transaction before post-commit blob cleanup.
 pub struct RunTxOutcome {
-    pub run: RetentionRunSummary,
+    /// Recorded run summary, or `None` for scheduled no-op runs (`deleted == 0 && held == 0`).
+    pub run: Option<RetentionRunSummary>,
     pub deleted_count: i32,
     pub held_count: i32,
     pub tombstones: Vec<RetentionTombstone>,
@@ -613,31 +709,86 @@ async fn insert_tombstone(
     Ok(row.into())
 }
 
+#[derive(FromRow)]
+struct LockStateRow {
+    tombstoned_at: Option<DateTime<Utc>>,
+    retention_due_at: Option<DateTime<Utc>>,
+    now_ts: DateTime<Utc>,
+}
+
+#[derive(FromRow)]
+struct DueOnlyLockRow {
+    retention_due_at: Option<DateTime<Utc>>,
+    now_ts: DateTime<Utc>,
+}
+
+#[derive(FromRow)]
+struct DocVersionLockRow {
+    content_digest: String,
+    uploaded_at: DateTime<Utc>,
+    retention_due_at: Option<DateTime<Utc>>,
+    tombstoned_at: Option<DateTime<Utc>>,
+    now_ts: DateTime<Utc>,
+}
+
+#[derive(FromRow)]
+struct MemberRequestRow {
+    actor_member_id: String,
+    request_id: String,
+    request: Value,
+}
+
 /// Shared transactional deletion path used by BOTH retention runs and DSR erasure.
 ///
-/// Locks the target row, writes an immutable digest tombstone, removes/scrubs stored payloads and
-/// personal fields, and returns any `EvidenceStore` object digests that should be safely unlinked
-/// post-commit via [`cleanup_unreferenced_blobs`].
+/// Locks the target row `FOR UPDATE`, re-verifies tombstone state, due date (when `verify_due` is
+/// set), and active blockers (when `check_blockers` is set) **under the row lock**, then writes an
+/// immutable digest tombstone, removes/scrubs stored payloads and personal fields, and returns any
+/// `EvidenceStore` object digests that should be safely unlinked post-commit via
+/// [`cleanup_unreferenced_blobs`].
 pub async fn delete_record_to_tombstone(
     tx: &mut PgConnection,
     params: DeleteRecordParams<'_>,
-) -> Result<DeletedRecordOutcome, AppError> {
+) -> Result<DeleteRecordOutcome, AppError> {
     let mut candidate_digests = Vec::new();
 
     match params.evidence_class {
         EvidenceRetentionClass::ConnectorReceipts => {
-            let locked: Option<bool> = sqlx::query_scalar(
-                "SELECT true FROM checks
-                 WHERE workspace_id = $1 AND id = $2 AND tombstoned_at IS NULL
+            let Some(row) = sqlx::query_as::<_, LockStateRow>(
+                "SELECT tombstoned_at, retention_due_at, statement_timestamp() AS now_ts
+                 FROM checks
+                 WHERE workspace_id = $1 AND id = $2
                  FOR UPDATE",
             )
             .bind(params.workspace_id)
             .bind(params.record_id)
             .fetch_optional(&mut *tx)
             .await
-            .map_err(database_unavailable)?;
-            if locked.is_none() {
+            .map_err(database_unavailable)?
+            else {
                 return Err(not_found());
+            };
+            if row.tombstoned_at.is_some() {
+                return Ok(DeleteRecordOutcome::AlreadyTombstoned);
+            }
+            if params.verify_due
+                && row
+                    .retention_due_at
+                    .is_none_or(|due| due > row.now_ts)
+            {
+                return Ok(DeleteRecordOutcome::NoLongerDue);
+            }
+            if params.check_blockers {
+                let blockers = evaluate_blockers(
+                    tx,
+                    params.workspace_id,
+                    params.evidence_class,
+                    params.record_id,
+                )
+                .await
+                .map_err(database_unavailable)?;
+                if !blockers.is_empty() {
+                    return Ok(DeleteRecordOutcome::Held(blockers));
+                }
             }
 
             let Some((original_digest, recorded_at, retention_due_at)) = compute_original_digest(
@@ -681,6 +832,20 @@ pub async fn delete_record_to_tombstone(
             .execute(&mut *tx)
             .await
             .map_err(database_unavailable)?;
+
+            sqlx::query("DELETE FROM check_draft_events WHERE workspace_id = $1 AND check_id = $2")
+                .bind(params.workspace_id)
+                .bind(params.record_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
+
+            sqlx::query("DELETE FROM check_drafts WHERE workspace_id = $1 AND check_id = $2")
+                .bind(params.workspace_id)
+                .bind(params.record_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
 
             let capture_digest: Option<Option<String>> = sqlx::query_scalar(
                 "SELECT artifact_digest FROM github_change_captures
@@ -792,21 +957,21 @@ pub async fn delete_record_to_tombstone(
             .await
             .map_err(database_unavailable)?;
 
-            Ok(DeletedRecordOutcome {
+            Ok(DeleteRecordOutcome::Deleted(Box::new(DeletedRecordOutcome {
                 tombstone,
                 candidate_digests,
-            })
+            })))
         }
         EvidenceRetentionClass::UploadedDocuments => {
             let Some((document_id, version)) = parse_document_version_record_id(params.record_id)
             else {
                 return Err(not_found());
             };
-            let Some(row) = sqlx::query_as::<_, DocVersionHashRow>(
-                "SELECT content_digest, uploaded_at, retention_due_at
+            let Some(row) = sqlx::query_as::<_, DocVersionLockRow>(
+                "SELECT content_digest, uploaded_at, retention_due_at, tombstoned_at,
+                        statement_timestamp() AS now_ts
                  FROM evidence_document_versions
                  WHERE workspace_id = $1 AND document_id = $2 AND version = $3
-                   AND tombstoned_at IS NULL
                  FOR UPDATE",
             )
             .bind(params.workspace_id)
@@ -818,6 +983,29 @@ pub async fn delete_record_to_tombstone(
             else {
                 return Err(not_found());
             };
+            if row.tombstoned_at.is_some() {
+                return Ok(DeleteRecordOutcome::AlreadyTombstoned);
+            }
+            if params.verify_due
+                && row
+                    .retention_due_at
+                    .is_none_or(|due| due > row.now_ts)
+            {
+                return Ok(DeleteRecordOutcome::NoLongerDue);
+            }
+            if params.check_blockers {
+                let blockers = evaluate_blockers(
+                    tx,
+                    params.workspace_id,
+                    params.evidence_class,
+                    params.record_id,
+                )
+                .await
+                .map_err(database_unavailable)?;
+                if !blockers.is_empty() {
+                    return Ok(DeleteRecordOutcome::Held(blockers));
+                }
+            }
 
             let original_digest = format!("sha256:{}", row.content_digest);
             candidate_digests.push(row.content_digest);
@@ -876,25 +1064,49 @@ pub async fn delete_record_to_tombstone(
                 candidate_digests.push(digest);
             }
 
-            Ok(DeletedRecordOutcome {
+            Ok(DeleteRecordOutcome::Deleted(Box::new(DeletedRecordOutcome {
                 tombstone,
                 candidate_digests,
-            })
+            })))
         }
         EvidenceRetentionClass::PeopleRecords => match parse_people_record_id(params.record_id) {
             Some(PeopleRecordRef::Member(member_id)) => {
-                let locked: Option<bool> = sqlx::query_scalar(
-                    "SELECT true FROM workspace_member_profiles
-                     WHERE workspace_id = $1 AND member_id = $2 AND tombstoned_at IS NULL
+                let Some(row) = sqlx::query_as::<_, LockStateRow>(
+                    "SELECT tombstoned_at, retention_due_at, statement_timestamp() AS now_ts
+                     FROM workspace_member_profiles
+                     WHERE workspace_id = $1 AND member_id = $2
                      FOR UPDATE",
                 )
                 .bind(params.workspace_id)
                 .bind(member_id)
                 .fetch_optional(&mut *tx)
                 .await
-                .map_err(database_unavailable)?;
-                if locked.is_none() {
+                .map_err(database_unavailable)?
+                else {
                     return Err(not_found());
+                };
+                if row.tombstoned_at.is_some() {
+                    return Ok(DeleteRecordOutcome::AlreadyTombstoned);
+                }
+                if params.verify_due
+                    && row
+                        .retention_due_at
+                        .is_none_or(|due| due > row.now_ts)
+                {
+                    return Ok(DeleteRecordOutcome::NoLongerDue);
+                }
+                if params.check_blockers {
+                    let blockers = evaluate_blockers(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?;
+                    if !blockers.is_empty() {
+                        return Ok(DeleteRecordOutcome::Held(blockers));
+                    }
                 }
 
                 let Some((original_digest, recorded_at, retention_due_at)) =
@@ -928,14 +1140,53 @@ pub async fn delete_record_to_tombstone(
                 .await
                 .map_err(database_unavailable)?;
 
-                Ok(DeletedRecordOutcome {
+                let member_requests: Vec<MemberRequestRow> = sqlx::query_as(
+                    "SELECT actor_member_id, request_id, request
+                     FROM workspace_member_requests
+                     WHERE workspace_id = $1 AND request->>'member_id' = $2
+                     FOR UPDATE",
+                )
+                .bind(params.workspace_id)
+                .bind(member_id)
+                .fetch_all(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
+
+                for req_row in member_requests {
+                    if req_row.request.get("redacted").and_then(Value::as_bool) == Some(true) {
+                        continue;
+                    }
+                    let request_digest = core_canonical_sha256_prefixed(&req_row.request);
+                    sqlx::query(
+                        "UPDATE workspace_member_requests
+                         SET request = jsonb_build_object(
+                             'action', request->>'action',
+                             'member_id', request->>'member_id',
+                             'redacted', true,
+                             'request_digest', $4::text
+                         )
+                         WHERE workspace_id = $1
+                           AND actor_member_id = $2
+                           AND request_id = $3",
+                    )
+                    .bind(params.workspace_id)
+                    .bind(&req_row.actor_member_id)
+                    .bind(&req_row.request_id)
+                    .bind(&request_digest)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(database_unavailable)?;
+                }
+
+                Ok(DeleteRecordOutcome::Deleted(Box::new(DeletedRecordOutcome {
                     tombstone,
                     candidate_digests,
-                })
+                })))
             }
             Some(PeopleRecordRef::GoogleAdmin(user_id)) => {
-                let locked: Option<bool> = sqlx::query_scalar(
-                    "SELECT true FROM google_admin_accounts
+                let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
+                    "SELECT retention_due_at, statement_timestamp() AS now_ts
+                     FROM google_admin_accounts
                      WHERE workspace_id = $1 AND user_id = $2
                      FOR UPDATE",
                 )
@@ -943,9 +1194,29 @@ pub async fn delete_record_to_tombstone(
                 .bind(user_id)
                 .fetch_optional(&mut *tx)
                 .await
-                .map_err(database_unavailable)?;
-                if locked.is_none() {
+                .map_err(database_unavailable)?
+                else {
                     return Err(not_found());
+                };
+                if params.verify_due
+                    && row
+                        .retention_due_at
+                        .is_none_or(|due| due > row.now_ts)
+                {
+                    return Ok(DeleteRecordOutcome::NoLongerDue);
+                }
+                if params.check_blockers {
+                    let blockers = evaluate_blockers(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?;
+                    if !blockers.is_empty() {
+                        return Ok(DeleteRecordOutcome::Held(blockers));
+                    }
                 }
 
                 let Some((original_digest, recorded_at, retention_due_at)) =
@@ -975,14 +1246,15 @@ pub async fn delete_record_to_tombstone(
                 .await
                 .map_err(database_unavailable)?;
 
-                Ok(DeletedRecordOutcome {
+                Ok(DeleteRecordOutcome::Deleted(Box::new(DeletedRecordOutcome {
                     tombstone,
                     candidate_digests,
-                })
+                })))
             }
             Some(PeopleRecordRef::HrRoster(provider)) => {
-                let locked: Option<bool> = sqlx::query_scalar(
-                    "SELECT true FROM hr_rosters
+                let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
+                    "SELECT retention_due_at, statement_timestamp() AS now_ts
+                     FROM hr_rosters
                      WHERE workspace_id = $1 AND provider = $2
                      FOR UPDATE",
                 )
@@ -990,9 +1262,29 @@ pub async fn delete_record_to_tombstone(
                 .bind(provider)
                 .fetch_optional(&mut *tx)
                 .await
-                .map_err(database_unavailable)?;
-                if locked.is_none() {
+                .map_err(database_unavailable)?
+                else {
                     return Err(not_found());
+                };
+                if params.verify_due
+                    && row
+                        .retention_due_at
+                        .is_none_or(|due| due > row.now_ts)
+                {
+                    return Ok(DeleteRecordOutcome::NoLongerDue);
+                }
+                if params.check_blockers {
+                    let blockers = evaluate_blockers(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?;
+                    if !blockers.is_empty() {
+                        return Ok(DeleteRecordOutcome::Held(blockers));
+                    }
                 }
 
                 let Some((original_digest, recorded_at, retention_due_at)) =
@@ -1020,10 +1312,10 @@ pub async fn delete_record_to_tombstone(
                     .await
                     .map_err(database_unavailable)?;
 
-                Ok(DeletedRecordOutcome {
+                Ok(DeleteRecordOutcome::Deleted(Box::new(DeletedRecordOutcome {
                     tombstone,
                     candidate_digests,
-                })
+                })))
             }
             None => Err(not_found()),
         },
@@ -1031,17 +1323,9 @@ pub async fn delete_record_to_tombstone(
             let Some(event_id) = parse_positive_id(params.record_id) else {
                 return Err(not_found());
             };
-            sqlx::query(
-                "SELECT pg_advisory_xact_lock_shared(
-                     hashtextextended('evidence-retention-rule:' || $1 || ':activity_log', 0)
-                 )",
-            )
-            .bind(params.workspace_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(database_unavailable)?;
-            let locked: Option<bool> = sqlx::query_scalar(
-                "SELECT true FROM access_events
+            let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
+                "SELECT retention_due_at, statement_timestamp() AS now_ts
+                 FROM access_events
                  WHERE workspace_id = $1 AND id = $2
                  FOR UPDATE",
             )
@@ -1049,9 +1333,29 @@ pub async fn delete_record_to_tombstone(
             .bind(event_id)
             .fetch_optional(&mut *tx)
             .await
-            .map_err(database_unavailable)?;
-            if locked.is_none() {
+            .map_err(database_unavailable)?
+            else {
                 return Err(not_found());
+            };
+            if params.verify_due
+                && row
+                    .retention_due_at
+                    .is_none_or(|due| due > row.now_ts)
+            {
+                return Ok(DeleteRecordOutcome::NoLongerDue);
+            }
+            if params.check_blockers {
+                let blockers = evaluate_blockers(
+                    tx,
+                    params.workspace_id,
+                    params.evidence_class,
+                    params.record_id,
+                )
+                .await
+                .map_err(database_unavailable)?;
+                if !blockers.is_empty() {
+                    return Ok(DeleteRecordOutcome::Held(blockers));
+                }
             }
 
             let Some((original_digest, recorded_at, retention_due_at)) = compute_original_digest(
@@ -1095,10 +1399,10 @@ pub async fn delete_record_to_tombstone(
                 .map_err(database_unavailable)?;
             }
 
-            Ok(DeletedRecordOutcome {
+            Ok(DeleteRecordOutcome::Deleted(Box::new(DeletedRecordOutcome {
                 tombstone,
                 candidate_digests,
-            })
+            })))
         }
     }
 }
@@ -1198,20 +1502,21 @@ pub async fn execute_retention_run_in_tx(
         return Err(conflict(ErrorCode::RetentionRunInProgress));
     }
 
+    let classes: Vec<EvidenceRetentionClass> = match params.evidence_class {
+        Some(class) => vec![class],
+        None => EvidenceRetentionClass::ALL.to_vec(),
+    };
+    let ordered = ordered_classes(&classes);
+
+    // L2(X): serialize against concurrent legal hold placement in deterministic ALL class order.
+    lock_lifecycle_exclusive(tx, params.workspace_id, &ordered)
+        .await
+        .map_err(database_unavailable)?;
+
     let started_at: DateTime<Utc> = sqlx::query_scalar("SELECT statement_timestamp()")
         .fetch_one(&mut *tx)
         .await
         .map_err(database_unavailable)?;
-
-    let mut candidates = due_candidates(tx, params.workspace_id, params.evidence_class)
-        .await
-        .map_err(database_unavailable)?;
-    candidates.sort_by_key(|candidate| match candidate.evidence_class {
-        EvidenceRetentionClass::ConnectorReceipts => 0,
-        EvidenceRetentionClass::UploadedDocuments => 1,
-        EvidenceRetentionClass::PeopleRecords => 2,
-        EvidenceRetentionClass::ActivityLog => 3,
-    });
 
     let mut tombstones = Vec::new();
     let mut candidate_digests = Vec::new();
@@ -1226,55 +1531,75 @@ pub async fn execute_retention_run_in_tx(
     };
     let deletion_reason = params.reason.unwrap_or(default_reason);
 
-    for candidate in candidates {
-        let blockers = evaluate_blockers(
-            tx,
-            params.workspace_id,
-            candidate.evidence_class,
-            &candidate.record_id,
-        )
-        .await
-        .map_err(database_unavailable)?;
+    // Phased execution in ALL class order (CR -> UD -> PR -> AL): acquire L3(S, class) right
+    // before scanning and locking class rows so L3(S, ActivityLog) is never held while waiting on
+    // non-ActivityLog row locks.
+    for class in ordered {
+        lock_rule_shared(tx, params.workspace_id, &[class])
+            .await
+            .map_err(database_unavailable)?;
 
-        if !blockers.is_empty() {
-            held_count = held_count.saturating_add(1);
-            let entry = held_by_class
-                .entry(candidate.evidence_class.as_str())
-                .or_insert(0);
-            *entry = entry.saturating_add(1);
-            continue;
-        }
+        let candidates = due_candidates(tx, params.workspace_id, Some(class))
+            .await
+            .map_err(database_unavailable)?;
 
-        match delete_record_to_tombstone(
-            tx,
-            DeleteRecordParams {
-                workspace_id: params.workspace_id,
-                evidence_class: candidate.evidence_class,
-                record_id: &candidate.record_id,
-                actor_member_id: params.actor_member_id,
-                trigger: params.trigger,
-                reason: deletion_reason,
-                dsr_request_id: None,
-            },
-        )
-        .await
-        {
-            Ok(outcome) => {
-                let entry = deleted_by_class
-                    .entry(candidate.evidence_class.as_str())
-                    .or_insert(0);
-                *entry = entry.saturating_add(1);
-                tombstones.push(outcome.tombstone);
-                candidate_digests.extend(outcome.candidate_digests);
+        for candidate in candidates {
+            match delete_record_to_tombstone(
+                tx,
+                DeleteRecordParams {
+                    workspace_id: params.workspace_id,
+                    evidence_class: candidate.evidence_class,
+                    record_id: &candidate.record_id,
+                    actor_member_id: params.actor_member_id,
+                    trigger: params.trigger,
+                    reason: deletion_reason,
+                    dsr_request_id: None,
+                    verify_due: true,
+                    check_blockers: true,
+                },
+            )
+            .await
+            {
+                Ok(DeleteRecordOutcome::Deleted(outcome)) => {
+                    let entry = deleted_by_class
+                        .entry(candidate.evidence_class.as_str())
+                        .or_insert(0);
+                    *entry = entry.saturating_add(1);
+                    tombstones.push(outcome.tombstone);
+                    candidate_digests.extend(outcome.candidate_digests);
+                }
+                Ok(DeleteRecordOutcome::Held(_)) => {
+                    held_count = held_count.saturating_add(1);
+                    let entry = held_by_class
+                        .entry(candidate.evidence_class.as_str())
+                        .or_insert(0);
+                    *entry = entry.saturating_add(1);
+                }
+                Ok(DeleteRecordOutcome::AlreadyTombstoned | DeleteRecordOutcome::NoLongerDue) => {
+                    // Record was already tombstoned or its retention rule changed concurrently.
+                }
+                Err(err) if err.is_not_found() => {
+                    // Record was already deleted earlier in the same pass or concurrently; skip cleanly.
+                }
+                Err(err) => return Err(err),
             }
-            Err(err) if err.is_not_found() => {
-                // Record was already deleted earlier in the same pass or concurrently; skip cleanly.
-            }
-            Err(err) => return Err(err),
         }
     }
 
     let deleted_count = i32::try_from(tombstones.len()).unwrap_or(i32::MAX);
+
+    // Skip inserting scheduled no-op rows so hourly empty ticks never overwrite overview.lastRun
+    // or accumulate unbounded rows in evidence_retention_runs.
+    if params.trigger == DeletionTrigger::Schedule && deleted_count == 0 && held_count == 0 {
+        return Ok(RunTxOutcome {
+            run: None,
+            deleted_count: 0,
+            held_count: 0,
+            tombstones,
+            candidate_digests,
+        });
+    }
+
     let summary = json!({
         "evidenceClass": params.evidence_class.map(EvidenceRetentionClass::as_str),
         "deletedByClass": deleted_by_class,
@@ -1335,7 +1660,7 @@ pub async fn execute_retention_run_in_tx(
     }
 
     Ok(RunTxOutcome {
-        run,
+        run: Some(run),
         deleted_count,
         held_count,
         tombstones,
@@ -1503,9 +1828,13 @@ pub async fn run_manual(
     )
     .await;
 
+    let run = outcome
+        .run
+        .ok_or_else(|| AppError::internal(ErrorCode::StorageUnavailable))?;
+
     Ok(Json(RetentionRunResponse {
         access: member,
-        run: outcome.run,
+        run,
         deleted_count: outcome.deleted_count,
         held_count: outcome.held_count,
         tombstones: outcome.tombstones,

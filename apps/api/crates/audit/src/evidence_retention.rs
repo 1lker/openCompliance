@@ -11,11 +11,13 @@ pub mod rules;
 pub mod types;
 
 pub use engine::{
-    DeleteRecordParams, DeletedRecordOutcome, ExecuteRunParams, RunTxOutcome,
+    DeleteRecordOutcome, DeleteRecordParams, DeletedRecordOutcome, ExecuteRunParams, RunTxOutcome,
     cleanup_unreferenced_blobs, compute_original_digest, delete_record_to_tombstone,
     execute_retention_run, execute_retention_run_in_tx, list_tombstones, preview, run_manual,
 };
-pub use holders::{RecordMeta, evaluate_blockers, lookup_record, record_status};
+pub use holders::{
+    RecordMeta, evaluate_blockers, lookup_record, lookup_record_for_share, record_status,
+};
 pub use legal_holds::{list_holds, place_hold, release_hold};
 pub use rules::{overview, update_rule};
 pub use types::{

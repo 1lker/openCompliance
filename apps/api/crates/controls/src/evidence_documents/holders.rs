@@ -9,7 +9,7 @@ use utoipa::ToSchema;
 use super::{PAGE_SIZE, documents_operator, workspace_document};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
-    errors::{database_unavailable, invalid, not_found},
+    errors::{conflict, database_unavailable, invalid, not_found},
     validation::positive_id,
 };
 
@@ -79,8 +79,21 @@ pub async fn delete_version(
     let id = positive_id(&id)?;
     let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
     workspace_document(&mut tx, &member, id, true).await?;
-    if !super::version_exists(&mut tx, &member, id, version).await? {
-        return Err(not_found());
+    let tombstoned: bool = sqlx::query_scalar(
+        "SELECT tombstoned_at IS NOT NULL
+         FROM evidence_document_versions
+         WHERE workspace_id = $1 AND document_id = $2 AND version = $3
+         FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(version)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(database_unavailable)?
+    .ok_or_else(not_found)?;
+    if tombstoned {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
     }
     let holders = holders(&mut tx, &member.workspace_id, id, version).await?;
     tx.commit().await.map_err(database_unavailable)?;

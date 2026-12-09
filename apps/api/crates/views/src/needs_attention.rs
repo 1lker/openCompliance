@@ -239,7 +239,10 @@ pub(crate) fn expired_exceptions(org_rules_param: &str, installation_param: &str
      JOIN review_evidence_receipts receipt
        ON (receipt.workspace_id,receipt.check_id,receipt.evidence_revision_digest)=
           (proposal.workspace_id,proposal.check_id,proposal.evidence_revision_digest)
-     JOIN checks recorded ON (recorded.workspace_id,recorded.id)=(proposal.workspace_id,proposal.check_id)
+      AND receipt.tombstoned_at IS NULL
+     JOIN checks recorded
+       ON (recorded.workspace_id,recorded.id)=(proposal.workspace_id,proposal.check_id)
+      AND recorded.tombstoned_at IS NULL
      WHERE proposal.workspace_id=$1 AND decision.decision='approved'
        AND proposal.expires_at <= statement_timestamp() AND recorded.status <> 'passed'
        AND connector_check_fixed_by($1,proposal.check_id) IS NULL

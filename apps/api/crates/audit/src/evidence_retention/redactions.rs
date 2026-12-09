@@ -6,7 +6,7 @@
 //! - Check receipt redactions deterministically mask named fields in a cloned canonical sorted-key
 //!   JSON payload and compute `redacted_digest = "sha256:" || sha256(canonical_json_bytes)`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, BinaryHeap, VecDeque};
 
 use axum::{
     Extension, Json,
@@ -594,7 +594,7 @@ pub async fn create_document_file_redaction(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
     let version_meta =
-        load_doc_version(&mut tx, &member.workspace_id, document_id, version).await?;
+        load_doc_version_for_share(&mut tx, &member.workspace_id, document_id, version).await?;
     if version_meta.tombstoned_at.is_some() {
         return Err(conflict(ErrorCode::EvidenceTombstoned));
     }
@@ -758,8 +758,11 @@ pub async fn create_document_text_redaction(
 ) -> Result<(StatusCode, Json<RedactionResponse>), AppError> {
     let document_id = positive_id(&id)?;
     let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
-    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
+
+    // Phase 1: Authorize and inspect version metadata without holding a DB connection or row locks
+    // across disk I/O and CPU-bound redaction.
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
     if !valid_id(&input.request_id) {
         return Err(invalid());
@@ -779,26 +782,46 @@ pub async fn create_document_text_redaction(
             ErrorCode::DocumentTypeNotAllowed,
         ));
     }
+    tx.commit().await.map_err(database_unavailable)?;
 
     let store = evidence_documents::storage(&state)?;
     let limits = evidence_documents::configured(limits);
     let original_bytes =
         evidence_documents::read_stored(store, &version_meta.content_digest).await?;
-    let original_text = std::str::from_utf8(&original_bytes)
-        .map_err(|_| AppError::internal(ErrorCode::DocumentUnavailable))?;
-    let (redacted_text, changed) =
-        replace_case_insensitive_terms_bounded(original_text, &redact_terms, limits.max_bytes())?;
-    if !changed {
-        return Err(conflict(ErrorCode::RedactionUnchanged));
-    }
-
-    let redacted_bytes = redacted_text.into_bytes();
     let redacted_file_name =
         redacted_text_file_name(&version_meta.file_name, &version_meta.content_type);
-    let verified =
-        evidence_documents::verify_import_file(&limits, &redacted_file_name, &redacted_bytes)
-            .map_err(map_import_file_error)?;
+    let original_content_digest = version_meta.content_digest.clone();
+    let max_bytes = limits.max_bytes();
 
+    // Offload UTF-8 decoding, linear-time redaction, and SHA-256 verification off the Tokio runtime.
+    let (redacted_bytes, verified) = tokio::task::spawn_blocking(move || {
+        let original_text = std::str::from_utf8(&original_bytes)
+            .map_err(|_| AppError::internal(ErrorCode::DocumentUnavailable))?;
+        let (redacted_text, changed) =
+            replace_case_insensitive_terms_bounded(original_text, &redact_terms, max_bytes)?;
+        if !changed {
+            return Err(conflict(ErrorCode::RedactionUnchanged));
+        }
+        let redacted_bytes = redacted_text.into_bytes();
+        let verified =
+            evidence_documents::verify_import_file(&limits, &redacted_file_name, &redacted_bytes)
+                .map_err(map_import_file_error)?;
+        if verified.digest == original_content_digest {
+            return Err(conflict(ErrorCode::RedactionUnchanged));
+        }
+        Ok::<_, AppError>((redacted_bytes, verified))
+    })
+    .await
+    .map_err(|_| AppError::internal(ErrorCode::DocumentUnavailable))??;
+
+    // Phase 2: Re-verify session and lock the original version FOR SHARE before writing the object.
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    let version_meta =
+        load_doc_version_for_share(&mut tx, &member.workspace_id, document_id, version).await?;
+    if version_meta.tombstoned_at.is_some() {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
     if verified.digest == version_meta.content_digest {
         return Err(conflict(ErrorCode::RedactionUnchanged));
     }
@@ -1419,6 +1442,27 @@ async fn load_doc_version(
     .ok_or_else(not_found)
 }
 
+async fn load_doc_version_for_share(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    document_id: i64,
+    version: i32,
+) -> Result<DocVersionMeta, AppError> {
+    sqlx::query_as(
+        "SELECT content_digest, file_name, content_type, tombstoned_at
+         FROM evidence_document_versions
+         WHERE workspace_id = $1 AND document_id = $2 AND version = $3
+         FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(document_id)
+    .bind(version)
+    .fetch_optional(connection)
+    .await
+    .map_err(database_unavailable)?
+    .ok_or_else(not_found)
+}
+
 async fn load_redaction_by_request(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -1643,66 +1687,243 @@ pub fn replace_case_insensitive_terms(input: &str, terms: &[String]) -> (String,
         .unwrap_or_else(|_| (input.to_owned(), false))
 }
 
+#[derive(Default)]
+struct AcNode {
+    next: Vec<(u8, usize)>,
+    fail: usize,
+    pattern_len: usize,
+    dict_link: usize,
+    outputs: Vec<usize>,
+}
+
+fn find_child(edges: &[(u8, usize)], byte: u8) -> Option<usize> {
+    edges
+        .binary_search_by_key(&byte, |&(b, _)| b)
+        .ok()
+        .map(|idx| edges[idx].1)
+}
+
+struct LeftmostLongestMatcher {
+    root_next: [usize; 256],
+    nodes: Vec<AcNode>,
+    max_pattern_bytes: usize,
+}
+
+impl LeftmostLongestMatcher {
+    fn build(terms: &[String]) -> Option<Self> {
+        let mut patterns: BTreeSet<Vec<u8>> = BTreeSet::new();
+        for term in terms {
+            let lowered: String = term.chars().flat_map(char::to_lowercase).collect();
+            if !lowered.is_empty() {
+                patterns.insert(lowered.into_bytes());
+            }
+        }
+        if patterns.is_empty() {
+            return None;
+        }
+
+        let mut nodes = vec![AcNode::default()];
+        let mut root_next = [0usize; 256];
+        let mut max_pattern_bytes = 0usize;
+
+        for pattern in &patterns {
+            max_pattern_bytes = max_pattern_bytes.max(pattern.len());
+            let mut state = 0usize;
+            for &byte in pattern {
+                let next_state = match nodes[state].next.binary_search_by_key(&byte, |&(b, _)| b) {
+                    Ok(idx) => nodes[state].next[idx].1,
+                    Err(insert_at) => {
+                        let child = nodes.len();
+                        nodes.push(AcNode::default());
+                        nodes[state].next.insert(insert_at, (byte, child));
+                        if state == 0 {
+                            root_next[byte as usize] = child;
+                        }
+                        child
+                    }
+                };
+                state = next_state;
+            }
+            nodes[state].pattern_len = pattern.len();
+        }
+
+        let mut queue = VecDeque::new();
+        for i in 0..nodes[0].next.len() {
+            let child = nodes[0].next[i].1;
+            nodes[child].fail = 0;
+            nodes[child].dict_link = 0;
+            if nodes[child].pattern_len > 0 {
+                let len = nodes[child].pattern_len;
+                nodes[child].outputs.push(len);
+            }
+            queue.push_back(child);
+        }
+
+        while let Some(u) = queue.pop_front() {
+            let edge_count = nodes[u].next.len();
+            for i in 0..edge_count {
+                let (byte, child) = nodes[u].next[i];
+                let mut f = nodes[u].fail;
+                while f != 0 && find_child(&nodes[f].next, byte).is_none() {
+                    f = nodes[f].fail;
+                }
+                let fail = if f == 0 {
+                    root_next[byte as usize]
+                } else {
+                    find_child(&nodes[f].next, byte).unwrap_or(0)
+                };
+                nodes[child].fail = fail;
+                let dict_link = if nodes[fail].pattern_len > 0 {
+                    fail
+                } else {
+                    nodes[fail].dict_link
+                };
+                nodes[child].dict_link = dict_link;
+                if nodes[child].pattern_len > 0 {
+                    let mut outs = if dict_link != 0 {
+                        nodes[dict_link].outputs.clone()
+                    } else {
+                        Vec::new()
+                    };
+                    outs.push(nodes[child].pattern_len);
+                    nodes[child].outputs = outs;
+                }
+                queue.push_back(child);
+            }
+        }
+
+        Some(Self {
+            root_next,
+            nodes,
+            max_pattern_bytes,
+        })
+    }
+
+    fn step(&self, mut state: usize, byte: u8) -> usize {
+        while state != 0 {
+            if let Some(child) = find_child(&self.nodes[state].next, byte) {
+                return child;
+            }
+            state = self.nodes[state].fail;
+        }
+        self.root_next[byte as usize]
+    }
+
+    fn match_state(&self, state: usize) -> usize {
+        if self.nodes[state].pattern_len > 0 {
+            state
+        } else {
+            self.nodes[state].dict_link
+        }
+    }
+
+    fn longest_at_most(&self, match_state: usize, max_len: usize) -> Option<usize> {
+        let outs = &self.nodes[match_state].outputs;
+        let idx = outs.partition_point(|&len| len <= max_len);
+        idx.checked_sub(1).map(|i| outs[i])
+    }
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+struct MatchCandidate {
+    start_lower: usize,
+    end_lower: usize,
+    match_state: usize,
+}
+
+impl Ord for MatchCandidate {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        // Min-heap by start_lower (leftmost), then max by end_lower (longest).
+        other
+            .start_lower
+            .cmp(&self.start_lower)
+            .then_with(|| self.end_lower.cmp(&other.end_lower))
+            .then_with(|| other.match_state.cmp(&self.match_state))
+    }
+}
+
+impl PartialOrd for MatchCandidate {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
 /// Bounded variant of [`replace_case_insensitive_terms`] that bails out immediately with
 /// `413 document_too_large` whenever the redacted output would exceed `max_bytes`.
+///
+/// Uses a streaming windowed Aho-Corasick automaton over lowercased UTF-8 bytes so execution runs
+/// in linear time with `O(max_term_bytes)` working memory (never materializing a full-file
+/// character or match vector).
 pub fn replace_case_insensitive_terms_bounded(
     input: &str,
     terms: &[String],
     max_bytes: usize,
 ) -> Result<(String, bool), AppError> {
-    let mut needles: Vec<Vec<char>> = terms
-        .iter()
-        .map(|term| {
-            term.chars()
-                .flat_map(char::to_lowercase)
-                .collect::<Vec<_>>()
-        })
-        .filter(|needle| !needle.is_empty())
-        .collect();
-    needles.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
-    needles.dedup();
-
-    if needles.is_empty() {
+    let Some(matcher) = LeftmostLongestMatcher::build(terms) else {
         if input.len() > max_bytes {
             return Err(AppError::payload_too_large(ErrorCode::DocumentTooLarge));
         }
         return Ok((input.to_owned(), false));
-    }
-
-    // Map every lowercased character back to its enclosing UTF-8 byte span in `input`.
-    let mut lower_chars: Vec<(usize, usize, char)> = Vec::with_capacity(input.len());
-    for (byte_start, ch) in input.char_indices() {
-        let byte_end = byte_start + ch.len_utf8();
-        for lower in ch.to_lowercase() {
-            lower_chars.push((byte_start, byte_end, lower));
-        }
-    }
+    };
 
     let mut out = String::with_capacity(input.len().min(max_bytes));
     let mut copied_until = 0usize;
-    let mut idx = 0usize;
-    while idx < lower_chars.len() {
-        let match_start = lower_chars[idx].0;
-        if match_start < copied_until {
-            idx += 1;
-            continue;
-        }
-        let matched_len = needles.iter().find_map(|needle| {
-            let end = idx + needle.len();
-            if end <= lower_chars.len()
-                && needle
-                    .iter()
-                    .enumerate()
-                    .all(|(offset, expected)| lower_chars[idx + offset].2 == *expected)
-            {
-                Some(needle.len())
-            } else {
-                None
+    let mut min_lower = 0usize;
+    let mut lower_pos = 0usize;
+    let mut state = 0usize;
+    let mut emitted_any = false;
+
+    let window_keep = matcher.max_pattern_bytes.saturating_add(8);
+    let mut window: VecDeque<(usize, usize)> = VecDeque::with_capacity(window_keep.min(4096) + 16);
+    let mut window_base = 0usize;
+    let mut heap: BinaryHeap<MatchCandidate> = BinaryHeap::new();
+
+    let flush_ready = |heap: &mut BinaryHeap<MatchCandidate>,
+                       window: &VecDeque<(usize, usize)>,
+                       window_base: usize,
+                       lower_pos: usize,
+                       copied_until: &mut usize,
+                       min_lower: &mut usize,
+                       emitted_any: &mut bool,
+                       out: &mut String,
+                       flush_all: bool|
+     -> Result<(), AppError> {
+        loop {
+            while let Some(&top) = heap.peek() {
+                if top.start_lower >= *min_lower {
+                    break;
+                }
+                heap.pop();
+                if top.end_lower > *min_lower
+                    && let Some(len) =
+                        matcher.longest_at_most(top.match_state, top.end_lower - *min_lower)
+                {
+                    heap.push(MatchCandidate {
+                        start_lower: top.end_lower - len,
+                        end_lower: top.end_lower,
+                        match_state: top.match_state,
+                    });
+                }
             }
-        });
-        if let Some(len) = matched_len {
-            let match_end = lower_chars[idx + len - 1].1;
-            let prefix_len = match_start - copied_until;
+
+            let Some(&top) = heap.peek() else {
+                break;
+            };
+            if !flush_all
+                && top.start_lower.saturating_add(matcher.max_pattern_bytes) > lower_pos
+            {
+                break;
+            }
+            heap.pop();
+
+            let orig_start = window[top.start_lower - window_base].0;
+            let orig_end = window[top.end_lower - 1 - window_base].1;
+            if orig_start < *copied_until {
+                *min_lower = (*min_lower).max(top.start_lower.saturating_add(1));
+                continue;
+            }
+
+            let prefix_len = orig_start - *copied_until;
             if out
                 .len()
                 .saturating_add(prefix_len)
@@ -1711,25 +1932,85 @@ pub fn replace_case_insensitive_terms_bounded(
             {
                 return Err(AppError::payload_too_large(ErrorCode::DocumentTooLarge));
             }
-            out.push_str(&input[copied_until..match_start]);
+            out.push_str(&input[*copied_until..orig_start]);
             out.push_str(REDACTED_PLACEHOLDER);
-            copied_until = match_end;
-            idx += len;
-            // Advance past any remaining lowered chars belonging to the same source char.
-            while idx < lower_chars.len() && lower_chars[idx].0 < match_end {
-                idx += 1;
+            *copied_until = orig_end;
+            *emitted_any = true;
+
+            let mut next_min = top.end_lower;
+            while next_min < lower_pos && window[next_min - window_base].0 < orig_end {
+                next_min += 1;
             }
-            continue;
+            *min_lower = (*min_lower).max(next_min);
         }
-        idx += 1;
+        Ok(())
+    };
+
+    let mut utf8_buf = [0u8; 4];
+    for (byte_start, ch) in input.char_indices() {
+        let byte_end = byte_start + ch.len_utf8();
+        for lower in ch.to_lowercase() {
+            for &byte in lower.encode_utf8(&mut utf8_buf).as_bytes() {
+                window.push_back((byte_start, byte_end));
+                lower_pos += 1;
+                state = matcher.step(state, byte);
+
+                if byte_start < copied_until {
+                    min_lower = min_lower.max(lower_pos);
+                } else {
+                    let m_st = matcher.match_state(state);
+                    if m_st != 0 {
+                        let cap = lower_pos.saturating_sub(min_lower);
+                        if cap > 0
+                            && let Some(len) = matcher.longest_at_most(m_st, cap)
+                        {
+                            heap.push(MatchCandidate {
+                                start_lower: lower_pos - len,
+                                end_lower: lower_pos,
+                                match_state: m_st,
+                            });
+                        }
+                    }
+                }
+
+                flush_ready(
+                    &mut heap,
+                    &window,
+                    window_base,
+                    lower_pos,
+                    &mut copied_until,
+                    &mut min_lower,
+                    &mut emitted_any,
+                    &mut out,
+                    false,
+                )?;
+
+                while window.len() > window_keep {
+                    window.pop_front();
+                    window_base += 1;
+                }
+            }
+        }
     }
+
+    flush_ready(
+        &mut heap,
+        &window,
+        window_base,
+        lower_pos,
+        &mut copied_until,
+        &mut min_lower,
+        &mut emitted_any,
+        &mut out,
+        true,
+    )?;
 
     let tail_len = input.len() - copied_until;
     if out.len().saturating_add(tail_len) > max_bytes {
         return Err(AppError::payload_too_large(ErrorCode::DocumentTooLarge));
     }
     out.push_str(&input[copied_until..]);
-    let changed = out != input;
+    let changed = emitted_any && out != input;
     Ok((out, changed))
 }
 
@@ -1862,5 +2143,59 @@ mod tests {
         };
         assert_eq!(multi.status(), StatusCode::PAYLOAD_TOO_LARGE);
         assert_eq!(multi.code(), ErrorCode::DocumentTooLarge);
+    }
+
+    #[test]
+    fn text_redaction_resolves_overlapping_leftmost_longest_and_unicode_folding() {
+        let (axbc, changed) = replace_case_insensitive_terms(
+            "axbc",
+            &[
+                "ax".to_owned(),
+                "xbc".to_owned(),
+                "bc".to_owned(),
+                "abcdef".to_owned(),
+            ],
+        );
+        assert!(changed);
+        assert_eq!(axbc, "[REDACTED][REDACTED]");
+
+        let (aaa, changed) =
+            replace_case_insensitive_terms("aaa", &["a".to_owned(), "aa".to_owned()]);
+        assert!(changed);
+        assert_eq!(aaa, "[REDACTED][REDACTED]");
+
+        // Multi-char Unicode case folding ('İ' -> "i\u{0307}") never splits a UTF-8 char.
+        let (turkish_single, changed) =
+            replace_case_insensitive_terms("İx", &["i".to_owned(), "ix".to_owned()]);
+        assert!(changed);
+        assert_eq!(turkish_single, "[REDACTED]x");
+
+        let (turkish_full, changed) =
+            replace_case_insensitive_terms("İx", &["i".to_owned(), "İX".to_owned()]);
+        assert!(changed);
+        assert_eq!(turkish_full, "[REDACTED]");
+    }
+
+    #[test]
+    fn text_redaction_handles_eight_mib_pathological_input_linearly() {
+        let input = "a".repeat(8 * 1024 * 1024);
+        let mut terms: Vec<String> = (0u8..50)
+            .map(|i| {
+                let mut term = "a".repeat(255);
+                term.push(char::from(b'b' + (i % 25)));
+                term
+            })
+            .collect();
+        terms.push("a".repeat(10));
+
+        let (out, changed) =
+            replace_case_insensitive_terms_bounded(&input, &terms, 10 * 1024 * 1024)
+                .expect("8 MiB pathological input must finish cleanly within max_bytes");
+        assert!(changed);
+        // 8_388_608 / 10 = 838_860 matches of 10-byte "aaaaaaaaaa" replaced by 10-byte
+        // "[REDACTED]", plus 8 trailing 'a' bytes.
+        assert_eq!(out.len(), input.len());
+        assert!(out.starts_with("[REDACTED][REDACTED]"));
+        assert!(out.ends_with("aaaaaaaa"));
     }
 }
