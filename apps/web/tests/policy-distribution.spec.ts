@@ -727,7 +727,7 @@ test("operator reassigns a recipient, sends reminders, excludes with reason, and
     await page.getByRole("option", { name: /Nadia Patel/ }).click();
     await reassignDialog.getByLabel("Reason").fill("Role transfer to legal");
     await reassignDialog.getByRole("button", { name: "Save changes", exact: true }).click();
-    await expect(reassignDialog.getByRole("alert")).toBeVisible();
+    await expect(reassignDialog.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
     await reassignDialog.getByRole("button", { name: "Save changes", exact: true }).click();
     await expect(reassignDialog).toHaveCount(0);
 
@@ -1533,8 +1533,14 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   let failEndExclusionConflictOnce = true;
   let holdAssignSubmit = false;
   let holdSettingsSubmit = false;
-  let releaseAssignSubmit: (() => void) | null = null;
-  let releaseSettingsSubmit: (() => void) | null = null;
+  let assignReleaseResolve: () => void = () => {};
+  const assignSubmitGate = new Promise<void>((resolve) => {
+    assignReleaseResolve = resolve;
+  });
+  let settingsReleaseResolve: () => void = () => {};
+  const settingsSubmitGate = new Promise<void>((resolve) => {
+    settingsReleaseResolve = resolve;
+  });
   let assignPostArrived = false;
   let settingsPutArrived = false;
 
@@ -1650,9 +1656,7 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
     assignPayloads.push(body);
     if (holdAssignSubmit) {
       assignPostArrived = true;
-      await new Promise<void>((resolve) => {
-        releaseAssignSubmit = resolve;
-      });
+      await assignSubmitGate;
     }
     try {
       await route.fulfill({ status: 201, json: currentRoundDetail() });
@@ -1664,9 +1668,7 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   await page.route(`**/api/program/policies/${POLICY_ID}/distribution/settings`, async (route) => {
     if (holdSettingsSubmit) {
       settingsPutArrived = true;
-      await new Promise<void>((resolve) => {
-        releaseSettingsSubmit = resolve;
-      });
+      await settingsSubmitGate;
     }
     const summary = makeRoundSummary("801", 1, recipients, "initial");
     try {
@@ -1743,14 +1745,14 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   const newGroupDrawer = page.getByRole("dialog", { name: "New audience group" });
   await newGroupDrawer.getByLabel("Group name").fill("Operations");
   await newGroupDrawer.getByRole("button", { name: "Create group", exact: true }).click();
-  await expect(newGroupDrawer.getByRole("alert")).toBeVisible();
+  await expect(newGroupDrawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await newGroupDrawer.getByRole("button", { name: "Create group", exact: true }).click();
   await expect(newGroupDrawer).toHaveCount(0);
   expect(createGroupRequestIds).toHaveLength(2);
   expect(createGroupRequestIds[1]).not.toBe(createGroupRequestIds[0]);
 
   // People tab pages via cursor and queries the server with ?q= without losing input focus.
-  await dirDrawer.getByRole("tab", { name: /^People/ }).click();
+  await dirDrawer.getByRole("button", { name: "People", exact: true }).click();
   await expect(dirDrawer).toContainText("Marco Alvarez");
   await expect(dirDrawer).not.toContainText("Omar Farooq");
   await dirDrawer
@@ -1768,7 +1770,7 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   expect(peopleQueries.some((entry) => entry.q === "Omar")).toBe(true);
 
   // Exclusions tab pages via cursor and rotates requestId on 409 request_id_reused for End exclusion.
-  await dirDrawer.getByRole("tab", { name: /^Exclusions/ }).click();
+  await dirDrawer.getByRole("button", { name: "Exclusions", exact: true }).click();
   await expect(dirDrawer).toContainText("External finance advisor");
   await expect(dirDrawer).not.toContainText("On parental leave");
   await dirDrawer
@@ -1790,6 +1792,7 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   await endExclusionBtn.click();
   await expect.poll(() => endExclusionRequestIds.length).toBe(2);
   expect(endExclusionRequestIds[1]).not.toBe(endExclusionRequestIds[0]);
+  await expect(notifications(page).getByText(/Ended exclusion/)).toBeVisible();
 
   await page.keyboard.press("Escape");
   await expect(dirDrawer).toHaveCount(0);
@@ -1828,8 +1831,10 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   await page.getByRole("menuitem", { name: "Reassign / change due date" }).click();
   const reassignDialog = page.getByRole("dialog", { name: "Reassign or change due date" });
   await expect(reassignDialog).toBeVisible();
+  peopleQueries.length = 0;
   const reassignSearch = reassignDialog.getByRole("searchbox", { name: /^Search directory people/ });
   await reassignSearch.fill("Omar");
+  await expect.poll(() => peopleQueries.some((entry) => entry.active === "true" && entry.q === "Omar")).toBe(true);
   await expect(reassignSearch).toBeFocused();
   await reassignDialog.getByRole("button", { name: /^Reassign to another person/ }).click();
   await page.getByRole("option", { name: /Omar Farooq/ }).click();
@@ -1860,6 +1865,10 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
     failedUrls.push(request.url());
   });
 
+  await page.goto("/policies");
+  await page.getByRole("table", { name: "Policies" }).getByRole("button", { name: POLICY_TITLE, exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/policies\\?policy=${POLICY_ID}$`));
+
   holdAssignSubmit = true;
   await page.getByRole("button", { name: "Assign", exact: true }).click();
   await expect(assignDrawer).toBeVisible();
@@ -1870,11 +1879,12 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   await page.goBack();
   await expect(page).toHaveURL(/\/policies$/);
   await expect.poll(() => failedUrls.some((url) => url.includes(`/policies/${POLICY_ID}/distribution/rounds`))).toBe(true);
-  releaseAssignSubmit?.();
+  assignReleaseResolve();
   await expect(notifications(page).getByText(/Round \d+ issued/)).toHaveCount(0);
 
   holdSettingsSubmit = true;
   await page.getByRole("table", { name: "Policies" }).getByRole("button", { name: POLICY_TITLE, exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/policies\\?policy=${POLICY_ID}$`));
   await page.getByRole("button", { name: "More policy actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Distribution settings" }).click();
   const settingsDialog = page.getByRole("dialog", { name: "Distribution settings" });
@@ -1886,6 +1896,6 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   await page.goBack();
   await expect(page).toHaveURL(/\/policies$/);
   await expect.poll(() => failedUrls.some((url) => url.includes(`/policies/${POLICY_ID}/distribution/settings`))).toBe(true);
-  releaseSettingsSubmit?.();
+  settingsReleaseResolve();
   await expect(notifications(page).getByText("Distribution settings saved.", { exact: true })).toHaveCount(0);
 });
