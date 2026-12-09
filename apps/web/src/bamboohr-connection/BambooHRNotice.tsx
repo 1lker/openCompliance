@@ -113,7 +113,9 @@ export default function BambooHRNotice({ connection, dataFailure }: {
       const joined = listFormat.format(parts);
       const subject = joined.charAt(0).toUpperCase() + joined.slice(1);
       const hasHardError = dataFailure.testsLoadFailed || periodFailure.kind !== "refetch_failed";
-      const loadedAt = dataFailure.connectionLoadedAt ?? dataFailure.testsLoadedAt ?? periodFailure.loadedAt;
+      const loadedAt = (dataFailure.connectionRefetchFailed ? dataFailure.connectionLoadedAt : null)
+        ?? (dataFailure.testsRefetchFailed ? dataFailure.testsLoadedAt : null)
+        ?? periodFailure.loadedAt;
       const description = periodFailure.kind === "invalid_period"
         ? loadedAt
           ? <>Choose valid start and end dates where the last day is on or after the first. Showing results loaded at <DateText value={loadedAt} withTime />.</>

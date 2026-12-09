@@ -604,6 +604,7 @@ test("recovers from initial load 500, catalog 500, and combined refresh failures
   await mockSession(page, operator);
   let connectionStatus = 500;
   let catalogStatus = 500;
+  let periodStatus = 500;
   let connectionReads = 0;
   let catalogReads = 0;
 
@@ -630,6 +631,16 @@ test("recovers from initial load 500, catalog 500, and combined refresh failures
       },
     });
   });
+  await page.route(periodPath, (route) => {
+    if (periodStatus !== 200) return route.fulfill({ status: periodStatus, json: { error: "internal_error" } });
+    return route.fulfill({
+      json: {
+        access: operator,
+        joiners: [rosterPeople[0]!],
+        leavers: [rosterPeople[2]!],
+      },
+    });
+  });
   await page.route(runPath, (route) => route.fulfill({ status: 409, json: { error: "bamboohr_run_in_progress" } }));
 
   await page.goto("/bamboohr");
@@ -646,10 +657,23 @@ test("recovers from initial load 500, catalog 500, and combined refresh failures
   await expect(googleRow).not.toContainText("Not run");
   await expect(main.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(1);
 
+  // Initial catalog 500 + initial joiners-and-leavers 500 merges into one alert without a false stale load time.
+  const periodRegion = page.getByRole("region", { name: "Joiners and leavers" });
+  await periodRegion.getByLabel("From").fill("2026-01-01");
+  await periodRegion.getByLabel("To").fill("2026-03-31");
+  await periodRegion.getByRole("button", { name: "Show" }).click();
+  const combinedLoadAlert = main.getByRole("alert").filter({ hasText: /joiners and leavers/i });
+  await expect(combinedLoadAlert).toHaveCount(1);
+  await expect(combinedLoadAlert).not.toContainText(/Showing results loaded at/i);
+  await expect(combinedLoadAlert.locator("time")).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Retry", exact: true })).toHaveCount(1);
+
   catalogStatus = 200;
+  periodStatus = 200;
   await main.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(main.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
   await expect(googleRow).toContainText("Failed");
+  await expect(periodRegion.getByRole("table", { name: "Joiners" })).toContainText("ana@northwind.example");
 
   connectionStatus = 500;
   catalogStatus = 500;
