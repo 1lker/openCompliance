@@ -1,4 +1,126 @@
 use super::*;
+use crate::capabilities::Preset;
+
+const FORBIDDEN_INTERNAL_NAMES: &[&str] = &[
+    "tiering.json",
+    "vendors.rs",
+    "reviews.rs",
+    "library.json",
+    "apps/api/",
+    "review_evidence_required",
+    "dpa_reference_required",
+    "disposition_confirmation",
+    "certificate.expiresOn",
+    "tierAnswers.",
+    "dataShared",
+    "dpaReference",
+    "dpaSignedOn",
+    "formatVersion",
+    "special_category",
+    "system_access",
+    "service_dependency",
+    "password_only",
+    "unmanaged_or_embedded",
+    "retained_indefinitely_or_human_reviewed",
+    "'country'",
+    "'none'",
+    "'personal'",
+    "'report'",
+    "'certificate'",
+    "'yes'",
+    "'no'",
+    "aicpa-soc2-security",
+    "iso-iec-27001",
+    "eu-gdpr",
+];
+
+fn has_snake_case_identifier(text: &str) -> bool {
+    text.as_bytes()
+        .windows(3)
+        .any(|w| w[1] == b'_' && w[0].is_ascii_alphanumeric() && w[2].is_ascii_alphanumeric())
+}
+
+fn has_source_file_extension(text: &str) -> bool {
+    text.split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '.' && ch != '-' && ch != '_')
+        .map(|token| token.trim_end_matches('.'))
+        .any(|token| token.ends_with(".rs") || token.ends_with(".json"))
+}
+
+fn assert_plain_reader_text(location: &str, text: &str) {
+    for forbidden in FORBIDDEN_INTERNAL_NAMES {
+        assert!(
+            !text.contains(forbidden),
+            "{location} leaks internal name '{forbidden}': {text}"
+        );
+    }
+    assert!(
+        !has_snake_case_identifier(text),
+        "{location} contains a snake_case identifier: {text}"
+    );
+    assert!(
+        !has_source_file_extension(text),
+        "{location} contains a source file reference: {text}"
+    );
+}
+
+fn assert_no_internal_names(payload: &Value) {
+    assert_plain_reader_text("sourceNote", payload["sourceNote"].as_str().unwrap());
+    assert_plain_reader_text("licenceNote", payload["licenceNote"].as_str().unwrap());
+
+    let domains = payload["domains"].as_array().unwrap();
+    assert_eq!(domains.len(), 10);
+    for domain in domains {
+        let id = domain["id"].as_str().unwrap();
+        assert_plain_reader_text(
+            &format!("domain '{id}' title"),
+            domain["title"].as_str().unwrap(),
+        );
+        assert_plain_reader_text(
+            &format!("domain '{id}' description"),
+            domain["description"].as_str().unwrap(),
+        );
+    }
+
+    let questions = payload["questions"].as_array().unwrap();
+    assert_eq!(questions.len(), 78);
+    for question in questions {
+        let id = question["id"].as_str().unwrap();
+        assert_plain_reader_text(
+            &format!("question '{id}' text"),
+            question["text"].as_str().unwrap(),
+        );
+        assert_plain_reader_text(
+            &format!("question '{id}' evidenceExpected"),
+            question["evidenceExpected"].as_str().unwrap(),
+        );
+        assert_plain_reader_text(
+            &format!("question '{id}' findingTrigger"),
+            question["findingTrigger"].as_str().unwrap(),
+        );
+        if let Some(note) = question["conditionalOn"]["note"].as_str() {
+            assert_plain_reader_text(&format!("question '{id}' conditionalOn.note"), note);
+        }
+        if let Some(options) = question["options"].as_array() {
+            for option in options {
+                let option_id = option["id"].as_str().unwrap();
+                assert_plain_reader_text(
+                    &format!("question '{id}' option '{option_id}' label"),
+                    option["label"].as_str().unwrap(),
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn shipped_questions_omit_internal_names_in_reader_text() {
+    let shipped: Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/vendor-review-questions/questions.json"
+    )))
+    .unwrap();
+    assert_no_internal_names(&shipped);
+}
 
 fn question_ids(body: &Value) -> Vec<&str> {
     body["questions"]
@@ -110,6 +232,7 @@ async fn review_questions_match_vendor_tier_and_data_shared() {
     let high_special_ids = question_ids(&body);
     assert_eq!(high_special_ids.len(), 78);
     assert!(high_special_ids.contains(&"VRQ-AI-08"));
+    assert_no_internal_names(&body);
 
     // High vendor with personal data and neither system access nor service dependency drops the
     // special-category question and the 5 tierAnswers questions.
@@ -306,5 +429,31 @@ async fn review_questions_enforce_workspace_isolation_and_operator_role() {
             (StatusCode::FORBIDDEN, json!("role_not_allowed")),
             "{role:?}"
         );
+    }
+
+    // Among internal presets, only program management (ComplianceManager) may read the
+    // questionnaire; presets without program management get 403 role_not_allowed.
+    for (member_id, preset, expected) in [
+        ("cm-only", Preset::ComplianceManager, StatusCode::OK),
+        ("admin-only", Preset::Administrator, StatusCode::FORBIDDEN),
+        ("owner-only", Preset::ControlOwner, StatusCode::FORBIDDEN),
+        ("contrib-only", Preset::Contributor, StatusCode::FORBIDDEN),
+    ] {
+        let cookie = sign_in(&fx.pool, &fx.app, &fx.workspace, member_id, Role::Operator).await;
+        let presets = [preset];
+        sqlx::query(
+            "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+        )
+        .bind(&fx.workspace)
+        .bind(member_id)
+        .bind(presets.as_slice())
+        .execute(&fx.pool)
+        .await
+        .unwrap();
+        let (status, body) = call(&fx.app, &path, Some(&cookie), None).await;
+        assert_eq!(status, expected, "{preset:?}: {body}");
+        if expected == StatusCode::FORBIDDEN {
+            assert_eq!(body["error"], json!("role_not_allowed"), "{preset:?}");
+        }
     }
 }
