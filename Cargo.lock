@@ -3868,6 +3868,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-compliance-snyk"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-google-workspace",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "open-compliance-supabase"
 version = "0.1.0"
 dependencies = [
