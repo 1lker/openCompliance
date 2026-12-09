@@ -10,10 +10,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Days, NaiveDate, Utc};
+use open_compliance_core::{
+    canonical_json::sha256_hex,
+    limits::{EMAIL_MAX, EXTERNAL_CODE_MAX},
+};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::Failure;
+use super::{Failure, mfa};
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
@@ -24,7 +28,13 @@ use crate::{
         portable::{self, Judge, Judged},
     },
     hr_roster::{self, MatchKey, Status as HrStatus},
-    test_settings::{Parameter, RuleParameters, Settings},
+    test_settings::{Kind, Parameter, RuleParameters, Settings},
+};
+
+pub use super::mfa::{
+    CATALOG_MFA, MFA_JUDGE, MFA_PARAMETERS, MFA_RULE, MFA_RULE_ID, MFA_RULE_VERSION,
+    MfaAccountResult, MfaAccountStanding, MfaAssessment, MfaJudgedInputs, MfaParameters,
+    PARAMETER_INPUTS, SSO_ENFORCED, SSO_ENFORCED_PARAMETER, assess_mfa, evaluate_mfa, mfa_result,
 };
 
 /// Narrowest 1Password scope required to list active and suspended users.
@@ -35,13 +45,30 @@ pub const AUDIT_EVENTS_SCOPE: &str = "audit-events.view";
 pub const SCOPES: [&str; 2] = [USERS_SCOPE, AUDIT_EVENTS_SCOPE];
 
 pub const RULE_ID: &str = "onepassword-enrolment-and-leavers";
-pub const RULE_VERSION: &str = "onepassword-enrolment-and-leavers@1";
+pub const RULE_VERSION_V1: &str = "onepassword-enrolment-and-leavers@1";
+pub const RULE_VERSION: &str = "onepassword-enrolment-and-leavers@2";
 pub const SOURCE: &str = "1Password API";
 pub const COLLECTOR_VERSION: &str = "onepassword-collector@1";
 pub const LOOKBACK_DAYS: u32 = 120;
 
-/// CamelCase parameter name reported in `missing_parameters` and observations.
+/// Maximum length of an email local part (RFC 5321).
+const EMAIL_LOCAL_MAX: usize = 64;
+
+/// CamelCase parameter names reported in `missing_parameters` and observations.
 pub const LEAVER_GRACE_DAYS_PARAMETER: &str = "leaverGraceDays";
+pub const APPROVED_UNMATCHED_ACCOUNTS_PARAMETER: &str = "approvedUnmatchedAccounts";
+
+/// Historical `@1` identity kept for offline replay of recorded `@1` checks.
+pub const RULE_V1: RuleIdentity = RuleIdentity {
+    id: RULE_ID,
+    version: RULE_VERSION_V1,
+    provider: Provider::Onepassword,
+    permissions: &SCOPES,
+    check_prefix: "onepassword-enrolment-and-leavers",
+    record_addressed: true,
+    title: "1Password workforce enrolment and leaver suspension",
+    statement: "Every active person on the workspace's HR people roster must hold an ACTIVE 1Password vault account, and every leaver past the operator's grace period must be SUSPENDED or absent, supported by complete 1Password user and 120-day MFA and sign-in audit event metadata.",
+};
 
 pub const RULE: RuleIdentity = RuleIdentity {
     id: RULE_ID,
@@ -51,21 +78,90 @@ pub const RULE: RuleIdentity = RuleIdentity {
     check_prefix: "onepassword-enrolment-and-leavers",
     record_addressed: true,
     title: "1Password workforce enrolment and leaver suspension",
-    statement: "Every active person on the workspace's HR people roster must hold an ACTIVE 1Password vault account, and every leaver past the operator's grace period must be SUSPENDED or absent, supported by complete 1Password user and 120-day MFA and sign-in audit event metadata.",
+    statement: "Every active person on the workspace's HR people roster must hold an ACTIVE 1Password vault account, every leaver past the operator's grace period must be SUSPENDED or absent, and every active 1Password account with no HR roster match must be approved by the operator, supported by complete 1Password user and 120-day MFA and sign-in audit event metadata.",
 };
 
-pub const CATALOG: CatalogRule = CatalogRule {
+/// All current 1Password rules.
+pub const RULES: [RuleIdentity; 2] = [RULE, MFA_RULE];
+
+/// Historical 1Password rule versions retained for offline portable verification.
+pub const V1_RULES: [RuleIdentity; 1] = [RULE_V1];
+
+pub const CATALOG_ENROLMENT: CatalogRule = CatalogRule {
     rule: RULE,
-    resource_scope: "Every active person and leaver on the workspace's recorded HR people roster matched against the users and 120-day MFA and sign-in audit events of one 1Password Business or Enterprise account.",
-    how_to_fix: "Enrol every active person in 1Password and ensure their account is ACTIVE, and suspend or remove every leaver's 1Password account within the grace period. When evidence is insufficient, grant the 1Password OAuth app users.view and audit-events.view (note that the Users API is not supported on accounts with SCIM automated provisioning), connect an HR connector with a complete people roster, configure Leaver grace days in this test's Settings section, and run the check again.",
-    versions: &[RuleVersion {
-        version: RULE_VERSION,
-        checks: "Matches active HR people and leavers against 1Password accounts and audit metadata. Reads active and suspended users from GET /v1/accounts/{account}/users and 120-day MFA and sign-in event metadata from GET /v3/accounts/{account}/audit-events without reading or storing vault item contents or secrets, then matches normalized work emails against the workspace's latest HR people roster.",
-        passes_when: "Both the 1Password user listing (non-empty) and 120-day audit events were read in full alongside a complete HR people roster, every active person holds an ACTIVE 1Password account, every leaver past the grace period is SUSPENDED or absent, no person is undecided, and at least one active person or leaver was judged as enrolled or satisfied.",
-        fails_when: "Both 1Password endpoints and the HR roster were read in full and either an active person has no 1Password account or a SUSPENDED one, or a leaver still holds an ACTIVE 1Password account after their HR end date plus Leaver grace days.",
-        insufficient_when: "The 1Password OAuth app lacks users.view or audit-events.view, the account uses SCIM automated provisioning where the Users API is unsupported, authentication or pagination fails, 1Password returns zero users, no HR connector has recorded a complete people roster, there are zero active people and zero leavers, an active person or leaver cannot be matched unambiguously or has an unknown state, or an overdue active leaver awaits Leaver grace days.",
-    }],
+    resource_scope: "Every active person and leaver on the workspace's recorded HR people roster and every 1Password user account and 120-day MFA and sign-in audit event stream of one 1Password Business or Enterprise account.",
+    how_to_fix: "Enrol every active person in 1Password and ensure their account is ACTIVE, suspend or remove every leaver's 1Password account within the grace period, and suspend, remove, or approve any active 1Password account that does not match an HR roster person in Approved unmatched accounts. When evidence is insufficient, grant the 1Password OAuth app users.view and audit-events.view (note that the Users API is not supported on accounts with SCIM automated provisioning), connect an HR connector with a complete people roster, configure Leaver grace days and Approved unmatched accounts in this test's Settings section, and run the check again.",
+    versions: &[
+        RuleVersion {
+            version: RULE_VERSION,
+            checks: "Matches active HR people, leavers, and unmatched 1Password accounts against 1Password users and audit metadata. Reads active and suspended users from GET /v1/accounts/{account}/users and 120-day MFA and sign-in event metadata from GET /v3/accounts/{account}/audit-events without reading or storing vault item contents or secrets, joins normalized work emails against the workspace's latest HR people roster, and checks active unmatched 1Password accounts against Approved unmatched accounts.",
+            passes_when: "Both the 1Password user listing (non-empty) and 120-day audit events were read in full alongside a complete HR people roster, every active person holds an ACTIVE 1Password account, every leaver past the grace period is SUSPENDED or absent, every ACTIVE 1Password account with no HR roster match is listed in Approved unmatched accounts, no person or unmatched account is undecided, and at least one active person or leaver was judged as enrolled or satisfied.",
+            fails_when: "Both 1Password endpoints and the HR roster were read in full and either an active person has no 1Password account or a SUSPENDED one, a leaver still holds an ACTIVE 1Password account after their HR end date plus Leaver grace days, or an ACTIVE 1Password account with no HR roster match is not listed in Approved unmatched accounts (once Approved unmatched accounts is set).",
+            insufficient_when: "The 1Password OAuth app lacks users.view or audit-events.view, the account uses SCIM automated provisioning where the Users API is unsupported, authentication or pagination fails, 1Password returns zero users, no HR connector has recorded a complete people roster, there are zero active people and zero leavers (with no failing unmatched accounts), a person or unmatched account cannot be matched unambiguously or has an unknown state, an overdue active leaver awaits Leaver grace days, or an active unmatched 1Password account awaits Approved unmatched accounts.",
+        },
+        RuleVersion {
+            version: RULE_VERSION_V1,
+            checks: "Matches active HR people and leavers against 1Password accounts and audit metadata. Reads active and suspended users from GET /v1/accounts/{account}/users and 120-day MFA and sign-in event metadata from GET /v3/accounts/{account}/audit-events without reading or storing vault item contents or secrets, then matches normalized work emails against the workspace's latest HR people roster.",
+            passes_when: "Both the 1Password user listing (non-empty) and 120-day audit events were read in full alongside a complete HR people roster, every active person holds an ACTIVE 1Password account, every leaver past the grace period is SUSPENDED or absent, no person is undecided, and at least one active person or leaver was judged as enrolled or satisfied.",
+            fails_when: "Both 1Password endpoints and the HR roster were read in full and either an active person has no 1Password account or a SUSPENDED one, or a leaver still holds an ACTIVE 1Password account after their HR end date plus Leaver grace days.",
+            insufficient_when: "The 1Password OAuth app lacks users.view or audit-events.view, the account uses SCIM automated provisioning where the Users API is unsupported, authentication or pagination fails, 1Password returns zero users, no HR connector has recorded a complete people roster, there are zero active people and zero leavers, an active person or leaver cannot be matched unambiguously or has an unknown state, or an overdue active leaver awaits Leaver grace days.",
+        },
+    ],
 };
+
+/// All shipped 1Password catalog rules.
+pub const CATALOG: [CatalogRule; 2] = [CATALOG_ENROLMENT, CATALOG_MFA];
+
+fn valid_email(email: &str) -> bool {
+    if email.is_empty()
+        || email.len() > EMAIL_MAX
+        || !email.is_ascii()
+        || email
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || c == ':')
+    {
+        return false;
+    }
+    let Some((local, domain)) = email.split_once('@') else {
+        return false;
+    };
+    if local.is_empty()
+        || local.len() > EMAIL_LOCAL_MAX
+        || domain.is_empty()
+        || domain.contains('@')
+        || !domain.contains('.')
+    {
+        return false;
+    }
+    domain.split('.').all(|label| {
+        !label.is_empty()
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    })
+}
+
+/// Validates one `approved_unmatched_accounts` entry: either an RFC 5321 email address or a
+/// 1Password user ID (`1..=64` ASCII alphanumeric, `-`, or `_` characters). Never matches display
+/// names.
+pub(crate) fn valid_unmatched_account_identifier(value: &str) -> bool {
+    if value.is_empty()
+        || !value.is_ascii()
+        || value
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || c == ':')
+    {
+        return false;
+    }
+    if value.contains('@') {
+        valid_email(value)
+    } else {
+        value.len() <= EXTERNAL_CODE_MAX
+            && value
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+    }
+}
 
 /// Whole number of days after a leaver's HR end date before an active 1Password account fails this
 /// check. Starts unset.
@@ -73,18 +169,46 @@ pub const LEAVER_GRACE_DAYS: Parameter = leavers::grace_days_parameter(
     "Whole number of days after a leaver's HR end date before an active 1Password account fails this check.",
 );
 
-/// All operator parameters of the 1Password rule.
-pub const PARAMETERS: RuleParameters = RuleParameters {
-    rule_id: RULE.id,
-    parameters: &[LEAVER_GRACE_DAYS],
+/// 1Password account emails or user IDs approved to hold active access without matching a person
+/// on the HR people roster. Starts unset.
+pub const APPROVED_UNMATCHED_ACCOUNTS: Parameter = Parameter {
+    key: "approved_unmatched_accounts",
+    label: "Approved unmatched accounts",
+    description: "1Password account emails or user IDs approved to hold active access without matching a person on the HR people roster (for example break-glass or service accounts).",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_unmatched_account_identifier,
+    name_hint: "1Password email or user ID",
+    ignore_case: true,
 };
 
-/// Offline replay judge for [`RULE`].
+const PARAMETERS_V1: &[Parameter] = &[LEAVER_GRACE_DAYS];
+
+/// Operator parameters of [`RULE`] (`onepassword-enrolment-and-leavers@2`).
+pub const PARAMETERS: RuleParameters = RuleParameters {
+    rule_id: RULE.id,
+    parameters: &[LEAVER_GRACE_DAYS, APPROVED_UNMATCHED_ACCOUNTS],
+};
+
+/// All operator parameter groups for the 1Password connector.
+pub const ALL_PARAMETERS: [RuleParameters; 2] = [PARAMETERS, MFA_PARAMETERS];
+
+/// Offline replay judge for historical [`RULE_V1`] (`onepassword-enrolment-and-leavers@1`).
+pub const JUDGE_V1: Judge = Judge {
+    rule_id: RULE_V1.id,
+    rule_version: RULE_V1.version,
+    judge: judge_enrolment_and_leavers_v1,
+};
+
+/// Offline replay judge for [`RULE`] (`onepassword-enrolment-and-leavers@2`).
 pub const JUDGE: Judge = Judge {
     rule_id: RULE.id,
     rule_version: RULE.version,
-    judge: judge_enrolment_and_leavers,
+    judge: judge_enrolment_and_leavers_v2,
 };
+
+/// All offline replay judges for 1Password rules (current and historical).
+pub const JUDGES: [Judge; 3] = [JUDGE, JUDGE_V1, MFA_JUDGE];
 
 /// Why a 1Password Users API v1 or Events API v3 listing did not finish cleanly.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -182,7 +306,7 @@ pub fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     }
 }
 
-/// Operator settings resolved for [`PARAMETERS`]. Starts unset (`None`).
+/// Operator settings resolved for [`PARAMETERS`]. Both parameters start unset (`None`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = OnepasswordParameters)]
@@ -190,13 +314,40 @@ pub struct Parameters {
     /// Whole days after a leaver's HR end date before an active 1Password account fails; null while unset.
     #[schema(required = true)]
     pub leaver_grace_days: Option<u32>,
+    /// Approved unmatched 1Password account emails or user IDs (normalized lowercase); null while
+    /// unset, empty array when operator confirmed none.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub approved_unmatched_accounts: Option<Vec<String>>,
 }
 
 impl Parameters {
     pub fn from_settings(settings: &Settings) -> Self {
+        let approved_unmatched_accounts = settings
+            .names(APPROVED_UNMATCHED_ACCOUNTS.key)
+            .map(|names| {
+                names
+                    .into_iter()
+                    .map(|name| name.trim().to_ascii_lowercase())
+                    .filter(|name| !name.is_empty())
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .collect()
+            });
         Self {
             leaver_grace_days: leavers::grace_days(settings),
+            approved_unmatched_accounts,
         }
+    }
+
+    pub(crate) fn approved_unmatched_set(&self) -> Option<BTreeSet<String>> {
+        self.approved_unmatched_accounts.as_ref().map(|names| {
+            names
+                .iter()
+                .map(|name| name.trim().to_ascii_lowercase())
+                .filter(|name| !name.is_empty())
+                .collect()
+        })
     }
 }
 
@@ -279,9 +430,58 @@ impl UserEventMetadata {
     }
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+fn is_zero_u64(value: &u64) -> bool {
+    *value == 0
+}
+
+fn is_zero_u32(value: &u32) -> bool {
+    *value == 0
+}
+
+/// Per-user 120-day MFA disable and re-enrolment state derived from Events API v3.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UserMfaEventState {
+    #[serde(default)]
+    pub disable_count: u64,
+    #[serde(default)]
+    pub last_disable_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub disable_without_time: bool,
+    #[serde(default)]
+    pub create_count: u64,
+    #[serde(default)]
+    pub last_create_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub create_without_time: bool,
+}
+
+impl UserMfaEventState {
+    pub fn merge(&self, other: &Self) -> Self {
+        Self {
+            disable_count: self.disable_count.saturating_add(other.disable_count),
+            last_disable_at: match (self.last_disable_at, other.last_disable_at) {
+                (Some(a), Some(b)) => Some(a.max(b)),
+                (a, b) => a.or(b),
+            },
+            disable_without_time: self.disable_without_time || other.disable_without_time,
+            create_count: self.create_count.saturating_add(other.create_count),
+            last_create_at: match (self.last_create_at, other.last_create_at) {
+                (Some(a), Some(b)) => Some(a.max(b)),
+                (a, b) => a.or(b),
+            },
+            create_without_time: self.create_without_time || other.create_without_time,
+        }
+    }
+}
+
 /// Aggregated 120-day sign-in and MFA audit event metadata stored in the run receipt.
-/// Disjointly indexed: events with a non-empty user ID go into `by_user_id`; events without a user
-/// ID go into `by_email`.
+/// Disjointly indexed: events with a non-empty user ID go into `by_user_id` /
+/// `mfa_state_by_user_id`; events without a user ID go into `by_email` / `mfa_state_by_email`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AuditEventsSummary {
@@ -291,6 +491,16 @@ pub struct AuditEventsSummary {
     pub account_mfa_disabled_events: u64,
     pub by_user_id: BTreeMap<String, UserEventMetadata>,
     pub by_email: BTreeMap<String, UserEventMetadata>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_account_mfa_disable_at: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub account_mfa_disable_without_time: bool,
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub unattributed_user_mfa_disable_events: u64,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub mfa_state_by_user_id: BTreeMap<String, UserMfaEventState>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub mfa_state_by_email: BTreeMap<String, UserMfaEventState>,
 }
 
 impl AuditEventsSummary {
@@ -305,6 +515,41 @@ impl AuditEventsSummary {
             (Some(a), None) => a.clone(),
             (None, Some(b)) => b.clone(),
             (None, None) => UserEventMetadata::default(),
+        }
+    }
+
+    /// Merges disjointly indexed per-user MFA disable/create event state for `user`, falling back
+    /// to legacy `@1` `UserEventMetadata` when replaying receipts collected before `mfa_state_by_*`
+    /// existed.
+    pub fn mfa_state_for_user(&self, user: &User) -> UserMfaEventState {
+        let by_id = self.mfa_state_by_user_id.get(user.id.trim());
+        let norm_email = leavers::normalize_email(&user.email);
+        let by_email = (!norm_email.is_empty())
+            .then(|| self.mfa_state_by_email.get(&norm_email))
+            .flatten();
+        match (by_id, by_email) {
+            (Some(a), Some(b)) => a.merge(b),
+            (Some(a), None) => a.clone(),
+            (None, Some(b)) => b.clone(),
+            (None, None) => {
+                if self.mfa_state_by_user_id.is_empty()
+                    && self.mfa_state_by_email.is_empty()
+                    && self.mfa_events_total > 0
+                {
+                    let legacy = self.for_user(user);
+                    if legacy.last_mfa_event_action.as_deref() == Some("user.mfa.disable") {
+                        return UserMfaEventState {
+                            disable_count: 1,
+                            last_disable_at: legacy.last_mfa_event_at,
+                            disable_without_time: legacy.last_mfa_event_at.is_none(),
+                            create_count: 0,
+                            last_create_at: None,
+                            create_without_time: false,
+                        };
+                    }
+                }
+                UserMfaEventState::default()
+            }
         }
     }
 }
@@ -371,6 +616,7 @@ pub struct Inputs {
 pub enum Outcome {
     Passed,
     Failed,
+    NotApplicable,
     InsufficientEvidence,
 }
 
@@ -379,6 +625,7 @@ impl Outcome {
         match self {
             Self::Passed => ContractOutcome::Passed,
             Self::Failed => ContractOutcome::Failed,
+            Self::NotApplicable => ContractOutcome::NotApplicable,
             Self::InsufficientEvidence => ContractOutcome::InsufficientEvidence,
         }
     }
@@ -387,9 +634,8 @@ impl Outcome {
         match outcome {
             ContractOutcome::Passed => Self::Passed,
             ContractOutcome::Failed => Self::Failed,
-            ContractOutcome::InsufficientEvidence | ContractOutcome::NotApplicable => {
-                Self::InsufficientEvidence
-            }
+            ContractOutcome::NotApplicable => Self::NotApplicable,
+            ContractOutcome::InsufficientEvidence => Self::InsufficientEvidence,
         }
     }
 
@@ -477,6 +723,37 @@ pub struct PersonResult {
     pub events: UserEventMetadata,
 }
 
+/// What `@2` established for an unmatched 1Password account (no HR roster email match).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = OnepasswordUnmatchedStanding)]
+pub enum UnmatchedStanding {
+    /// ACTIVE unmatched account listed in `approved_unmatched_accounts`.
+    Approved,
+    /// ACTIVE unmatched account not listed in `approved_unmatched_accounts` (fails the check).
+    UnapprovedActive,
+    /// ACTIVE unmatched account waiting for `approved_unmatched_accounts` to be set.
+    ApprovalNotSet,
+    /// SUSPENDED unmatched account (holds no active access; does not fail).
+    Suspended,
+    /// Unmatched account with an unknown vault state (undecided).
+    VaultStateUnknown,
+    /// Recorded by historical `@1` runs where unmatched accounts were visibility-only.
+    #[default]
+    RecordedOnly,
+}
+
+impl UnmatchedStanding {
+    fn observation_priority(self) -> u8 {
+        match self {
+            Self::UnapprovedActive => 0,
+            Self::ApprovalNotSet | Self::VaultStateUnknown => 1,
+            Self::Approved => 2,
+            Self::Suspended | Self::RecordedOnly => 3,
+        }
+    }
+}
+
 /// A 1Password user whose normalized email matches zero entries on the HR people roster.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -492,6 +769,10 @@ pub struct UnmatchedAccount {
     #[schema(required = true)]
     pub create_time: Option<DateTime<Utc>>,
     pub events: UserEventMetadata,
+    #[serde(default)]
+    pub standing: UnmatchedStanding,
+    #[serde(default)]
+    pub reason: String,
 }
 
 /// Full assessment stored in the receipt and returned on the connection view.
@@ -522,12 +803,17 @@ pub struct Assessment {
     pub leavers_within_grace: u32,
     pub undecided: u32,
     pub unmatched_accounts_count: u32,
+    #[serde(default)]
+    pub unmatched_active_approved: u32,
+    #[serde(default)]
+    pub unmatched_active_unapproved: u32,
+    #[serde(default)]
+    pub unmatched_waiting_approval: u32,
     pub people: Vec<PersonResult>,
     pub unmatched_accounts: Vec<UnmatchedAccount>,
 }
 
-/// Compact judged summary attached to [`CheckResult`] so portable exports always fit within
-/// `portable::MAX_BYTES` (64 KiB) while replaying deterministically offline.
+/// Compact judged summary for historical `@1` checks (`onepassword-enrolment-and-leavers@1`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct JudgedInputs {
@@ -569,12 +855,7 @@ impl JudgedInputs {
         total.is_some_and(|sum| sum > 0)
     }
 
-    /// Recomputes the contract outcome using exact verdict precedence:
-    /// 1. `!judged` -> `InsufficientEvidence`
-    /// 2. Any failure (`active_missing_or_suspended > 0` or any overdue active leaver) -> `Failed`
-    /// 3. Any undecided (`undecided > 0` or any active leaver waiting on unset grace days) -> `InsufficientEvidence`
-    /// 4. `active_enrolled + leaver_satisfied > 0` -> `Passed`
-    /// 5. Otherwise -> `InsufficientEvidence`
+    /// Recomputes the `@1` contract outcome using exact verdict precedence.
     pub fn outcome(&self, parameters: &Parameters, today: NaiveDate) -> Option<ContractOutcome> {
         if !self.judged {
             return Some(ContractOutcome::InsufficientEvidence);
@@ -611,6 +892,256 @@ impl JudgedInputs {
             Some(ContractOutcome::InsufficientEvidence)
         }
     }
+}
+
+/// Normalized identifiers of one active unmatched 1Password account for offline `@2` replay.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UnmatchedActiveKey {
+    pub user_id: String,
+    pub email: String,
+}
+
+fn is_normalized_nonempty(value: &str) -> bool {
+    !value.is_empty()
+        && value == value.trim()
+        && value == value.to_ascii_lowercase()
+        && !value.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
+fn is_normalized_optional(value: &str) -> bool {
+    value.is_empty() || is_normalized_nonempty(value)
+}
+
+fn is_sha256_hex(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+fn strictly_sorted_unique<T: Ord>(items: &[T]) -> bool {
+    items.windows(2).all(|pair| pair[0] < pair[1])
+}
+
+/// Canonical SHA-256 hex digest of `approved_unmatched_accounts` used to guard compacted overflow
+/// counts against settings tampering during offline replay.
+fn approved_unmatched_digest(approved: Option<&[String]>) -> String {
+    let payload = match approved {
+        None => "unset".to_owned(),
+        Some(names) => {
+            let normalized: Vec<String> = names
+                .iter()
+                .map(|name| name.trim().to_ascii_lowercase())
+                .filter(|name| !name.is_empty())
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect();
+            format!("set:{}", normalized.join("\n"))
+        }
+    };
+    sha256_hex(payload.as_bytes())
+}
+
+/// Compact judged summary attached to `@2` [`CheckResult`] so portable exports always fit within
+/// `portable::MAX_BYTES` (64 KiB) while replaying deterministically offline.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct JudgedInputsV2 {
+    pub judged: bool,
+    pub active_enrolled: u32,
+    pub active_missing_or_suspended: u32,
+    pub leaver_satisfied: u32,
+    pub leaver_within_grace_or_active: BTreeMap<NaiveDate, u32>,
+    pub undecided: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unmatched_active: Vec<UnmatchedActiveKey>,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub omitted_unmatched_approved: u32,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub omitted_unmatched_unapproved: u32,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub omitted_unmatched_waiting: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub omitted_settings_digest: Option<String>,
+}
+
+impl JudgedInputsV2 {
+    fn has_omitted(&self) -> bool {
+        self.omitted_unmatched_approved > 0
+            || self.omitted_unmatched_unapproved > 0
+            || self.omitted_unmatched_waiting > 0
+    }
+
+    /// Enforces structural consistency, normalization, digest presence, and overflow safety using
+    /// checked arithmetic.
+    pub fn consistent(&self) -> bool {
+        if !self.judged {
+            return self.active_enrolled == 0
+                && self.active_missing_or_suspended == 0
+                && self.leaver_satisfied == 0
+                && self.undecided == 0
+                && self.leaver_within_grace_or_active.is_empty()
+                && self.unmatched_active.is_empty()
+                && !self.has_omitted()
+                && self.omitted_settings_digest.is_none();
+        }
+        if !self
+            .leaver_within_grace_or_active
+            .values()
+            .all(|&count| count > 0)
+        {
+            return false;
+        }
+        if !strictly_sorted_unique(&self.unmatched_active)
+            || !self.unmatched_active.iter().all(|key| {
+                is_normalized_nonempty(&key.user_id) && is_normalized_optional(&key.email)
+            })
+        {
+            return false;
+        }
+        let digest_ok = if self.has_omitted() {
+            self.omitted_settings_digest
+                .as_deref()
+                .is_some_and(is_sha256_hex)
+        } else {
+            self.omitted_settings_digest.is_none()
+        };
+        if !digest_ok {
+            return false;
+        }
+        if self.omitted_unmatched_waiting > 0
+            && (self.omitted_unmatched_approved > 0 || self.omitted_unmatched_unapproved > 0)
+        {
+            return false;
+        }
+        let Ok(unmatched_len) = u32::try_from(self.unmatched_active.len()) else {
+            return false;
+        };
+        let total = self
+            .active_enrolled
+            .checked_add(self.active_missing_or_suspended)
+            .and_then(|n| n.checked_add(self.leaver_satisfied))
+            .and_then(|n| n.checked_add(self.undecided))
+            .and_then(|n| n.checked_add(unmatched_len))
+            .and_then(|n| n.checked_add(self.omitted_unmatched_approved))
+            .and_then(|n| n.checked_add(self.omitted_unmatched_unapproved))
+            .and_then(|n| n.checked_add(self.omitted_unmatched_waiting))
+            .and_then(|n| {
+                self.leaver_within_grace_or_active
+                    .values()
+                    .try_fold(n, |acc, &count| acc.checked_add(count))
+            });
+        total.is_some_and(|sum| sum > 0)
+    }
+
+    /// Recomputes the `@2` contract outcome strictly from recorded inputs, `parameters`, and
+    /// `today`. Returns `None` on overflow or when compacted counts disagree with `parameters`.
+    pub fn outcome(&self, parameters: &Parameters, today: NaiveDate) -> Option<ContractOutcome> {
+        if !self.judged {
+            return Some(ContractOutcome::InsufficientEvidence);
+        }
+        let approved = parameters.approved_unmatched_set();
+        if self.has_omitted() {
+            let expected_digest =
+                approved_unmatched_digest(parameters.approved_unmatched_accounts.as_deref());
+            if self.omitted_settings_digest.as_deref() != Some(expected_digest.as_str()) {
+                return None;
+            }
+            if approved.is_none() && self.omitted_unmatched_waiting == 0 {
+                return None;
+            }
+            if approved.is_some() && self.omitted_unmatched_waiting > 0 {
+                return None;
+            }
+        }
+
+        let mut leaver_failed = false;
+        let mut leaver_grace_not_set = false;
+        for &end_date in self.leaver_within_grace_or_active.keys() {
+            match parameters.leaver_grace_days {
+                Some(days) => {
+                    if end_date
+                        .checked_add_days(Days::new(u64::from(days)))
+                        .is_some_and(|last| last < today)
+                    {
+                        leaver_failed = true;
+                    }
+                }
+                None => {
+                    if end_date < today {
+                        leaver_grace_not_set = true;
+                    }
+                }
+            }
+        }
+
+        let mut unmatched_failed = self.omitted_unmatched_unapproved > 0;
+        let mut unmatched_waiting = self.omitted_unmatched_waiting > 0;
+        for key in &self.unmatched_active {
+            match approved.as_ref() {
+                None => {
+                    unmatched_waiting = true;
+                }
+                Some(set) => {
+                    if !set.contains(&key.user_id)
+                        && (key.email.is_empty() || !set.contains(&key.email))
+                    {
+                        unmatched_failed = true;
+                    }
+                }
+            }
+        }
+
+        if self.active_missing_or_suspended > 0 || leaver_failed || unmatched_failed {
+            return Some(ContractOutcome::Failed);
+        }
+        if self.undecided > 0 || leaver_grace_not_set || unmatched_waiting {
+            return Some(ContractOutcome::InsufficientEvidence);
+        }
+        let passed_count = self.active_enrolled.checked_add(self.leaver_satisfied)?;
+        if passed_count > 0 {
+            Some(ContractOutcome::Passed)
+        } else {
+            Some(ContractOutcome::InsufficientEvidence)
+        }
+    }
+}
+
+fn compact_judged_v2(
+    judged: &JudgedInputsV2,
+    keep_unmatched: usize,
+    parameters: &Parameters,
+) -> JudgedInputsV2 {
+    if keep_unmatched >= judged.unmatched_active.len() {
+        return judged.clone();
+    }
+    let mut compacted = judged.clone();
+    let overflow = compacted.unmatched_active.split_off(keep_unmatched);
+    let approved = parameters.approved_unmatched_set();
+    for key in overflow {
+        match approved.as_ref() {
+            None => {
+                compacted.omitted_unmatched_waiting =
+                    compacted.omitted_unmatched_waiting.saturating_add(1);
+            }
+            Some(set) => {
+                if set.contains(&key.user_id)
+                    || (!key.email.is_empty() && set.contains(&key.email))
+                {
+                    compacted.omitted_unmatched_approved =
+                        compacted.omitted_unmatched_approved.saturating_add(1);
+                } else {
+                    compacted.omitted_unmatched_unapproved =
+                        compacted.omitted_unmatched_unapproved.saturating_add(1);
+                }
+            }
+        }
+    }
+    compacted.omitted_settings_digest = Some(approved_unmatched_digest(
+        parameters.approved_unmatched_accounts.as_deref(),
+    ));
+    compacted
 }
 
 /// Deduplicates records by ID, last occurrence winning, returned deterministically sorted by ID.
@@ -650,12 +1181,15 @@ fn empty_assessment(
         leavers_within_grace: 0,
         undecided: 0,
         unmatched_accounts_count: 0,
+        unmatched_active_approved: 0,
+        unmatched_active_unapproved: 0,
+        unmatched_waiting_approval: 0,
         people: Vec::new(),
         unmatched_accounts: Vec::new(),
     }
 }
 
-fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInputs) {
+fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInputsV2) {
     let roster_source = inputs
         .roster
         .as_ref()
@@ -681,7 +1215,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
         }
         return (
             empty_assessment(inputs, coverage, roster_source, roster_complete),
-            JudgedInputs::default(),
+            JudgedInputsV2::default(),
         );
     }
 
@@ -691,7 +1225,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
         let coverage = Coverage::interrupted(false, CoverageReason::SourceUnavailable);
         return (
             empty_assessment(inputs, coverage, roster_source, roster_complete),
-            JudgedInputs::default(),
+            JudgedInputsV2::default(),
         );
     }
 
@@ -700,7 +1234,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
         let coverage = Coverage::interrupted(false, CoverageReason::SourceUnavailable);
         return (
             empty_assessment(inputs, coverage, None, false),
-            JudgedInputs::default(),
+            JudgedInputsV2::default(),
         );
     }
     let Some(snapshot) = inputs
@@ -711,7 +1245,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
         let coverage = Coverage::interrupted(false, CoverageReason::SourceUnavailable);
         return (
             empty_assessment(inputs, coverage, roster_source, roster_complete),
-            JudgedInputs::default(),
+            JudgedInputsV2::default(),
         );
     };
 
@@ -736,32 +1270,112 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
         }
     }
 
+    let approved_unmatched = parameters.approved_unmatched_set();
+    let mut judged = JudgedInputsV2 {
+        judged: true,
+        ..JudgedInputsV2::default()
+    };
+    let mut unmatched_active_keys: BTreeSet<UnmatchedActiveKey> = BTreeSet::new();
+    let mut unmatched_active_approved = 0u32;
+    let mut unmatched_active_unapproved = 0u32;
+    let mut unmatched_waiting_approval = 0u32;
+    let mut unmatched_unknown_count = 0u32;
+    let mut undecided_count = 0u32;
+
     let mut unmatched_accounts: Vec<UnmatchedAccount> = users
         .iter()
         .filter(|user| {
             let norm = leavers::normalize_email(&user.email);
             norm.is_empty() || !hr_email_counts.contains_key(&norm)
         })
-        .map(|user| UnmatchedAccount {
-            user_id: user.id.clone(),
-            email: user.email.clone(),
-            display_name: user.display_name.clone(),
-            state: user.state,
-            raw_state: user.raw_state.clone(),
-            create_time: user.create_time,
-            events: inputs.audit_events.for_user(user),
+        .map(|user| {
+            let norm_id = user.id.trim().to_ascii_lowercase();
+            let norm_email = leavers::normalize_email(&user.email);
+            let (standing, reason) = match user.state {
+                VaultState::Suspended => (
+                    UnmatchedStanding::Suspended,
+                    "Unmatched 1Password account is SUSPENDED and holds no active access."
+                        .to_owned(),
+                ),
+                VaultState::Unknown => {
+                    undecided_count = undecided_count.saturating_add(1);
+                    judged.undecided = judged.undecided.saturating_add(1);
+                    unmatched_unknown_count = unmatched_unknown_count.saturating_add(1);
+                    let raw = user.raw_state.as_deref().unwrap_or("unspecified");
+                    (
+                        UnmatchedStanding::VaultStateUnknown,
+                        format!(
+                            "Unmatched 1Password account state ({raw}) is unknown, so active access cannot be decided."
+                        ),
+                    )
+                }
+                VaultState::Active => {
+                    unmatched_active_keys.insert(UnmatchedActiveKey {
+                        user_id: norm_id.clone(),
+                        email: norm_email.clone(),
+                    });
+                    match approved_unmatched.as_ref() {
+                        Some(set)
+                            if set.contains(&norm_id)
+                                || (!norm_email.is_empty() && set.contains(&norm_email)) =>
+                        {
+                            unmatched_active_approved = unmatched_active_approved.saturating_add(1);
+                            (
+                                UnmatchedStanding::Approved,
+                                "ACTIVE unmatched 1Password account is approved in Approved unmatched accounts."
+                                    .to_owned(),
+                            )
+                        }
+                        Some(_) => {
+                            unmatched_active_unapproved =
+                                unmatched_active_unapproved.saturating_add(1);
+                            (
+                                UnmatchedStanding::UnapprovedActive,
+                                "ACTIVE 1Password account has no HR roster match and is not listed in Approved unmatched accounts."
+                                    .to_owned(),
+                            )
+                        }
+                        None => {
+                            unmatched_waiting_approval =
+                                unmatched_waiting_approval.saturating_add(1);
+                            undecided_count = undecided_count.saturating_add(1);
+                            (
+                                UnmatchedStanding::ApprovalNotSet,
+                                "ACTIVE 1Password account has no HR roster match, waiting for Approved unmatched accounts to be set."
+                                    .to_owned(),
+                            )
+                        }
+                    }
+                }
+            };
+            UnmatchedAccount {
+                user_id: user.id.clone(),
+                email: user.email.clone(),
+                display_name: user.display_name.clone(),
+                state: user.state,
+                raw_state: user.raw_state.clone(),
+                create_time: user.create_time,
+                events: inputs.audit_events.for_user(user),
+                standing,
+                reason,
+            }
         })
         .collect();
     unmatched_accounts.sort_by(|a, b| {
-        (leavers::normalize_email(&a.email), &a.user_id)
-            .cmp(&(leavers::normalize_email(&b.email), &b.user_id))
+        (
+            a.standing.observation_priority(),
+            leavers::normalize_email(&a.email),
+            &a.user_id,
+        )
+            .cmp(&(
+                b.standing.observation_priority(),
+                leavers::normalize_email(&b.email),
+                &b.user_id,
+            ))
     });
+    judged.unmatched_active = unmatched_active_keys.into_iter().collect();
 
     let mut person_results: Vec<PersonResult> = Vec::with_capacity(people.len());
-    let mut judged = JudgedInputs {
-        judged: true,
-        ..JudgedInputs::default()
-    };
     let mut active_people = 0u32;
     let mut active_enrolled = 0u32;
     let mut active_missing_or_suspended = 0u32;
@@ -769,7 +1383,6 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
     let mut leavers_satisfied = 0u32;
     let mut leavers_active_past_grace = 0u32;
     let mut leavers_within_grace = 0u32;
-    let mut undecided_count = 0u32;
     let mut grace_not_set_count = 0u32;
 
     for person in &people {
@@ -1144,9 +1757,11 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
             ))
     });
 
-    // Complete roster with 0 Active and 0 Leaver people -> InsufficientEvidence (`judged: false`).
-    if active_people == 0 && leavers_total == 0 {
-        judged = JudgedInputs::default();
+    // Complete roster with 0 Active, 0 Leaver, and 0 active/unknown unmatched accounts ->
+    // InsufficientEvidence (`judged: false`).
+    let has_unmatched_judged = !judged.unmatched_active.is_empty() || unmatched_unknown_count > 0;
+    if active_people == 0 && leavers_total == 0 && !has_unmatched_judged {
+        judged = JudgedInputsV2::default();
     }
 
     let outcome = Outcome::from_contract(
@@ -1157,9 +1772,15 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
 
     let mut coverage = Coverage::complete();
     let mut missing_parameters = Vec::new();
-    if outcome == Outcome::InsufficientEvidence && grace_not_set_count > 0 {
-        coverage = coverage.and(true, CoverageReason::SettingNotSet);
-        missing_parameters.push(LEAVER_GRACE_DAYS_PARAMETER.to_owned());
+    if outcome == Outcome::InsufficientEvidence {
+        if grace_not_set_count > 0 {
+            coverage = coverage.and(true, CoverageReason::SettingNotSet);
+            missing_parameters.push(LEAVER_GRACE_DAYS_PARAMETER.to_owned());
+        }
+        if unmatched_waiting_approval > 0 {
+            coverage = coverage.and(true, CoverageReason::SettingNotSet);
+            missing_parameters.push(APPROVED_UNMATCHED_ACCOUNTS_PARAMETER.to_owned());
+        }
     }
     if outcome == Outcome::Failed {
         coverage = coverage.without_setting_not_set();
@@ -1191,6 +1812,9 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
             leavers_within_grace,
             undecided: undecided_count,
             unmatched_accounts_count,
+            unmatched_active_approved,
+            unmatched_active_unapproved,
+            unmatched_waiting_approval,
             people: person_results,
             unmatched_accounts,
         },
@@ -1198,7 +1822,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
     )
 }
 
-/// Evaluates `inputs` under `settings`.
+/// Evaluates `inputs` under `settings` using `@2` (`onepassword-enrolment-and-leavers@2`).
 pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
     let parameters = Parameters::from_settings(settings);
     evaluate(inputs, &parameters).0
@@ -1208,13 +1832,53 @@ pub(crate) fn assess_parameters(inputs: &Inputs, parameters: &Parameters) -> Ass
     evaluate(inputs, parameters).0
 }
 
-fn judge_enrolment_and_leavers(judged: &Judged<'_>) -> Option<ContractOutcome> {
-    if !judged.settings.conforms(PARAMETERS.parameters) {
+/// Replays historical `@1` outcome (where unmatched accounts were visibility-only) for stored `@1`
+/// receipts.
+fn assess_parameters_v1_outcome(inputs: &Inputs, parameters: &Parameters) -> Outcome {
+    let (assessment, judged_v2) = evaluate(inputs, parameters);
+    if !judged_v2.judged || (assessment.active_people == 0 && assessment.leavers_total == 0) {
+        return Outcome::InsufficientEvidence;
+    }
+    let unmatched_unknown = assessment
+        .unmatched_accounts
+        .iter()
+        .filter(|account| account.standing == UnmatchedStanding::VaultStateUnknown)
+        .count()
+        .try_into()
+        .unwrap_or(u32::MAX);
+    let judged_v1 = JudgedInputs {
+        judged: true,
+        active_enrolled: judged_v2.active_enrolled,
+        active_missing_or_suspended: judged_v2.active_missing_or_suspended,
+        leaver_satisfied: judged_v2.leaver_satisfied,
+        leaver_within_grace_or_active: judged_v2.leaver_within_grace_or_active,
+        undecided: judged_v2.undecided.saturating_sub(unmatched_unknown),
+    };
+    Outcome::from_contract(
+        judged_v1
+            .outcome(parameters, inputs.observed_at.date_naive())
+            .unwrap_or(ContractOutcome::InsufficientEvidence),
+    )
+}
+
+fn judge_enrolment_and_leavers_v1(judged: &Judged<'_>) -> Option<ContractOutcome> {
+    if !judged.settings.conforms(PARAMETERS_V1) {
         return None;
     }
     let inputs = serde_json::from_value::<JudgedInputs>(judged.judged.clone())
         .ok()
         .filter(JudgedInputs::consistent)?;
+    let parameters = Parameters::from_settings(&judged.settings);
+    inputs.outcome(&parameters, judged.finished_at.date_naive())
+}
+
+fn judge_enrolment_and_leavers_v2(judged: &Judged<'_>) -> Option<ContractOutcome> {
+    if !judged.settings.conforms(PARAMETERS.parameters) {
+        return None;
+    }
+    let inputs = serde_json::from_value::<JudgedInputsV2>(judged.judged.clone())
+        .ok()
+        .filter(JudgedInputsV2::consistent)?;
     let parameters = Parameters::from_settings(&judged.settings);
     inputs.outcome(&parameters, judged.finished_at.date_naive())
 }
@@ -1229,14 +1893,14 @@ fn rebuilt_coverage(assessment: &Assessment) -> Coverage {
         })
 }
 
-fn when(value: Option<DateTime<Utc>>) -> String {
+pub(crate) fn when(value: Option<DateTime<Utc>>) -> String {
     value.map_or_else(
         || "none in last 120 days".to_owned(),
         |value| value.format("%-d %b %Y, %H:%M UTC").to_string(),
     )
 }
 
-fn users_error_detail(error: SourceError) -> &'static str {
+pub(crate) fn users_error_detail(error: SourceError) -> &'static str {
     match error {
         SourceError::Authentication => {
             "1Password refused the OAuth client credentials or bearer token, so users could not be listed."
@@ -1265,7 +1929,7 @@ fn users_error_detail(error: SourceError) -> &'static str {
     }
 }
 
-fn events_error_detail(error: SourceError) -> &'static str {
+pub(crate) fn events_error_detail(error: SourceError) -> &'static str {
     match error {
         SourceError::Authentication => {
             "1Password refused the bearer token on Events API v3 (HTTP 401 or expired-token 403), so 120-day audit events could not be read."
@@ -1339,11 +2003,16 @@ fn unmatched_account_observation(
     account: &UnmatchedAccount,
     observed_at: DateTime<Utc>,
 ) -> Observation {
+    let status_note = if account.reason.is_empty() {
+        String::new()
+    } else {
+        format!(" {}", account.reason)
+    };
     Observation {
         key: format!("unmatched-account-{}", account.user_id.trim()),
         label: format!("Unmatched 1Password account {}", account.email),
         detail: format!(
-            "1Password user {} ({}) has state {} and matched no entry on the HR people roster. 120-day events: {} sign-ins ({} MFA successes), {} MFA events.",
+            "1Password user {} ({}) has state {} and matched no entry on the HR people roster.{status_note} 120-day events: {} sign-ins ({} MFA successes), {} MFA events.",
             account.user_id,
             account.display_name.as_deref().unwrap_or("no display name"),
             account.state.label(),
@@ -1357,8 +2026,9 @@ fn unmatched_account_observation(
 }
 
 /// Builds the portable [`CheckResult`] for one run, attaching `.with_judged(...)` and
-/// `.with_settings(...)` on ALL runs and binary-searching listed observations so the export always
-/// fits within `portable::MAX_BYTES` (64 KiB).
+/// `.with_settings(...)` on ALL runs and binary-searching listed observations (and compacting
+/// overflow `unmatched_active` keys when necessary) so the export always fits within
+/// `portable::MAX_BYTES` (64 KiB).
 #[allow(clippy::too_many_arguments)]
 pub fn result(
     workspace: &str,
@@ -1372,18 +2042,23 @@ pub fn result(
     let finished_at = inputs.observed_at;
     let parameters = Parameters::from_settings(settings);
     let (_, judged_inputs) = evaluate(inputs, &parameters);
-    let judged = serde_json::to_value(&judged_inputs).unwrap_or_default();
-    let blocking_settings: Vec<&'static str> = if assessment.outcome
-        == Outcome::InsufficientEvidence
-        && assessment
+    let mut blocking_settings: Vec<&'static str> = Vec::new();
+    if assessment.outcome == Outcome::InsufficientEvidence {
+        if assessment
             .missing_parameters
             .iter()
             .any(|name| name == LEAVER_GRACE_DAYS_PARAMETER)
-    {
-        vec![LEAVER_GRACE_DAYS.key]
-    } else {
-        Vec::new()
-    };
+        {
+            blocking_settings.push(LEAVER_GRACE_DAYS.key);
+        }
+        if assessment
+            .missing_parameters
+            .iter()
+            .any(|name| name == APPROVED_UNMATCHED_ACCOUNTS_PARAMETER)
+        {
+            blocking_settings.push(APPROVED_UNMATCHED_ACCOUNTS.key);
+        }
+    }
 
     let roster_recorded = inputs.roster.as_ref().map(RosterSnapshot::as_recorded);
 
@@ -1407,12 +2082,17 @@ pub fn result(
                 .as_deref()
                 .unwrap_or("the HR connector")
         )
-    } else if assessment.active_people == 0 && assessment.leavers_total == 0 {
+    } else if assessment.active_people == 0
+        && assessment.leavers_total == 0
+        && assessment.unmatched_active_unapproved == 0
+        && assessment.unmatched_waiting_approval == 0
+        && assessment.undecided == 0
+    {
         "The HR people roster contains zero active people and zero leavers, so there are no in-scope workforce records to judge."
             .to_owned()
     } else {
         format!(
-            "{} of {} active people hold an ACTIVE 1Password vault account ({} missing or suspended); {} of {} leavers are suspended or absent ({} active past grace, {} within grace); {} undecided; {} unmatched 1Password accounts.",
+            "{} of {} active people hold an ACTIVE 1Password vault account ({} missing or suspended); {} of {} leavers are suspended or absent ({} active past grace, {} within grace); {} unmatched 1Password accounts ({} unapproved active, {} approved active, {} awaiting approval); {} undecided.",
             assessment.active_enrolled,
             assessment.active_people,
             assessment.active_missing_or_suspended,
@@ -1420,8 +2100,11 @@ pub fn result(
             assessment.leavers_total,
             assessment.leavers_active_past_grace,
             assessment.leavers_within_grace,
-            assessment.undecided,
             assessment.unmatched_accounts_count,
+            assessment.unmatched_active_unapproved,
+            assessment.unmatched_active_approved,
+            assessment.unmatched_waiting_approval,
+            assessment.undecided,
         )
     };
 
@@ -1528,7 +2211,7 @@ pub fn result(
         ));
     }
 
-    if !blocking_settings.is_empty() {
+    if blocking_settings.contains(&LEAVER_GRACE_DAYS.key) {
         facts.push(Observation {
             key: format!("parameter-{LEAVER_GRACE_DAYS_PARAMETER}"),
             label: "Parameter not set".to_owned(),
@@ -1540,9 +2223,21 @@ pub fn result(
             observed_at: finished_at,
         });
     }
+    if blocking_settings.contains(&APPROVED_UNMATCHED_ACCOUNTS.key) {
+        facts.push(Observation {
+            key: format!("parameter-{APPROVED_UNMATCHED_ACCOUNTS_PARAMETER}"),
+            label: "Parameter not set".to_owned(),
+            detail: format!(
+                "The operator parameter {APPROVED_UNMATCHED_ACCOUNTS_PARAMETER} ({}) is not set on this test's Settings page, so active 1Password accounts with no HR roster match cannot be decided.",
+                APPROVED_UNMATCHED_ACCOUNTS.label,
+            ),
+            source: "Open Compliance test settings".to_owned(),
+            observed_at: finished_at,
+        });
+    }
 
-    // Build variable observations ordered: failures (0), undecided (1), unmatched accounts (2),
-    // enrolled / satisfied / within-grace / not-started (3).
+    // Build variable observations ordered: failures (0), undecided (1), approved unmatched (2),
+    // enrolled / satisfied / within-grace / not-started / suspended unmatched (3).
     let mut variable_observations: Vec<(u8, Observation)> = Vec::new();
     for person in &assessment.people {
         variable_observations.push((
@@ -1551,7 +2246,10 @@ pub fn result(
         ));
     }
     for account in &assessment.unmatched_accounts {
-        variable_observations.push((2, unmatched_account_observation(account, finished_at)));
+        variable_observations.push((
+            account.standing.observation_priority(),
+            unmatched_account_observation(account, finished_at),
+        ));
     }
     variable_observations.sort_by(|(pa, oa), (pb, ob)| (pa, &oa.key).cmp(&(pb, &ob.key)));
     let listed: Vec<Observation> = variable_observations
@@ -1568,12 +2266,12 @@ pub fn result(
             .to_owned()
     } else {
         format!(
-            "1Password workforce enrolment of {} active people and suspension of {} leavers with {LOOKBACK_DAYS}-day MFA and sign-in audit event metadata.",
-            assessment.active_people, assessment.leavers_total,
+            "1Password workforce enrolment of {} active people, suspension of {} leavers, and {} unmatched accounts with {LOOKBACK_DAYS}-day MFA and sign-in audit event metadata.",
+            assessment.active_people, assessment.leavers_total, assessment.unmatched_accounts_count,
         )
     };
 
-    let keeping = |kept: usize| {
+    let keeping = |kept: usize, judged_value: &serde_json::Value| {
         let mut observations = facts.clone();
         observations.extend(listed[..kept].iter().cloned());
         if kept < listed.len() {
@@ -1613,29 +2311,51 @@ pub fn result(
             observations,
             description.clone(),
         )
-        .with_judged(judged.clone())
+        .with_judged(judged_value.clone())
         .with_settings(settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())
     };
 
-    let whole = keeping(listed.len());
-    if listed.is_empty() || portable::fits(workspace, &whole) {
+    let full_judged = serde_json::to_value(&judged_inputs).unwrap_or_default();
+    let whole = keeping(listed.len(), &full_judged);
+    if portable::fits(workspace, &whole) {
         return whole;
     }
-    let (mut fitting, mut over) = (0, listed.len());
+    let zero_obs = keeping(0, &full_judged);
+    if portable::fits(workspace, &zero_obs) {
+        let (mut fitting, mut over) = (0, listed.len());
+        while over - fitting > 1 {
+            let middle = fitting + (over - fitting) / 2;
+            if portable::fits(workspace, &keeping(middle, &full_judged)) {
+                fitting = middle;
+            } else {
+                over = middle;
+            }
+        }
+        return keeping(fitting, &full_judged);
+    }
+    // Overflow unmatched_active list: binary-search kept keys and compact the tail with a
+    // settings-digest guard so portable export fits within `portable::MAX_BYTES`.
+    let compacted_result = |keep_unmatched: usize| {
+        let compacted = compact_judged_v2(&judged_inputs, keep_unmatched, &parameters);
+        let value = serde_json::to_value(&compacted).unwrap_or_default();
+        keeping(0, &value)
+    };
+    let (mut fitting, mut over) = (0, judged_inputs.unmatched_active.len());
     while over - fitting > 1 {
         let middle = fitting + (over - fitting) / 2;
-        if portable::fits(workspace, &keeping(middle)) {
+        if portable::fits(workspace, &compacted_result(middle)) {
             fitting = middle;
         } else {
             over = middle;
         }
     }
-    keeping(fitting)
+    compacted_result(fitting)
 }
 
 /// Stored record of one run: rule version, full inputs (HR roster snapshot, deduplicated 1Password
-/// users, and 120-day MFA/sign-in event metadata), parameters used, and full assessment.
+/// users, and 120-day MFA/sign-in event metadata), parameters used, and full assessments for both
+/// `onepassword-enrolment-and-leavers@2` and `onepassword-mfa-not-disabled@1`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Receipt {
@@ -1643,30 +2363,69 @@ pub struct Receipt {
     pub inputs: Inputs,
     pub parameters: Parameters,
     pub assessment: Assessment,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mfa_rule_version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mfa_parameters: Option<MfaParameters>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mfa_assessment: Option<MfaAssessment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mfa_check_id: Option<String>,
 }
 
 impl Receipt {
     pub fn new(inputs: Inputs, settings: &Settings) -> Self {
+        let default_mfa = Settings::defaults(MFA_PARAMETERS.parameters);
+        Self::new_with_mfa(inputs, settings, &default_mfa)
+    }
+
+    pub fn new_with_mfa(inputs: Inputs, settings: &Settings, mfa_settings: &Settings) -> Self {
         let parameters = Parameters::from_settings(settings);
         let assessment = assess_parameters(&inputs, &parameters);
+        let mfa_parameters = MfaParameters::from_settings(mfa_settings);
+        let mfa_assessment = mfa::assess_mfa_parameters(&inputs, &mfa_parameters);
         Self {
             rule_version: RULE_VERSION.to_owned(),
             inputs,
             parameters,
             assessment,
+            mfa_rule_version: Some(MFA_RULE_VERSION.to_owned()),
+            mfa_parameters: Some(mfa_parameters),
+            mfa_assessment: Some(mfa_assessment),
+            mfa_check_id: None,
         }
     }
 
-    /// Recomputes the assessment offline from the stored inputs under `settings` without network or
-    /// database calls.
+    /// Recomputes the `@2` enrolment/leavers assessment offline from the stored inputs under
+    /// `settings` without network or database calls.
     pub fn replay(&self, settings: &Settings) -> Assessment {
         assess(&self.inputs, settings)
     }
 
-    /// Replays using the parameters recorded on the receipt, returning `None` if `rule_version` is
-    /// not recognized by this release.
+    /// Recomputes the MFA-disable assessment offline from the stored inputs under `mfa_settings`
+    /// without network or database calls.
+    pub fn replay_mfa(&self, mfa_settings: &Settings) -> MfaAssessment {
+        assess_mfa(&self.inputs, mfa_settings)
+    }
+
+    /// Replays using the parameters recorded on the receipt, supporting both `@2` and historical
+    /// `@1` receipts. Returns `None` if `rule_version` is not recognized by this release.
     pub fn replay_recorded(&self) -> Option<Outcome> {
-        (self.rule_version == RULE_VERSION)
-            .then(|| assess_parameters(&self.inputs, &self.parameters).outcome)
+        if self.rule_version == RULE_VERSION {
+            Some(assess_parameters(&self.inputs, &self.parameters).outcome)
+        } else if self.rule_version == RULE_VERSION_V1 {
+            Some(assess_parameters_v1_outcome(&self.inputs, &self.parameters))
+        } else {
+            None
+        }
+    }
+
+    /// Replays `onepassword-mfa-not-disabled@1` using the MFA parameters recorded on the receipt.
+    pub fn replay_recorded_mfa(&self) -> Option<Outcome> {
+        if self.mfa_rule_version.as_deref() != Some(MFA_RULE_VERSION) {
+            return None;
+        }
+        let params = self.mfa_parameters.as_ref()?;
+        Some(mfa::assess_mfa_parameters(&self.inputs, params).outcome)
     }
 }

@@ -15,12 +15,15 @@ use tower::ServiceExt;
 
 use super::{
     Config, RunError, claim_due, deadline,
-    rules::{LEAVER_GRACE_DAYS, Outcome, RULE, Receipt},
+    rules::{
+        APPROVED_UNMATCHED_ACCOUNTS, LEAVER_GRACE_DAYS, MFA_RULE, Outcome, RULE, Receipt,
+        SSO_ENFORCED,
+    },
     run_scheduled,
     test_support::{
         ACCESS_TOKEN, ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET, FakeOnePassword, Page,
-        USERS_FIRST_PAGE, complete_roster, events_page, hr_person, incomplete_roster, op_user,
-        secret_file, users_page,
+        USERS_FIRST_PAGE, complete_roster, events_page, hr_person, incomplete_roster, mfa_event,
+        op_user, secret_file, users_page,
     },
 };
 use crate::{
@@ -198,13 +201,17 @@ async fn onepassword_coverage_connector(deployment: &Router, cookie: &str) -> Va
         .clone()
 }
 
-fn coverage_rule(connector: &Value) -> &Value {
+fn coverage_rule_by_id<'a>(connector: &'a Value, rule_id: &str) -> &'a Value {
     connector["tests"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|item| item["ruleId"] == RULE.id)
-        .expect("onepassword-enrolment-and-leavers missing from connector coverage")
+        .find(|item| item["ruleId"] == rule_id)
+        .unwrap_or_else(|| panic!("{rule_id} missing from connector coverage"))
+}
+
+fn coverage_rule(connector: &Value) -> &Value {
+    coverage_rule_by_id(connector, RULE.id)
 }
 
 async fn onepassword_coverage_test(deployment: &Router, cookie: &str) -> Value {
@@ -251,7 +258,14 @@ fn setup_doc_documents_onepassword_scopes_regions_settings_and_scim_caveat() {
         "https://api.1password.eu",
         "https://api.ent.1password.com",
         "leaverGraceDays",
+        "approvedUnmatchedAccounts",
+        "approved_unmatched_accounts",
+        "ssoEnforced",
+        "sso_enforced",
+        "onepassword-enrolment-and-leavers@2",
+        "onepassword-mfa-not-disabled@1",
         "leavers-and-movers",
+        "authentication-standard",
         "vault item",
     ] {
         assert!(
@@ -1234,4 +1248,574 @@ async fn permissions_cross_workspace_404_disconnect_schedule_and_secret_redactio
     assert_eq!(revoked["scopes"][0]["granted"], Value::Null);
     assert_eq!(revoked["scopes"][1]["granted"], Value::Null);
     assert_no_secrets_leaked(&[revoked.to_string()], &[CLIENT_SECRET, ACCESS_TOKEN]);
+}
+
+/// Verifies unmatched 1Password account approval (`onepassword-enrolment-and-leavers@2`) and
+/// active-account MFA-disable judgement (`onepassword-mfa-not-disabled@1`) end to end through the
+/// HTTP router, test catalog settings validation/normalization, per-rule connector coverage,
+/// SSO-enforced NotApplicable handling, and offline portable verification.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn unmatched_accounts_and_mfa_disable_end_to_end_settings_coverage_and_replay() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let fake = FakeOnePassword::start().await;
+    let now = Utc::now();
+    let (_dir, secret_path) = secret_file();
+    let config = Config::fixture(
+        &workspace,
+        fake.origin.clone(),
+        ACCOUNT_ID,
+        CLIENT_ID,
+        secret_path,
+    );
+
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    activate_iso_27001(&deployment, &operator, &workspace, "priya").await;
+    let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
+
+    // 1. Catalog metadata: both rules ship, start with all settings unset, expose Control::Boolean
+    //    on sso_enforced, map to starter library v53+, and carry direct requirements only.
+    let shipped = library::shipped().expect("shipped starter library");
+    assert!(shipped.version >= 53, "got version {}", shipped.version);
+
+    let (status, enrolment_cat) = get(
+        &deployment,
+        &format!("/api/test-catalog/{}", RULE.id),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{enrolment_cat}");
+    assert_eq!(
+        enrolment_cat["entry"]["versions"][0]["version"],
+        "onepassword-enrolment-and-leavers@2"
+    );
+    assert_eq!(
+        enrolment_cat["entry"]["versions"][1]["version"],
+        "onepassword-enrolment-and-leavers@1"
+    );
+    for setting in enrolment_cat["settings"].as_array().unwrap() {
+        assert_eq!(setting["current"]["state"], "unset", "{setting}");
+    }
+
+    let (status, mfa_cat) = get(
+        &deployment,
+        &format!("/api/test-catalog/{}", MFA_RULE.id),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{mfa_cat}");
+    assert_eq!(
+        mfa_cat["entry"]["versions"][0]["version"],
+        "onepassword-mfa-not-disabled@1"
+    );
+    assert_eq!(mfa_cat["settings"][0]["key"], SSO_ENFORCED.key);
+    assert_eq!(mfa_cat["settings"][0]["current"]["state"], "unset");
+    assert_eq!(mfa_cat["settings"][0]["control"], "boolean");
+    let mfa_starters: Vec<&str> = mfa_cat["starterControls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["entryId"].as_str())
+        .collect();
+    assert!(
+        mfa_starters.contains(&"authentication-standard"),
+        "{mfa_starters:?}"
+    );
+    let mfa_reqs: Vec<(&str, &str)> = mfa_cat["entry"]["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| Some((item["framework"].as_str()?, item["identifier"].as_str()?)))
+        .collect();
+    assert!(mfa_reqs.contains(&("iso-iec-27001", "A.8.5")), "{mfa_reqs:?}");
+    assert!(!mfa_reqs.iter().any(|(fw, _)| *fw == "uk-cyber-essentials"));
+    assert!(!mfa_reqs.iter().any(|(fw, _)| *fw == "eu-gdpr"));
+
+    // Reject invalid settings on both rules with 400 BAD_REQUEST.
+    for bad in [
+        json!({"state": "operator", "value": {"kind": "names", "names": ["Service Bot"]}}),
+        json!({"state": "operator", "value": {"kind": "names", "names": ["bad@"]}}),
+    ] {
+        let (status, err) = put(
+            &deployment,
+            &format!(
+                "/api/test-catalog/{}/settings/{}",
+                RULE.id, APPROVED_UNMATCHED_ACCOUNTS.key
+            ),
+            &operator,
+            bad,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+    }
+    let (status, err) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            MFA_RULE.id, SSO_ENFORCED.key
+        ),
+        &operator,
+        json!({"state": "operator", "value": {"kind": "label", "label": "maybe"}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+
+    // 2. Run 1: NO HR roster yet + sso_enforced = false + clean MFA -> enrolment is undecided
+    //    (covers: false) while onepassword-mfa-not-disabled independently passes (covers: true)!
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::ok(users_page(
+            vec![
+                op_user("U1", "ana@northwind.example", Some("Ana"), Some("ACTIVE")),
+                op_user("U2", "cleo@northwind.example", Some("Cleo"), Some("SUSPENDED")),
+                op_user("UBOT", "bot@northwind.example", Some("Service Bot"), Some("ACTIVE")),
+            ],
+            None,
+        ))],
+    );
+    fake.set_first_events_pages(vec![Page::ok(events_page(Vec::new(), None))]);
+
+    let (status, saved) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            MFA_RULE.id, SSO_ENFORCED.key
+        ),
+        &operator,
+        json!({"state": "operator", "value": {"kind": "label", "label": "FALSE"}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/onepassword/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_onepassword_runs(&pool, &workspace, 1).await;
+
+    let (_, r1) = get(&deployment, "/api/connectors/onepassword", &operator).await;
+    assert_eq!(r1["mfaParameters"]["ssoEnforced"], false);
+    assert_eq!(r1["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(r1["latestRun"]["mfaAssessment"]["outcome"], "passed");
+    assert_eq!(r1["latestRun"]["mfaAssessment"]["activeAccounts"], 2);
+    assert_eq!(r1["latestRun"]["mfaAssessment"]["suspendedAccounts"], 1);
+    let mfa_check_1 = r1["latestRun"]["mfaCheckId"].as_str().unwrap().to_owned();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, &mfa_check_1).await;
+    assert_eq!(
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges())
+            .unwrap()
+            .outcome
+            .as_str(),
+        "passed"
+    );
+
+    let cov1 = onepassword_coverage_connector(&deployment, &operator).await;
+    assert_eq!(coverage_rule_by_id(&cov1, RULE.id)["covers"], false, "{cov1}");
+    assert_eq!(
+        coverage_rule_by_id(&cov1, MFA_RULE.id)["covers"], true,
+        "{cov1}"
+    );
+
+    // 3. Run 2: Seed complete HR roster (ana Active, cleo Leaver) and set leaver_grace_days = 7,
+    //    leaving approved_unmatched_accounts UNSET -> UBOT blocks enrolment with SettingNotSet
+    //    while MFA rule remains covered!
+    let roster = complete_roster(
+        Provider::Rippling,
+        now,
+        vec![
+            hr_person("p-ana", HrStatus::Active, Some("ana@northwind.example"), None),
+            hr_person(
+                "p-cleo",
+                HrStatus::Leaver,
+                Some("cleo@northwind.example"),
+                NaiveDate::from_ymd_opt(2026, 11, 1),
+            ),
+        ],
+    );
+    let mut conn = pool.acquire().await.unwrap();
+    hr_roster::record(&mut conn, &workspace, roster.provider, &roster.roster)
+        .await
+        .unwrap();
+    drop(conn);
+    let (status, _) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            RULE.id, LEAVER_GRACE_DAYS.key
+        ),
+        &operator,
+        json!({"state": "operator", "value": {"kind": "days", "days": 7}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/onepassword/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_onepassword_runs(&pool, &workspace, 2).await;
+
+    let (_, r2) = get(&deployment, "/api/connectors/onepassword", &operator).await;
+    assert_eq!(r2["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(
+        r2["latestRun"]["assessment"]["missingParameters"],
+        json!(["approvedUnmatchedAccounts"])
+    );
+    assert_eq!(r2["latestRun"]["assessment"]["unmatchedWaitingApproval"], 1);
+    assert_eq!(
+        r2["latestRun"]["assessment"]["unmatchedAccounts"][0]["standing"],
+        "approval_not_set"
+    );
+    let cov2 = onepassword_coverage_connector(&deployment, &operator).await;
+    let enr2 = coverage_rule_by_id(&cov2, RULE.id);
+    assert_eq!(enr2["covers"], false, "{enr2}");
+    assert_eq!(
+        enr2["unreadScopes"][0]["unsetSettings"],
+        json!(["Approved unmatched accounts"]),
+        "{enr2}"
+    );
+    assert_eq!(
+        coverage_rule_by_id(&cov2, MFA_RULE.id)["covers"], true,
+        "{cov2}"
+    );
+
+    // 4. Run 3: Confirm none (`State::None`) for approved_unmatched_accounts -> UBOT FAILS!
+    let (status, _) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            RULE.id, APPROVED_UNMATCHED_ACCOUNTS.key
+        ),
+        &operator,
+        json!({"state": "none"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/onepassword/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_onepassword_runs(&pool, &workspace, 3).await;
+
+    let (_, r3) = get(&deployment, "/api/connectors/onepassword", &operator).await;
+    assert_eq!(r3["parameters"]["approvedUnmatchedAccounts"], json!([]));
+    assert_eq!(r3["latestRun"]["outcome"], "failed");
+    assert_eq!(r3["latestRun"]["assessment"]["unmatchedActiveUnapproved"], 1);
+    assert_eq!(
+        r3["latestRun"]["assessment"]["unmatchedAccounts"][0]["standing"],
+        "unapproved_active"
+    );
+    let r3_check = r3["latestRun"]["checkId"].as_str().unwrap().to_owned();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, &r3_check).await;
+    assert_eq!(
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges())
+            .unwrap()
+            .outcome
+            .as_str(),
+        "failed"
+    );
+
+    // 5. Run 4: Approve bot@northwind.example (mixed case + spaces -> normalized) -> PASSES!
+    let (status, _) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            RULE.id, APPROVED_UNMATCHED_ACCOUNTS.key
+        ),
+        &operator,
+        json!({"state": "operator", "value": {"kind": "names", "names": ["  BOT@NORTHWIND.EXAMPLE  "]}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/onepassword/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_onepassword_runs(&pool, &workspace, 4).await;
+
+    let (_, r4) = get(&deployment, "/api/connectors/onepassword", &operator).await;
+    assert_eq!(
+        r4["parameters"]["approvedUnmatchedAccounts"],
+        json!(["bot@northwind.example"])
+    );
+    assert_eq!(r4["latestRun"]["outcome"], "passed");
+    assert_eq!(r4["latestRun"]["assessment"]["unmatchedActiveApproved"], 1);
+    assert_eq!(
+        r4["latestRun"]["assessment"]["unmatchedAccounts"][0]["standing"],
+        "approved"
+    );
+    let r4_check = r4["latestRun"]["checkId"].as_str().unwrap().to_owned();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, &r4_check).await;
+    assert_eq!(
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges())
+            .unwrap()
+            .outcome
+            .as_str(),
+        "passed"
+    );
+    let cov4 = onepassword_coverage_connector(&deployment, &operator).await;
+    assert_eq!(coverage_rule_by_id(&cov4, RULE.id)["covers"], true, "{cov4}");
+    assert_eq!(
+        coverage_rule_by_id(&cov4, MFA_RULE.id)["covers"], true,
+        "{cov4}"
+    );
+
+    // Clearing approved_unmatched_accounts drops enrolment covers to false without touching MFA!
+    let (status, _) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            RULE.id, APPROVED_UNMATCHED_ACCOUNTS.key
+        ),
+        &operator,
+        json!({"state": "cleared"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let cov4_cleared = onepassword_coverage_connector(&deployment, &operator).await;
+    assert_eq!(
+        coverage_rule_by_id(&cov4_cleared, RULE.id)["covers"], false,
+        "{cov4_cleared}"
+    );
+    assert_eq!(
+        coverage_rule_by_id(&cov4_cleared, MFA_RULE.id)["covers"], true,
+        "{cov4_cleared}"
+    );
+
+    // Restore approved_unmatched_accounts before Run 5.
+    let (status, _) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            RULE.id, APPROVED_UNMATCHED_ACCOUNTS.key
+        ),
+        &operator,
+        json!({"state": "operator", "value": {"kind": "names", "names": ["bot@northwind.example"]}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // 6. Run 5: Active account user.mfa.disable without later user.mfa.create (only user.mfa.update
+    //    follows) -> MFA rule FAILS while enrolment passes!
+    let t_dis = now - chrono::Duration::hours(3);
+    let t_upd = now - chrono::Duration::hours(2);
+    let t_re = now - chrono::Duration::hours(1);
+    fake.set_first_events_pages(vec![Page::ok(events_page(
+        vec![
+            mfa_event(
+                "evt-dis-u1",
+                t_dis,
+                "user.mfa.disable",
+                Some("ADMIN"),
+                Some("U1"),
+                Some("ana@northwind.example"),
+            ),
+            mfa_event(
+                "evt-upd-u1",
+                t_upd,
+                "user.mfa.update",
+                Some("U1"),
+                Some("U1"),
+                Some("ana@northwind.example"),
+            ),
+        ],
+        None,
+    ))]);
+
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/onepassword/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_onepassword_runs(&pool, &workspace, 5).await;
+
+    let (_, r5) = get(&deployment, "/api/connectors/onepassword", &operator).await;
+    assert_eq!(r5["latestRun"]["outcome"], "passed");
+    assert_eq!(r5["latestRun"]["mfaAssessment"]["outcome"], "failed");
+    assert_eq!(r5["latestRun"]["mfaAssessment"]["activeMfaDisabled"], 1);
+    let mfa_check_5 = r5["latestRun"]["mfaCheckId"].as_str().unwrap().to_owned();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, &mfa_check_5).await;
+    assert_eq!(
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges())
+            .unwrap()
+            .outcome
+            .as_str(),
+        "failed"
+    );
+
+    // 7. Run 6: Strictly later user.mfa.create remediates U1 -> MFA rule PASSES!
+    fake.set_first_events_pages(vec![Page::ok(events_page(
+        vec![
+            mfa_event(
+                "evt-dis-u1",
+                t_dis,
+                "user.mfa.disable",
+                Some("ADMIN"),
+                Some("U1"),
+                Some("ana@northwind.example"),
+            ),
+            mfa_event(
+                "evt-create-u1",
+                t_re,
+                "user.mfa.create",
+                Some("U1"),
+                Some("U1"),
+                Some("ana@northwind.example"),
+            ),
+        ],
+        None,
+    ))]);
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/onepassword/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_onepassword_runs(&pool, &workspace, 6).await;
+
+    let (_, r6) = get(&deployment, "/api/connectors/onepassword", &operator).await;
+    assert_eq!(r6["latestRun"]["mfaAssessment"]["outcome"], "passed");
+    assert_eq!(r6["latestRun"]["mfaAssessment"]["activeReenrolled"], 1);
+    assert_eq!(r6["latestRun"]["mfaAssessment"]["activeMfaDisabled"], 0);
+    let mfa_check_6 = r6["latestRun"]["mfaCheckId"].as_str().unwrap().to_owned();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, &mfa_check_6).await;
+    assert_eq!(
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges())
+            .unwrap()
+            .outcome
+            .as_str(),
+        "passed"
+    );
+
+    // 8. Run 7: Account-wide account.mfa.disable with sso_enforced = true (SSO-enforced tenant) ->
+    //    not_applicable with complete coverage; connector coverage does NOT falsely mark MFA covered.
+    fake.set_first_events_pages(vec![Page::ok(events_page(
+        vec![json!({
+            "id": "evt-acct-disable",
+            "create_time": t_dis.to_rfc3339(),
+            "category": "mfa",
+            "action": "account.mfa.disable",
+            "actor": { "type": "user", "id": "U1", "email": "ana@northwind.example" },
+            "targets": [],
+            "outcome": { "result": "success" }
+        })],
+        None,
+    ))]);
+    let (status, _) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            MFA_RULE.id, SSO_ENFORCED.key
+        ),
+        &operator,
+        json!({"state": "operator", "value": {"kind": "label", "label": "true"}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/onepassword/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_onepassword_runs(&pool, &workspace, 7).await;
+
+    let (_, r7) = get(&deployment, "/api/connectors/onepassword", &operator).await;
+    assert_eq!(r7["mfaParameters"]["ssoEnforced"], true);
+    assert_eq!(r7["latestRun"]["mfaAssessment"]["outcome"], "not_applicable");
+    assert_eq!(r7["latestRun"]["mfaAssessment"]["coverage"], "complete");
+    let mfa_check_7 = r7["latestRun"]["mfaCheckId"].as_str().unwrap().to_owned();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, &mfa_check_7).await;
+    assert_eq!(
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges())
+            .unwrap()
+            .outcome
+            .as_str(),
+        "not_applicable"
+    );
+    let cov7 = onepassword_coverage_connector(&deployment, &operator).await;
+    let mfa_cov7 = coverage_rule_by_id(&cov7, MFA_RULE.id);
+    assert_eq!(mfa_cov7["covers"], false, "{mfa_cov7}");
+    assert_eq!(mfa_cov7["partialReasons"], json!([]), "{mfa_cov7}");
+    assert_eq!(mfa_cov7["unreadScopes"], json!([]), "{mfa_cov7}");
+
+    // 9. Run 8: Clearing sso_enforced -> insufficient_evidence + SettingNotSet naming
+    //    "Unlock with SSO enforced".
+    let (status, _) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            MFA_RULE.id, SSO_ENFORCED.key
+        ),
+        &operator,
+        json!({"state": "cleared"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/onepassword/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_onepassword_runs(&pool, &workspace, 8).await;
+
+    let (_, r8) = get(&deployment, "/api/connectors/onepassword", &operator).await;
+    assert_eq!(r8["mfaParameters"]["ssoEnforced"], Value::Null);
+    assert_eq!(
+        r8["latestRun"]["mfaAssessment"]["outcome"],
+        "insufficient_evidence"
+    );
+    assert_eq!(
+        r8["latestRun"]["mfaAssessment"]["missingParameters"],
+        json!(["ssoEnforced"])
+    );
+    let cov8 = onepassword_coverage_connector(&deployment, &operator).await;
+    let mfa_cov8 = coverage_rule_by_id(&cov8, MFA_RULE.id);
+    assert_eq!(mfa_cov8["covers"], false, "{mfa_cov8}");
+    assert_eq!(
+        mfa_cov8["partialReasons"],
+        json!(["setting_not_set"]),
+        "{mfa_cov8}"
+    );
+    assert_eq!(
+        mfa_cov8["unreadScopes"][0]["unsetSettings"],
+        json!(["Unlock with SSO enforced"]),
+        "{mfa_cov8}"
+    );
+
+    assert_no_secrets_leaked(
+        &[r1.to_string(), r4.to_string(), r7.to_string(), r8.to_string()],
+        &[CLIENT_SECRET, ACCESS_TOKEN],
+    );
 }
