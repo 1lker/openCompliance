@@ -1062,7 +1062,8 @@ async fn unset_overlapping_and_empty_confirmed_labels_settings_behave_accurately
     let config = Config::fixture("northwind", fake.origin.clone(), ORGANIZATION, token_path);
 
     // 1. All 5 settings unset -> InsufficientEvidence, SettingNotSet, zero network calls.
-    let col_unset = observe(&config, &unset_settings(), super::deadline()).await;
+    let unset = unset_settings();
+    let col_unset = observe(&config, &unset, super::deadline()).await;
     assert_eq!(
         col_unset.receipt.assessment.outcome,
         Outcome::InsufficientEvidence
@@ -1073,9 +1074,24 @@ async fn unset_overlapping_and_empty_confirmed_labels_settings_behave_accurately
     );
     assert_eq!(col_unset.receipt.assessment.missing_parameters.len(), 5);
     assert_eq!(fake.queries().len(), 0);
+    let unset_result = rules::result(
+        "northwind",
+        config.organization(),
+        &config.target_name(),
+        &col_unset.receipt.inputs,
+        &col_unset.receipt.assessment,
+        &unset,
+        col_unset.started_at,
+    );
+    assert_eq!(unset_result.blocking_settings().len(), 5);
+    assert!(unset_result.overlapping_settings().is_empty());
+    assert_eq!(
+        verify_portable("northwind", &unset_result),
+        Outcome::InsufficientEvidence
+    );
 
     // 2. Overlapping approved_states and implemented_states (case-insensitive) -> InsufficientEvidence,
-    // zero network calls, and portable judge refuses Passing!
+    // OverlappingSettings (never SettingNotSet), zero network calls, and portable judge refuses Passing!
     let overlap_settings = settings_with(
         Some(vec!["ENG"]),
         Some(vec!["change"]),
@@ -1090,8 +1106,9 @@ async fn unset_overlapping_and_empty_confirmed_labels_settings_behave_accurately
     );
     assert_eq!(
         col_overlap.receipt.assessment.coverage_reasons,
-        vec![CoverageReason::SettingNotSet]
+        vec![CoverageReason::OverlappingSettings]
     );
+    assert!(col_overlap.receipt.assessment.missing_parameters.is_empty());
     assert_eq!(fake.queries().len(), 0);
     let overlap_result = rules::result(
         "northwind",
@@ -1102,6 +1119,15 @@ async fn unset_overlapping_and_empty_confirmed_labels_settings_behave_accurately
         &overlap_settings,
         col_overlap.started_at,
     );
+    assert!(overlap_result.blocking_settings().is_empty());
+    assert_eq!(
+        overlap_result.overlapping_settings(),
+        &[
+            APPROVED_STATES.key.to_owned(),
+            IMPLEMENTED_STATES.key.to_owned()
+        ]
+    );
+    assert!(overlap_result.collection().coverage.complete_for_connection());
     assert_eq!(
         verify_portable("northwind", &overlap_result),
         Outcome::InsufficientEvidence
@@ -1122,6 +1148,53 @@ async fn unset_overlapping_and_empty_confirmed_labels_settings_behave_accurately
     assert_eq!(
         (JUDGE.judge)(&judged),
         Some(ContractOutcome::InsufficientEvidence)
+    );
+
+    // 2b. Simultaneous unset team_keys + overlapping approved/implemented states keeps
+    //     `setting_not_set` / `blocking_settings` separate from `overlapping_settings`.
+    let both_settings = settings_with(
+        None,
+        Some(vec!["change"]),
+        Some(vec!["Approved", "Done"]),
+        Some(vec!["done"]),
+        Some(30),
+    );
+    let col_both = observe(&config, &both_settings, super::deadline()).await;
+    assert_eq!(fake.queries().len(), 0);
+    assert_eq!(
+        col_both.receipt.assessment.coverage_reasons,
+        vec![
+            CoverageReason::SettingNotSet,
+            CoverageReason::OverlappingSettings
+        ]
+    );
+    assert_eq!(
+        col_both.receipt.assessment.missing_parameters,
+        vec![rules::TEAM_KEYS.key.to_owned()]
+    );
+    let both_result = rules::result(
+        "northwind",
+        config.organization(),
+        &config.target_name(),
+        &col_both.receipt.inputs,
+        &col_both.receipt.assessment,
+        &both_settings,
+        col_both.started_at,
+    );
+    assert_eq!(
+        both_result.blocking_settings(),
+        &[rules::TEAM_KEYS.key.to_owned()]
+    );
+    assert_eq!(
+        both_result.overlapping_settings(),
+        &[
+            APPROVED_STATES.key.to_owned(),
+            IMPLEMENTED_STATES.key.to_owned()
+        ]
+    );
+    assert_eq!(
+        verify_portable("northwind", &both_result),
+        Outcome::InsufficientEvidence
     );
 
     // 3. Confirmed empty ticket_labels: Some([]) includes all issues in named teams.

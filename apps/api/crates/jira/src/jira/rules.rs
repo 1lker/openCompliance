@@ -1847,47 +1847,26 @@ fn evaluate_checked(
         .into_iter()
         .map(str::to_owned)
         .collect();
+    let has_overlap = !normalized.overlapping_statuses().is_empty();
 
-    if !missing_parameters.is_empty() {
+    if !missing_parameters.is_empty() || has_overlap {
         let observed_any = !inputs.tickets.is_empty();
         let mut coverage = Coverage::complete();
         if let Some(error) = inputs.listing_error {
             coverage = coverage.and(observed_any, coverage_reason(error));
         }
-        coverage = coverage.and(observed_any, CoverageReason::SettingNotSet);
+        if !missing_parameters.is_empty() {
+            coverage = coverage.and(observed_any, CoverageReason::SettingNotSet);
+        }
+        if has_overlap {
+            coverage = coverage.and(observed_any, CoverageReason::OverlappingSettings);
+        }
         return Ok((
             Assessment {
                 outcome: Outcome::InsufficientEvidence,
                 coverage: coverage.state(),
                 coverage_reasons: coverage.reasons().to_vec(),
                 missing_parameters,
-                sampled_tickets: 0,
-                approved: 0,
-                self_approved: 0,
-                unapproved: 0,
-                approved_after_implementation: 0,
-                undecided: 0,
-                issue_linking_disabled: false,
-                tickets: Vec::new(),
-                tickets_without_approval: Vec::new(),
-            },
-            JudgedInputs::default(),
-        ));
-    }
-
-    if !normalized.overlapping_statuses().is_empty() {
-        let observed_any = !inputs.tickets.is_empty();
-        let mut coverage = Coverage::complete();
-        if let Some(error) = inputs.listing_error {
-            coverage = coverage.and(observed_any, coverage_reason(error));
-        }
-        coverage = coverage.and(observed_any, CoverageReason::SettingNotSet);
-        return Ok((
-            Assessment {
-                outcome: Outcome::InsufficientEvidence,
-                coverage: coverage.state(),
-                coverage_reasons: coverage.reasons().to_vec(),
-                missing_parameters: Vec::new(),
                 sampled_tickets: 0,
                 approved: 0,
                 self_approved: 0,
@@ -2456,9 +2435,9 @@ fn listing_error_detail(error: SourceError) -> &'static str {
 }
 
 /// Builds the portable [`CheckResult`] for one run, attaching `.with_judged(...)`,
-/// `.with_settings(...)`, and `.with_blocking_settings(...)`, and binary-searching per-ticket
-/// observations (failing first, then undecided, then approved) so `portable::fits` stays within
-/// `portable::MAX_BYTES` (64 KiB).
+/// `.with_settings(...)`, `.with_blocking_settings(...)`, and `.with_overlapping_settings(...)`,
+/// and binary-searching per-ticket observations (failing first, then undecided, then approved) so
+/// `portable::fits` stays within `portable::MAX_BYTES` (64 KiB).
 #[allow(clippy::too_many_arguments)]
 pub fn result(
     workspace: &str,
@@ -2482,8 +2461,14 @@ pub fn result(
         .and_then(|window| finished_at.checked_sub_signed(window));
 
     let summary_detail = if !assessment.missing_parameters.is_empty()
+        && !overlapping.is_empty()
         && assessment.sampled_tickets == 0
     {
+        format!(
+            "Required Jira approval test settings are unset or invalid, and approved statuses overlap implemented statuses ({}), so tickets could not be judged.",
+            overlapping.join(", ")
+        )
+    } else if !assessment.missing_parameters.is_empty() && assessment.sampled_tickets == 0 {
         "Required Jira approval test settings are unset or invalid, so tickets could not be judged."
             .to_owned()
     } else if !overlapping.is_empty() {
@@ -2571,14 +2556,15 @@ pub fn result(
         });
     }
 
-    let mut blocking_settings: Vec<String> = assessment.missing_parameters.clone();
-    if !overlapping.is_empty() {
-        for key in [APPROVED_STATUSES.key, IMPLEMENTED_STATUSES.key] {
-            if !blocking_settings.iter().any(|existing| existing == key) {
-                blocking_settings.push(key.to_owned());
-            }
-        }
-    }
+    let blocking_settings: Vec<String> = assessment.missing_parameters.clone();
+    let overlapping_settings: Vec<String> = if !overlapping.is_empty() {
+        vec![
+            APPROVED_STATUSES.key.to_owned(),
+            IMPLEMENTED_STATUSES.key.to_owned(),
+        ]
+    } else {
+        Vec::new()
+    };
 
     let disabled_tickets: BTreeSet<(&str, &str)> = deduplicated_tickets(&inputs.tickets)
         .into_iter()
@@ -2667,6 +2653,7 @@ pub fn result(
         .with_judged(judged.clone())
         .with_settings(settings.clone())
         .with_blocking_settings(blocking_settings.iter().cloned())
+        .with_overlapping_settings(overlapping_settings.iter().cloned())
     };
 
     let whole = keeping(listed.len());

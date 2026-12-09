@@ -37,15 +37,15 @@ struct Record {
     observations: Vec<RecordedObservation>,
     #[serde(default)]
     settings: Vec<Setting>,
-    #[serde(default, deserialize_with = "deserialize_present_blocking_settings")]
+    #[serde(default, deserialize_with = "deserialize_present_string_vec")]
     blocking_settings: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "deserialize_present_string_vec")]
+    overlapping_settings: Option<Vec<String>>,
     #[serde(default)]
     judged: Option<serde_json::Value>,
 }
 
-fn deserialize_present_blocking_settings<'de, D>(
-    deserializer: D,
-) -> Result<Option<Vec<String>>, D::Error>
+fn deserialize_present_string_vec<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
@@ -214,11 +214,21 @@ impl Bundle {
             || !settings_recorded(&record.settings)
             || (coverage.reasons.contains(&CoverageReason::SettingNotSet)
                 && record.outcome != Outcome::InsufficientEvidence)
-            || !blocking_settings_valid(
+            || (coverage.reasons.contains(&CoverageReason::OverlappingSettings)
+                && record.outcome != Outcome::InsufficientEvidence)
+            || !setting_keys_valid(
                 record.blocking_settings.as_deref(),
                 &record.settings,
                 &coverage,
                 record.outcome,
+                CoverageReason::SettingNotSet,
+            )
+            || !setting_keys_valid(
+                record.overlapping_settings.as_deref(),
+                &record.settings,
+                &coverage,
+                record.outcome,
+                CoverageReason::OverlappingSettings,
             )
         {
             return Err(invalid());
@@ -272,30 +282,32 @@ fn settings_recorded(settings: &[Setting]) -> bool {
             .all(|setting| !setting.key.is_empty() && !setting.label.is_empty())
 }
 
-/// When `blockingSettings` is present on the record, it must be non-empty, paired with
-/// `Outcome::InsufficientEvidence` and `CoverageReason::SettingNotSet`, and name unique,
-/// non-empty entries that — when the record carries `settings` — exist in `settings`.
-fn blocking_settings_valid(
-    blocking: Option<&[String]>,
+/// When `blockingSettings` or `overlappingSettings` is present on the record, it must be
+/// non-empty, paired with `Outcome::InsufficientEvidence` and its corresponding `required_reason`,
+/// and name unique, non-empty entries that — when the record carries `settings` — exist in
+/// `settings`.
+fn setting_keys_valid(
+    keys: Option<&[String]>,
     settings: &[Setting],
     coverage: &Coverage,
     outcome: Outcome,
+    required_reason: CoverageReason,
 ) -> bool {
-    let Some(blocking) = blocking else {
+    let Some(keys) = keys else {
         return true;
     };
-    !blocking.is_empty()
+    !keys.is_empty()
         && outcome == Outcome::InsufficientEvidence
-        && coverage.reasons.contains(&CoverageReason::SettingNotSet)
-        && blocking_settings_recorded(blocking, settings)
+        && coverage.reasons.contains(&required_reason)
+        && setting_keys_recorded(keys, settings)
 }
 
-/// Each recorded blocking setting is non-empty, unique, and — when the record carries
-/// `settings` — names a key present in `settings`.
-fn blocking_settings_recorded(blocking: &[String], settings: &[Setting]) -> bool {
-    let keys: std::collections::BTreeSet<&str> = blocking.iter().map(String::as_str).collect();
-    keys.len() == blocking.len()
-        && blocking.iter().all(|key| {
+/// Each recorded setting key is non-empty, unique, and — when the record carries `settings` —
+/// names a key present in `settings`.
+fn setting_keys_recorded(keys: &[String], settings: &[Setting]) -> bool {
+    let unique: std::collections::BTreeSet<&str> = keys.iter().map(String::as_str).collect();
+    unique.len() == keys.len()
+        && keys.iter().all(|key| {
             !key.is_empty()
                 && (settings.is_empty() || settings.iter().any(|setting| setting.key == *key))
         })
@@ -651,5 +663,157 @@ mod tests {
             });
             assert!(unjudged_bad.replay([UNJUDGED_RULE]).is_err());
         }
+    }
+
+    #[test]
+    fn replay_judged_validates_overlapping_settings_invariants_and_compat() {
+        let valid = CheckResult::new(
+            test_collection(
+                JUDGED_RULE,
+                Coverage::complete().and(true, CoverageReason::OverlappingSettings),
+            ),
+            Outcome::InsufficientEvidence,
+            Vec::new(),
+            "Overlapping settings".to_owned(),
+        )
+        .with_overlapping_settings([DAYS.key])
+        .with_settings(Settings::defaults(&[DAYS]))
+        .with_judged(json!({"open": 1}));
+        let verified = export("northwind", &valid)
+            .unwrap()
+            .replay_judged([JUDGED_RULE], &[JUDGE])
+            .unwrap();
+        assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(verified.coverage, CoverageState::Partial);
+
+        // Unknown, duplicate, empty-string, empty-array, or null overlappingSettings are rejected.
+        for bad in [
+            json!(["unknown_key"]),
+            json!([DAYS.key, DAYS.key]),
+            json!([""]),
+            json!([]),
+            json!(null),
+        ] {
+            let forged = readdressed(&valid, |doc| {
+                doc["overlappingSettings"] = bad;
+            });
+            assert!(forged.replay_judged([JUDGED_RULE], &[JUDGE]).is_err());
+        }
+
+        // overlappingSettings without OverlappingSettings reason is rejected.
+        let wrong_reason = readdressed(&valid, |doc| {
+            doc["coverage"]["reasons"] = json!(["setting_not_set"]);
+        });
+        assert!(wrong_reason.replay_judged([JUDGED_RULE], &[JUDGE]).is_err());
+
+        // Outcome::Failed and Outcome::Passed reject OverlappingSettings and overlappingSettings.
+        let zero_days = Settings::defaults(&[DAYS]).with(DAYS.key, Value::Days { days: 0 });
+        let failed = CheckResult::new(
+            test_collection(JUDGED_RULE, Coverage::complete()),
+            Outcome::Failed,
+            Vec::new(),
+            "Failed".to_owned(),
+        )
+        .with_settings(zero_days.clone())
+        .with_judged(json!({"open": 1}));
+        let passed = CheckResult::new(
+            test_collection(JUDGED_RULE, Coverage::complete()),
+            Outcome::Passed,
+            Vec::new(),
+            "Passed".to_owned(),
+        )
+        .with_settings(zero_days)
+        .with_judged(json!({"open": 0}));
+
+        let failed_with_overlap = readdressed(&failed, |doc| {
+            doc["coverage"] = json!({"state": "partial", "reasons": ["overlapping_settings"]});
+            doc["overlappingSettings"] = json!([DAYS.key]);
+        });
+        assert!(
+            failed_with_overlap
+                .replay_judged([JUDGED_RULE], &[JUDGE])
+                .is_err()
+        );
+        let failed_with_reason_only = readdressed(&failed, |doc| {
+            doc["coverage"] = json!({"state": "partial", "reasons": ["overlapping_settings"]});
+        });
+        assert!(
+            failed_with_reason_only
+                .replay_judged([JUDGED_RULE], &[JUDGE])
+                .is_err()
+        );
+        let passed_with_overlap = readdressed(&passed, |doc| {
+            doc["overlappingSettings"] = json!([DAYS.key]);
+        });
+        assert!(
+            passed_with_overlap
+                .replay_judged([JUDGED_RULE], &[JUDGE])
+                .is_err()
+        );
+        for bad in [json!([]), json!(null)] {
+            for base in [&passed, &failed] {
+                let forged = readdressed(base, |doc| {
+                    doc["overlappingSettings"] = bad.clone();
+                });
+                assert!(forged.replay_judged([JUDGED_RULE], &[JUDGE]).is_err());
+            }
+        }
+
+        // Omitting overlappingSettings on an OverlappingSettings record replays cleanly.
+        let without_keys = readdressed(&valid, |doc| {
+            doc.as_object_mut().unwrap().remove("overlappingSettings");
+        });
+        assert_eq!(
+            without_keys
+                .replay_judged([JUDGED_RULE], &[JUDGE])
+                .unwrap()
+                .outcome,
+            Outcome::InsufficientEvidence
+        );
+
+        // Simultaneous blockingSettings and overlappingSettings both replay cleanly.
+        let both = CheckResult::new(
+            test_collection(
+                JUDGED_RULE,
+                Coverage::complete()
+                    .and(true, CoverageReason::SettingNotSet)
+                    .and(true, CoverageReason::OverlappingSettings),
+            ),
+            Outcome::InsufficientEvidence,
+            Vec::new(),
+            "Unset and overlapping".to_owned(),
+        )
+        .with_blocking_settings([DAYS.key])
+        .with_overlapping_settings([DAYS.key])
+        .with_settings(Settings::defaults(&[DAYS]))
+        .with_judged(json!({"open": 1}));
+        assert_eq!(
+            export("northwind", &both)
+                .unwrap()
+                .replay_judged([JUDGED_RULE], &[JUDGE])
+                .unwrap()
+                .outcome,
+            Outcome::InsufficientEvidence
+        );
+
+        // Non-judged rule with empty settings and display labels in overlappingSettings replays.
+        let unjudged = CheckResult::new(
+            test_collection(
+                UNJUDGED_RULE,
+                Coverage::complete().and(true, CoverageReason::OverlappingSettings),
+            ),
+            Outcome::InsufficientEvidence,
+            Vec::new(),
+            "Statuses overlap".to_owned(),
+        )
+        .with_overlapping_settings(["Approved statuses", "Implemented statuses"]);
+        assert_eq!(
+            export("northwind", &unjudged)
+                .unwrap()
+                .replay([UNJUDGED_RULE])
+                .unwrap()
+                .outcome,
+            Outcome::InsufficientEvidence
+        );
     }
 }

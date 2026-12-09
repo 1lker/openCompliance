@@ -965,3 +965,344 @@ async fn software_project_workflow_and_remotelink_modes_work_end_to_end() {
     assert_eq!(conn_404["health"], "degraded");
     assert_eq!(conn_404["latestRun"]["outcome"], "insufficient_evidence");
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn overlapping_statuses_surface_across_connection_catalog_coverage_and_check() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    let fake = FakeJira::start().await;
+    fake.expect_basic_auth(ACCOUNT_EMAIL, API_TOKEN);
+    fake.serve_approved(Utc::now());
+
+    let (_dir, token_path) = token_file();
+    let config = Config::fixture(
+        &workspace,
+        fake.origin.clone(),
+        CLOUD_ID,
+        token_path,
+        Some(ACCOUNT_EMAIL),
+        Some(SITE_URL),
+    );
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
+
+    // 1. Truly unset settings still record `setting_not_set` + `unsetSettings` (and no overlap).
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_jira_runs(&pool, &workspace, 1).await;
+
+    let (status, unset_conn) = get(&deployment, "/api/connectors/jira", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{unset_conn}");
+    assert_eq!(
+        unset_conn["latestRun"]["assessment"]["coverageReasons"],
+        json!(["setting_not_set"])
+    );
+    let unset_check_id = unset_conn["latestRun"]["checkId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, unset_detail) = get(
+        &deployment,
+        &format!("/api/test-catalog/{}", RULE.id),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{unset_detail}");
+    assert_eq!(
+        unset_detail["entry"]["scopes"][0]["coverageReasons"],
+        json!(["setting_not_set"])
+    );
+    assert!(
+        unset_detail["entry"]["scopes"][0]["unsetSettings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|label| label == "Jira project keys")
+    );
+    assert!(
+        unset_detail["entry"]["scopes"][0]
+            .get("overlappingSettings")
+            .is_none()
+    );
+    let unset_cov = jira_coverage_test(&deployment, &operator).await;
+    assert_eq!(unset_cov["covers"], false);
+    assert_eq!(unset_cov["partialReasons"], json!(["setting_not_set"]));
+    assert_eq!(
+        unset_cov["unreadScopes"][0]["reasons"],
+        json!(["setting_not_set"])
+    );
+    assert!(
+        unset_cov["unreadScopes"][0]["unsetSettings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|label| label == "Jira project keys")
+    );
+    assert!(
+        unset_cov["unreadScopes"][0]
+            .get("overlappingSettings")
+            .is_none()
+    );
+    let (status, unset_check) = get(
+        &deployment,
+        &format!("/api/checks/{unset_check_id}"),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{unset_check}");
+    assert_eq!(
+        unset_check["check"]["source"]["coverageReasons"],
+        json!(["setting_not_set"])
+    );
+    assert!(
+        unset_check["check"]["source"]
+            .get("overlappingSettings")
+            .is_none()
+    );
+
+    // 2. Overlapping approved and implemented statuses record `overlapping_settings` +
+    //    `overlappingSettings` (never `setting_not_set` / `unsetSettings`) across every view.
+    configure_jira_settings(&deployment, &operator).await;
+    for (key, names) in [
+        (APPROVED_STATUSES.key, vec!["Approved", "Done"]),
+        (IMPLEMENTED_STATUSES.key, vec!["Done"]),
+    ] {
+        let (status, saved) = put(
+            &deployment,
+            &format!("/api/test-catalog/{}/settings/{key}", RULE.id),
+            &operator,
+            json!({ "state": "operator", "value": { "kind": "names", "names": names } }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{key}: {saved}");
+    }
+
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_jira_runs(&pool, &workspace, 2).await;
+    assert!(fake.search_queries().is_empty());
+
+    let (status, overlap_conn) = get(&deployment, "/api/connectors/jira", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{overlap_conn}");
+    assert_eq!(overlap_conn["health"], "configured");
+    assert_eq!(overlap_conn["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(
+        overlap_conn["latestRun"]["assessment"]["coverageReasons"],
+        json!(["overlapping_settings"])
+    );
+    assert_eq!(
+        overlap_conn["latestRun"]["assessment"]["missingParameters"],
+        json!([])
+    );
+    let overlap_check_id = overlap_conn["latestRun"]["checkId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let expected_overlap_labels = json!(["Approved statuses", "Implemented statuses"]);
+
+    let (status, catalog) = get(&deployment, "/api/test-catalog", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    let jira_entry = catalog["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["ruleId"] == RULE.id)
+        .expect("jira entry in test catalog");
+    assert_eq!(
+        jira_entry["scopes"][0]["coverageReasons"],
+        json!(["overlapping_settings"])
+    );
+    assert!(jira_entry["scopes"][0].get("unsetSettings").is_none());
+    assert_eq!(
+        jira_entry["scopes"][0]["overlappingSettings"],
+        expected_overlap_labels
+    );
+
+    let (status, detail) = get(
+        &deployment,
+        &format!("/api/test-catalog/{}", RULE.id),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(
+        detail["entry"]["scopes"][0]["coverageReasons"],
+        json!(["overlapping_settings"])
+    );
+    assert!(detail["entry"]["scopes"][0].get("unsetSettings").is_none());
+    assert_eq!(
+        detail["entry"]["scopes"][0]["overlappingSettings"],
+        expected_overlap_labels
+    );
+    assert_eq!(detail["runs"][0]["checkId"], overlap_check_id);
+    assert_eq!(
+        detail["runs"][0]["coverageReasons"],
+        json!(["overlapping_settings"])
+    );
+    assert!(detail["runs"][0].get("unsetSettings").is_none());
+    assert_eq!(
+        detail["runs"][0]["overlappingSettings"],
+        expected_overlap_labels
+    );
+
+    let overlap_cov = jira_coverage_test(&deployment, &operator).await;
+    assert_eq!(overlap_cov["covers"], false);
+    assert_eq!(
+        overlap_cov["partialReasons"],
+        json!(["overlapping_settings"])
+    );
+    assert_eq!(
+        overlap_cov["unreadScopes"][0]["reasons"],
+        json!(["overlapping_settings"])
+    );
+    assert!(overlap_cov["unreadScopes"][0].get("unsetSettings").is_none());
+    assert_eq!(
+        overlap_cov["unreadScopes"][0]["overlappingSettings"],
+        expected_overlap_labels
+    );
+
+    let (status, overlap_check) = get(
+        &deployment,
+        &format!("/api/checks/{overlap_check_id}"),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{overlap_check}");
+    assert_eq!(overlap_check["check"]["source"]["ruleId"], RULE.id);
+    assert_eq!(
+        overlap_check["check"]["source"]["coverageReasons"],
+        json!(["overlapping_settings"])
+    );
+    assert!(overlap_check["check"]["source"].get("unsetSettings").is_none());
+    assert_eq!(
+        overlap_check["check"]["source"]["overlappingSettings"],
+        expected_overlap_labels
+    );
+
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, &overlap_check_id).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "insufficient_evidence");
+    let stored_receipt: Value = sqlx::query_scalar(
+        "SELECT receipt FROM jira_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let receipt: Receipt = serde_json::from_value(stored_receipt).unwrap();
+    assert_eq!(
+        receipt.replay().unwrap().outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // 3. Simultaneous unset `project_keys` + overlapping statuses keeps `unsetSettings` and
+    //    `overlappingSettings` strictly separated across catalog, coverage, and check endpoints.
+    let (status, cleared) = put(
+        &deployment,
+        &format!("/api/test-catalog/{}/settings/{}", RULE.id, PROJECT_KEYS.key),
+        &operator,
+        json!({ "state": "cleared" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{cleared}");
+
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_jira_runs(&pool, &workspace, 3).await;
+
+    let (status, both_conn) = get(&deployment, "/api/connectors/jira", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{both_conn}");
+    let both_check_id = both_conn["latestRun"]["checkId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let expected_both_reasons = json!(["setting_not_set", "overlapping_settings"]);
+
+    let (status, both_detail) = get(
+        &deployment,
+        &format!("/api/test-catalog/{}", RULE.id),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{both_detail}");
+    assert_eq!(
+        both_detail["entry"]["scopes"][0]["coverageReasons"],
+        expected_both_reasons
+    );
+    assert_eq!(
+        both_detail["entry"]["scopes"][0]["unsetSettings"],
+        json!(["Jira project keys"])
+    );
+    assert_eq!(
+        both_detail["entry"]["scopes"][0]["overlappingSettings"],
+        expected_overlap_labels
+    );
+
+    let both_cov = jira_coverage_test(&deployment, &operator).await;
+    assert_eq!(both_cov["partialReasons"], expected_both_reasons);
+    assert_eq!(
+        both_cov["unreadScopes"][0]["reasons"],
+        expected_both_reasons
+    );
+    assert_eq!(
+        both_cov["unreadScopes"][0]["unsetSettings"],
+        json!(["Jira project keys"])
+    );
+    assert_eq!(
+        both_cov["unreadScopes"][0]["overlappingSettings"],
+        expected_overlap_labels
+    );
+
+    let (status, both_check) = get(
+        &deployment,
+        &format!("/api/checks/{both_check_id}"),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{both_check}");
+    assert_eq!(
+        both_check["check"]["source"]["coverageReasons"],
+        expected_both_reasons
+    );
+    assert_eq!(
+        both_check["check"]["source"]["unsetSettings"],
+        json!(["Jira project keys"])
+    );
+    assert_eq!(
+        both_check["check"]["source"]["overlappingSettings"],
+        expected_overlap_labels
+    );
+    let (both_bytes, both_digest) =
+        export_check(&deployment, &operator, &workspace, &both_check_id).await;
+    let both_verified = portable::verify_judged(
+        &both_bytes[..],
+        &both_digest,
+        replayable_rules(),
+        &replay_judges(),
+    )
+    .unwrap();
+    assert_eq!(both_verified.outcome.as_str(), "insufficient_evidence");
+}

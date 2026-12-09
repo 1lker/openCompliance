@@ -3936,7 +3936,7 @@ async fn jira_software_workflow_transitions_mixed_sites_and_project_type_rules()
     );
     assert_eq!(
         col_overlap.receipt.assessment.coverage_reasons,
-        vec![CoverageReason::SettingNotSet]
+        vec![CoverageReason::OverlappingSettings]
     );
     assert!(col_overlap.receipt.assessment.missing_parameters.is_empty());
     let overlap_res = rules::result(
@@ -3954,13 +3954,15 @@ async fn jira_software_workflow_transitions_mixed_sites_and_project_type_rules()
             .iter()
             .any(|o| o.key == "parameter-status-overlap")
     );
+    assert!(overlap_res.blocking_settings().is_empty());
     assert_eq!(
-        overlap_res.blocking_settings(),
+        overlap_res.overlapping_settings(),
         &[
             APPROVED_STATUSES.key.to_owned(),
             rules::IMPLEMENTED_STATUSES.key.to_owned()
         ]
     );
+    assert!(overlap_res.collection().coverage.complete_for_connection());
     assert_eq!(
         verify_portable("northwind", &overlap_res),
         Outcome::InsufficientEvidence
@@ -3968,6 +3970,53 @@ async fn jira_software_workflow_transitions_mixed_sites_and_project_type_rules()
     assert!(
         !Parameters::from_settings(&overlap_settings)
             .covers(&Parameters::from_settings(&sw_settings))
+    );
+
+    // 8. Simultaneous unset project_keys + overlapping approved/implemented statuses keeps
+    //    `setting_not_set` / `blocking_settings` strictly separate from `overlapping_settings`.
+    let both_settings = settings_with_approved(
+        None,
+        Some(vec!["Change"]),
+        Some(vec!["Approved", "Done"]),
+        Some(vec!["done"]),
+        Some(30),
+    );
+    let col_both = observe(&cfg_overlap, &both_settings, super::deadline()).await;
+    assert_eq!(fake_overlap.search_queries().len(), 0);
+    assert_eq!(
+        col_both.receipt.assessment.coverage_reasons,
+        vec![
+            CoverageReason::SettingNotSet,
+            CoverageReason::OverlappingSettings
+        ]
+    );
+    assert_eq!(
+        col_both.receipt.assessment.missing_parameters,
+        vec![rules::PROJECT_KEYS.key.to_owned()]
+    );
+    let both_res = rules::result(
+        "northwind",
+        cfg_overlap.cloud_id(),
+        &cfg_overlap.target_name(),
+        &col_both.receipt.inputs,
+        &col_both.receipt.assessment,
+        &col_both.settings,
+        col_both.started_at,
+    );
+    assert_eq!(
+        both_res.blocking_settings(),
+        &[rules::PROJECT_KEYS.key.to_owned()]
+    );
+    assert_eq!(
+        both_res.overlapping_settings(),
+        &[
+            APPROVED_STATUSES.key.to_owned(),
+            rules::IMPLEMENTED_STATUSES.key.to_owned()
+        ]
+    );
+    assert_eq!(
+        verify_portable("northwind", &both_res),
+        Outcome::InsufficientEvidence
     );
 }
 
