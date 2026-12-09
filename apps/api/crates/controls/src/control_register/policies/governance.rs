@@ -12,6 +12,7 @@ use utoipa::ToSchema;
 
 use super::{
     PolicyPage, PolicySummary, bind_actor, bind_session, require_policy, summaries, summary,
+    validate_calendar_date,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -171,6 +172,12 @@ pub async fn retire(
             .execute(&mut *tx)
             .await
             .map_err(errors::database_input)?;
+            super::distribution::close_open_rounds_for_policy_in_tx(
+                &mut tx,
+                &member.workspace_id,
+                id,
+            )
+            .await?;
             StatusCode::CREATED
         }
     };
@@ -215,6 +222,7 @@ pub async fn record_review(
         &input.request_id,
     )?;
     let note = text(&input.note, limits::TEXT_MAX)?;
+    let next_review_on = validate_calendar_date(input.next_review_on)?;
     require_policy(&mut tx, &member, id, true).await?;
     let saved: Option<(i32, NaiveDate, String)> = sqlx::query_as(
         "SELECT revision,next_review_on,note FROM program_policy_periodic_reviews
@@ -228,7 +236,7 @@ pub async fn record_review(
     .await
     .map_err(errors::database_unavailable)?;
     let status = if let Some(saved) = saved {
-        if saved != (input.expected_revision, input.next_review_on, note) {
+        if saved != (input.expected_revision, next_review_on, note) {
             return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         StatusCode::OK
@@ -239,7 +247,7 @@ pub async fn record_review(
         }
         let future: bool =
             sqlx::query_scalar("SELECT $1::date>(statement_timestamp() AT TIME ZONE 'UTC')::date")
-                .bind(input.next_review_on)
+                .bind(next_review_on)
                 .fetch_one(&mut *tx)
                 .await
                 .map_err(errors::database_unavailable)?;
@@ -254,7 +262,7 @@ pub async fn record_review(
         .bind(&member.workspace_id)
         .bind(id)
         .bind(input.expected_revision)
-        .bind(input.next_review_on)
+        .bind(next_review_on)
         .bind(note)
         .bind(&member.member_id)
         .bind(&input.request_id)

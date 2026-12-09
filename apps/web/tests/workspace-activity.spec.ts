@@ -1226,3 +1226,137 @@ test("labels Heroku, Render, DigitalOcean and MongoDB Atlas activity events with
     await expect(rows.filter({ hasText: label })).toHaveCount(1);
   }
 });
+
+test("renders policy distribution and audit policy activity events without exposing raw audit item IDs", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const actor = {
+    memberId: operator.memberId,
+    member: person(operator.memberId, "Priya Shah"),
+    actor: null,
+    previousMember: null,
+  };
+  const reviewerActor = {
+    memberId: "assigned-reviewer",
+    member: person("assigned-reviewer", "Anna Berg"),
+    actor: null,
+    previousMember: null,
+  };
+  const policyTarget = {
+    policyId: "49",
+    policyRevision: 2,
+    policyTitle: "Acceptable use policy",
+  };
+  const engagementTarget = {
+    auditEngagementId: "eng-soc2",
+    auditEngagementTitle: "2026 SOC 2 audit",
+  };
+  const events = [
+    { ...first, ...actor, id: "310", kind: "policy_audience_group_updated" },
+    { ...first, ...actor, id: "309", kind: "policy_distribution_settings_updated", policyId: "49", policyRevision: null, policyTitle: "Acceptable use policy" },
+    { ...first, ...actor, id: "308", kind: "policy_distribution_round_created", ...policyTarget },
+    { ...first, ...actor, id: "307", kind: "policy_acknowledgement_reassigned", ...policyTarget },
+    { ...first, ...actor, id: "306", kind: "policy_acknowledgement_reminded", ...policyTarget },
+    { ...first, ...actor, id: "305", kind: "policy_directory_exclusion_recorded", policyId: "49", policyRevision: null, policyTitle: "Acceptable use policy" },
+    { ...first, ...actor, id: "304", kind: "policy_directory_exclusion_recorded", policyId: null, policyRevision: null },
+    { ...first, ...reviewerActor, id: "303", kind: "audit_policy_read", ...engagementTarget, ...policyTarget },
+    { ...first, ...reviewerActor, id: "302", kind: "audit_policy_roster_read", ...engagementTarget, auditItemId: "15", ...policyTarget },
+    { ...first, ...reviewerActor, id: "301", kind: "audit_policy_access_denied", ...engagementTarget, policyId: null, policyRevision: null },
+  ];
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
+
+  await page.goto("/activity");
+  const table = activityTable(page);
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(events.length);
+  await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
+
+  const expectedLabels = [
+    "Policy audience group updated",
+    "Policy distribution settings updated",
+    "Policy distribution round created",
+    "Policy acknowledgement reassigned",
+    "Policy acknowledgement reminder sent",
+    "Policy directory exclusion recorded",
+    "Pinned policy viewed",
+    "Pinned policy roster viewed",
+    "Audit policy access refused",
+  ] as const;
+  for (const label of expectedLabels) {
+    await expect(rows.filter({ hasText: label }).first()).toBeVisible();
+  }
+
+  const settingsRow = rows.filter({ hasText: "Policy distribution settings updated" });
+  await expect(settingsRow).toContainText("Policy: Acceptable use policy");
+  await expect(settingsRow).not.toContainText("revision");
+
+  const roundRow = rows.filter({ hasText: "Policy distribution round created" });
+  await expect(roundRow).toContainText("Policy: Acceptable use policy, revision 2");
+
+  const rosterReadRow = rows.filter({ hasText: "Pinned policy roster viewed" });
+  await expect(rosterReadRow).toContainText("Anna Berg");
+  await expect(rosterReadRow).toContainText("Audit engagement: 2026 SOC 2 audit");
+  await expect(rosterReadRow).toContainText("Policy: Acceptable use policy, revision 2");
+  await expect(rosterReadRow).not.toContainText("Audit item");
+  await expect(rosterReadRow).not.toContainText("15");
+
+  const deniedRow = rows.filter({ hasText: "Audit policy access refused" });
+  await expect(deniedRow).toContainText("Audit engagement: 2026 SOC 2 audit");
+  await expect(deniedRow).not.toContainText("Audit item");
+  await expect(table.getByRole("button", { name: /^Copy (policy|audit item|audit engagement)/ })).toHaveCount(0);
+
+  // Filtering by audit policy viewed kinds with default reads=exclude reports viewed events in Export scope.
+  for (const kind of ["audit_policy_read", "audit_policy_roster_read"] as const) {
+    await page.goto(`/activity?kind=${kind}`);
+    const exportButton = page.getByRole("button", { name: "Export", exact: true });
+    await expect(exportButton).toBeEnabled();
+    await exportButton.click();
+    const exportDialog = page.getByRole("dialog", { name: "Export activity" });
+    await expect(exportDialog).toBeVisible();
+    await expect(exportDialog).toContainText("Selected event types (includes viewed)");
+    await page.keyboard.press("Escape");
+    await expect(exportDialog).toHaveCount(0);
+  }
+});
+
+test("rejects invalid targets on policy distribution and audit policy activity events", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const base = { ...first, id: "9007199254740994", memberId: "invalid-policy-event-member" };
+  const invalidTargets: readonly Record<string, unknown>[] = [
+    { kind: "policy_distribution_settings_updated", policyId: "49", policyRevision: 2 },
+    { kind: "policy_directory_exclusion_recorded", policyId: "49", policyRevision: 1 },
+    { kind: "policy_directory_exclusion_recorded", policyId: null, auditEngagementId: "eng-soc2" },
+    { kind: "policy_distribution_round_created", policyId: "49", policyRevision: null },
+    { kind: "policy_acknowledgement_reassigned", policyId: null, policyRevision: 2 },
+    { kind: "policy_audience_group_updated", policyId: "49", policyRevision: 1 },
+    { kind: "audit_policy_read", auditEngagementId: null, policyId: "49", policyRevision: 2 },
+    { kind: "audit_policy_read", auditEngagementId: "eng-soc2", policyId: "49", policyRevision: null },
+    { kind: "audit_policy_read", auditEngagementId: "eng-soc2", auditItemId: "15", policyId: "49", policyRevision: 2 },
+    { kind: "audit_policy_roster_read", auditEngagementId: "eng-soc2", auditItemId: "0", policyId: "49", policyRevision: 2 },
+    { kind: "audit_policy_roster_read", auditEngagementId: "eng-soc2", auditItemId: "roster-1", policyId: "49", policyRevision: 2 },
+    { kind: "audit_policy_access_denied", auditEngagementId: "eng-soc2", auditItemId: "15" },
+    { kind: "audit_policy_access_denied", auditEngagementId: `sha256:${"a".repeat(64)}` },
+  ];
+  let target: Record<string, unknown> = invalidTargets[0]!;
+  await page.route(activityPath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    return route.fulfill({
+      json: before === first.id
+        ? { access: operator, events: [{ ...base, ...target }], nextBefore: null }
+        : { access: operator, events: [first], nextBefore: first.id },
+    });
+  });
+
+  await page.goto("/activity");
+  const table = activityTable(page);
+  const rows = activityRows(page);
+  await expect(table).toContainText("Access revoked");
+  for (const [index, invalidTarget] of invalidTargets.entries()) {
+    target = invalidTarget;
+    const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
+    await (index === 0 ? nextActivityPage(page) : page.getByRole("button", { name: "Retry", exact: true })).click();
+    expect((await response).status()).toBe(200);
+    await expect(activityAlert(page), JSON.stringify(invalidTarget)).toBeVisible();
+    await expect(rows).toHaveCount(1);
+    await expect(table).not.toContainText("invalid-policy-event-member");
+  }
+});

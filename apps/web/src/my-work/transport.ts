@@ -332,7 +332,7 @@ export function workItemHref(item: WorkItem): string {
         ? exceptionHref(item.checkId, item.evidenceRevisionDigest, item.id)
         : views.evidence.href;
     case "policy_acknowledgement":
-      return views["assigned-policies"].href;
+      return workspaceHref("assigned-policies", { assignment: item.id });
     case "finding":
       return hrefForViewSearch(buildFindingsSearch(item.id));
     case "engagement":

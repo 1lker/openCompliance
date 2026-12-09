@@ -66,6 +66,8 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/session": "a member holds some of the four presets of the permission matrix, and each grants capabilities from its fixed four",
   "/api/remediations/due-dates": "one default due date per severity, from the fixed set of four",
   "/api/program/policies/templates": "the catalog ships with the product and has a fixed size",
+  "/api/program/policies/{id}/timeline": "one policy's published revision history, read in full to compute effective and superseded periods",
+  "/api/program/policies/{id}/revisions/{revision}/roster": "one policy revision's point-in-time acknowledgement roster as of a single UTC date, hashed and exported in full",
   "/api/starter-controls": "the library ships with the product and has a fixed size",
   "/api/test-catalog": "the shipped test catalog plus the distinct rule IDs in the workspace's records",
   "/api/workspace/setup-check": "the setup check runs a fixed set of probes",

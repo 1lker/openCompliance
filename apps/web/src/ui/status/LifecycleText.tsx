@@ -47,6 +47,12 @@ export const LIFECYCLES = {
     superseded: plain("Superseded"),
     retired: plain("Retired"),
   },
+  policy_acknowledgement: {
+    pending: progress("Pending"),
+    acknowledged: done("Acknowledged"),
+    excluded: plain("Excluded"),
+    not_required: plain("Not required"),
+  },
   required_policy: {
     missing: attention("Missing"),
     in_force: on("In force"),

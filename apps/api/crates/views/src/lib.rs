@@ -1,7 +1,8 @@
-//! Views across features: my work, notifications, workspace activity, connector coverage, the
-//! connector inventory routes, needs attention, the setup checklist, the test catalogue routes and
-//! view, and the status an API token reads. It uses `core`, `connectors`, `github`, `google`,
-//! `azure`, `google-cloud`, `aws`, `controls`, `remediation` and `audit`; only the router uses it.
+//! Views across features: my work, notifications, policy distribution reminders, workspace
+//! activity, connector coverage, the connector inventory routes, needs attention, the setup
+//! checklist, the test catalogue routes and view, and the status an API token reads. It uses
+//! `core`, `connectors`, `github`, `google`, `azure`, `google-cloud`, `aws`, `controls`,
+//! `remediation` and `audit`; only the router uses it.
 
 pub mod api_status;
 pub mod connector_coverage;
@@ -11,6 +12,7 @@ pub mod my_work;
 pub mod needs_attention;
 pub mod notifications;
 pub mod ops_metrics;
+pub mod policy_reminders;
 pub mod setup_checklist;
 pub mod test_catalog_routes;
 pub mod test_catalog_view;
