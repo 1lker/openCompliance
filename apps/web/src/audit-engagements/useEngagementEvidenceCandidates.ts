@@ -135,8 +135,8 @@ export function useEngagementEvidenceCandidates({
     setUnavailable(true);
     void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
     queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
-    if (isAuthError(failure) || failure instanceof ControlScopeError) {
-      onAuthFailureRef.current(isAuthError(failure) ? failure : undefined);
+    if (failure instanceof ControlScopeError) {
+      onAuthFailureRef.current();
     }
   }, [failure, queryClient]);
 

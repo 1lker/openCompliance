@@ -4,18 +4,23 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { publicTrustCenterHref } from "../../routes/paths";
 import { DateText } from "../../ui/DateText";
 import { useActionToast } from "../../ui/feedback";
-import { Facts, Page } from "../../ui/layout";
+import { Facts, Page, ProseMeasure } from "../../ui/layout";
 import { ConfirmDialog } from "../../ui/overlay/Dialogs";
 import { PageHeaderMenu } from "../../ui/PageHeader";
+import { Region } from "../../ui/Region";
 import { PageSkeleton } from "../../ui/states/PageSkeleton";
 import { LifecycleText } from "../../ui/status/LifecycleText";
+import { WrittenText } from "../../ui/WrittenText";
 import type { NavigateSearchOptions } from "../../workspace-session/useWorkspaceNavigation";
 import type { PublishDocumentInput, TrustCenterDocument, TrustCenterDocumentFilter } from "../types";
+import EditTrustCenterSettingsDialog, {
+  type EditTrustCenterSettingsInput,
+} from "./EditTrustCenterSettingsDialog";
 import PublishDocumentDrawer from "./PublishDocumentDrawer";
 import PublishedDocumentPeek, { TRUST_CENTER_PEEK_ID } from "./PublishedDocumentPeek";
 import PublishedDocumentsSection from "./PublishedDocumentsSection";
@@ -33,6 +38,7 @@ type ConfirmTask =
 
 type FocusTarget =
   | { kind: "publish" }
+  | { kind: "header-menu" }
   | { kind: "menu"; id: string }
   | { kind: "peek-menu"; id: string }
   | { kind: "peek-heading" }
@@ -68,6 +74,10 @@ function peekHeadingOrClose(dialog: HTMLElement): HTMLElement | null {
 
 function focusElement(target: FocusTarget): HTMLElement | null {
   if (target.kind === "publish") return document.getElementById(PUBLISH_DOCUMENT_BUTTON_ID);
+  if (target.kind === "header-menu") {
+    const headerMenu = document.querySelector<HTMLElement>("button[data-trust-center-header-actions]");
+    if (headerMenu) return headerMenu;
+  }
   if (target.kind === "peek-menu") {
     const dialog = openPeekDialog();
     if (dialog) {
@@ -107,25 +117,35 @@ export default function TrustCenterView({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const vm = useTrustCenter(access, onAccessChange);
+  const vm = useTrustCenter(access);
   const toast = useActionToast();
   const route = parseTrustCenterSearch(search);
 
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState("");
+  const [editingSettings, setEditingSettings] = useState(false);
+  const [settingsError, setSettingsError] = useState("");
   const [task, setTask] = useState<ConfirmTask>();
   const [focusTarget, setFocusTarget] = useState<FocusTarget>();
+  const headerMenuRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    if (!focusTarget || publishing || task) return;
+    if (!focusTarget || publishing || editingSettings || task) return;
     focusElement(focusTarget)?.focus();
     setFocusTarget(undefined);
-  }, [focusTarget, publishing, task]);
+  }, [focusTarget, publishing, editingSettings, task]);
 
   function openPublish() {
     toast.clearFailures();
     setPublishError("");
     setPublishing(true);
+  }
+
+  function openSettings() {
+    toast.clearFailures();
+    setSettingsError("");
+    headerMenuRef.current = document.querySelector<HTMLElement>("button[data-trust-center-header-actions]");
+    setEditingSettings(true);
   }
 
   function openPeek(documentId: string, replace = route.documentId !== null) {
@@ -168,6 +188,26 @@ export default function TrustCenterView({
     setTask(undefined);
     toast.done("Document withdrawn");
     setFocusTarget(nextFocus);
+  }
+
+  async function handleSaveSettings(input: EditTrustCenterSettingsInput) {
+    if (!vm.overview) return;
+    setSettingsError("");
+    const result = await vm.updateSettings({
+      subprocessorsEnabled: vm.overview.settings.subprocessorsEnabled,
+      title: input.title,
+      summary: input.summary,
+    });
+    if (isTrustCenterFailure(result)) {
+      if (result.message) setSettingsError(result.message);
+      else setEditingSettings(false);
+      return;
+    }
+    setEditingSettings(false);
+    setSettingsError("");
+    toast.clearFailures();
+    toast.done("Heading and summary saved");
+    setFocusTarget({ kind: "header-menu" });
   }
 
   async function handleTurnOnSubprocessors() {
@@ -227,6 +267,7 @@ export default function TrustCenterView({
 
   const { overview } = vm;
   const publicUrl = publicTrustCenterHref(overview.settings.slug);
+  const publicSummary = overview.settings.summary?.trim() || null;
   const filteredDocuments = route.status === "all"
     ? overview.documents
     : overview.documents.filter((doc) => doc.status === route.status);
@@ -255,8 +296,16 @@ export default function TrustCenterView({
       ) : undefined}
       secondaryActions={(
         <PageHeaderMenu
+          data-trust-center-header-actions="true"
           label="More Trust Center actions"
-          items={[{ label: "Open public page", href: publicUrl }]}
+          items={[
+            {
+              label: "Edit heading and summary",
+              isDisabled: vm.isUpdatingSettings,
+              onClick: openSettings,
+            },
+            { label: "Open public page", href: publicUrl },
+          ]}
         />
       )}
       notice={vm.status === "error" ? (
@@ -316,6 +365,23 @@ export default function TrustCenterView({
                 toast.clearFailures();
                 setTask({ kind: "withdraw", document: doc, source: "peek" });
               }}
+            />
+          )}
+
+          {editingSettings && (
+            <EditTrustCenterSettingsDialog
+              settings={overview.settings}
+              busy={vm.isUpdatingSettings}
+              error={settingsError}
+              returnFocusFallbackRef={headerMenuRef}
+              onClose={() => {
+                if (!vm.isUpdatingSettings) {
+                  setEditingSettings(false);
+                  setSettingsError("");
+                  setFocusTarget({ kind: "header-menu" });
+                }
+              }}
+              onSubmit={(input) => void handleSaveSettings(input)}
             />
           )}
 
@@ -384,6 +450,23 @@ export default function TrustCenterView({
           setTask({ kind: "turn_off_subprocessors" });
         }}
       />
+
+      <Region title="Public heading and summary">
+        <Facts placement="page">
+          <MetadataListItem label="Heading">
+            <WrittenText><bdi>{overview.settings.title}</bdi></WrittenText>
+          </MetadataListItem>
+          <MetadataListItem label="Summary">
+            {publicSummary ? (
+              <ProseMeasure>
+                <WrittenText>{publicSummary}</WrittenText>
+              </ProseMeasure>
+            ) : (
+              <Text color="secondary">No summary set</Text>
+            )}
+          </MetadataListItem>
+        </Facts>
+      </Region>
     </Page>
   );
 }

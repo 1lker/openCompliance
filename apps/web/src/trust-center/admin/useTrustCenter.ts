@@ -3,6 +3,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../../api";
 import { ApiError, isAuthError } from "../../shared/apiError";
 import { createRequestId } from "../../shared/requestId";
+import { publicTrustCenterKeys } from "../public/queries";
 import { trustCenterKeys } from "../queries";
 import {
   loadTrustCenter,
@@ -78,9 +79,9 @@ function withdrawFailureMessage(error: unknown): TrustCenterFailure {
 
 function settingsFailureMessage(error: unknown): TrustCenterFailure {
   if (error instanceof ApiError && error.code === "invalid_request") {
-    return { message: "The Trust Center setting could not be validated. Try again." };
+    return { message: "The Trust Center settings could not be validated. Review your entries and try again." };
   }
-  return { message: "Could not update the Trust Center setting. Try again." };
+  return { message: "Could not update the Trust Center settings. Try again." };
 }
 
 /**
@@ -88,7 +89,7 @@ function settingsFailureMessage(error: unknown): TrustCenterFailure {
  * Keeps the last good data under a refresh failure banner, withdraws data on a scope failure, and
  * updates the exact overview query key on each mutation.
  */
-export function useTrustCenter(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+export function useTrustCenter(access: WorkspaceAccess) {
   const queryClient = useQueryClient();
   const [unavailable, setUnavailable] = useState(false);
   const scopeSignature = JSON.stringify(trustCenterKeys.overview(access));
@@ -100,9 +101,8 @@ export function useTrustCenter(access: WorkspaceAccess, onAccessChange: (error?:
     setUnavailable(true);
     void queryClient.cancelQueries({ queryKey: overviewKey, exact: true });
     queryClient.removeQueries({ queryKey: overviewKey, exact: true });
-    if (error instanceof ApiError) onAccessChange(error);
     return true;
-  }, [onAccessChange, overviewKey, queryClient]);
+  }, [overviewKey, queryClient]);
 
   const query = useQuery({
     queryKey: overviewKey,
@@ -158,6 +158,7 @@ export function useTrustCenter(access: WorkspaceAccess, onAccessChange: (error?:
         current ? { ...current, settings } : current,
       );
       void queryClient.invalidateQueries({ queryKey: overviewKey, exact: true });
+      void queryClient.invalidateQueries({ queryKey: publicTrustCenterKeys.bySlug(settings.slug), exact: true });
     },
   });
 

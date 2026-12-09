@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect } from "react";
+import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { ApiError, isAuthError } from "../shared/apiError";
+import { ApiError } from "../shared/apiError";
 import {
   canReadProwlerImports,
   listProwlerCatalog,
@@ -50,7 +50,6 @@ function classifyDetailError(error: unknown): Exclude<ProwlerScanRecordState, { 
 export function useProwlerScanRecord(
   access: WorkspaceAccess,
   scanId: string,
-  onAccessChange: (error?: ApiError) => void,
 ) {
   const queryClient = useQueryClient();
   const admitted = canReadProwlerImports(access);
@@ -76,13 +75,6 @@ export function useProwlerScanRecord(
   });
   const catalogTerminalError = catalogQuery.isError && isTerminalRecordError(catalogQuery.error);
   const catalog = catalogTerminalError ? null : (catalogQuery.data ?? null);
-
-  useEffect(() => {
-    const error = detailQuery.error;
-    if (isAuthError(error)) {
-      onAccessChange(error);
-    }
-  }, [detailQuery.error, onAccessChange]);
 
   const retry = useCallback(() => {
     void detailQuery.refetch();

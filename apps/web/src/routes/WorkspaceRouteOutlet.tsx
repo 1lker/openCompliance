@@ -12,6 +12,7 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import { viewLabel, views } from "../workspace-nav";
 import { roleStartView } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
+import { GuardedReloadButton } from "./GuardedReloadButton";
 import { viewForPath } from "./paths";
 import { useWorkspaceRoute } from "./workspaceRouteContext";
 
@@ -63,14 +64,16 @@ export function WorkspaceRouteError({ error }: ErrorComponentProps) {
   const router = useRouter();
   const { access } = useWorkspaceRoute();
   if (error instanceof ViewRestrictedError && access) return <ViewUnavailable access={access} view={error.view} />;
-  const retry = error instanceof ScreenLoadError ? () => window.location.reload() : () => void router.invalidate();
+  const retryAction = error instanceof ScreenLoadError
+    ? <GuardedReloadButton />
+    : <Button label="Retry" onClick={() => void router.invalidate()} />;
   const content = (
     <Banner
       status="error"
       role="alert"
       title={<Heading level={2}>Could not load this view</Heading>}
       description="The page could not be loaded. Try again."
-      endContent={<Button label="Retry" onClick={retry} />}
+      endContent={retryAction}
     />
   );
   return insidePage ? content : <Page type="register">{content}</Page>;
