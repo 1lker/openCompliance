@@ -1,7 +1,7 @@
 //! Policy distribution settings, target audience rules, acknowledgement rounds,
 //! automatic material-revision reissue, periodic renewal, reassignment, and exports (IAN-63).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use axum::{
     Json,
@@ -533,6 +533,7 @@ struct OpenGroupRoundRow {
 #[derive(FromRow)]
 struct ExistingRecipientReopenRow {
     id: i64,
+    person_id: i64,
     due_on: NaiveDate,
     assignment_id: Option<i64>,
     acknowledged_at: Option<DateTime<Utc>>,
@@ -2424,10 +2425,10 @@ pub(crate) async fn propagate_group_joiner_in_tx(
                WHERE existing.workspace_id = rd.workspace_id
                  AND existing.round_id = rd.id
                  AND existing.person_id = $3
-                 AND NOT (
-                     existing.acknowledged_at IS NULL
-                     AND existing.closed_state = 'not_required'
-                     AND existing.closed_cause = 'leaver'
+                 AND (
+                     existing.acknowledged_at IS NOT NULL
+                     OR existing.closed_state IS DISTINCT FROM 'not_required'
+                     OR existing.closed_cause IS DISTINCT FROM 'leaver'
                  )
            )
          ORDER BY rd.policy_id, rd.id",
@@ -2448,7 +2449,7 @@ pub(crate) async fn propagate_group_joiner_in_tx(
         };
 
         let existing = sqlx::query_as::<_, ExistingRecipientReopenRow>(
-            "SELECT id, due_on, assignment_id, acknowledged_at,
+            "SELECT id, person_id, due_on, assignment_id, acknowledged_at,
                     closed_state, closed_cause, closed_reason, closed_at
              FROM policy_distribution_recipients
              WHERE workspace_id = $1 AND round_id = $2 AND person_id = $3
@@ -3708,22 +3709,30 @@ pub async fn add_round_recipients(
         return Err(errors::invalid_code(ErrorCode::PolicyAudienceRequired));
     }
 
-    for target in targets {
-        let existing = sqlx::query_as::<_, ExistingRecipientReopenRow>(
-            "SELECT id, due_on, assignment_id, acknowledged_at,
-                    closed_state, closed_cause, closed_reason, closed_at
-             FROM policy_distribution_recipients
-             WHERE workspace_id = $1 AND round_id = $2 AND person_id = $3
-             FOR UPDATE",
-        )
-        .bind(&member.workspace_id)
-        .bind(round_id)
-        .bind(target.person_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
+    // Pre-lock all existing recipient rows in ascending `id` order to match
+    // `reopen_active_rejoiners_in_open_rounds_in_tx` and eliminate AB-BA deadlocks.
+    let target_person_ids: Vec<i64> = targets.iter().map(|t| t.person_id).collect();
+    let existing_rows = sqlx::query_as::<_, ExistingRecipientReopenRow>(
+        "SELECT id, person_id, due_on, assignment_id, acknowledged_at,
+                closed_state, closed_cause, closed_reason, closed_at
+         FROM policy_distribution_recipients
+         WHERE workspace_id = $1 AND round_id = $2 AND person_id = ANY($3::bigint[])
+         ORDER BY id
+         FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(round_id)
+    .bind(&target_person_ids)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let mut existing_by_person: HashMap<i64, ExistingRecipientReopenRow> = existing_rows
+        .into_iter()
+        .map(|row| (row.person_id, row))
+        .collect();
 
-        if let Some(existing) = existing {
+    for target in targets {
+        if let Some(existing) = existing_by_person.remove(&target.person_id) {
             if existing.acknowledged_at.is_none()
                 && existing.closed_state.as_deref() == Some("not_required")
                 && let (Some(prior_closed_reason), Some(prior_closed_at)) =

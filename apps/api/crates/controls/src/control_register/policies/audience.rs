@@ -1723,7 +1723,7 @@ pub async fn mark_person_left(
 
     let active: bool = sqlx::query_scalar(
         "SELECT active FROM policy_directory_people
-         WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+         WHERE workspace_id = $1 AND id = $2 FOR NO KEY UPDATE",
     )
     .bind(&member.workspace_id)
     .bind(person_id)
@@ -2066,6 +2066,40 @@ pub async fn add_group_members(
         &input.member_ids,
     )
     .await?;
+
+    // Pre-lock any leaver-closed open-round recipient rows in ascending `r.id` order to match
+    // `reopen_active_rejoiners_in_open_rounds_in_tx` and eliminate AB-BA deadlocks.
+    if !resolved_people.is_empty() {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT r.id
+             FROM policy_distribution_recipients r
+             JOIN policy_distribution_rounds rd
+               ON (rd.workspace_id, rd.id) = (r.workspace_id, r.round_id)
+             JOIN policy_distribution_active_rounds active
+               ON (active.workspace_id, active.round_id) = (rd.workspace_id, rd.id)
+             WHERE r.workspace_id = $1
+               AND r.person_id = ANY($2::bigint[])
+               AND r.acknowledged_at IS NULL
+               AND r.closed_state = 'not_required'
+               AND r.closed_cause = 'leaver'
+               AND EXISTS (
+                   SELECT 1 FROM policy_audience_rules ar
+                   WHERE ar.workspace_id = rd.workspace_id
+                     AND ar.policy_id = rd.policy_id
+                     AND ar.target_kind = 'group'
+                     AND ar.group_id = $3
+                     AND ar.removed_at IS NULL
+               )
+             ORDER BY r.id
+             FOR UPDATE OF r",
+        )
+        .bind(&member.workspace_id)
+        .bind(&resolved_people)
+        .bind(group_id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
 
     let mut added_count: i64 = 0;
     let mut propagated_rounds_count: i64 = 0;

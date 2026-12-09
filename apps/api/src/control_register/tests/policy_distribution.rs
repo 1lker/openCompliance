@@ -5287,9 +5287,7 @@ async fn minor_revision_over_future_material_revision_activates_material_round_a
     assert_eq!(p1_acked["revision"], 3);
 
     // 2. Policy P2 with NO saved audience rules: Round 1 closes without staying stranded open.
-    let (p2_policy, _) = f
-        .publish_v1("mrm-p2", "Ad-hoc Policy", "Ad-hoc v1.")
-        .await;
+    let (p2_policy, _) = f.publish_v1("mrm-p2", "Ad-hoc Policy", "Ad-hoc v1.").await;
     let p2_pid: i64 = p2_policy.parse().unwrap();
     let (status, p2_r1) = call(
         &f.app,
@@ -5424,6 +5422,27 @@ async fn minor_revision_over_future_material_revision_activates_material_round_a
         })
         .await;
 
+    // Directly prove transitions.rs::put_in_force closed Round 1 and opened Round 2 BEFORE
+    // GET /distribution (which also triggers activate_due_material_revisions_in_tx).
+    let p3_db_rounds: Vec<(i32, i32, String, Option<DateTime<Utc>>)> = sqlx::query_as(
+        "SELECT round_number, revision, trigger, closed_at
+         FROM policy_distribution_rounds
+         WHERE workspace_id = $1 AND policy_id = $2
+         ORDER BY round_number ASC",
+    )
+    .bind(&f.workspace)
+    .bind(p3_pid)
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(p3_db_rounds.len(), 2, "{p3_db_rounds:?}");
+    assert_eq!(p3_db_rounds[0].0, 1);
+    assert!(p3_db_rounds[0].3.is_some(), "{p3_db_rounds:?}");
+    assert_eq!(p3_db_rounds[1].0, 2);
+    assert_eq!(p3_db_rounds[1].1, 3);
+    assert_eq!(p3_db_rounds[1].2, "material_revision");
+    assert!(p3_db_rounds[1].3.is_none(), "{p3_db_rounds:?}");
+
     let (status, p3_ov) = call(
         &f.app,
         &format!("{POLICIES}/{p3_policy}/distribution"),
@@ -5462,12 +5481,7 @@ async fn concurrent_identical_double_submits_replay_200_on_audience_create_route
             "email": format!("cnull{i}@northwind.example"),
         });
         let ((s1, b1), (s2, b2)) = tokio::join!(
-            call(
-                &f.app,
-                &people_path,
-                Some(&f.operator),
-                Some(body.clone()),
-            ),
+            call(&f.app, &people_path, Some(&f.operator), Some(body.clone())),
             call(&f.app, &people_path, Some(&f.operator), Some(body)),
         );
         let mut statuses = [s1, s2];
@@ -5518,12 +5532,7 @@ async fn concurrent_identical_double_submits_replay_200_on_audience_create_route
             "externalRef": format!("hr-ext-{i}"),
         });
         let ((s1, b1), (s2, b2)) = tokio::join!(
-            call(
-                &f.app,
-                &people_path,
-                Some(&f.operator),
-                Some(body.clone()),
-            ),
+            call(&f.app, &people_path, Some(&f.operator), Some(body.clone())),
             call(&f.app, &people_path, Some(&f.operator), Some(body)),
         );
         let mut statuses = [s1, s2];
@@ -5547,12 +5556,7 @@ async fn concurrent_identical_double_submits_replay_200_on_audience_create_route
             "memberIds": ["cp1"],
         });
         let ((s1, b1), (s2, b2)) = tokio::join!(
-            call(
-                &f.app,
-                &groups_path,
-                Some(&f.operator),
-                Some(body.clone()),
-            ),
+            call(&f.app, &groups_path, Some(&f.operator), Some(body.clone())),
             call(&f.app, &groups_path, Some(&f.operator), Some(body)),
         );
         let mut statuses = [s1, s2];
@@ -5685,7 +5689,10 @@ async fn concurrent_identical_double_submits_replay_200_on_audience_create_route
             call(&f.app, &exclusions_path, Some(&f.operator), Some(body_b)),
         );
         let pairs = [(s1, b1), (s2, b2)];
-        let created = pairs.iter().filter(|(s, _)| *s == StatusCode::CREATED).count();
+        let created = pairs
+            .iter()
+            .filter(|(s, _)| *s == StatusCode::CREATED)
+            .count();
         let dup_conflicts = pairs
             .iter()
             .filter(|(s, b)| {
@@ -5693,11 +5700,7 @@ async fn concurrent_identical_double_submits_replay_200_on_audience_create_route
                     && b["error"].as_str() == Some("policy_exclusion_already_active")
             })
             .count();
-        assert_eq!(
-            (created, dup_conflicts),
-            (1, 1),
-            "iter {i}: {pairs:?}"
-        );
+        assert_eq!((created, dup_conflicts), (1, 1), "iter {i}: {pairs:?}");
     }
 }
 
@@ -5720,6 +5723,7 @@ async fn multi_round_closed_round_cutoff_departure_history_and_rejoiner_reenroll
     let _dave_initial_cookie = f.participant("dave").await;
     let _eve_cookie = f.participant("eve").await;
     let _frank_cookie = f.participant("frank").await;
+    let _gina_initial_cookie = f.participant("gina").await;
     for (id, name, email) in [
         ("alice", "Alice Acked", "alice@northwind.example"),
         ("bob", "Bob Rejoiner", "bob@northwind.example"),
@@ -5727,6 +5731,7 @@ async fn multi_round_closed_round_cutoff_departure_history_and_rejoiner_reenroll
         ("dave", "Dave Direct", "dave@northwind.example"),
         ("eve", "Eve Reassigned", "eve@northwind.example"),
         ("frank", "Frank Replacement", "frank@northwind.example"),
+        ("gina", "Gina GroupReopen", "gina@northwind.example"),
     ] {
         f.set_profile(id, name, Some(email)).await;
     }
@@ -5795,13 +5800,18 @@ async fn multi_round_closed_round_cutoff_departure_history_and_rejoiner_reenroll
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{leg_assign}");
+    let leg_aid: i64 = leg_assign["assignment"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
     sqlx::query(
         "UPDATE policy_acknowledgement_assignments
          SET assigned_at = statement_timestamp() - interval '50 days'
          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(&f.workspace)
-    .bind(leg_assign["assignment"]["id"].as_str().unwrap().parse::<i64>().unwrap())
+    .bind(leg_aid)
     .execute(&f.pool)
     .await
     .unwrap();
@@ -5846,7 +5856,7 @@ async fn multi_round_closed_round_cutoff_departure_history_and_rejoiner_reenroll
             "requestId": "mr-r2",
             "trigger": "reissue",
             "groupIds": [group_id],
-            "memberIds": ["dave", "eve"],
+            "memberIds": ["dave", "eve", "gina"],
             "dueDays": 14,
         })),
     )
@@ -5948,7 +5958,7 @@ async fn multi_round_closed_round_cutoff_departure_history_and_rejoiner_reenroll
     //    - bob, dave, and already-acknowledged alice leave the workspace (via member deactivation
     //      trigger -> policy_directory_person_departures + closing open Round 2 rows);
     //    - cara receives a policy exclusion.
-    for leaver in ["bob", "dave", "alice"] {
+    for leaver in ["bob", "dave", "alice", "gina"] {
         sqlx::query(
             "DELETE FROM workspace_members
              WHERE workspace_id = $1 AND member_id = $2",
@@ -6294,4 +6304,64 @@ async fn multi_round_closed_round_cutoff_departure_history_and_rejoiner_reenroll
     assert_eq!(status, StatusCode::OK, "{leg_mid_after}");
     assert_eq!(leg_mid_after["rosterDigest"], d_leg_mid);
     assert_eq!(leg_mid_after["rows"][0]["state"], "not_required");
+
+    // 7. Leaver `gina` re-joins and is added to the targeted group via
+    // POST /groups/{id}/members (exercising propagate_group_joiner_in_tx reopen).
+    let gina_cookie = f.participant("gina").await;
+    sqlx::query(
+        "UPDATE workspace_member_profiles
+         SET deactivated_at = NULL,
+             deactivated_by_member_id = NULL,
+             created_at = statement_timestamp()
+         WHERE workspace_id = $1 AND member_id = 'gina'",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    let (status, gina_group_add) = call(
+        &f.app,
+        &format!("{AUDIENCE}/groups/{group_id}/members"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "mr-group-reopen-gina",
+            "memberIds": ["gina"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{gina_group_add}");
+    assert_eq!(
+        gina_group_add["propagatedRoundsCount"], 1,
+        "{gina_group_add}"
+    );
+
+    let (status, r2_after_gina) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/distribution/rounds/{r2_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{r2_after_gina}");
+    let gina_rec = find_recipient(&r2_after_gina, |r| r["memberId"] == "gina");
+    assert_eq!(gina_rec["state"], "pending", "{r2_after_gina}");
+    assert!(gina_rec["dueOn"].as_str().unwrap() >= today_str.as_str());
+    let gina_aid = gina_rec["assignmentId"].as_str().unwrap().to_owned();
+    let gina_acked = f
+        .acknowledge_as(&gina_cookie, "gina", &gina_aid, "mr-ack-gina-rejoined")
+        .await;
+    assert_eq!(gina_acked["state"], "acknowledged");
+
+    let (status, r2_mid_after_gina) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/revisions/1/roster?asOf={mid_day_str}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{r2_mid_after_gina}");
+    assert_eq!(r2_mid_after_gina["rosterDigest"], d_r2_mid);
 }

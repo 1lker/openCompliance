@@ -2237,7 +2237,10 @@ async fn multi_round_rosters_future_as_of_refusal_and_round_id_validation() {
     .await;
     assert_eq!(status, StatusCode::OK, "{frozen_r2_detail}");
     assert_eq!(preview_omitted["roundId"], r2_id);
-    assert_eq!(preview_omitted["counts"], frozen_r2_detail["roster"]["counts"]);
+    assert_eq!(
+        preview_omitted["counts"],
+        frozen_r2_detail["roster"]["counts"]
+    );
     assert_eq!(preview_omitted["rows"], frozen_r2_detail["roster"]["rows"]);
     assert_eq!(
         preview_omitted["rosterDigest"],
