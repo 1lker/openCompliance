@@ -3968,7 +3968,9 @@ async fn client_paginates_systems_and_system_insights_with_composite_dedup_and_4
 
     // 3. /api/v2/systeminsights/disk_encryption: multi-volume composite dedup (same system_id,
     //    distinct name/uuid), exact multiple, loop guard, HTTP 402 vs 403 vs 401.
-    let paged_client = client.clone().with_system_insights_page_limit(MAX_PAGE_LIMIT);
+    let paged_client = client
+        .clone()
+        .with_system_insights_page_limit(MAX_PAGE_LIMIT);
     let make_de = |i: usize| {
         json!({
             "system_id": format!("sys-mv-{:02}", i / 2),
@@ -4697,7 +4699,10 @@ fn linux_never_fails_key_not_escrowed_on_fde_key_present_false() {
     assert_eq!(detail.outcome, Outcome::Passed);
     assert_eq!(detail.encrypted, 1);
     assert_eq!(detail.key_not_escrowed, 0);
-    assert_eq!(detail.devices[0].standing, DiskEncryptionStanding::Encrypted);
+    assert_eq!(
+        detail.devices[0].standing,
+        DiskEncryptionStanding::Encrypted
+    );
     assert_offline_replay_matches(&passing);
 
     // Linux with fde.active = false still fails as NotEncrypted.
