@@ -47,7 +47,7 @@ use crate::{
 
 pub use self::{
     auth::{AuthMode, Credentials, SETTINGS},
-    rules::{CATALOG, JUDGE, PARAMETER_INPUTS, PARAMETERS, RULE},
+    rules::{CATALOG, JUDGE, JUDGE_V1, PARAMETER_INPUTS, PARAMETERS, RULE, RULE_V1},
 };
 
 /// Connector provider identity for Linear.

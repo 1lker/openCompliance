@@ -22,7 +22,8 @@ use tokio::net::TcpListener;
 use url::Url;
 
 use super::rules::{
-    APPROVED_STATUSES, IMPLEMENTED_STATUSES, ISSUE_TYPES, LOOKBACK_DAYS, PARAMETERS, PROJECT_KEYS,
+    APPROVED_STATUSES, EMERGENCY_LABEL, IMPLEMENTED_STATUSES, ISSUE_TYPES, LOOKBACK_DAYS,
+    PARAMETERS, PROJECT_KEYS, RETROSPECTIVE_APPROVAL_DAYS,
 };
 use crate::test_settings::{Settings, Value as SettingValue};
 
@@ -189,6 +190,32 @@ pub fn settings_with_approved(
     settings
 }
 
+/// Applies optional `emergency_label` and `retrospective_approval_days` settings on top of
+/// `settings`, normalized against [`PARAMETERS`].
+pub fn with_emergency_settings(
+    mut settings: Settings,
+    emergency_label: Option<&str>,
+    retrospective_approval_days: Option<u16>,
+) -> Settings {
+    if let Some(label) = emergency_label {
+        settings = settings.with_for(
+            PARAMETERS.parameters,
+            EMERGENCY_LABEL.key,
+            SettingValue::Label {
+                label: label.to_owned(),
+            },
+        );
+    }
+    if let Some(days) = retrospective_approval_days {
+        settings = settings.with_for(
+            PARAMETERS.parameters,
+            RETROSPECTIVE_APPROVAL_DAYS.key,
+            SettingValue::Days { days },
+        );
+    }
+    settings
+}
+
 /// Default valid fixture settings (`CHG`, `Change` / `Access Request`, `Done` / `Implemented`,
 /// 30-day audit period).
 pub fn default_settings() -> Settings {
@@ -273,6 +300,14 @@ pub fn issue_json_with_project_type(
             "updated": atlassian_ts(updated),
         }
     })
+}
+
+/// Attaches `fields.labels` to a fixture issue JSON object.
+pub fn with_issue_labels(mut issue: Value, labels: Vec<&str>) -> Value {
+    if let Some(fields) = issue.get_mut("fields").and_then(Value::as_object_mut) {
+        fields.insert("labels".to_owned(), json!(labels));
+    }
+    issue
 }
 
 pub fn search_page(
@@ -703,6 +738,180 @@ impl FakeJira {
                 "PR #91: Rate limiter config"
             )]))],
         );
+    }
+
+    /// Fixture: one pre-implementation approved ticket (`CHG-101`) plus one labeled emergency JSM
+    /// ticket (`CHG-104`) independently approved two hours after implementation.
+    pub fn serve_emergency_retrospective_approved(&self, as_of: DateTime<Utc>) {
+        let created = as_of - Duration::hours(8);
+        let pre_approved_at = as_of - Duration::hours(6);
+        let pre_implemented_at = as_of - Duration::hours(5);
+        let emg_implemented_at = as_of - Duration::hours(4);
+        let emg_approved_at = as_of - Duration::hours(2);
+        self.set_search(
+            "",
+            vec![Page::ok(search_page(
+                vec![
+                    issue_json(
+                        "10001",
+                        "CHG-101",
+                        "CHG",
+                        "Change",
+                        "Rotate production TLS certificate",
+                        "Implemented",
+                        Some(user_json(REQUESTER_ID, "Alice Chen")),
+                        Some(user_json(REQUESTER_ID, "Alice Chen")),
+                        created,
+                        pre_implemented_at,
+                    ),
+                    with_issue_labels(
+                        issue_json(
+                            "10004",
+                            "CHG-104",
+                            "CHG",
+                            "Change",
+                            "Emergency failover hotfix",
+                            "Implemented",
+                            Some(user_json(REQUESTER_ID, "Alice Chen")),
+                            Some(user_json(REQUESTER_ID, "Alice Chen")),
+                            created,
+                            emg_approved_at,
+                        ),
+                        vec!["Emergency", "prod"],
+                    ),
+                ],
+                Some(true),
+                None,
+            ))],
+        );
+        self.set_changelog(
+            "CHG-101",
+            0,
+            vec![Page::ok(changelog_page(
+                vec![status_change_entry(
+                    pre_implemented_at,
+                    "Approved",
+                    "Implemented",
+                    Some(user_json(REQUESTER_ID, "Alice Chen")),
+                )],
+                0,
+                1,
+                Some(true),
+            ))],
+        );
+        self.set_approvals(
+            "CHG-101",
+            0,
+            vec![Page::ok(approval_page(
+                vec![approval_entry(
+                    "apr-1",
+                    "CAB approval",
+                    "approved",
+                    Some(created),
+                    Some(pre_approved_at),
+                    vec![approver_entry(APPROVER_ID, "Priya Shah", "approved")],
+                )],
+                0,
+                1,
+                Some(true),
+            ))],
+        );
+        self.set_remote_links("CHG-101", vec![Page::ok(json!([]))]);
+        self.set_changelog(
+            "CHG-104",
+            0,
+            vec![Page::ok(changelog_page(
+                vec![status_change_entry(
+                    emg_implemented_at,
+                    "In Progress",
+                    "Implemented",
+                    Some(user_json(REQUESTER_ID, "Alice Chen")),
+                )],
+                0,
+                1,
+                Some(true),
+            ))],
+        );
+        self.set_approvals(
+            "CHG-104",
+            0,
+            vec![Page::ok(approval_page(
+                vec![approval_entry(
+                    "apr-104",
+                    "Emergency CAB review",
+                    "approved",
+                    Some(emg_implemented_at),
+                    Some(emg_approved_at),
+                    vec![approver_entry(APPROVER_ID, "Priya Shah", "approved")],
+                )],
+                0,
+                1,
+                Some(true),
+            ))],
+        );
+        self.set_remote_links("CHG-104", vec![Page::ok(json!([]))]);
+    }
+
+    /// Fixture: one labeled emergency JSM ticket (`CHG-105`) implemented two hours ago with its
+    /// approval gate still pending.
+    pub fn serve_emergency_pending(&self, as_of: DateTime<Utc>) {
+        let created = as_of - Duration::hours(4);
+        let implemented_at = as_of - Duration::hours(2);
+        self.set_search(
+            "",
+            vec![Page::ok(search_page(
+                vec![with_issue_labels(
+                    issue_json(
+                        "10005",
+                        "CHG-105",
+                        "CHG",
+                        "Change",
+                        "Emergency DNS mitigation",
+                        "Implemented",
+                        Some(user_json(REQUESTER_ID, "Alice Chen")),
+                        Some(user_json(REQUESTER_ID, "Alice Chen")),
+                        created,
+                        implemented_at,
+                    ),
+                    vec!["emergency"],
+                )],
+                Some(true),
+                None,
+            ))],
+        );
+        self.set_changelog(
+            "CHG-105",
+            0,
+            vec![Page::ok(changelog_page(
+                vec![status_change_entry(
+                    implemented_at,
+                    "In Progress",
+                    "Implemented",
+                    Some(user_json(REQUESTER_ID, "Alice Chen")),
+                )],
+                0,
+                1,
+                Some(true),
+            ))],
+        );
+        self.set_approvals(
+            "CHG-105",
+            0,
+            vec![Page::ok(approval_page(
+                vec![approval_entry(
+                    "apr-105",
+                    "Emergency CAB review",
+                    "pending",
+                    Some(implemented_at),
+                    None,
+                    vec![approver_entry(APPROVER_ID, "Priya Shah", "pending")],
+                )],
+                0,
+                1,
+                Some(true),
+            ))],
+        );
+        self.set_remote_links("CHG-105", vec![Page::ok(json!([]))]);
     }
 
     /// Fixture A1-insufficient: unreadable ticket listing (HTTP 503).

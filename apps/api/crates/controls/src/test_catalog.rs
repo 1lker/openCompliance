@@ -644,7 +644,9 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::bamboohr::RULE,
         crate::deel::RULE,
         crate::jira::RULE,
+        crate::jira::RULE_V1,
         crate::linear::RULE,
+        crate::linear::RULE_V1,
     ])
     .chain(pagerduty_connector::RULES)
     .chain([slack::LEAVERS_DEACTIVATED])
@@ -758,7 +760,9 @@ pub fn replay_judges() -> Vec<Judge> {
             crate::knowbe4::JUDGE,
             crate::onepassword::JUDGE,
             crate::jira::JUDGE,
+            crate::jira::JUDGE_V1,
             crate::linear::JUDGE,
+            crate::linear::JUDGE_V1,
             slack::LEAVERS_JUDGE,
         ])
         .chain(google_directory::essential_eight::JUDGES)

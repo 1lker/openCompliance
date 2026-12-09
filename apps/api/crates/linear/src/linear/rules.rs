@@ -42,7 +42,8 @@ pub const READ_SCOPE: &str = "read";
 pub const SCOPES: [&str; 1] = [READ_SCOPE];
 
 pub const RULE_ID: &str = "linear.change-and-access-approvals";
-pub const RULE_VERSION: &str = "linear.change-and-access-approvals@1";
+pub const RULE_VERSION_V1: &str = "linear.change-and-access-approvals@1";
+pub const RULE_VERSION: &str = "linear.change-and-access-approvals@2";
 pub const SOURCE: &str = "Linear GraphQL API";
 pub const COLLECTOR_VERSION: &str = "linear-collector@1";
 
@@ -54,20 +55,41 @@ pub const RULE: RuleIdentity = RuleIdentity {
     check_prefix: "linear-change-and-access-approvals",
     record_addressed: true,
     title: "Linear change and access request approvals",
+    statement: "Each sampled change or access request in Linear has an independent approval state transition before implementation, or is an emergency change approved retrospectively within the operator's window.",
+};
+
+/// Historical `@1` rule identity retained for offline replay of previously exported bundles.
+pub const RULE_V1: RuleIdentity = RuleIdentity {
+    id: RULE_ID,
+    version: RULE_VERSION_V1,
+    provider: Provider::Linear,
+    permissions: &SCOPES,
+    check_prefix: "linear-change-and-access-approvals",
+    record_addressed: true,
+    title: "Linear change and access request approvals",
     statement: "Each sampled change or access request in Linear has an approval state transition by someone other than the requester before its implemented state.",
 };
 
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "Implemented change and access request issues in the operator-configured Linear teams within the audit period.",
-    how_to_fix: "Require a workflow state transition into an operator-configured approved state by a Linear user other than the issue creator before the issue enters an implemented state. When evidence is insufficient, configure a read-only Linear OAuth 2.0 client_credentials app (recommended for unattended schedules) or bearer token with the read scope (Personal API Keys starting with lin_api_ are not accepted), verify the credentials belong to the configured organization and have access to every configured private team, ensure approved_states and implemented_states do not overlap, configure this test's settings, and run the check again.",
-    versions: &[RuleVersion {
-        version: RULE_VERSION,
-        checks: "Verifies that each sampled Linear issue implemented within the audit period entered an approved workflow state by someone other than its creator before implementation. Verifies the Linear organization urlKey and accessible teams (teams), lists active and archived issues in configured teams (issues), paginates labels where needed, and reads per-issue workflow state transitions (IssueHistory) and sanitized pull request attachments (attachments) via read-only GraphQL queries.",
-        passes_when: "All required settings are configured with disjoint approved and implemented states, the organization and all configured teams are accessible, every GraphQL listing and per-issue history/attachment read completed in full, at least one implemented issue was sampled in the audit period, and every sampled issue has an independent pre-implementation transition into an approved state.",
-        fails_when: "At least one sampled issue was self-approved by its creator, implemented without any transition into an approved workflow state, or approved only after reaching an implemented workflow state.",
-        insufficient_when: "Required test settings are unset or invalid, approved_states and implemented_states overlap, the OAuth token or client secret file is unreadable, credentials are refused (HTTP 401 / AUTHENTICATION_ERROR / refused client_credentials grant), a Personal API Key (lin_api_) is supplied, the organization urlKey does not match, a configured team is missing or private without token or app access, Linear returns HTTP 403 / FORBIDDEN, rate-limits requests (HTTP 429 / RATELIMITED), returns GraphQL errors or pagination gaps, requester or approver identity is missing, or zero implemented issues were sampled in the audit period.",
-    }],
+    how_to_fix: "Require a workflow state transition into an operator-configured approved state by a Linear user other than the issue creator before the issue enters an implemented state. For emergency changes approved afterwards, configure both emergency_label and retrospective_approval_days and ensure each labeled emergency issue receives an independent transition into an approved state within that window. When evidence is insufficient, configure a read-only Linear OAuth 2.0 client_credentials app (recommended for unattended schedules) or bearer token with the read scope (Personal API Keys starting with lin_api_ are not accepted), verify the credentials belong to the configured organization and have access to every configured private team, ensure approved_states and implemented_states do not overlap, configure this test's settings, and run the check again.",
+    versions: &[
+        RuleVersion {
+            version: RULE_VERSION,
+            checks: "Verifies that each sampled Linear issue has an independent pre-implementation approval transition, or timely retrospective emergency approval within the configured window. Verifies the Linear organization urlKey and accessible teams (teams), lists active and archived issues in configured teams (issues), paginates labels where needed, applies emergency_label and retrospective_approval_days to post-implementation approvals on emergency issues, and reads per-issue workflow state transitions (IssueHistory) and sanitized pull request attachments (attachments) via read-only GraphQL queries.",
+            passes_when: "All required settings are configured with disjoint approved and implemented states, the organization and all configured teams are accessible, every GraphQL listing and per-issue history/attachment read completed in full, at least one implemented issue was sampled in the audit period, and every sampled issue has an independent pre-implementation transition into an approved state or (when both emergency_label and retrospective_approval_days are configured) carries emergency_label and received an independent retrospective transition into an approved state within retrospective_approval_days of implementation.",
+            fails_when: "At least one sampled issue was self-approved by its creator, implemented without any transition into an approved workflow state, approved only after reaching an implemented workflow state without qualifying under emergency retrospective approval, or is a labeled emergency issue whose retrospective approval window expired without an independent approval transition.",
+            insufficient_when: "Required test settings are unset or invalid, approved_states and implemented_states overlap, only one of emergency_label and retrospective_approval_days is set when evaluating an issue without pre-implementation approval, a labeled emergency issue is still inside its retrospective approval window awaiting independent approval, the OAuth token or client secret file is unreadable, credentials are refused (HTTP 401 / AUTHENTICATION_ERROR / refused client_credentials grant), a Personal API Key (lin_api_) is supplied, the organization urlKey does not match, a configured team is missing or private without token or app access, Linear returns HTTP 403 / FORBIDDEN, rate-limits requests (HTTP 429 / RATELIMITED), returns GraphQL errors or pagination gaps, requester or approver identity is missing, or zero implemented issues were sampled in the audit period.",
+        },
+        RuleVersion {
+            version: RULE_VERSION_V1,
+            checks: "Verifies that each sampled Linear issue implemented within the audit period entered an approved workflow state by someone other than its creator before implementation. Verifies the Linear organization urlKey and accessible teams (teams), lists active and archived issues in configured teams (issues), paginates labels where needed, and reads per-issue workflow state transitions (IssueHistory) and sanitized pull request attachments (attachments) via read-only GraphQL queries.",
+            passes_when: "All required settings are configured with disjoint approved and implemented states, the organization and all configured teams are accessible, every GraphQL listing and per-issue history/attachment read completed in full, at least one implemented issue was sampled in the audit period, and every sampled issue has an independent pre-implementation transition into an approved state.",
+            fails_when: "At least one sampled issue was self-approved by its creator, implemented without any transition into an approved workflow state, or approved only after reaching an implemented workflow state.",
+            insufficient_when: "Required test settings are unset or invalid, approved_states and implemented_states overlap, the OAuth token or client secret file is unreadable, credentials are refused (HTTP 401 / AUTHENTICATION_ERROR / refused client_credentials grant), a Personal API Key (lin_api_) is supplied, the organization urlKey does not match, a configured team is missing or private without token or app access, Linear returns HTTP 403 / FORBIDDEN, rate-limits requests (HTTP 429 / RATELIMITED), returns GraphQL errors or pagination gaps, requester or approver identity is missing, or zero implemented issues were sampled in the audit period.",
+        },
+    ],
 };
 
 /// Validates a Linear team key: ASCII letters, digits, underscores, or hyphens, bounded by
@@ -143,6 +165,44 @@ pub const LOOKBACK_DAYS: Parameter = Parameter {
     ignore_case: false,
 };
 
+/// Linear issue label marking an emergency change eligible for retrospective approval.
+/// Organization-specific, so it starts unset (no invented default).
+pub const EMERGENCY_LABEL: Parameter = Parameter {
+    key: "emergency_label",
+    label: "Emergency change label",
+    description: "Linear issue label marking an emergency change eligible for retrospective approval within retrospective_approval_days.",
+    kind: Kind::Label,
+    default: None,
+    valid_name: test_settings::any_name,
+    name_hint: "emergency",
+    ignore_case: true,
+};
+
+/// Whole days after implementation in which a labeled emergency issue must receive independent
+/// retrospective approval. No published source states a universal value, so it starts unset.
+pub const RETROSPECTIVE_APPROVAL_DAYS: Parameter = Parameter {
+    key: "retrospective_approval_days",
+    label: "Retrospective approval window",
+    description: "Whole days after implementation in which a labeled emergency issue must receive independent retrospective approval.",
+    kind: Kind::Days,
+    default: None,
+    valid_name: test_settings::any_name,
+    name_hint: "",
+    ignore_case: false,
+};
+
+/// Historical `@1` parameter list retained for offline replay of exported `@1` bundles.
+pub const PARAMETERS_V1: RuleParameters = RuleParameters {
+    rule_id: RULE_V1.id,
+    parameters: &[
+        TEAM_KEYS,
+        TICKET_LABELS,
+        APPROVED_STATES,
+        IMPLEMENTED_STATES,
+        LOOKBACK_DAYS,
+    ],
+};
+
 /// All operator parameters of the Linear change and access approval rule.
 pub const PARAMETERS: RuleParameters = RuleParameters {
     rule_id: RULE.id,
@@ -152,6 +212,8 @@ pub const PARAMETERS: RuleParameters = RuleParameters {
         APPROVED_STATES,
         IMPLEMENTED_STATES,
         LOOKBACK_DAYS,
+        EMERGENCY_LABEL,
+        RETROSPECTIVE_APPROVAL_DAYS,
     ],
 };
 
@@ -174,6 +236,13 @@ pub const JUDGE: Judge = Judge {
     rule_id: RULE.id,
     rule_version: RULE.version,
     judge: judge_tickets,
+};
+
+/// Historical offline replay judge for [`RULE_V1`].
+pub const JUDGE_V1: Judge = Judge {
+    rule_id: RULE_V1.id,
+    rule_version: RULE_V1.version,
+    judge: judge_tickets_v1,
 };
 
 /// Why a Linear GraphQL API call did not finish cleanly.
@@ -231,6 +300,16 @@ pub struct Parameters {
     /// Audit period in positive whole days (`1..=65535`); null while unset.
     #[schema(required = true)]
     pub lookback_days: Option<u32>,
+    /// Normalized lowercase Linear issue label marking an emergency change eligible for
+    /// retrospective approval (`None` while unset).
+    #[serde(default)]
+    #[schema(required = true)]
+    pub emergency_label: Option<String>,
+    /// Whole days after implementation in which a labeled emergency issue must receive independent
+    /// retrospective approval (`0..=65535`); null while unset.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub retrospective_approval_days: Option<u32>,
 }
 
 fn normalize_names(names: &[String]) -> Vec<String> {
@@ -265,17 +344,26 @@ impl Parameters {
             .days(LOOKBACK_DAYS.key)
             .filter(|&days| days >= 1)
             .map(u32::from);
+        let emergency_label = settings
+            .label(EMERGENCY_LABEL.key)
+            .map(|label| normalize_token(&label));
+        let retrospective_approval_days = settings
+            .days(RETROSPECTIVE_APPROVAL_DAYS.key)
+            .map(u32::from);
         Self {
             team_keys,
             ticket_labels,
             approved_states,
             implemented_states,
             lookback_days,
+            emergency_label,
+            retrospective_approval_days,
         }
     }
 
     /// Returns an equivalent `Parameters` with all name lists trimmed, lowercased, sorted, and
-    /// deduplicated, and `lookback_days` clamped to valid positive `u16` range.
+    /// deduplicated, `emergency_label` trimmed and lowercased, and `lookback_days` clamped to valid
+    /// positive `u16` range.
     pub fn normalized(&self) -> Self {
         Self {
             team_keys: self.team_keys.as_deref().map(normalize_names),
@@ -285,6 +373,8 @@ impl Parameters {
             lookback_days: self
                 .lookback_days
                 .filter(|&days| days >= 1 && days <= u32::from(MAX_DAYS)),
+            emergency_label: self.emergency_label.as_deref().map(normalize_token),
+            retrospective_approval_days: self.retrospective_approval_days,
         }
     }
 
@@ -343,6 +433,16 @@ impl Parameters {
             .is_none_or(|days| days == 0 || days > u32::from(MAX_DAYS))
         {
             missing.push(LOOKBACK_DAYS.key);
+        }
+        if let Some(label) = self.emergency_label.as_deref()
+            && (label.trim().is_empty() || !test_settings::any_name(label))
+        {
+            missing.push(EMERGENCY_LABEL.key);
+        }
+        if let Some(days) = self.retrospective_approval_days
+            && days > u32::from(MAX_DAYS)
+        {
+            missing.push(RETROSPECTIVE_APPROVAL_DAYS.key);
         }
         missing
     }
@@ -526,18 +626,28 @@ pub enum TicketStanding {
     /// Transitioned into an approved state by an actor other than the creator at or before
     /// implementation.
     Approved,
+    /// Labeled emergency issue transitioned into an approved state by an actor other than the
+    /// creator after implementation within `retrospective_approval_days`.
+    RetrospectivelyApproved,
     /// Transitioned into an approved state by the issue creator (before or after implementation).
     SelfApproved,
     /// Complete state history shows no transition into any configured approved state.
     Unapproved,
-    /// Transitioned into an approved state by an independent actor only after implementation.
+    /// Transitioned into an approved state by an independent actor only after implementation (or
+    /// after the retrospective approval deadline for an emergency issue).
     ApprovedAfterImplementation,
+    /// Labeled emergency issue without independent approval yet while still inside
+    /// `retrospective_approval_days`.
+    EmergencyApprovalPending,
     /// State history or attachment pagination failed, or implementation timestamp was unreadable.
     UnreadableHistory,
     /// Creator `id` is missing or empty, so separation of duties cannot be verified.
     MissingRequester,
-    /// Pre-implementation transition into an approved state lacked an actor `id`.
+    /// Transition into an approved state lacked an actor `id`.
     ApproverIdentityMissing,
+    /// Required emergency setting (`emergency_label` or `retrospective_approval_days`) is unset
+    /// for this issue.
+    SettingNotSet,
 }
 
 impl TicketStanding {
@@ -551,7 +661,11 @@ impl TicketStanding {
     pub fn is_undecided(self) -> bool {
         matches!(
             self,
-            Self::UnreadableHistory | Self::MissingRequester | Self::ApproverIdentityMissing
+            Self::EmergencyApprovalPending
+                | Self::UnreadableHistory
+                | Self::MissingRequester
+                | Self::ApproverIdentityMissing
+                | Self::SettingNotSet
         )
     }
 }
@@ -575,6 +689,14 @@ pub struct TicketResult {
     pub approval_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
     pub implemented_at: Option<DateTime<Utc>>,
+    /// Configured emergency label matched on this issue, if any.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub emergency_label_matched: Option<String>,
+    /// Retrospective approval deadline applied to this emergency issue, if any.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub retrospective_deadline: Option<DateTime<Utc>>,
     pub transitions: Vec<StateTransition>,
     pub linked_pull_requests: Vec<LinkedPullRequest>,
     pub standing: TicketStanding,
@@ -593,13 +715,23 @@ pub struct Assessment {
     pub missing_parameters: Vec<String>,
     pub sampled_tickets: u32,
     pub approved: u32,
+    /// Sampled emergency issues that passed only through retrospective approval.
+    #[serde(default)]
+    pub retrospectively_approved: u32,
     pub self_approved: u32,
     pub unapproved: u32,
     pub approved_after_implementation: u32,
+    /// Sampled emergency issues still inside their retrospective approval window.
+    #[serde(default)]
+    pub emergency_pending: u32,
     pub undecided: u32,
     pub tickets: Vec<TicketResult>,
     /// Sorted identifiers of sampled issues that failed approval checks.
     pub tickets_without_approval: Vec<String>,
+    /// Sorted identifiers of sampled emergency issues that passed only through retrospective
+    /// approval.
+    #[serde(default)]
+    pub tickets_retrospectively_approved: Vec<String>,
 }
 
 /// Compact `O(1)` judged summary attached to [`CheckResult`] so portable exports always fit within
@@ -610,9 +742,13 @@ pub struct JudgedInputs {
     pub judged: bool,
     pub sampled_tickets: u32,
     pub approved: u32,
+    #[serde(default)]
+    pub retrospectively_approved: u32,
     pub self_approved: u32,
     pub unapproved: u32,
     pub approved_after_implementation: u32,
+    #[serde(default)]
+    pub emergency_pending: u32,
     pub undecided: u32,
 }
 
@@ -622,16 +758,20 @@ impl JudgedInputs {
         if !self.judged {
             return self.sampled_tickets == 0
                 && self.approved == 0
+                && self.retrospectively_approved == 0
                 && self.self_approved == 0
                 && self.unapproved == 0
                 && self.approved_after_implementation == 0
+                && self.emergency_pending == 0
                 && self.undecided == 0;
         }
         let Some(sum) = self
             .approved
-            .checked_add(self.self_approved)
+            .checked_add(self.retrospectively_approved)
+            .and_then(|n| n.checked_add(self.self_approved))
             .and_then(|n| n.checked_add(self.unapproved))
             .and_then(|n| n.checked_add(self.approved_after_implementation))
+            .and_then(|n| n.checked_add(self.emergency_pending))
             .and_then(|n| n.checked_add(self.undecided))
         else {
             return false;
@@ -651,10 +791,23 @@ impl JudgedInputs {
         if !self.judged {
             return Some(ContractOutcome::InsufficientEvidence);
         }
+        let emergency_active = normalized.emergency_label.is_some()
+            && normalized.retrospective_approval_days.is_some();
+        if !emergency_active && (self.retrospectively_approved > 0 || self.emergency_pending > 0) {
+            return None;
+        }
+        if normalized.emergency_label.is_none()
+            && normalized.retrospective_approval_days.is_some()
+            && (self.self_approved > 0
+                || self.unapproved > 0
+                || self.approved_after_implementation > 0)
+        {
+            return None;
+        }
         if self.self_approved > 0 || self.unapproved > 0 || self.approved_after_implementation > 0 {
             return Some(ContractOutcome::Failed);
         }
-        if self.undecided > 0 || self.sampled_tickets == 0 {
+        if self.emergency_pending > 0 || self.undecided > 0 || self.sampled_tickets == 0 {
             return Some(ContractOutcome::InsufficientEvidence);
         }
         Some(ContractOutcome::Passed)
@@ -861,11 +1014,76 @@ fn is_approval_transition(
     from_state.as_deref() != Some(to_state.as_str())
 }
 
+#[derive(Clone, Copy)]
+enum EmergencyPolicy<'a> {
+    /// Both `emergency_label` and `retrospective_approval_days` are unset, or `emergency_label`
+    /// is set and this issue does not carry it.
+    Inactive,
+    /// `retrospective_approval_days` is set while `emergency_label` is unset: any issue lacking
+    /// valid pre-implementation approval is undecided (`SettingNotSet`, missing `emergency_label`).
+    MissingLabel,
+    /// `emergency_label` is set and matched on this issue while `retrospective_approval_days` is
+    /// unset: if lacking valid pre-implementation approval, undecided (`SettingNotSet`, missing
+    /// `retrospective_approval_days`).
+    MissingDays { matched_label: &'a str },
+    /// Both emergency settings are set and this issue carries `matched_label`.
+    Active {
+        matched_label: &'a str,
+        window: Duration,
+        observed_at: DateTime<Utc>,
+    },
+}
+
+fn matched_emergency_label<'a>(
+    labels: &[String],
+    parameters: &'a Parameters,
+) -> Option<&'a str> {
+    let configured = parameters.emergency_label.as_deref()?;
+    labels
+        .iter()
+        .any(|label| normalize_token(label) == configured)
+        .then_some(configured)
+}
+
+fn ticket_emergency_policy<'a>(
+    matched_label: Option<&'a str>,
+    parameters: &'a Parameters,
+    observed_at: DateTime<Utc>,
+) -> Result<EmergencyPolicy<'a>, ReplayError> {
+    match (
+        parameters.emergency_label.as_deref(),
+        parameters.retrospective_approval_days,
+    ) {
+        (None, None) => Ok(EmergencyPolicy::Inactive),
+        (None, Some(_)) => Ok(EmergencyPolicy::MissingLabel),
+        (Some(_), None) => Ok(match matched_label {
+            Some(label) => EmergencyPolicy::MissingDays {
+                matched_label: label,
+            },
+            None => EmergencyPolicy::Inactive,
+        }),
+        (Some(_), Some(days)) => match matched_label {
+            Some(label) => {
+                let window =
+                    Duration::try_days(i64::from(days)).ok_or(ReplayError::CountOverflow)?;
+                Ok(EmergencyPolicy::Active {
+                    matched_label: label,
+                    window,
+                    observed_at,
+                })
+            }
+            None => Ok(EmergencyPolicy::Inactive),
+        },
+    }
+}
+
 struct CycleOutcome {
     standing: TicketStanding,
     approver: Option<Actor>,
     approval_at: Option<DateTime<Utc>>,
     implemented_at: DateTime<Utc>,
+    retrospective_deadline: Option<DateTime<Utc>>,
+    missing_parameter: Option<&'static str>,
     reason: String,
 }
 
@@ -875,6 +1093,9 @@ fn aggregate_cycle_outcomes(mut outcomes: Vec<CycleOutcome>) -> CycleOutcome {
         TicketStanding::Unapproved,
         TicketStanding::ApprovedAfterImplementation,
         TicketStanding::ApproverIdentityMissing,
+        TicketStanding::SettingNotSet,
+        TicketStanding::EmergencyApprovalPending,
+        TicketStanding::RetrospectivelyApproved,
     ] {
         if let Some(pos) = outcomes.iter().position(|cycle| cycle.standing == target) {
             return outcomes.swap_remove(pos);
@@ -891,7 +1112,8 @@ fn evaluate_linear_cycle(
     cycle_impl: DateTime<Utc>,
     cycle_prior: Option<DateTime<Utc>>,
     next_impl: Option<DateTime<Utc>>,
-) -> CycleOutcome {
+    emergency: EmergencyPolicy<'_>,
+) -> Result<CycleOutcome, ReplayError> {
     let pre_impl: Vec<&StateTransition> = all_approval_transitions
         .iter()
         .copied()
@@ -900,6 +1122,9 @@ fn evaluate_linear_cycle(
                 && transition.created_at <= cycle_impl
         })
         .collect();
+
+    let mut pre_impl_failure: Option<CycleOutcome> = None;
+    let mut pre_impl_self: Option<(DateTime<Utc>, Actor)> = None;
 
     // 1. Judge the latest pre-implementation approval transition(s), failing closed on ties.
     if !pre_impl.is_empty() {
@@ -916,45 +1141,272 @@ fn evaluate_linear_cycle(
             .collect();
         self_actors.sort_by(|a, b| a.id.cmp(&b.id));
         if let Some(&actor) = self_actors.first() {
-            return CycleOutcome {
+            pre_impl_self = Some((latest_at, actor.clone()));
+            pre_impl_failure = Some(CycleOutcome {
                 standing: TicketStanding::SelfApproved,
                 approver: Some(actor.clone()),
                 approval_at: Some(latest_at),
                 implemented_at: cycle_impl,
+                retrospective_deadline: None,
+                missing_parameter: None,
                 reason: "Self-approved by the issue creator before implementation; an independent approver is required."
                     .to_owned(),
-            };
-        }
-
-        if latest
+            });
+        } else if latest
             .iter()
             .any(|transition| actor_id(transition.actor.as_ref()).is_none())
         {
-            return CycleOutcome {
+            pre_impl_failure = Some(CycleOutcome {
                 standing: TicketStanding::ApproverIdentityMissing,
                 approver: None,
                 approval_at: None,
                 implemented_at: cycle_impl,
+                retrospective_deadline: None,
+                missing_parameter: None,
                 reason: "The latest pre-implementation transition into an approved Linear workflow state lacked an actor identity."
                     .to_owned(),
-            };
+            });
+        } else {
+            let mut independent: Vec<&Actor> = latest
+                .iter()
+                .filter_map(|transition| transition.actor.as_ref())
+                .filter(|actor| actor_id(Some(actor)).is_some_and(|id| id != requester_id))
+                .collect();
+            independent.sort_by(|a, b| a.id.cmp(&b.id));
+            let actor = independent[0];
+            return Ok(CycleOutcome {
+                standing: TicketStanding::Approved,
+                approver: Some(actor.clone()),
+                approval_at: Some(latest_at),
+                implemented_at: cycle_impl,
+                retrospective_deadline: None,
+                missing_parameter: None,
+                reason: "Transitioned into an approved Linear workflow state by someone other than the creator before implementation."
+                    .to_owned(),
+            });
         }
+    }
 
-        let mut independent: Vec<&Actor> = latest
-            .iter()
-            .filter_map(|transition| transition.actor.as_ref())
-            .filter(|actor| actor_id(Some(actor)).is_some_and(|id| id != requester_id))
-            .collect();
-        independent.sort_by(|a, b| a.id.cmp(&b.id));
-        let actor = independent[0];
-        return CycleOutcome {
-            standing: TicketStanding::Approved,
-            approver: Some(actor.clone()),
-            approval_at: Some(latest_at),
-            implemented_at: cycle_impl,
-            reason: "Transitioned into an approved Linear workflow state by someone other than the creator before implementation."
-                .to_owned(),
-        };
+    match emergency {
+        EmergencyPolicy::MissingLabel => {
+            return Ok(CycleOutcome {
+                standing: TicketStanding::SettingNotSet,
+                approver: None,
+                approval_at: None,
+                implemented_at: cycle_impl,
+                retrospective_deadline: None,
+                missing_parameter: Some(EMERGENCY_LABEL.key),
+                reason: "Issue lacks independent pre-implementation approval and emergency_label is not set, so emergency retrospective approval eligibility cannot be determined."
+                    .to_owned(),
+            });
+        }
+        EmergencyPolicy::MissingDays { matched_label } => {
+            return Ok(CycleOutcome {
+                standing: TicketStanding::SettingNotSet,
+                approver: None,
+                approval_at: None,
+                implemented_at: cycle_impl,
+                retrospective_deadline: None,
+                missing_parameter: Some(RETROSPECTIVE_APPROVAL_DAYS.key),
+                reason: format!(
+                    "Issue carries emergency label '{matched_label}' and lacks independent pre-implementation approval, but retrospective_approval_days is not set."
+                ),
+            });
+        }
+        EmergencyPolicy::Active {
+            matched_label,
+            window,
+            observed_at,
+        } => {
+            let deadline = cycle_impl
+                .checked_add_signed(window)
+                .ok_or(ReplayError::CountOverflow)?;
+            let deadline_text = when(Some(deadline));
+            let approval_upper = next_impl.map_or(deadline, |next| deadline.min(next));
+            let in_window_retro: Vec<&StateTransition> = all_approval_transitions
+                .iter()
+                .copied()
+                .filter(|transition| {
+                    transition.created_at > cycle_impl && transition.created_at <= approval_upper
+                })
+                .collect();
+
+            let mut self_fallback = pre_impl_self;
+            if !in_window_retro.is_empty() {
+                let latest_at = in_window_retro.iter().map(|t| t.created_at).max().unwrap();
+                let latest: Vec<&StateTransition> = in_window_retro
+                    .into_iter()
+                    .filter(|transition| transition.created_at == latest_at)
+                    .collect();
+
+                let mut self_actors: Vec<&Actor> = latest
+                    .iter()
+                    .filter_map(|transition| transition.actor.as_ref())
+                    .filter(|actor| actor_id(Some(actor)) == Some(requester_id))
+                    .collect();
+                self_actors.sort_by(|a, b| a.id.cmp(&b.id));
+                if let Some(&actor) = self_actors.first() {
+                    self_fallback = Some((latest_at, actor.clone()));
+                } else if latest
+                    .iter()
+                    .any(|transition| actor_id(transition.actor.as_ref()).is_none())
+                {
+                    return Ok(if observed_at <= deadline {
+                        CycleOutcome {
+                            standing: TicketStanding::ApproverIdentityMissing,
+                            approver: None,
+                            approval_at: None,
+                            implemented_at: cycle_impl,
+                            retrospective_deadline: Some(deadline),
+                            missing_parameter: None,
+                            reason: format!(
+                                "Emergency issue (label '{matched_label}') has a post-implementation transition into an approved Linear workflow state without an actor identity; awaits verifiable independent retrospective approval until {deadline_text}."
+                            ),
+                        }
+                    } else {
+                        CycleOutcome {
+                            standing: TicketStanding::Unapproved,
+                            approver: None,
+                            approval_at: None,
+                            implemented_at: cycle_impl,
+                            retrospective_deadline: Some(deadline),
+                            missing_parameter: None,
+                            reason: format!(
+                                "Emergency issue (label '{matched_label}') passed its retrospective approval deadline ({deadline_text}) without a verifiable independent approval transition."
+                            ),
+                        }
+                    });
+                } else {
+                    let mut independent: Vec<&Actor> = latest
+                        .iter()
+                        .filter_map(|transition| transition.actor.as_ref())
+                        .filter(|actor| actor_id(Some(actor)).is_some_and(|id| id != requester_id))
+                        .collect();
+                    independent.sort_by(|a, b| a.id.cmp(&b.id));
+                    let actor = independent[0];
+                    return Ok(CycleOutcome {
+                        standing: TicketStanding::RetrospectivelyApproved,
+                        approver: Some(actor.clone()),
+                        approval_at: Some(latest_at),
+                        implemented_at: cycle_impl,
+                        retrospective_deadline: Some(deadline),
+                        missing_parameter: None,
+                        reason: format!(
+                            "Emergency issue (label '{matched_label}') retrospectively transitioned into an approved Linear workflow state by someone other than the creator before the retrospective deadline ({deadline_text})."
+                        ),
+                    });
+                }
+            }
+
+            let mut late_independent: Vec<(DateTime<Utc>, &Actor)> = all_approval_transitions
+                .iter()
+                .copied()
+                .filter(|transition| {
+                    transition.created_at > approval_upper
+                        && next_impl.is_none_or(|next_at| transition.created_at <= next_at)
+                })
+                .filter_map(|transition| {
+                    transition
+                        .actor
+                        .as_ref()
+                        .filter(|actor| actor_id(Some(actor)).is_some_and(|id| id != requester_id))
+                        .map(|actor| (transition.created_at, actor))
+                })
+                .collect();
+            late_independent.sort_by(|a, b| (a.0, &a.1.id).cmp(&(b.0, &b.1.id)));
+            if let Some((at, actor)) = late_independent.first().copied() {
+                return Ok(CycleOutcome {
+                    standing: TicketStanding::ApprovedAfterImplementation,
+                    approver: Some(actor.clone()),
+                    approval_at: Some(at),
+                    implemented_at: cycle_impl,
+                    retrospective_deadline: Some(deadline),
+                    missing_parameter: None,
+                    reason: format!(
+                        "Emergency issue (label '{matched_label}') received an independent Linear workflow state approval only after the retrospective approval deadline ({deadline_text})."
+                    ),
+                });
+            }
+
+            if self_fallback.is_none() {
+                let mut late_self: Vec<(DateTime<Utc>, &Actor)> = all_approval_transitions
+                    .iter()
+                    .copied()
+                    .filter(|transition| {
+                        transition.created_at > approval_upper
+                            && next_impl.is_none_or(|next_at| transition.created_at <= next_at)
+                    })
+                    .filter_map(|transition| {
+                        transition
+                            .actor
+                            .as_ref()
+                            .filter(|actor| actor_id(Some(actor)) == Some(requester_id))
+                            .map(|actor| (transition.created_at, actor))
+                    })
+                    .collect();
+                late_self.sort_by(|a, b| (a.0, &a.1.id).cmp(&(b.0, &b.1.id)));
+                if let Some((at, actor)) = late_self.first().copied() {
+                    self_fallback = Some((at, actor.clone()));
+                }
+            }
+
+            if observed_at <= deadline {
+                return Ok(match self_fallback {
+                    Some((at, actor)) => CycleOutcome {
+                        standing: TicketStanding::EmergencyApprovalPending,
+                        approver: Some(actor),
+                        approval_at: Some(at),
+                        implemented_at: cycle_impl,
+                        retrospective_deadline: Some(deadline),
+                        missing_parameter: None,
+                        reason: format!(
+                            "Emergency issue (label '{matched_label}') only has self-approval by the creator; awaits independent Linear workflow retrospective approval until {deadline_text}."
+                        ),
+                    },
+                    None => CycleOutcome {
+                        standing: TicketStanding::EmergencyApprovalPending,
+                        approver: None,
+                        approval_at: None,
+                        implemented_at: cycle_impl,
+                        retrospective_deadline: Some(deadline),
+                        missing_parameter: None,
+                        reason: format!(
+                            "Emergency issue (label '{matched_label}') awaits independent Linear workflow retrospective approval until {deadline_text}."
+                        ),
+                    },
+                });
+            }
+
+            return Ok(match self_fallback {
+                Some((at, actor)) => CycleOutcome {
+                    standing: TicketStanding::SelfApproved,
+                    approver: Some(actor),
+                    approval_at: Some(at),
+                    implemented_at: cycle_impl,
+                    retrospective_deadline: Some(deadline),
+                    missing_parameter: None,
+                    reason: format!(
+                        "Emergency issue (label '{matched_label}') passed its retrospective approval deadline ({deadline_text}) with only self-approval by the creator."
+                    ),
+                },
+                None => CycleOutcome {
+                    standing: TicketStanding::Unapproved,
+                    approver: None,
+                    approval_at: None,
+                    implemented_at: cycle_impl,
+                    retrospective_deadline: Some(deadline),
+                    missing_parameter: None,
+                    reason: format!(
+                        "Emergency issue (label '{matched_label}') passed its retrospective approval deadline ({deadline_text}) without an independent approval transition."
+                    ),
+                },
+            });
+        }
+        EmergencyPolicy::Inactive => {
+            if let Some(failure) = pre_impl_failure {
+                return Ok(failure);
+            }
+        }
     }
 
     // 2. Approved only after implementation (self-approved vs independent). On non-final cycles,
@@ -991,14 +1443,16 @@ fn evaluate_linear_cycle(
                 .all(|(_, actor)| actor.id.trim() == requester_id);
         if all_self {
             let (created_at, actor) = known_actors[0];
-            return CycleOutcome {
+            return Ok(CycleOutcome {
                 standing: TicketStanding::SelfApproved,
                 approver: Some(actor.clone()),
                 approval_at: Some(created_at),
                 implemented_at: cycle_impl,
+                retrospective_deadline: None,
+                missing_parameter: None,
                 reason: "Self-approved by the issue creator after implementation; independent pre-implementation approval is required."
                     .to_owned(),
-            };
+            });
         }
         let independent_after = known_actors
             .into_iter()
@@ -1007,14 +1461,16 @@ fn evaluate_linear_cycle(
             Some((at, actor)) => (at, Some(actor.clone())),
             None => (post_impl[0].created_at, None),
         };
-        return CycleOutcome {
+        return Ok(CycleOutcome {
             standing: TicketStanding::ApprovedAfterImplementation,
             approver: actor,
             approval_at: Some(created_at),
             implemented_at: cycle_impl,
+            retrospective_deadline: None,
+            missing_parameter: None,
             reason: "Transitioned into an approved Linear workflow state only after reaching an implemented state."
                 .to_owned(),
-        };
+        });
     }
 
     // 3. Unapproved: complete history with zero valid transitions into approved_states.
@@ -1025,13 +1481,15 @@ fn evaluate_linear_cycle(
         "No transition into an approved Linear workflow state was recorded before implementation."
             .to_owned()
     };
-    CycleOutcome {
+    Ok(CycleOutcome {
         standing: TicketStanding::Unapproved,
         approver: None,
         approval_at: None,
         implemented_at: cycle_impl,
+        retrospective_deadline: None,
+        missing_parameter: None,
         reason,
-    }
+    })
 }
 
 fn evaluate_linear_cycles(
@@ -1040,25 +1498,26 @@ fn evaluate_linear_cycles(
     requester_id: &str,
     entries: &[DateTime<Utc>],
     first_in_window_idx: usize,
-) -> CycleOutcome {
+    emergency: EmergencyPolicy<'_>,
+) -> Result<CycleOutcome, ReplayError> {
     let all_approval_transitions: Vec<&StateTransition> = transitions
         .iter()
         .filter(|transition| is_approval_transition(transition, approved_states))
         .collect();
-    let outcomes: Vec<CycleOutcome> = (first_in_window_idx..entries.len())
-        .map(|idx| {
-            let cycle_prior = idx.checked_sub(1).map(|prev| entries[prev]);
-            let next_impl = entries.get(idx + 1).copied();
-            evaluate_linear_cycle(
-                &all_approval_transitions,
-                requester_id,
-                entries[idx],
-                cycle_prior,
-                next_impl,
-            )
-        })
-        .collect();
-    aggregate_cycle_outcomes(outcomes)
+    let mut outcomes = Vec::with_capacity(entries.len().saturating_sub(first_in_window_idx));
+    for idx in first_in_window_idx..entries.len() {
+        let cycle_prior = idx.checked_sub(1).map(|prev| entries[prev]);
+        let next_impl = entries.get(idx + 1).copied();
+        outcomes.push(evaluate_linear_cycle(
+            &all_approval_transitions,
+            requester_id,
+            entries[idx],
+            cycle_prior,
+            next_impl,
+            emergency,
+        )?);
+    }
+    Ok(aggregate_cycle_outcomes(outcomes))
 }
 
 fn history_error_reason(error: SourceError) -> String {
@@ -1094,6 +1553,12 @@ fn checked_inc(counter: &mut u32) -> Result<(), ReplayError> {
     Ok(())
 }
 
+fn push_unique(list: &mut Vec<String>, key: &str) {
+    if !list.iter().any(|existing| existing == key) {
+        list.push(key.to_owned());
+    }
+}
+
 fn evaluate_checked(
     inputs: &Inputs,
     parameters: &Parameters,
@@ -1126,12 +1591,15 @@ fn evaluate_checked(
                 missing_parameters,
                 sampled_tickets: 0,
                 approved: 0,
+                retrospectively_approved: 0,
                 self_approved: 0,
                 unapproved: 0,
                 approved_after_implementation: 0,
+                emergency_pending: 0,
                 undecided: 0,
                 tickets: Vec::new(),
                 tickets_without_approval: Vec::new(),
+                tickets_retrospectively_approved: Vec::new(),
             },
             JudgedInputs::default(),
         ));
@@ -1149,12 +1617,15 @@ fn evaluate_checked(
                 missing_parameters: Vec::new(),
                 sampled_tickets: 0,
                 approved: 0,
+                retrospectively_approved: 0,
                 self_approved: 0,
                 unapproved: 0,
                 approved_after_implementation: 0,
+                emergency_pending: 0,
                 undecided: 0,
                 tickets: Vec::new(),
                 tickets_without_approval: Vec::new(),
+                tickets_retrospectively_approved: Vec::new(),
             },
             JudgedInputs::default(),
         ));
@@ -1207,6 +1678,8 @@ fn evaluate_checked(
     };
     let mut ticket_results: Vec<TicketResult> = Vec::new();
     let mut tickets_without_approval: Vec<String> = Vec::new();
+    let mut tickets_retrospectively_approved: Vec<String> = Vec::new();
+    let mut runtime_missing_parameters: Vec<String> = Vec::new();
 
     for ticket in deduplicated_tickets(&inputs.tickets) {
         if !team_set.contains(&normalize_token(&ticket.team_key)) {
@@ -1220,6 +1693,11 @@ fn evaluate_checked(
         {
             continue;
         }
+
+        let matched_label = matched_emergency_label(&ticket.labels, &normalized);
+        let emergency_policy =
+            ticket_emergency_policy(matched_label, &normalized, inputs.observed_at)?;
+        let emergency_label_matched = matched_label.map(str::to_owned);
 
         let (linked_pull_requests, attachments_error) = match &ticket.attachments {
             AttachmentsFetch::Ok { links } => (links.clone(), None),
@@ -1257,6 +1735,8 @@ fn evaluate_checked(
                     approver: None,
                     approval_at: None,
                     implemented_at: None,
+                    emergency_label_matched,
+                    retrospective_deadline: None,
                     transitions: Vec::new(),
                     linked_pull_requests,
                     standing: TicketStanding::UnreadableHistory,
@@ -1299,6 +1779,8 @@ fn evaluate_checked(
                 approver: None,
                 approval_at: None,
                 implemented_at: None,
+                emergency_label_matched,
+                retrospective_deadline: None,
                 transitions,
                 linked_pull_requests,
                 standing: TicketStanding::UnreadableHistory,
@@ -1326,6 +1808,8 @@ fn evaluate_checked(
                 approver: None,
                 approval_at: None,
                 implemented_at: Some(future_ts),
+                emergency_label_matched,
+                retrospective_deadline: None,
                 transitions,
                 linked_pull_requests,
                 standing: TicketStanding::UnreadableHistory,
@@ -1358,6 +1842,8 @@ fn evaluate_checked(
                 approver: None,
                 approval_at: None,
                 implemented_at: Some(default_implemented_at),
+                emergency_label_matched,
+                retrospective_deadline: None,
                 transitions,
                 linked_pull_requests,
                 standing: TicketStanding::MissingRequester,
@@ -1372,6 +1858,8 @@ fn evaluate_checked(
             approver,
             approval_at,
             implemented_at,
+            retrospective_deadline,
+            missing_parameter,
             reason,
         } = evaluate_linear_cycles(
             &transitions,
@@ -1379,10 +1867,19 @@ fn evaluate_checked(
             requester_id,
             &entries,
             first_in_window_idx,
-        );
+            emergency_policy,
+        )?;
+        if let Some(missing_key) = missing_parameter {
+            coverage = coverage.and(true, CoverageReason::SettingNotSet);
+            push_unique(&mut runtime_missing_parameters, missing_key);
+        }
 
         match standing {
             TicketStanding::Approved => checked_inc(&mut judged.approved)?,
+            TicketStanding::RetrospectivelyApproved => {
+                checked_inc(&mut judged.retrospectively_approved)?;
+                tickets_retrospectively_approved.push(ticket.identifier.clone());
+            }
             TicketStanding::SelfApproved => {
                 checked_inc(&mut judged.self_approved)?;
                 tickets_without_approval.push(ticket.identifier.clone());
@@ -1395,9 +1892,13 @@ fn evaluate_checked(
                 checked_inc(&mut judged.approved_after_implementation)?;
                 tickets_without_approval.push(ticket.identifier.clone());
             }
+            TicketStanding::EmergencyApprovalPending => {
+                checked_inc(&mut judged.emergency_pending)?;
+            }
             TicketStanding::UnreadableHistory
             | TicketStanding::MissingRequester
-            | TicketStanding::ApproverIdentityMissing => {
+            | TicketStanding::ApproverIdentityMissing
+            | TicketStanding::SettingNotSet => {
                 checked_inc(&mut judged.undecided)?;
             }
         }
@@ -1413,6 +1914,8 @@ fn evaluate_checked(
             approver,
             approval_at,
             implemented_at: Some(implemented_at),
+            emergency_label_matched,
+            retrospective_deadline,
             transitions,
             linked_pull_requests,
             standing,
@@ -1422,6 +1925,8 @@ fn evaluate_checked(
 
     tickets_without_approval.sort();
     tickets_without_approval.dedup();
+    tickets_retrospectively_approved.sort();
+    tickets_retrospectively_approved.dedup();
 
     let evaluated = judged
         .outcome(&normalized)
@@ -1433,15 +1938,18 @@ fn evaluate_checked(
             outcome: Outcome::from_contract(settled),
             coverage: coverage.state(),
             coverage_reasons: coverage.reasons().to_vec(),
-            missing_parameters: Vec::new(),
+            missing_parameters: runtime_missing_parameters,
             sampled_tickets: judged.sampled_tickets,
             approved: judged.approved,
+            retrospectively_approved: judged.retrospectively_approved,
             self_approved: judged.self_approved,
             unapproved: judged.unapproved,
             approved_after_implementation: judged.approved_after_implementation,
+            emergency_pending: judged.emergency_pending,
             undecided: judged.undecided,
             tickets: ticket_results,
             tickets_without_approval,
+            tickets_retrospectively_approved,
         },
         judged,
     ))
@@ -1463,12 +1971,15 @@ pub(crate) fn assess_parameters(inputs: &Inputs, parameters: &Parameters) -> Ass
             missing_parameters: Vec::new(),
             sampled_tickets: 0,
             approved: 0,
+            retrospectively_approved: 0,
             self_approved: 0,
             unapproved: 0,
             approved_after_implementation: 0,
+            emergency_pending: 0,
             undecided: 0,
             tickets: Vec::new(),
             tickets_without_approval: Vec::new(),
+            tickets_retrospectively_approved: Vec::new(),
         })
 }
 
@@ -1479,6 +1990,21 @@ fn judge_tickets(judged: &Judged<'_>) -> Option<ContractOutcome> {
     let inputs = serde_json::from_value::<JudgedInputs>(judged.judged.clone())
         .ok()
         .filter(JudgedInputs::consistent)?;
+    let parameters = Parameters::from_settings(&judged.settings);
+    inputs.outcome(&parameters)
+}
+
+fn judge_tickets_v1(judged: &Judged<'_>) -> Option<ContractOutcome> {
+    if !judged.settings.conforms(PARAMETERS_V1.parameters) {
+        return None;
+    }
+    let inputs = serde_json::from_value::<JudgedInputs>(judged.judged.clone())
+        .ok()
+        .filter(|counts| {
+            counts.retrospectively_approved == 0
+                && counts.emergency_pending == 0
+                && counts.consistent()
+        })?;
     let parameters = Parameters::from_settings(&judged.settings);
     inputs.outcome(&parameters)
 }
@@ -1546,11 +2072,24 @@ fn ticket_observation(ticket: &TicketResult, observed_at: DateTime<Utc>) -> Obse
     } else {
         format!("ticket-{}-{}", ticket.identifier, ticket.issue_id)
     };
+    let emergency_text = match (
+        ticket.emergency_label_matched.as_deref(),
+        ticket.retrospective_deadline,
+    ) {
+        (Some(matched), Some(deadline)) => format!(
+            "; emergency label '{matched}', retrospective deadline {}",
+            when(Some(deadline))
+        ),
+        (Some(matched), None) if ticket.standing == TicketStanding::SettingNotSet => {
+            format!("; emergency label '{matched}' (retrospective window unset)")
+        }
+        _ => String::new(),
+    };
     Observation {
         key: obs_key,
         label,
         detail: format!(
-            "Requester {}; approver {}; approved {}; implemented {}; {} state transitions; linked PRs: {pr_text}. {}",
+            "Requester {}; approver {}; approved {}; implemented {}{emergency_text}; {} state transitions; linked PRs: {pr_text}. {}",
             actor_text(ticket.requester.as_ref()),
             actor_text(ticket.approver.as_ref()),
             when(ticket.approval_at),
@@ -1626,12 +2165,15 @@ pub fn result(
         .and_then(|days| Duration::try_days(i64::from(days)))
         .and_then(|window| finished_at.checked_sub_signed(window));
 
-    let summary_detail = if !assessment.missing_parameters.is_empty() && !overlapping.is_empty() {
+    let summary_detail = if !assessment.missing_parameters.is_empty()
+        && !overlapping.is_empty()
+        && assessment.sampled_tickets == 0
+    {
         format!(
             "Required Linear approval test settings are unset or invalid, and approved workflow states overlap implemented workflow states ({}), so issues could not be judged.",
             overlapping.join(", ")
         )
-    } else if !assessment.missing_parameters.is_empty() {
+    } else if !assessment.missing_parameters.is_empty() && assessment.sampled_tickets == 0 {
         "Required Linear approval test settings are unset or invalid, so issues could not be judged."
             .to_owned()
     } else if !overlapping.is_empty() {
@@ -1646,6 +2188,19 @@ pub fn result(
     } else if assessment.sampled_tickets == 0 {
         "No implemented change or access issues were sampled in the configured Linear teams and audit period; empty listings stay insufficient evidence because private teams or label filters can hide issues."
             .to_owned()
+    } else if assessment.retrospectively_approved > 0 || assessment.emergency_pending > 0 {
+        format!(
+            "{} of {} sampled Linear issues passed ({} pre-implementation, {} retrospective emergency approval); {} self-approved, {} unapproved, {} approved after implementation, {} awaiting retrospective approval, {} undecided.",
+            assessment.approved.saturating_add(assessment.retrospectively_approved),
+            assessment.sampled_tickets,
+            assessment.approved,
+            assessment.retrospectively_approved,
+            assessment.self_approved,
+            assessment.unapproved,
+            assessment.approved_after_implementation,
+            assessment.emergency_pending,
+            assessment.undecided,
+        )
     } else {
         format!(
             "{} of {} sampled Linear issues have an independent pre-implementation transition into an approved workflow state; {} self-approved, {} unapproved, {} approved after implementation, {} undecided.",
@@ -1735,8 +2290,10 @@ pub fn result(
             0u8
         } else if ticket.standing.is_undecided() {
             1u8
-        } else {
+        } else if ticket.standing == TicketStanding::RetrospectivelyApproved {
             2u8
+        } else {
+            3u8
         };
         (
             priority,
@@ -1745,9 +2302,10 @@ pub fn result(
         )
     });
 
-    let description = if !assessment.missing_parameters.is_empty()
+    let description = if (!assessment.missing_parameters.is_empty()
         || !overlapping.is_empty()
-        || (inputs.listing_error.is_some() && assessment.sampled_tickets == 0)
+        || inputs.listing_error.is_some())
+        && assessment.sampled_tickets == 0
     {
         "Linear change and access approvals could not be judged because required settings were unset or overlapping, or the issue listing was unreadable."
             .to_owned()
@@ -1760,6 +2318,37 @@ pub fn result(
 
     let keeping = |kept: usize| {
         let mut observations = facts.clone();
+        if !assessment.tickets_retrospectively_approved.is_empty() {
+            let shown_retro: Vec<&str> = listed[..kept]
+                .iter()
+                .filter(|ticket| ticket.standing == TicketStanding::RetrospectivelyApproved)
+                .map(|ticket| ticket.identifier.as_str())
+                .collect();
+            let total_retro = assessment.tickets_retrospectively_approved.len();
+            let detail = if shown_retro.len() == total_retro {
+                format!(
+                    "{total_retro} sampled issue(s) passed only through retrospective emergency approval: {}.",
+                    shown_retro.join(", "),
+                )
+            } else if shown_retro.is_empty() {
+                format!(
+                    "{total_retro} sampled issue(s) passed only through retrospective emergency approval; the run's receipt holds each of them."
+                )
+            } else {
+                format!(
+                    "{total_retro} sampled issue(s) passed only through retrospective emergency approval ({} listed below: {}; the run's receipt holds all of them).",
+                    shown_retro.len(),
+                    shown_retro.join(", "),
+                )
+            };
+            observations.push(Observation {
+                key: "retrospective-approvals".to_owned(),
+                label: "Passed via retrospective emergency approval".to_owned(),
+                detail,
+                source: SOURCE.to_owned(),
+                observed_at: finished_at,
+            });
+        }
         observations.extend(
             listed[..kept]
                 .iter()
@@ -1864,10 +2453,18 @@ impl Receipt {
     /// are unnormalized, counts overflow, or the replayed assessment diverges from the stored
     /// assessment.
     pub fn replay(&self) -> Result<Assessment, ReplayError> {
+        let supported_version =
+            self.rule_version == RULE_VERSION || self.rule_version == RULE_VERSION_V1;
         if self.schema_version != SCHEMA_VERSION
             || self.rule_id != RULE_ID
-            || self.rule_version != RULE_VERSION
+            || !supported_version
             || self.collector_version != COLLECTOR_VERSION
+        {
+            return Err(ReplayError::UnsupportedVersion);
+        }
+        if self.rule_version == RULE_VERSION_V1
+            && (self.parameters.emergency_label.is_some()
+                || self.parameters.retrospective_approval_days.is_some())
         {
             return Err(ReplayError::UnsupportedVersion);
         }
@@ -1886,9 +2483,11 @@ impl Receipt {
     /// Re-evaluates the stored inputs offline under a caller-supplied [`Settings`] snapshot
     /// (for example to check whether the latest run still decides under updated settings).
     pub fn replay_with_settings(&self, settings: &Settings) -> Result<Assessment, ReplayError> {
+        let supported_version =
+            self.rule_version == RULE_VERSION || self.rule_version == RULE_VERSION_V1;
         if self.schema_version != SCHEMA_VERSION
             || self.rule_id != RULE_ID
-            || self.rule_version != RULE_VERSION
+            || !supported_version
             || self.collector_version != COLLECTOR_VERSION
         {
             return Err(ReplayError::UnsupportedVersion);

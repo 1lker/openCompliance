@@ -46,7 +46,8 @@ pub const USER_SCOPE: &str = "read:jira-user";
 pub const SCOPES: [&str; 3] = [WORK_SCOPE, SERVICEDESK_SCOPE, USER_SCOPE];
 
 pub const RULE_ID: &str = "jira.change-and-access-approvals";
-pub const RULE_VERSION: &str = "jira.change-and-access-approvals@1";
+pub const RULE_VERSION_V1: &str = "jira.change-and-access-approvals@1";
+pub const RULE_VERSION: &str = "jira.change-and-access-approvals@2";
 pub const SOURCE: &str = "Jira Cloud and Jira Service Management API";
 pub const COLLECTOR_VERSION: &str = "jira-collector@1";
 
@@ -58,20 +59,41 @@ pub const RULE: RuleIdentity = RuleIdentity {
     check_prefix: "jira-change-and-access-approvals",
     record_addressed: true,
     title: "Jira Cloud change and access request approvals",
+    statement: "Each sampled change or access request in Jira Cloud and Jira Service Management has an independent approval before implementation, or is an emergency change approved retrospectively within the operator's window.",
+};
+
+/// Historical `@1` rule identity retained for offline replay of previously exported bundles.
+pub const RULE_V1: RuleIdentity = RuleIdentity {
+    id: RULE_ID,
+    version: RULE_VERSION_V1,
+    provider: Provider::Jira,
+    permissions: &SCOPES,
+    check_prefix: "jira-change-and-access-approvals",
+    record_addressed: true,
+    title: "Jira Cloud change and access request approvals",
     statement: "Each sampled change or access request in Jira Cloud and Jira Service Management has an approval by someone other than the requester before its implemented status.",
 };
 
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "Implemented change and access request tickets in the operator-configured Jira Cloud projects within the audit period.",
-    how_to_fix: "For Jira Service Management (service_desk) projects, require every JSM approval gate to be independently approved before tickets transition to an implemented status. For other Jira project types (such as Jira Software or Business), configure approved_statuses and require an independent workflow transition into an approved status before implementation. When evidence is insufficient, grant the read-only Jira scopes needed for your project types (read:jira-work and read:jira-user, plus read:servicedesk-request for service_desk projects), confirm Browse projects and issue security level access, configure this test's settings, and run the check again.",
-    versions: &[RuleVersion {
-        version: RULE_VERSION,
-        checks: "Verifies that each sampled Jira ticket implemented within the audit period received independent approval before implementation. Lists issues in configured Jira Cloud projects (GET /rest/api/3/search/jql), reads native status transitions (GET /rest/api/3/issue/{key}/changelog), reads Jira Service Management approval records for service_desk projects (GET /rest/servicedeskapi/request/{key}/approval), evaluates workflow status transitions against approved_statuses for other project types, and reads linked pull requests (GET /rest/api/3/issue/{key}/remotelink).",
-        passes_when: "All required settings are configured (with approved_statuses disjoint from implemented_statuses), every listing, changelog, required approval, and remote link read completed in full (or Jira Issue Linking is disabled on the site), at least one implemented ticket was sampled in the audit period, and every sampled ticket received independent pre-implementation approval under its project type's rule (every JSM approval gate independently approved for service_desk projects, or latest pre-implementation workflow transition into approved_statuses for other project types).",
-        fails_when: "At least one sampled ticket was self-approved by its requester, implemented without a completed independent approval (no approval recorded, pending, or unsuperseded declined gate on service_desk projects; no qualifying transition into approved_statuses on other projects), or approved only after reaching an implemented status.",
-        insufficient_when: "Required test settings are unset, invalid, or overlapping (including approved_statuses unset when sampling non-service_desk projects), the token is unreadable or refused (HTTP 401), a required read scope is missing (HTTP 403), Jira rate-limits requests (HTTP 429) or is unavailable (including HTTP 404 on remote links or missing projectTypeKey), pagination is incomplete or inconsistent, a service_desk ticket returns HTTP 404 from the JSM approval endpoint, requester or approver identity is missing, or zero implemented tickets were sampled in the audit period.",
-    }],
+    how_to_fix: "For Jira Service Management (service_desk) projects, require every JSM approval gate to be independently approved before tickets transition to an implemented status. For other Jira project types (such as Jira Software or Business), configure approved_statuses and require an independent workflow transition into an approved status before implementation. For emergency changes approved afterwards, configure both emergency_label and retrospective_approval_days and ensure each labeled emergency ticket receives independent approval within that window. When evidence is insufficient, grant the read-only Jira scopes needed for your project types (read:jira-work and read:jira-user, plus read:servicedesk-request for service_desk projects), confirm Browse projects and issue security level access, configure this test's settings, and run the check again.",
+    versions: &[
+        RuleVersion {
+            version: RULE_VERSION,
+            checks: "Verifies that each sampled Jira ticket has independent pre-implementation approval, or retrospective emergency approval within the configured window. Lists issues and labels in configured Jira Cloud projects (GET /rest/api/3/search/jql), reads native status transitions (GET /rest/api/3/issue/{key}/changelog), reads Jira Service Management approval records for service_desk projects (GET /rest/servicedeskapi/request/{key}/approval), evaluates workflow status transitions against approved_statuses for other project types, applies emergency_label and retrospective_approval_days to post-implementation approvals on emergency tickets, and reads linked pull requests (GET /rest/api/3/issue/{key}/remotelink).",
+            passes_when: "All required settings are configured (with approved_statuses disjoint from implemented_statuses), every listing, changelog, required approval, and remote link read completed in full (or Jira Issue Linking is disabled on the site), at least one implemented ticket was sampled in the audit period, and every sampled ticket received independent pre-implementation approval under its project type's rule or (when both emergency_label and retrospective_approval_days are configured) carries emergency_label and received independent retrospective approval within retrospective_approval_days of implementation.",
+            fails_when: "At least one sampled ticket was self-approved by its requester, implemented without a completed independent approval (no approval recorded, pending, or unsuperseded declined gate on service_desk projects; no qualifying transition into approved_statuses on other projects), approved only after reaching an implemented status without qualifying under emergency retrospective approval, or is a labeled emergency ticket whose retrospective approval window expired without independent approval.",
+            insufficient_when: "Required test settings are unset, invalid, or overlapping (including approved_statuses unset when sampling non-service_desk projects, or only one of emergency_label and retrospective_approval_days set when evaluating a ticket without pre-implementation approval), a labeled emergency ticket is still inside its retrospective approval window awaiting independent approval, the token is unreadable or refused (HTTP 401), a required read scope is missing (HTTP 403), Jira rate-limits requests (HTTP 429) or is unavailable (including HTTP 404 on remote links or missing projectTypeKey), pagination is incomplete or inconsistent, a service_desk ticket returns HTTP 404 from the JSM approval endpoint, requester or approver identity is missing, or zero implemented tickets were sampled in the audit period.",
+        },
+        RuleVersion {
+            version: RULE_VERSION_V1,
+            checks: "Verifies that each sampled Jira ticket implemented within the audit period received independent approval before implementation. Lists issues in configured Jira Cloud projects (GET /rest/api/3/search/jql), reads native status transitions (GET /rest/api/3/issue/{key}/changelog), reads Jira Service Management approval records for service_desk projects (GET /rest/servicedeskapi/request/{key}/approval), evaluates workflow status transitions against approved_statuses for other project types, and reads linked pull requests (GET /rest/api/3/issue/{key}/remotelink).",
+            passes_when: "All required settings are configured (with approved_statuses disjoint from implemented_statuses), every listing, changelog, required approval, and remote link read completed in full (or Jira Issue Linking is disabled on the site), at least one implemented ticket was sampled in the audit period, and every sampled ticket received independent pre-implementation approval under its project type's rule (every JSM approval gate independently approved for service_desk projects, or latest pre-implementation workflow transition into approved_statuses for other project types).",
+            fails_when: "At least one sampled ticket was self-approved by its requester, implemented without a completed independent approval (no approval recorded, pending, or unsuperseded declined gate on service_desk projects; no qualifying transition into approved_statuses on other projects), or approved only after reaching an implemented status.",
+            insufficient_when: "Required test settings are unset, invalid, or overlapping (including approved_statuses unset when sampling non-service_desk projects), the token is unreadable or refused (HTTP 401), a required read scope is missing (HTTP 403), Jira rate-limits requests (HTTP 429) or is unavailable (including HTTP 404 on remote links or missing projectTypeKey), pagination is incomplete or inconsistent, a service_desk ticket returns HTTP 404 from the JSM approval endpoint, requester or approver identity is missing, or zero implemented tickets were sampled in the audit period.",
+        },
+    ],
 };
 
 /// Validates a Jira project key: starts with an ASCII letter followed by ASCII letters, digits, or
@@ -160,6 +182,44 @@ pub const LOOKBACK_DAYS: Parameter = Parameter {
     ignore_case: false,
 };
 
+/// Jira issue label marking an emergency change eligible for retrospective approval.
+/// Organization-specific, so it starts unset (no invented default).
+pub const EMERGENCY_LABEL: Parameter = Parameter {
+    key: "emergency_label",
+    label: "Emergency change label",
+    description: "Jira issue label marking an emergency change eligible for retrospective approval within retrospective_approval_days.",
+    kind: Kind::Label,
+    default: None,
+    valid_name: valid_jira_name,
+    name_hint: "emergency",
+    ignore_case: true,
+};
+
+/// Whole days after implementation in which a labeled emergency ticket must receive independent
+/// retrospective approval. No published source states a universal value, so it starts unset.
+pub const RETROSPECTIVE_APPROVAL_DAYS: Parameter = Parameter {
+    key: "retrospective_approval_days",
+    label: "Retrospective approval window",
+    description: "Whole days after implementation in which a labeled emergency ticket must receive independent retrospective approval.",
+    kind: Kind::Days,
+    default: None,
+    valid_name: test_settings::any_name,
+    name_hint: "",
+    ignore_case: false,
+};
+
+/// Historical `@1` parameter list retained for offline replay of exported `@1` bundles.
+pub const PARAMETERS_V1: RuleParameters = RuleParameters {
+    rule_id: RULE_V1.id,
+    parameters: &[
+        PROJECT_KEYS,
+        ISSUE_TYPES,
+        APPROVED_STATUSES,
+        IMPLEMENTED_STATUSES,
+        LOOKBACK_DAYS,
+    ],
+};
+
 /// All operator parameters of the Jira Cloud change and access approval rule.
 pub const PARAMETERS: RuleParameters = RuleParameters {
     rule_id: RULE.id,
@@ -169,6 +229,8 @@ pub const PARAMETERS: RuleParameters = RuleParameters {
         APPROVED_STATUSES,
         IMPLEMENTED_STATUSES,
         LOOKBACK_DAYS,
+        EMERGENCY_LABEL,
+        RETROSPECTIVE_APPROVAL_DAYS,
     ],
 };
 
@@ -191,6 +253,13 @@ pub const JUDGE: Judge = Judge {
     rule_id: RULE.id,
     rule_version: RULE.version,
     judge: judge_tickets,
+};
+
+/// Historical offline replay judge for [`RULE_V1`].
+pub const JUDGE_V1: Judge = Judge {
+    rule_id: RULE_V1.id,
+    rule_version: RULE_V1.version,
+    judge: judge_tickets_v1,
 };
 
 /// Why a Jira Cloud or Jira Service Management API call did not finish cleanly.
@@ -249,6 +318,16 @@ pub struct Parameters {
     /// Audit period in positive whole days (`1..=65535`); null while unset.
     #[schema(required = true)]
     pub lookback_days: Option<u32>,
+    /// Normalized lowercase Jira issue label marking an emergency change eligible for
+    /// retrospective approval (`None` while unset).
+    #[serde(default)]
+    #[schema(required = true)]
+    pub emergency_label: Option<String>,
+    /// Whole days after implementation in which a labeled emergency ticket must receive
+    /// independent retrospective approval (`0..=65535`); null while unset.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub retrospective_approval_days: Option<u32>,
 }
 
 fn normalize_names(names: &[String]) -> Vec<String> {
@@ -283,17 +362,26 @@ impl Parameters {
             .days(LOOKBACK_DAYS.key)
             .filter(|&days| days >= 1)
             .map(u32::from);
+        let emergency_label = settings
+            .label(EMERGENCY_LABEL.key)
+            .map(|label| normalize_token(&label));
+        let retrospective_approval_days = settings
+            .days(RETROSPECTIVE_APPROVAL_DAYS.key)
+            .map(u32::from);
         Self {
             project_keys,
             issue_types,
             approved_statuses,
             implemented_statuses,
             lookback_days,
+            emergency_label,
+            retrospective_approval_days,
         }
     }
 
     /// Returns an equivalent `Parameters` with all name lists trimmed, lowercased, sorted, and
-    /// deduplicated, and `lookback_days` clamped to valid positive `u16` range.
+    /// deduplicated, `emergency_label` trimmed and lowercased, and `lookback_days` clamped to valid
+    /// positive `u16` range.
     pub fn normalized(&self) -> Self {
         Self {
             project_keys: self.project_keys.as_deref().map(normalize_names),
@@ -303,6 +391,8 @@ impl Parameters {
             lookback_days: self
                 .lookback_days
                 .filter(|&days| days >= 1 && days <= u32::from(MAX_DAYS)),
+            emergency_label: self.emergency_label.as_deref().map(normalize_token),
+            retrospective_approval_days: self.retrospective_approval_days,
         }
     }
 
@@ -372,6 +462,16 @@ impl Parameters {
             .is_none_or(|days| days == 0 || days > u32::from(MAX_DAYS))
         {
             missing.push(LOOKBACK_DAYS.key);
+        }
+        if let Some(label) = self.emergency_label.as_deref()
+            && !valid_jira_name(label)
+        {
+            missing.push(EMERGENCY_LABEL.key);
+        }
+        if let Some(days) = self.retrospective_approval_days
+            && days > u32::from(MAX_DAYS)
+        {
+            missing.push(RETROSPECTIVE_APPROVAL_DAYS.key);
         }
         missing
     }
@@ -553,6 +653,8 @@ pub struct ObservedTicket {
     #[serde(default)]
     pub project_type_key: Option<String>,
     pub issue_type: String,
+    #[serde(default)]
+    pub labels: Vec<String>,
     pub title: String,
     pub current_status: String,
     pub created_at: Option<DateTime<Utc>>,
@@ -636,12 +738,19 @@ impl Outcome {
 pub enum TicketStanding {
     /// Approved by an account other than the requester at or before implementation.
     Approved,
+    /// Labeled emergency ticket approved by an account other than the requester after
+    /// implementation within `retrospective_approval_days`.
+    RetrospectivelyApproved,
     /// Approved by the requester (either before or after implementation).
     SelfApproved,
     /// Readable JSM request with no completed approval (empty list, pending, or declined).
     Unapproved,
-    /// Approved by an independent approver only after implementation.
+    /// Approved by an independent approver only after implementation (or after the retrospective
+    /// approval deadline for an emergency ticket).
     ApprovedAfterImplementation,
+    /// Labeled emergency ticket without independent approval yet while still inside
+    /// `retrospective_approval_days`.
+    EmergencyApprovalPending,
     /// JSM `/approval` endpoint returned HTTP 404 (non-JSM project or plan without approvals).
     ApprovalRecordUnavailable,
     /// Status transition changelog could not be read in full or had a timestamp anomaly.
@@ -653,8 +762,8 @@ pub enum TicketStanding {
     /// An approved JSM record or latest workflow approval transition lacks a completion timestamp
     /// or approving `accountId`.
     ApproverIdentityMissing,
-    /// Non-Service Management ticket could not be judged because `approved_statuses` is unset or
-    /// empty.
+    /// Required project or emergency setting (`approved_statuses`, `emergency_label`, or
+    /// `retrospective_approval_days`) is unset for this ticket.
     SettingNotSet,
 }
 
@@ -669,7 +778,8 @@ impl TicketStanding {
     pub fn is_undecided(self) -> bool {
         matches!(
             self,
-            Self::ApprovalRecordUnavailable
+            Self::EmergencyApprovalPending
+                | Self::ApprovalRecordUnavailable
                 | Self::UnreadableHistory
                 | Self::UnreadableApproval
                 | Self::MissingRequester
@@ -688,6 +798,8 @@ pub struct TicketResult {
     pub issue_id: String,
     pub project_key: String,
     pub issue_type: String,
+    #[serde(default)]
+    pub labels: Vec<String>,
     pub title: String,
     pub current_status: String,
     #[serde(default)]
@@ -701,6 +813,14 @@ pub struct TicketResult {
     pub approval_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
     pub implemented_at: Option<DateTime<Utc>>,
+    /// Configured emergency label matched on this ticket, if any.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub emergency_label_matched: Option<String>,
+    /// Retrospective approval deadline applied to this emergency ticket, if any.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub retrospective_deadline: Option<DateTime<Utc>>,
     pub transitions: Vec<StatusTransition>,
     pub linked_pull_requests: Vec<LinkedPullRequest>,
     pub standing: TicketStanding,
@@ -719,9 +839,15 @@ pub struct Assessment {
     pub missing_parameters: Vec<String>,
     pub sampled_tickets: u32,
     pub approved: u32,
+    /// Sampled emergency tickets that passed only through retrospective approval.
+    #[serde(default)]
+    pub retrospectively_approved: u32,
     pub self_approved: u32,
     pub unapproved: u32,
     pub approved_after_implementation: u32,
+    /// Sampled emergency tickets still inside their retrospective approval window.
+    #[serde(default)]
+    pub emergency_pending: u32,
     pub undecided: u32,
     /// True when Jira Cloud returned HTTP 403 on `/remotelink` because global Issue Linking is
     /// disabled on the site.
@@ -730,6 +856,9 @@ pub struct Assessment {
     pub tickets: Vec<TicketResult>,
     /// Sorted keys of sampled tickets that failed approval checks.
     pub tickets_without_approval: Vec<String>,
+    /// Sorted keys of sampled emergency tickets that passed only through retrospective approval.
+    #[serde(default)]
+    pub tickets_retrospectively_approved: Vec<String>,
 }
 
 /// Compact `O(1)` judged summary attached to [`CheckResult`] so portable exports always fit within
@@ -740,9 +869,13 @@ pub struct JudgedInputs {
     pub judged: bool,
     pub sampled_tickets: u32,
     pub approved: u32,
+    #[serde(default)]
+    pub retrospectively_approved: u32,
     pub self_approved: u32,
     pub unapproved: u32,
     pub approved_after_implementation: u32,
+    #[serde(default)]
+    pub emergency_pending: u32,
     pub undecided: u32,
     #[serde(default)]
     pub jsm_approval_tickets: u32,
@@ -756,18 +889,22 @@ impl JudgedInputs {
         if !self.judged {
             return self.sampled_tickets == 0
                 && self.approved == 0
+                && self.retrospectively_approved == 0
                 && self.self_approved == 0
                 && self.unapproved == 0
                 && self.approved_after_implementation == 0
+                && self.emergency_pending == 0
                 && self.undecided == 0
                 && self.jsm_approval_tickets == 0
                 && self.workflow_transition_tickets == 0;
         }
         let Some(sum) = self
             .approved
-            .checked_add(self.self_approved)
+            .checked_add(self.retrospectively_approved)
+            .and_then(|n| n.checked_add(self.self_approved))
             .and_then(|n| n.checked_add(self.unapproved))
             .and_then(|n| n.checked_add(self.approved_after_implementation))
+            .and_then(|n| n.checked_add(self.emergency_pending))
             .and_then(|n| n.checked_add(self.undecided))
         else {
             return false;
@@ -796,6 +933,19 @@ impl JudgedInputs {
         if !self.judged {
             return Some(ContractOutcome::InsufficientEvidence);
         }
+        let emergency_active = normalized.emergency_label.is_some()
+            && normalized.retrospective_approval_days.is_some();
+        if !emergency_active && (self.retrospectively_approved > 0 || self.emergency_pending > 0) {
+            return None;
+        }
+        if normalized.emergency_label.is_none()
+            && normalized.retrospective_approval_days.is_some()
+            && (self.self_approved > 0
+                || self.unapproved > 0
+                || self.approved_after_implementation > 0)
+        {
+            return None;
+        }
         if !normalized.has_approved_statuses() {
             let rule_sum = self
                 .jsm_approval_tickets
@@ -810,6 +960,7 @@ impl JudgedInputs {
             return Some(ContractOutcome::Failed);
         }
         if (self.workflow_transition_tickets > 0 && !normalized.has_approved_statuses())
+            || self.emergency_pending > 0
             || self.undecided > 0
             || self.sampled_tickets == 0
         {
@@ -1279,11 +1430,573 @@ fn evaluate_jsm_gate<'a>(
     JsmGateVerdict::Approved { at, actor }
 }
 
+#[derive(Clone, Copy)]
+enum EmergencyPolicy<'a> {
+    /// Both `emergency_label` and `retrospective_approval_days` are unset, or `emergency_label`
+    /// is set and this ticket does not carry it.
+    Inactive,
+    /// `retrospective_approval_days` is set while `emergency_label` is unset: any ticket lacking
+    /// valid pre-implementation approval is undecided (`SettingNotSet`, missing `emergency_label`).
+    MissingLabel,
+    /// `emergency_label` is set and matched on this ticket while `retrospective_approval_days` is
+    /// unset: if lacking valid pre-implementation approval, undecided (`SettingNotSet`, missing
+    /// `retrospective_approval_days`).
+    MissingDays { matched_label: &'a str },
+    /// Both emergency settings are set and this ticket carries `matched_label`.
+    Active {
+        matched_label: &'a str,
+        window: Duration,
+        observed_at: DateTime<Utc>,
+    },
+}
+
+#[derive(Clone, Copy)]
+struct EmergencyContext<'a> {
+    matched_label: &'a str,
+    deadline: DateTime<Utc>,
+    approval_upper: DateTime<Utc>,
+    observed_at: DateTime<Utc>,
+}
+
+fn matched_emergency_label<'a>(
+    labels: &[String],
+    parameters: &'a Parameters,
+) -> Option<&'a str> {
+    let configured = parameters.emergency_label.as_deref()?;
+    labels
+        .iter()
+        .any(|label| normalize_token(label) == configured)
+        .then_some(configured)
+}
+
+fn ticket_emergency_policy<'a>(
+    matched_label: Option<&'a str>,
+    parameters: &'a Parameters,
+    observed_at: DateTime<Utc>,
+) -> Result<EmergencyPolicy<'a>, ReplayError> {
+    match (
+        parameters.emergency_label.as_deref(),
+        parameters.retrospective_approval_days,
+    ) {
+        (None, None) => Ok(EmergencyPolicy::Inactive),
+        (None, Some(_)) => Ok(EmergencyPolicy::MissingLabel),
+        (Some(_), None) => Ok(match matched_label {
+            Some(label) => EmergencyPolicy::MissingDays {
+                matched_label: label,
+            },
+            None => EmergencyPolicy::Inactive,
+        }),
+        (Some(_), Some(days)) => match matched_label {
+            Some(label) => {
+                let window =
+                    Duration::try_days(i64::from(days)).ok_or(ReplayError::CountOverflow)?;
+                Ok(EmergencyPolicy::Active {
+                    matched_label: label,
+                    window,
+                    observed_at,
+                })
+            }
+            None => Ok(EmergencyPolicy::Inactive),
+        },
+    }
+}
+
+enum JsmEmergencyRecordEval<'a> {
+    Pending,
+    Declined {
+        completed_at: Option<DateTime<Utc>>,
+        missing_created_at: bool,
+    },
+    IndependentPreImpl {
+        at: DateTime<Utc>,
+        actor: &'a Actor,
+    },
+    IndependentRetroTimely {
+        at: DateTime<Utc>,
+        actor: &'a Actor,
+    },
+    IndependentRetroLate {
+        at: DateTime<Utc>,
+        actor: &'a Actor,
+    },
+    SelfApproved {
+        at: DateTime<Utc>,
+        actor: &'a Actor,
+    },
+    MissingIdentity,
+    MissingCreatedAt,
+}
+
+enum JsmEmergencyGateVerdict<'a> {
+    SelfApproved {
+        at: DateTime<Utc>,
+        actor: &'a Actor,
+        reason: String,
+    },
+    Unapproved {
+        reason: String,
+    },
+    ApprovedAfterImplementation {
+        at: DateTime<Utc>,
+        actor: &'a Actor,
+        reason: String,
+    },
+    ApproverIdentityMissing {
+        reason: String,
+    },
+    EmergencyApprovalPending {
+        at: Option<DateTime<Utc>>,
+        actor: Option<&'a Actor>,
+        reason: String,
+    },
+    RetrospectivelyApproved {
+        at: DateTime<Utc>,
+        actor: &'a Actor,
+    },
+    ApprovedPreImpl {
+        at: DateTime<Utc>,
+        actor: &'a Actor,
+    },
+}
+
+fn classify_jsm_record_emergency<'a>(
+    record: &'a ApprovalRecord,
+    requester_id: &str,
+    implemented_at: DateTime<Utc>,
+    approval_upper: DateTime<Utc>,
+    require_created_at: bool,
+) -> JsmEmergencyRecordEval<'a> {
+    match record.final_decision {
+        ApprovalDecision::Pending => JsmEmergencyRecordEval::Pending,
+        ApprovalDecision::Declined => JsmEmergencyRecordEval::Declined {
+            completed_at: record.completed_at,
+            missing_created_at: require_created_at && record.created_at.is_none(),
+        },
+        ApprovalDecision::Approved => {
+            let Some(completed_at) = record.completed_at else {
+                return JsmEmergencyRecordEval::MissingIdentity;
+            };
+            let actors = approved_actors(record);
+            if actors.is_empty() {
+                return JsmEmergencyRecordEval::MissingIdentity;
+            }
+            let mut independent: Vec<&Actor> = actors
+                .iter()
+                .copied()
+                .filter(|actor| actor.account_id.trim() != requester_id)
+                .collect();
+            independent.sort_by(|a, b| a.account_id.cmp(&b.account_id));
+            let mut self_actors: Vec<&Actor> = actors
+                .iter()
+                .copied()
+                .filter(|actor| actor.account_id.trim() == requester_id)
+                .collect();
+            self_actors.sort_by(|a, b| a.account_id.cmp(&b.account_id));
+
+            if let Some(&actor) = independent.first() {
+                if require_created_at && record.created_at.is_none() {
+                    JsmEmergencyRecordEval::MissingCreatedAt
+                } else if completed_at <= implemented_at {
+                    JsmEmergencyRecordEval::IndependentPreImpl {
+                        at: completed_at,
+                        actor,
+                    }
+                } else if completed_at <= approval_upper {
+                    JsmEmergencyRecordEval::IndependentRetroTimely {
+                        at: completed_at,
+                        actor,
+                    }
+                } else {
+                    JsmEmergencyRecordEval::IndependentRetroLate {
+                        at: completed_at,
+                        actor,
+                    }
+                }
+            } else {
+                JsmEmergencyRecordEval::SelfApproved {
+                    at: completed_at,
+                    actor: self_actors[0],
+                }
+            }
+        }
+    }
+}
+
+fn evaluate_jsm_gate_emergency<'a>(
+    records: &[&'a ApprovalRecord],
+    requester_id: &str,
+    implemented_at: DateTime<Utc>,
+    require_created_at: bool,
+    ctx: EmergencyContext<'_>,
+) -> JsmEmergencyGateVerdict<'a> {
+    let evals: Vec<JsmEmergencyRecordEval<'a>> = records
+        .iter()
+        .map(|rec| {
+            classify_jsm_record_emergency(
+                rec,
+                requester_id,
+                implemented_at,
+                ctx.approval_upper,
+                require_created_at,
+            )
+        })
+        .collect();
+    let deadline_text = when(Some(ctx.deadline));
+    let within_window = ctx.observed_at <= ctx.deadline;
+
+    let latest_valid_pre: Option<(DateTime<Utc>, &'a Actor)> = evals
+        .iter()
+        .filter_map(|eval| match *eval {
+            JsmEmergencyRecordEval::IndependentPreImpl { at, actor } => Some((at, actor)),
+            _ => None,
+        })
+        .max_by_key(|(at, actor)| (*at, Reverse(actor.account_id.as_str())));
+
+    let latest_valid_retro: Option<(DateTime<Utc>, &'a Actor)> = evals
+        .iter()
+        .filter_map(|eval| match *eval {
+            JsmEmergencyRecordEval::IndependentRetroTimely { at, actor } => Some((at, actor)),
+            _ => None,
+        })
+        .max_by_key(|(at, actor)| (*at, Reverse(actor.account_id.as_str())));
+
+    let latest_valid_any: Option<(DateTime<Utc>, &'a Actor)> = evals
+        .iter()
+        .filter_map(|eval| match *eval {
+            JsmEmergencyRecordEval::IndependentPreImpl { at, actor }
+            | JsmEmergencyRecordEval::IndependentRetroTimely { at, actor } => Some((at, actor)),
+            _ => None,
+        })
+        .max_by_key(|(at, actor)| (*at, Reverse(actor.account_id.as_str())));
+
+    let latest_late: Option<(DateTime<Utc>, &'a Actor)> = evals
+        .iter()
+        .filter_map(|eval| match *eval {
+            JsmEmergencyRecordEval::IndependentRetroLate { at, actor } => Some((at, actor)),
+            _ => None,
+        })
+        .max_by_key(|(at, actor)| (*at, Reverse(actor.account_id.as_str())));
+
+    let earliest_self: Option<(DateTime<Utc>, &'a Actor)> = evals
+        .iter()
+        .filter_map(|eval| match *eval {
+            JsmEmergencyRecordEval::SelfApproved { at, actor } => Some((at, actor)),
+            _ => None,
+        })
+        .min_by_key(|(at, actor)| (*at, actor.account_id.as_str()));
+
+    if evals
+        .iter()
+        .any(|eval| matches!(eval, JsmEmergencyRecordEval::Pending))
+    {
+        return if within_window {
+            JsmEmergencyGateVerdict::EmergencyApprovalPending {
+                at: None,
+                actor: None,
+                reason: format!(
+                    "Emergency ticket (label '{}') has a pending Jira Service Management approval gate; awaits independent retrospective approval until {deadline_text}.",
+                    ctx.matched_label,
+                ),
+            }
+        } else {
+            JsmEmergencyGateVerdict::Unapproved {
+                reason: format!(
+                    "Emergency ticket (label '{}') passed its retrospective approval deadline ({deadline_text}) with a Jira Service Management approval gate still pending.",
+                    ctx.matched_label,
+                ),
+            }
+        };
+    }
+
+    let has_unsuperseded_declined = evals.iter().any(|eval| match *eval {
+        JsmEmergencyRecordEval::Declined { completed_at, .. } => {
+            !matches!((completed_at, latest_valid_any), (Some(d_at), Some((v_at, _))) if v_at > d_at)
+        }
+        _ => false,
+    });
+    if has_unsuperseded_declined {
+        let late_supersedes_all_declines = latest_late.is_some()
+            && evals.iter().all(|eval| match *eval {
+                JsmEmergencyRecordEval::Declined { completed_at, .. } => {
+                    matches!((completed_at, latest_late), (Some(d_at), Some((l_at, _))) if l_at > d_at)
+                }
+                _ => true,
+            });
+        if late_supersedes_all_declines
+            && let Some((at, actor)) = latest_late
+        {
+            return JsmEmergencyGateVerdict::ApprovedAfterImplementation {
+                at,
+                actor,
+                reason: format!(
+                    "Emergency ticket (label '{}') received independent Jira Service Management approval only after the retrospective approval deadline ({deadline_text}).",
+                    ctx.matched_label,
+                ),
+            };
+        }
+        return if within_window {
+            JsmEmergencyGateVerdict::EmergencyApprovalPending {
+                at: None,
+                actor: None,
+                reason: format!(
+                    "Emergency ticket (label '{}') has a declined Jira Service Management approval gate not yet superseded by an independent approval; awaits retrospective approval until {deadline_text}.",
+                    ctx.matched_label,
+                ),
+            }
+        } else {
+            JsmEmergencyGateVerdict::Unapproved {
+                reason: format!(
+                    "Emergency ticket (label '{}') passed its retrospective approval deadline ({deadline_text}) with a declined Jira Service Management approval gate not superseded by a timely independent approval.",
+                    ctx.matched_label,
+                ),
+            }
+        };
+    }
+
+    if evals.iter().any(|eval| {
+        matches!(
+            eval,
+            JsmEmergencyRecordEval::MissingIdentity
+                | JsmEmergencyRecordEval::MissingCreatedAt
+                | JsmEmergencyRecordEval::Declined {
+                    missing_created_at: true,
+                    ..
+                }
+        )
+    }) {
+        return if within_window {
+            JsmEmergencyGateVerdict::ApproverIdentityMissing {
+                reason: format!(
+                    "Emergency ticket (label '{}') has a Jira Service Management approval record missing completion, creation, or approver identity metadata; awaits verifiable independent retrospective approval until {deadline_text}.",
+                    ctx.matched_label,
+                ),
+            }
+        } else {
+            JsmEmergencyGateVerdict::Unapproved {
+                reason: format!(
+                    "Emergency ticket (label '{}') passed its retrospective approval deadline ({deadline_text}) without a verifiable independent Jira Service Management approval.",
+                    ctx.matched_label,
+                ),
+            }
+        };
+    }
+
+    if let Some((at, actor)) = latest_valid_retro {
+        return JsmEmergencyGateVerdict::RetrospectivelyApproved { at, actor };
+    }
+
+    if let Some((at, actor)) = latest_valid_pre
+        && earliest_self.is_none()
+    {
+        return JsmEmergencyGateVerdict::ApprovedPreImpl { at, actor };
+    }
+
+    if let Some((at, actor)) = latest_late {
+        return JsmEmergencyGateVerdict::ApprovedAfterImplementation {
+            at,
+            actor,
+            reason: format!(
+                "Emergency ticket (label '{}') received independent Jira Service Management approval only after the retrospective approval deadline ({deadline_text}).",
+                ctx.matched_label,
+            ),
+        };
+    }
+
+    if let Some((at, actor)) = earliest_self {
+        return if within_window {
+            JsmEmergencyGateVerdict::EmergencyApprovalPending {
+                at: Some(at),
+                actor: Some(actor),
+                reason: format!(
+                    "Emergency ticket (label '{}') only has self-approval by the requester; awaits independent Jira Service Management retrospective approval until {deadline_text}.",
+                    ctx.matched_label,
+                ),
+            }
+        } else {
+            JsmEmergencyGateVerdict::SelfApproved {
+                at,
+                actor,
+                reason: format!(
+                    "Emergency ticket (label '{}') passed its retrospective approval deadline ({deadline_text}) with only self-approval by the requester.",
+                    ctx.matched_label,
+                ),
+            }
+        };
+    }
+
+    if within_window {
+        JsmEmergencyGateVerdict::EmergencyApprovalPending {
+            at: None,
+            actor: None,
+            reason: format!(
+                "Emergency ticket (label '{}') awaits independent Jira Service Management retrospective approval until {deadline_text}.",
+                ctx.matched_label,
+            ),
+        }
+    } else {
+        JsmEmergencyGateVerdict::Unapproved {
+            reason: format!(
+                "Emergency ticket (label '{}') passed its retrospective approval deadline ({deadline_text}) without an independent Jira Service Management approval.",
+                ctx.matched_label,
+            ),
+        }
+    }
+}
+
+fn evaluate_jsm_active_records_emergency(
+    active_records: &[&ApprovalRecord],
+    requester_id: &str,
+    implemented_at: DateTime<Utc>,
+    require_created_at: bool,
+    ctx: EmergencyContext<'_>,
+) -> (TicketStanding, Option<Actor>, Option<DateTime<Utc>>, String) {
+    let mut gates: BTreeMap<JsmGateKey, Vec<&ApprovalRecord>> = BTreeMap::new();
+    for (index, &record) in active_records.iter().enumerate() {
+        let gate_key = match record
+            .name
+            .as_deref()
+            .map(normalize_token)
+            .filter(|name| !name.is_empty())
+        {
+            Some(name) => JsmGateKey::Named(name),
+            None => JsmGateKey::Unnamed(index),
+        };
+        gates.entry(gate_key).or_default().push(record);
+    }
+
+    let verdicts: Vec<JsmEmergencyGateVerdict<'_>> = gates
+        .values()
+        .map(|gate| {
+            evaluate_jsm_gate_emergency(gate, requester_id, implemented_at, require_created_at, ctx)
+        })
+        .collect();
+
+    if let Some((at, actor, reason)) = verdicts
+        .iter()
+        .filter_map(|verdict| match verdict {
+            JsmEmergencyGateVerdict::SelfApproved { at, actor, reason } => {
+                Some((*at, *actor, reason))
+            }
+            _ => None,
+        })
+        .min_by_key(|&(at, actor, reason)| (at, actor.account_id.as_str(), reason.as_str()))
+    {
+        return (
+            TicketStanding::SelfApproved,
+            Some(actor.clone()),
+            Some(at),
+            reason.clone(),
+        );
+    }
+
+    if let Some(reason) = verdicts
+        .iter()
+        .filter_map(|verdict| match verdict {
+            JsmEmergencyGateVerdict::Unapproved { reason } => Some(reason),
+            _ => None,
+        })
+        .min()
+    {
+        return (TicketStanding::Unapproved, None, None, reason.clone());
+    }
+
+    if let Some((at, actor, reason)) = verdicts
+        .iter()
+        .filter_map(|verdict| match verdict {
+            JsmEmergencyGateVerdict::ApprovedAfterImplementation { at, actor, reason } => {
+                Some((*at, *actor, reason))
+            }
+            _ => None,
+        })
+        .max_by_key(|(at, actor, _)| (*at, Reverse(actor.account_id.as_str())))
+    {
+        return (
+            TicketStanding::ApprovedAfterImplementation,
+            Some(actor.clone()),
+            Some(at),
+            reason.clone(),
+        );
+    }
+
+    if let Some(reason) = verdicts
+        .iter()
+        .filter_map(|verdict| match verdict {
+            JsmEmergencyGateVerdict::ApproverIdentityMissing { reason } => Some(reason),
+            _ => None,
+        })
+        .min()
+    {
+        return (
+            TicketStanding::ApproverIdentityMissing,
+            None,
+            None,
+            reason.clone(),
+        );
+    }
+
+    if let Some((at, actor, reason)) = verdicts
+        .iter()
+        .filter_map(|verdict| match verdict {
+            JsmEmergencyGateVerdict::EmergencyApprovalPending { at, actor, reason } => {
+                Some((*at, *actor, reason))
+            }
+            _ => None,
+        })
+        .min_by_key(|(_, _, reason)| reason.as_str())
+    {
+        return (
+            TicketStanding::EmergencyApprovalPending,
+            actor.cloned(),
+            at,
+            reason.clone(),
+        );
+    }
+
+    if let Some((at, actor)) = verdicts
+        .iter()
+        .filter_map(|verdict| match *verdict {
+            JsmEmergencyGateVerdict::RetrospectivelyApproved { at, actor } => Some((at, actor)),
+            _ => None,
+        })
+        .max_by_key(|(at, actor)| (*at, Reverse(actor.account_id.as_str())))
+    {
+        return (
+            TicketStanding::RetrospectivelyApproved,
+            Some(actor.clone()),
+            Some(at),
+            format!(
+                "Emergency ticket (label '{}') retrospectively approved via Jira Service Management approval record by someone other than the requester before the retrospective deadline ({}).",
+                ctx.matched_label,
+                when(Some(ctx.deadline)),
+            ),
+        );
+    }
+
+    let (at, actor) = verdicts
+        .iter()
+        .filter_map(|verdict| match *verdict {
+            JsmEmergencyGateVerdict::ApprovedPreImpl { at, actor } => Some((at, actor)),
+            _ => None,
+        })
+        .max_by_key(|(at, actor)| (*at, Reverse(actor.account_id.as_str())))
+        .expect("non-empty JSM emergency gates without failures must have an approval");
+
+    (
+        TicketStanding::Approved,
+        Some(actor.clone()),
+        Some(at),
+        "Approved via Jira Service Management approval record by someone other than the requester before implementation."
+            .to_owned(),
+    )
+}
+
 struct CycleOutcome {
     standing: TicketStanding,
     approver: Option<Actor>,
     approval_at: Option<DateTime<Utc>>,
     implemented_at: DateTime<Utc>,
+    retrospective_deadline: Option<DateTime<Utc>>,
+    missing_parameter: Option<&'static str>,
     reason: String,
 }
 
@@ -1294,6 +2007,9 @@ fn aggregate_cycle_outcomes(mut outcomes: Vec<CycleOutcome>) -> CycleOutcome {
         TicketStanding::ApprovedAfterImplementation,
         TicketStanding::UnreadableHistory,
         TicketStanding::ApproverIdentityMissing,
+        TicketStanding::SettingNotSet,
+        TicketStanding::EmergencyApprovalPending,
+        TicketStanding::RetrospectivelyApproved,
     ] {
         if let Some(pos) = outcomes.iter().position(|cycle| cycle.standing == target) {
             return outcomes.swap_remove(pos);
@@ -1414,24 +2130,38 @@ fn evaluate_jsm_active_records(
     )
 }
 
-fn evaluate_jsm_cycle(
-    records: &[ApprovalRecord],
-    requester_id: &str,
+struct JsmCycleBounds {
     cycle_impl: DateTime<Utc>,
     cycle_prior: Option<DateTime<Utc>>,
     cycle_reopen: Option<DateTime<Utc>>,
     next_impl: Option<DateTime<Utc>>,
     next_reopen: Option<DateTime<Utc>>,
-) -> CycleOutcome {
+}
+
+fn evaluate_jsm_cycle(
+    records: &[ApprovalRecord],
+    requester_id: &str,
+    bounds: JsmCycleBounds,
+    emergency: EmergencyPolicy<'_>,
+) -> Result<CycleOutcome, ReplayError> {
+    let JsmCycleBounds {
+        cycle_impl,
+        cycle_prior,
+        cycle_reopen,
+        next_impl,
+        next_reopen,
+    } = bounds;
     if cycle_prior.is_some() && cycle_reopen.is_none() {
-        return CycleOutcome {
+        return Ok(CycleOutcome {
             standing: TicketStanding::UnreadableHistory,
             approver: None,
             approval_at: None,
             implemented_at: cycle_impl,
+            retrospective_deadline: None,
+            missing_parameter: None,
             reason: "Ticket re-entered an implemented status without a recorded transition out of implemented statuses, so post-reopen approval cannot be verified."
                 .to_owned(),
-        };
+        });
     }
 
     let require_created_at = cycle_prior.is_some();
@@ -1509,12 +2239,119 @@ fn evaluate_jsm_cycle(
         }
     };
 
-    CycleOutcome {
-        standing,
-        approver,
-        approval_at,
-        implemented_at: cycle_impl,
-        reason,
+    if standing == TicketStanding::Approved {
+        return Ok(CycleOutcome {
+            standing,
+            approver,
+            approval_at,
+            implemented_at: cycle_impl,
+            retrospective_deadline: None,
+            missing_parameter: None,
+            reason,
+        });
+    }
+
+    match emergency {
+        EmergencyPolicy::Inactive => Ok(CycleOutcome {
+            standing,
+            approver,
+            approval_at,
+            implemented_at: cycle_impl,
+            retrospective_deadline: None,
+            missing_parameter: None,
+            reason,
+        }),
+        EmergencyPolicy::MissingLabel => Ok(CycleOutcome {
+            standing: TicketStanding::SettingNotSet,
+            approver: None,
+            approval_at: None,
+            implemented_at: cycle_impl,
+            retrospective_deadline: None,
+            missing_parameter: Some(EMERGENCY_LABEL.key),
+            reason: "Ticket lacks independent pre-implementation approval and emergency_label is not set, so emergency retrospective approval eligibility cannot be determined."
+                .to_owned(),
+        }),
+        EmergencyPolicy::MissingDays { matched_label } => Ok(CycleOutcome {
+            standing: TicketStanding::SettingNotSet,
+            approver: None,
+            approval_at: None,
+            implemented_at: cycle_impl,
+            retrospective_deadline: None,
+            missing_parameter: Some(RETROSPECTIVE_APPROVAL_DAYS.key),
+            reason: format!(
+                "Ticket carries emergency label '{matched_label}' and lacks independent pre-implementation approval, but retrospective_approval_days is not set."
+            ),
+        }),
+        EmergencyPolicy::Active {
+            matched_label,
+            window,
+            observed_at,
+        } => {
+            let deadline = cycle_impl
+                .checked_add_signed(window)
+                .ok_or(ReplayError::CountOverflow)?;
+            let approval_upper = next_impl.map_or(deadline, |next| deadline.min(next));
+            let ctx = EmergencyContext {
+                matched_label,
+                deadline,
+                approval_upper,
+                observed_at,
+            };
+            let emergency_records: Vec<&ApprovalRecord> = match next_impl {
+                Some(next_at) => records
+                    .iter()
+                    .filter(|record| {
+                        !from_earlier_cycle(record)
+                            && (record.created_at.is_some_and(|cr| cr <= cycle_impl)
+                                || record.completed_at.is_some_and(|co| co <= next_at))
+                    })
+                    .collect(),
+                None => records
+                    .iter()
+                    .filter(|record| !from_earlier_cycle(record))
+                    .collect(),
+            };
+            let (e_standing, e_approver, e_approval_at, e_reason) = if emergency_records.is_empty()
+            {
+                let deadline_text = when(Some(deadline));
+                if observed_at <= deadline {
+                    (
+                        TicketStanding::EmergencyApprovalPending,
+                        None,
+                        None,
+                        format!(
+                            "Emergency ticket (label '{matched_label}') awaits independent Jira Service Management retrospective approval until {deadline_text}."
+                        ),
+                    )
+                } else {
+                    (
+                        TicketStanding::Unapproved,
+                        None,
+                        None,
+                        format!(
+                            "Emergency ticket (label '{matched_label}') passed its retrospective approval deadline ({deadline_text}) without an independent Jira Service Management approval."
+                        ),
+                    )
+                }
+            } else {
+                evaluate_jsm_active_records_emergency(
+                    &emergency_records,
+                    requester_id,
+                    cycle_impl,
+                    require_created_at,
+                    ctx,
+                )
+            };
+            Ok(CycleOutcome {
+                standing: e_standing,
+                approver: e_approver,
+                approval_at: e_approval_at,
+                implemented_at: cycle_impl,
+                retrospective_deadline: Some(deadline),
+                missing_parameter: None,
+                reason: e_reason,
+            })
+        }
     }
 }
 
@@ -1525,30 +2362,33 @@ fn evaluate_jsm_cycles(
     requester_id: &str,
     entries: &[DateTime<Utc>],
     first_in_window_idx: usize,
-) -> CycleOutcome {
-    let outcomes: Vec<CycleOutcome> = (first_in_window_idx..entries.len())
-        .map(|idx| {
-            let cycle_impl = entries[idx];
-            let cycle_prior = idx.checked_sub(1).map(|prev| entries[prev]);
-            let cycle_reopen = cycle_prior.and_then(|prior| {
-                first_reopen_exit_between(transitions, implemented_statuses, prior, cycle_impl)
-            });
-            let next_impl = entries.get(idx + 1).copied();
-            let next_reopen = next_impl.and_then(|next| {
-                first_reopen_exit_between(transitions, implemented_statuses, cycle_impl, next)
-            });
-            evaluate_jsm_cycle(
-                records,
-                requester_id,
+    emergency: EmergencyPolicy<'_>,
+) -> Result<CycleOutcome, ReplayError> {
+    let mut outcomes = Vec::with_capacity(entries.len().saturating_sub(first_in_window_idx));
+    for idx in first_in_window_idx..entries.len() {
+        let cycle_impl = entries[idx];
+        let cycle_prior = idx.checked_sub(1).map(|prev| entries[prev]);
+        let cycle_reopen = cycle_prior.and_then(|prior| {
+            first_reopen_exit_between(transitions, implemented_statuses, prior, cycle_impl)
+        });
+        let next_impl = entries.get(idx + 1).copied();
+        let next_reopen = next_impl.and_then(|next| {
+            first_reopen_exit_between(transitions, implemented_statuses, cycle_impl, next)
+        });
+        outcomes.push(evaluate_jsm_cycle(
+            records,
+            requester_id,
+            JsmCycleBounds {
                 cycle_impl,
                 cycle_prior,
                 cycle_reopen,
                 next_impl,
                 next_reopen,
-            )
-        })
-        .collect();
-    aggregate_cycle_outcomes(outcomes)
+            },
+            emergency,
+        )?);
+    }
+    Ok(aggregate_cycle_outcomes(outcomes))
 }
 
 fn actor_id(actor: Option<&Actor>) -> Option<&str> {
@@ -1577,7 +2417,8 @@ fn evaluate_workflow_cycle(
     cycle_impl: DateTime<Utc>,
     cycle_prior: Option<DateTime<Utc>>,
     next_impl: Option<DateTime<Utc>>,
-) -> CycleOutcome {
+    emergency: EmergencyPolicy<'_>,
+) -> Result<CycleOutcome, ReplayError> {
     let pre_impl: Vec<&StatusTransition> = all_approval_transitions
         .iter()
         .copied()
@@ -1586,6 +2427,9 @@ fn evaluate_workflow_cycle(
                 && transition.created_at <= cycle_impl
         })
         .collect();
+
+    let mut pre_impl_failure: Option<CycleOutcome> = None;
+    let mut pre_impl_self: Option<(DateTime<Utc>, Actor)> = None;
 
     if !pre_impl.is_empty() {
         let latest_at = pre_impl.iter().map(|t| t.created_at).max().unwrap();
@@ -1601,45 +2445,272 @@ fn evaluate_workflow_cycle(
             .collect();
         self_actors.sort_by(|a, b| a.account_id.cmp(&b.account_id));
         if let Some(&actor) = self_actors.first() {
-            return CycleOutcome {
+            pre_impl_self = Some((latest_at, actor.clone()));
+            pre_impl_failure = Some(CycleOutcome {
                 standing: TicketStanding::SelfApproved,
                 approver: Some(actor.clone()),
                 approval_at: Some(latest_at),
                 implemented_at: cycle_impl,
+                retrospective_deadline: None,
+                missing_parameter: None,
                 reason: "Self-approved by the ticket requester via Jira workflow status transition before implementation; an independent approver is required."
                     .to_owned(),
-            };
-        }
-
-        if latest
+            });
+        } else if latest
             .iter()
             .any(|transition| actor_id(transition.author.as_ref()).is_none())
         {
-            return CycleOutcome {
+            pre_impl_failure = Some(CycleOutcome {
                 standing: TicketStanding::ApproverIdentityMissing,
                 approver: None,
                 approval_at: None,
                 implemented_at: cycle_impl,
+                retrospective_deadline: None,
+                missing_parameter: None,
                 reason: "The latest pre-implementation Jira workflow status transition into an approved status lacked an author accountId."
                     .to_owned(),
-            };
+            });
+        } else {
+            let mut independent: Vec<&Actor> = latest
+                .iter()
+                .filter_map(|transition| transition.author.as_ref())
+                .filter(|actor| actor_id(Some(actor)).is_some_and(|id| id != requester_id))
+                .collect();
+            independent.sort_by(|a, b| a.account_id.cmp(&b.account_id));
+            let actor = independent[0];
+            return Ok(CycleOutcome {
+                standing: TicketStanding::Approved,
+                approver: Some(actor.clone()),
+                approval_at: Some(latest_at),
+                implemented_at: cycle_impl,
+                retrospective_deadline: None,
+                missing_parameter: None,
+                reason: "Approved via Jira workflow status transition by someone other than the requester before implementation."
+                    .to_owned(),
+            });
         }
+    }
 
-        let mut independent: Vec<&Actor> = latest
-            .iter()
-            .filter_map(|transition| transition.author.as_ref())
-            .filter(|actor| actor_id(Some(actor)).is_some_and(|id| id != requester_id))
-            .collect();
-        independent.sort_by(|a, b| a.account_id.cmp(&b.account_id));
-        let actor = independent[0];
-        return CycleOutcome {
-            standing: TicketStanding::Approved,
-            approver: Some(actor.clone()),
-            approval_at: Some(latest_at),
-            implemented_at: cycle_impl,
-            reason: "Approved via Jira workflow status transition by someone other than the requester before implementation."
-                .to_owned(),
-        };
+    match emergency {
+        EmergencyPolicy::MissingLabel => {
+            return Ok(CycleOutcome {
+                standing: TicketStanding::SettingNotSet,
+                approver: None,
+                approval_at: None,
+                implemented_at: cycle_impl,
+                retrospective_deadline: None,
+                missing_parameter: Some(EMERGENCY_LABEL.key),
+                reason: "Ticket lacks independent pre-implementation approval and emergency_label is not set, so emergency retrospective approval eligibility cannot be determined."
+                    .to_owned(),
+            });
+        }
+        EmergencyPolicy::MissingDays { matched_label } => {
+            return Ok(CycleOutcome {
+                standing: TicketStanding::SettingNotSet,
+                approver: None,
+                approval_at: None,
+                implemented_at: cycle_impl,
+                retrospective_deadline: None,
+                missing_parameter: Some(RETROSPECTIVE_APPROVAL_DAYS.key),
+                reason: format!(
+                    "Ticket carries emergency label '{matched_label}' and lacks independent pre-implementation approval, but retrospective_approval_days is not set."
+                ),
+            });
+        }
+        EmergencyPolicy::Active {
+            matched_label,
+            window,
+            observed_at,
+        } => {
+            let deadline = cycle_impl
+                .checked_add_signed(window)
+                .ok_or(ReplayError::CountOverflow)?;
+            let deadline_text = when(Some(deadline));
+            let approval_upper = next_impl.map_or(deadline, |next| deadline.min(next));
+            let in_window_retro: Vec<&StatusTransition> = all_approval_transitions
+                .iter()
+                .copied()
+                .filter(|transition| {
+                    transition.created_at > cycle_impl && transition.created_at <= approval_upper
+                })
+                .collect();
+
+            let mut self_fallback = pre_impl_self;
+            if !in_window_retro.is_empty() {
+                let latest_at = in_window_retro.iter().map(|t| t.created_at).max().unwrap();
+                let latest: Vec<&StatusTransition> = in_window_retro
+                    .into_iter()
+                    .filter(|transition| transition.created_at == latest_at)
+                    .collect();
+
+                let mut self_actors: Vec<&Actor> = latest
+                    .iter()
+                    .filter_map(|transition| transition.author.as_ref())
+                    .filter(|actor| actor_id(Some(actor)) == Some(requester_id))
+                    .collect();
+                self_actors.sort_by(|a, b| a.account_id.cmp(&b.account_id));
+                if let Some(&actor) = self_actors.first() {
+                    self_fallback = Some((latest_at, actor.clone()));
+                } else if latest
+                    .iter()
+                    .any(|transition| actor_id(transition.author.as_ref()).is_none())
+                {
+                    return Ok(if observed_at <= deadline {
+                        CycleOutcome {
+                            standing: TicketStanding::ApproverIdentityMissing,
+                            approver: None,
+                            approval_at: None,
+                            implemented_at: cycle_impl,
+                            retrospective_deadline: Some(deadline),
+                            missing_parameter: None,
+                            reason: format!(
+                                "Emergency ticket (label '{matched_label}') has a post-implementation Jira workflow transition into an approved status without an author accountId; awaits verifiable independent retrospective approval until {deadline_text}."
+                            ),
+                        }
+                    } else {
+                        CycleOutcome {
+                            standing: TicketStanding::Unapproved,
+                            approver: None,
+                            approval_at: None,
+                            implemented_at: cycle_impl,
+                            retrospective_deadline: Some(deadline),
+                            missing_parameter: None,
+                            reason: format!(
+                                "Emergency ticket (label '{matched_label}') passed its retrospective approval deadline ({deadline_text}) without a verifiable independent Jira workflow status approval."
+                            ),
+                        }
+                    });
+                } else {
+                    let mut independent: Vec<&Actor> = latest
+                        .iter()
+                        .filter_map(|transition| transition.author.as_ref())
+                        .filter(|actor| actor_id(Some(actor)).is_some_and(|id| id != requester_id))
+                        .collect();
+                    independent.sort_by(|a, b| a.account_id.cmp(&b.account_id));
+                    let actor = independent[0];
+                    return Ok(CycleOutcome {
+                        standing: TicketStanding::RetrospectivelyApproved,
+                        approver: Some(actor.clone()),
+                        approval_at: Some(latest_at),
+                        implemented_at: cycle_impl,
+                        retrospective_deadline: Some(deadline),
+                        missing_parameter: None,
+                        reason: format!(
+                            "Emergency ticket (label '{matched_label}') retrospectively approved via Jira workflow status transition by someone other than the requester before the retrospective deadline ({deadline_text})."
+                        ),
+                    });
+                }
+            }
+
+            let mut late_independent: Vec<(DateTime<Utc>, &Actor)> = all_approval_transitions
+                .iter()
+                .copied()
+                .filter(|transition| {
+                    transition.created_at > approval_upper
+                        && next_impl.is_none_or(|next_at| transition.created_at <= next_at)
+                })
+                .filter_map(|transition| {
+                    transition
+                        .author
+                        .as_ref()
+                        .filter(|actor| actor_id(Some(actor)).is_some_and(|id| id != requester_id))
+                        .map(|actor| (transition.created_at, actor))
+                })
+                .collect();
+            late_independent.sort_by(|a, b| (a.0, &a.1.account_id).cmp(&(b.0, &b.1.account_id)));
+            if let Some((at, actor)) = late_independent.first().copied() {
+                return Ok(CycleOutcome {
+                    standing: TicketStanding::ApprovedAfterImplementation,
+                    approver: Some(actor.clone()),
+                    approval_at: Some(at),
+                    implemented_at: cycle_impl,
+                    retrospective_deadline: Some(deadline),
+                    missing_parameter: None,
+                    reason: format!(
+                        "Emergency ticket (label '{matched_label}') received independent Jira workflow status approval only after the retrospective approval deadline ({deadline_text})."
+                    ),
+                });
+            }
+
+            if self_fallback.is_none() {
+                let mut late_self: Vec<(DateTime<Utc>, &Actor)> = all_approval_transitions
+                    .iter()
+                    .copied()
+                    .filter(|transition| {
+                        transition.created_at > approval_upper
+                            && next_impl.is_none_or(|next_at| transition.created_at <= next_at)
+                    })
+                    .filter_map(|transition| {
+                        transition
+                            .author
+                            .as_ref()
+                            .filter(|actor| actor_id(Some(actor)) == Some(requester_id))
+                            .map(|actor| (transition.created_at, actor))
+                    })
+                    .collect();
+                late_self.sort_by(|a, b| (a.0, &a.1.account_id).cmp(&(b.0, &b.1.account_id)));
+                if let Some((at, actor)) = late_self.first().copied() {
+                    self_fallback = Some((at, actor.clone()));
+                }
+            }
+
+            if observed_at <= deadline {
+                return Ok(match self_fallback {
+                    Some((at, actor)) => CycleOutcome {
+                        standing: TicketStanding::EmergencyApprovalPending,
+                        approver: Some(actor),
+                        approval_at: Some(at),
+                        implemented_at: cycle_impl,
+                        retrospective_deadline: Some(deadline),
+                        missing_parameter: None,
+                        reason: format!(
+                            "Emergency ticket (label '{matched_label}') only has self-approval by the requester; awaits independent Jira workflow status retrospective approval until {deadline_text}."
+                        ),
+                    },
+                    None => CycleOutcome {
+                        standing: TicketStanding::EmergencyApprovalPending,
+                        approver: None,
+                        approval_at: None,
+                        implemented_at: cycle_impl,
+                        retrospective_deadline: Some(deadline),
+                        missing_parameter: None,
+                        reason: format!(
+                            "Emergency ticket (label '{matched_label}') awaits independent Jira workflow status retrospective approval until {deadline_text}."
+                        ),
+                    },
+                });
+            }
+
+            return Ok(match self_fallback {
+                Some((at, actor)) => CycleOutcome {
+                    standing: TicketStanding::SelfApproved,
+                    approver: Some(actor),
+                    approval_at: Some(at),
+                    implemented_at: cycle_impl,
+                    retrospective_deadline: Some(deadline),
+                    missing_parameter: None,
+                    reason: format!(
+                        "Emergency ticket (label '{matched_label}') passed its retrospective approval deadline ({deadline_text}) with only self-approval by the requester."
+                    ),
+                },
+                None => CycleOutcome {
+                    standing: TicketStanding::Unapproved,
+                    approver: None,
+                    approval_at: None,
+                    implemented_at: cycle_impl,
+                    retrospective_deadline: Some(deadline),
+                    missing_parameter: None,
+                    reason: format!(
+                        "Emergency ticket (label '{matched_label}') passed its retrospective approval deadline ({deadline_text}) without an independent Jira workflow status approval."
+                    ),
+                },
+            });
+        }
+        EmergencyPolicy::Inactive => {
+            if let Some(failure) = pre_impl_failure {
+                return Ok(failure);
+            }
+        }
     }
 
     let mut post_impl: Vec<&StatusTransition> = all_approval_transitions
@@ -1673,14 +2744,16 @@ fn evaluate_workflow_cycle(
                 .all(|(_, actor)| actor.account_id.trim() == requester_id);
         if all_self {
             let (created_at, actor) = known_actors[0];
-            return CycleOutcome {
+            return Ok(CycleOutcome {
                 standing: TicketStanding::SelfApproved,
                 approver: Some(actor.clone()),
                 approval_at: Some(created_at),
                 implemented_at: cycle_impl,
+                retrospective_deadline: None,
+                missing_parameter: None,
                 reason: "Self-approved by the ticket requester via Jira workflow status transition after implementation; independent pre-implementation approval is required."
                     .to_owned(),
-            };
+            });
         }
         let independent_after = known_actors
             .into_iter()
@@ -1689,14 +2762,16 @@ fn evaluate_workflow_cycle(
             Some((at, actor)) => (at, Some(actor.clone())),
             None => (post_impl[0].created_at, None),
         };
-        return CycleOutcome {
+        return Ok(CycleOutcome {
             standing: TicketStanding::ApprovedAfterImplementation,
             approver: actor,
             approval_at: Some(created_at),
             implemented_at: cycle_impl,
+            retrospective_deadline: None,
+            missing_parameter: None,
             reason: "Approved via Jira workflow status transition only after the ticket reached an implemented status."
                 .to_owned(),
-        };
+        });
     }
 
     let reason = if cycle_prior.is_some() && !all_approval_transitions.is_empty() {
@@ -1706,13 +2781,15 @@ fn evaluate_workflow_cycle(
         "No Jira workflow status transition into an approved status was recorded before implementation."
             .to_owned()
     };
-    CycleOutcome {
+    Ok(CycleOutcome {
         standing: TicketStanding::Unapproved,
         approver: None,
         approval_at: None,
         implemented_at: cycle_impl,
+        retrospective_deadline: None,
+        missing_parameter: None,
         reason,
-    }
+    })
 }
 
 fn evaluate_workflow_cycles(
@@ -1721,25 +2798,26 @@ fn evaluate_workflow_cycles(
     requester_id: &str,
     entries: &[DateTime<Utc>],
     first_in_window_idx: usize,
-) -> CycleOutcome {
+    emergency: EmergencyPolicy<'_>,
+) -> Result<CycleOutcome, ReplayError> {
     let all_approval_transitions: Vec<&StatusTransition> = transitions
         .iter()
         .filter(|transition| is_workflow_approval_transition(transition, approved_statuses))
         .collect();
-    let outcomes: Vec<CycleOutcome> = (first_in_window_idx..entries.len())
-        .map(|idx| {
-            let cycle_prior = idx.checked_sub(1).map(|prev| entries[prev]);
-            let next_impl = entries.get(idx + 1).copied();
-            evaluate_workflow_cycle(
-                &all_approval_transitions,
-                requester_id,
-                entries[idx],
-                cycle_prior,
-                next_impl,
-            )
-        })
-        .collect();
-    aggregate_cycle_outcomes(outcomes)
+    let mut outcomes = Vec::with_capacity(entries.len().saturating_sub(first_in_window_idx));
+    for idx in first_in_window_idx..entries.len() {
+        let cycle_prior = idx.checked_sub(1).map(|prev| entries[prev]);
+        let next_impl = entries.get(idx + 1).copied();
+        outcomes.push(evaluate_workflow_cycle(
+            &all_approval_transitions,
+            requester_id,
+            entries[idx],
+            cycle_prior,
+            next_impl,
+            emergency,
+        )?);
+    }
+    Ok(aggregate_cycle_outcomes(outcomes))
 }
 
 fn approval_error_reason(error: SourceError) -> String {
@@ -1837,6 +2915,12 @@ fn record_approval_rule(
     }
 }
 
+fn push_unique(list: &mut Vec<String>, key: &str) {
+    if !list.iter().any(|existing| existing == key) {
+        list.push(key.to_owned());
+    }
+}
+
 fn evaluate_checked(
     inputs: &Inputs,
     parameters: &Parameters,
@@ -1869,13 +2953,16 @@ fn evaluate_checked(
                 missing_parameters,
                 sampled_tickets: 0,
                 approved: 0,
+                retrospectively_approved: 0,
                 self_approved: 0,
                 unapproved: 0,
                 approved_after_implementation: 0,
+                emergency_pending: 0,
                 undecided: 0,
                 issue_linking_disabled: false,
                 tickets: Vec::new(),
                 tickets_without_approval: Vec::new(),
+                tickets_retrospectively_approved: Vec::new(),
             },
             JudgedInputs::default(),
         ));
@@ -1893,13 +2980,16 @@ fn evaluate_checked(
                 missing_parameters: Vec::new(),
                 sampled_tickets: 0,
                 approved: 0,
+                retrospectively_approved: 0,
                 self_approved: 0,
                 unapproved: 0,
                 approved_after_implementation: 0,
+                emergency_pending: 0,
                 undecided: 0,
                 issue_linking_disabled: false,
                 tickets: Vec::new(),
                 tickets_without_approval: Vec::new(),
+                tickets_retrospectively_approved: Vec::new(),
             },
             JudgedInputs::default(),
         ));
@@ -1952,6 +3042,7 @@ fn evaluate_checked(
     };
     let mut ticket_results: Vec<TicketResult> = Vec::new();
     let mut tickets_without_approval: Vec<String> = Vec::new();
+    let mut tickets_retrospectively_approved: Vec<String> = Vec::new();
     let mut runtime_missing_parameters: Vec<String> = Vec::new();
     let mut issue_linking_disabled = false;
 
@@ -1964,6 +3055,10 @@ fn evaluate_checked(
         }
 
         let approval_rule = ticket.approval_rule();
+        let matched_label = matched_emergency_label(&ticket.labels, &normalized);
+        let emergency_policy =
+            ticket_emergency_policy(matched_label, &normalized, inputs.observed_at)?;
+        let emergency_label_matched = matched_label.map(str::to_owned);
 
         let transitions = match &ticket.changelog {
             ChangelogFetch::Ok { transitions } => {
@@ -1990,6 +3085,7 @@ fn evaluate_checked(
                     issue_id: ticket.issue_id.clone(),
                     project_key: ticket.project_key.clone(),
                     issue_type: ticket.issue_type.clone(),
+                    labels: ticket.labels.clone(),
                     title: ticket.title.clone(),
                     current_status: ticket.current_status.clone(),
                     approval_rule,
@@ -1997,6 +3093,8 @@ fn evaluate_checked(
                     approver: None,
                     approval_at: None,
                     implemented_at: None,
+                    emergency_label_matched,
+                    retrospective_deadline: None,
                     transitions: Vec::new(),
                     linked_pull_requests,
                     standing: TicketStanding::UnreadableHistory,
@@ -2032,6 +3130,7 @@ fn evaluate_checked(
                 issue_id: ticket.issue_id.clone(),
                 project_key: ticket.project_key.clone(),
                 issue_type: ticket.issue_type.clone(),
+                labels: ticket.labels.clone(),
                 title: ticket.title.clone(),
                 current_status: ticket.current_status.clone(),
                 approval_rule,
@@ -2039,6 +3138,8 @@ fn evaluate_checked(
                 approver: None,
                 approval_at: None,
                 implemented_at: None,
+                emergency_label_matched,
+                retrospective_deadline: None,
                 transitions,
                 linked_pull_requests,
                 standing: TicketStanding::UnreadableHistory,
@@ -2061,6 +3162,7 @@ fn evaluate_checked(
                 issue_id: ticket.issue_id.clone(),
                 project_key: ticket.project_key.clone(),
                 issue_type: ticket.issue_type.clone(),
+                labels: ticket.labels.clone(),
                 title: ticket.title.clone(),
                 current_status: ticket.current_status.clone(),
                 approval_rule,
@@ -2068,6 +3170,8 @@ fn evaluate_checked(
                 approver: None,
                 approval_at: None,
                 implemented_at: Some(future_ts),
+                emergency_label_matched,
+                retrospective_deadline: None,
                 transitions,
                 linked_pull_requests,
                 standing: TicketStanding::UnreadableHistory,
@@ -2096,6 +3200,7 @@ fn evaluate_checked(
                 issue_id: ticket.issue_id.clone(),
                 project_key: ticket.project_key.clone(),
                 issue_type: ticket.issue_type.clone(),
+                labels: ticket.labels.clone(),
                 title: ticket.title.clone(),
                 current_status: ticket.current_status.clone(),
                 approval_rule,
@@ -2103,6 +3208,8 @@ fn evaluate_checked(
                 approver: None,
                 approval_at: None,
                 implemented_at: Some(default_implemented_at),
+                emergency_label_matched,
+                retrospective_deadline: None,
                 transitions,
                 linked_pull_requests,
                 standing: TicketStanding::MissingRequester,
@@ -2112,7 +3219,7 @@ fn evaluate_checked(
             continue;
         };
 
-        let (standing, approver, approval_at, implemented_at, reason) = match approval_rule {
+        let evaluated = match approval_rule {
             Some(ApprovalRule::JsmApprovalRecord) => match &ticket.approvals {
                 ApprovalFetch::Ok { records } => {
                     let evaluated = evaluate_jsm_cycles(
@@ -2122,68 +3229,70 @@ fn evaluate_checked(
                         requester_id,
                         &entries,
                         first_in_window_idx,
-                    );
+                        emergency_policy,
+                    )?;
                     if evaluated.standing == TicketStanding::UnreadableHistory {
                         coverage = coverage.and(true, CoverageReason::SourceUnavailable);
                     }
-                    (
-                        evaluated.standing,
-                        evaluated.approver,
-                        evaluated.approval_at,
-                        evaluated.implemented_at,
-                        evaluated.reason,
-                    )
+                    if let Some(missing_key) = evaluated.missing_parameter {
+                        coverage = coverage.and(true, CoverageReason::SettingNotSet);
+                        push_unique(&mut runtime_missing_parameters, missing_key);
+                    }
+                    evaluated
                 }
                 ApprovalFetch::NotServiceDeskRequest => {
                     coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-                    (
-                        TicketStanding::ApprovalRecordUnavailable,
-                        None,
-                        None,
-                        default_implemented_at,
-                        "Jira Service Management returned HTTP 404 for this ticket's approval record (not a JSM customer request or the site's JSM plan does not expose /approval)."
+                    CycleOutcome {
+                        standing: TicketStanding::ApprovalRecordUnavailable,
+                        approver: None,
+                        approval_at: None,
+                        implemented_at: default_implemented_at,
+                        retrospective_deadline: None,
+                        missing_parameter: None,
+                        reason: "Jira Service Management returned HTTP 404 for this ticket's approval record (not a JSM customer request or the site's JSM plan does not expose /approval)."
                             .to_owned(),
-                    )
+                    }
                 }
                 ApprovalFetch::Error { error } => {
                     coverage = coverage.and(true, coverage_reason(*error));
-                    (
-                        TicketStanding::UnreadableApproval,
-                        None,
-                        None,
-                        default_implemented_at,
-                        approval_error_reason(*error),
-                    )
+                    CycleOutcome {
+                        standing: TicketStanding::UnreadableApproval,
+                        approver: None,
+                        approval_at: None,
+                        implemented_at: default_implemented_at,
+                        retrospective_deadline: None,
+                        missing_parameter: None,
+                        reason: approval_error_reason(*error),
+                    }
                 }
                 ApprovalFetch::NotRequested => {
                     coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-                    (
-                        TicketStanding::UnreadableApproval,
-                        None,
-                        None,
-                        default_implemented_at,
-                        "Jira Service Management approval records were not collected for this ticket."
+                    CycleOutcome {
+                        standing: TicketStanding::UnreadableApproval,
+                        approver: None,
+                        approval_at: None,
+                        implemented_at: default_implemented_at,
+                        retrospective_deadline: None,
+                        missing_parameter: None,
+                        reason: "Jira Service Management approval records were not collected for this ticket."
                             .to_owned(),
-                    )
+                    }
                 }
             },
             Some(ApprovalRule::WorkflowStatusTransition) => {
                 if !normalized.has_approved_statuses() {
                     coverage = coverage.and(true, CoverageReason::SettingNotSet);
-                    if !runtime_missing_parameters
-                        .iter()
-                        .any(|key| key == APPROVED_STATUSES.key)
-                    {
-                        runtime_missing_parameters.push(APPROVED_STATUSES.key.to_owned());
-                    }
-                    (
-                        TicketStanding::SettingNotSet,
-                        None,
-                        None,
-                        default_implemented_at,
-                        "Approved statuses (approved_statuses) is not set; non-Service Management projects require approved_statuses to verify workflow-transition approvals."
+                    push_unique(&mut runtime_missing_parameters, APPROVED_STATUSES.key);
+                    CycleOutcome {
+                        standing: TicketStanding::SettingNotSet,
+                        approver: None,
+                        approval_at: None,
+                        implemented_at: default_implemented_at,
+                        retrospective_deadline: None,
+                        missing_parameter: Some(APPROVED_STATUSES.key),
+                        reason: "Approved statuses (approved_statuses) is not set; non-Service Management projects require approved_statuses to verify workflow-transition approvals."
                             .to_owned(),
-                    )
+                    }
                 } else {
                     let evaluated = evaluate_workflow_cycles(
                         &transitions,
@@ -2191,31 +3300,46 @@ fn evaluate_checked(
                         requester_id,
                         &entries,
                         first_in_window_idx,
-                    );
-                    (
-                        evaluated.standing,
-                        evaluated.approver,
-                        evaluated.approval_at,
-                        evaluated.implemented_at,
-                        evaluated.reason,
-                    )
+                        emergency_policy,
+                    )?;
+                    if let Some(missing_key) = evaluated.missing_parameter {
+                        coverage = coverage.and(true, CoverageReason::SettingNotSet);
+                        push_unique(&mut runtime_missing_parameters, missing_key);
+                    }
+                    evaluated
                 }
             }
             None => {
                 coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-                (
-                    TicketStanding::UnreadableApproval,
-                    None,
-                    None,
-                    default_implemented_at,
-                    "Jira Cloud did not return projectTypeKey for this ticket, so the approval rule cannot be determined."
+                CycleOutcome {
+                    standing: TicketStanding::UnreadableApproval,
+                    approver: None,
+                    approval_at: None,
+                    implemented_at: default_implemented_at,
+                    retrospective_deadline: None,
+                    missing_parameter: None,
+                    reason: "Jira Cloud did not return projectTypeKey for this ticket, so the approval rule cannot be determined."
                         .to_owned(),
-                )
+                }
             }
         };
 
+        let CycleOutcome {
+            standing,
+            approver,
+            approval_at,
+            implemented_at,
+            retrospective_deadline,
+            missing_parameter: _,
+            reason,
+        } = evaluated;
+
         match standing {
             TicketStanding::Approved => checked_inc(&mut judged.approved)?,
+            TicketStanding::RetrospectivelyApproved => {
+                checked_inc(&mut judged.retrospectively_approved)?;
+                tickets_retrospectively_approved.push(ticket.key.clone());
+            }
             TicketStanding::SelfApproved => {
                 checked_inc(&mut judged.self_approved)?;
                 tickets_without_approval.push(ticket.key.clone());
@@ -2227,6 +3351,9 @@ fn evaluate_checked(
             TicketStanding::ApprovedAfterImplementation => {
                 checked_inc(&mut judged.approved_after_implementation)?;
                 tickets_without_approval.push(ticket.key.clone());
+            }
+            TicketStanding::EmergencyApprovalPending => {
+                checked_inc(&mut judged.emergency_pending)?;
             }
             TicketStanding::ApprovalRecordUnavailable
             | TicketStanding::UnreadableHistory
@@ -2243,6 +3370,7 @@ fn evaluate_checked(
             issue_id: ticket.issue_id.clone(),
             project_key: ticket.project_key.clone(),
             issue_type: ticket.issue_type.clone(),
+            labels: ticket.labels.clone(),
             title: ticket.title.clone(),
             current_status: ticket.current_status.clone(),
             approval_rule,
@@ -2250,6 +3378,8 @@ fn evaluate_checked(
             approver,
             approval_at,
             implemented_at: Some(implemented_at),
+            emergency_label_matched,
+            retrospective_deadline,
             transitions,
             linked_pull_requests,
             standing,
@@ -2259,6 +3389,8 @@ fn evaluate_checked(
 
     tickets_without_approval.sort();
     tickets_without_approval.dedup();
+    tickets_retrospectively_approved.sort();
+    tickets_retrospectively_approved.dedup();
 
     let evaluated = judged
         .outcome(&normalized)
@@ -2273,13 +3405,16 @@ fn evaluate_checked(
             missing_parameters: runtime_missing_parameters,
             sampled_tickets: judged.sampled_tickets,
             approved: judged.approved,
+            retrospectively_approved: judged.retrospectively_approved,
             self_approved: judged.self_approved,
             unapproved: judged.unapproved,
             approved_after_implementation: judged.approved_after_implementation,
+            emergency_pending: judged.emergency_pending,
             undecided: judged.undecided,
             issue_linking_disabled,
             tickets: ticket_results,
             tickets_without_approval,
+            tickets_retrospectively_approved,
         },
         judged,
     ))
@@ -2301,13 +3436,16 @@ pub(crate) fn assess_parameters(inputs: &Inputs, parameters: &Parameters) -> Ass
             missing_parameters: Vec::new(),
             sampled_tickets: 0,
             approved: 0,
+            retrospectively_approved: 0,
             self_approved: 0,
             unapproved: 0,
             approved_after_implementation: 0,
+            emergency_pending: 0,
             undecided: 0,
             issue_linking_disabled: false,
             tickets: Vec::new(),
             tickets_without_approval: Vec::new(),
+            tickets_retrospectively_approved: Vec::new(),
         })
 }
 
@@ -2318,6 +3456,21 @@ fn judge_tickets(judged: &Judged<'_>) -> Option<ContractOutcome> {
     let inputs = serde_json::from_value::<JudgedInputs>(judged.judged.clone())
         .ok()
         .filter(JudgedInputs::consistent)?;
+    let parameters = Parameters::from_settings(&judged.settings);
+    inputs.outcome(&parameters)
+}
+
+fn judge_tickets_v1(judged: &Judged<'_>) -> Option<ContractOutcome> {
+    if !judged.settings.conforms(PARAMETERS_V1.parameters) {
+        return None;
+    }
+    let inputs = serde_json::from_value::<JudgedInputs>(judged.judged.clone())
+        .ok()
+        .filter(|counts| {
+            counts.retrospectively_approved == 0
+                && counts.emergency_pending == 0
+                && counts.consistent()
+        })?;
     let parameters = Parameters::from_settings(&judged.settings);
     inputs.outcome(&parameters)
 }
@@ -2396,11 +3549,24 @@ fn ticket_observation(
     } else {
         format!("ticket-{}-{}", ticket.key, ticket.issue_id)
     };
+    let emergency_text = match (
+        ticket.emergency_label_matched.as_deref(),
+        ticket.retrospective_deadline,
+    ) {
+        (Some(matched), Some(deadline)) => format!(
+            "; emergency label '{matched}', retrospective deadline {}",
+            when(Some(deadline))
+        ),
+        (Some(matched), None) if ticket.standing == TicketStanding::SettingNotSet => {
+            format!("; emergency label '{matched}' (retrospective window unset)")
+        }
+        _ => String::new(),
+    };
     Observation {
         key: obs_key,
         label,
         detail: format!(
-            "{rule_text}; requester {}; approver {}; approved {}; implemented {}; {} status transitions; linked PRs: {pr_text}. {}",
+            "{rule_text}; requester {}; approver {}; approved {}; implemented {}{emergency_text}; {} status transitions; linked PRs: {pr_text}. {}",
             actor_text(ticket.requester.as_ref()),
             actor_text(ticket.approver.as_ref()),
             when(ticket.approval_at),
@@ -2483,6 +3649,21 @@ pub fn result(
     } else if assessment.sampled_tickets == 0 {
         "No implemented change or access tickets were sampled in the configured projects and audit period; empty listings stay insufficient evidence because Browse projects or issue security levels can hide issues."
             .to_owned()
+    } else if assessment.retrospectively_approved > 0 || assessment.emergency_pending > 0 {
+        format!(
+            "{} of {} sampled Jira tickets passed ({} pre-implementation, {} retrospective emergency approval; {} JSM approval record, {} workflow status transition); {} self-approved, {} unapproved, {} approved after implementation, {} awaiting retrospective approval, {} undecided.",
+            assessment.approved.saturating_add(assessment.retrospectively_approved),
+            assessment.sampled_tickets,
+            assessment.approved,
+            assessment.retrospectively_approved,
+            judged_inputs.jsm_approval_tickets,
+            judged_inputs.workflow_transition_tickets,
+            assessment.self_approved,
+            assessment.unapproved,
+            assessment.approved_after_implementation,
+            assessment.emergency_pending,
+            assessment.undecided,
+        )
     } else {
         format!(
             "{} of {} sampled Jira tickets have independent pre-implementation approval ({} JSM approval record, {} workflow status transition); {} self-approved, {} unapproved, {} approved after implementation, {} undecided.",
@@ -2588,8 +3769,10 @@ pub fn result(
             0u8
         } else if ticket.standing.is_undecided() {
             1u8
-        } else {
+        } else if ticket.standing == TicketStanding::RetrospectivelyApproved {
             2u8
+        } else {
+            3u8
         };
         (priority, ticket.key.as_str(), ticket.issue_id.as_str())
     });
@@ -2612,6 +3795,37 @@ pub fn result(
 
     let keeping = |kept: usize| {
         let mut observations = facts.clone();
+        if !assessment.tickets_retrospectively_approved.is_empty() {
+            let shown_retro: Vec<&str> = listed[..kept]
+                .iter()
+                .filter(|ticket| ticket.standing == TicketStanding::RetrospectivelyApproved)
+                .map(|ticket| ticket.key.as_str())
+                .collect();
+            let total_retro = assessment.tickets_retrospectively_approved.len();
+            let detail = if shown_retro.len() == total_retro {
+                format!(
+                    "{total_retro} sampled ticket(s) passed only through retrospective emergency approval: {}.",
+                    shown_retro.join(", "),
+                )
+            } else if shown_retro.is_empty() {
+                format!(
+                    "{total_retro} sampled ticket(s) passed only through retrospective emergency approval; the run's receipt holds each of them."
+                )
+            } else {
+                format!(
+                    "{total_retro} sampled ticket(s) passed only through retrospective emergency approval ({} listed below: {}; the run's receipt holds all of them).",
+                    shown_retro.len(),
+                    shown_retro.join(", "),
+                )
+            };
+            observations.push(Observation {
+                key: "retrospective-approvals".to_owned(),
+                label: "Passed via retrospective emergency approval".to_owned(),
+                detail,
+                source: SOURCE.to_owned(),
+                observed_at: finished_at,
+            });
+        }
         observations.extend(listed[..kept].iter().map(|ticket| {
             let remote_links_disabled =
                 disabled_tickets.contains(&(ticket.key.as_str(), ticket.issue_id.as_str()));
@@ -2710,10 +3924,18 @@ impl Receipt {
     /// parameters are unnormalized, counts overflow, or the replayed assessment diverges from the
     /// stored assessment.
     pub fn replay(&self) -> Result<Assessment, ReplayError> {
+        let supported_version =
+            self.rule_version == RULE_VERSION || self.rule_version == RULE_VERSION_V1;
         if self.schema_version != SCHEMA_VERSION
             || self.rule_id != RULE_ID
-            || self.rule_version != RULE_VERSION
+            || !supported_version
             || self.collector_version != COLLECTOR_VERSION
+        {
+            return Err(ReplayError::UnsupportedVersion);
+        }
+        if self.rule_version == RULE_VERSION_V1
+            && (self.parameters.emergency_label.is_some()
+                || self.parameters.retrospective_approval_days.is_some())
         {
             return Err(ReplayError::UnsupportedVersion);
         }
@@ -2732,14 +3954,22 @@ impl Receipt {
     /// Re-evaluates the stored inputs offline under a caller-supplied [`Settings`] snapshot
     /// (for example to check whether the latest run still decides under updated settings).
     pub fn replay_with_settings(&self, settings: &Settings) -> Result<Assessment, ReplayError> {
+        let supported_version =
+            self.rule_version == RULE_VERSION || self.rule_version == RULE_VERSION_V1;
         if self.schema_version != SCHEMA_VERSION
             || self.rule_id != RULE_ID
-            || self.rule_version != RULE_VERSION
+            || !supported_version
             || self.collector_version != COLLECTOR_VERSION
         {
             return Err(ReplayError::UnsupportedVersion);
         }
         let parameters = Parameters::from_settings(settings);
+        if self.rule_version == RULE_VERSION_V1
+            && (parameters.emergency_label.is_some()
+                || parameters.retrospective_approval_days.is_some())
+        {
+            return Err(ReplayError::UnsupportedVersion);
+        }
         evaluate_checked(&self.inputs, &parameters).map(|(assessment, _)| assessment)
     }
 
@@ -2747,6 +3977,12 @@ impl Receipt {
     /// under `settings` reaches a decided outcome (`passed` or `failed`).
     pub fn decided_under(&self, settings: &Settings) -> bool {
         let requested = Parameters::from_settings(settings);
+        if self.rule_version == RULE_VERSION_V1
+            && (requested.emergency_label.is_some()
+                || requested.retrospective_approval_days.is_some())
+        {
+            return false;
+        }
         if !self.parameters.covers(&requested) {
             return false;
         }

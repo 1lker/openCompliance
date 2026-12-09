@@ -19,10 +19,11 @@ use super::{
     },
     observe, receipt_decides_under,
     rules::{
-        self, APPROVED_STATES, Actor, AttachmentsFetch, CATALOG, HistoryFetch, IMPLEMENTED_STATES,
-        Inputs, JUDGE, JudgedInputs, ObservedTicket, Outcome, PARAMETERS, Parameters, RULE,
-        Receipt, ReplayError, SourceError, StateTransition, TICKET_LABELS, TicketStanding,
-        valid_team_key,
+        self, APPROVED_STATES, Actor, AttachmentsFetch, CATALOG, EMERGENCY_LABEL, HistoryFetch,
+        IMPLEMENTED_STATES, Inputs, JUDGE, JUDGE_V1, JudgedInputs, ObservedTicket, Outcome,
+        PARAMETERS, PARAMETERS_V1, Parameters, RETROSPECTIVE_APPROVAL_DAYS, RULE, RULE_V1,
+        RULE_VERSION_V1, Receipt, ReplayError, SourceError, StateTransition, TICKET_LABELS,
+        TicketStanding, valid_team_key,
     },
     test_support::{
         APPROVER_ID, CLIENT_ID, CLIENT_SECRET, CREATOR_ID, FakeLinear, OAUTH_TOKEN, ORGANIZATION,
@@ -30,7 +31,7 @@ use super::{
         default_settings, issue_details_data, issue_json, issue_json_with_labels_page, issues_data,
         linear_ts, page_info_json, query_field_includes_archived, settings_with,
         state_transition_json, team_json, teams_data, token_file, token_file_with, unset_settings,
-        user_json, with_archived_at,
+        user_json, with_archived_at, with_emergency_settings,
     },
 };
 use crate::{
@@ -1525,7 +1526,8 @@ fn missing_requester_and_missing_approver_identity_stay_insufficient_evidence() 
         assessment.tickets[1].standing,
         TicketStanding::ApproverIdentityMissing
     );
-    assert_eq!(PARAMETERS.parameters.len(), 5);
+    assert_eq!(PARAMETERS.parameters.len(), 7);
+    assert_eq!(PARAMETERS_V1.parameters.len(), 5);
 }
 
 #[test]
@@ -3130,6 +3132,8 @@ fn blocking_keys_validates_any_name_started_in_done_to_deployed_and_plain_catalo
         approved_states: Some(vec!["approved".to_owned()]),
         implemented_states: Some(vec!["done".to_owned()]),
         lookback_days: Some(30),
+        emergency_label: None,
+        retrospective_approval_days: None,
     };
     assert!(valid_empty_labels.blocking_keys().is_empty());
 
@@ -3139,6 +3143,8 @@ fn blocking_keys_validates_any_name_started_in_done_to_deployed_and_plain_catalo
         approved_states: Some(vec!["bad\x07state".to_owned()]),
         implemented_states: Some(vec!["bad\timpl".to_owned()]),
         lookback_days: Some(30),
+        emergency_label: None,
+        retrospective_approval_days: None,
     };
     assert_eq!(
         invalid_control_chars.blocking_keys(),
@@ -3154,6 +3160,8 @@ fn blocking_keys_validates_any_name_started_in_done_to_deployed_and_plain_catalo
         approved_states: Some(vec!["  ".to_owned()]),
         implemented_states: Some(vec![String::new()]),
         lookback_days: Some(30),
+        emergency_label: None,
+        retrospective_approval_days: None,
     };
     assert_eq!(
         blank_names.blocking_keys(),
@@ -3994,4 +4002,694 @@ async fn oauth_app_classifies_unreadable_refused_grant_disabled_scope_rate_limit
     assert_eq!(res6.failure, Some(Failure::Unavailable));
     assert_eq!(res6.health.state, HealthState::Degraded);
     assert_eq!(res6.health.reason, Some(CoverageReason::SourceUnavailable));
+}
+
+#[tokio::test]
+async fn emergency_retrospective_approvals_linear_live_matrix_half_settings_v1_compat_and_64kib() {
+    // 1. Live observe() passes timely emergency retrospective approval alongside pre-impl,
+    //    identifying retrospective passes in assessment + CheckResult observations.
+    let now = Utc::now();
+    let fake = FakeLinear::start().await;
+    fake.serve_emergency_retrospective_approved(now);
+    let (_dir, path) = token_file();
+    let config = Config::fixture("northwind", fake.origin.clone(), ORGANIZATION, path);
+    let emg_settings = with_emergency_settings(default_settings(), Some("Emergency"), Some(3));
+    let collected = observe(&config, &emg_settings, super::deadline()).await;
+    let assessment = &collected.receipt.assessment;
+    assert_eq!(assessment.outcome, Outcome::Passed);
+    assert_eq!(assessment.coverage, CoverageState::Complete);
+    assert_eq!(assessment.sampled_tickets, 2);
+    assert_eq!(assessment.approved, 1);
+    assert_eq!(assessment.retrospectively_approved, 1);
+    assert_eq!(assessment.emergency_pending, 0);
+    assert_eq!(
+        assessment.tickets_retrospectively_approved,
+        vec!["ENG-104".to_owned()]
+    );
+    assert_eq!(assessment.tickets[0].standing, TicketStanding::Approved);
+    assert_eq!(assessment.tickets[0].emergency_label_matched, None);
+    assert_eq!(assessment.tickets[0].retrospective_deadline, None);
+    assert_eq!(
+        assessment.tickets[1].standing,
+        TicketStanding::RetrospectivelyApproved
+    );
+    assert_eq!(
+        assessment.tickets[1].emergency_label_matched.as_deref(),
+        Some("emergency")
+    );
+    assert!(assessment.tickets[1].retrospective_deadline.is_some());
+    assert_eq!(collected.receipt.replay().unwrap(), *assessment);
+
+    let result = rules::result(
+        "northwind",
+        config.organization(),
+        &config.target_name(),
+        &collected.receipt.inputs,
+        assessment,
+        &emg_settings,
+        collected.started_at,
+    );
+    assert_eq!(verify_portable("northwind", &result), Outcome::Passed);
+    let retro_obs = result
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "retrospective-approvals")
+        .expect("retrospective-approvals observation present");
+    assert!(retro_obs.detail.contains("ENG-104"), "{}", retro_obs.detail);
+    let issue_obs = result
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "ticket-ENG-104-iss-104")
+        .expect("ENG-104 observation present");
+    assert!(issue_obs.detail.contains("emergency label 'emergency'"));
+
+    // Without emergency settings, the same receipt fails because ENG-104 was approved post-impl.
+    let strict_replayed = collected
+        .receipt
+        .replay_with_settings(&default_settings())
+        .unwrap();
+    assert_eq!(strict_replayed.outcome, Outcome::Failed);
+    assert_eq!(strict_replayed.approved_after_implementation, 1);
+    assert_eq!(strict_replayed.retrospectively_approved, 0);
+
+    // 2. Live observe() with pending emergency issue inside window -> InsufficientEvidence.
+    let fake_pending = FakeLinear::start().await;
+    fake_pending.serve_emergency_pending(now);
+    let (_d2, p2) = token_file();
+    let cfg_pending = Config::fixture("northwind", fake_pending.origin.clone(), ORGANIZATION, p2);
+    let col_pending = observe(&cfg_pending, &emg_settings, super::deadline()).await;
+    assert_eq!(
+        col_pending.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        col_pending.receipt.assessment.coverage,
+        CoverageState::Complete
+    );
+    assert_eq!(col_pending.receipt.assessment.emergency_pending, 1);
+    assert_eq!(
+        col_pending.receipt.assessment.tickets[0].standing,
+        TicketStanding::EmergencyApprovalPending
+    );
+    assert_eq!(
+        col_pending.receipt.replay().unwrap(),
+        col_pending.receipt.assessment
+    );
+
+    // 3. Deterministic boundary + workflow matrix on Linear transitions.
+    let t1 = Utc.with_ymd_and_hms(2026, 12, 1, 12, 0, 0).unwrap();
+    let deadline = t1 + ChronoDuration::days(3);
+    let alice = Actor {
+        id: CREATOR_ID.to_owned(),
+        name: Some("Alice Chen".to_owned()),
+    };
+    let priya = Actor {
+        id: APPROVER_ID.to_owned(),
+        name: Some("Priya Shah".to_owned()),
+    };
+
+    let eval_issue = |observed_at: chrono::DateTime<Utc>,
+                      labels: Vec<&str>,
+                      transitions: Vec<StateTransition>,
+                      settings: &crate::test_settings::Settings| {
+        let inputs = Inputs {
+            observed_at,
+            queried: true,
+            listing_error: None,
+            missing_scopes: Vec::new(),
+            missing_teams: Vec::new(),
+            organization_mismatch: false,
+            tickets: vec![ObservedTicket {
+                issue_id: "iss-592".to_owned(),
+                identifier: "ENG-592".to_owned(),
+                team_key: "ENG".to_owned(),
+                labels: labels.into_iter().map(str::to_owned).collect(),
+                title: "Emergency Linear hotfix".to_owned(),
+                current_state: "Deployed".to_owned(),
+                created_at: Some(t1 - ChronoDuration::hours(2)),
+                completed_at: Some(t1),
+                requester: Some(alice.clone()),
+                history: HistoryFetch::Ok { transitions },
+                attachments: AttachmentsFetch::Ok { links: Vec::new() },
+            }],
+        };
+        let receipt = Receipt::new(inputs, settings);
+        assert_eq!(receipt.replay().unwrap(), receipt.assessment);
+        receipt
+    };
+
+    // Exact boundary (`approval_at == deadline`) passes as RetrospectivelyApproved.
+    let exact_r = eval_issue(
+        deadline + ChronoDuration::hours(1),
+        vec!["change", "emergency"],
+        vec![
+            StateTransition {
+                created_at: t1,
+                from_state: Some("In Progress".to_owned()),
+                to_state: Some("Deployed".to_owned()),
+                actor: Some(alice.clone()),
+            },
+            StateTransition {
+                created_at: deadline,
+                from_state: Some("Deployed".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: Some(priya.clone()),
+            },
+        ],
+        &emg_settings,
+    );
+    assert_eq!(exact_r.assessment.outcome, Outcome::Passed);
+    assert_eq!(
+        exact_r.assessment.tickets[0].standing,
+        TicketStanding::RetrospectivelyApproved
+    );
+    assert_eq!(
+        exact_r.assessment.tickets[0].retrospective_deadline,
+        Some(deadline)
+    );
+
+    // One second past deadline (`approval_at == deadline + 1s`) fails ApprovedAfterImplementation.
+    let late_r = eval_issue(
+        deadline + ChronoDuration::hours(1),
+        vec!["change", "emergency"],
+        vec![
+            StateTransition {
+                created_at: t1,
+                from_state: Some("In Progress".to_owned()),
+                to_state: Some("Deployed".to_owned()),
+                actor: Some(alice.clone()),
+            },
+            StateTransition {
+                created_at: deadline + ChronoDuration::seconds(1),
+                from_state: Some("Deployed".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: Some(priya.clone()),
+            },
+        ],
+        &emg_settings,
+    );
+    assert_eq!(late_r.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        late_r.assessment.tickets[0].standing,
+        TicketStanding::ApprovedAfterImplementation
+    );
+
+    // Reopen-approve-close flow (`Deployed@T1 -> Approved@T2 -> Deployed@T3`) passes as
+    // RetrospectivelyApproved, while an unapproved third cycle (`Deployed@T4`) fails closed!
+    let reopen_retro = eval_issue(
+        t1 + ChronoDuration::hours(5),
+        vec!["change", "EMERGENCY"],
+        vec![
+            StateTransition {
+                created_at: t1,
+                from_state: Some("In Progress".to_owned()),
+                to_state: Some("Deployed".to_owned()),
+                actor: Some(alice.clone()),
+            },
+            StateTransition {
+                created_at: t1 + ChronoDuration::hours(2),
+                from_state: Some("Deployed".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: Some(priya.clone()),
+            },
+            StateTransition {
+                created_at: t1 + ChronoDuration::hours(3),
+                from_state: Some("Approved".to_owned()),
+                to_state: Some("Deployed".to_owned()),
+                actor: Some(alice.clone()),
+            },
+        ],
+        &emg_settings,
+    );
+    assert_eq!(reopen_retro.assessment.outcome, Outcome::Passed);
+    assert_eq!(
+        reopen_retro.assessment.tickets[0].standing,
+        TicketStanding::RetrospectivelyApproved
+    );
+
+    let reopen_unapproved_later = eval_issue(
+        t1 + ChronoDuration::days(10),
+        vec!["change", "emergency"],
+        vec![
+            StateTransition {
+                created_at: t1,
+                from_state: Some("In Progress".to_owned()),
+                to_state: Some("Deployed".to_owned()),
+                actor: Some(alice.clone()),
+            },
+            StateTransition {
+                created_at: t1 + ChronoDuration::hours(2),
+                from_state: Some("Deployed".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: Some(priya.clone()),
+            },
+            StateTransition {
+                created_at: t1 + ChronoDuration::hours(3),
+                from_state: Some("Approved".to_owned()),
+                to_state: Some("Deployed".to_owned()),
+                actor: Some(alice.clone()),
+            },
+            StateTransition {
+                created_at: t1 + ChronoDuration::days(5),
+                from_state: Some("In Progress".to_owned()),
+                to_state: Some("Deployed".to_owned()),
+                actor: Some(alice.clone()),
+            },
+        ],
+        &emg_settings,
+    );
+    assert_eq!(reopen_unapproved_later.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        reopen_unapproved_later.assessment.tickets[0].standing,
+        TicketStanding::Unapproved
+    );
+
+    // Non-emergency issue approved after implementation still fails even with emergency settings.
+    let non_emg = eval_issue(
+        t1 + ChronoDuration::hours(3),
+        vec!["change"],
+        vec![
+            StateTransition {
+                created_at: t1,
+                from_state: Some("In Progress".to_owned()),
+                to_state: Some("Deployed".to_owned()),
+                actor: Some(alice.clone()),
+            },
+            StateTransition {
+                created_at: t1 + ChronoDuration::hours(1),
+                from_state: Some("Deployed".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: Some(priya.clone()),
+            },
+        ],
+        &emg_settings,
+    );
+    assert_eq!(non_emg.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        non_emg.assessment.tickets[0].standing,
+        TicketStanding::ApprovedAfterImplementation
+    );
+
+    // Self-approved emergency issue: pending inside deadline, SelfApproved past deadline,
+    // and passes when independently approved later within deadline.
+    let self_transitions = vec![
+        StateTransition {
+            created_at: t1,
+            from_state: Some("In Progress".to_owned()),
+            to_state: Some("Deployed".to_owned()),
+            actor: Some(alice.clone()),
+        },
+        StateTransition {
+            created_at: t1 + ChronoDuration::hours(1),
+            from_state: Some("Deployed".to_owned()),
+            to_state: Some("Approved".to_owned()),
+            actor: Some(alice.clone()),
+        },
+    ];
+    let self_in = eval_issue(
+        t1 + ChronoDuration::hours(2),
+        vec!["change", "emergency"],
+        self_transitions.clone(),
+        &emg_settings,
+    );
+    assert_eq!(self_in.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        self_in.assessment.tickets[0].standing,
+        TicketStanding::EmergencyApprovalPending
+    );
+    let self_past = eval_issue(
+        deadline + ChronoDuration::seconds(1),
+        vec!["change", "emergency"],
+        self_transitions.clone(),
+        &emg_settings,
+    );
+    assert_eq!(self_past.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        self_past.assessment.tickets[0].standing,
+        TicketStanding::SelfApproved
+    );
+    let mut self_then_ind_transitions = self_transitions;
+    self_then_ind_transitions.push(StateTransition {
+        created_at: t1 + ChronoDuration::hours(2),
+        from_state: Some("In Review".to_owned()),
+        to_state: Some("Approved".to_owned()),
+        actor: Some(priya.clone()),
+    });
+    let self_then_ind = eval_issue(
+        t1 + ChronoDuration::hours(3),
+        vec!["change", "emergency"],
+        self_then_ind_transitions,
+        &emg_settings,
+    );
+    assert_eq!(self_then_ind.assessment.outcome, Outcome::Passed);
+    assert_eq!(
+        self_then_ind.assessment.tickets[0].standing,
+        TicketStanding::RetrospectivelyApproved
+    );
+
+    // Missing actor identity: ApproverIdentityMissing inside window, Unapproved past deadline.
+    let missing_actor_transitions = vec![
+        StateTransition {
+            created_at: t1,
+            from_state: Some("In Progress".to_owned()),
+            to_state: Some("Deployed".to_owned()),
+            actor: Some(alice.clone()),
+        },
+        StateTransition {
+            created_at: t1 + ChronoDuration::hours(1),
+            from_state: Some("Deployed".to_owned()),
+            to_state: Some("Approved".to_owned()),
+            actor: None,
+        },
+    ];
+    let missing_in = eval_issue(
+        t1 + ChronoDuration::hours(2),
+        vec!["change", "emergency"],
+        missing_actor_transitions.clone(),
+        &emg_settings,
+    );
+    assert_eq!(missing_in.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        missing_in.assessment.tickets[0].standing,
+        TicketStanding::ApproverIdentityMissing
+    );
+    let missing_past = eval_issue(
+        deadline + ChronoDuration::seconds(1),
+        vec!["change", "emergency"],
+        missing_actor_transitions,
+        &emg_settings,
+    );
+    assert_eq!(missing_past.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        missing_past.assessment.tickets[0].standing,
+        TicketStanding::Unapproved
+    );
+
+    // 4. Half-configured emergency settings emit SettingNotSet with ONLY the missing key.
+    let label_only = with_emergency_settings(default_settings(), Some("emergency"), None);
+    let days_only = with_emergency_settings(default_settings(), None, Some(3));
+    let unapproved_only = vec![StateTransition {
+        created_at: t1,
+        from_state: Some("In Progress".to_owned()),
+        to_state: Some("Deployed".to_owned()),
+        actor: Some(alice.clone()),
+    }];
+    let pre_approved_only = vec![
+        StateTransition {
+            created_at: t1 - ChronoDuration::hours(1),
+            from_state: Some("In Review".to_owned()),
+            to_state: Some("Approved".to_owned()),
+            actor: Some(priya.clone()),
+        },
+        StateTransition {
+            created_at: t1,
+            from_state: Some("Approved".to_owned()),
+            to_state: Some("Deployed".to_owned()),
+            actor: Some(alice.clone()),
+        },
+    ];
+
+    let half_emg = eval_issue(
+        t1 + ChronoDuration::hours(1),
+        vec!["change", "emergency"],
+        unapproved_only.clone(),
+        &label_only,
+    );
+    assert_eq!(half_emg.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        half_emg.assessment.missing_parameters,
+        vec![RETROSPECTIVE_APPROVAL_DAYS.key.to_owned()]
+    );
+    assert_eq!(
+        half_emg.assessment.coverage_reasons,
+        vec![CoverageReason::SettingNotSet]
+    );
+    let half_emg_res = rules::result(
+        "northwind",
+        ORGANIZATION,
+        "Linear",
+        &half_emg.inputs,
+        &half_emg.assessment,
+        &label_only,
+        t1,
+    );
+    assert_eq!(
+        half_emg_res.blocking_settings(),
+        &[RETROSPECTIVE_APPROVAL_DAYS.key.to_owned()]
+    );
+    assert_eq!(
+        verify_portable("northwind", &half_emg_res),
+        Outcome::InsufficientEvidence
+    );
+
+    let half_non_emg = eval_issue(
+        t1 + ChronoDuration::hours(1),
+        vec!["change"],
+        unapproved_only.clone(),
+        &label_only,
+    );
+    assert_eq!(half_non_emg.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        half_non_emg.assessment.tickets[0].standing,
+        TicketStanding::Unapproved
+    );
+
+    let half_days = eval_issue(
+        t1 + ChronoDuration::hours(1),
+        vec!["change", "emergency"],
+        unapproved_only,
+        &days_only,
+    );
+    assert_eq!(half_days.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        half_days.assessment.missing_parameters,
+        vec![EMERGENCY_LABEL.key.to_owned()]
+    );
+    let half_days_res = rules::result(
+        "northwind",
+        ORGANIZATION,
+        "Linear",
+        &half_days.inputs,
+        &half_days.assessment,
+        &days_only,
+        t1,
+    );
+    assert_eq!(
+        half_days_res.blocking_settings(),
+        &[EMERGENCY_LABEL.key.to_owned()]
+    );
+    assert_eq!(
+        verify_portable("northwind", &half_days_res),
+        Outcome::InsufficientEvidence
+    );
+
+    let half_days_pre_ok = eval_issue(
+        t1 + ChronoDuration::hours(1),
+        vec!["change"],
+        pre_approved_only,
+        &days_only,
+    );
+    assert_eq!(half_days_pre_ok.assessment.outcome, Outcome::Passed);
+
+    // 5. Forged JudgedInputs tamper rejection & @1 offline replay compatibility.
+    assert_eq!(CATALOG.versions.len(), 2);
+    assert_eq!(CATALOG.versions[1].version, RULE_VERSION_V1);
+
+    let forged_retro = JudgedInputs {
+        judged: true,
+        sampled_tickets: 1,
+        retrospectively_approved: 1,
+        ..JudgedInputs::default()
+    };
+    assert_eq!(
+        (JUDGE.judge)(&Judged {
+            settings: default_settings(),
+            judged: &serde_json::to_value(&forged_retro).unwrap(),
+            finished_at: t1,
+        }),
+        None
+    );
+    let forged_fail_no_label = JudgedInputs {
+        judged: true,
+        sampled_tickets: 1,
+        unapproved: 1,
+        ..JudgedInputs::default()
+    };
+    assert_eq!(
+        (JUDGE.judge)(&Judged {
+            settings: days_only,
+            judged: &serde_json::to_value(&forged_fail_no_label).unwrap(),
+            finished_at: t1,
+        }),
+        None
+    );
+
+    let mut v1_settings = crate::test_settings::Settings::defaults(PARAMETERS_V1.parameters);
+    v1_settings = v1_settings
+        .with_for(
+            PARAMETERS_V1.parameters,
+            rules::TEAM_KEYS.key,
+            crate::test_settings::Value::Names {
+                names: vec!["ENG".to_owned()],
+            },
+        )
+        .with_for(
+            PARAMETERS_V1.parameters,
+            TICKET_LABELS.key,
+            crate::test_settings::Value::Names {
+                names: vec!["change".to_owned()],
+            },
+        )
+        .with_for(
+            PARAMETERS_V1.parameters,
+            APPROVED_STATES.key,
+            crate::test_settings::Value::Names {
+                names: vec!["Approved".to_owned()],
+            },
+        )
+        .with_for(
+            PARAMETERS_V1.parameters,
+            IMPLEMENTED_STATES.key,
+            crate::test_settings::Value::Names {
+                names: vec!["Deployed".to_owned()],
+            },
+        )
+        .with(
+            rules::LOOKBACK_DAYS.key,
+            crate::test_settings::Value::Days { days: 30 },
+        );
+    let v1_payload = json!({
+        "judged": true,
+        "sampledTickets": 1,
+        "approved": 1,
+        "selfApproved": 0,
+        "unapproved": 0,
+        "approvedAfterImplementation": 0,
+        "undecided": 0,
+    });
+    assert_eq!(RULE_V1.version, RULE_VERSION_V1);
+    assert_eq!(
+        (JUDGE_V1.judge)(&Judged {
+            settings: v1_settings.clone(),
+            judged: &v1_payload,
+            finished_at: t1,
+        }),
+        Some(ContractOutcome::Passed)
+    );
+    assert_eq!(
+        (JUDGE_V1.judge)(&Judged {
+            settings: v1_settings,
+            judged: &serde_json::to_value(&forged_retro).unwrap(),
+            finished_at: t1,
+        }),
+        None
+    );
+
+    // Stored @1 Linear Receipt already captured labels, so replay() and receipt_decides_under work!
+    let mut v1_receipt = half_days_pre_ok.clone();
+    v1_receipt.rule_version = RULE_VERSION_V1.to_owned();
+    v1_receipt.parameters = Parameters::from_settings(&default_settings());
+    assert!(v1_receipt.replay().is_ok());
+    assert!(receipt_decides_under(&v1_receipt, &emg_settings));
+
+    // 6. 64 KiB binary-search priority retains RetrospectivelyApproved ahead of ordinary Approved.
+    let mut large_tickets = Vec::with_capacity(260);
+    for idx in 0..258 {
+        large_tickets.push(ObservedTicket {
+            issue_id: format!("ord-{idx}"),
+            identifier: format!("ENG-{idx:04}"),
+            team_key: "ENG".to_owned(),
+            labels: vec!["change".to_owned()],
+            title: format!("Ordinary pre-approved Linear issue {idx} with long metadata title"),
+            current_state: "Deployed".to_owned(),
+            created_at: Some(t1 - ChronoDuration::hours(4)),
+            completed_at: Some(t1),
+            requester: Some(alice.clone()),
+            history: HistoryFetch::Ok {
+                transitions: vec![
+                    StateTransition {
+                        created_at: t1 - ChronoDuration::hours(1),
+                        from_state: Some("In Review".to_owned()),
+                        to_state: Some("Approved".to_owned()),
+                        actor: Some(priya.clone()),
+                    },
+                    StateTransition {
+                        created_at: t1,
+                        from_state: Some("Approved".to_owned()),
+                        to_state: Some("Deployed".to_owned()),
+                        actor: Some(alice.clone()),
+                    },
+                ],
+            },
+            attachments: AttachmentsFetch::Ok { links: Vec::new() },
+        });
+    }
+    for (idx, identifier) in [(900, "ENG-9901"), (901, "ENG-9902")] {
+        large_tickets.push(ObservedTicket {
+            issue_id: format!("emg-{idx}"),
+            identifier: identifier.to_owned(),
+            team_key: "ENG".to_owned(),
+            labels: vec!["change".to_owned(), "emergency".to_owned()],
+            title: format!("Emergency retro Linear issue {identifier}"),
+            current_state: "Approved".to_owned(),
+            created_at: Some(t1 - ChronoDuration::hours(2)),
+            completed_at: Some(t1),
+            requester: Some(alice.clone()),
+            history: HistoryFetch::Ok {
+                transitions: vec![
+                    StateTransition {
+                        created_at: t1,
+                        from_state: Some("In Progress".to_owned()),
+                        to_state: Some("Deployed".to_owned()),
+                        actor: Some(alice.clone()),
+                    },
+                    StateTransition {
+                        created_at: t1 + ChronoDuration::hours(1),
+                        from_state: Some("Deployed".to_owned()),
+                        to_state: Some("Approved".to_owned()),
+                        actor: Some(priya.clone()),
+                    },
+                ],
+            },
+            attachments: AttachmentsFetch::Ok { links: Vec::new() },
+        });
+    }
+    let large_receipt = Receipt::new(
+        Inputs {
+            observed_at: t1 + ChronoDuration::hours(3),
+            queried: true,
+            listing_error: None,
+            missing_scopes: Vec::new(),
+            missing_teams: Vec::new(),
+            organization_mismatch: false,
+            tickets: large_tickets,
+        },
+        &emg_settings,
+    );
+    assert_eq!(large_receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(large_receipt.assessment.approved, 258);
+    assert_eq!(large_receipt.assessment.retrospectively_approved, 2);
+    let large_res = rules::result(
+        "northwind",
+        ORGANIZATION,
+        "Linear",
+        &large_receipt.inputs,
+        &large_receipt.assessment,
+        &emg_settings,
+        t1,
+    );
+    assert_eq!(verify_portable("northwind", &large_res), Outcome::Passed);
+    assert!(
+        large_res
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "ticket-ENG-9901-emg-900"),
+        "retrospective issue ENG-9901 must be retained ahead of ordinary approved issues"
+    );
+    assert!(
+        large_res
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "retrospective-approvals")
+    );
 }

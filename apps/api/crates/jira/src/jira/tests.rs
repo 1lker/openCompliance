@@ -19,17 +19,18 @@ use super::{
     observe,
     rules::{
         self, APPROVED_STATUSES, ApprovalDecision, ApprovalFetch, ApprovalRecord, ApprovalRule,
-        ApproverEntry, CATALOG, ChangelogFetch, ISSUE_TYPES, Inputs, JUDGE, JudgedInputs,
-        ObservedTicket, Outcome, Parameters, RULE, Receipt, RemoteLinksFetch, ReplayError,
-        SCHEMA_VERSION, SourceError, StatusTransition, TicketStanding, valid_jira_name,
-        valid_project_key,
+        ApproverEntry, CATALOG, ChangelogFetch, EMERGENCY_LABEL, ISSUE_TYPES, Inputs, JUDGE,
+        JUDGE_V1, JudgedInputs, ObservedTicket, Outcome, PARAMETERS, PARAMETERS_V1, Parameters,
+        RETROSPECTIVE_APPROVAL_DAYS, RULE, RULE_V1, RULE_VERSION_V1, Receipt, RemoteLinksFetch,
+        ReplayError, SCHEMA_VERSION, SourceError, StatusTransition, TicketStanding,
+        valid_jira_name, valid_project_key,
     },
     test_support::{
         ACCOUNT_EMAIL, API_TOKEN, APPROVER_ID, CLOUD_ID, FakeJira, Page, REQUESTER_ID, SITE_URL,
         approval_entry, approval_page, approver_entry, changelog_page, default_settings,
         issue_json, issue_json_with_project_type, remotelink_entry, search_page, settings_with,
         settings_with_approved, status_change_entry, token_file, token_file_with, unset_settings,
-        user_json,
+        user_json, with_emergency_settings,
     },
 };
 use crate::{
@@ -1157,6 +1158,7 @@ fn offline_replay_rejects_tampered_receipt_and_tampered_judged_counts_and_fits_l
             project_key: "CHG".to_owned(),
             project_type_key: Some("service_desk".to_owned()),
             issue_type: "Change".to_owned(),
+            labels: Vec::new(),
             title: format!("Production change request number {i} with detailed metadata title"),
             current_status: "Implemented".to_owned(),
             created_at: Some(now - ChronoDuration::hours(6)),
@@ -1231,9 +1233,11 @@ fn offline_replay_rejects_tampered_receipt_and_tampered_judged_counts_and_fits_l
         judged: true,
         sampled_tickets: 10,
         approved: 9,
+        retrospectively_approved: 0,
         self_approved: 0,
         unapproved: 0,
         approved_after_implementation: 0,
+        emergency_pending: 0,
         undecided: 0,
         jsm_approval_tickets: 10,
         workflow_transition_tickets: 0,
@@ -1252,9 +1256,11 @@ fn offline_replay_rejects_tampered_receipt_and_tampered_judged_counts_and_fits_l
         judged: true,
         sampled_tickets: 2,
         approved: 2,
+        retrospectively_approved: 0,
         self_approved: 0,
         unapproved: 0,
         approved_after_implementation: 0,
+        emergency_pending: 0,
         undecided: 0,
         jsm_approval_tickets: 2,
         workflow_transition_tickets: 1,
@@ -1267,9 +1273,11 @@ fn offline_replay_rejects_tampered_receipt_and_tampered_judged_counts_and_fits_l
         judged: true,
         sampled_tickets: 2,
         approved: 2,
+        retrospectively_approved: 0,
         self_approved: 0,
         unapproved: 0,
         approved_after_implementation: 0,
+        emergency_pending: 0,
         undecided: 0,
         jsm_approval_tickets: 0,
         workflow_transition_tickets: 0,
@@ -1293,9 +1301,11 @@ fn offline_replay_rejects_tampered_receipt_and_tampered_judged_counts_and_fits_l
         judged: true,
         sampled_tickets: 2,
         approved: 1,
+        retrospectively_approved: 0,
         self_approved: 0,
         unapproved: 0,
         approved_after_implementation: 0,
+        emergency_pending: 0,
         undecided: 1,
         jsm_approval_tickets: 1,
         workflow_transition_tickets: 0,
@@ -1307,9 +1317,11 @@ fn offline_replay_rejects_tampered_receipt_and_tampered_judged_counts_and_fits_l
         judged: true,
         sampled_tickets: 2,
         approved: 2,
+        retrospectively_approved: 0,
         self_approved: 0,
         unapproved: 0,
         approved_after_implementation: 0,
+        emergency_pending: 0,
         undecided: 0,
         jsm_approval_tickets: 2,
         workflow_transition_tickets: 0,
@@ -1435,6 +1447,7 @@ fn missing_requester_and_missing_approver_identity_stay_insufficient_evidence() 
                 project_key: "CHG".to_owned(),
                 project_type_key: Some("service_desk".to_owned()),
                 issue_type: "Change".to_owned(),
+                labels: Vec::new(),
                 title: "No requester".to_owned(),
                 current_status: "Done".to_owned(),
                 created_at: Some(now - ChronoDuration::hours(5)),
@@ -1459,6 +1472,7 @@ fn missing_requester_and_missing_approver_identity_stay_insufficient_evidence() 
                 project_key: "CHG".to_owned(),
                 project_type_key: Some("service_desk".to_owned()),
                 issue_type: "Change".to_owned(),
+                labels: Vec::new(),
                 title: "Approved without approver accountId".to_owned(),
                 current_status: "Done".to_owned(),
                 created_at: Some(now - ChronoDuration::hours(5)),
@@ -1686,6 +1700,7 @@ async fn created_in_implemented_status_reopen_bypass_and_evasion_fail_closed() {
             project_key: "CHG".to_owned(),
             project_type_key: Some("service_desk".to_owned()),
             issue_type: "Change".to_owned(),
+            labels: Vec::new(),
             title: "Created in Done without created_at".to_owned(),
             current_status: "Open".to_owned(),
             created_at: None,
@@ -1738,6 +1753,7 @@ fn out_of_scope_and_out_of_window_remote_links_errors_do_not_poison_coverage() {
                 project_key: "CHG".to_owned(),
                 project_type_key: Some("service_desk".to_owned()),
                 issue_type: "Change".to_owned(),
+                labels: Vec::new(),
                 title: "In-window approved ticket".to_owned(),
                 current_status: "Done".to_owned(),
                 created_at: Some(now - ChronoDuration::hours(6)),
@@ -1778,6 +1794,7 @@ fn out_of_scope_and_out_of_window_remote_links_errors_do_not_poison_coverage() {
                 project_key: "CHG".to_owned(),
                 project_type_key: Some("service_desk".to_owned()),
                 issue_type: "Change".to_owned(),
+                labels: Vec::new(),
                 title: "Unimplemented ticket with remotelink error".to_owned(),
                 current_status: "In Progress".to_owned(),
                 created_at: Some(now - ChronoDuration::hours(6)),
@@ -1805,6 +1822,7 @@ fn out_of_scope_and_out_of_window_remote_links_errors_do_not_poison_coverage() {
                 project_key: "CHG".to_owned(),
                 project_type_key: Some("service_desk".to_owned()),
                 issue_type: "Change".to_owned(),
+                labels: Vec::new(),
                 title: "Out-of-window ticket with remotelink error".to_owned(),
                 current_status: "Done".to_owned(),
                 created_at: Some(old_impl - ChronoDuration::hours(2)),
@@ -2123,6 +2141,8 @@ fn jql_escaping_and_parameter_validation_reject_control_and_unicode_line_separat
         approved_statuses: Some(vec!["approved\u{2029}bad".to_owned()]),
         implemented_statuses: Some(vec!["done\nnext".to_owned()]),
         lookback_days: Some(30),
+        emergency_label: None,
+        retrospective_approval_days: None,
     };
     let blocking = bad_params.blocking_keys();
     assert!(blocking.contains(&"issue_types"));
@@ -2163,6 +2183,7 @@ async fn multi_approver_boundary_timestamps_whitespace_ids_and_mixed_partial_fai
             project_key: "CHG".to_owned(),
             project_type_key: Some("service_desk".to_owned()),
             issue_type: "Change".to_owned(),
+            labels: Vec::new(),
             title: format!("Ticket {key}"),
             current_status: "Done".to_owned(),
             created_at: Some(now - ChronoDuration::hours(6)),
@@ -2383,6 +2404,7 @@ fn jsm_ticket_with_records(
             project_key: "CHG".to_owned(),
             project_type_key: Some("service_desk".to_owned()),
             issue_type: "Change".to_owned(),
+            labels: Vec::new(),
             title: "Multi-record JSM ticket".to_owned(),
             current_status: "Done".to_owned(),
             created_at: Some(impl_at - ChronoDuration::hours(6)),
@@ -2961,6 +2983,7 @@ async fn reopened_and_reimplemented_tickets_require_fresh_approval_and_future_en
         project_key: "CHG".to_owned(),
         project_type_key: Some("service_desk".to_owned()),
         issue_type: "Change".to_owned(),
+        labels: Vec::new(),
         title: format!("Reopened {key}"),
         current_status: "Done".to_owned(),
         created_at: Some(stale_approved - ChronoDuration::hours(2)),
@@ -3103,6 +3126,7 @@ async fn reopened_and_reimplemented_tickets_require_fresh_approval_and_future_en
                 project_key: "CHG".to_owned(),
                 project_type_key: Some("service_desk".to_owned()),
                 issue_type: "Change".to_owned(),
+                labels: Vec::new(),
                 title: "Pre-window approval before first implementation".to_owned(),
                 current_status: "Done".to_owned(),
                 created_at: Some(pre_window_approved - ChronoDuration::hours(2)),
@@ -3154,6 +3178,7 @@ async fn reopened_and_reimplemented_tickets_require_fresh_approval_and_future_en
                 project_key: "CHG".to_owned(),
                 project_type_key: Some("service_desk".to_owned()),
                 issue_type: "Change".to_owned(),
+                labels: Vec::new(),
                 title: "Valid in-window entry plus future clock anomaly".to_owned(),
                 current_status: "Done".to_owned(),
                 created_at: Some(reopened_at - ChronoDuration::hours(2)),
@@ -3215,6 +3240,7 @@ async fn reopened_and_reimplemented_tickets_require_fresh_approval_and_future_en
                 project_key: "CHG".to_owned(),
                 project_type_key: Some("service_desk".to_owned()),
                 issue_type: "Change".to_owned(),
+                labels: Vec::new(),
                 title: "Implemented before window, never reopened".to_owned(),
                 current_status: "Done".to_owned(),
                 created_at: Some(prior_impl - ChronoDuration::hours(2)),
@@ -3259,6 +3285,7 @@ async fn reopened_and_reimplemented_tickets_require_fresh_approval_and_future_en
                 project_key: "ENG".to_owned(),
                 project_type_key: Some("software".to_owned()),
                 issue_type: "Change".to_owned(),
+                labels: Vec::new(),
                 title: "Reopened Software ticket with stale workflow approval".to_owned(),
                 current_status: "Done".to_owned(),
                 created_at: Some(stale_approved - ChronoDuration::hours(2)),
@@ -3444,6 +3471,7 @@ async fn jira_software_workflow_transitions_mixed_sites_and_project_type_rules()
                     project_key: "ENG".to_owned(),
                     project_type_key: Some("software".to_owned()),
                     issue_type: "Change".to_owned(),
+                    labels: Vec::new(),
                     title: "Workflow ticket".to_owned(),
                     current_status: "Done".to_owned(),
                     created_at: Some(created),
@@ -3706,6 +3734,7 @@ async fn jira_software_workflow_transitions_mixed_sites_and_project_type_rules()
                     project_key: "CHG".to_owned(),
                     project_type_key: Some(project_type.to_owned()),
                     issue_type: "Change".to_owned(),
+                    labels: Vec::new(),
                     title: "JSM strict ticket".to_owned(),
                     current_status: "Done".to_owned(),
                     created_at: Some(created),
@@ -3758,6 +3787,7 @@ async fn jira_software_workflow_transitions_mixed_sites_and_project_type_rules()
                 project_key: "CHG".to_owned(),
                 project_type_key: missing_type,
                 issue_type: "Change".to_owned(),
+                labels: Vec::new(),
                 title: "Missing projectTypeKey".to_owned(),
                 current_status: "Done".to_owned(),
                 created_at: Some(created),
@@ -3813,6 +3843,7 @@ async fn jira_software_workflow_transitions_mixed_sites_and_project_type_rules()
                 project_key: "CHG".to_owned(),
                 project_type_key: Some("service_desk".to_owned()),
                 issue_type: "Change".to_owned(),
+                labels: Vec::new(),
                 title: "Self-approved JSM ticket".to_owned(),
                 current_status: "Done".to_owned(),
                 created_at: Some(created),
@@ -3844,6 +3875,7 @@ async fn jira_software_workflow_transitions_mixed_sites_and_project_type_rules()
                 project_key: "ENG".to_owned(),
                 project_type_key: Some("software".to_owned()),
                 issue_type: "Change".to_owned(),
+                labels: Vec::new(),
                 title: "Software ticket without approved_statuses".to_owned(),
                 current_status: "Done".to_owned(),
                 created_at: Some(created),
@@ -4611,6 +4643,7 @@ fn multi_reopen_inside_window_evaluates_every_cycle_for_jsm_and_software() {
                     project_key: "CHG".to_owned(),
                     project_type_key: Some("service_desk".to_owned()),
                     issue_type: "Change".to_owned(),
+                    labels: Vec::new(),
                     title: "Multi-reopen JSM ticket".to_owned(),
                     current_status: "Done".to_owned(),
                     created_at: Some(t1_pre - ChronoDuration::hours(2)),
@@ -4703,6 +4736,7 @@ fn multi_reopen_inside_window_evaluates_every_cycle_for_jsm_and_software() {
                     project_key: "ENG".to_owned(),
                     project_type_key: Some("software".to_owned()),
                     issue_type: "Change".to_owned(),
+                    labels: Vec::new(),
                     title: "Multi-reopen Software ticket".to_owned(),
                     current_status: "Done".to_owned(),
                     created_at: Some(t1_pre - ChronoDuration::hours(2)),
@@ -4911,6 +4945,7 @@ fn multi_reopen_inside_window_evaluates_every_cycle_for_jsm_and_software() {
                 project_key: "ENG".to_owned(),
                 project_type_key: Some("software".to_owned()),
                 issue_type: "Change".to_owned(),
+                labels: Vec::new(),
                 title: "Unapproved first cycle then missing-author approval".to_owned(),
                 current_status: "Done".to_owned(),
                 created_at: Some(t1_pre - ChronoDuration::hours(2)),
@@ -5011,6 +5046,7 @@ fn jsm_non_final_cycle_retains_late_declined_pending_and_undated_gates() {
                     project_key: "CHG".to_owned(),
                     project_type_key: Some("service_desk".to_owned()),
                     issue_type: "Change".to_owned(),
+                    labels: Vec::new(),
                     title: "Two-gate late-CAB reopen check".to_owned(),
                     current_status: "Done".to_owned(),
                     created_at: Some(created),
@@ -5204,6 +5240,7 @@ fn jsm_pre_window_retroactive_approval_reopen_exit_and_created_at_bounds() {
                     project_key: "CHG".to_owned(),
                     project_type_key: Some("service_desk".to_owned()),
                     issue_type: "Change".to_owned(),
+                    labels: Vec::new(),
                     title: "Pre-window retroactive approval reopen check".to_owned(),
                     current_status: "Done".to_owned(),
                     created_at: Some(pre_created),
@@ -5439,9 +5476,11 @@ fn judged_inputs_rejects_decided_workflow_counts_without_approved_statuses() {
                     judged: true,
                     sampled_tickets: 1,
                     approved: 0,
+                    retrospectively_approved: 0,
                     self_approved: 0,
                     unapproved: 1,
                     approved_after_implementation: 0,
+                    emergency_pending: 0,
                     undecided: 0,
                     jsm_approval_tickets: 0,
                     workflow_transition_tickets: 1,
@@ -5453,9 +5492,11 @@ fn judged_inputs_rejects_decided_workflow_counts_without_approved_statuses() {
                     judged: true,
                     sampled_tickets: 1,
                     approved: 1,
+                    retrospectively_approved: 0,
                     self_approved: 0,
                     unapproved: 0,
                     approved_after_implementation: 0,
+                    emergency_pending: 0,
                     undecided: 0,
                     jsm_approval_tickets: 0,
                     workflow_transition_tickets: 1,
@@ -5467,9 +5508,11 @@ fn judged_inputs_rejects_decided_workflow_counts_without_approved_statuses() {
                     judged: true,
                     sampled_tickets: 2,
                     approved: 0,
+                    retrospectively_approved: 0,
                     self_approved: 0,
                     unapproved: 2,
                     approved_after_implementation: 0,
+                    emergency_pending: 0,
                     undecided: 0,
                     jsm_approval_tickets: 1,
                     workflow_transition_tickets: 1,
@@ -5481,9 +5524,11 @@ fn judged_inputs_rejects_decided_workflow_counts_without_approved_statuses() {
                     judged: true,
                     sampled_tickets: 3,
                     approved: 0,
+                    retrospectively_approved: 0,
                     self_approved: 0,
                     unapproved: 2,
                     approved_after_implementation: 0,
+                    emergency_pending: 0,
                     undecided: 1,
                     jsm_approval_tickets: 1,
                     workflow_transition_tickets: 1,
@@ -5508,9 +5553,11 @@ fn judged_inputs_rejects_decided_workflow_counts_without_approved_statuses() {
             judged: true,
             sampled_tickets: 2,
             approved: 0,
+            retrospectively_approved: 0,
             self_approved: 0,
             unapproved: 1,
             approved_after_implementation: 0,
+            emergency_pending: 0,
             undecided: 1,
             jsm_approval_tickets: 1,
             workflow_transition_tickets: 1,
@@ -5534,9 +5581,11 @@ fn judged_inputs_rejects_decided_workflow_counts_without_approved_statuses() {
             judged: true,
             sampled_tickets: 2,
             approved: 1,
+            retrospectively_approved: 0,
             self_approved: 0,
             unapproved: 0,
             approved_after_implementation: 0,
+            emergency_pending: 0,
             undecided: 1,
             jsm_approval_tickets: 1,
             workflow_transition_tickets: 1,
@@ -5686,6 +5735,7 @@ fn narrowed_implemented_statuses_replay_fails_closed_when_remote_links_not_reque
                 project_key: "ENG".to_owned(),
                 project_type_key: Some("software".to_owned()),
                 issue_type: "Change".to_owned(),
+                labels: Vec::new(),
                 title: "Done pre-window, Deployed in-window without remotelink fetch".to_owned(),
                 current_status: "Deployed".to_owned(),
                 created_at: Some(oct_cr),
@@ -5722,6 +5772,7 @@ fn narrowed_implemented_statuses_replay_fails_closed_when_remote_links_not_reque
                 project_key: "ENG".to_owned(),
                 project_type_key: Some("software".to_owned()),
                 issue_type: "Change".to_owned(),
+                labels: Vec::new(),
                 title: "Deployed in-window with remotelink fetched".to_owned(),
                 current_status: "Deployed".to_owned(),
                 created_at: Some(dec2_cr),
@@ -5770,4 +5821,955 @@ fn narrowed_implemented_statuses_replay_fails_closed_when_remote_links_not_reque
     );
     assert_eq!(replayed.sampled_tickets, 2);
     assert!(!receipt.decided_under(&narrow_settings));
+}
+
+#[tokio::test]
+async fn emergency_retrospective_approvals_jsm_live_and_matrix() {
+    // 1. Live observe() fetches `labels`, passes timely emergency JSM approval alongside pre-impl,
+    //    and explicitly distinguishes retrospective passes in assessment + CheckResult observations.
+    let now = Utc::now();
+    let fake = FakeJira::start().await;
+    fake.expect_basic_auth(ACCOUNT_EMAIL, API_TOKEN);
+    fake.serve_emergency_retrospective_approved(now);
+    let (_dir, path) = token_file();
+    let config = Config::fixture(
+        "northwind",
+        fake.origin.clone(),
+        CLOUD_ID,
+        path,
+        Some(ACCOUNT_EMAIL),
+        Some(SITE_URL),
+    );
+    let emg_settings = with_emergency_settings(default_settings(), Some("Emergency"), Some(3));
+    let collected = observe(&config, &emg_settings, super::deadline()).await;
+    let queries = fake.search_queries();
+    assert!(
+        queries[0]
+            .get("fields")
+            .is_some_and(|fields| fields.contains("labels")),
+        "search query must request labels: {queries:?}"
+    );
+    let assessment = &collected.receipt.assessment;
+    assert_eq!(assessment.outcome, Outcome::Passed);
+    assert_eq!(assessment.coverage, CoverageState::Complete);
+    assert_eq!(assessment.sampled_tickets, 2);
+    assert_eq!(assessment.approved, 1);
+    assert_eq!(assessment.retrospectively_approved, 1);
+    assert_eq!(assessment.emergency_pending, 0);
+    assert_eq!(
+        assessment.tickets_retrospectively_approved,
+        vec!["CHG-104".to_owned()]
+    );
+    assert_eq!(assessment.tickets[0].standing, TicketStanding::Approved);
+    assert_eq!(assessment.tickets[0].emergency_label_matched, None);
+    assert_eq!(assessment.tickets[0].retrospective_deadline, None);
+    assert_eq!(
+        assessment.tickets[1].standing,
+        TicketStanding::RetrospectivelyApproved
+    );
+    assert_eq!(
+        assessment.tickets[1].emergency_label_matched.as_deref(),
+        Some("emergency")
+    );
+    assert!(assessment.tickets[1].retrospective_deadline.is_some());
+    assert_eq!(collected.receipt.replay().unwrap(), *assessment);
+
+    let result = rules::result(
+        "northwind",
+        config.cloud_id(),
+        &config.target_name(),
+        &collected.receipt.inputs,
+        assessment,
+        &emg_settings,
+        collected.started_at,
+    );
+    assert_eq!(verify_portable("northwind", &result), Outcome::Passed);
+    let retro_obs = result
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "retrospective-approvals")
+        .expect("retrospective-approvals observation present");
+    assert!(retro_obs.detail.contains("CHG-104"), "{}", retro_obs.detail);
+    let ticket_obs = result
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "ticket-CHG-104-10004")
+        .expect("CHG-104 observation present");
+    assert!(ticket_obs.detail.contains("emergency label 'emergency'"));
+
+    // Without emergency settings, the exact same receipt fails because CHG-104 was approved post-impl.
+    let strict_replayed = collected
+        .receipt
+        .replay_with_settings(&default_settings())
+        .unwrap();
+    assert_eq!(strict_replayed.outcome, Outcome::Failed);
+    assert_eq!(strict_replayed.approved_after_implementation, 1);
+    assert_eq!(strict_replayed.retrospectively_approved, 0);
+
+    // 2. Live observe() with pending emergency JSM ticket inside window -> InsufficientEvidence.
+    let fake_pending = FakeJira::start().await;
+    fake_pending.expect_basic_auth(ACCOUNT_EMAIL, API_TOKEN);
+    fake_pending.serve_emergency_pending(now);
+    let (_d2, p2) = token_file();
+    let cfg_pending = Config::fixture(
+        "northwind",
+        fake_pending.origin.clone(),
+        CLOUD_ID,
+        p2,
+        Some(ACCOUNT_EMAIL),
+        Some(SITE_URL),
+    );
+    let col_pending = observe(&cfg_pending, &emg_settings, super::deadline()).await;
+    assert_eq!(
+        col_pending.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        col_pending.receipt.assessment.coverage,
+        CoverageState::Complete
+    );
+    assert_eq!(col_pending.receipt.assessment.emergency_pending, 1);
+    assert_eq!(
+        col_pending.receipt.assessment.tickets[0].standing,
+        TicketStanding::EmergencyApprovalPending
+    );
+    assert_eq!(
+        col_pending.receipt.replay().unwrap(),
+        col_pending.receipt.assessment
+    );
+
+    // 3. Deterministic JSM boundary matrix: exact deadline, +1s late, pending/expired,
+    //    self-approved vs superseded, declined vs superseded, multi-gate, and non-emergency.
+    let impl_at = Utc.with_ymd_and_hms(2026, 12, 1, 12, 0, 0).unwrap();
+    let deadline = impl_at + ChronoDuration::days(3);
+    let alice = rules::Actor {
+        account_id: REQUESTER_ID.to_owned(),
+        display_name: Some("Alice Chen".to_owned()),
+    };
+    let priya_apr = approver(APPROVER_ID, "Priya Shah", ApprovalDecision::Approved);
+    let alice_apr = approver(REQUESTER_ID, "Alice Chen", ApprovalDecision::Approved);
+
+    let eval_jsm = |observed_at: chrono::DateTime<Utc>,
+                    labels: Vec<&str>,
+                    records: Vec<ApprovalRecord>,
+                    settings: &crate::test_settings::Settings| {
+        let inputs = Inputs {
+            observed_at,
+            queried: true,
+            listing_error: None,
+            missing_scopes: Vec::new(),
+            tickets: vec![ObservedTicket {
+                issue_id: "592".to_owned(),
+                key: "CHG-592".to_owned(),
+                project_key: "CHG".to_owned(),
+                project_type_key: Some("service_desk".to_owned()),
+                issue_type: "Change".to_owned(),
+                labels: labels.into_iter().map(str::to_owned).collect(),
+                title: "Emergency JSM test".to_owned(),
+                current_status: "Done".to_owned(),
+                created_at: Some(impl_at - ChronoDuration::hours(2)),
+                updated_at: Some(observed_at),
+                requester: Some(alice.clone()),
+                changelog: ChangelogFetch::Ok {
+                    transitions: vec![StatusTransition {
+                        created_at: impl_at,
+                        from_status: Some("In Progress".to_owned()),
+                        to_status: Some("Done".to_owned()),
+                        author: Some(alice.clone()),
+                    }],
+                },
+                approvals: ApprovalFetch::Ok { records },
+                remote_links: RemoteLinksFetch::Ok { links: Vec::new() },
+            }],
+        };
+        let receipt = Receipt::new(inputs, settings);
+        assert_eq!(receipt.replay().unwrap(), receipt.assessment);
+        receipt
+    };
+
+    // Exact deadline boundary (`completed_at == deadline`) passes as RetrospectivelyApproved.
+    let exact_r = eval_jsm(
+        deadline + ChronoDuration::hours(1),
+        vec!["emergency"],
+        vec![ApprovalRecord {
+            id: Some("a1".to_owned()),
+            name: Some("CAB".to_owned()),
+            final_decision: ApprovalDecision::Approved,
+            created_at: Some(impl_at),
+            completed_at: Some(deadline),
+            approvers: vec![priya_apr.clone()],
+        }],
+        &emg_settings,
+    );
+    assert_eq!(exact_r.assessment.outcome, Outcome::Passed);
+    assert_eq!(
+        exact_r.assessment.tickets[0].standing,
+        TicketStanding::RetrospectivelyApproved
+    );
+    assert_eq!(exact_r.assessment.tickets[0].retrospective_deadline, Some(deadline));
+
+    // One second past deadline (`completed_at == deadline + 1s`) fails ApprovedAfterImplementation.
+    let late_r = eval_jsm(
+        deadline + ChronoDuration::hours(1),
+        vec!["emergency"],
+        vec![ApprovalRecord {
+            id: Some("a2".to_owned()),
+            name: Some("CAB".to_owned()),
+            final_decision: ApprovalDecision::Approved,
+            created_at: Some(impl_at),
+            completed_at: Some(deadline + ChronoDuration::seconds(1)),
+            approvers: vec![priya_apr.clone()],
+        }],
+        &emg_settings,
+    );
+    assert_eq!(late_r.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        late_r.assessment.tickets[0].standing,
+        TicketStanding::ApprovedAfterImplementation
+    );
+
+    // Non-emergency ticket approved 1h after implementation still fails even with emergency settings.
+    let non_emg = eval_jsm(
+        impl_at + ChronoDuration::hours(2),
+        vec!["standard"],
+        vec![ApprovalRecord {
+            id: Some("a3".to_owned()),
+            name: Some("CAB".to_owned()),
+            final_decision: ApprovalDecision::Approved,
+            created_at: Some(impl_at),
+            completed_at: Some(impl_at + ChronoDuration::hours(1)),
+            approvers: vec![priya_apr.clone()],
+        }],
+        &emg_settings,
+    );
+    assert_eq!(non_emg.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        non_emg.assessment.tickets[0].standing,
+        TicketStanding::ApprovedAfterImplementation
+    );
+
+    // Empty JSM approval list on emergency ticket: pending inside deadline, Unapproved past deadline.
+    let empty_in = eval_jsm(deadline, vec!["emergency"], Vec::new(), &emg_settings);
+    assert_eq!(empty_in.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        empty_in.assessment.tickets[0].standing,
+        TicketStanding::EmergencyApprovalPending
+    );
+    let empty_past = eval_jsm(
+        deadline + ChronoDuration::seconds(1),
+        vec!["emergency"],
+        Vec::new(),
+        &emg_settings,
+    );
+    assert_eq!(empty_past.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        empty_past.assessment.tickets[0].standing,
+        TicketStanding::Unapproved
+    );
+
+    // Self-approved emergency ticket: pending inside deadline, SelfApproved past deadline,
+    // and passes when independently approved before deadline.
+    let self_only_rec = ApprovalRecord {
+        id: Some("a4".to_owned()),
+        name: Some("CAB".to_owned()),
+        final_decision: ApprovalDecision::Approved,
+        created_at: Some(impl_at),
+        completed_at: Some(impl_at + ChronoDuration::minutes(30)),
+        approvers: vec![alice_apr.clone()],
+    };
+    let self_in = eval_jsm(
+        impl_at + ChronoDuration::hours(2),
+        vec!["emergency"],
+        vec![self_only_rec.clone()],
+        &emg_settings,
+    );
+    assert_eq!(self_in.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        self_in.assessment.tickets[0].standing,
+        TicketStanding::EmergencyApprovalPending
+    );
+    let self_past = eval_jsm(
+        deadline + ChronoDuration::seconds(1),
+        vec!["emergency"],
+        vec![self_only_rec.clone()],
+        &emg_settings,
+    );
+    assert_eq!(self_past.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        self_past.assessment.tickets[0].standing,
+        TicketStanding::SelfApproved
+    );
+    let self_then_ind = eval_jsm(
+        impl_at + ChronoDuration::hours(3),
+        vec!["emergency"],
+        vec![
+            self_only_rec,
+            ApprovalRecord {
+                id: Some("a5".to_owned()),
+                name: Some("CAB".to_owned()),
+                final_decision: ApprovalDecision::Approved,
+                created_at: Some(impl_at + ChronoDuration::hours(1)),
+                completed_at: Some(impl_at + ChronoDuration::hours(2)),
+                approvers: vec![priya_apr.clone()],
+            },
+        ],
+        &emg_settings,
+    );
+    assert_eq!(self_then_ind.assessment.outcome, Outcome::Passed);
+    assert_eq!(
+        self_then_ind.assessment.tickets[0].standing,
+        TicketStanding::RetrospectivelyApproved
+    );
+
+    // Declined gate superseded by timely independent approval passes; unsuperseded fails past deadline.
+    let declined_rec = ApprovalRecord {
+        id: Some("a6".to_owned()),
+        name: Some("CAB".to_owned()),
+        final_decision: ApprovalDecision::Declined,
+        created_at: Some(impl_at),
+        completed_at: Some(impl_at + ChronoDuration::hours(1)),
+        approvers: vec![approver(APPROVER_ID, "Priya Shah", ApprovalDecision::Declined)],
+    };
+    let declined_superseded = eval_jsm(
+        impl_at + ChronoDuration::hours(4),
+        vec!["emergency"],
+        vec![
+            declined_rec.clone(),
+            ApprovalRecord {
+                id: Some("a7".to_owned()),
+                name: Some("CAB".to_owned()),
+                final_decision: ApprovalDecision::Approved,
+                created_at: Some(impl_at + ChronoDuration::hours(2)),
+                completed_at: Some(impl_at + ChronoDuration::hours(3)),
+                approvers: vec![priya_apr.clone()],
+            },
+        ],
+        &emg_settings,
+    );
+    assert_eq!(declined_superseded.assessment.outcome, Outcome::Passed);
+    assert_eq!(
+        declined_superseded.assessment.tickets[0].standing,
+        TicketStanding::RetrospectivelyApproved
+    );
+    let declined_expired = eval_jsm(
+        deadline + ChronoDuration::hours(1),
+        vec!["emergency"],
+        vec![declined_rec],
+        &emg_settings,
+    );
+    assert_eq!(declined_expired.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        declined_expired.assessment.tickets[0].standing,
+        TicketStanding::Unapproved
+    );
+
+    // Multi-gate JSM emergency: Gate 1 pre-impl + Gate 2 retro -> RetrospectivelyApproved;
+    // Gate 1 pre-impl + Gate 2 pending -> EmergencyApprovalPending inside window, Unapproved past.
+    let gate1_pre = ApprovalRecord {
+        id: Some("g1".to_owned()),
+        name: Some("Engineering Lead".to_owned()),
+        final_decision: ApprovalDecision::Approved,
+        created_at: Some(impl_at - ChronoDuration::hours(2)),
+        completed_at: Some(impl_at - ChronoDuration::hours(1)),
+        approvers: vec![priya_apr.clone()],
+    };
+    let multi_pass = eval_jsm(
+        impl_at + ChronoDuration::hours(4),
+        vec!["emergency"],
+        vec![
+            gate1_pre.clone(),
+            ApprovalRecord {
+                id: Some("g2".to_owned()),
+                name: Some("Security".to_owned()),
+                final_decision: ApprovalDecision::Approved,
+                created_at: Some(impl_at),
+                completed_at: Some(impl_at + ChronoDuration::hours(2)),
+                approvers: vec![priya_apr.clone()],
+            },
+        ],
+        &emg_settings,
+    );
+    assert_eq!(multi_pass.assessment.outcome, Outcome::Passed);
+    assert_eq!(
+        multi_pass.assessment.tickets[0].standing,
+        TicketStanding::RetrospectivelyApproved
+    );
+    let gate2_pending = ApprovalRecord {
+        id: Some("g2p".to_owned()),
+        name: Some("Security".to_owned()),
+        final_decision: ApprovalDecision::Pending,
+        created_at: Some(impl_at),
+        completed_at: None,
+        approvers: vec![approver(APPROVER_ID, "Priya Shah", ApprovalDecision::Pending)],
+    };
+    let multi_pending = eval_jsm(
+        impl_at + ChronoDuration::hours(4),
+        vec!["emergency"],
+        vec![gate1_pre.clone(), gate2_pending.clone()],
+        &emg_settings,
+    );
+    assert_eq!(
+        multi_pending.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        multi_pending.assessment.tickets[0].standing,
+        TicketStanding::EmergencyApprovalPending
+    );
+    let multi_expired = eval_jsm(
+        deadline + ChronoDuration::hours(1),
+        vec!["emergency"],
+        vec![gate1_pre, gate2_pending],
+        &emg_settings,
+    );
+    assert_eq!(multi_expired.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        multi_expired.assessment.tickets[0].standing,
+        TicketStanding::Unapproved
+    );
+
+    // Missing approver identity on emergency JSM record: ApproverIdentityMissing inside window,
+    // fails closed to Unapproved once deadline passes.
+    let missing_id = ApprovalRecord {
+        id: Some("m1".to_owned()),
+        name: Some("CAB".to_owned()),
+        final_decision: ApprovalDecision::Approved,
+        created_at: Some(impl_at),
+        completed_at: Some(impl_at + ChronoDuration::hours(1)),
+        approvers: Vec::new(),
+    };
+    let missing_in = eval_jsm(
+        impl_at + ChronoDuration::hours(2),
+        vec!["emergency"],
+        vec![missing_id.clone()],
+        &emg_settings,
+    );
+    assert_eq!(missing_in.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        missing_in.assessment.tickets[0].standing,
+        TicketStanding::ApproverIdentityMissing
+    );
+    let missing_past = eval_jsm(
+        deadline + ChronoDuration::hours(1),
+        vec!["emergency"],
+        vec![missing_id],
+        &emg_settings,
+    );
+    assert_eq!(missing_past.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        missing_past.assessment.tickets[0].standing,
+        TicketStanding::Unapproved
+    );
+}
+
+#[test]
+fn emergency_retrospective_approvals_jira_software_half_settings_v1_compat_and_64kib() {
+    let t1 = Utc.with_ymd_and_hms(2026, 12, 1, 12, 0, 0).unwrap();
+    let deadline = t1 + ChronoDuration::days(2);
+    let alice = rules::Actor {
+        account_id: REQUESTER_ID.to_owned(),
+        display_name: Some("Alice Chen".to_owned()),
+    };
+    let priya = rules::Actor {
+        account_id: APPROVER_ID.to_owned(),
+        display_name: Some("Priya Shah".to_owned()),
+    };
+
+    let sw_base = settings_with_approved(
+        Some(vec!["ENG"]),
+        Some(vec!["Change"]),
+        Some(vec!["Approved"]),
+        Some(vec!["Done"]),
+        Some(30),
+    );
+    let sw_emg = with_emergency_settings(sw_base.clone(), Some("emergency"), Some(2));
+
+    let eval_sw = |observed_at: chrono::DateTime<Utc>,
+                   labels: Vec<&str>,
+                   transitions: Vec<StatusTransition>,
+                   settings: &crate::test_settings::Settings| {
+        let inputs = Inputs {
+            observed_at,
+            queried: true,
+            listing_error: None,
+            missing_scopes: Vec::new(),
+            tickets: vec![ObservedTicket {
+                issue_id: "692".to_owned(),
+                key: "ENG-692".to_owned(),
+                project_key: "ENG".to_owned(),
+                project_type_key: Some("software".to_owned()),
+                issue_type: "Change".to_owned(),
+                labels: labels.into_iter().map(str::to_owned).collect(),
+                title: "Emergency Software deploy".to_owned(),
+                current_status: "Done".to_owned(),
+                created_at: Some(t1 - ChronoDuration::hours(2)),
+                updated_at: Some(observed_at),
+                requester: Some(alice.clone()),
+                changelog: ChangelogFetch::Ok { transitions },
+                approvals: ApprovalFetch::NotRequested,
+                remote_links: RemoteLinksFetch::Ok { links: Vec::new() },
+            }],
+        };
+        let receipt = Receipt::new(inputs, settings);
+        assert_eq!(receipt.replay().unwrap(), receipt.assessment);
+        receipt
+    };
+
+    // 1. Jira Software reopen-approve-close flow (`Done@T1 -> Approved@T2 -> Done@T3`) passes
+    //    and reports RetrospectivelyApproved (cycle 0 retro + cycle 1 pre-impl).
+    let reopen_retro = eval_sw(
+        t1 + ChronoDuration::hours(5),
+        vec!["EMERGENCY"],
+        vec![
+            StatusTransition {
+                created_at: t1,
+                from_status: Some("In Progress".to_owned()),
+                to_status: Some("Done".to_owned()),
+                author: Some(alice.clone()),
+            },
+            StatusTransition {
+                created_at: t1 + ChronoDuration::hours(2),
+                from_status: Some("Done".to_owned()),
+                to_status: Some("Approved".to_owned()),
+                author: Some(priya.clone()),
+            },
+            StatusTransition {
+                created_at: t1 + ChronoDuration::hours(3),
+                from_status: Some("Approved".to_owned()),
+                to_status: Some("Done".to_owned()),
+                author: Some(alice.clone()),
+            },
+        ],
+        &sw_emg,
+    );
+    assert_eq!(reopen_retro.assessment.outcome, Outcome::Passed);
+    assert_eq!(reopen_retro.assessment.retrospectively_approved, 1);
+    assert_eq!(
+        reopen_retro.assessment.tickets[0].standing,
+        TicketStanding::RetrospectivelyApproved
+    );
+    assert_eq!(
+        reopen_retro.assessment.tickets[0].retrospective_deadline,
+        Some(deadline)
+    );
+
+    // Late retrospective workflow transition after deadline -> ApprovedAfterImplementation (Failed).
+    let sw_late = eval_sw(
+        deadline + ChronoDuration::hours(2),
+        vec!["emergency"],
+        vec![
+            StatusTransition {
+                created_at: t1,
+                from_status: Some("In Progress".to_owned()),
+                to_status: Some("Done".to_owned()),
+                author: Some(alice.clone()),
+            },
+            StatusTransition {
+                created_at: deadline + ChronoDuration::hours(1),
+                from_status: Some("Done".to_owned()),
+                to_status: Some("Approved".to_owned()),
+                author: Some(priya.clone()),
+            },
+        ],
+        &sw_emg,
+    );
+    assert_eq!(sw_late.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        sw_late.assessment.tickets[0].standing,
+        TicketStanding::ApprovedAfterImplementation
+    );
+
+    // Missing author on post-impl approval transition: ApproverIdentityMissing inside window,
+    // Unapproved past deadline.
+    let missing_author_transitions = vec![
+        StatusTransition {
+            created_at: t1,
+            from_status: Some("In Progress".to_owned()),
+            to_status: Some("Done".to_owned()),
+            author: Some(alice.clone()),
+        },
+        StatusTransition {
+            created_at: t1 + ChronoDuration::hours(1),
+            from_status: Some("Done".to_owned()),
+            to_status: Some("Approved".to_owned()),
+            author: None,
+        },
+    ];
+    let sw_missing_in = eval_sw(
+        t1 + ChronoDuration::hours(3),
+        vec!["emergency"],
+        missing_author_transitions.clone(),
+        &sw_emg,
+    );
+    assert_eq!(
+        sw_missing_in.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        sw_missing_in.assessment.tickets[0].standing,
+        TicketStanding::ApproverIdentityMissing
+    );
+    let sw_missing_past = eval_sw(
+        deadline + ChronoDuration::hours(1),
+        vec!["emergency"],
+        missing_author_transitions,
+        &sw_emg,
+    );
+    assert_eq!(sw_missing_past.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        sw_missing_past.assessment.tickets[0].standing,
+        TicketStanding::Unapproved
+    );
+
+    // 2. Half-configured emergency settings emit SettingNotSet with ONLY the missing key.
+    let label_only = with_emergency_settings(sw_base.clone(), Some("emergency"), None);
+    let days_only = with_emergency_settings(sw_base.clone(), None, Some(2));
+    let unapproved_transitions = vec![StatusTransition {
+        created_at: t1,
+        from_status: Some("In Progress".to_owned()),
+        to_status: Some("Done".to_owned()),
+        author: Some(alice.clone()),
+    }];
+    let pre_approved_transitions = vec![
+        StatusTransition {
+            created_at: t1 - ChronoDuration::hours(1),
+            from_status: Some("In Review".to_owned()),
+            to_status: Some("Approved".to_owned()),
+            author: Some(priya.clone()),
+        },
+        StatusTransition {
+            created_at: t1,
+            from_status: Some("Approved".to_owned()),
+            to_status: Some("Done".to_owned()),
+            author: Some(alice.clone()),
+        },
+    ];
+
+    // label set + days unset: emergency ticket -> SettingNotSet([retrospective_approval_days]),
+    // non-emergency ticket -> Failed (Unapproved), pre-impl approved emergency -> Passed (Approved).
+    let half_emg = eval_sw(
+        t1 + ChronoDuration::hours(1),
+        vec!["emergency"],
+        unapproved_transitions.clone(),
+        &label_only,
+    );
+    assert_eq!(half_emg.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        half_emg.assessment.missing_parameters,
+        vec![RETROSPECTIVE_APPROVAL_DAYS.key.to_owned()]
+    );
+    assert_eq!(
+        half_emg.assessment.coverage_reasons,
+        vec![CoverageReason::SettingNotSet]
+    );
+    let half_emg_res = rules::result(
+        "northwind",
+        CLOUD_ID,
+        "Jira Cloud",
+        &half_emg.inputs,
+        &half_emg.assessment,
+        &label_only,
+        t1,
+    );
+    assert_eq!(
+        half_emg_res.blocking_settings(),
+        &[RETROSPECTIVE_APPROVAL_DAYS.key.to_owned()]
+    );
+    assert_eq!(
+        verify_portable("northwind", &half_emg_res),
+        Outcome::InsufficientEvidence
+    );
+
+    let half_non_emg = eval_sw(
+        t1 + ChronoDuration::hours(1),
+        vec!["standard"],
+        unapproved_transitions.clone(),
+        &label_only,
+    );
+    assert_eq!(half_non_emg.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        half_non_emg.assessment.tickets[0].standing,
+        TicketStanding::Unapproved
+    );
+
+    let half_pre_ok = eval_sw(
+        t1 + ChronoDuration::hours(1),
+        vec!["emergency"],
+        pre_approved_transitions.clone(),
+        &label_only,
+    );
+    assert_eq!(half_pre_ok.assessment.outcome, Outcome::Passed);
+    assert_eq!(
+        half_pre_ok.assessment.tickets[0].standing,
+        TicketStanding::Approved
+    );
+
+    // days set + label unset: unapproved ticket -> SettingNotSet([emergency_label]);
+    // pre-impl approved ticket still Passes.
+    let half_days = eval_sw(
+        t1 + ChronoDuration::hours(1),
+        vec!["emergency"],
+        unapproved_transitions,
+        &days_only,
+    );
+    assert_eq!(half_days.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        half_days.assessment.missing_parameters,
+        vec![EMERGENCY_LABEL.key.to_owned()]
+    );
+    let half_days_res = rules::result(
+        "northwind",
+        CLOUD_ID,
+        "Jira Cloud",
+        &half_days.inputs,
+        &half_days.assessment,
+        &days_only,
+        t1,
+    );
+    assert_eq!(
+        half_days_res.blocking_settings(),
+        &[EMERGENCY_LABEL.key.to_owned()]
+    );
+    assert_eq!(
+        verify_portable("northwind", &half_days_res),
+        Outcome::InsufficientEvidence
+    );
+
+    let half_days_pre_ok = eval_sw(
+        t1 + ChronoDuration::hours(1),
+        Vec::new(),
+        pre_approved_transitions,
+        &days_only,
+    );
+    assert_eq!(half_days_pre_ok.assessment.outcome, Outcome::Passed);
+
+    // 3. Forged JudgedInputs tamper checks for @2 and @1 replay compatibility.
+    assert_eq!(PARAMETERS.parameters.len(), 7);
+    assert_eq!(PARAMETERS_V1.parameters.len(), 5);
+    assert_eq!(CATALOG.versions.len(), 2);
+    assert_eq!(CATALOG.versions[1].version, RULE_VERSION_V1);
+
+    let forged_retro = JudgedInputs {
+        judged: true,
+        sampled_tickets: 1,
+        retrospectively_approved: 1,
+        jsm_approval_tickets: 1,
+        ..JudgedInputs::default()
+    };
+    assert_eq!(
+        (JUDGE.judge)(&portable::Judged {
+            settings: default_settings(),
+            judged: &serde_json::to_value(&forged_retro).unwrap(),
+            finished_at: t1,
+        }),
+        None,
+        "retrospectively_approved > 0 must be rejected when emergency settings are unset"
+    );
+    let forged_pending = JudgedInputs {
+        judged: true,
+        sampled_tickets: 1,
+        emergency_pending: 1,
+        jsm_approval_tickets: 1,
+        ..JudgedInputs::default()
+    };
+    assert_eq!(
+        (JUDGE.judge)(&portable::Judged {
+            settings: default_settings(),
+            judged: &serde_json::to_value(&forged_pending).unwrap(),
+            finished_at: t1,
+        }),
+        None,
+        "emergency_pending > 0 must be rejected when emergency settings are unset"
+    );
+    let forged_fail_without_label = JudgedInputs {
+        judged: true,
+        sampled_tickets: 1,
+        unapproved: 1,
+        workflow_transition_tickets: 1,
+        ..JudgedInputs::default()
+    };
+    assert_eq!(
+        (JUDGE.judge)(&portable::Judged {
+            settings: days_only.clone(),
+            judged: &serde_json::to_value(&forged_fail_without_label).unwrap(),
+            finished_at: t1,
+        }),
+        None,
+        "failures must be rejected when retrospective_approval_days is set without emergency_label"
+    );
+
+    // @1 judge replays historical 5-parameter bundles and rejects forged retrospective counts.
+    let mut v1_settings = crate::test_settings::Settings::defaults(PARAMETERS_V1.parameters);
+    v1_settings = v1_settings
+        .with_for(
+            PARAMETERS_V1.parameters,
+            rules::PROJECT_KEYS.key,
+            SettingValue::Names {
+                names: vec!["CHG".to_owned()],
+            },
+        )
+        .with_for(
+            PARAMETERS_V1.parameters,
+            rules::ISSUE_TYPES.key,
+            SettingValue::Names {
+                names: vec!["Change".to_owned()],
+            },
+        )
+        .with_for(
+            PARAMETERS_V1.parameters,
+            rules::IMPLEMENTED_STATUSES.key,
+            SettingValue::Names {
+                names: vec!["Done".to_owned()],
+            },
+        )
+        .with(
+            rules::LOOKBACK_DAYS.key,
+            SettingValue::Days { days: 30 },
+        );
+    let v1_payload = json!({
+        "judged": true,
+        "sampledTickets": 1,
+        "approved": 1,
+        "selfApproved": 0,
+        "unapproved": 0,
+        "approvedAfterImplementation": 0,
+        "undecided": 0,
+        "jsmApprovalTickets": 1,
+        "workflowTransitionTickets": 0,
+    });
+    assert_eq!(RULE_V1.version, RULE_VERSION_V1);
+    assert_eq!(
+        (JUDGE_V1.judge)(&portable::Judged {
+            settings: v1_settings.clone(),
+            judged: &v1_payload,
+            finished_at: t1,
+        }),
+        Some(ContractOutcome::Passed)
+    );
+    assert_eq!(
+        (JUDGE_V1.judge)(&portable::Judged {
+            settings: v1_settings,
+            judged: &serde_json::to_value(&forged_retro).unwrap(),
+            finished_at: t1,
+        }),
+        None
+    );
+
+    // Stored @1 Receipt replays under unset emergency settings, but decided_under returns false
+    // once emergency_label is configured (because @1 receipts did not fetch Jira labels).
+    let mut v1_receipt = half_days_pre_ok.clone();
+    v1_receipt.rule_version = RULE_VERSION_V1.to_owned();
+    v1_receipt.parameters = Parameters::from_settings(&sw_base);
+    assert!(v1_receipt.replay().is_ok());
+    assert!(v1_receipt.decided_under(&sw_base));
+    assert!(!v1_receipt.decided_under(&sw_emg));
+    assert_eq!(
+        v1_receipt.replay_with_settings(&sw_emg),
+        Err(ReplayError::UnsupportedVersion)
+    );
+
+    // 4. 64 KiB binary-search priority retains RetrospectivelyApproved ahead of ordinary Approved.
+    let mut large_tickets = Vec::with_capacity(260);
+    for idx in 0..258 {
+        large_tickets.push(ObservedTicket {
+            issue_id: format!("ord-{idx}"),
+            key: format!("ENG-{idx:04}"),
+            project_key: "ENG".to_owned(),
+            project_type_key: Some("software".to_owned()),
+            issue_type: "Change".to_owned(),
+            labels: Vec::new(),
+            title: format!("Ordinary pre-approved ticket {idx} with long metadata title"),
+            current_status: "Done".to_owned(),
+            created_at: Some(t1 - ChronoDuration::hours(4)),
+            updated_at: Some(t1),
+            requester: Some(alice.clone()),
+            changelog: ChangelogFetch::Ok {
+                transitions: vec![
+                    StatusTransition {
+                        created_at: t1 - ChronoDuration::hours(1),
+                        from_status: Some("Open".to_owned()),
+                        to_status: Some("Approved".to_owned()),
+                        author: Some(priya.clone()),
+                    },
+                    StatusTransition {
+                        created_at: t1,
+                        from_status: Some("Approved".to_owned()),
+                        to_status: Some("Done".to_owned()),
+                        author: Some(alice.clone()),
+                    },
+                ],
+            },
+            approvals: ApprovalFetch::NotRequested,
+            remote_links: RemoteLinksFetch::Ok { links: Vec::new() },
+        });
+    }
+    for (idx, key) in [(900, "ENG-9901"), (901, "ENG-9902")] {
+        large_tickets.push(ObservedTicket {
+            issue_id: format!("emg-{idx}"),
+            key: key.to_owned(),
+            project_key: "ENG".to_owned(),
+            project_type_key: Some("software".to_owned()),
+            issue_type: "Change".to_owned(),
+            labels: vec!["emergency".to_owned()],
+            title: format!("Emergency retro ticket {key}"),
+            current_status: "Approved".to_owned(),
+            created_at: Some(t1 - ChronoDuration::hours(2)),
+            updated_at: Some(t1 + ChronoDuration::hours(2)),
+            requester: Some(alice.clone()),
+            changelog: ChangelogFetch::Ok {
+                transitions: vec![
+                    StatusTransition {
+                        created_at: t1,
+                        from_status: Some("Open".to_owned()),
+                        to_status: Some("Done".to_owned()),
+                        author: Some(alice.clone()),
+                    },
+                    StatusTransition {
+                        created_at: t1 + ChronoDuration::hours(1),
+                        from_status: Some("Done".to_owned()),
+                        to_status: Some("Approved".to_owned()),
+                        author: Some(priya.clone()),
+                    },
+                ],
+            },
+            approvals: ApprovalFetch::NotRequested,
+            remote_links: RemoteLinksFetch::Ok { links: Vec::new() },
+        });
+    }
+    let large_receipt = Receipt::new(
+        Inputs {
+            observed_at: t1 + ChronoDuration::hours(3),
+            queried: true,
+            listing_error: None,
+            missing_scopes: Vec::new(),
+            tickets: large_tickets,
+        },
+        &sw_emg,
+    );
+    assert_eq!(large_receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(large_receipt.assessment.approved, 258);
+    assert_eq!(large_receipt.assessment.retrospectively_approved, 2);
+    let large_res = rules::result(
+        "northwind",
+        CLOUD_ID,
+        "Jira Cloud",
+        &large_receipt.inputs,
+        &large_receipt.assessment,
+        &sw_emg,
+        t1,
+    );
+    assert_eq!(verify_portable("northwind", &large_res), Outcome::Passed);
+    assert!(
+        large_res
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "ticket-ENG-9901-emg-900"),
+        "retrospective ticket ENG-9901 must be retained ahead of ordinary approved tickets"
+    );
+    assert!(
+        large_res
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "retrospective-approvals")
+    );
 }

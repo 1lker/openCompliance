@@ -19,8 +19,8 @@ use tower::ServiceExt;
 use super::{
     Config, claim_due,
     rules::{
-        APPROVED_STATUSES, IMPLEMENTED_STATUSES, ISSUE_TYPES, LOOKBACK_DAYS, Outcome, PROJECT_KEYS,
-        RULE, Receipt,
+        APPROVED_STATUSES, EMERGENCY_LABEL, IMPLEMENTED_STATUSES, ISSUE_TYPES, LOOKBACK_DAYS,
+        Outcome, PROJECT_KEYS, RETROSPECTIVE_APPROVAL_DAYS, RULE, RULE_VERSION_V1, Receipt,
     },
     test_support::{ACCOUNT_EMAIL, API_TOKEN, CLOUD_ID, FakeJira, Page, SITE_URL, token_file},
 };
@@ -363,7 +363,7 @@ async fn end_to_end_jira_fixtures_pass_fail_insufficient_replay_and_cover() {
     );
 
     let shipped = library::shipped().expect("shipped starter library");
-    assert_eq!(shipped.version, 52);
+    assert_eq!(shipped.version, 53);
 
     // Reject invalid settings (lookback_days = 0, invalid project key).
     let (status, _) = put(
@@ -1305,4 +1305,218 @@ async fn overlapping_statuses_surface_across_connection_catalog_coverage_and_che
     )
     .unwrap();
     assert_eq!(both_verified.outcome.as_str(), "insufficient_evidence");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn end_to_end_jira_emergency_retrospective_approvals_pending_and_half_settings() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    let fake = FakeJira::start().await;
+    fake.expect_basic_auth(ACCOUNT_EMAIL, API_TOKEN);
+    fake.serve_emergency_retrospective_approved(Utc::now());
+
+    let (_dir, token_path) = token_file();
+    let config = Config::fixture(
+        &workspace,
+        fake.origin.clone(),
+        CLOUD_ID,
+        token_path,
+        Some(ACCOUNT_EMAIL),
+        Some(SITE_URL),
+    );
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    configure_jira_settings(&deployment, &operator).await;
+
+    // Verify catalog exposes @2 first, @1 second, and both emergency parameters.
+    let (status, catalog_detail) = get(
+        &deployment,
+        &format!("/api/test-catalog/{}", RULE.id),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{catalog_detail}");
+    let versions: Vec<&str> = catalog_detail["entry"]["versions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|v| v["version"].as_str())
+        .collect();
+    assert_eq!(versions, vec![RULE.version, RULE_VERSION_V1]);
+
+    // Configure emergency_label + retrospective_approval_days via test settings API.
+    let (status, saved_label) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            RULE.id, EMERGENCY_LABEL.key
+        ),
+        &operator,
+        json!({ "state": "operator", "value": { "kind": "label", "label": "Emergency" } }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved_label}");
+    let (status, saved_days) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            RULE.id, RETROSPECTIVE_APPROVAL_DAYS.key
+        ),
+        &operator,
+        json!({ "state": "operator", "value": { "kind": "days", "days": 3 } }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved_days}");
+
+    let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
+
+    // 1. Run with pre-impl approved CHG-101 + retrospective emergency CHG-104 -> Passed.
+    let (status, accepted) = post(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{accepted}");
+    recorded_jira_runs(&pool, &workspace, 1).await;
+
+    let (status, conn) = get(&deployment, "/api/connectors/jira", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{conn}");
+    assert_eq!(conn["parameters"]["emergencyLabel"], "emergency");
+    assert_eq!(conn["parameters"]["retrospectiveApprovalDays"], 3);
+    assert_eq!(conn["latestRun"]["outcome"], "passed");
+    assert_eq!(conn["latestRun"]["assessment"]["sampledTickets"], 2);
+    assert_eq!(conn["latestRun"]["assessment"]["approved"], 1);
+    assert_eq!(conn["latestRun"]["assessment"]["retrospectivelyApproved"], 1);
+    assert_eq!(conn["latestRun"]["assessment"]["emergencyPending"], 0);
+    assert_eq!(
+        conn["latestRun"]["assessment"]["ticketsRetrospectivelyApproved"],
+        json!(["CHG-104"])
+    );
+    let emg_ticket = conn["latestRun"]["assessment"]["tickets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["key"] == "CHG-104")
+        .expect("CHG-104 ticket present");
+    assert_eq!(emg_ticket["standing"], "retrospectively_approved");
+    assert_eq!(emg_ticket["emergencyLabelMatched"], "emergency");
+    assert!(emg_ticket["retrospectiveDeadline"].is_string());
+
+    let check_id = conn["latestRun"]["checkId"].as_str().unwrap().to_owned();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, &check_id).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "passed");
+
+    let stored_receipt: Value = sqlx::query_scalar(
+        "SELECT receipt FROM jira_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let receipt: Receipt = serde_json::from_value(stored_receipt).unwrap();
+    assert_eq!(receipt.replay().unwrap().outcome, Outcome::Passed);
+    assert_eq!(jira_coverage_test(&deployment, &operator).await["covers"], true);
+
+    // 2. Run with pending emergency ticket inside window -> InsufficientEvidence + uncovered.
+    fake.serve_emergency_pending(Utc::now());
+    let (status, accepted) = post(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{accepted}");
+    recorded_jira_runs(&pool, &workspace, 2).await;
+
+    let (status, pending_conn) = get(&deployment, "/api/connectors/jira", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{pending_conn}");
+    assert_eq!(pending_conn["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(pending_conn["latestRun"]["assessment"]["emergencyPending"], 1);
+    assert_eq!(
+        pending_conn["latestRun"]["assessment"]["tickets"][0]["standing"],
+        "emergency_approval_pending"
+    );
+    let pending_check_id = pending_conn["latestRun"]["checkId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (p_bytes, p_digest) =
+        export_check(&deployment, &operator, &workspace, &pending_check_id).await;
+    let p_verified = portable::verify_judged(
+        &p_bytes[..],
+        &p_digest,
+        replayable_rules(),
+        &replay_judges(),
+    )
+    .unwrap();
+    assert_eq!(p_verified.outcome.as_str(), "insufficient_evidence");
+    assert_eq!(
+        jira_coverage_test(&deployment, &operator).await["covers"],
+        false
+    );
+
+    // 3. Unset retrospective_approval_days while keeping emergency_label -> SettingNotSet only.
+    let (status, cleared) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            RULE.id, RETROSPECTIVE_APPROVAL_DAYS.key
+        ),
+        &operator,
+        json!({ "state": "cleared" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{cleared}");
+
+    fake.serve_emergency_retrospective_approved(Utc::now());
+    let (status, accepted) = post(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{accepted}");
+    recorded_jira_runs(&pool, &workspace, 3).await;
+
+    let (status, half_conn) = get(&deployment, "/api/connectors/jira", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{half_conn}");
+    assert_eq!(half_conn["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(
+        half_conn["latestRun"]["assessment"]["missingParameters"],
+        json!([RETROSPECTIVE_APPROVAL_DAYS.key])
+    );
+    assert_eq!(
+        half_conn["latestRun"]["assessment"]["coverageReasons"],
+        json!(["setting_not_set"])
+    );
+    let half_check_id = half_conn["latestRun"]["checkId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, half_check) = get(
+        &deployment,
+        &format!("/api/checks/{half_check_id}"),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{half_check}");
+    assert_eq!(
+        half_check["check"]["source"]["unsetSettings"],
+        json!(["Retrospective approval window"])
+    );
+    assert!(
+        half_check["check"]["source"]
+            .get("overlappingSettings")
+            .is_none(),
+        "{half_check}"
+    );
 }

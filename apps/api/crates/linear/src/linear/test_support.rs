@@ -22,7 +22,8 @@ use tokio::net::TcpListener;
 use url::Url;
 
 use super::rules::{
-    APPROVED_STATES, IMPLEMENTED_STATES, LOOKBACK_DAYS, PARAMETERS, TEAM_KEYS, TICKET_LABELS,
+    APPROVED_STATES, EMERGENCY_LABEL, IMPLEMENTED_STATES, LOOKBACK_DAYS, PARAMETERS,
+    RETROSPECTIVE_APPROVAL_DAYS, TEAM_KEYS, TICKET_LABELS,
 };
 use crate::test_settings::{Settings, Value as SettingValue};
 
@@ -190,6 +191,32 @@ pub fn settings_with(
     }
     if let Some(days) = lookback_days {
         settings = settings.with(LOOKBACK_DAYS.key, SettingValue::Days { days });
+    }
+    settings
+}
+
+/// Applies optional `emergency_label` and `retrospective_approval_days` settings on top of
+/// `settings`, normalized against [`PARAMETERS`].
+pub fn with_emergency_settings(
+    mut settings: Settings,
+    emergency_label: Option<&str>,
+    retrospective_approval_days: Option<u16>,
+) -> Settings {
+    if let Some(label) = emergency_label {
+        settings = settings.with_for(
+            PARAMETERS.parameters,
+            EMERGENCY_LABEL.key,
+            SettingValue::Label {
+                label: label.to_owned(),
+            },
+        );
+    }
+    if let Some(days) = retrospective_approval_days {
+        settings = settings.with_for(
+            PARAMETERS.parameters,
+            RETROSPECTIVE_APPROVAL_DAYS.key,
+            SettingValue::Days { days },
+        );
     }
     settings
 }
@@ -760,6 +787,149 @@ impl FakeLinear {
                     implemented_at,
                     Some("In Progress"),
                     Some("Done"),
+                    Some(user_json(CREATOR_ID, "Alice Chen")),
+                )],
+                false,
+                None,
+                Vec::new(),
+                false,
+                None,
+            ))],
+        );
+    }
+
+    /// Fixture: one pre-implementation approved issue (`ENG-101`) plus one labeled emergency issue
+    /// (`ENG-104`) independently transitioned into `Approved` two hours after `Deployed`.
+    pub fn serve_emergency_retrospective_approved(&self, as_of: DateTime<Utc>) {
+        let created = as_of - Duration::hours(8);
+        let pre_approved_at = as_of - Duration::hours(6);
+        let pre_implemented_at = as_of - Duration::hours(5);
+        let emg_implemented_at = as_of - Duration::hours(4);
+        let emg_approved_at = as_of - Duration::hours(2);
+        self.serve_default_teams();
+        self.set_issues(
+            "",
+            vec![Page::data(issues_data(
+                vec![
+                    issue_json(
+                        "iss-101",
+                        "ENG-101",
+                        "team-eng-1",
+                        "ENG",
+                        "Rotate production signing key",
+                        "Deployed",
+                        Some(user_json(CREATOR_ID, "Alice Chen")),
+                        created,
+                        Some(pre_implemented_at),
+                        vec!["change"],
+                    ),
+                    issue_json(
+                        "iss-104",
+                        "ENG-104",
+                        "team-eng-1",
+                        "ENG",
+                        "Emergency auth hotfix",
+                        "Approved",
+                        Some(user_json(CREATOR_ID, "Alice Chen")),
+                        created,
+                        Some(emg_implemented_at),
+                        vec!["change", "Emergency"],
+                    ),
+                ],
+                false,
+                None,
+            ))],
+        );
+        self.set_issue_details(
+            "iss-101",
+            vec![Page::data(issue_details_data(
+                "iss-101",
+                vec![
+                    state_transition_json(
+                        "hist-1",
+                        pre_approved_at,
+                        Some("In Review"),
+                        Some("Approved"),
+                        Some(user_json(APPROVER_ID, "Priya Shah")),
+                    ),
+                    state_transition_json(
+                        "hist-2",
+                        pre_implemented_at,
+                        Some("Approved"),
+                        Some("Deployed"),
+                        Some(user_json(CREATOR_ID, "Alice Chen")),
+                    ),
+                ],
+                false,
+                None,
+                Vec::new(),
+                false,
+                None,
+            ))],
+        );
+        self.set_issue_details(
+            "iss-104",
+            vec![Page::data(issue_details_data(
+                "iss-104",
+                vec![
+                    state_transition_json(
+                        "hist-104-1",
+                        emg_implemented_at,
+                        Some("In Progress"),
+                        Some("Deployed"),
+                        Some(user_json(CREATOR_ID, "Alice Chen")),
+                    ),
+                    state_transition_json(
+                        "hist-104-2",
+                        emg_approved_at,
+                        Some("Deployed"),
+                        Some("Approved"),
+                        Some(user_json(APPROVER_ID, "Priya Shah")),
+                    ),
+                ],
+                false,
+                None,
+                Vec::new(),
+                false,
+                None,
+            ))],
+        );
+    }
+
+    /// Fixture: one labeled emergency issue (`ENG-105`) deployed two hours ago without any
+    /// approval transition yet.
+    pub fn serve_emergency_pending(&self, as_of: DateTime<Utc>) {
+        let created = as_of - Duration::hours(4);
+        let implemented_at = as_of - Duration::hours(2);
+        self.serve_default_teams();
+        self.set_issues(
+            "",
+            vec![Page::data(issues_data(
+                vec![issue_json(
+                    "iss-105",
+                    "ENG-105",
+                    "team-eng-1",
+                    "ENG",
+                    "Emergency rate-limit bypass fix",
+                    "Deployed",
+                    Some(user_json(CREATOR_ID, "Alice Chen")),
+                    created,
+                    Some(implemented_at),
+                    vec!["change", "emergency"],
+                )],
+                false,
+                None,
+            ))],
+        );
+        self.set_issue_details(
+            "iss-105",
+            vec![Page::data(issue_details_data(
+                "iss-105",
+                vec![state_transition_json(
+                    "hist-105-1",
+                    implemented_at,
+                    Some("In Progress"),
+                    Some("Deployed"),
                     Some(user_json(CREATOR_ID, "Alice Chen")),
                 )],
                 false,

@@ -39,7 +39,7 @@ use crate::{
     test_settings::{self, Settings},
 };
 
-pub use self::rules::{CATALOG, JUDGE, PARAMETER_INPUTS, PARAMETERS, RULE};
+pub use self::rules::{CATALOG, JUDGE, JUDGE_V1, PARAMETER_INPUTS, PARAMETERS, RULE, RULE_V1};
 
 /// Connector provider identity for Jira Cloud + Jira Service Management.
 pub const PROVIDER: Provider = Provider::Jira;
@@ -450,6 +450,7 @@ pub async fn observe(
                                     project_key: listed.project_key,
                                     project_type_key: listed.project_type_key,
                                     issue_type: listed.issue_type,
+                                    labels: listed.labels,
                                     title: listed.title,
                                     current_status: listed.current_status,
                                     created_at: listed.created_at,
@@ -561,6 +562,7 @@ pub async fn observe(
                                 project_key: listed.project_key,
                                 project_type_key: listed.project_type_key,
                                 issue_type: listed.issue_type,
+                                labels: listed.labels,
                                 title: listed.title,
                                 current_status: listed.current_status,
                                 created_at: listed.created_at,
