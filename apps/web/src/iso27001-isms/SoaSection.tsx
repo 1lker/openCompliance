@@ -304,13 +304,6 @@ export default function SoaSection({
     }
   }, [approveRequested, activeDraft, resolvedVersionId, onNavigate, onClearExternalRequests]);
 
-  useEffect(() => {
-    const err = versionsQuery.error ?? detailQuery.error;
-    if (isAuthError(err)) {
-      onAccessChange(err);
-    }
-  }, [versionsQuery.error, detailQuery.error, onAccessChange]);
-
   const selectedEntry = useMemo(
     () => (selectedCode && detail ? detail.entries.find((e) => e.annexACode === selectedCode) ?? null : null),
     [selectedCode, detail],
