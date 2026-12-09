@@ -1517,31 +1517,45 @@ pub fn enforcement_result(
         .iter()
         .filter(|target| matches!(target.enforcement, Enforcement::InForce(_)))
         .count();
-    let policies = if reading.policies.is_ok() {
-        format!(
-            "{in_force} of {} organizational units and groups with a policy of their own have enforcement in force",
-            evaluation.targets.len(),
-        )
-    } else {
-        "the policies could not be read".to_owned()
-    };
-    let accounts = if reading.users.is_ok() {
-        format!(
-            "{} of {} active accounts report enforcement on",
-            evaluation.users_evaluated - evaluation.users_not_enforced.len(),
-            evaluation.users_evaluated,
-        )
-    } else {
-        "the accounts could not be read".to_owned()
+    let enforced_accounts = evaluation
+        .users_evaluated
+        .saturating_sub(evaluation.users_not_enforced.len());
+    let (summary, summary_source) = match (reading.policies.is_ok(), reading.users.is_ok()) {
+        (true, true) => (
+            format!(
+                "{in_force} of {} organizational units and groups with a policy of their own have enforcement in force; {enforced_accounts} of {} active accounts report enforcement on. {} Google default policies were not counted.",
+                evaluation.targets.len(),
+                evaluation.users_evaluated,
+                evaluation.defaults,
+            ),
+            POLICY_SOURCE.to_owned(),
+        ),
+        (true, false) => (
+            format!(
+                "{in_force} of {} organizational units and groups with a policy of their own have enforcement in force; the accounts could not be read. {} Google default policies were not counted.",
+                evaluation.targets.len(),
+                evaluation.defaults,
+            ),
+            POLICY_SOURCE.to_owned(),
+        ),
+        (false, true) => (
+            format!(
+                "The policies could not be read; {enforced_accounts} of {} active accounts report enforcement on.",
+                evaluation.users_evaluated,
+            ),
+            SOURCE.to_owned(),
+        ),
+        (false, false) => (
+            "Enforcement could not be judged: neither the policies nor the accounts could be read."
+                .to_owned(),
+            "Open Compliance Google Workspace connection".to_owned(),
+        ),
     };
     facts.push(run.observation(
         "summary".to_owned(),
         "2-Step Verification enforcement",
-        format!(
-            "{policies}; {accounts}. {} Google default policies were not counted.",
-            evaluation.defaults,
-        ),
-        POLICY_SOURCE.to_owned(),
+        summary,
+        summary_source,
     ));
     let unit_policy = evaluation
         .targets
@@ -1609,15 +1623,17 @@ pub fn enforcement_result(
         run.collection(ENFORCEMENT_POLICY, coverage),
         evaluated(evaluation.outcome),
         facts,
-        if reading.policies.is_ok() {
-            format!(
+        match (reading.policies.is_ok(), reading.users.is_ok()) {
+            (true, _) => format!(
                 "2-Step Verification enforcement across {} organizational units and groups of Google Workspace {customer}.",
                 evaluation.targets.len()
-            )
-        } else {
-            format!(
+            ),
+            (false, true) => format!(
                 "2-Step Verification enforcement of the accounts of Google Workspace {customer}; its policies could not be read."
-            )
+            ),
+            (false, false) => format!(
+                "2-Step Verification enforcement of Google Workspace {customer} could not be judged."
+            ),
         },
     )
 }
