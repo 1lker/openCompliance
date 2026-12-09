@@ -169,6 +169,7 @@ async fn an_annual_review_sets_the_next_review_a_year_on_and_is_overdue_the_day_
     assert_eq!(status, StatusCode::OK, "{saved}");
     assert_eq!(saved["schedule"]["intervalMonths"], 12);
     assert_eq!(saved["schedule"]["dueOn"], "2031-01-15");
+    assert_eq!(saved["schedule"]["revision"], 2);
 
     let (status, recorded) = call(
         &app,
@@ -178,7 +179,7 @@ async fn an_annual_review_sets_the_next_review_a_year_on_and_is_overdue_the_day_
             &workspace,
             "owner",
             "annual",
-            1,
+            2,
             "confirmed_unchanged",
         )),
     )
@@ -270,7 +271,7 @@ async fn an_annual_review_sets_the_next_review_a_year_on_and_is_overdue_the_day_
             &workspace,
             "owner",
             "annual-again",
-            1,
+            2,
             "confirmed_unchanged",
         )),
     )
@@ -440,7 +441,7 @@ async fn an_edit_is_not_a_review_and_each_outcome_records_what_it_made() {
     edit["workspaceId"] = json!(workspace);
     edit["memberId"] = json!("owner");
     edit["requestId"] = json!("edit");
-    edit["expectedRevision"] = json!(1);
+    edit["expectedRevision"] = json!(2);
     assert_eq!(
         call(&app, &revisions, Some(&owner), Some(edit)).await.0,
         StatusCode::CREATED
@@ -448,16 +449,16 @@ async fn an_edit_is_not_a_review_and_each_outcome_records_what_it_made() {
     let (_, page) = call(&app, &reviews, Some(&owner), None).await;
     assert_eq!(page["reviews"], json!([]));
     assert_eq!(page["schedule"]["state"], "overdue");
-    assert_eq!(page["schedule"]["revision"], 2);
+    assert_eq!(page["schedule"]["revision"], 3);
 
     // "Changed" records the new definition as the next revision and names it.
-    let mut changed = review(&workspace, "owner", "changed", 2, "changed");
+    let mut changed = review(&workspace, "owner", "changed", 3, "changed");
     changed["definition"] = definition("deputy", "Vendor access reviews", &past);
     let (status, recorded) = call(&app, &reviews, Some(&owner), Some(changed.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{recorded}");
-    assert_eq!(recorded["review"]["revision"], 2);
-    assert_eq!(recorded["review"]["resultRevision"], 3);
-    assert_eq!(recorded["schedule"]["revision"], 3);
+    assert_eq!(recorded["review"]["revision"], 3);
+    assert_eq!(recorded["review"]["resultRevision"], 4);
+    assert_eq!(recorded["schedule"]["revision"], 4);
     assert_eq!(recorded["schedule"]["dueOn"], json!(sqlx::query_scalar::<_, String>(
         "SELECT (((statement_timestamp() AT TIME ZONE 'UTC')::date + interval '6 months')::date)::text"
     ).fetch_one(&pool).await.unwrap()));
@@ -469,7 +470,7 @@ async fn an_edit_is_not_a_review_and_each_outcome_records_what_it_made() {
     );
     let (_, history) = call(&app, &revisions, Some(&owner), None).await;
     assert_eq!(history["revisions"][0]["ownerMemberId"], "deputy");
-    let mut unchanged = review(&workspace, "owner", "unchanged", 3, "changed");
+    let mut unchanged = review(&workspace, "owner", "unchanged", 4, "changed");
     unchanged["definition"] = definition("deputy", "Vendor access reviews", &past);
     assert_eq!(
         call(&app, &reviews, Some(&owner), Some(unchanged)).await,
@@ -477,7 +478,7 @@ async fn an_edit_is_not_a_review_and_each_outcome_records_what_it_made() {
     );
 
     // "Needs work" opens a remediation task named after the control.
-    let mut needs_work = review(&workspace, "owner", "needs-work", 3, "needs_work");
+    let mut needs_work = review(&workspace, "owner", "needs-work", 4, "needs_work");
     assert_eq!(
         call(&app, &reviews, Some(&owner), Some(needs_work.clone()))
             .await
@@ -508,13 +509,13 @@ async fn an_edit_is_not_a_review_and_each_outcome_records_what_it_made() {
     assert_eq!(tasks["tasks"][0]["title"], "Vendor access reviews");
     assert_eq!(tasks["tasks"][0]["owner"]["id"], "deputy");
     assert_eq!(tasks["tasks"][0]["status"], "open");
-    assert_eq!(revision_count(&app, &owner, &control).await, 3);
+    assert_eq!(revision_count(&app, &owner, &control).await, 4);
 
     // "Not applicable" records the exclusion with the note as its reason.
-    let not_applicable = review(&workspace, "owner", "retired", 3, "not_applicable");
+    let not_applicable = review(&workspace, "owner", "retired", 4, "not_applicable");
     let (status, excluded) = call(&app, &reviews, Some(&owner), Some(not_applicable)).await;
     assert_eq!(status, StatusCode::CREATED, "{excluded}");
-    assert_eq!(excluded["review"]["resultRevision"], 4);
+    assert_eq!(excluded["review"]["resultRevision"], 5);
     let (_, history) = call(&app, &revisions, Some(&owner), None).await;
     assert_eq!(history["revisions"][0]["applicability"], "excluded");
     assert_eq!(
@@ -526,7 +527,7 @@ async fn an_edit_is_not_a_review_and_each_outcome_records_what_it_made() {
             &app,
             &reviews,
             Some(&owner),
-            Some(review(&workspace, "owner", "again", 4, "not_applicable"))
+            Some(review(&workspace, "owner", "again", 5, "not_applicable"))
         )
         .await,
         (StatusCode::CONFLICT, json!({"error":"control_excluded"}))
@@ -547,7 +548,7 @@ async fn an_edit_is_not_a_review_and_each_outcome_records_what_it_made() {
         .collect();
     assert_eq!(
         outcomes,
-        [("not_applicable", 3), ("needs_work", 3), ("changed", 2)]
+        [("not_applicable", 4), ("needs_work", 4), ("changed", 3)]
     );
     assert!(
         page["reviews"]
@@ -640,7 +641,7 @@ async fn no_interval_puts_a_next_review_past_the_last_day_of_the_date_range() {
         &app,
         &owner,
         &control,
-        review(&workspace, "owner", "longest", 1, "confirmed_unchanged"),
+        review(&workspace, "owner", "longest", 2, "confirmed_unchanged"),
     )
     .await;
     let due_on = recorded["schedule"]["dueOn"].as_str().unwrap().to_owned();
@@ -654,11 +655,13 @@ async fn no_interval_puts_a_next_review_past_the_last_day_of_the_date_range() {
     // The database holds the same bound for any writer: an interval written past it is refused
     // once a review would fall due after the range.
     let direct = sqlx::query(
-        "UPDATE program_controls SET review_interval_months=review_interval_months + 12
-         WHERE workspace_id=$1 AND id=$2::bigint",
+        "UPDATE program_control_revisions
+         SET definition = jsonb_set(definition, '{reviewIntervalMonths}', to_jsonb($3::integer))
+         WHERE workspace_id=$1 AND control_id=$2::bigint AND revision=2",
     )
     .bind(&workspace)
     .bind(&control)
+    .bind(i32::try_from(max + 12).unwrap())
     .execute(&pool)
     .await;
     assert!(
@@ -916,20 +919,28 @@ async fn history_keeps_the_next_review_each_revision_recorded() {
         &app,
         &owner,
         &control,
-        review(&workspace, "owner", "annual", 2, "confirmed_unchanged"),
+        review(&workspace, "owner", "annual", 3, "confirmed_unchanged"),
     )
     .await;
     let due_on = recorded["schedule"]["dueOn"].clone();
 
     let (status, history) = call(&app, &revisions, Some(&owner), None).await;
     assert_eq!(status, StatusCode::OK, "{history}");
-    assert_eq!(history["revisions"][0]["revision"], 2);
+    assert_eq!(history["revisions"][0]["revision"], 3);
     assert_eq!(history["revisions"][0]["reviewDueOn"], due_on);
     assert_eq!(history["revisions"][0]["reviewIntervalMonths"], 12);
-    assert_eq!(history["revisions"][1]["revision"], 1);
-    assert_eq!(history["revisions"][1]["nextReviewOn"], "2031-01-15");
-    assert_eq!(history["revisions"][1]["reviewDueOn"], "2031-01-15");
+    assert_eq!(
+        history["revisions"][0]["changes"],
+        json!([{"field": "review_interval_months", "before": null, "after": 12}])
+    );
+    assert_eq!(history["revisions"][1]["revision"], 2);
+    assert_eq!(history["revisions"][1]["nextReviewOn"], "2031-06-15");
+    assert_eq!(history["revisions"][1]["reviewDueOn"], "2031-06-15");
     assert_eq!(history["revisions"][1]["reviewIntervalMonths"], Value::Null);
+    assert_eq!(history["revisions"][2]["revision"], 1);
+    assert_eq!(history["revisions"][2]["nextReviewOn"], "2031-01-15");
+    assert_eq!(history["revisions"][2]["reviewDueOn"], "2031-01-15");
+    assert_eq!(history["revisions"][2]["reviewIntervalMonths"], Value::Null);
 }
 
 #[tokio::test]
@@ -991,7 +1002,7 @@ async fn every_view_reads_one_review_state_with_or_without_an_interval() {
         &app,
         &owner,
         &due_soon,
-        review(&workspace, "owner", "monthly", 1, "confirmed_unchanged"),
+        review(&workspace, "owner", "monthly", 2, "confirmed_unchanged"),
     )
     .await;
     assert_ne!(schedule(due_soon.clone()).await["dueOn"], json!(soon));
@@ -1176,7 +1187,7 @@ async fn a_review_sets_or_clears_the_next_review_of_a_control_without_an_interva
         .0,
         StatusCode::OK
     );
-    let mut dated = review(&workspace, "owner", "dated", 2, "confirmed_unchanged");
+    let mut dated = review(&workspace, "owner", "dated", 3, "confirmed_unchanged");
     dated["nextReviewOn"] = json!(later);
     assert_eq!(
         call(&app, &reviews, Some(&owner), Some(dated)).await,
@@ -1186,7 +1197,7 @@ async fn a_review_sets_or_clears_the_next_review_of_a_control_without_an_interva
         &app,
         &owner,
         &control,
-        review(&workspace, "owner", "yearly", 2, "confirmed_unchanged"),
+        review(&workspace, "owner", "yearly", 3, "confirmed_unchanged"),
     )
     .await;
     assert_eq!(

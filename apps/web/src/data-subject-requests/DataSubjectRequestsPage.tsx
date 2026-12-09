@@ -232,9 +232,8 @@ export function DataSubjectRequestsPage({
   useEffect(() => {
     if (scopeError) {
       queryClient.removeQueries({ queryKey: dsrKeys.lists(access) });
-      onAccessChange(failure);
     }
-  }, [access, failure, onAccessChange, queryClient, scopeError]);
+  }, [access, queryClient, scopeError]);
 
   const cachedFallback = !scopeError && !listQuery.data ? latestCachedDsrPage(queryClient, access) : null;
   const page = scopeError ? undefined : (listQuery.data ?? cachedFallback?.page);
@@ -470,7 +469,6 @@ export function DataSubjectRequestsPage({
           onPrevious={previousRequest ? () => stepPeek(previousRequest.id) : undefined}
           onNext={nextRequest ? () => stepPeek(nextRequest.id) : undefined}
           onClose={closePeek}
-          onAccessChange={onAccessChange}
         />
       )}
 
