@@ -1282,13 +1282,19 @@ async fn applicability_recorded_completes_for_workspaces_with_more_than_250_cont
     let id_refs: Vec<&str> = id_strings.iter().map(String::as_str).collect();
 
     let initial = f.checklist().await;
-    assert_eq!(workspace_count(&initial, "applicability_recorded"), (0, 260));
+    assert_eq!(
+        workspace_count(&initial, "applicability_recorded"),
+        (0, 260)
+    );
     assert_eq!(step(&initial, "applicability_recorded")["state"], "to_do");
 
     // Covering only the old 250-entry ceiling keeps the step open.
     f.create_statement("soa-250", &id_refs[..250]).await;
     let partial = f.checklist().await;
-    assert_eq!(workspace_count(&partial, "applicability_recorded"), (250, 260));
+    assert_eq!(
+        workspace_count(&partial, "applicability_recorded"),
+        (250, 260)
+    );
     assert_eq!(step(&partial, "applicability_recorded")["state"], "to_do");
     let (status, work_before) = call(&f.app, "/api/my-work/no_date", Some(&f.operator), None).await;
     assert_eq!(status, StatusCode::OK, "{work_before}");
@@ -1324,7 +1330,10 @@ async fn applicability_recorded_completes_for_workspaces_with_more_than_250_cont
     let statement_id = created["statement"]["id"].as_str().unwrap();
 
     let covered = f.checklist().await;
-    assert_eq!(workspace_count(&covered, "applicability_recorded"), (260, 260));
+    assert_eq!(
+        workspace_count(&covered, "applicability_recorded"),
+        (260, 260)
+    );
     assert_eq!(step(&covered, "applicability_recorded")["state"], "done");
     let (status, work_after) = call(&f.app, "/api/my-work/no_date", Some(&f.operator), None).await;
     assert_eq!(status, StatusCode::OK, "{work_after}");
@@ -1372,21 +1381,19 @@ async fn applicability_recorded_completes_for_workspaces_with_more_than_250_cont
     .await;
     assert_eq!(status, StatusCode::OK, "{candidates}");
     assert!(
-        candidates["items"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|item| {
-                item["detail"]["statementId"] == statement_id
-                    && item["detail"]["entryCount"] == 260
-            }),
+        candidates["items"].as_array().unwrap().iter().any(|item| {
+            item["detail"]["statementId"] == statement_id && item["detail"]["entryCount"] == 260
+        }),
         "{candidates}"
     );
 
     // Adding a 261st control not yet in the latest statement reopens the step.
     f.create_control("soa-c261", "applicable").await;
     let reopened = f.checklist().await;
-    assert_eq!(workspace_count(&reopened, "applicability_recorded"), (260, 261));
+    assert_eq!(
+        workspace_count(&reopened, "applicability_recorded"),
+        (260, 261)
+    );
     assert_eq!(step(&reopened, "applicability_recorded")["state"], "to_do");
 }
 
