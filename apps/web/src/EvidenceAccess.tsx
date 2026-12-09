@@ -122,7 +122,8 @@ function AccessCodeSignIn({ headingLevel, onSuccess }: { headingLevel: 2 | 3; on
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
   const blockedId = useId();
-  const blocked = !code.trim() && !busy;
+  const throttled = error?.kind === "throttled";
+  const blocked = !code.trim() && !busy && !throttled;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -148,7 +149,7 @@ function AccessCodeSignIn({ headingLevel, onSuccess }: { headingLevel: 2 | 3; on
       <form onSubmit={(event) => void submit(event)}>
         <ContentStack>
           <Text as="p" color="secondary">
-            Operators of your workspace issue one-time access codes. Ask one of them for a code, then enter it here.
+            Operators of your workspace issue one-time access codes. Ask one of them for a code.
           </Text>
           <FormLayout defaultOptionality="required">
             <TextInput
@@ -161,7 +162,13 @@ function AccessCodeSignIn({ headingLevel, onSuccess }: { headingLevel: 2 | 3; on
               onChange={setCode}
             />
           </FormLayout>
-          {error && <Banner status="error" role="alert" title={error.title} description={error.description} />}
+          {error && (
+            <Banner
+              status={throttled ? "warning" : "error"}
+              role={throttled ? "status" : "alert"}
+              title={error.title}
+            />
+          )}
           <TightStack>
             {blocked && <SignInBlocked id={blockedId}>Enter your access code to sign in.</SignInBlocked>}
             <Actions>

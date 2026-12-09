@@ -357,7 +357,7 @@ test.describe("throttled sign-in", () => {
     { label: "workspace sign-in", path: "/", heading: "Sign in to Open Compliance", retryAfter: "900", expectedWait: /\b15 minutes\b/i },
     { label: "evidence sign-in", path: "/evidence", heading: "Sign in to view evidence", retryAfter: "45", expectedWait: /\b45 seconds\b/i },
   ] as const) {
-    test(`${screen.label} explains a 429 pause using Retry-After and allows signing in once cleared`, async ({ page }) => {
+    test(`${screen.label} shows a 429 wait using Retry-After without the empty-code prompt and allows signing in once cleared`, async ({ page }) => {
       const session = await routeWorkspace(page);
       let throttled = true;
       await page.route("**/api/overview", (route) => route.fulfill({
@@ -395,17 +395,23 @@ test.describe("throttled sign-in", () => {
       const codeSection = page.getByRole("region", { name: "Sign in with a code" });
       const codeInput = codeSection.getByLabel("Access code");
       const signInButton = codeSection.getByRole("button", { name: "Sign in", exact: true });
+      await expect(signInButton).toHaveAttribute("aria-describedby", /.+/);
+      const blockedElementId = (await signInButton.getAttribute("aria-describedby"))?.split(/\s+/)[0];
+      if (!blockedElementId) throw new Error("Expected disabled Sign in button to reference its blocked reason");
+      const blockedReason = codeSection.locator(`[id="${blockedElementId}"]`);
+      const waitNotice = codeSection.getByRole("status").and(codeSection.locator(`:not([id="${blockedElementId}"])`));
+      await expect(blockedReason).toBeVisible();
 
       await codeInput.fill("repeated-wrong-code");
       await signInButton.click();
 
-      const alert = codeSection.getByRole("alert");
-      await expect(alert).toBeVisible();
-      await expect(alert).toContainText(/paused/i);
-      await expect(alert).toContainText(/too many failed/i);
-      await expect(alert).toContainText(screen.expectedWait);
-      await expect(alert).not.toContainText(/could not sign in/i);
-      await expect(alert).not.toContainText(/NaN|\d{4}-\d{2}-\d{2}T/);
+      await expect(waitNotice).toBeVisible();
+      await expect(waitNotice).toContainText(screen.expectedWait);
+      await expect(waitNotice).not.toContainText(/could not sign in|invalid or expired/i);
+      await expect(waitNotice).not.toContainText(/NaN|\d{4}-\d{2}-\d{2}T/);
+      await expect(codeSection.getByRole("alert")).toHaveCount(0);
+      await expect(blockedReason).toHaveCount(0);
+      await expect(signInButton).not.toHaveAttribute("aria-describedby", /.+/);
       await expect(codeInput).toHaveValue("");
 
       throttled = false;
@@ -471,9 +477,14 @@ test.describe("throttled sign-in", () => {
     const codeSection = page.getByRole("region", { name: "Sign in with a code" });
     const codeInput = codeSection.getByLabel("Access code");
     const signInButton = codeSection.getByRole("button", { name: "Sign in", exact: true });
+    await expect(signInButton).toHaveAttribute("aria-describedby", /.+/);
+    const blockedElementId = (await signInButton.getAttribute("aria-describedby"))?.split(/\s+/)[0];
+    if (!blockedElementId) throw new Error("Expected disabled Sign in button to reference its blocked reason");
+    const blockedReason = codeSection.locator(`[id="${blockedElementId}"]`);
+    const waitNotice = codeSection.getByRole("status").and(codeSection.locator(`:not([id="${blockedElementId}"])`));
     const alert = codeSection.getByRole("alert");
 
-    async function submitCode(attempt: string) {
+    async function submitCode(attempt: string, expected: "throttled" | "error") {
       const response = page.waitForResponse(
         (res) => new URL(res.url()).pathname === "/api/session" && res.request().method() === "POST",
       );
@@ -481,49 +492,56 @@ test.describe("throttled sign-in", () => {
       await signInButton.click();
       await response;
       await expect(codeInput).toHaveValue("");
-      await expect(alert).toBeVisible();
+      if (expected === "throttled") {
+        await expect(waitNotice).toBeVisible();
+        await expect(alert).toHaveCount(0);
+        await expect(blockedReason).toHaveCount(0);
+        await expect(signInButton).not.toHaveAttribute("aria-describedby", /.+/);
+      } else {
+        await expect(alert).toBeVisible();
+        await expect(waitNotice).toHaveCount(0);
+        await expect(blockedReason).toBeVisible();
+        await expect(signInButton).toHaveAttribute("aria-describedby", blockedElementId);
+      }
     }
 
     // 1. HTTP-date paired with server Date header.
-    await submitCode("attempt-http-date-with-date");
-    await expect(alert).toContainText(/paused/i);
-    await expect(alert).toContainText(/\b12 minutes\b/i);
-    await expect(alert).not.toContainText(/NaN|\d{4}-\d{2}-\d{2}T/);
+    await submitCode("attempt-http-date-with-date", "throttled");
+    await expect(waitNotice).toContainText(/\b12 minutes\b/i);
+    await expect(waitNotice).not.toContainText(/NaN|\d{4}-\d{2}-\d{2}T/);
 
     // 2. HTTP-date without a server Date header (computed against client clock).
-    await submitCode("attempt-http-date-client-clock");
-    await expect(alert).toContainText(/paused/i);
-    await expect(alert).toContainText(/\b10 minutes\b/i);
+    await submitCode("attempt-http-date-client-clock", "throttled");
+    await expect(waitNotice).toContainText(/\b10 minutes\b/i);
 
     // 3. Non-minute-aligned delta-seconds rounds up cleanly.
-    await submitCode("attempt-1795");
-    await expect(alert).toContainText(/\b30 minutes\b/i);
-    await expect(alert).not.toContainText(/1795/);
+    await submitCode("attempt-1795", "throttled");
+    await expect(waitNotice).toContainText(/\b30 minutes\b/i);
+    await expect(waitNotice).not.toContainText(/1795/);
 
     // 4. Multi-unit duration (1 hour and 30 minutes).
-    await submitCode("attempt-5400");
-    await expect(alert).toContainText(/\b1 hour\b/i);
-    await expect(alert).toContainText(/\b30 minutes\b/i);
+    await submitCode("attempt-5400", "throttled");
+    await expect(waitNotice).toContainText(/\b1 hour\b/i);
+    await expect(waitNotice).toContainText(/\b30 minutes\b/i);
 
     // 5-9. Missing, zero, negative, malformed, and past Retry-After fall back without invented durations or NaN.
     for (const label of ["missing", "zero", "negative", "invalid", "past-http-date"]) {
-      await submitCode(`attempt-${label}`);
-      await expect(alert).toContainText(/paused/i);
-      await expect(alert).toContainText(/too many failed/i);
-      await expect(alert).toContainText(/try again/i);
-      await expect(alert).not.toContainText(/\b\d+\s+(second|minute|hour|day)/i);
-      await expect(alert).not.toContainText(/NaN|-\d|\d{4}-\d{2}-\d{2}T/);
+      await submitCode(`attempt-${label}`, "throttled");
+      await expect(waitNotice).toContainText(/try again/i);
+      await expect(waitNotice).not.toContainText(/could not sign in|invalid or expired/i);
+      await expect(waitNotice).not.toContainText(/\b\d+\s+(second|minute|hour|day)/i);
+      await expect(waitNotice).not.toContainText(/NaN|-\d|\d{4}-\d{2}-\d{2}T/);
     }
 
     // 10. 401 stays distinct from throttling.
-    await submitCode("attempt-401");
+    await submitCode("attempt-401", "error");
     await expect(alert).toContainText(/invalid or expired/i);
-    await expect(alert).not.toContainText(/paused|too many failed/i);
+    await expect(alert).not.toContainText(/\b\d+\s+(second|minute|hour|day)|try again later/i);
 
     // 11. 500 stays generic and distinct from throttling.
-    await submitCode("attempt-500");
+    await submitCode("attempt-500", "error");
     await expect(alert).toContainText(/could not sign in/i);
-    await expect(alert).not.toContainText(/paused|too many failed/i);
+    await expect(alert).not.toContainText(/\b\d+\s+(second|minute|hour|day)|try again later/i);
 
     expect(index).toBe(responses.length);
   });

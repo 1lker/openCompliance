@@ -14,8 +14,8 @@ export function createSignInThrottledError(
 }
 
 export type SignInErrorNotice = {
+  kind: "throttled" | "error";
   title: string;
-  description?: string;
 };
 
 function parseHttpDateMs(raw: string): number | null {
@@ -104,18 +104,18 @@ export function signInErrorNotice(failure: unknown, nowMs: number = Date.now()):
     const seconds = parseRetryAfterSeconds(retryAfter, nowMs, responseDate);
     const wait = seconds !== null ? formatRetryWait(seconds) : null;
     return {
-      title: "Sign-in is paused",
-      description: wait
-        ? `Too many failed attempts. Try again in ${wait}.`
-        : "Too many failed attempts. Try again later.",
+      kind: "throttled",
+      title: wait ? `Try again in ${wait}.` : "Try again later.",
     };
   }
   if (failure instanceof ApiError && failure.status === 401) {
     return {
+      kind: "error",
       title: "This access code is invalid or expired. Ask your operator for a new one.",
     };
   }
   return {
+    kind: "error",
     title: "Could not sign in. Try again.",
   };
 }
