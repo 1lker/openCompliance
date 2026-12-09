@@ -25,9 +25,9 @@ use crate::{
     people::{NamesPeople, PersonRef, person_sql},
 };
 
-/// Canonical SQL expression for the UTC date a published revision `publication` of `policy`
-/// ceased to be in force (either superseded by a later effective publication or retired).
-pub(crate) const SUPERSEDED_ON_SQL: &str = "CASE WHEN publication.revision IS NULL THEN NULL
+macro_rules! superseded_on_sql {
+    () => {
+        "CASE WHEN publication.revision IS NULL THEN NULL
              ELSE least(
                  (SELECT min(q.effective_from)
                   FROM program_policy_publications q
@@ -35,7 +35,13 @@ pub(crate) const SUPERSEDED_ON_SQL: &str = "CASE WHEN publication.revision IS NU
                     AND (q.effective_from, q.revision) > (publication.effective_from, publication.revision)),
                  (policy.retired_at AT TIME ZONE 'UTC')::date
              )
-        END";
+        END"
+    };
+}
+
+/// Canonical SQL expression for the UTC date a published revision `publication` of `policy`
+/// ceased to be in force (either superseded by a later effective publication or retired).
+pub(crate) const SUPERSEDED_ON_SQL: &str = superseded_on_sql!();
 
 const TIMELINE_SELECT: &str = concat!(
     "SELECT draft.revision,
@@ -46,15 +52,9 @@ const TIMELINE_SELECT: &str = concat!(
              ELSE jsonb_build_object('class', draft.change_class, 'reason', draft.change_reason)
         END AS change,
         publication.effective_from,
-        CASE WHEN publication.revision IS NULL THEN NULL
-             ELSE least(
-                 (SELECT min(q.effective_from)
-                  FROM program_policy_publications q
-                  WHERE (q.workspace_id, q.policy_id) = (publication.workspace_id, publication.policy_id)
-                    AND (q.effective_from, q.revision) > (publication.effective_from, publication.revision)),
-                 (policy.retired_at AT TIME ZONE 'UTC')::date
-             )
-        END AS superseded_on,
+        ",
+    superseded_on_sql!(),
+    " AS superseded_on,
         CASE WHEN review.revision IS NULL THEN 'null'::jsonb
              ELSE jsonb_build_object(
                  'decision', review.decision,

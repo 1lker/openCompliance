@@ -280,7 +280,7 @@ pub async fn list_for_policy(
     let before = query.before.as_deref().map(positive_id).transpose()?;
     published_text(&mut tx, &member, id, revision).await?;
     let rows = sqlx::query_as::<_, AssignmentRow>(&format!(
-        "{ASSIGNMENT_SELECT} AND assignment.policy_id=$2 AND assignment.revision=$3
+        "{ASSIGNMENT_SELECT} AND assignment.policy_id=$2 AND effective.revision=$3
          AND ($4::bigint IS NULL OR assignment.id<$4) ORDER BY assignment.id DESC LIMIT $5",
     ))
     .bind(&member.workspace_id)

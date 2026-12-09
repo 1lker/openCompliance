@@ -446,24 +446,28 @@ async fn put_in_force(
     .await
     .map_err(errors::database_input)?;
     record_event(connection, member, id, number, "policy_revision_published").await?;
-    let (change_class, effective_from, today): (Option<String>, NaiveDate, NaiveDate) =
-        sqlx::query_as(
-            "SELECT draft.change_class,
-                    publication.effective_from,
-                    (statement_timestamp() AT TIME ZONE 'UTC')::date AS today
-             FROM program_policy_revisions draft
-             JOIN program_policy_publications publication
-               ON (publication.workspace_id, publication.policy_id, publication.revision)
-                  = (draft.workspace_id, draft.policy_id, draft.revision)
-             WHERE draft.workspace_id = $1 AND draft.policy_id = $2 AND draft.revision = $3",
+    let (effective_from, today): (NaiveDate, NaiveDate) = sqlx::query_as(
+        "SELECT effective_from,
+                (statement_timestamp() AT TIME ZONE 'UTC')::date AS today
+         FROM program_policy_publications
+         WHERE workspace_id = $1 AND policy_id = $2 AND revision = $3",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(number)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if effective_from <= today
+        && super::distribution::has_undistributed_material_revision_on_day_in_tx(
+            connection,
+            &member.workspace_id,
+            id,
+            number,
+            today,
         )
-        .bind(&member.workspace_id)
-        .bind(id)
-        .bind(number)
-        .fetch_one(&mut *connection)
-        .await
-        .map_err(errors::database_unavailable)?;
-    if change_class.as_deref() == Some("material") && effective_from <= today {
+        .await?
+    {
         let opened = super::distribution::auto_reissue_material_revision_in_tx(
             connection,
             &member.workspace_id,

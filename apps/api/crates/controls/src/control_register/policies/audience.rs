@@ -587,6 +587,29 @@ struct WorkspaceMemberProfileRow {
     deactivated_at: Option<DateTime<Utc>>,
 }
 
+async fn close_open_departure_in_tx(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    person_id: i64,
+    rejoined_at: DateTime<Utc>,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "UPDATE policy_directory_person_departures
+         SET rejoined_on = (GREATEST(left_at, $3) AT TIME ZONE 'UTC')::date,
+             rejoined_at = GREATEST(left_at, $3)
+         WHERE workspace_id = $1
+           AND person_id = $2
+           AND rejoined_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(person_id)
+    .bind(rejoined_at)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
+}
+
 /// Ensures `member_id` in `workspace_id` has a directory person row and returns its ID.
 /// Returns `404 not_found` if the member does not exist in `workspace_members` or the directory.
 pub(crate) async fn ensure_member_person_in_tx(
@@ -633,9 +656,8 @@ pub(crate) async fn ensure_member_person_in_tx(
             // `created_at = statement_timestamp()` and clears `deactivated_at`). Never resurrect
             // directory or HR leavers on routine lookups.
             if profile.deactivated_at.is_none()
-                && profile
-                    .created_at
-                    .is_some_and(|created| left_at.is_some_and(|left| created > left))
+                && let Some(created) = profile.created_at
+                && left_at.is_some_and(|left| created > left)
             {
                 sqlx::query(
                     "UPDATE policy_directory_people
@@ -651,6 +673,8 @@ pub(crate) async fn ensure_member_person_in_tx(
                 .execute(&mut *connection)
                 .await
                 .map_err(errors::database_unavailable)?;
+
+                close_open_departure_in_tx(connection, workspace_id, id, created).await?;
             }
             Ok(id)
         }
@@ -921,21 +945,47 @@ async fn close_person_as_leaver_in_tx(
     .await
     .map_err(errors::database_input)?;
 
+    sqlx::query(
+        "INSERT INTO policy_directory_person_departures
+             (workspace_id, person_id, left_on, left_at, reason, recorded_by_member_id)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (workspace_id, person_id) WHERE rejoined_at IS NULL DO NOTHING",
+    )
+    .bind(workspace_id)
+    .bind(person_id)
+    .bind(left_on)
+    .bind(effective_left_at)
+    .bind(reason)
+    .bind(actor_member_id)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_input)?;
+
     let closed: Vec<(i64, i64, Option<i64>)> = sqlx::query_as(
-        "UPDATE policy_distribution_recipients r
+        "WITH targets AS (
+             SELECT r.id
+             FROM policy_distribution_recipients r
+             WHERE r.workspace_id = $1
+               AND r.person_id = $2
+               AND r.acknowledged_at IS NULL
+               AND r.closed_state IS NULL
+               AND EXISTS (
+                   SELECT 1 FROM policy_distribution_rounds rd
+                   WHERE (rd.workspace_id, rd.id) = (r.workspace_id, r.round_id)
+                     AND rd.closed_at IS NULL
+               )
+             ORDER BY r.id
+             FOR UPDATE
+         )
+         UPDATE policy_distribution_recipients r
          SET closed_state = 'not_required',
+             closed_cause = 'leaver',
              closed_reason = $3,
              closed_at = $4,
              closed_by_member_id = $5
+         FROM targets
          WHERE r.workspace_id = $1
-           AND r.person_id = $2
-           AND r.acknowledged_at IS NULL
-           AND r.closed_state IS NULL
-           AND EXISTS (
-               SELECT 1 FROM policy_distribution_rounds rd
-               WHERE (rd.workspace_id, rd.id) = (r.workspace_id, r.round_id)
-                 AND rd.closed_at IS NULL
-           )
+           AND r.id = targets.id
          RETURNING r.id, r.round_id, r.assignment_id",
     )
     .bind(workspace_id)
@@ -1343,37 +1393,13 @@ pub async fn sync_people(
     // the membership itself was re-added after `left_at` (`save_profile` sets
     // `created_at = statement_timestamp()` and clears `deactivated_at`). Never resurrect directory
     // or HR leavers on routine syncs.
-    let updated = sqlx::query(
+    let reactivated: Vec<(i64, DateTime<Utc>)> = sqlx::query_as(
         "UPDATE policy_directory_people p
          SET display_name = COALESCE(NULLIF(btrim(prof.display_name), ''), wm.member_id),
              email = COALESCE(prof.contact_email, p.email),
-             active = CASE
-                 WHEN NOT p.active
-                      AND prof.deactivated_at IS NULL
-                      AND prof.created_at IS NOT NULL
-                      AND p.left_at IS NOT NULL
-                      AND prof.created_at > p.left_at
-                 THEN true
-                 ELSE p.active
-             END,
-             left_on = CASE
-                 WHEN NOT p.active
-                      AND prof.deactivated_at IS NULL
-                      AND prof.created_at IS NOT NULL
-                      AND p.left_at IS NOT NULL
-                      AND prof.created_at > p.left_at
-                 THEN NULL
-                 ELSE p.left_on
-             END,
-             left_at = CASE
-                 WHEN NOT p.active
-                      AND prof.deactivated_at IS NULL
-                      AND prof.created_at IS NOT NULL
-                      AND p.left_at IS NOT NULL
-                      AND prof.created_at > p.left_at
-                 THEN NULL
-                 ELSE p.left_at
-             END,
+             active = true,
+             left_on = NULL,
+             left_at = NULL,
              updated_at = statement_timestamp()
          FROM workspace_members wm
          LEFT JOIN workspace_member_profiles prof
@@ -1381,23 +1407,44 @@ pub async fn sync_people(
          WHERE p.workspace_id = $1
            AND wm.workspace_id = p.workspace_id
            AND wm.member_id = p.member_id
+           AND NOT p.active
+           AND prof.deactivated_at IS NULL
+           AND prof.created_at IS NOT NULL
+           AND p.left_at IS NOT NULL
+           AND prof.created_at > p.left_at
+         RETURNING p.id, prof.created_at",
+    )
+    .bind(&member.workspace_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    for &(person_id, rejoined_at) in &reactivated {
+        close_open_departure_in_tx(&mut tx, &member.workspace_id, person_id, rejoined_at).await?;
+    }
+
+    let profile_updated = sqlx::query(
+        "UPDATE policy_directory_people p
+         SET display_name = COALESCE(NULLIF(btrim(prof.display_name), ''), wm.member_id),
+             email = COALESCE(prof.contact_email, p.email),
+             updated_at = statement_timestamp()
+         FROM workspace_members wm
+         LEFT JOIN workspace_member_profiles prof
+           ON (prof.workspace_id, prof.member_id) = (wm.workspace_id, wm.member_id)
+         WHERE p.workspace_id = $1
+           AND wm.workspace_id = p.workspace_id
+           AND wm.member_id = p.member_id
+           AND p.active
            AND (
-               (NOT p.active
-                AND prof.deactivated_at IS NULL
-                AND prof.created_at IS NOT NULL
-                AND p.left_at IS NOT NULL
-                AND prof.created_at > p.left_at)
-               OR (p.active AND (
-                   p.display_name IS DISTINCT FROM COALESCE(NULLIF(btrim(prof.display_name), ''), wm.member_id)
-                   OR (prof.contact_email IS NOT NULL AND p.email IS DISTINCT FROM prof.contact_email)
-               ))
+               p.display_name IS DISTINCT FROM COALESCE(NULLIF(btrim(prof.display_name), ''), wm.member_id)
+               OR (prof.contact_email IS NOT NULL AND p.email IS DISTINCT FROM prof.contact_email)
            )",
     )
     .bind(&member.workspace_id)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    let mut updated_count = updated.rows_affected() as i64;
+    let mut updated_count = reactivated.len() as i64 + profile_updated.rows_affected() as i64;
     let mut leavers_closed_count: i64 = 0;
 
     // Close active directory rows linked to workspace members who are no longer in workspace_members.
@@ -1578,6 +1625,14 @@ pub async fn sync_people(
         }
     }
 
+    // Re-enroll currently active re-joiners whose prior open-round rows were closed as leavers.
+    let mut joiners_propagated_count = distribution::reopen_active_rejoiners_in_open_rounds_in_tx(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+    )
+    .await? as i64;
+
     // Propagate any active group members missing from open rounds of policies targeting their group.
     let active_memberships: Vec<(i64, String, i64)> = sqlx::query_as(
         "SELECT g.id, g.name, gm.person_id
@@ -1597,7 +1652,6 @@ pub async fn sync_people(
     .await
     .map_err(errors::database_unavailable)?;
 
-    let mut joiners_propagated_count: i64 = 0;
     for (group_id, group_name, person_id) in active_memberships {
         let added = distribution::propagate_group_joiner_in_tx(
             &mut tx,
@@ -2215,6 +2269,36 @@ pub async fn create_exclusion(
         &input.request_id,
     )?;
     let reason = text(&input.reason, limits::TEXT_MAX)?;
+    match (input.person_id.as_deref(), input.target_member_id.as_deref()) {
+        (Some(raw_person), None) => {
+            positive_id(raw_person)?;
+        }
+        (None, Some(raw_member)) => {
+            if !valid_id(raw_member) {
+                return Err(invalid());
+            }
+        }
+        _ => return Err(invalid()),
+    }
+    let policy_id = input.policy_id.as_deref().map(positive_id).transpose()?;
+
+    // Strict deadlock-free lock order:
+    // (1) request advisory lock -> (2) program_policies (FOR SHARE) ->
+    // (3) policy_directory_people (FOR NO KEY UPDATE) -> (4) policy_distribution_recipients
+    // locked in deterministic ORDER BY r.id FOR UPDATE.
+    distribution::lock_idempotent_request_in_tx(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "create_exclusion",
+        &input.request_id,
+    )
+    .await?;
+
+    if let Some(pid) = policy_id {
+        require_policy(&mut tx, &member, pid, false).await?;
+    }
+
     let person_id = resolve_single_person_in_tx(
         &mut tx,
         &member.workspace_id,
@@ -2222,10 +2306,17 @@ pub async fn create_exclusion(
         input.target_member_id.as_deref(),
     )
     .await?;
-    let policy_id = input.policy_id.as_deref().map(positive_id).transpose()?;
-    if let Some(pid) = policy_id {
-        require_policy(&mut tx, &member, pid, false).await?;
-    }
+    sqlx::query_scalar::<_, i64>(
+        "SELECT id FROM policy_directory_people
+         WHERE workspace_id = $1 AND id = $2
+         FOR NO KEY UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(person_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
 
     let fingerprint = distribution::request_fingerprint(
         "oc-policy-create-exclusion-v1",
@@ -2294,21 +2385,31 @@ pub async fn create_exclusion(
     .map_err(errors::database_input)?;
 
     let excluded_recipients: Vec<(i64, i64, Option<i64>)> = sqlx::query_as(
-        "UPDATE policy_distribution_recipients r
+        "WITH targets AS (
+             SELECT r.id
+             FROM policy_distribution_recipients r
+             WHERE r.workspace_id = $1
+               AND r.person_id = $2
+               AND ($3::bigint IS NULL OR r.policy_id = $3)
+               AND r.acknowledged_at IS NULL
+               AND r.closed_state IS NULL
+               AND EXISTS (
+                   SELECT 1 FROM policy_distribution_rounds rd
+                   WHERE (rd.workspace_id, rd.id) = (r.workspace_id, r.round_id)
+                     AND rd.closed_at IS NULL
+               )
+             ORDER BY r.id
+             FOR UPDATE
+         )
+         UPDATE policy_distribution_recipients r
          SET closed_state = 'excluded',
+             closed_cause = 'excluded',
              closed_reason = $4,
              closed_at = $5,
              closed_by_member_id = $6
+         FROM targets
          WHERE r.workspace_id = $1
-           AND r.person_id = $2
-           AND ($3::bigint IS NULL OR r.policy_id = $3)
-           AND r.acknowledged_at IS NULL
-           AND r.closed_state IS NULL
-           AND EXISTS (
-               SELECT 1 FROM policy_distribution_rounds rd
-               WHERE (rd.workspace_id, rd.id) = (r.workspace_id, r.round_id)
-                 AND rd.closed_at IS NULL
-           )
+           AND r.id = targets.id
          RETURNING r.id, r.round_id, r.assignment_id",
     )
     .bind(&member.workspace_id)
@@ -2506,6 +2607,7 @@ pub async fn end_exclusion(
             sqlx::query(
                 "UPDATE policy_distribution_recipients
                  SET closed_state = NULL,
+                     closed_cause = NULL,
                      closed_reason = NULL,
                      closed_at = NULL,
                      closed_by_member_id = NULL,

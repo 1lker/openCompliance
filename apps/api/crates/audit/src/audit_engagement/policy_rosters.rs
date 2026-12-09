@@ -26,7 +26,8 @@ use crate::{
     access::{self, Member},
     control_register::policies::roster::{
         PolicyExportFormat, PolicyExportResponse, RosterCounts, RosterRow, RosterSnapshot,
-        render_csv, render_json, resolve_governing_round_in_tx, snapshot_as_of,
+        render_csv, render_json, resolve_governing_round_in_tx, roster_export_filename_stem,
+        snapshot_as_of,
     },
     errors::{self, invalid, not_found},
     valid_id,
@@ -675,12 +676,7 @@ pub async fn export_engagement_policy_roster(
             render_json(&snapshot)?,
         ),
     };
-    let filename = format!(
-        "policy-{}-r{}-roster-{}.{ext}",
-        snapshot.policy_id,
-        snapshot.revision,
-        snapshot.as_of_on.format("%Y-%m-%d")
-    );
+    let filename = format!("{}.{ext}", roster_export_filename_stem(&snapshot));
     let disposition = HeaderValue::from_str(&format!("attachment; filename=\"{filename}\""))
         .map_err(|_| invalid())?;
     Ok((

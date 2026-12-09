@@ -34,6 +34,31 @@ CREATE UNIQUE INDEX policy_directory_people_external_ref
 CREATE INDEX policy_directory_people_workspace_active
     ON policy_directory_people (workspace_id, active, display_name, id);
 
+-- 1b. Historical departure intervals for directory people (retained across re-joins so dated
+-- rosters and past digests stay immutable).
+CREATE TABLE policy_directory_person_departures (
+    workspace_id text NOT NULL,
+    id bigint GENERATED ALWAYS AS IDENTITY,
+    person_id bigint NOT NULL,
+    left_on date NOT NULL,
+    left_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    reason text NOT NULL CHECK (length(reason) BETWEEN 1 AND 2000),
+    recorded_by_member_id text,
+    rejoined_on date,
+    rejoined_at timestamptz,
+    PRIMARY KEY (workspace_id, id),
+    FOREIGN KEY (workspace_id, person_id) REFERENCES policy_directory_people (workspace_id, id),
+    CHECK (num_nonnulls(rejoined_on, rejoined_at) IN (0, 2)),
+    CHECK (rejoined_at IS NULL OR rejoined_at >= left_at)
+);
+
+CREATE UNIQUE INDEX policy_directory_person_departures_open
+    ON policy_directory_person_departures (workspace_id, person_id)
+    WHERE rejoined_at IS NULL;
+
+CREATE INDEX policy_directory_person_departures_person
+    ON policy_directory_person_departures (workspace_id, person_id, left_on, id);
+
 -- 2. Audience groups with history-preserving memberships.
 CREATE TABLE policy_audience_groups (
     workspace_id text NOT NULL REFERENCES workspaces (id),
@@ -283,6 +308,7 @@ CREATE TABLE policy_distribution_recipients (
     acknowledged_at timestamptz,
     acknowledged_revision_digest text CHECK (acknowledged_revision_digest ~ '^sha256:[0-9a-f]{64}$'),
     closed_state text CHECK (closed_state IN ('excluded', 'not_required')),
+    closed_cause text CHECK (closed_cause IN ('excluded', 'leaver', 'reassigned')),
     closed_reason text CHECK (length(closed_reason) BETWEEN 1 AND 2000),
     closed_at timestamptz,
     closed_by_member_id text,
@@ -298,7 +324,12 @@ CREATE TABLE policy_distribution_recipients (
         OR (source_kind = 'direct' AND source_group_id IS NULL AND source_group_name IS NULL)
     ),
     CHECK ((acknowledged_at IS NULL) = (acknowledged_revision_digest IS NULL)),
-    CHECK (num_nonnulls(closed_state, closed_reason, closed_at) IN (0, 3)),
+    CHECK (num_nonnulls(closed_state, closed_cause, closed_reason, closed_at) IN (0, 4)),
+    CHECK (
+        closed_state IS NULL
+        OR (closed_state = 'excluded' AND closed_cause = 'excluded')
+        OR (closed_state = 'not_required' AND closed_cause IN ('leaver', 'reassigned'))
+    ),
     CHECK (NOT (acknowledged_at IS NOT NULL AND closed_state IS NOT NULL))
 );
 
@@ -312,6 +343,26 @@ CREATE INDEX policy_distribution_recipients_open_overdue
 CREATE INDEX policy_distribution_recipients_assignment
     ON policy_distribution_recipients (workspace_id, assignment_id)
     WHERE assignment_id IS NOT NULL;
+
+-- 8b. Reopening history for previously closed (`not_required`) recipient rows re-enrolled into an
+-- open round, preserving prior due dates and closure metadata for point-in-time roster queries.
+CREATE TABLE policy_distribution_recipient_reopenings (
+    workspace_id text NOT NULL,
+    id bigint GENERATED ALWAYS AS IDENTITY,
+    recipient_id bigint NOT NULL,
+    prior_due_on date NOT NULL,
+    new_due_on date NOT NULL,
+    prior_closed_state text NOT NULL CHECK (prior_closed_state IN ('not_required')),
+    prior_closed_reason text NOT NULL CHECK (length(prior_closed_reason) BETWEEN 1 AND 2000),
+    prior_closed_at timestamptz NOT NULL,
+    reopened_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    PRIMARY KEY (workspace_id, id),
+    FOREIGN KEY (workspace_id, recipient_id)
+        REFERENCES policy_distribution_recipients (workspace_id, id)
+);
+
+CREATE INDEX policy_distribution_recipient_reopenings_recipient
+    ON policy_distribution_recipient_reopenings (workspace_id, recipient_id, reopened_at, id);
 
 -- 9. Snapshot and recipient audit log for each round.
 CREATE TABLE policy_distribution_events (
@@ -358,6 +409,8 @@ CREATE FUNCTION policy_directory_close_leaver_on_deactivate() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
     target_person_id bigint;
+    effective_left_on date;
+    effective_left_at timestamptz;
     left_day date := (NEW.deactivated_at AT TIME ZONE 'UTC')::date;
     rec record;
 BEGIN
@@ -373,12 +426,54 @@ BEGIN
     WHERE workspace_id = NEW.workspace_id
       AND member_id = NEW.member_id
       AND active = true
-    RETURNING id INTO target_person_id;
+    RETURNING id, left_on, left_at
+    INTO target_person_id, effective_left_on, effective_left_at;
+
+    IF target_person_id IS NULL THEN
+        SELECT id, left_on, left_at
+        INTO target_person_id, effective_left_on, effective_left_at
+        FROM policy_directory_people
+        WHERE workspace_id = NEW.workspace_id
+          AND member_id = NEW.member_id;
+    END IF;
+
+    IF target_person_id IS NULL THEN
+        INSERT INTO policy_directory_people
+            (workspace_id, member_id, display_name, email, active, joined_on,
+             left_on, left_at, updated_at)
+        VALUES (
+            NEW.workspace_id,
+            NEW.member_id,
+            left(COALESCE(NULLIF(btrim(NEW.display_name), ''), NEW.member_id), 160),
+            NEW.contact_email,
+            false,
+            COALESCE((NEW.created_at AT TIME ZONE 'UTC')::date, left_day),
+            left_day,
+            NEW.deactivated_at,
+            NEW.deactivated_at
+        )
+        ON CONFLICT (workspace_id, member_id) WHERE member_id IS NOT NULL DO NOTHING
+        RETURNING id, left_on, left_at
+        INTO target_person_id, effective_left_on, effective_left_at;
+    END IF;
 
     IF target_person_id IS NOT NULL THEN
+        INSERT INTO policy_directory_person_departures
+            (workspace_id, person_id, left_on, left_at, reason, recorded_by_member_id)
+        VALUES (
+            NEW.workspace_id,
+            target_person_id,
+            COALESCE(effective_left_on, left_day),
+            COALESCE(effective_left_at, NEW.deactivated_at),
+            'Person left the workspace',
+            NEW.deactivated_by_member_id
+        )
+        ON CONFLICT (workspace_id, person_id) WHERE rejoined_at IS NULL DO NOTHING;
+
         FOR rec IN
             UPDATE policy_distribution_recipients r
             SET closed_state = 'not_required',
+                closed_cause = 'leaver',
                 closed_reason = 'Person left the workspace',
                 closed_at = NEW.deactivated_at
             WHERE r.workspace_id = NEW.workspace_id
@@ -391,8 +486,19 @@ BEGIN
                   WHERE (rd.workspace_id, rd.id) = (r.workspace_id, r.round_id)
                     AND rd.closed_at IS NULL
               )
-            RETURNING r.id, r.round_id
+            RETURNING r.id, r.round_id, r.assignment_id
         LOOP
+            IF rec.assignment_id IS NOT NULL THEN
+                DELETE FROM policy_acknowledgement_grants g
+                WHERE g.workspace_id = NEW.workspace_id
+                  AND g.assignment_id = rec.assignment_id
+                  AND g.round_id IS NOT NULL
+                  AND NOT EXISTS (
+                      SELECT 1 FROM policy_acknowledgements ack
+                      WHERE (ack.workspace_id, ack.assignment_id)
+                            = (g.workspace_id, g.assignment_id)
+                  );
+            END IF;
             INSERT INTO policy_distribution_events
                 (workspace_id, round_id, recipient_id, kind, detail, recorded_at)
             VALUES (

@@ -24,12 +24,22 @@ fn app_state(pool: &PgPool) -> AppState {
     }
 }
 
-async fn get_raw(app: &Router, path: &str, cookie: &str) -> (StatusCode, Vec<u8>) {
+async fn get_raw_with_headers(
+    app: &Router,
+    path: &str,
+    cookie: &str,
+) -> (StatusCode, HeaderMap, Vec<u8>) {
     let response = send(app, path, Some(cookie), None).await;
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
     let status = response.status();
+    let headers = response.headers().clone();
     let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-    (status, bytes.to_vec())
+    (status, headers, bytes.to_vec())
+}
+
+async fn get_raw(app: &Router, path: &str, cookie: &str) -> (StatusCode, Vec<u8>) {
+    let (status, _, bytes) = get_raw_with_headers(app, path, cookie).await;
+    (status, bytes)
 }
 
 async fn post_raw(
@@ -2154,6 +2164,140 @@ async fn multi_round_rosters_future_as_of_refusal_and_round_id_validation() {
     assert_eq!(rosters[0]["counts"]["acknowledged"], 1);
     assert_eq!(rosters[1]["roundNumber"], 2);
     assert_eq!(rosters[1]["counts"]["acknowledged"], 0);
+
+    // 5b. HTTP engagement roster export filenames include `-round-{n}` (353-52).
+    let r1_roster_id = rosters[0]["id"].as_str().unwrap();
+    let r2_roster_id = rosters[1]["id"].as_str().unwrap();
+    for (rid, round_num) in [(r1_roster_id, 1), (r2_roster_id, 2)] {
+        let (status, hdrs, _) = get_raw_with_headers(
+            &f.app,
+            &format!("{ENGAGEMENTS}/{eng_id}/policy-rosters/{rid}/export?format=csv"),
+            &f.auditor,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            hdrs[header::CONTENT_DISPOSITION],
+            format!(
+                "attachment; filename=\"policy-{policy_id}-r1-roster-{today_str}-round-{round_num}.csv\""
+            )
+        );
+    }
+
+    // 5c. Legacy round_id IS NULL assignment alongside rounds keeps omitted-vs-explicit roundId
+    // parity across preview, frozen engagement roster, and Add Evidence deduplication (353-42),
+    // and unrounded legacy exports omit `-round-` in Content-Disposition (353-52).
+    let _ = f.participant("p3-legacy", "Legacy Staff").await;
+    let (status, leg_assign) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/revisions/1/acknowledgements"),
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "mr-legacy-p3",
+            "recipientMemberId": "p3-legacy",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{leg_assign}");
+    let leg_aid: i64 = leg_assign["assignment"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    sqlx::query(
+        "UPDATE policy_acknowledgement_assignments
+         SET assigned_at = statement_timestamp() - interval '5 days'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(leg_aid)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    // Preview omitting roundId resolves Round 2 and matches the frozen explicit-roundId Round 2
+    // roster bit-for-bit (rows, counts, rosterDigest — never merging legacy p3).
+    let (status, preview_omitted) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/revisions/1/roster?asOf={today_str}"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview_omitted}");
+    let (status, frozen_r2_detail) = call(
+        &f.app,
+        &format!("{ENGAGEMENTS}/{eng_id}/policy-rosters/{r2_roster_id}"),
+        &f.auditor,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{frozen_r2_detail}");
+    assert_eq!(preview_omitted["roundId"], r2_id);
+    assert_eq!(preview_omitted["counts"], frozen_r2_detail["roster"]["counts"]);
+    assert_eq!(preview_omitted["rows"], frozen_r2_detail["roster"]["rows"]);
+    assert_eq!(
+        preview_omitted["rosterDigest"],
+        frozen_r2_detail["roster"]["rosterDigest"]
+    );
+
+    // Add Evidence omitting roundId deduplicates against the already-held explicit Round 2 roster.
+    let (status, dedup_omitted) = call(
+        &f.app,
+        &format!("{ENGAGEMENTS}/{eng_id}/evidence"),
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "policyRosterSelections": [
+                {"policyId": policy_id, "revision": 1, "asOfOn": today_str}
+            ],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{dedup_omitted}");
+
+    // Freezing an earlier date (before any round existed) captures the legacy row with
+    // roundNumber = null and exports without `-round-` in Content-Disposition.
+    let legacy_day_str = (today - Days::new(2)).format("%Y-%m-%d").to_string();
+    let (status, added_legacy) = call(
+        &f.app,
+        &format!("{ENGAGEMENTS}/{eng_id}/evidence"),
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "policyRosterSelections": [
+                {"policyId": policy_id, "revision": 1, "asOfOn": legacy_day_str}
+            ],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{added_legacy}");
+    let (status, detail_with_legacy) =
+        call(&f.app, &format!("{ENGAGEMENTS}/{eng_id}"), &f.auditor, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail_with_legacy}");
+    let legacy_roster = detail_with_legacy["policyRosters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["asOfOn"] == legacy_day_str)
+        .unwrap();
+    assert!(legacy_roster["roundNumber"].is_null(), "{legacy_roster}");
+    let legacy_roster_id = legacy_roster["id"].as_str().unwrap();
+    let (status, leg_hdrs, _) = get_raw_with_headers(
+        &f.app,
+        &format!("{ENGAGEMENTS}/{eng_id}/policy-rosters/{legacy_roster_id}/export?format=csv"),
+        &f.auditor,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        leg_hdrs[header::CONTENT_DISPOSITION],
+        format!("attachment; filename=\"policy-{policy_id}-r1-roster-{legacy_day_str}.csv\"")
+    );
 
     // 6. Creating an engagement with BOTH rounds simultaneously succeeds and exports deterministic
     // non-colliding `round-1` and `round-2` ZIP paths that verify offline.

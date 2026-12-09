@@ -260,12 +260,16 @@ struct RoundRecipientRecord {
     closed_state: Option<String>,
     closed_reason: Option<String>,
     closed_at: Option<DateTime<Utc>>,
-    person_left_on: Option<NaiveDate>,
-    person_left_at: Option<DateTime<Utc>>,
 }
 
 #[derive(FromRow)]
 struct ExclusionIntervalRow {
+    person_id: i64,
+    reason: String,
+}
+
+#[derive(FromRow)]
+struct DepartureIntervalRow {
     person_id: i64,
     reason: String,
 }
@@ -445,6 +449,25 @@ pub fn render_csv(snapshot: &RosterSnapshot) -> Result<Vec<u8>, AppError> {
         .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))
 }
 
+/// Builds the canonical filename stem (without extension) for HTTP roster exports, appending
+/// `-round-{n}` whenever the roster is governed by a distribution round.
+pub fn roster_export_filename_stem(snapshot: &RosterSnapshot) -> String {
+    match snapshot.round_number {
+        Some(round_number) => format!(
+            "policy-{}-r{}-roster-{}-round-{round_number}",
+            snapshot.policy_id,
+            snapshot.revision,
+            snapshot.as_of_on.format("%Y-%m-%d")
+        ),
+        None => format!(
+            "policy-{}-r{}-roster-{}",
+            snapshot.policy_id,
+            snapshot.revision,
+            snapshot.as_of_on.format("%Y-%m-%d")
+        ),
+    }
+}
+
 /// Renders a deterministic pretty-printed UTF-8 JSON export for a roster snapshot.
 pub fn render_json(snapshot: &RosterSnapshot) -> Result<Vec<u8>, AppError> {
     serde_json::to_vec_pretty(snapshot)
@@ -565,6 +588,37 @@ async fn load_exclusions_at_cutoff_in_tx(
     Ok(exclusions)
 }
 
+async fn load_departures_at_cutoff_in_tx(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    person_ids: &[i64],
+    cutoff: DateTime<Utc>,
+) -> Result<HashMap<i64, String>, AppError> {
+    let mut departures = HashMap::new();
+    if person_ids.is_empty() {
+        return Ok(departures);
+    }
+    let dep_rows = sqlx::query_as::<_, DepartureIntervalRow>(
+        "SELECT person_id, reason
+         FROM policy_directory_person_departures
+         WHERE workspace_id = $1
+           AND person_id = ANY($2::bigint[])
+           AND (left_at < $3 OR left_on < ($3 AT TIME ZONE 'UTC')::date)
+           AND (rejoined_at IS NULL OR rejoined_at >= $3)
+         ORDER BY left_on DESC, left_at DESC, id DESC",
+    )
+    .bind(workspace_id)
+    .bind(person_ids)
+    .bind(cutoff)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    for dep in dep_rows {
+        departures.entry(dep.person_id).or_insert(dep.reason);
+    }
+    Ok(departures)
+}
+
 /// Computes the exact acknowledgement roster for `(policy_id, revision)` as of end-of-day UTC on
 /// `as_of_on` (cutoff = next-day `00:00:00Z`).
 ///
@@ -572,12 +626,14 @@ async fn load_exclusions_at_cutoff_in_tx(
 ///   `409 policy_revision_not_in_force`, and missing / cross-workspace policies with
 ///   `404 not_found`.
 /// - Refuses `as_of_on < effective_from` with `400 invalid_request`.
-/// - Excludes joiners added on or after the cutoff, renders acknowledgements recorded on or after
-///   the cutoff as not yet acknowledged (`pending`/`overdue`), caps overdue evaluation at
-///   `min(as_of_on, closed_day)` for rounds closed before cutoff, derives historical exclusions
-///   from `policy_directory_exclusions` intervals for both round recipients and legacy
-///   `round_id IS NULL` rows linked to a directory person, and includes legacy assignments
-///   recorded before the cutoff.
+/// - Excludes joiners added on or after the evaluation cutoff, renders acknowledgements recorded
+///   on or after the cutoff as not yet acknowledged (`pending`/`overdue`), caps closed-round
+///   evaluation (`added_at`, acknowledgements, exclusions, departures, reopenings, and overdue)
+///   at `rd.closed_at` when `rd.closed_at < cutoff`, restores pre-reopen due dates and closure
+///   metadata from `policy_distribution_recipient_reopenings`, derives historical exclusions from
+///   `policy_directory_exclusions` and historical departures from
+///   `policy_directory_person_departures`, and includes legacy `round_id IS NULL` assignments only
+///   when no distribution round governs `(policy_id, revision)` as of `as_of_on` (`round.is_none()`).
 pub async fn snapshot_as_of(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -613,28 +669,37 @@ pub async fn snapshot_as_of(
     .await?;
 
     let mut rows = Vec::new();
-    let mut covered_members = HashSet::new();
 
     if let Some(ref rd) = round {
-        let overdue_eval_day = match rd.closed_at {
-            Some(closed_at) if closed_at < cutoff => as_of_on.min(closed_at.date_naive()),
-            _ => as_of_on,
+        let (eval_cutoff, eval_as_of_on) = match rd.closed_at {
+            Some(closed_at) if closed_at < cutoff => {
+                (closed_at, as_of_on.min(closed_at.date_naive()))
+            }
+            _ => (cutoff, as_of_on),
         };
         let recipients = sqlx::query_as::<_, RoundRecipientRecord>(
             "SELECT r.person_id, r.member_id, r.person_display_name, r.person_email,
-                    r.source_kind, r.source_group_name, r.added_at, r.due_on,
+                    r.source_kind, r.source_group_name, r.added_at,
+                    COALESCE(reopen.prior_due_on, r.due_on) AS due_on,
                     r.acknowledged_at, r.acknowledged_revision_digest,
-                    r.closed_state, r.closed_reason, r.closed_at,
-                    p.left_on AS person_left_on,
-                    p.left_at AS person_left_at
+                    COALESCE(reopen.prior_closed_state, r.closed_state) AS closed_state,
+                    COALESCE(reopen.prior_closed_reason, r.closed_reason) AS closed_reason,
+                    COALESCE(reopen.prior_closed_at, r.closed_at) AS closed_at
              FROM policy_distribution_recipients r
-             JOIN policy_directory_people p
-               ON (p.workspace_id, p.id) = (r.workspace_id, r.person_id)
+             LEFT JOIN LATERAL (
+                 SELECT ro.prior_due_on, ro.prior_closed_state,
+                        ro.prior_closed_reason, ro.prior_closed_at
+                 FROM policy_distribution_recipient_reopenings ro
+                 WHERE (ro.workspace_id, ro.recipient_id) = (r.workspace_id, r.id)
+                   AND ro.reopened_at >= $3
+                 ORDER BY ro.reopened_at ASC, ro.id ASC
+                 LIMIT 1
+             ) reopen ON TRUE
              WHERE r.workspace_id = $1 AND r.round_id = $2 AND r.added_at < $3",
         )
         .bind(workspace_id)
         .bind(rd.id)
-        .bind(cutoff)
+        .bind(eval_cutoff)
         .fetch_all(&mut *connection)
         .await
         .map_err(errors::database_unavailable)?;
@@ -645,16 +710,16 @@ pub async fn snapshot_as_of(
             workspace_id,
             policy_id,
             &person_ids,
-            cutoff,
+            eval_cutoff,
         )
         .await?;
+        let departures =
+            load_departures_at_cutoff_in_tx(connection, workspace_id, &person_ids, eval_cutoff)
+                .await?;
 
         for r in recipients {
-            if let Some(ref member_id) = r.member_id {
-                covered_members.insert(member_id.clone());
-            }
             let (state, acknowledged_at, ack_digest, reason) =
-                if let Some(ack_at) = r.acknowledged_at.filter(|ts| *ts < cutoff) {
+                if let Some(ack_at) = r.acknowledged_at.filter(|ts| *ts < eval_cutoff) {
                     (
                         PolicyRecipientState::Acknowledged,
                         Some(ack_at),
@@ -670,7 +735,7 @@ pub async fn snapshot_as_of(
                         Some(excl_reason.clone()),
                     )
                 } else if r.closed_state.as_deref() == Some("not_required")
-                    && r.closed_at.is_some_and(|ts| ts < cutoff)
+                    && r.closed_at.is_some_and(|ts| ts < eval_cutoff)
                 {
                     (
                         PolicyRecipientState::NotRequired,
@@ -678,18 +743,14 @@ pub async fn snapshot_as_of(
                         None,
                         r.closed_reason,
                     )
-                } else if r.person_left_on.is_some_and(|day| day <= as_of_on)
-                    || r.person_left_at.is_some_and(|ts| ts < cutoff)
-                {
+                } else if let Some(dep_reason) = departures.get(&r.person_id) {
                     (
                         PolicyRecipientState::NotRequired,
                         None,
                         None,
-                        r.closed_reason
-                            .filter(|_| r.closed_state.as_deref() == Some("not_required"))
-                            .or_else(|| Some(LEFT_WORKSPACE_REASON.to_owned())),
+                        Some(dep_reason.clone()),
                     )
-                } else if overdue_eval_day > r.due_on {
+                } else if eval_as_of_on > r.due_on {
                     (PolicyRecipientState::Overdue, None, None, None)
                 } else {
                     (PolicyRecipientState::Pending, None, None, None)
@@ -710,11 +771,10 @@ pub async fn snapshot_as_of(
                 reason,
             });
         }
-    }
-
-    // Include legacy pre-0165 (round_id IS NULL) assignments recorded before cutoff when not
-    // scoped to a single explicit round_id.
-    if round_id.is_none() {
+    } else {
+        // Legacy pre-0169 (round_id IS NULL) assignments recorded before cutoff are included only
+        // when no distribution round governs `(policy_id, revision)` as of `as_of_on`.
+        let mut covered_members = HashSet::new();
         let legacy_rows = sqlx::query_as::<_, LegacyAssignmentRow>(
             "SELECT a.recipient_member_id,
                     a.revision_digest,
@@ -757,6 +817,9 @@ pub async fn snapshot_as_of(
             cutoff,
         )
         .await?;
+        let legacy_departures =
+            load_departures_at_cutoff_in_tx(connection, workspace_id, &legacy_person_ids, cutoff)
+                .await?;
 
         for leg in legacy_rows {
             if !covered_members.insert(leg.recipient_member_id.clone()) {
@@ -778,6 +841,15 @@ pub async fn snapshot_as_of(
                         None,
                         None,
                         Some(excl_reason.clone()),
+                    )
+                } else if let Some(dep_reason) =
+                    leg.person_id.and_then(|pid| legacy_departures.get(&pid))
+                {
+                    (
+                        PolicyRecipientState::NotRequired,
+                        None,
+                        None,
+                        Some(dep_reason.clone()),
                     )
                 } else if leg.person_left_on.is_some_and(|day| day <= as_of_on)
                     || leg.deactivated_at.is_some_and(|ts| ts < cutoff)
@@ -881,12 +953,8 @@ pub(crate) async fn snapshot_for_round_live(
         "SELECT r.person_id, r.member_id, r.person_display_name, r.person_email,
                 r.source_kind, r.source_group_name, r.added_at, r.due_on,
                 r.acknowledged_at, r.acknowledged_revision_digest,
-                r.closed_state, r.closed_reason, r.closed_at,
-                p.left_on AS person_left_on,
-                p.left_at AS person_left_at
+                r.closed_state, r.closed_reason, r.closed_at
          FROM policy_distribution_recipients r
-         JOIN policy_directory_people p
-           ON (p.workspace_id, p.id) = (r.workspace_id, r.person_id)
          WHERE r.workspace_id = $1 AND r.round_id = $2",
     )
     .bind(workspace_id)
@@ -1094,10 +1162,7 @@ pub async fn export_roster(
     )
     .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    let stem = format!(
-        "policy-{id}-r{revision}-roster-{}",
-        snapshot.as_of_on.format("%Y-%m-%d")
-    );
+    let stem = roster_export_filename_stem(&snapshot);
     export_response(query.format, &stem, &snapshot)
 }
 
@@ -1232,5 +1297,20 @@ mod tests {
         let json_a = render_json(&first).unwrap();
         let json_b = render_json(&second).unwrap();
         assert_eq!(json_a, json_b);
+    }
+
+    #[test]
+    fn roster_export_filename_stem_includes_round_number_when_present() {
+        let mut snap = sample_snapshot();
+        snap.round_number = Some(2);
+        assert_eq!(
+            roster_export_filename_stem(&snap),
+            "policy-7-r1-roster-2026-01-15-round-2"
+        );
+        snap.round_number = None;
+        assert_eq!(
+            roster_export_filename_stem(&snap),
+            "policy-7-r1-roster-2026-01-15"
+        );
     }
 }
