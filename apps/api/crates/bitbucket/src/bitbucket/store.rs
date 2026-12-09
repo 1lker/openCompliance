@@ -1,6 +1,8 @@
 //! Database queries for Bitbucket Cloud connections, repositories, PR checkpoints, open
 //! emergency PRs, retrospective approvals, manual evidence records, and collection runs.
 
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json};
@@ -159,6 +161,10 @@ pub async fn disconnect(
 /// Bitbucket Cloud workspace: repositories, PR checkpoints, cached open emergency PRs, read
 /// workspace identities, observed PR authors, manual evidence, and retrospective approvals.
 /// Preserves historical runs (`bitbucket_runs`) and recorded checks (`connector_check_records`).
+///
+/// Follows the canonical evidence-retention lock order documented in
+/// `audit::evidence_retention::engine`: locks `bitbucket_workspace_identities` (`PR.6`) rows
+/// `FOR UPDATE` in ascending `user_uuid COLLATE "C"` order before deleting.
 pub async fn purge_target_data(
     conn: &mut PgConnection,
     workspace: &str,
@@ -167,7 +173,29 @@ pub async fn purge_target_data(
         "bitbucket_open_emergency_prs",
         "bitbucket_pr_checkpoints",
         "bitbucket_pr_authors",
-        "bitbucket_workspace_identities",
+    ] {
+        let query = format!("DELETE FROM {table} WHERE workspace_id = $1");
+        sqlx::query(&query)
+            .bind(workspace)
+            .execute(&mut *conn)
+            .await?;
+    }
+    sqlx::query(
+        "WITH doomed AS MATERIALIZED (
+             SELECT user_uuid
+             FROM bitbucket_workspace_identities
+             WHERE workspace_id = $1
+             ORDER BY user_uuid COLLATE \"C\" ASC
+             FOR UPDATE
+         )
+         DELETE FROM bitbucket_workspace_identities t
+         USING doomed
+         WHERE t.workspace_id = $1 AND t.user_uuid = doomed.user_uuid",
+    )
+    .bind(workspace)
+    .execute(&mut *conn)
+    .await?;
+    for table in [
         "bitbucket_retrospective_approvals",
         "bitbucket_manual_evidence",
         "bitbucket_repositories",
@@ -790,13 +818,71 @@ pub async fn prune_unselected_open_emergency_prs(
 /// verify that `approverBitbucketUuid` names a known identity read for this workspace.
 /// When `complete` is true (members listing completed without failure), prunes stale identities
 /// no longer present in the workspace.
+///
+/// Follows the canonical evidence-retention lock order documented in
+/// `audit::evidence_retention::engine`: acquires `L3(S, PR)` before pre-locking existing
+/// `bitbucket_workspace_identities` (`PR.6`) rows in ascending `user_uuid COLLATE "C"` order so
+/// upserts of kept rows never invert locks against stale deletes or `rules::update_rule`.
 pub async fn sync_workspace_identities(
     conn: &mut PgConnection,
     workspace: &str,
     identities: &[(String, Option<String>, Option<String>)],
     complete: bool,
 ) -> Result<(), sqlx::Error> {
+    let mut sorted: BTreeMap<&str, (Option<&str>, Option<&str>)> = BTreeMap::new();
     for (user_uuid, account_id, display_name) in identities {
+        let account_id = account_id.as_deref();
+        let display_name = display_name.as_deref();
+        sorted
+            .entry(user_uuid.as_str())
+            .and_modify(|(existing_account, existing_name)| {
+                if account_id.is_some() {
+                    *existing_account = account_id;
+                }
+                if display_name.is_some() {
+                    *existing_name = display_name;
+                }
+            })
+            .or_insert((account_id, display_name));
+    }
+    let uuids: Vec<&str> = sorted.keys().copied().collect();
+
+    if !sorted.is_empty() {
+        sqlx::query(
+            "SELECT pg_advisory_xact_lock_shared(
+                 hashtextextended('evidence-retention-rule:' || $1 || ':people_records', 0)
+             )",
+        )
+        .bind(workspace)
+        .execute(&mut *conn)
+        .await?;
+    }
+    if complete {
+        sqlx::query(
+            "SELECT user_uuid
+             FROM bitbucket_workspace_identities
+             WHERE workspace_id = $1
+             ORDER BY user_uuid COLLATE \"C\" ASC
+             FOR UPDATE",
+        )
+        .bind(workspace)
+        .execute(&mut *conn)
+        .await?;
+    } else if !uuids.is_empty() {
+        sqlx::query(
+            "SELECT user_uuid
+             FROM bitbucket_workspace_identities
+             WHERE workspace_id = $1 AND user_uuid = ANY($2)
+             ORDER BY user_uuid COLLATE \"C\" ASC
+             FOR UPDATE",
+        )
+        .bind(workspace)
+        .bind(&uuids)
+        .execute(&mut *conn)
+        .await?;
+    }
+
+    for (&user_uuid, &(account_id, display_name)) in &sorted {
         sqlx::query(
             "INSERT INTO bitbucket_workspace_identities
                  (workspace_id, user_uuid, account_id, display_name, last_seen_at)
@@ -808,16 +894,12 @@ pub async fn sync_workspace_identities(
         )
         .bind(workspace)
         .bind(user_uuid)
-        .bind(account_id.as_deref())
-        .bind(display_name.as_deref())
+        .bind(account_id)
+        .bind(display_name)
         .execute(&mut *conn)
         .await?;
     }
     if complete {
-        let uuids: Vec<&str> = identities
-            .iter()
-            .map(|(uuid, _, _)| uuid.as_str())
-            .collect();
         sqlx::query(
             "DELETE FROM bitbucket_workspace_identities
              WHERE workspace_id = $1 AND NOT (user_uuid = ANY($2))",

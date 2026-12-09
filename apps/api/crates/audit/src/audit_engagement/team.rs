@@ -305,12 +305,72 @@ fn binding(workspace_id: String, member_id: String) -> EngagementActor {
     }
 }
 
-/// Ends the sessions of the engagement's reviewers whose access has ended with this change.
+/// Revokes `review_grants` for checks selected by a released engagement whose access has ended
+/// (engagement revoked/completed or reviewer removed), unless another currently open, released
+/// engagement still assigns that reviewer to the check.
+pub(crate) async fn revoke_ended_engagement_review_grants(
+    connection: &mut PgConnection,
+    workspace: &str,
+    engagement: &str,
+    member_id: Option<&str>,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "DELETE FROM review_grants g
+         WHERE g.workspace_id = $1
+           AND EXISTS (
+               SELECT 1 FROM audit_engagement_checks c
+               JOIN audit_engagements e
+                 ON (e.workspace_id, e.id) = (c.workspace_id, c.engagement_id)
+               WHERE c.workspace_id = g.workspace_id
+                 AND c.engagement_id = $2
+                 AND c.check_id = g.check_id
+                 AND e.released_at IS NOT NULL
+           )
+           AND (
+               ($3::text IS NOT NULL AND g.member_id = $3)
+               OR ($3::text IS NULL AND EXISTS (
+                   SELECT 1 FROM audit_engagement_reviewers r
+                   WHERE r.workspace_id = g.workspace_id
+                     AND r.engagement_id = $2
+                     AND r.member_id = g.member_id
+               ))
+           )
+           AND NOT EXISTS (
+               SELECT 1 FROM audit_engagement_checks c2
+               JOIN audit_engagements e2
+                 ON (e2.workspace_id, e2.id) = (c2.workspace_id, c2.engagement_id)
+               JOIN audit_engagement_reviewers r2
+                 ON (r2.workspace_id, r2.engagement_id) = (e2.workspace_id, e2.id)
+               WHERE c2.workspace_id = g.workspace_id
+                 AND c2.check_id = g.check_id
+                 AND r2.member_id = g.member_id
+                 AND r2.removed_at IS NULL
+                 AND e2.completed_at IS NULL
+                 AND e2.revoked_at IS NULL
+                 AND e2.released_at IS NOT NULL
+                 AND (
+                     e2.access_ends_on IS NULL
+                     OR e2.access_ends_on >= (now() AT TIME ZONE 'UTC')::date
+                 )
+           )",
+    )
+    .bind(workspace)
+    .bind(engagement)
+    .bind(member_id)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
+}
+
+/// Revokes engagement-scoped `review_grants` and ends the sessions of the engagement's reviewers
+/// whose access has ended with this change.
 pub(crate) async fn end_closed_sessions(
     connection: &mut PgConnection,
     workspace: &str,
     engagement: &str,
 ) -> Result<(), AppError> {
+    revoke_ended_engagement_review_grants(connection, workspace, engagement, None).await?;
     access_ended::end_team_sessions(connection, workspace, engagement)
         .await
         .map_err(errors::database_unavailable)
@@ -471,6 +531,13 @@ pub async fn remove(
             &member,
             "audit_reviewer_removed",
             AuditTarget::TeamRecord(&id, &reviewer_id),
+        )
+        .await?;
+        revoke_ended_engagement_review_grants(
+            &mut tx,
+            &member.workspace_id,
+            &id,
+            Some(&reviewer_id),
         )
         .await?;
         access_ended::end_sessions(&mut tx, &member.workspace_id, &reviewer_id)

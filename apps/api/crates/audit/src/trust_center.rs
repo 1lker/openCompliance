@@ -612,28 +612,58 @@ pub async fn publish_document(
     }
 
     let (version, content_digest): (i32, String) = match input.version {
-        Some(requested_version) => sqlx::query_as(
-            "SELECT version, content_digest FROM evidence_document_versions
-             WHERE workspace_id = $1 AND document_id = $2 AND version = $3",
-        )
-        .bind(&member.workspace_id)
-        .bind(document_id)
-        .bind(requested_version)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?
-        .ok_or_else(not_found)?,
-        None => sqlx::query_as(
-            "SELECT version, content_digest FROM evidence_document_versions
-             WHERE workspace_id = $1 AND document_id = $2
-             ORDER BY version DESC LIMIT 1",
-        )
-        .bind(&member.workspace_id)
-        .bind(document_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?
-        .ok_or_else(not_found)?,
+        Some(requested_version) => {
+            let (version, content_digest, tombstoned_at): (i32, String, Option<DateTime<Utc>>) =
+                sqlx::query_as(
+                    "SELECT version, content_digest, tombstoned_at FROM evidence_document_versions
+                     WHERE workspace_id = $1 AND document_id = $2 AND version = $3
+                     FOR SHARE",
+                )
+                .bind(&member.workspace_id)
+                .bind(document_id)
+                .bind(requested_version)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(errors::database_unavailable)?
+                .ok_or_else(not_found)?;
+            if tombstoned_at.is_some() {
+                return Err(conflict(ErrorCode::EvidenceTombstoned));
+            }
+            (version, content_digest)
+        }
+        None => {
+            let active: Option<(i32, String)> = sqlx::query_as(
+                "SELECT version, content_digest FROM evidence_document_versions
+                 WHERE workspace_id = $1 AND document_id = $2 AND tombstoned_at IS NULL
+                 ORDER BY version DESC LIMIT 1
+                 FOR SHARE",
+            )
+            .bind(&member.workspace_id)
+            .bind(document_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+            match active {
+                Some(row) => row,
+                None => {
+                    let any_tombstoned: bool = sqlx::query_scalar(
+                        "SELECT EXISTS (
+                             SELECT 1 FROM evidence_document_versions
+                             WHERE workspace_id = $1 AND document_id = $2
+                         )",
+                    )
+                    .bind(&member.workspace_id)
+                    .bind(document_id)
+                    .fetch_one(&mut *tx)
+                    .await
+                    .map_err(errors::database_unavailable)?;
+                    if any_tombstoned {
+                        return Err(conflict(ErrorCode::EvidenceTombstoned));
+                    }
+                    return Err(not_found());
+                }
+            }
+        }
     };
 
     let already_published: bool = sqlx::query_scalar(

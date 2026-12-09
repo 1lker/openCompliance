@@ -12,6 +12,7 @@ import { isOpenEnded, NO_END_DATE } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
 import { InlineFacts, InlineRow, MachineText, TightStack } from "../ui/layout";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
+import { truncateMiddle } from "../ui/truncate";
 import { WrittenText } from "../ui/WrittenText";
 import { dueDateChanged } from "./controlEventLabels";
 import {
@@ -125,14 +126,27 @@ function ActivityId({ label, value, missingRecord = false }: { label: string; va
   );
 }
 
+function renderNamedTargetValue(target: NamedTarget): ReactNode {
+  const displayValue = target.machine ? truncateMiddle(target.value) : target.value;
+  const inner = target.machine ? (
+    <MachineText
+      as="span"
+      type={target.supporting ? "supporting" : undefined}
+      color={target.supporting ? "secondary" : undefined}
+      title={displayValue !== target.value ? target.value : undefined}
+    >
+      <bdi>{displayValue}</bdi>
+    </MachineText>
+  ) : (
+    <bdi>{displayValue}</bdi>
+  );
+  return target.link ? <Link href={target.link.href} hasUnderline>{inner}</Link> : inner;
+}
+
 /** A line of recorded text, with a link when the target record exists in the workspace. */
 function ActivityNamedTarget({ target }: { target: NamedTarget }) {
   const { label, value, supporting = false, link } = target;
-  const content = link ? (
-    <Link href={link.href} hasUnderline><bdi>{value}</bdi></Link>
-  ) : (
-    <bdi>{value}</bdi>
-  );
+  const content = renderNamedTargetValue(target);
   if (label === value && link) {
     return (
       <WrittenText type={supporting ? "supporting" : undefined} color={supporting ? "secondary" : undefined}>
@@ -144,6 +158,53 @@ function ActivityNamedTarget({ target }: { target: NamedTarget }) {
     <WrittenText type={supporting ? "supporting" : undefined} color={supporting ? "secondary" : undefined}>
       {label}: {content}
     </WrittenText>
+  );
+}
+
+/** Three-layer desktop layout for retention, redaction, and withdrawal lifecycle events: primary target, supporting metadata, and reason. */
+function LifecycleNamedTargets({
+  named,
+  retentionDueAt,
+}: {
+  named: readonly NamedTarget[];
+  retentionDueAt: string | null;
+}) {
+  const primaryTargets = named.filter((target) => !target.supporting);
+  const supportingTargets = named.filter((target) => target.supporting && target.label !== "Reason");
+  const reasonTargets = named.filter((target) => target.supporting && target.label === "Reason");
+  const supportingItems: ReactNode[] = supportingTargets.map((target, index) => (
+    <Fragment key={`sup-${index}`}>
+      {target.label}: {renderNamedTargetValue(target)}
+    </Fragment>
+  ));
+  if (retentionDueAt !== null) {
+    supportingItems.push(
+      <Fragment key="retention-due">
+        Retention due <DateText value={retentionDueAt} />
+      </Fragment>,
+    );
+  }
+  return (
+    <>
+      {primaryTargets.length === 1 ? (
+        <ActivityNamedTarget target={primaryTargets[0]!} />
+      ) : primaryTargets.length > 1 ? (
+        <InlineFacts
+          tone="body"
+          items={primaryTargets.map((target, index) => (
+            <Fragment key={`pri-${index}`}>
+              {target.label === target.value && target.link
+                ? renderNamedTargetValue(target)
+                : <>{target.label}: {renderNamedTargetValue(target)}</>}
+            </Fragment>
+          ))}
+        />
+      ) : null}
+      {supportingItems.length > 0 && <InlineFacts items={supportingItems} />}
+      {reasonTargets.map((target, index) => (
+        <ActivityNamedTarget key={`reason-${index}`} target={target} />
+      ))}
+    </>
   );
 }
 
@@ -382,7 +443,8 @@ export function ActivityRecordDetails({
     || event.exceptionDecision !== null
     || event.riskAcceptance !== null
     || event.accessEndsOn !== null
-    || event.accessChangeReason !== null;
+    || event.accessChangeReason !== null
+    || event.retentionDueAt !== null;
 
   if (!hasContent) return <>{empty}</>;
 
@@ -409,10 +471,18 @@ export function ActivityRecordDetails({
     if (drillText !== null) {
       primaryFacts.push({ key: "drill", content: <bdi>{drillText}</bdi> });
     }
-    for (const [index, target] of named.entries()) {
-      const valueNode = target.link
-        ? <Link href={target.link.href} hasUnderline><bdi>{target.value}</bdi></Link>
-        : <bdi>{target.value}</bdi>;
+    const orderedNamed = event.lifecycleEvent !== null
+      ? [
+          ...named.filter((target) => !target.supporting),
+          ...named.filter((target) => target.supporting && target.label !== "Reason"),
+          ...named.filter((target) => target.supporting && target.label === "Reason"),
+        ]
+      : [
+          ...named.filter((target) => !target.supporting),
+          ...named.filter((target) => target.supporting),
+        ];
+    for (const [index, target] of orderedNamed.entries()) {
+      const valueNode = renderNamedTargetValue(target);
       primaryFacts.push({
         key: `named-${index}`,
         content: target.label === target.value && target.link ? valueNode : <>{target.label}: {valueNode}</>,
@@ -528,6 +598,13 @@ export function ActivityRecordDetails({
         supporting: true,
       });
     }
+    if (event.retentionDueAt !== null) {
+      trailingFacts.push({
+        key: "retention-due",
+        content: <>Retention due <DateText value={event.retentionDueAt} /></>,
+        supporting: true,
+      });
+    }
 
     // When a single person is the sole record detail, render the full Person chip directly as layer 3.
     if (
@@ -570,7 +647,9 @@ export function ActivityRecordDetails({
       {throttleText !== null && <WrittenText><bdi>{throttleText}</bdi></WrittenText>}
       {oidcText !== null && <WrittenText color="secondary"><bdi>{oidcText}</bdi></WrittenText>}
       {drillText !== null && <WrittenText><bdi>{drillText}</bdi></WrittenText>}
-      {named.map((target, index) => (
+      {event.lifecycleEvent !== null ? (
+        <LifecycleNamedTargets named={named} retentionDueAt={event.retentionDueAt} />
+      ) : named.map((target, index) => (
         <ActivityNamedTarget key={`${target.label}-${index}`} target={target} />
       ))}
       {event.githubRepositoryName !== null && (
@@ -622,6 +701,11 @@ export function ActivityRecordDetails({
       )}
       {event.accessChangeReason !== null && (
         <ActivityText label="Reason" value={event.accessChangeReason} supporting />
+      )}
+      {event.lifecycleEvent === null && event.retentionDueAt !== null && (
+        <Text type="supporting" color="secondary" hasTabularNumbers>
+          Retention due <DateText value={event.retentionDueAt} />
+        </Text>
       )}
       {showExpandableDetails && <ExpandableEventDetails event={event} />}
     </TightStack>

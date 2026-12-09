@@ -978,6 +978,20 @@ pub async fn decide_project(
     }) {
         return Err(errors::not_found());
     }
+    // Canonical evidence-retention lock order (`audit::evidence_retention::engine`): upsert
+    // `gitlab_project_identities` (`L3(S, PR)` + `PR.7`) BEFORE `store::decide_project` writes
+    // `"gitlab_project_decided"` to `access_events` (`L3(S, AL)`). `gitlab_project_identities`
+    // has no foreign key to `gitlab_projects` and rolls back atomically if `decide_project` fails.
+    if !discovered_members.is_empty() {
+        store::upsert_project_identities(
+            &mut tx,
+            &member.workspace_id,
+            project_id,
+            &discovered_members,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
     let project = store::decide_project(
         &mut tx,
         &member,
@@ -989,16 +1003,6 @@ pub async fn decide_project(
     )
     .await
     .map_err(errors::database_input)?;
-    if !discovered_members.is_empty() {
-        store::upsert_project_identities(
-            &mut tx,
-            &member.workspace_id,
-            project_id,
-            &discovered_members,
-        )
-        .await
-        .map_err(errors::database_unavailable)?;
-    }
     tx.commit().await.map_err(errors::database_unavailable)?;
 
     let (reachable, unreachable_reason) = match probe {

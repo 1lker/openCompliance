@@ -94,6 +94,8 @@ const reportDocument = {
     uploadedByMemberId: "priya",
     uploadedBy: person("priya", "Priya Shah"),
     uploadedAt: "2026-10-02T08:00:00Z",
+    retentionDueAt: null,
+    tombstonedAt: null,
   },
 } satisfies components["schemas"]["Document"];
 

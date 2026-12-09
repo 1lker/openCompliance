@@ -14,11 +14,14 @@ use crate::{
     access::Member,
     audit_engagement::MAX_SELECTIONS,
     errors::{conflict, forbidden, invalid, invalid_code, not_found},
+    evidence_retention::types::{
+        EvidenceRetentionClass, MAX_RECORD_ID_LEN, RetentionBlocker, RetentionTombstone,
+    },
     evidence_store::MAX_OBJECT_BYTES,
     limits::{BODY_LIMIT as CORE_BODY_LIMIT, EXTERNAL_CODE_MAX, TEXT_MAX, TITLE_MAX},
     people::{NamesPeople, PersonRef},
     valid_id,
-    validation::{positive_id, text},
+    validation::{positive_id, single_line_text, text},
 };
 
 pub const BODY_LIMIT: usize = CORE_BODY_LIMIT;
@@ -646,6 +649,10 @@ pub struct DataSubjectRequestDetail {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub requester_details: Option<RequesterDetails>,
+    /// Immutable digest tombstones created by executing erasure under this DSR.
+    pub erasure_tombstones: Vec<RetentionTombstone>,
+    /// Targeted records retained during erasure execution together with their legal basis.
+    pub erasure_retained_items: Vec<DsrErasureRetainedItem>,
 }
 
 impl NamesPeople for DataSubjectRequestDetail {
@@ -663,6 +670,12 @@ impl NamesPeople for DataSubjectRequestDetail {
         }
         for event in &mut self.events {
             people.extend(event.people());
+        }
+        for tombstone in &mut self.erasure_tombstones {
+            people.push(&mut tombstone.deleted_by);
+        }
+        for retained in &mut self.erasure_retained_items {
+            people.push(&mut retained.recorded_by);
         }
         people
     }
@@ -1009,6 +1022,167 @@ pub struct SelectDsrEngagement {
     pub workspace_id: String,
     pub member_id: String,
     pub engagement_id: String,
+}
+
+/// One evidence record targeted by a DSR erasure execution.
+#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ErasureTarget {
+    pub evidence_class: EvidenceRetentionClass,
+    /// Record identifier within `evidenceClass`: check ID (`connector_receipts`),
+    /// `<document_id>:v<version>` (`uploaded_documents`), `<event_id>` (`activity_log`), or under
+    /// `people_records`: `member:<member_id>`, `google_admin:<user_id>`, `hr_roster:<provider>`,
+    /// `azure_devops_identity:<identity_key>`, `azure_devops_pr_author:<repository_id>:<pr_id>`,
+    /// `bitbucket_identity:<user_uuid>`, `gitlab_identity:<project_id>:<username_lower>`,
+    /// `gitlab_mr_author:<project_id>:<mr_iid>`, or
+    /// `gitlab_retrospective_approval:<project_id>:<mr_iid>` (with deterministic `:sha256:<64-hex>`
+    /// compact form when a code-host key exceeds 256 characters or starts with `sha256:`).
+    #[schema(min_length = 1, max_length = 256)]
+    pub record_id: String,
+}
+
+/// Legal basis supplied by the privacy operator for a targeted record that is held or retained.
+#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RetainedLegalBasisInput {
+    pub evidence_class: EvidenceRetentionClass,
+    #[schema(min_length = 1, max_length = 256)]
+    pub record_id: String,
+    #[schema(min_length = 1, max_length = 2000)]
+    pub legal_basis: String,
+}
+
+/// Request body for `POST /api/data-subject-requests/{id}/erasure/execute`.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExecuteDsrErasureRequest {
+    pub workspace_id: String,
+    pub member_id: String,
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    pub request_id: String,
+    pub targets: Vec<ErasureTarget>,
+    #[serde(default)]
+    pub retained_legal_bases: Vec<RetainedLegalBasisInput>,
+}
+
+/// One targeted record retained during DSR erasure together with its blockers and legal basis.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DsrErasureRetainedItem {
+    pub id: String,
+    pub evidence_class: EvidenceRetentionClass,
+    pub record_id: String,
+    pub original_digest: String,
+    pub hold_blockers: Vec<RetentionBlocker>,
+    pub legal_basis: String,
+    pub recorded_by: PersonRef,
+    pub recorded_at: DateTime<Utc>,
+}
+
+impl NamesPeople for DsrErasureRetainedItem {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        vec![&mut self.recorded_by]
+    }
+}
+
+/// Blocked target missing a legal basis when executing DSR erasure.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DsrErasureBlockedItem {
+    pub evidence_class: EvidenceRetentionClass,
+    pub record_id: String,
+    pub blockers: Vec<RetentionBlocker>,
+}
+
+/// Payload of `409 retention_legal_basis_required` listing every held target missing a legal basis.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DsrErasureBlockedError {
+    pub error: ErrorCode,
+    pub blocked_items: Vec<DsrErasureBlockedItem>,
+}
+
+/// Response for `POST /api/data-subject-requests/{id}/erasure/execute`.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DsrErasureResultResponse {
+    pub access: Member,
+    pub dsr_id: String,
+    pub tombstones: Vec<RetentionTombstone>,
+    pub retained_items: Vec<DsrErasureRetainedItem>,
+}
+
+impl NamesPeople for DsrErasureResultResponse {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        let mut people = Vec::new();
+        for tombstone in &mut self.tombstones {
+            people.push(&mut tombstone.deleted_by);
+        }
+        for retained in &mut self.retained_items {
+            people.push(&mut retained.recorded_by);
+        }
+        people
+    }
+}
+
+pub fn normalize_erasure_targets(
+    targets: &[ErasureTarget],
+) -> Result<Vec<ErasureTarget>, AppError> {
+    if targets.is_empty() || targets.len() > MAX_SELECTIONS {
+        return Err(invalid());
+    }
+    let mut unique = BTreeSet::new();
+    for target in targets {
+        let record_id =
+            single_line_text(&target.record_id, MAX_RECORD_ID_LEN).ok_or_else(invalid)?;
+        unique.insert(ErasureTarget {
+            evidence_class: target.evidence_class,
+            record_id,
+        });
+    }
+    Ok(unique.into_iter().collect())
+}
+
+pub fn normalize_retained_legal_bases(
+    items: &[RetainedLegalBasisInput],
+) -> Result<Vec<RetainedLegalBasisInput>, AppError> {
+    if items.len() > MAX_SELECTIONS {
+        return Err(invalid());
+    }
+    let mut map = std::collections::BTreeMap::new();
+    for item in items {
+        let record_id = single_line_text(&item.record_id, MAX_RECORD_ID_LEN).ok_or_else(invalid)?;
+        let legal_basis = text(&item.legal_basis, TEXT_MAX)?;
+        let key = (item.evidence_class, record_id);
+        if let Some(existing) = map.insert(key, legal_basis.clone())
+            && existing != legal_basis
+        {
+            return Err(invalid());
+        }
+    }
+    Ok(map
+        .into_iter()
+        .map(
+            |((evidence_class, record_id), legal_basis)| RetainedLegalBasisInput {
+                evidence_class,
+                record_id,
+                legal_basis,
+            },
+        )
+        .collect())
+}
+
+pub fn erasure_request_digest(
+    dsr_id: i64,
+    targets: &[ErasureTarget],
+    retained_legal_bases: &[RetainedLegalBasisInput],
+) -> Result<[u8; 32], AppError> {
+    let bytes =
+        serde_json::to_vec(&(dsr_id, targets, retained_legal_bases)).map_err(|_| invalid())?;
+    let mut hasher = Sha256::new();
+    hasher.update(b"execute_dsr_erasure\0");
+    hasher.update(bytes);
+    Ok(hasher.finalize().into())
 }
 
 // --- Validation & normalization helpers ---
