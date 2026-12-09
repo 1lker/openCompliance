@@ -13142,7 +13142,7 @@
         "file": "tests-jumpcloud.json",
         "test": "jumpcloud-disk-encryption"
       },
-      "review": "Evidences that every managed macOS, Windows, and Linux computer in JumpCloud reports full-disk encryption enabled without an unescrowed recovery key (where reported), a non-empty serial number, and a recent lastContact, and that no System Insights device is missing from the managed systems roster. For the EU and UK packs, endpoint disk encryption directly evidences NIS2 cryptography (CIR-9.2), DORA encryption and endpoint data-loss protection (RTS-1774-ART-6, RTS-1774-ART-11, RTS-1774-ART-35) and UK GDPR Article 32.",
+      "review": "Evidences that every managed macOS, Windows, and Linux computer in JumpCloud reports full-disk encryption enabled without an unescrowed recovery key on macOS or Windows, a non-empty serial number, and a recent lastContact, and that no System Insights device is missing from the managed systems roster. macOS and Windows computers are judged from JumpCloud's systems inventory when System Insights is not licensed or has no rows for a computer; System Insights adds per-volume detail where licensed, while Linux computers and computers without reported encryption status stay insufficient evidence without System Insights. For the EU and UK packs, endpoint disk encryption directly evidences NIS2 cryptography (CIR-9.2), DORA encryption and endpoint data-loss protection (RTS-1774-ART-6, RTS-1774-ART-11, RTS-1774-ART-35) and UK GDPR Article 32.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",

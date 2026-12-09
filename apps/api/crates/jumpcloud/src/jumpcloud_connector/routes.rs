@@ -64,15 +64,15 @@ const SCOPE_PURPOSES: [(&str, &str); 6] = [
     ),
     (
         DIRECTORY_INSIGHTS_SCOPE,
-        "Probes Directory Insights events over the 90-day retention window. Requires a qualifying JumpCloud package plan with Directory Insights enabled (HTTP 402 otherwise) and a non-Command Runner administrator role (HTTP 403 otherwise).",
+        "Checks Directory Insights events over the 90-day retention window. Requires a JumpCloud plan with Directory Insights included and an administrator role with read access to Insights.",
     ),
     (
         SYSTEMS_SCOPE,
-        "Lists managed systems (GET /api/systems) with serial numbers, OS platform, last contact, and full-disk encryption summary (system.fde), feeding the shared device roster. Never calls recovery-key endpoints (/fdekey).",
+        "Lists managed systems with serial numbers, operating system, last contact, and full-disk encryption status, and supplies the shared device roster. Never reads recovery keys.",
     ),
     (
         SYSTEM_INSIGHTS_SCOPE,
-        "Reads System Insights disk encryption (macOS/Linux) and BitLocker (Windows) tables. Requires the paid System Insights add-on (HTTP 402 / out_of_licence otherwise) and never calls recovery-key endpoints.",
+        "Adds per-volume disk encryption detail for macOS, Windows, and Linux where the System Insights add-on is licensed. Without System Insights, macOS and Windows computers are still judged from the systems inventory, while Linux computers and computers without reported encryption status stay undecided. Never reads recovery keys.",
     ),
 ];
 

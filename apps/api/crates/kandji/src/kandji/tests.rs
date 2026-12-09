@@ -1194,3 +1194,202 @@ fn assess_filevault_normalizes_hand_constructed_excluded_blueprint_ids() {
         .unwrap();
     assert_eq!(verified.outcome, ContractOutcome::Passed);
 }
+
+#[tokio::test]
+async fn prism_pagination_honors_server_clamped_limit_and_deduplicates_overlapping_pages() {
+    let fake = FakeKandji::start().await;
+    let token = ApiToken::new(API_TOKEN).unwrap();
+    let default_client = Kandji::new(fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(1));
+
+    // 1. Server clamps limit to 2 with total = null while client requests default page_limit (300):
+    //    must continue to offset=2 and collect all 3 items cleanly.
+    fake.clear_pages();
+    let p0 = vec![
+        device_json(
+            "d1",
+            "Mac 1",
+            Some("Mac"),
+            Some("S1"),
+            "a@x",
+            "bp1",
+            Some(true),
+            Some(1),
+        ),
+        device_json(
+            "d2",
+            "Mac 2",
+            Some("Mac"),
+            Some("S2"),
+            "b@x",
+            "bp1",
+            Some(true),
+            Some(1),
+        ),
+    ];
+    let p1 = vec![device_json(
+        "d3",
+        "Mac 3",
+        Some("Mac"),
+        Some("S3"),
+        "c@x",
+        "bp1",
+        Some(true),
+        Some(1),
+    )];
+    fake.set_device_page(0, vec![Page::ok(prism_page(0, 2, None, p0.clone()))]);
+    fake.set_device_page(2, vec![Page::ok(prism_page(2, 2, None, p1))]);
+
+    let listing = default_client
+        .list_device_information(&token, deadline())
+        .await;
+    assert_eq!(listing.error, None);
+    let ids: Vec<&str> = listing.items.iter().map(|d| d.device_id.as_str()).collect();
+    assert_eq!(ids, vec!["d1", "d2", "d3"]);
+
+    // 2. Overlapping device_id across pages produces no duplicate entries in listing.items.
+    fake.clear_pages();
+    let p1_overlap = vec![
+        device_json(
+            "d2",
+            "Mac 2 (overlap)",
+            Some("Mac"),
+            Some("S2"),
+            "b@x",
+            "bp1",
+            Some(true),
+            Some(1),
+        ),
+        device_json(
+            "d3",
+            "Mac 3",
+            Some("Mac"),
+            Some("S3"),
+            "c@x",
+            "bp1",
+            Some(true),
+            Some(1),
+        ),
+    ];
+    fake.set_device_page(0, vec![Page::ok(prism_page(0, 2, Some(3), p0))]);
+    fake.set_device_page(2, vec![Page::ok(prism_page(2, 2, Some(3), p1_overlap))]);
+    fake.set_device_page(4, vec![Page::ok(prism_page(4, 2, Some(3), vec![]))]);
+
+    let deduped = default_client
+        .list_device_information(&token, deadline())
+        .await;
+    assert_eq!(deduped.error, None);
+    let deduped_ids: Vec<&str> = deduped.items.iter().map(|d| d.device_id.as_str()).collect();
+    assert_eq!(deduped_ids, vec!["d1", "d2", "d3"]);
+}
+
+#[tokio::test]
+async fn response_body_timeout_after_rate_limit_retry_classifies_as_rate_limited() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = Url::parse(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
+    let done = Arc::new(tokio::sync::Notify::new());
+    let server_done = done.clone();
+    tokio::spawn(async move {
+        // Request 1: HTTP 429 with Retry-After: 0.
+        if let Ok((mut socket, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = socket.read(&mut buf).await;
+            let _ = socket
+                .write_all(
+                    b"HTTP/1.1 429 Too Many Requests\r\nRetry-After: 0\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                )
+                .await;
+        }
+        // Request 2: HTTP 200 OK headers with an unfinished body so response.bytes() hits deadline.
+        if let Ok((mut socket, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = socket.read(&mut buf).await;
+            let _ = socket
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{",
+                )
+                .await;
+            let _ = socket.flush().await;
+            server_done.notified().await;
+        }
+    });
+
+    let token = ApiToken::new(API_TOKEN).unwrap();
+    let client = Kandji::new(origin)
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(5));
+    let short_deadline = tokio::time::Instant::now() + Duration::from_millis(250);
+    let listing = client.list_device_information(&token, short_deadline).await;
+    done.notify_one();
+    assert_eq!(listing.error, Some(SourceError::RateLimited));
+}
+
+#[test]
+fn mixed_permission_denied_and_rate_limited_emits_both_observations() {
+    let observed_at = Utc.with_ymd_and_hms(2026, 12, 8, 12, 0, 0).unwrap();
+    let params = filevault_parameters();
+    let settings = filevault_settings_from(&params);
+    let inputs = Inputs {
+        api_host: "northwind.api.kandji.io".to_owned(),
+        observed_at,
+        parameters: params,
+        missing_permissions: vec![DEVICE_INFO_PERMISSION.to_owned()],
+        expected_total_devices: None,
+        devices: Vec::new(),
+        device_information_error: Some(SourceError::PermissionDenied),
+        expected_total_filevault: None,
+        filevault: Vec::new(),
+        filevault_error: Some(SourceError::RateLimited),
+    };
+    let assessment = assess_filevault(&inputs);
+    assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
+    assert!(
+        assessment
+            .coverage_reasons
+            .contains(&CoverageReason::MissingPermission)
+    );
+    assert!(
+        assessment
+            .coverage_reasons
+            .contains(&CoverageReason::RateLimit)
+    );
+
+    let result = filevault_result("northwind", &inputs, &assessment, &settings, observed_at);
+    let obs = result.observations();
+    assert!(
+        obs.iter().any(|o| o.key == "permission-device-information"),
+        "expected permission-device-information observation in {obs:?}"
+    );
+    assert!(
+        obs.iter()
+            .any(|o| o.key == "collection-error-filevault" && o.detail.contains("rate limited")),
+        "expected collection-error-filevault rate-limit observation in {obs:?}"
+    );
+
+    // Shared pre-endpoint error (e.g. Authentication on both endpoints) emits a single concise
+    // collection-error observation.
+    let auth_inputs = Inputs {
+        missing_permissions: Vec::new(),
+        device_information_error: Some(SourceError::Authentication),
+        filevault_error: Some(SourceError::Authentication),
+        ..inputs
+    };
+    let auth_assessment = assess_filevault(&auth_inputs);
+    let auth_result = filevault_result(
+        "northwind",
+        &auth_inputs,
+        &auth_assessment,
+        &settings,
+        observed_at,
+    );
+    let auth_error_keys: Vec<&str> = auth_result
+        .observations()
+        .iter()
+        .filter(|o| o.key.starts_with("collection-error"))
+        .map(|o| o.key.as_str())
+        .collect();
+    assert_eq!(auth_error_keys, vec!["collection-error"]);
+}

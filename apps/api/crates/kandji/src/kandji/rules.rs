@@ -1231,9 +1231,18 @@ fn error_observations(
             observed_at: finished_at,
         });
     }
-    if let Some(error) = primary_source_error(inputs)
-        && error != SourceError::PermissionDenied
-    {
+    let shared_pre_endpoint = matches!(
+        (inputs.device_information_error, inputs.filevault_error),
+        (
+            Some(SourceError::SecretUnreadable),
+            Some(SourceError::SecretUnreadable)
+        ) | (
+            Some(SourceError::Authentication),
+            Some(SourceError::Authentication)
+        )
+    );
+    if shared_pre_endpoint {
+        let error = inputs.device_information_error.unwrap();
         facts.push(Observation {
             key: "collection-error".to_owned(),
             label: "Collection incomplete".to_owned(),
@@ -1245,6 +1254,38 @@ fn error_observations(
             },
             observed_at: finished_at,
         });
+    } else {
+        for (key, endpoint, maybe_error) in [
+            (
+                "collection-error-device-information",
+                "GET /api/v1/prism/device_information",
+                inputs.device_information_error,
+            ),
+            (
+                "collection-error-filevault",
+                "GET /api/v1/prism/filevault",
+                inputs.filevault_error,
+            ),
+        ] {
+            if let Some(error) = maybe_error
+                && error != SourceError::PermissionDenied
+            {
+                facts.push(Observation {
+                    key: key.to_owned(),
+                    label: "Collection incomplete".to_owned(),
+                    detail: format!(
+                        "{endpoint}: {}",
+                        source_error_reason(error, &inputs.missing_permissions)
+                    ),
+                    source: if error == SourceError::SecretUnreadable {
+                        "Open Compliance Kandji (Iru) server configuration".to_owned()
+                    } else {
+                        format!("{SOURCE} ({endpoint})")
+                    },
+                    observed_at: finished_at,
+                });
+            }
+        }
     }
     facts
 }

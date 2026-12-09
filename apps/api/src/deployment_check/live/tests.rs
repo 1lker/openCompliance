@@ -4144,3 +4144,97 @@ async fn kandji_live_probe_classifies_settings_and_token_file_without_leaking() 
         "not_enabled",
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn kandji_workspace_probe_checks_existence_and_scope() {
+    let pool = scratch_pool().await;
+    let existing = workspace_with(&pool, "operator").await;
+    let missing = crate::access::random_token().unwrap();
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let kandji_file = directory.path().join("kandji-token");
+    std::fs::write(&kandji_file, "kandji-workspace-probe-token\n").unwrap();
+
+    let target = |workspace: &str| Target {
+        origin: "http://127.0.0.1:3000".to_owned(),
+        public_demo: false,
+        oidc: Setup::Disabled,
+        github: Setup::Disabled,
+        google: Setup::Disabled,
+        google_cloud: Setup::Disabled,
+        aws: Ok(None),
+        prowler_workspace: Setup::Disabled,
+        azure: Setup::Disabled,
+        entra: ConnectorSetup::Disabled,
+        okta: ConnectorSetup::Disabled,
+        rippling: ConnectorSetup::Disabled,
+        jumpcloud: ConnectorSetup::Disabled,
+        supabase: ConnectorSetup::Disabled,
+        vercel: ConnectorSetup::Disabled,
+        cloudflare: ConnectorSetup::Disabled,
+        netlify: ConnectorSetup::Disabled,
+        heroku: ConnectorSetup::Disabled,
+        render: ConnectorSetup::Disabled,
+        digitalocean: ConnectorSetup::Disabled,
+        mongodb_atlas: ConnectorSetup::Disabled,
+        intune: ConnectorSetup::Disabled,
+        jamf_pro: ConnectorSetup::Disabled,
+        kandji: kandji::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_KANDJI_WORKSPACE", workspace),
+                (
+                    "OPEN_COMPLIANCE_KANDJI_URL",
+                    "https://northwind.api.kandji.io",
+                ),
+                (
+                    "OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE",
+                    kandji_file.to_str().unwrap(),
+                ),
+            ]),
+        ),
+        azure_devops: ConnectorSetup::Disabled,
+        bitbucket: ConnectorSetup::Disabled,
+        gitlab: ConnectorSetup::Disabled,
+        crowdstrike_falcon: ConnectorSetup::Disabled,
+        microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        evidence_directory: None,
+        thresholds: Thresholds::from_environment(),
+    };
+
+    let present =
+        database::connector_workspaces(Some(&pool), &target(&existing), Scope::Installation).await;
+    assert_eq!(present.len(), 1);
+    assert_probe(
+        &present[0],
+        ProbeId::KandjiWorkspace,
+        Status::Ok,
+        "workspace_exists",
+    );
+
+    let absent =
+        database::connector_workspaces(Some(&pool), &target(&missing), Scope::Installation).await;
+    assert_eq!(absent.len(), 1);
+    assert_probe(
+        &absent[0],
+        ProbeId::KandjiWorkspace,
+        Status::Failed,
+        "workspace_missing",
+    );
+
+    let other_scope =
+        database::connector_workspaces(Some(&pool), &target(&existing), Scope::Workspace(&missing))
+            .await;
+    assert!(other_scope.is_empty());
+
+    let no_db = database::connector_workspaces(None, &target(&existing), Scope::Installation).await;
+    assert_eq!(no_db.len(), 1);
+    assert_probe(
+        &no_db[0],
+        ProbeId::KandjiWorkspace,
+        Status::Skipped,
+        "database_unavailable",
+    );
+}

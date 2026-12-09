@@ -65,6 +65,23 @@ pub(crate) const INSIGHTS_ORIGIN_IN: &str = "https://api.in.jumpcloud.com";
 ///   maximum of 100 also referenced by `POST /api/search/systemusers`).
 pub(crate) const MAX_PAGE_LIMIT: usize = 100;
 
+/// Maximum page size documented by JumpCloud's v2 OpenAPI specification for System Insights
+/// endpoints (`https://docs.jumpcloud.com/api/2.0/index.yaml`,
+/// `#/components/parameters/trait_systemInsightsLimit_limit`: `minimum: 0`, `maximum: 10000`,
+/// `default: 10`).
+pub(crate) const SYSTEM_INSIGHTS_PAGE_LIMIT: usize = 10_000;
+
+/// Deterministic multi-column sort for `GET /api/v2/systeminsights/disk_encryption`
+/// (`https://docs.jumpcloud.com/api/2.0/index.yaml`, `trait_systemInsightsSort_sort`,
+/// `style: form, explode: false`), matching the composite volume identity `(system_id, name, uuid)`.
+pub(crate) const DISK_ENCRYPTION_SORT: &str = "system_id,name,uuid";
+
+/// Deterministic multi-column sort for `GET /api/v2/systeminsights/bitlocker_info`
+/// (`https://docs.jumpcloud.com/api/2.0/index.yaml`, `trait_systemInsightsSort_sort`,
+/// `style: form, explode: false`), matching the composite volume identity
+/// `(system_id, device_id, drive_letter, persistent_volume_id)`.
+pub(crate) const BITLOCKER_SORT: &str = "system_id,device_id,drive_letter,persistent_volume_id";
+
 /// Retention window documented by JumpCloud's Directory Insights 1.0 OpenAPI spec
 /// (`https://docs.jumpcloud.com/api/insights/directory/1.0/index.yaml`, Data Retention:
 /// `"JumpCloud stores event logs for 90 days and removes logs older than the retention period."`).
@@ -540,6 +557,9 @@ pub(crate) struct JumpCloud {
     /// Wait of the first retry for a rate-limited read whose `Retry-After` is absent, unreadable,
     /// or asks for no wait; doubles on each retry up to [`BACKOFF_DOUBLINGS`].
     backoff_unit: Duration,
+    /// Page size requested on System Insights endpoints (defaults to
+    /// [`SYSTEM_INSIGHTS_PAGE_LIMIT`]).
+    system_insights_page_limit: usize,
 }
 
 impl fmt::Debug for JumpCloud {
@@ -585,7 +605,14 @@ impl JumpCloud {
             api_origin,
             insights_origin,
             backoff_unit: BACKOFF_UNIT,
+            system_insights_page_limit: SYSTEM_INSIGHTS_PAGE_LIMIT,
         })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_system_insights_page_limit(mut self, limit: usize) -> Self {
+        self.system_insights_page_limit = limit;
+        self
     }
 
     #[cfg(test)]
@@ -1289,7 +1316,7 @@ impl JumpCloud {
 
     /// Lists System Insights disk encryption rows for macOS and Linux
     /// (`GET /api/v2/systeminsights/disk_encryption`, scope `systeminsights.readonly`; returns a
-    /// raw JSON array, documented max `limit = 100`). Sends `x-org-id` when configured for MSP
+    /// raw JSON array, documented max `limit = 10000`). Sends `x-org-id` when configured for MSP
     /// tenants and deduplicates multi-volume systems by `(system_id, name, uuid)`.
     /// Classifies HTTP 402 as [`SourceError::PaymentRequired`] (never missing scope).
     pub(crate) async fn list_system_insights_disk_encryption(
@@ -1321,10 +1348,10 @@ impl JumpCloud {
                     error: Some(SourceError::Unavailable),
                 };
             };
-            url.query_pairs_mut()
-                .append_pair("limit", &MAX_PAGE_LIMIT.to_string())
-                .append_pair("skip", &skip.to_string())
-                .append_pair("sort", "system_id");
+            url.set_query(Some(&format!(
+                "limit={}&skip={skip}&sort={DISK_ENCRYPTION_SORT}",
+                self.system_insights_page_limit
+            )));
             let page: Vec<RawDiskEncryptionRow> = match self
                 .get_with_retry(url, api_key, org_header, deadline)
                 .await
@@ -1378,7 +1405,7 @@ impl JumpCloud {
                     added += 1;
                 }
             }
-            if count < MAX_PAGE_LIMIT {
+            if count < self.system_insights_page_limit {
                 return Listing { items, error: None };
             }
             if added == 0 {
@@ -1399,7 +1426,7 @@ impl JumpCloud {
 
     /// Lists System Insights BitLocker rows for Windows
     /// (`GET /api/v2/systeminsights/bitlocker_info`, scope `systeminsights.readonly`; returns a
-    /// raw JSON array, documented max `limit = 100`). Sends `x-org-id` when configured for MSP
+    /// raw JSON array, documented max `limit = 10000`). Sends `x-org-id` when configured for MSP
     /// tenants and deduplicates multi-volume systems by
     /// `(system_id, device_id, drive_letter, persistent_volume_id)`.
     /// Classifies HTTP 402 as [`SourceError::PaymentRequired`] (never missing scope).
@@ -1429,10 +1456,10 @@ impl JumpCloud {
                     error: Some(SourceError::Unavailable),
                 };
             };
-            url.query_pairs_mut()
-                .append_pair("limit", &MAX_PAGE_LIMIT.to_string())
-                .append_pair("skip", &skip.to_string())
-                .append_pair("sort", "system_id");
+            url.set_query(Some(&format!(
+                "limit={}&skip={skip}&sort={BITLOCKER_SORT}",
+                self.system_insights_page_limit
+            )));
             let page: Vec<RawBitlockerRow> = match self
                 .get_with_retry(url, api_key, org_header, deadline)
                 .await
@@ -1494,7 +1521,7 @@ impl JumpCloud {
                     added += 1;
                 }
             }
-            if count < MAX_PAGE_LIMIT {
+            if count < self.system_insights_page_limit {
                 return Listing { items, error: None };
             }
             if added == 0 {

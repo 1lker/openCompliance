@@ -15,6 +15,8 @@ pub mod store;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 
+pub use store::disk_encryption_scope_decided;
+
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use ring::aead::LessSafeKey;

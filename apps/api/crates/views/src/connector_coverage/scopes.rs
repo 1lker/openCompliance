@@ -185,6 +185,7 @@ pub(super) struct Configured {
     github_repositories: BTreeSet<String>,
     github_organization: BTreeSet<String>,
     rippling_devices_decided: bool,
+    jumpcloud_disk_encryption_decided: bool,
     intune_decided: BTreeSet<&'static str>,
     jamf_pro_decided: BTreeSet<&'static str>,
     kandji_decided: BTreeSet<&'static str>,
@@ -295,24 +296,24 @@ impl Configured {
                 params.decided() && rippling::latest_run_decided(connection, workspace).await?;
         }
         listed.push((Provider::Rippling, Listed::Only(rippling_scopes)));
-        let jumpcloud_scopes =
-            match jumpcloud_connector::routes::configured_for(jumpcloud, workspace) {
-                Some(_) => match jumpcloud_org(connection, workspace).await? {
-                    Some((org_id, org_name)) => {
-                        names.insert(
-                            (
-                                Provider::Jumpcloud.as_str(),
-                                ScopeKind::Organization,
-                                org_id.clone(),
-                            ),
-                            org_name,
-                        );
-                        BTreeSet::from([org_id])
-                    }
-                    None => BTreeSet::new(),
-                },
-                None => BTreeSet::new(),
-            };
+        let mut jumpcloud_scopes = BTreeSet::new();
+        let mut jumpcloud_disk_encryption_decided = false;
+        if jumpcloud_connector::routes::configured_for(jumpcloud, workspace).is_some()
+            && let Some((org_id, org_name)) = jumpcloud_org(connection, workspace).await?
+        {
+            names.insert(
+                (
+                    Provider::Jumpcloud.as_str(),
+                    ScopeKind::Organization,
+                    org_id.clone(),
+                ),
+                org_name,
+            );
+            jumpcloud_disk_encryption_decided =
+                jumpcloud_connector::disk_encryption_scope_decided(connection, workspace, &org_id)
+                    .await?;
+            jumpcloud_scopes.insert(org_id);
+        }
         listed.push((Provider::Jumpcloud, Listed::Only(jumpcloud_scopes)));
         listed.push((
             Provider::Supabase,
@@ -618,6 +619,7 @@ impl Configured {
             github_repositories,
             github_organization,
             rippling_devices_decided,
+            jumpcloud_disk_encryption_decided,
             intune_decided,
             jamf_pro_decided,
             kandji_decided,
@@ -657,6 +659,9 @@ impl Configured {
         match provider {
             Provider::Rippling if rule_id == rippling::leavers::END_DATE_RULE.id => true,
             Provider::Rippling => self.rippling_devices_decided,
+            Provider::Jumpcloud if rule_id == jumpcloud_connector::rules::DISK_ENCRYPTION.id => {
+                self.jumpcloud_disk_encryption_decided
+            }
             Provider::Intune => self.intune_decided.contains(rule_id),
             Provider::JamfPro => self.jamf_pro_decided.contains(rule_id),
             Provider::Kandji => self.kandji_decided.contains(rule_id),

@@ -14,8 +14,9 @@ use tracing_subscriber::fmt::MakeWriter;
 use super::{
     ApiKeySeal, Config, Failure, Region,
     client::{
-        API_ORIGIN_EU, API_ORIGIN_IN, API_ORIGIN_US, ApiKey, BACKOFF_DOUBLINGS, INSIGHTS_ORIGIN_EU,
-        INSIGHTS_ORIGIN_IN, INSIGHTS_ORIGIN_US, JumpCloud, MAX_PAGE_LIMIT, valid_jumpcloud_id,
+        API_ORIGIN_EU, API_ORIGIN_IN, API_ORIGIN_US, ApiKey, BACKOFF_DOUBLINGS, BITLOCKER_SORT,
+        DISK_ENCRYPTION_SORT, INSIGHTS_ORIGIN_EU, INSIGHTS_ORIGIN_IN, INSIGHTS_ORIGIN_US,
+        JumpCloud, MAX_PAGE_LIMIT, SYSTEM_INSIGHTS_PAGE_LIMIT, valid_jumpcloud_id,
     },
     rules::{
         self, ADMIN_MFA, Administrator, BitlockerVolume, CATALOG, DIRECTORY_INSIGHTS_ENABLED,
@@ -3245,8 +3246,12 @@ async fn observe_provider_connection_counts_administrators_endpoint_in_failure_c
     let users_path = "/api/systemusers?limit=100&skip=0&sort=_id";
     let insights_path = "/insights/directory/v1/events/count";
     let systems_path = "/api/systems?limit=100&skip=0&sort=_id";
-    let disk_enc_path = "/api/v2/systeminsights/disk_encryption?limit=100&skip=0&sort=system_id";
-    let bitlocker_path = "/api/v2/systeminsights/bitlocker_info?limit=100&skip=0&sort=system_id";
+    let disk_enc_path = format!(
+        "/api/v2/systeminsights/disk_encryption?limit={SYSTEM_INSIGHTS_PAGE_LIMIT}&skip=0&sort={DISK_ENCRYPTION_SORT}"
+    );
+    let bitlocker_path = format!(
+        "/api/v2/systeminsights/bitlocker_info?limit={SYSTEM_INSIGHTS_PAGE_LIMIT}&skip=0&sort={BITLOCKER_SORT}"
+    );
 
     // 1. Provider tenant where org, users, insights, and MDM endpoints return 503 Unavailable,
     //    while provider administrators returns 401 Authentication: must classify as KeyRefused ->
@@ -3260,11 +3265,11 @@ async fn observe_provider_connection_counts_administrators_endpoint_in_failure_c
     );
     fake.set(systems_path, Reply::status(StatusCode::SERVICE_UNAVAILABLE));
     fake.set(
-        disk_enc_path,
+        &disk_enc_path,
         Reply::status(StatusCode::SERVICE_UNAVAILABLE),
     );
     fake.set(
-        bitlocker_path,
+        &bitlocker_path,
         Reply::status(StatusCode::SERVICE_UNAVAILABLE),
     );
     let auth_failure = schedule::observe(
@@ -3310,11 +3315,11 @@ async fn observe_provider_connection_counts_administrators_endpoint_in_failure_c
     );
     fake.set(systems_path, Reply::status(StatusCode::SERVICE_UNAVAILABLE));
     fake.set(
-        disk_enc_path,
+        &disk_enc_path,
         Reply::status(StatusCode::SERVICE_UNAVAILABLE),
     );
     fake.set(
-        bitlocker_path,
+        &bitlocker_path,
         Reply::status(StatusCode::SERVICE_UNAVAILABLE),
     );
     let empty_admins_ok = schedule::observe(
@@ -3359,11 +3364,11 @@ async fn observe_provider_connection_counts_administrators_endpoint_in_failure_c
     );
     fake.set(systems_path, Reply::status(StatusCode::SERVICE_UNAVAILABLE));
     fake.set(
-        disk_enc_path,
+        &disk_enc_path,
         Reply::status(StatusCode::SERVICE_UNAVAILABLE),
     );
     fake.set(
-        bitlocker_path,
+        &bitlocker_path,
         Reply::status(StatusCode::SERVICE_UNAVAILABLE),
     );
     let all_unavailable = schedule::observe(
@@ -3926,8 +3931,44 @@ async fn client_paginates_systems_and_system_insights_with_composite_dedup_and_4
     assert_eq!(redir.error, Some(SourceError::Unavailable));
     assert!(trap.hits().is_empty() && trap.seen_api_keys().is_empty());
 
-    // 2. /api/v2/systeminsights/disk_encryption: multi-volume composite dedup (same system_id,
+    // 2. Default System Insights client requests documented max limit=10000 and composite sort keys.
+    let de_default_path = format!(
+        "/api/v2/systeminsights/disk_encryption?limit={SYSTEM_INSIGHTS_PAGE_LIMIT}&skip=0&sort={DISK_ENCRYPTION_SORT}"
+    );
+    let bl_default_path = format!(
+        "/api/v2/systeminsights/bitlocker_info?limit={SYSTEM_INSIGHTS_PAGE_LIMIT}&skip=0&sort={BITLOCKER_SORT}"
+    );
+    assert_eq!(
+        de_default_path,
+        "/api/v2/systeminsights/disk_encryption?limit=10000&skip=0&sort=system_id,name,uuid"
+    );
+    assert_eq!(
+        bl_default_path,
+        "/api/v2/systeminsights/bitlocker_info?limit=10000&skip=0&sort=system_id,device_id,drive_letter,persistent_volume_id"
+    );
+    fake.set(&de_default_path, Reply::ok(json!([])));
+    fake.set(&bl_default_path, Reply::ok(json!([])));
+    assert_eq!(
+        client
+            .list_system_insights_disk_encryption(&key, Some(ORG_ID), deadline)
+            .await
+            .error,
+        None
+    );
+    assert_eq!(
+        client
+            .list_system_insights_bitlocker(&key, Some(ORG_ID), deadline)
+            .await
+            .error,
+        None
+    );
+    let default_hits = fake.hits();
+    assert!(default_hits.contains(&de_default_path));
+    assert!(default_hits.contains(&bl_default_path));
+
+    // 3. /api/v2/systeminsights/disk_encryption: multi-volume composite dedup (same system_id,
     //    distinct name/uuid), exact multiple, loop guard, HTTP 402 vs 403 vs 401.
+    let paged_client = client.clone().with_system_insights_page_limit(MAX_PAGE_LIMIT);
     let make_de = |i: usize| {
         json!({
             "system_id": format!("sys-mv-{:02}", i / 2),
@@ -3942,14 +3983,14 @@ async fn client_paginates_systems_and_system_insights_with_composite_dedup_and_4
     let de1: Vec<_> = (0..MAX_PAGE_LIMIT).map(make_de).collect();
     let de2: Vec<_> = (MAX_PAGE_LIMIT..MAX_PAGE_LIMIT + 2).map(make_de).collect();
     let de_p0 = format!(
-        "/api/v2/systeminsights/disk_encryption?limit={MAX_PAGE_LIMIT}&skip=0&sort=system_id"
+        "/api/v2/systeminsights/disk_encryption?limit={MAX_PAGE_LIMIT}&skip=0&sort={DISK_ENCRYPTION_SORT}"
     );
     let de_p1 = format!(
-        "/api/v2/systeminsights/disk_encryption?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=system_id"
+        "/api/v2/systeminsights/disk_encryption?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort={DISK_ENCRYPTION_SORT}"
     );
     fake.set(&de_p0, Reply::ok(json!(de1)));
     fake.set(&de_p1, Reply::ok(json!(de2)));
-    let de = client
+    let de = paged_client
         .list_system_insights_disk_encryption(&key, Some(ORG_ID), deadline)
         .await;
     assert_eq!(de.error, None);
@@ -3957,7 +3998,7 @@ async fn client_paginates_systems_and_system_insights_with_composite_dedup_and_4
 
     // Exact multiple terminates cleanly on empty page 2.
     fake.set(&de_p1, Reply::ok(json!([])));
-    let de_exact = client
+    let de_exact = paged_client
         .list_system_insights_disk_encryption(&key, Some(ORG_ID), deadline)
         .await;
     assert_eq!(de_exact.error, None);
@@ -3965,7 +4006,7 @@ async fn client_paginates_systems_and_system_insights_with_composite_dedup_and_4
 
     // Repeated full page -> PaginationGap.
     fake.set(&de_p1, Reply::ok(json!(de1)));
-    let de_loop = client
+    let de_loop = paged_client
         .list_system_insights_disk_encryption(&key, Some(ORG_ID), deadline)
         .await;
     assert_eq!(de_loop.error, Some(SourceError::PaginationGap));
@@ -3973,7 +4014,7 @@ async fn client_paginates_systems_and_system_insights_with_composite_dedup_and_4
     // HTTP 402 -> PaymentRequired (distinct from 403 ScopeDenied and 401 Authentication).
     fake.set(&de_p0, Reply::status(StatusCode::PAYMENT_REQUIRED));
     assert_eq!(
-        client
+        paged_client
             .list_system_insights_disk_encryption(&key, Some(ORG_ID), deadline)
             .await
             .error,
@@ -3981,14 +4022,14 @@ async fn client_paginates_systems_and_system_insights_with_composite_dedup_and_4
     );
     fake.set(&de_p0, Reply::status(StatusCode::FORBIDDEN));
     assert_eq!(
-        client
+        paged_client
             .list_system_insights_disk_encryption(&key, Some(ORG_ID), deadline)
             .await
             .error,
         Some(SourceError::ScopeDenied)
     );
 
-    // 3. /api/v2/systeminsights/bitlocker_info: multi-volume composite dedup by
+    // 4. /api/v2/systeminsights/bitlocker_info: multi-volume composite dedup by
     //    (system_id, device_id, drive_letter, persistent_volume_id), exact multiple, 402 & 403.
     let make_bl = |i: usize| {
         json!({
@@ -4006,14 +4047,14 @@ async fn client_paginates_systems_and_system_insights_with_composite_dedup_and_4
     let bl1: Vec<_> = (0..MAX_PAGE_LIMIT).map(make_bl).collect();
     let bl2: Vec<_> = (MAX_PAGE_LIMIT..MAX_PAGE_LIMIT + 2).map(make_bl).collect();
     let bl_p0 = format!(
-        "/api/v2/systeminsights/bitlocker_info?limit={MAX_PAGE_LIMIT}&skip=0&sort=system_id"
+        "/api/v2/systeminsights/bitlocker_info?limit={MAX_PAGE_LIMIT}&skip=0&sort={BITLOCKER_SORT}"
     );
     let bl_p1 = format!(
-        "/api/v2/systeminsights/bitlocker_info?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=system_id"
+        "/api/v2/systeminsights/bitlocker_info?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort={BITLOCKER_SORT}"
     );
     fake.set(&bl_p0, Reply::ok(json!(bl1)));
     fake.set(&bl_p1, Reply::ok(json!(bl2)));
-    let bl = client
+    let bl = paged_client
         .list_system_insights_bitlocker(&key, Some(ORG_ID), deadline)
         .await;
     assert_eq!(bl.error, None);
@@ -4021,7 +4062,7 @@ async fn client_paginates_systems_and_system_insights_with_composite_dedup_and_4
 
     fake.set(&bl_p0, Reply::status(StatusCode::PAYMENT_REQUIRED));
     assert_eq!(
-        client
+        paged_client
             .list_system_insights_bitlocker(&key, Some(ORG_ID), deadline)
             .await
             .error,
@@ -4623,4 +4664,216 @@ fn device_roster_includes_sleeping_laptops_and_is_incomplete_on_systems_error() 
     let incomplete = rules::device_roster(&inputs);
     assert!(!incomplete.complete);
     assert!(incomplete.devices.is_empty());
+}
+
+#[test]
+fn linux_never_fails_key_not_escrowed_on_fde_key_present_false() {
+    let recent = fixed_time("2026-12-07T09:00:00Z");
+
+    // Compliant Linux computer with LUKS encrypted in System Insights and JumpCloud's zero-value
+    // fde.keyPresent = false (JumpCloud does not escrow Linux recovery keys) -> Encrypted / Passed.
+    let mut passing = passing_provider_inputs();
+    passing.systems = vec![managed_system(
+        SYS_LINUX_ID,
+        Some("Ubuntu"),
+        Some(SYS_LINUX_SERIAL),
+        Some(true),
+        Some(recent),
+        Some(SystemFde {
+            active: Some(true),
+            key_present: Some(false),
+        }),
+    )];
+    passing.disk_encryption_volumes = vec![de_volume(
+        SYS_LINUX_ID,
+        "/dev/mapper/ubuntu--vg-root",
+        "uuid-linux-root-003",
+        Some(1),
+        Some("encrypted"),
+    )];
+    passing.bitlocker_volumes.clear();
+
+    let detail = rules::assess_disk_encryption(&passing);
+    assert_eq!(detail.outcome, Outcome::Passed);
+    assert_eq!(detail.encrypted, 1);
+    assert_eq!(detail.key_not_escrowed, 0);
+    assert_eq!(detail.devices[0].standing, DiskEncryptionStanding::Encrypted);
+    assert_offline_replay_matches(&passing);
+
+    // Linux with fde.active = false still fails as NotEncrypted.
+    let mut unencrypted = passing;
+    unencrypted.systems[0].fde = Some(SystemFde {
+        active: Some(false),
+        key_present: Some(false),
+    });
+    let fail_detail = rules::assess_disk_encryption(&unencrypted);
+    assert_eq!(fail_detail.outcome, Outcome::Failed);
+    assert_eq!(fail_detail.not_encrypted, 1);
+    assert_eq!(fail_detail.key_not_escrowed, 0);
+    assert_eq!(
+        fail_detail.devices[0].standing,
+        DiskEncryptionStanding::NotEncrypted
+    );
+    assert_offline_replay_matches(&unencrypted);
+}
+
+#[test]
+fn systems_fde_decides_macos_and_windows_without_system_insights() {
+    let recent = fixed_time("2026-12-07T09:00:00Z");
+    let mac = managed_system(
+        SYS_MAC_ID,
+        Some("Mac OS X"),
+        Some(SYS_MAC_SERIAL),
+        Some(true),
+        Some(recent),
+        Some(SystemFde {
+            active: Some(true),
+            key_present: Some(true),
+        }),
+    );
+    let win = managed_system(
+        SYS_WIN_ID,
+        Some("Windows"),
+        Some(SYS_WIN_SERIAL),
+        Some(true),
+        Some(recent),
+        Some(SystemFde {
+            active: Some(true),
+            key_present: Some(true),
+        }),
+    );
+
+    // 1. macOS + Windows with fde.active = true and HTTP 402 on System Insights -> Passed,
+    //    Complete coverage, Verified health, run_complete == true, scope stays None, replay matches.
+    let mut mac_win_402 = passing_provider_inputs();
+    mac_win_402.systems = vec![mac.clone(), win.clone()];
+    mac_win_402.disk_encryption_volumes.clear();
+    mac_win_402.bitlocker_volumes.clear();
+    mac_win_402.disk_encryption_error = Some(SourceError::PaymentRequired);
+    mac_win_402.bitlocker_error = Some(SourceError::PaymentRequired);
+
+    let detail = rules::assess_disk_encryption(&mac_win_402);
+    assert_eq!(detail.outcome, Outcome::Passed);
+    assert_eq!(detail.coverage, CoverageState::Complete);
+    assert!(detail.coverage_reasons.is_empty());
+    assert_eq!(detail.encrypted, 2);
+    assert_eq!(detail.undecided, 0);
+    assert_eq!(
+        schedule::run_health(&mac_win_402, None),
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        }
+    );
+    assert!(schedule::run_complete(&mac_win_402, None));
+    assert_eq!(
+        rules::scope_grants(&mac_win_402)
+            .iter()
+            .find(|(s, _)| *s == SYSTEM_INSIGHTS_SCOPE)
+            .unwrap()
+            .1,
+        None,
+        "HTTP 402 must still keep systeminsights.readonly granted = None"
+    );
+    assert_offline_replay_matches(&mac_win_402);
+
+    // 2. macOS + Windows with HTTP 200 OK and empty System Insights rows -> Passed.
+    let mut mac_win_200_empty = mac_win_402.clone();
+    mac_win_200_empty.disk_encryption_error = None;
+    mac_win_200_empty.bitlocker_error = None;
+    let empty_detail = rules::assess_disk_encryption(&mac_win_200_empty);
+    assert_eq!(empty_detail.outcome, Outcome::Passed);
+    assert_eq!(empty_detail.coverage, CoverageState::Complete);
+    assert_eq!(empty_detail.encrypted, 2);
+    assert_offline_replay_matches(&mac_win_200_empty);
+
+    // 3. macOS or Windows with fde.active = None on HTTP 402 -> InsufficientEvidence (OutOfLicence),
+    //    Degraded health, run_complete == false.
+    for idx in [0usize, 1usize] {
+        let mut missing_fde = mac_win_402.clone();
+        missing_fde.systems[idx].fde = Some(SystemFde {
+            active: None,
+            key_present: Some(true),
+        });
+        let missing_detail = rules::assess_disk_encryption(&missing_fde);
+        assert_eq!(missing_detail.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(
+            missing_detail.coverage_reasons,
+            vec![CoverageReason::OutOfLicence]
+        );
+        assert_eq!(
+            schedule::run_health(&missing_fde, None),
+            HealthChange {
+                state: HealthState::Degraded,
+                reason: Some(CoverageReason::OutOfLicence),
+            }
+        );
+        assert!(!schedule::run_complete(&missing_fde, None));
+        assert_offline_replay_matches(&missing_fde);
+    }
+
+    // 4. Linux computer on HTTP 402 (even with fde.active = true) -> InsufficientEvidence
+    //    (OutOfLicence), Degraded health, run_complete == false, while macOS/Windows stay Encrypted.
+    let mut with_linux_402 = mac_win_402.clone();
+    with_linux_402.systems.push(managed_system(
+        SYS_LINUX_ID,
+        Some("Ubuntu"),
+        Some(SYS_LINUX_SERIAL),
+        Some(true),
+        Some(recent),
+        Some(SystemFde {
+            active: Some(true),
+            key_present: Some(false),
+        }),
+    ));
+    let linux_detail = rules::assess_disk_encryption(&with_linux_402);
+    assert_eq!(linux_detail.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        linux_detail.coverage_reasons,
+        vec![CoverageReason::OutOfLicence]
+    );
+    assert_eq!(
+        schedule::run_health(&with_linux_402, None),
+        HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::OutOfLicence),
+        }
+    );
+    assert!(!schedule::run_complete(&with_linux_402, None));
+    let standing_of = |id: &str| {
+        linux_detail
+            .devices
+            .iter()
+            .find(|d| d.system_id == id)
+            .unwrap()
+            .standing
+    };
+    assert_eq!(standing_of(SYS_MAC_ID), DiskEncryptionStanding::Encrypted);
+    assert_eq!(standing_of(SYS_WIN_ID), DiskEncryptionStanding::Encrypted);
+    assert_eq!(
+        standing_of(SYS_LINUX_ID),
+        DiskEncryptionStanding::UndecidedState
+    );
+    assert_offline_replay_matches(&with_linux_402);
+
+    // 5. macOS with fde.active = false or keyPresent = false on HTTP 402 -> Failed.
+    let mut mac_not_encrypted = mac_win_402.clone();
+    mac_not_encrypted.systems[0].fde = Some(SystemFde {
+        active: Some(false),
+        key_present: Some(true),
+    });
+    let fail_not_enc = rules::assess_disk_encryption(&mac_not_encrypted);
+    assert_eq!(fail_not_enc.outcome, Outcome::Failed);
+    assert_eq!(fail_not_enc.not_encrypted, 1);
+    assert_offline_replay_matches(&mac_not_encrypted);
+
+    let mut mac_no_escrow = mac_win_402;
+    mac_no_escrow.systems[0].fde = Some(SystemFde {
+        active: Some(true),
+        key_present: Some(false),
+    });
+    let fail_no_escrow = rules::assess_disk_encryption(&mac_no_escrow);
+    assert_eq!(fail_no_escrow.outcome, Outcome::Failed);
+    assert_eq!(fail_no_escrow.key_not_escrowed, 1);
+    assert_offline_replay_matches(&mac_no_escrow);
 }

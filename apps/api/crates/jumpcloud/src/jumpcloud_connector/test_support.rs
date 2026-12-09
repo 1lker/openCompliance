@@ -363,7 +363,7 @@ impl FakeJumpCloud {
             })),
         );
         self.set(
-            "/api/v2/systeminsights/disk_encryption?limit=100&skip=0&sort=system_id",
+            "/api/v2/systeminsights/disk_encryption?limit=10000&skip=0&sort=system_id,name,uuid",
             Reply::ok(json!([
                 {
                     "system_id": SYS_MAC_ID,
@@ -386,7 +386,7 @@ impl FakeJumpCloud {
             ])),
         );
         self.set(
-            "/api/v2/systeminsights/bitlocker_info?limit=100&skip=0&sort=system_id",
+            "/api/v2/systeminsights/bitlocker_info?limit=10000&skip=0&sort=system_id,device_id,drive_letter,persistent_volume_id",
             Reply::ok(json!([
                 {
                     "system_id": SYS_WIN_ID,

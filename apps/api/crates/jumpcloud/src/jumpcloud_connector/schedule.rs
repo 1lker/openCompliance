@@ -97,8 +97,8 @@ pub(crate) fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthCha
         inputs.users_error,
         inputs.insights_error,
         inputs.systems_error,
-        inputs.disk_encryption_error,
-        inputs.bitlocker_error,
+        rules::effective_disk_encryption_error(inputs),
+        rules::effective_bitlocker_error(inputs),
     ];
     if errors.contains(&Some(SourceError::Authentication)) {
         return HealthChange {
@@ -138,8 +138,8 @@ pub(crate) fn run_complete(inputs: &Inputs, failure: Option<Failure>) -> bool {
         && inputs.insights_event_count.is_some()
         && inputs.insights_error.is_none()
         && inputs.systems_error.is_none()
-        && inputs.disk_encryption_error.is_none()
-        && inputs.bitlocker_error.is_none()
+        && rules::effective_disk_encryption_error(inputs).is_none()
+        && rules::effective_bitlocker_error(inputs).is_none()
 }
 
 /// Performs all read-only JumpCloud calls for one run, with no database transaction open.

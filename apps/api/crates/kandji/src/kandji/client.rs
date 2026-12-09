@@ -83,16 +83,9 @@ pub struct Listing<T> {
 #[derive(Deserialize)]
 struct PrismPage<T> {
     #[serde(default)]
-    #[allow(dead_code)]
-    offset: Option<usize>,
-    #[serde(default)]
-    #[allow(dead_code)]
     limit: Option<usize>,
     #[serde(default)]
     total: Option<usize>,
-    #[serde(default)]
-    #[allow(dead_code)]
-    cursor: Option<String>,
     data: Vec<T>,
 }
 
@@ -378,7 +371,13 @@ impl Kandji {
                 StatusCode::OK => {
                     let bytes = tokio::time::timeout_at(deadline, response.bytes())
                         .await
-                        .map_err(|_| SourceError::Unavailable)?
+                        .map_err(|_| {
+                            if rate_limited {
+                                SourceError::RateLimited
+                            } else {
+                                SourceError::Unavailable
+                            }
+                        })?
                         .map_err(|_| SourceError::Unavailable)?;
                     return Ok(bytes.to_vec());
                 }
@@ -477,8 +476,8 @@ impl Kandji {
                     Ok(item) => {
                         if seen_ids.insert(device_id(&item).to_owned()) {
                             added += 1;
+                            items.push(item);
                         }
-                        items.push(item);
                     }
                     Err(error) => {
                         return Listing {
@@ -495,9 +494,13 @@ impl Kandji {
             }
 
             // Short-page termination MUST run before the `added == 0` loop guard so a tenant whose
-            // device count is an exact multiple of `page_limit` (300) stops cleanly on the empty
-            // trailing page rather than triggering a false PaginationGap.
-            if page_len < self.page_limit {
+            // device count is an exact multiple of the effective page limit stops cleanly on the
+            // empty trailing page rather than triggering a false PaginationGap.
+            let effective_limit = page
+                .limit
+                .filter(|&limit| limit > 0)
+                .map_or(self.page_limit, |limit| limit.min(self.page_limit));
+            if page_len < effective_limit {
                 let error = expected_total
                     .is_some_and(|total| seen_ids.len() < total)
                     .then_some(SourceError::PaginationGap);

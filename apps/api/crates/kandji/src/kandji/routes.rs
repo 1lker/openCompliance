@@ -35,11 +35,11 @@ use crate::{
 pub const PERMISSION_PURPOSES: [(&str, &str); 2] = [
     (
         rules::DEVICE_INFO_PERMISSION,
-        "Read managed device inventory (MDM enrollment, device family, serial number, OS version, blueprint, user email, and last check-in) via GET /api/v1/prism/device_information.",
+        "Read managed device inventory (MDM enrollment, device family, serial number, OS version, blueprint, user email, and last check-in) via GET /api/v1/prism/device_information (Prism read-only GET).",
     ),
     (
         rules::FILEVAULT_PERMISSION,
-        "Read macOS FileVault encryption and recovery-key escrow status via GET /api/v1/prism/filevault (Prism / Device list read-only GET). Never grant Device FileVault recovery key access.",
+        "Read macOS FileVault encryption and recovery-key escrow status via GET /api/v1/prism/filevault (Prism read-only GET). Never grant Device FileVault recovery key access.",
     ),
 ];
 

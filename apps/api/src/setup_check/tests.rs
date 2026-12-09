@@ -761,10 +761,13 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
     let directory = tempfile::tempdir().unwrap();
     let intune_secret = "setup-check-intune-secret-sentinel";
     let jamf_secret = "setup-check-jamf-pro-secret-sentinel";
+    let kandji_secret = "setup-check-kandji-token-sentinel";
     let intune_file = directory.path().join("intune-secret");
     let jamf_file = directory.path().join("jamf-pro-secret");
+    let kandji_file = directory.path().join("kandji-token");
     std::fs::write(&intune_file, intune_secret).unwrap();
     std::fs::write(&jamf_file, jamf_secret).unwrap();
+    std::fs::write(&kandji_file, kandji_secret).unwrap();
 
     let configured_target = |owner: &str| {
         let intune_entries = [
@@ -792,6 +795,17 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
             (
                 "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE",
                 jamf_file.to_str().unwrap(),
+            ),
+        ];
+        let kandji_entries = [
+            ("OPEN_COMPLIANCE_KANDJI_WORKSPACE", owner),
+            (
+                "OPEN_COMPLIANCE_KANDJI_URL",
+                "https://northwind.api.kandji.io",
+            ),
+            (
+                "OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE",
+                kandji_file.to_str().unwrap(),
             ),
         ];
         let find = |entries: &[(&str, &str)]| {
@@ -829,7 +843,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
             mongodb_atlas: ConnectorSetup::Disabled,
             intune: live::intune::load_with(&policy, true, find(&intune_entries)),
             jamf_pro: live::jamf_pro::load_with(&policy, true, find(&jamf_entries)),
-            kandji: ConnectorSetup::Disabled,
+            kandji: live::kandji::load_with(&policy, true, find(&kandji_entries)),
             azure_devops: ConnectorSetup::Disabled,
             bitbucket: ConnectorSetup::Disabled,
             gitlab: ConnectorSetup::Disabled,
@@ -887,16 +901,26 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
     let Ok(with_other) = serve(&other_target).await else {
         panic!("the operator reads the setup check");
     };
-    for id in [ProbeId::IntuneConnection, ProbeId::JamfProConnection] {
+    for id in [
+        ProbeId::IntuneConnection,
+        ProbeId::JamfProConnection,
+        ProbeId::KandjiConnection,
+    ] {
         let find = |report: &SetupCheck| {
             serde_json::to_value(report.probes.iter().find(|probe| probe.id == id).unwrap())
                 .unwrap()
         };
         assert_eq!(find(&with_other), find(&without));
     }
+    let normalized_bytes = |report: &SetupCheck| {
+        let mut value = serde_json::to_value(report).unwrap();
+        value["checkedAt"] = Value::Null;
+        serde_json::to_vec(&value).unwrap()
+    };
+    assert_eq!(normalized_bytes(&with_other), normalized_bytes(&without));
     assert!(!with_other.probes.iter().any(|probe| matches!(
         probe.id,
-        ProbeId::IntuneWorkspace | ProbeId::JamfProWorkspace
+        ProbeId::IntuneWorkspace | ProbeId::JamfProWorkspace | ProbeId::KandjiWorkspace
     )));
 
     let own_target = configured_target(&workspace);
@@ -920,9 +944,18 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
         status_of(&own_json, "jamf_pro_workspace"),
         ("ok", "workspace_exists")
     );
+    assert_eq!(
+        status_of(&own_json, "kandji_connection"),
+        ("ok", "configured")
+    );
+    assert_eq!(
+        status_of(&own_json, "kandji_workspace"),
+        ("ok", "workspace_exists")
+    );
     let serialized = own_json.to_string();
     assert!(!serialized.contains(intune_secret));
     assert!(!serialized.contains(jamf_secret));
+    assert!(!serialized.contains(kandji_secret));
 }
 
 #[tokio::test]

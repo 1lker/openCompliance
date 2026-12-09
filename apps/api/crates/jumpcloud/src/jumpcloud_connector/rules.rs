@@ -223,13 +223,13 @@ const DIRECTORY_INSIGHTS_CATALOG: CatalogRule = CatalogRule {
 const DISK_ENCRYPTION_CATALOG: CatalogRule = CatalogRule {
     rule: DISK_ENCRYPTION,
     resource_scope: "Every managed macOS, Windows, and Linux computer returned by GET /api/systems in the connected JumpCloud organisation, excluding operator-listed system IDs (mobile and non-computer platforms such as iOS, iPadOS, Android, and ChromeOS are out of scope).",
-    how_to_fix: "Enable FileVault on macOS, BitLocker on Windows, or LUKS/dm-crypt full-disk encryption on Linux via JumpCloud MDM policies, escrow recovery keys where supported, and reconcile any computer missing from /api/systems or reporting a blank serial number. When evidence is insufficient, grant an administrator API key read-only Systems (systems.readonly) and System Insights (systeminsights.readonly) access without recovery-key access, ensure the paid System Insights add-on is enabled (HTTP 402 / out_of_licence otherwise), set Check-in age window (max_days_since_last_checkin) in this test's Settings section, and run the check again.",
+    how_to_fix: "Enable FileVault on macOS, BitLocker on Windows, or LUKS/dm-crypt full-disk encryption on Linux via JumpCloud MDM policies, escrow recovery keys on macOS and Windows, and reconcile any computer missing from /api/systems or reporting a blank serial number. When evidence is insufficient, grant an administrator API key read-only Systems (systems.readonly) and System Insights (systeminsights.readonly) access without recovery-key access, enable the System Insights add-on if you manage Linux computers or computers without reported encryption status, set Check-in age window (max_days_since_last_checkin) in this test's Settings section, and run the check again.",
     versions: &[RuleVersion {
         version: DISK_ENCRYPTION.version,
-        checks: "Pages through GET /api/systems (limit 100, sort=_id), GET /api/v2/systeminsights/disk_encryption, and GET /api/v2/systeminsights/bitlocker_info without ever calling recovery-key endpoints (/fdekey). Evaluates every managed computer regardless of system.active (sleeping laptops stay in scope; staleness uses lastContact against max_days_since_last_checkin). On Windows, checks C: BitLocker rows when present (otherwise all reported volumes) for protection_status = 1 and conversion_status = 1. On macOS, requires fde.active = true and at least one encrypted osquery volume row (helper APFS partitions such as Preboot, Recovery, or VM may report unencrypted alongside an encrypted data volume). On Linux, requires at least one encrypted osquery volume row without a contradictory fde.active = false (helper partitions such as /boot may report unencrypted alongside an encrypted root volume).",
-        passes_when: "At least one managed computer is in scope, Check-in age window is set, /api/systems and System Insights listings completed cleanly, every in-scope computer has a non-empty serial number and lastContact within the window, every in-scope computer satisfies its platform encryption checks without fde.keyPresent = false, and no System Insights computer is missing from /api/systems.",
-        fails_when: "Any in-scope computer with a recent lastContact reports fde.active = false, fde.keyPresent = false, unencrypted macOS/Linux volumes with no encrypted volume, Windows BitLocker conversion_status in {0, 3, 5} or protection_status = 0 outside in-progress/paused encryption (conversion_status in {2, 4}), or no encryption telemetry when both /api/systems and the relevant System Insights listing completed cleanly, or any non-excluded System Insights system_id is absent from a complete /api/systems listing.",
-        insufficient_when: "Check-in age window (max_days_since_last_checkin) is unset, /api/systems or a System Insights endpoint returned an error (including HTTP 402 / out_of_licence when the System Insights add-on is not enabled, HTTP 403 missing systems.readonly or systeminsights.readonly, HTTP 401 key refused, rate limit, or pagination gap), no managed computer is in scope, or an in-scope computer has an unrecognized OS, missing/stale lastContact, missing serial number, or undecided encryption state.",
+        checks: "Pages through GET /api/systems (limit 100, sort=_id) and, where licensed, GET /api/v2/systeminsights/disk_encryption and GET /api/v2/systeminsights/bitlocker_info (limit 10000) without ever calling recovery-key endpoints (/fdekey). Evaluates every managed computer regardless of system.active (sleeping laptops stay in scope; staleness uses lastContact against max_days_since_last_checkin). On macOS and Windows, /api/systems fde (active and keyPresent) decides encryption status when System Insights is not licensed or has no rows for that computer; where System Insights is licensed and returns rows, it adds per-volume detail (macOS requires fde.active = true and at least one encrypted osquery volume; Windows checks C: BitLocker rows when present, otherwise all reported volumes, for protection_status = 1 and conversion_status = 1). On Linux, System Insights disk_encryption must report at least one encrypted volume without a contradictory fde.active = false (JumpCloud does not escrow Linux recovery keys).",
+        passes_when: "At least one managed computer is in scope, Check-in age window is set, /api/systems completed cleanly (and System Insights completed cleanly when any in-scope computer requires it), every in-scope computer has a non-empty serial number and lastContact within the window, every in-scope computer satisfies its platform encryption checks without an unescrowed recovery key on macOS or Windows, and no System Insights computer is missing from /api/systems.",
+        fails_when: "Any in-scope computer with a recent lastContact reports fde.active = false, fde.keyPresent = false on macOS or Windows, unencrypted macOS/Linux volumes with no encrypted volume, Windows BitLocker conversion_status in {0, 3, 5} or protection_status = 0 outside in-progress/paused encryption (conversion_status in {2, 4}), or no encryption telemetry when both /api/systems and the relevant System Insights listing completed cleanly, or any non-excluded System Insights system_id is absent from a complete /api/systems listing.",
+        insufficient_when: "Check-in age window (max_days_since_last_checkin) is unset, /api/systems returned an error, a System Insights endpoint returned a permission or API error (or the System Insights add-on is not enabled while at least one in-scope Linux computer or computer without reported encryption status requires it), no managed computer is in scope, or an in-scope computer has an unrecognized OS, missing/stale lastContact, missing serial number, or undecided encryption state.",
     }],
 };
 
@@ -1132,7 +1132,7 @@ fn error_observation(
             if scope == SYSTEM_INSIGHTS_SCOPE {
                 (
                     "System Insights not enabled",
-                    "JumpCloud returned HTTP 402 Payment Required: System Insights is not enabled on this organisation's JumpCloud plan (requires the paid System Insights add-on)."
+                    "System Insights is not enabled on this organisation's JumpCloud plan (requires the System Insights add-on). Linux computers and computers without reported encryption status cannot be judged without System Insights."
                         .to_owned(),
                 )
             } else {
@@ -2852,12 +2852,22 @@ impl DiskEncryptionParameters {
     }
 }
 
-fn disk_encryption_settings_of(inputs: &Inputs) -> Settings {
-    if inputs.disk_encryption_settings.is_empty() {
+pub(crate) fn disk_encryption_settings_from_vec(values: Vec<Setting>) -> Settings {
+    if values.is_empty() {
         Settings::defaults(DISK_ENCRYPTION_PARAMETERS.parameters)
     } else {
-        Settings::new(inputs.disk_encryption_settings.clone())
+        Settings::new(values)
     }
+}
+
+pub(crate) fn disk_encryption_settings_decided(settings: &Settings) -> bool {
+    DiskEncryptionParameters::from_settings(settings)
+        .max_days_since_last_checkin
+        .is_some()
+}
+
+fn disk_encryption_settings_of(inputs: &Inputs) -> Settings {
+    disk_encryption_settings_from_vec(inputs.disk_encryption_settings.clone())
 }
 
 fn latest_systems_by_id(systems: &[ManagedSystem]) -> BTreeMap<&str, &ManagedSystem> {
@@ -3012,8 +3022,13 @@ fn classify_encryption_posture(
         _ => {}
     }
 
-    // 2. Confirmed KeyNotEscrowed signal.
-    if key_present == Some(false) {
+    // 2. Confirmed KeyNotEscrowed signal (only on platforms where JumpCloud supports recovery-key
+    //    escrow; JumpCloud does not escrow Linux LUKS recovery keys).
+    if matches!(
+        platform,
+        device_roster::Platform::Macos | device_roster::Platform::Windows
+    ) && key_present == Some(false)
+    {
         return EncryptionPosture::Failed(EncryptionFailure::KeyNotEscrowed(
             "JumpCloud reports fde.keyPresent = false: the recovery key is not escrowed."
                 .to_owned(),
@@ -3042,62 +3057,120 @@ fn classify_encryption_posture(
         ));
     }
 
-    // 4. Relevant System Insights endpoint errored -> Undecided.
+    // 4. Relevant System Insights endpoint errored.
     if let Some(error) = relevant_error {
-        return EncryptionPosture::Undecided(match error {
-            SourceError::PaymentRequired => {
-                "Undecided: System Insights returned HTTP 402 (the System Insights add-on is not enabled on this JumpCloud plan)."
-                    .to_owned()
+        if error != SourceError::PaymentRequired {
+            return EncryptionPosture::Undecided(match error {
+                SourceError::ScopeDenied => format!(
+                    "Undecided: JumpCloud denied System Insights access (missing {SYSTEM_INSIGHTS_SCOPE})."
+                ),
+                _ => "Undecided: required System Insights listing did not complete.".to_owned(),
+            });
+        }
+        return match platform {
+            device_roster::Platform::Macos => {
+                if fde_active == Some(true) {
+                    EncryptionPosture::Encrypted(if key_present == Some(true) {
+                        "FileVault full-disk encryption is active with recovery key escrowed (reported by JumpCloud /api/systems)."
+                            .to_owned()
+                    } else {
+                        "FileVault full-disk encryption is active (reported by JumpCloud /api/systems)."
+                            .to_owned()
+                    })
+                } else {
+                    EncryptionPosture::Undecided(
+                        "Undecided: JumpCloud /api/systems did not report fde.active for this Mac and the System Insights add-on is not enabled on this JumpCloud plan."
+                            .to_owned(),
+                    )
+                }
             }
-            SourceError::ScopeDenied => format!(
-                "Undecided: JumpCloud denied System Insights access (missing {SYSTEM_INSIGHTS_SCOPE})."
+            device_roster::Platform::Windows => {
+                if fde_active == Some(true) {
+                    EncryptionPosture::Encrypted(if key_present == Some(true) {
+                        "BitLocker OS-volume full-disk encryption is active with recovery key escrowed (reported by JumpCloud /api/systems)."
+                            .to_owned()
+                    } else {
+                        "BitLocker OS-volume full-disk encryption is active (reported by JumpCloud /api/systems)."
+                            .to_owned()
+                    })
+                } else {
+                    EncryptionPosture::Undecided(
+                        "Undecided: JumpCloud /api/systems did not report fde.active for this Windows computer and the System Insights add-on is not enabled on this JumpCloud plan."
+                            .to_owned(),
+                    )
+                }
+            }
+            device_roster::Platform::Linux => EncryptionPosture::Undecided(
+                "Undecided: Linux full-disk encryption requires the System Insights add-on, which is not enabled on this JumpCloud plan."
+                    .to_owned(),
             ),
-            _ => "Undecided: required System Insights listing did not complete.".to_owned(),
-        });
+            _ => EncryptionPosture::Undecided(
+                "Undecided: platform could not be verified.".to_owned(),
+            ),
+        };
     }
 
-    // 5. Platform-specific passing verification.
+    // 5. Relevant System Insights endpoint completed without error.
     match platform {
         device_roster::Platform::Macos => {
-            let has_encrypted = de_rows.iter().any(|row| row.encrypted == Some(1));
             if fde_active != Some(true) {
                 return EncryptionPosture::Undecided(
                     "Undecided: JumpCloud /api/systems did not report fde.active = true for this Mac."
                         .to_owned(),
                 );
             }
-            if !has_encrypted {
-                return EncryptionPosture::Undecided(
-                    "Undecided: System Insights disk_encryption did not report an encrypted volume for this Mac."
-                        .to_owned(),
-                );
-            }
-            EncryptionPosture::Encrypted(if key_present == Some(true) {
-                "FileVault full-disk encryption is active with recovery key escrowed and verified in System Insights."
-                    .to_owned()
+            if !de_rows.is_empty() {
+                let has_encrypted = de_rows.iter().any(|row| row.encrypted == Some(1));
+                if !has_encrypted {
+                    return EncryptionPosture::Undecided(
+                        "Undecided: System Insights disk_encryption did not report an encrypted volume for this Mac."
+                            .to_owned(),
+                    );
+                }
+                EncryptionPosture::Encrypted(if key_present == Some(true) {
+                    "FileVault full-disk encryption is active with recovery key escrowed and verified in System Insights."
+                        .to_owned()
+                } else {
+                    "FileVault full-disk encryption is active and verified in System Insights."
+                        .to_owned()
+                })
             } else {
-                "FileVault full-disk encryption is active and verified in System Insights."
-                    .to_owned()
-            })
+                EncryptionPosture::Encrypted(if key_present == Some(true) {
+                    "FileVault full-disk encryption is active with recovery key escrowed (reported by JumpCloud /api/systems)."
+                        .to_owned()
+                } else {
+                    "FileVault full-disk encryption is active (reported by JumpCloud /api/systems)."
+                        .to_owned()
+                })
+            }
         }
         device_roster::Platform::Windows => {
             let evaluated = selected_bitlocker_rows(bl_rows);
-            if evaluated.is_empty() {
-                return EncryptionPosture::Undecided(
-                    "Undecided: System Insights bitlocker_info returned no volume rows for this Windows computer."
-                        .to_owned(),
-                );
-            }
-            if evaluated.iter().copied().all(bitlocker_row_encrypted) {
+            if !evaluated.is_empty() {
+                if evaluated.iter().copied().all(bitlocker_row_encrypted) {
+                    EncryptionPosture::Encrypted(if key_present == Some(true) {
+                        "BitLocker protection is on and conversion is fully encrypted with recovery key escrowed."
+                            .to_owned()
+                    } else {
+                        "BitLocker protection is on and conversion is fully encrypted.".to_owned()
+                    })
+                } else {
+                    EncryptionPosture::Undecided(
+                        "Undecided: System Insights bitlocker_info reports encryption in progress, paused, or incomplete status fields."
+                            .to_owned(),
+                    )
+                }
+            } else if fde_active == Some(true) {
                 EncryptionPosture::Encrypted(if key_present == Some(true) {
-                    "BitLocker protection is on and conversion is fully encrypted with recovery key escrowed."
+                    "BitLocker OS-volume full-disk encryption is active with recovery key escrowed (reported by JumpCloud /api/systems)."
                         .to_owned()
                 } else {
-                    "BitLocker protection is on and conversion is fully encrypted.".to_owned()
+                    "BitLocker OS-volume full-disk encryption is active (reported by JumpCloud /api/systems)."
+                        .to_owned()
                 })
             } else {
                 EncryptionPosture::Undecided(
-                    "Undecided: System Insights bitlocker_info reports encryption in progress, paused, or incomplete status fields."
+                    "Undecided: JumpCloud /api/systems did not report fde.active = true and System Insights bitlocker_info returned no volume rows for this Windows computer."
                         .to_owned(),
                 )
             }
@@ -3257,6 +3330,68 @@ fn checked_count_u32<T>(items: &[T], predicate: impl Fn(&T) -> bool) -> Option<u
     Some(count)
 }
 
+pub(crate) fn effective_disk_encryption_error_for(
+    inputs: &Inputs,
+    excluded_system_ids: &[String],
+) -> Option<SourceError> {
+    let error = inputs.disk_encryption_error?;
+    if error != SourceError::PaymentRequired {
+        return Some(error);
+    }
+    let needs_system_insights = latest_systems_by_id(&inputs.systems)
+        .into_values()
+        .any(|system| {
+            if excluded_system_ids.iter().any(|id| id == &system.id) {
+                return false;
+            }
+            let fde_active = system.fde.as_ref().and_then(|fde| fde.active);
+            let key_present = system.fde.as_ref().and_then(|fde| fde.key_present);
+            match system_platform(system) {
+                device_roster::Platform::Linux => fde_active != Some(false),
+                device_roster::Platform::Macos => {
+                    fde_active.is_none() && key_present != Some(false)
+                }
+                _ => false,
+            }
+        });
+    needs_system_insights.then_some(SourceError::PaymentRequired)
+}
+
+pub(crate) fn effective_bitlocker_error_for(
+    inputs: &Inputs,
+    excluded_system_ids: &[String],
+) -> Option<SourceError> {
+    let error = inputs.bitlocker_error?;
+    if error != SourceError::PaymentRequired {
+        return Some(error);
+    }
+    let needs_system_insights = latest_systems_by_id(&inputs.systems)
+        .into_values()
+        .any(|system| {
+            if excluded_system_ids.iter().any(|id| id == &system.id) {
+                return false;
+            }
+            let fde_active = system.fde.as_ref().and_then(|fde| fde.active);
+            let key_present = system.fde.as_ref().and_then(|fde| fde.key_present);
+            matches!(system_platform(system), device_roster::Platform::Windows)
+                && fde_active.is_none()
+                && key_present != Some(false)
+        });
+    needs_system_insights.then_some(SourceError::PaymentRequired)
+}
+
+pub(crate) fn effective_disk_encryption_error(inputs: &Inputs) -> Option<SourceError> {
+    let settings = disk_encryption_settings_of(inputs);
+    let parameters = DiskEncryptionParameters::from_settings(&settings);
+    effective_disk_encryption_error_for(inputs, &parameters.excluded_system_ids)
+}
+
+pub(crate) fn effective_bitlocker_error(inputs: &Inputs) -> Option<SourceError> {
+    let settings = disk_encryption_settings_of(inputs);
+    let parameters = DiskEncryptionParameters::from_settings(&settings);
+    effective_bitlocker_error_for(inputs, &parameters.excluded_system_ids)
+}
+
 fn disk_encryption_coverage(inputs: &Inputs) -> Coverage {
     let observed_any = !inputs.systems.is_empty()
         || !inputs.disk_encryption_volumes.is_empty()
@@ -3265,10 +3400,10 @@ fn disk_encryption_coverage(inputs: &Inputs) -> Coverage {
     if let Some(error) = inputs.systems_error {
         coverage = coverage.and(observed_any, coverage_reason(error));
     }
-    if let Some(error) = inputs.disk_encryption_error {
+    if let Some(error) = effective_disk_encryption_error(inputs) {
         coverage = coverage.and(observed_any, coverage_reason(error));
     }
-    if let Some(error) = inputs.bitlocker_error {
+    if let Some(error) = effective_bitlocker_error(inputs) {
         coverage = coverage.and(observed_any, coverage_reason(error));
     }
     coverage
@@ -3277,8 +3412,11 @@ fn disk_encryption_coverage(inputs: &Inputs) -> Coverage {
 fn primary_disk_encryption_error(inputs: &Inputs) -> Option<(SourceError, &'static str)> {
     let candidates = [
         (inputs.systems_error, SYSTEMS_SCOPE),
-        (inputs.disk_encryption_error, SYSTEM_INSIGHTS_SCOPE),
-        (inputs.bitlocker_error, SYSTEM_INSIGHTS_SCOPE),
+        (
+            effective_disk_encryption_error(inputs),
+            SYSTEM_INSIGHTS_SCOPE,
+        ),
+        (effective_bitlocker_error(inputs), SYSTEM_INSIGHTS_SCOPE),
     ];
     [
         SourceError::Authentication,
@@ -3305,7 +3443,7 @@ fn disk_encryption_error_summary(error: SourceError, scope: &str) -> String {
             "JumpCloud rejected the API key (HTTP 401).".to_owned()
         }
         SourceError::PaymentRequired => {
-            "JumpCloud System Insights returned HTTP 402 Payment Required (requires the paid System Insights add-on)."
+            "JumpCloud System Insights is not enabled on this organisation's plan; Linux computers and computers without reported encryption status cannot be judged without the System Insights add-on."
                 .to_owned()
         }
         SourceError::ScopeDenied => format!(
@@ -3596,8 +3734,8 @@ impl DiskEncryptionJudged {
         let de_by_id = disk_encryption_by_system(&inputs.disk_encryption_volumes);
         let bl_by_id = bitlocker_by_system(&inputs.bitlocker_volumes);
         let source_incomplete = inputs.systems_error.is_some()
-            || inputs.disk_encryption_error.is_some()
-            || inputs.bitlocker_error.is_some();
+            || effective_disk_encryption_error_for(inputs, &excluded_system_ids).is_some()
+            || effective_bitlocker_error_for(inputs, &excluded_system_ids).is_some();
 
         let mut judged = Self {
             excluded_system_ids,
@@ -3841,7 +3979,7 @@ fn disk_encryption_result(
             observed_at,
         ));
     }
-    if let Some(error) = inputs.disk_encryption_error {
+    if let Some(error) = effective_disk_encryption_error(inputs) {
         facts.push(error_observation(
             "evidence-gap-system-insights-disk-encryption",
             SYSTEM_INSIGHTS_SCOPE,
@@ -3850,7 +3988,7 @@ fn disk_encryption_result(
             observed_at,
         ));
     }
-    if let Some(error) = inputs.bitlocker_error {
+    if let Some(error) = effective_bitlocker_error(inputs) {
         facts.push(error_observation(
             "evidence-gap-system-insights-bitlocker",
             SYSTEM_INSIGHTS_SCOPE,

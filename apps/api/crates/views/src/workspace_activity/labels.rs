@@ -438,6 +438,11 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ),
     ("jamf_pro_collected", "Jamf Pro check run"),
     ("jamf_pro_schedule_configured", "Jamf Pro schedule updated"),
+    ("kandji_collected", "Kandji (Iru) check run"),
+    (
+        "kandji_schedule_configured",
+        "Kandji (Iru) schedule updated",
+    ),
     ("azure_devops_connected", "Azure DevOps connected"),
     ("azure_devops_disconnected", "Azure DevOps disconnected"),
     ("azure_devops_collected", "Azure DevOps check run"),
@@ -554,7 +559,7 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = include_str!("../../../../migrations/0164_edr_device_coverage.sql");
+        let migration = include_str!("../../../../migrations/0172_kandji_and_jumpcloud_mdm.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");
