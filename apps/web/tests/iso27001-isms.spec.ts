@@ -2828,7 +2828,7 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
     expect(mountRoveScroll).toBeGreaterThan(0);
     await flushFrames();
     await expect(clausesTab).toBeFocused();
-    expect((await readTabGeometry(isoNav)).scrollLeft).toBeGreaterThan(0);
+    expect(Math.abs((await readTabGeometry(isoNav)).scrollLeft - mountRoveScroll)).toBeLessThanOrEqual(1);
 
     // 2. Activating a clipped tab aligns it clear of visible arrows (355-55),
     // and roving focus right after a tab switch stays where the user put it (355-54).
@@ -2844,10 +2844,11 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
       await page.keyboard.press("ArrowRight");
     }
     await expect(clausesTab).toBeFocused();
-    expect((await readTabGeometry(isoNav)).scrollLeft).toBeGreaterThan(0);
+    const switchRoveScroll = (await readTabGeometry(isoNav)).scrollLeft;
+    expect(switchRoveScroll).toBeGreaterThan(0);
     await flushFrames();
     await expect(clausesTab).toBeFocused();
-    expect((await readTabGeometry(isoNav)).scrollLeft).toBeGreaterThan(0);
+    expect(Math.abs((await readTabGeometry(isoNav)).scrollLeft - switchRoveScroll)).toBeLessThanOrEqual(1);
 
     // 3. Switching to the clipped end tab aligns it clear of the start arrow (355-55);
     // growing its label while keyboard focus sits on another tab does not pull the strip back (355-54).
