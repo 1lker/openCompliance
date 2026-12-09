@@ -930,7 +930,7 @@ test("handles 404 unavailable, 500 retry, 409 invalid proof conflict, empty proo
 
   mode = "500";
   await page.reload();
-  const errorBanner = remediation.locator(".astryx-banner").filter({ has: remediation.getByRole("alert") });
+  const errorBanner = remediation.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
   await expect(errorBanner).toBeVisible();
   mode = "ready";
   await errorBanner.getByRole("button", { name: "Retry", exact: true }).click();
@@ -1516,7 +1516,7 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
   scheduleMode = "capped-6-pages";
   await page.goto(`/?view=evidence&check=${failedCheckId}`);
   const remediation = page.getByRole("region", { name: "Remediation", exact: true });
-  const initialBanner = remediation.locator(".astryx-banner").filter({ has: remediation.getByRole("alert") });
+  const initialBanner = remediation.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
   await expect(initialBanner).toBeVisible();
   await expect(initialBanner.getByRole("button", { name: "Retry", exact: true })).toBeEnabled();
   await expect(remediation.getByRole("status").filter({ hasText: "Loading remediation workflow" })).toHaveCount(0);
@@ -1539,7 +1539,7 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
     window.__OPEN_COMPLIANCE_REMEDIATION_TIMEOUT_MS__ = 80;
   });
   await searchOlderButton.click();
-  const searchBanner = remediation.locator(".astryx-banner").filter({ has: remediation.getByRole("alert") });
+  const searchBanner = remediation.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
   await expect(searchBanner).toBeVisible();
   await expect(searchBanner.getByRole("button", { name: "Retry", exact: true })).toBeEnabled();
   await expect(searchOlderButton).toBeEnabled();
@@ -1561,7 +1561,7 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
     window.__OPEN_COMPLIANCE_REMEDIATION_TIMEOUT_MS__ = 80;
   });
   await evidenceLoadOlder.click();
-  const proofBanner = evidenceProof.locator(".astryx-banner").filter({ has: evidenceProof.getByRole("alert") });
+  const proofBanner = evidenceProof.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
   await expect(proofBanner).toBeVisible();
   await expect(remediation.getByRole("alert")).toHaveCount(1);
   await expect(proofBanner.getByRole("button", { name: "Retry", exact: true })).toBeEnabled();
@@ -2103,7 +2103,7 @@ test("distinguishes cached empty scheduled-run snapshots from confirmed-empty re
   await page.goto(`/?view=evidence&check=${failedCheckId}`);
   const remediation = page.getByRole("region", { name: "Remediation", exact: true });
   const proof = remediation.getByRole("region", { name: "Verification proof", exact: true });
-  const proofBanner = proof.locator(".astryx-banner").filter({ has: proof.getByRole("alert") });
+  const proofBanner = proof.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
   await expect(proof.getByRole("combobox", { name: "Later passing run check" })).toHaveCount(0);
   await expect(proof.getByRole("alert")).toHaveCount(0);
 
@@ -2607,7 +2607,7 @@ test("check detail remediation panels load older runs, recover from timed-out lo
   // 1. Timed-out initial lookup renders alert Banner with Retry, and Retry recovers cleanly.
   await page.goto(`/?view=evidence&check=${failedCheckId}`);
   const remediation = page.getByRole("region", { name: "Remediation", exact: true });
-  const initialBanner = remediation.locator(".astryx-banner").filter({ has: remediation.getByRole("alert") });
+  const initialBanner = remediation.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
   await expect(initialBanner).toBeVisible();
   await expect(remediation.getByRole("alert")).toHaveCount(1);
   const initialRetry = initialBanner.getByRole("button", { name: "Retry", exact: true });
@@ -2653,7 +2653,7 @@ test("check detail remediation panels load older runs, recover from timed-out lo
     window.__OPEN_COMPLIANCE_REMEDIATION_TIMEOUT_MS__ = 80;
   });
   await loadOlderRuns.click();
-  const proofBanner = proof.locator(".astryx-banner").filter({ has: proof.getByRole("alert") });
+  const proofBanner = proof.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
   await expect(proofBanner).toBeVisible();
   await expect(remediation.getByRole("alert")).toHaveCount(1);
   const proofRetry = proofBanner.getByRole("button", { name: "Retry", exact: true });
@@ -2700,7 +2700,7 @@ test("check detail remediation panels load older runs, recover from timed-out lo
     window.__OPEN_COMPLIANCE_REMEDIATION_TIMEOUT_MS__ = 80;
   });
   await searchOlder.click();
-  const searchBanner = remediation.locator(".astryx-banner").filter({ has: remediation.getByRole("alert") });
+  const searchBanner = remediation.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
   await expect(searchBanner).toBeVisible();
   await expect(remediation.getByRole("alert")).toHaveCount(1);
   const searchRetry = searchBanner.getByRole("button", { name: "Retry", exact: true });
@@ -2726,7 +2726,7 @@ test("check detail remediation panels load older runs, recover from timed-out lo
 
   failRefresh = true;
   await remediation.getByRole("button", { name: "Refresh", exact: true }).click();
-  const unconfirmedBanner = remediation.locator(".astryx-banner").filter({ has: remediation.getByRole("alert") });
+  const unconfirmedBanner = remediation.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
   await expect(unconfirmedBanner).toBeVisible();
   await expect(remediation.getByRole("alert")).toHaveCount(1);
   const unconfirmedRetry = unconfirmedBanner.getByRole("button", { name: "Retry", exact: true });
