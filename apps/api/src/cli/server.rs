@@ -33,7 +33,7 @@ pub(super) struct StartupConfig {
 }
 
 impl StartupConfig {
-    pub(super) fn load() -> io::Result<Self> {
+    pub(super) fn load() -> Result<Self, Box<dyn Error>> {
         let prowler = control_register::prowler::configure()?;
         let due_soon = my_work::configure()?;
         let control_import = control_register::starter_controls::configure()?;
