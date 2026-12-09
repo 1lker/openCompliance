@@ -208,10 +208,24 @@ struct TokenErrorBody {
 
 #[derive(Deserialize)]
 struct ListUsersResponse {
-    #[serde(default)]
-    results: Option<Vec<RawUser>>,
+    results: Vec<RawUser>,
     #[serde(default)]
     next_page_token: Option<String>,
+}
+
+fn parse_users_page(bytes: &[u8]) -> Option<ListUsersResponse> {
+    let value: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+    let map = value.as_object()?;
+    if map.is_empty() {
+        return Some(ListUsersResponse {
+            results: Vec::new(),
+            next_page_token: None,
+        });
+    }
+    if !map.get("results").is_some_and(serde_json::Value::is_array) {
+        return None;
+    }
+    serde_json::from_value(value).ok()
 }
 
 #[derive(Deserialize)]
@@ -232,8 +246,7 @@ struct RawUser {
 /// titles, concealed fields, and secrets so they are never deserialized or retained in memory.
 #[derive(Deserialize)]
 struct ListAuditEventsResponse {
-    #[serde(default)]
-    results: Option<Vec<RawAuditEvent>>,
+    results: Vec<RawAuditEvent>,
     #[serde(default)]
     next_page_token: Option<String>,
 }
@@ -258,8 +271,6 @@ struct RawAuditEvent {
 
 #[derive(Deserialize)]
 struct RawEventActor {
-    #[serde(default, rename = "type")]
-    _kind: Option<String>,
     #[serde(default)]
     id: Option<String>,
     #[serde(default)]
@@ -294,8 +305,6 @@ struct RawUserTarget {
 struct RawEventOutcome {
     #[serde(default)]
     result: Option<String>,
-    #[serde(default)]
-    _reason: Option<String>,
 }
 
 /// Parses an optional RFC 3339 timestamp; null, empty or unparseable strings yield `None`.
@@ -415,13 +424,15 @@ fn classify_users_forbidden(bytes: &[u8]) -> SourceError {
 
 fn classify_users_bad_request_or_unimplemented(bytes: &[u8]) -> SourceError {
     let (code, text) = error_text_lower(bytes);
+    let invalid_argument =
+        code.as_deref() == Some("invalid_argument") || text.contains("invalid_argument");
     if matches!(
         code.as_deref(),
         Some("failed_precondition" | "unimplemented")
     ) || text.contains("failed_precondition")
         || text.contains("unimplemented")
         || mentions_scim(&text)
-        || text.contains("not supported")
+        || (!invalid_argument && text.contains("not supported"))
     {
         SourceError::ScimUnsupported
     } else {
@@ -782,21 +793,18 @@ impl OnePassword {
                 }
             };
 
-            let page: ListUsersResponse = match serde_json::from_slice(&bytes) {
-                Ok(page) => page,
-                Err(_) => {
-                    return Listing {
-                        items: by_id.into_values().collect(),
-                        error: Some(if first {
-                            SourceError::InvalidResponse
-                        } else {
-                            SourceError::PaginationGap
-                        }),
-                    };
-                }
+            let Some(page) = parse_users_page(&bytes) else {
+                return Listing {
+                    items: by_id.into_values().collect(),
+                    error: Some(if first {
+                        SourceError::InvalidResponse
+                    } else {
+                        SourceError::PaginationGap
+                    }),
+                };
             };
 
-            for raw in page.results.unwrap_or_default() {
+            for raw in page.results {
                 let Some(id) = raw
                     .id
                     .as_deref()
@@ -976,7 +984,7 @@ impl OnePassword {
                 }
             };
 
-            for event in page.results.unwrap_or_default() {
+            for event in page.results {
                 let Some(event_id) = event
                     .id
                     .as_deref()

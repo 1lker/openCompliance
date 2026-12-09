@@ -60,7 +60,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Enrol every active person in 1Password and ensure their account is ACTIVE, and suspend or remove every leaver's 1Password account within the grace period. When evidence is insufficient, grant the 1Password OAuth app users.view and audit-events.view (note that the Users API is not supported on accounts with SCIM automated provisioning), connect an HR connector with a complete people roster, configure Leaver grace days in this test's Settings section, and run the check again.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
-        checks: "Lists active and suspended 1Password users (GET /v1/accounts/{account}/users) and 120-day MFA and sign-in audit event metadata (GET /v3/accounts/{account}/audit-events) without reading or storing vault item contents or secrets, then matches them by normalized work email against the workspace's latest HR people roster.",
+        checks: "Matches active HR people and leavers against 1Password accounts and audit metadata. Reads active and suspended users from GET /v1/accounts/{account}/users and 120-day MFA and sign-in event metadata from GET /v3/accounts/{account}/audit-events without reading or storing vault item contents or secrets, then matches normalized work emails against the workspace's latest HR people roster.",
         passes_when: "Both the 1Password user listing (non-empty) and 120-day audit events were read in full alongside a complete HR people roster, every active person holds an ACTIVE 1Password account, every leaver past the grace period is SUSPENDED or absent, no person is undecided, and at least one active person or leaver was judged as enrolled or satisfied.",
         fails_when: "Both 1Password endpoints and the HR roster were read in full and either an active person has no 1Password account or a SUSPENDED one, or a leaver still holds an ACTIVE 1Password account after their HR end date plus Leaver grace days.",
         insufficient_when: "The 1Password OAuth app lacks users.view or audit-events.view, the account uses SCIM automated provisioning where the Users API is unsupported, authentication or pagination fails, 1Password returns zero users, no HR connector has recorded a complete people roster, there are zero active people and zero leavers, an active person or leaver cannot be matched unambiguously or has an unknown state, or an overdue active leaver awaits Leaver grace days.",
@@ -87,9 +87,8 @@ pub const JUDGE: Judge = Judge {
 };
 
 /// Why a 1Password Users API v1 or Events API v3 listing did not finish cleanly.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[schema(as = OnepasswordSourceError)]
 pub enum SourceError {
     /// 1Password refused the client credentials or bearer token (`401`, or empty-body `403` on Events API v3).
     Authentication,
@@ -125,8 +124,9 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
 
 /// Derives connection health from the 1Password API outcome of a run.
 ///
-/// Missing or incomplete HR rosters leave 1Password health `Verified` because 1Password itself
-/// answered in full.
+/// An empty 1Password user listing reports `Degraded` (`SourceUnavailable`), while missing or
+/// incomplete HR rosters with non-empty 1Password users leave 1Password health `Verified` because
+/// 1Password itself answered in full.
 pub fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     let errors = [inputs.users_error, inputs.audit_events_error];
     if matches!(
@@ -169,6 +169,7 @@ pub fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
                 )
             )
         })
+        || inputs.users.is_empty()
     {
         return HealthChange {
             state: HealthState::Degraded,

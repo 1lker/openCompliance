@@ -1821,8 +1821,7 @@
       "reviewInterval": "quarterly",
       "connectorTests": [
         "github.accounts-linked-to-current-people@1",
-        "render-members-linked-to-people@2",
-        "onepassword-enrolment-and-leavers@1"
+        "render-members-linked-to-people@2"
       ],
       "mappings": [
         {

@@ -177,9 +177,10 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
 
 /// The scopes of each connector that lists them, plus whether settings and latest runs are
 /// decided enough to count as coverage. GitHub, Azure DevOps, Bitbucket, and email domains split
-/// configured scopes per rule, while Rippling devices, Intune, Jamf Pro, CrowdStrike Falcon, and
-/// Microsoft Defender for Endpoint track decidedness separately so partial or unset-setting runs
-/// still report unread scopes, partial reasons, unset settings, and earlier complete run times.
+/// configured scopes per rule, while Rippling devices, Intune, Jamf Pro, CrowdStrike Falcon,
+/// Microsoft Defender for Endpoint, and 1Password track decidedness separately so partial or
+/// unset-setting runs still report unread scopes, partial reasons, unset settings, and earlier
+/// complete run times.
 pub(super) struct Configured {
     github_repositories: BTreeSet<String>,
     github_organization: BTreeSet<String>,
@@ -188,6 +189,7 @@ pub(super) struct Configured {
     jamf_pro_decided: BTreeSet<&'static str>,
     crowdstrike_decided: bool,
     defender_decided: bool,
+    onepassword_decided: bool,
     sending_domains: BTreeSet<String>,
     parked_domains: BTreeSet<String>,
     ado_organization: BTreeSet<String>,
@@ -433,25 +435,25 @@ impl Configured {
             Provider::MicrosoftDefenderEndpoint,
             Listed::Only(defender_scopes),
         ));
-        // 1Password reads the deployment's account. With none set for this workspace, or while the
-        // latest run for that account and base URL did not reach a decided outcome under current
-        // settings, no result counts.
+        // 1Password reads the deployment's account. Keeping that target in scope preserves unread
+        // scopes, partial reasons, unset settings, and earlier complete run times while
+        // `onepassword_decided` keeps the test uncovered unless the latest run replays to a decided
+        // outcome under current settings.
         let mut onepassword_scopes = BTreeSet::new();
+        let mut onepassword_decided = false;
         if let Some(config) = onepassword::routes::configured_for(&platforms.onepassword, workspace)
         {
+            onepassword_scopes.insert(config.account_id().to_owned());
             let settings =
                 test_settings::resolve(connection, workspace, &onepassword::PARAMETERS).await?;
-            if onepassword::latest_run_decided(
+            onepassword_decided = onepassword::latest_run_decided(
                 connection,
                 workspace,
                 config.account_id(),
                 config.base_url(),
                 &settings,
             )
-            .await?
-            {
-                onepassword_scopes.insert(config.account_id().to_owned());
-            }
+            .await?;
         }
         listed.push((Provider::Onepassword, Listed::Only(onepassword_scopes)));
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {
@@ -628,6 +630,7 @@ impl Configured {
             jamf_pro_decided,
             crowdstrike_decided,
             defender_decided,
+            onepassword_decided,
             sending_domains,
             parked_domains,
             ado_organization: ado.organization,
@@ -666,6 +669,7 @@ impl Configured {
             Provider::JamfPro => self.jamf_pro_decided.contains(rule_id),
             Provider::CrowdstrikeFalcon => self.crowdstrike_decided,
             Provider::MicrosoftDefenderEndpoint => self.defender_decided,
+            Provider::Onepassword => self.onepassword_decided,
             _ => true,
         }
     }

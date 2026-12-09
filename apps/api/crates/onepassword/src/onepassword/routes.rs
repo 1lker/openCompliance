@@ -167,6 +167,7 @@ fn scope_granted(
 ) -> Option<bool> {
     match error {
         Some(SourceError::ScopeDenied) => Some(false),
+        Some(SourceError::Authentication | SourceError::AccountMismatch) => None,
         None => Some(true),
         Some(_) => token_scopes
             .is_some_and(|scopes| scopes.iter().any(|item| item == scope))

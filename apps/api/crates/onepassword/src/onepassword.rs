@@ -91,7 +91,7 @@ fn invalid(key: &str, problem: &str) -> io::Error {
 }
 
 fn valid_client_id(value: &str) -> bool {
-    !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_graphic())
+    !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_graphic() && byte != b':')
 }
 
 impl Config {
@@ -185,7 +185,7 @@ impl Config {
             .ok_or_else(|| {
                 invalid(
                     CLIENT_ID,
-                    "must be the 1Password OAuth client ID with no whitespace",
+                    "must be the 1Password OAuth client ID with no whitespace or ':'",
                 )
             })?;
         let client_secret_file = read(CLIENT_SECRET_FILE)

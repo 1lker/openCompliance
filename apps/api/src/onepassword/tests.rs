@@ -186,22 +186,29 @@ async fn activate_iso_27001(deployment: &Router, cookie: &str, workspace: &str, 
     assert_eq!(status, StatusCode::OK, "{body}");
 }
 
-async fn onepassword_coverage_test(deployment: &Router, cookie: &str) -> Value {
+async fn onepassword_coverage_connector(deployment: &Router, cookie: &str) -> Value {
     let (status, coverage) = get(deployment, "/api/connector-coverage", cookie).await;
     assert_eq!(status, StatusCode::OK, "{coverage}");
-    let connector = coverage["connectors"]
+    coverage["connectors"]
         .as_array()
         .unwrap()
         .iter()
         .find(|item| item["provider"] == "onepassword")
-        .expect("onepassword missing from connector coverage");
+        .expect("onepassword missing from connector coverage")
+        .clone()
+}
+
+fn coverage_rule(connector: &Value) -> &Value {
     connector["tests"]
         .as_array()
         .unwrap()
         .iter()
         .find(|item| item["ruleId"] == RULE.id)
         .expect("onepassword-enrolment-and-leavers missing from connector coverage")
-        .clone()
+}
+
+async fn onepassword_coverage_test(deployment: &Router, cookie: &str) -> Value {
+    coverage_rule(&onepassword_coverage_connector(deployment, cookie).await).clone()
 }
 
 fn assert_no_secrets_leaked(haystacks: &[String], secrets: &[&str]) {
@@ -245,7 +252,6 @@ fn setup_doc_documents_onepassword_scopes_regions_settings_and_scim_caveat() {
         "https://api.ent.1password.com",
         "leaverGraceDays",
         "leavers-and-movers",
-        "access-requests",
         "vault item",
     ] {
         assert!(
@@ -253,6 +259,10 @@ fn setup_doc_documents_onepassword_scopes_regions_settings_and_scim_caveat() {
             "docs/connector-setup.md 1Password section missing {expected:?}"
         );
     }
+    assert!(
+        !section.contains("access-requests"),
+        "docs/connector-setup.md 1Password section must not claim access-requests in @1"
+    );
 }
 
 /// HR people roster + 1Password users + 120-day MFA/sign-in audit events pass, replay offline
@@ -328,7 +338,7 @@ async fn end_to_end_hr_roster_to_onepassword_passes_replays_covers_and_pins() {
         starter_ids.contains(&"leavers-and-movers"),
         "{starter_ids:?}"
     );
-    assert!(starter_ids.contains(&"access-requests"), "{starter_ids:?}");
+    assert!(!starter_ids.contains(&"access-requests"), "{starter_ids:?}");
 
     let shipped = library::shipped().unwrap_or_else(|_| panic!("shipped starter library"));
     let (status, adopted) = post(
@@ -532,9 +542,27 @@ async fn fail_and_insufficient_evidence_cases_replay_and_report_scopes_accuratel
     assert_eq!(r1["latestRun"]["outcome"], "insufficient_evidence");
     assert_eq!(r1["health"], "verified");
     assert_eq!(r1["latestRun"]["assessment"]["rosterSource"], Value::Null);
+    let cov1 = onepassword_coverage_connector(&deployment, &operator).await;
+    let test1 = coverage_rule(&cov1);
+    assert_eq!(test1["covers"], false, "{test1}");
     assert_eq!(
-        onepassword_coverage_test(&deployment, &operator).await["covers"],
-        false
+        test1["partialReasons"],
+        json!(["source_unavailable"]),
+        "{test1}"
+    );
+    assert_eq!(test1["lastCompleteRunAt"], Value::Null, "{test1}");
+    assert_eq!(test1["unreadScopes"][0]["targetId"], ACCOUNT_ID, "{test1}");
+    assert_eq!(
+        test1["unreadScopes"][0]["targetName"],
+        "1Password (1Password.com (US))",
+        "{test1}"
+    );
+    assert_eq!(test1["unreadScopes"][0]["kind"], "account", "{test1}");
+    assert_eq!(test1["unreadScopes"][0]["hasRun"], true, "{test1}");
+    assert_eq!(
+        test1["unreadScopes"][0]["reasons"],
+        json!(["source_unavailable"]),
+        "{test1}"
     );
 
     // Run 2: Incomplete HR roster -> insufficient_evidence, health still verified.
@@ -617,6 +645,20 @@ async fn fail_and_insufficient_evidence_cases_replay_and_report_scopes_accuratel
             .as_str(),
         "insufficient_evidence"
     );
+    let cov3 = onepassword_coverage_connector(&deployment, &operator).await;
+    let test3 = coverage_rule(&cov3);
+    assert_eq!(test3["covers"], false, "{test3}");
+    assert_eq!(
+        test3["partialReasons"],
+        json!(["setting_not_set"]),
+        "{test3}"
+    );
+    assert_eq!(test3["lastCompleteRunAt"], Value::Null, "{test3}");
+    assert_eq!(
+        test3["unreadScopes"][0]["unsetSettings"],
+        json!(["Leaver grace days"]),
+        "{test3}"
+    );
 
     // Run 4: Set leaver_grace_days = 7 -> same active leaver now FAILS and replays to failed!
     let (status, _) = put(
@@ -651,6 +693,51 @@ async fn fail_and_insufficient_evidence_cases_replay_and_report_scopes_accuratel
             .as_str(),
         "failed"
     );
+    let cov4 = onepassword_coverage_connector(&deployment, &operator).await;
+    let test4 = coverage_rule(&cov4);
+    assert_eq!(cov4["state"], "healthy", "{cov4}");
+    assert_eq!(test4["covers"], true, "{test4}");
+    let t4 = test4["lastCompleteRunAt"].clone();
+    assert!(t4.is_string(), "{test4}");
+
+    // Clearing leaver_grace_days without a new run makes Run 4 replay undecided: covers must drop
+    // to false while lastCompleteRunAt and connector state ("healthy", never "never_run") stay
+    // preserved.
+    let (status, cleared) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            RULE.id, LEAVER_GRACE_DAYS.key
+        ),
+        &operator,
+        json!({ "state": "cleared" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{cleared}");
+    let cov4_cleared = onepassword_coverage_connector(&deployment, &operator).await;
+    let test4_cleared = coverage_rule(&cov4_cleared);
+    assert_eq!(cov4_cleared["state"], "healthy", "{cov4_cleared}");
+    assert_eq!(test4_cleared["covers"], false, "{test4_cleared}");
+    assert_eq!(test4_cleared["lastCompleteRunAt"], t4, "{test4_cleared}");
+    assert_eq!(
+        test4_cleared["partialReasons"],
+        json!([]),
+        "{test4_cleared}"
+    );
+    assert_eq!(test4_cleared["unreadScopes"], json!([]), "{test4_cleared}");
+
+    // Restore leaver_grace_days = 7 before Run 5.
+    let (status, restored) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            RULE.id, LEAVER_GRACE_DAYS.key
+        ),
+        &operator,
+        json!({"state": "operator", "value": {"kind": "days", "days": 7}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{restored}");
 
     // Run 5: Active HR person with NO vault account -> failed!
     let roster_no_vault = complete_roster(
@@ -693,6 +780,12 @@ async fn fail_and_insufficient_evidence_cases_replay_and_report_scopes_accuratel
     let (_, r5) = get(&deployment, "/api/connectors/onepassword", &operator).await;
     assert_eq!(r5["latestRun"]["outcome"], "failed");
     assert_eq!(r5["latestRun"]["assessment"]["activeMissingOrSuspended"], 1);
+    let cov5 = onepassword_coverage_connector(&deployment, &operator).await;
+    let test5 = coverage_rule(&cov5);
+    assert_eq!(cov5["state"], "healthy", "{cov5}");
+    assert_eq!(test5["covers"], true, "{test5}");
+    let t5 = test5["lastCompleteRunAt"].clone();
+    assert!(t5.is_string(), "{test5}");
 
     // Run 6: SCIM automated provisioning unsupported -> insufficient_evidence, scimUnsupported=true,
     // users.view stays granted=true (not falsely false!), audit-events.view granted=true!
@@ -721,6 +814,22 @@ async fn fail_and_insufficient_evidence_cases_replay_and_report_scopes_accuratel
     assert_eq!(r6["health"], "degraded");
     assert_eq!(r6["scopes"][0]["granted"], true);
     assert_eq!(r6["scopes"][1]["granted"], true);
+    let cov6 = onepassword_coverage_connector(&deployment, &operator).await;
+    let test6 = coverage_rule(&cov6);
+    assert_eq!(cov6["state"], "degraded", "{cov6}");
+    assert_eq!(test6["covers"], false, "{test6}");
+    assert_eq!(
+        test6["partialReasons"],
+        json!(["source_unavailable"]),
+        "{test6}"
+    );
+    assert_eq!(test6["lastCompleteRunAt"], t5, "{test6}");
+    assert_eq!(
+        test6["unreadScopes"][0]["reasons"],
+        json!(["source_unavailable"]),
+        "{test6}"
+    );
+    assert_eq!(test6["unreadScopes"][0]["kind"], "account", "{test6}");
 
     // Run 7: Missing audit-events.view -> scopes[0].granted=true, scopes[1].granted=false, degraded.
     fake.set(
@@ -748,9 +857,75 @@ async fn fail_and_insufficient_evidence_cases_replay_and_report_scopes_accuratel
     assert_eq!(r7["health"], "degraded");
     assert_eq!(r7["scopes"][0]["granted"], true);
     assert_eq!(r7["scopes"][1]["granted"], false);
+    let cov7 = onepassword_coverage_connector(&deployment, &operator).await;
+    let test7 = coverage_rule(&cov7);
+    assert_eq!(cov7["state"], "degraded", "{cov7}");
+    assert_eq!(test7["covers"], false, "{test7}");
+    assert_eq!(
+        test7["partialReasons"],
+        json!(["missing_permission"]),
+        "{test7}"
+    );
+    assert_eq!(test7["lastCompleteRunAt"], t5, "{test7}");
+    assert_eq!(
+        test7["unreadScopes"][0]["reasons"],
+        json!(["missing_permission"]),
+        "{test7}"
+    );
+    assert_eq!(test7["unreadScopes"][0]["kind"], "account", "{test7}");
 
-    // Run 8: Empty-body 403 on Events API v3 -> revoked (NOT missing permission).
+    // Run 8: Empty-body 403 on Events API v3 -> revoked, users.view stays granted=true while
+    // audit-events.view becomes granted=null (NOT true or false).
     fake.set_first_events_pages(vec![Page::empty(StatusCode::FORBIDDEN)]);
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/onepassword/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_onepassword_runs(&pool, &workspace, 8).await;
+    let (_, r8) = get(&deployment, "/api/connectors/onepassword", &operator).await;
+    assert_eq!(r8["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(r8["health"], "revoked");
+    assert_eq!(r8["scopes"][0]["granted"], true);
+    assert_eq!(r8["scopes"][1]["granted"], Value::Null);
+
+    // Run 9: 401 on Users API v1 (short-circuiting audit-events to Authentication) -> revoked and
+    // both scopes granted=null even when the token listed both scopes.
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::json_status(
+            StatusCode::UNAUTHORIZED,
+            json!({ "code": "unauthenticated", "message": "token revoked" }),
+        )],
+    );
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/onepassword/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_onepassword_runs(&pool, &workspace, 9).await;
+    let (_, r9) = get(&deployment, "/api/connectors/onepassword", &operator).await;
+    assert_eq!(r9["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(r9["health"], "revoked");
+    assert_eq!(r9["scopes"][0]["granted"], Value::Null);
+    assert_eq!(r9["scopes"][1]["granted"], Value::Null);
+
+    // Run 10: 403 account_uuid_mismatch on both endpoints -> degraded and both scopes granted=null.
+    let mismatch = json!({
+        "code": "permission_denied",
+        "message": "account_uuid_mismatch: configured account does not match OAuth app",
+    });
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::json_status(StatusCode::FORBIDDEN, mismatch.clone())],
+    );
+    fake.set_first_events_pages(vec![Page::json_status(StatusCode::FORBIDDEN, mismatch)]);
     let (status, _) = post(
         &deployment,
         "/api/connectors/onepassword/runs",
@@ -759,10 +934,12 @@ async fn fail_and_insufficient_evidence_cases_replay_and_report_scopes_accuratel
     )
     .await;
     assert_eq!(status, StatusCode::ACCEPTED);
-    recorded_onepassword_runs(&pool, &workspace, 8).await;
-    let (_, r8) = get(&deployment, "/api/connectors/onepassword", &operator).await;
-    assert_eq!(r8["latestRun"]["outcome"], "insufficient_evidence");
-    assert_eq!(r8["health"], "revoked");
+    recorded_onepassword_runs(&pool, &workspace, 10).await;
+    let (_, r10) = get(&deployment, "/api/connectors/onepassword", &operator).await;
+    assert_eq!(r10["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(r10["health"], "degraded");
+    assert_eq!(r10["scopes"][0]["granted"], Value::Null);
+    assert_eq!(r10["scopes"][1]["granted"], Value::Null);
 }
 
 /// Verifies role boundaries, byte-identical cross-workspace 404/unconfigured responses, inventory

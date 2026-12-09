@@ -13,7 +13,9 @@ use url::Url;
 
 use super::{
     Config, Failure,
-    client::{ClientSecret, OnePassword, TokenFailure, parse_region_origin, valid_account_id},
+    client::{
+        ClientSecret, OnePassword, TokenFailure, parse_region_origin, retry_after, valid_account_id,
+    },
     observe,
     rules::{
         AUDIT_EVENTS_SCOPE, AuditEventsSummary, Inputs, JUDGE, JudgedInputs, LEAVER_GRACE_DAYS,
@@ -30,7 +32,8 @@ use super::{
 use crate::{
     access::AccessPolicy,
     connector_contract::{
-        CoverageReason, CoverageState, Outcome as ContractOutcome, Provider, health::HealthState,
+        CoverageReason, CoverageState, Outcome as ContractOutcome, Provider,
+        health::{HealthChange, HealthState},
         portable,
     },
     hr_roster::Status as HrStatus,
@@ -156,6 +159,11 @@ fn config_validates_regions_account_id_policy_and_redacts_secrets() {
     let mut demo_ws = valid_entries;
     demo_ws[0].1 = "demo";
     assert!(Config::from_settings(&policy, true, lookup(&demo_ws)).is_err());
+
+    // Refuses ':' in client ID (RFC 7617 Basic auth user-id forbids ':').
+    let mut colon_client = valid_entries;
+    colon_client[3].1 = "client-id:pasted-secret";
+    assert!(Config::from_settings(&policy, true, lookup(&colon_client)).is_err());
 
     // Valid configuration loads cleanly and Debug never prints secret path or secret contents.
     let config = Config::from_settings(&policy, true, lookup(&valid_entries))
@@ -444,7 +452,7 @@ async fn pagination_dedup_cursor_loop_empty_users_scim_and_events_v3_quirks() {
     assert!(!receipt_json.contains(vault_secret_sentinel));
     assert!(!check_json.contains(vault_secret_sentinel));
 
-    // Empty `{}` users response -> InsufficientEvidence (SourceUnavailable), never Passed.
+    // Empty `{}` users response -> InsufficientEvidence + Degraded(SourceUnavailable), never Passed.
     fake.set(USERS_FIRST_PAGE, vec![Page::ok(json!({}))]);
     let empty_users = observe(&config, Some(roster.clone()), &settings, deadline).await;
     assert_eq!(
@@ -454,6 +462,19 @@ async fn pagination_dedup_cursor_loop_empty_users_scim_and_events_v3_quirks() {
     assert_eq!(
         empty_users.receipt.assessment.coverage_reasons,
         vec![CoverageReason::SourceUnavailable]
+    );
+    assert_eq!(empty_users.health.state, HealthState::Degraded);
+    assert_eq!(
+        empty_users.health.reason,
+        Some(CoverageReason::SourceUnavailable)
+    );
+    // Empty users with no HR roster also degrades health so it cannot be masked as a missing roster.
+    assert_eq!(
+        run_health(&base_inputs(now, Vec::new(), None), None),
+        HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::SourceUnavailable),
+        }
     );
 
     // SCIM automated provisioning unsupported (400 failed_precondition) -> ScimUnsupported,
@@ -1295,6 +1316,44 @@ async fn structured_json_error_bodies_classify_details_detail_and_numeric_code()
         Some(SourceError::ScimUnsupported)
     );
 
+    // Generic 400 invalid_argument ("not supported", top-level or nested) -> InvalidResponse,
+    // NOT ScimUnsupported; an invalid_argument explicitly mentioning SCIM stays ScimUnsupported.
+    for payload in [
+        json!({
+            "code": "invalid_argument",
+            "message": "query parameter X is not supported",
+        }),
+        json!({
+            "error": {
+                "code": "invalid_argument",
+                "message": "query parameter X is not supported",
+            },
+        }),
+    ] {
+        fake.set(
+            USERS_FIRST_PAGE,
+            vec![Page::json_status(StatusCode::BAD_REQUEST, payload)],
+        );
+        assert_eq!(
+            client.users(ACCOUNT_ID, &token, deadline).await.error,
+            Some(SourceError::InvalidResponse)
+        );
+    }
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::json_status(
+            StatusCode::BAD_REQUEST,
+            json!({
+                "code": "invalid_argument",
+                "message": "SCIM automated provisioning is not supported",
+            }),
+        )],
+    );
+    assert_eq!(
+        client.users(ACCOUNT_ID, &token, deadline).await.error,
+        Some(SourceError::ScimUnsupported)
+    );
+
     // Deeply nested JSON error payload never overflows the stack and falls back safely.
     let deep = format!(
         "{}\"account_uuid_mismatch\"{}",
@@ -1446,4 +1505,570 @@ fn midnight_grace_boundary_and_direct_receipt_replay_with_changed_settings() {
         replayed_unset.missing_parameters,
         vec![LEAVER_GRACE_DAYS_PARAMETER.to_owned()]
     );
+}
+
+#[tokio::test]
+async fn unexpected_200_envelopes_without_results_fail_as_invalid_response_or_pagination_gap() {
+    let fake = FakeOnePassword::start().await;
+    let client = OnePassword::new(fake.origin.clone()).unwrap();
+    let secret = ClientSecret::new(CLIENT_SECRET).unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let token = client.token(CLIENT_ID, &secret, deadline).await.unwrap();
+    let now = fixed_time();
+    let window_from = now - chrono::Duration::days(120);
+
+    // Events API v3 always requires a `results` array: missing/null on page 1 -> InvalidResponse.
+    for bad in [
+        json!({}),
+        json!({ "error": "service degraded" }),
+        json!({ "next_page_token": "c2" }),
+        json!({ "results": null }),
+    ] {
+        fake.set_first_events_pages(vec![Page::ok(bad.clone())]);
+        let listing = client
+            .audit_events(ACCOUNT_ID, &token, window_from, now, deadline)
+            .await;
+        assert_eq!(listing.error, Some(SourceError::InvalidResponse), "{bad}");
+    }
+
+    // Events API v3 page 2 missing `results` -> PaginationGap (preserving page 1 counts).
+    let events_p1 = events_page(
+        vec![sign_in_event(
+            "evt-p1",
+            now - chrono::Duration::hours(1),
+            Some("U1"),
+            Some("ana@northwind.example"),
+            true,
+            "success",
+        )],
+        Some("cursor-e2"),
+    );
+    fake.set_first_events_pages(vec![Page::ok(events_p1)]);
+    for bad in [json!({}), json!({ "error": "service degraded" })] {
+        fake.set(
+            &format!("{AUDIT_EVENTS_PATH}?page_token=cursor-e2"),
+            vec![Page::ok(bad.clone())],
+        );
+        let listing = client
+            .audit_events(ACCOUNT_ID, &token, window_from, now, deadline)
+            .await;
+        assert_eq!(listing.error, Some(SourceError::PaginationGap), "{bad}");
+        assert_eq!(listing.summary.events_scanned, 1);
+    }
+
+    // Users API v1 accepts exact `{}` and `{"results": []}` as valid empty pages.
+    for empty in [json!({}), json!({ "results": [] })] {
+        fake.set(USERS_FIRST_PAGE, vec![Page::ok(empty.clone())]);
+        let listing = client.users(ACCOUNT_ID, &token, deadline).await;
+        assert_eq!(listing.error, None, "{empty}");
+        assert!(listing.items.is_empty(), "{empty}");
+    }
+
+    // Users API v1 rejects non-empty objects without a `results` array on page 1.
+    for bad in [
+        json!({ "error": "upstream timeout" }),
+        json!({ "next_page_token": "c2" }),
+        json!({ "results": null }),
+    ] {
+        fake.set(USERS_FIRST_PAGE, vec![Page::ok(bad.clone())]);
+        let listing = client.users(ACCOUNT_ID, &token, deadline).await;
+        assert_eq!(listing.error, Some(SourceError::InvalidResponse), "{bad}");
+    }
+
+    // Users API v1 page 2 unexpected envelope -> PaginationGap (preserving page 1 items).
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::ok(users_page(
+            vec![op_user(
+                "U1",
+                "ana@northwind.example",
+                Some("Ana"),
+                Some("ACTIVE"),
+            )],
+            Some("cursor-u2"),
+        ))],
+    );
+    fake.set(
+        &format!("/v1/accounts/{ACCOUNT_ID}/users?page_token=cursor-u2"),
+        vec![Page::ok(json!({ "error": "upstream timeout" }))],
+    );
+    let listing = client.users(ACCOUNT_ID, &token, deadline).await;
+    assert_eq!(listing.error, Some(SourceError::PaginationGap));
+    assert_eq!(listing.items.len(), 1);
+}
+
+#[tokio::test]
+async fn rate_limit_retries_exhaustion_retry_after_and_token_scope_precheck() {
+    let now = fixed_time(); // Wed, 09 Dec 2026 12:00:00 GMT
+    let window_from = now - chrono::Duration::days(120);
+    let secret = ClientSecret::new(CLIENT_SECRET).unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let settings = settings_with_grace(7);
+    let roster = complete_roster(
+        Provider::Rippling,
+        now,
+        vec![hr_person(
+            "p1",
+            HrStatus::Active,
+            Some("ana@northwind.example"),
+            None,
+        )],
+    );
+
+    // Retry-After parsing: delay-seconds, IMF-fixdate, asctime, past date -> 0s, invalid -> None.
+    assert_eq!(retry_after("120", now), Some(Duration::from_secs(120)));
+    assert_eq!(retry_after(" 5 ", now), Some(Duration::from_secs(5)));
+    assert_eq!(
+        retry_after("Wed, 09 Dec 2026 12:02:00 GMT", now),
+        Some(Duration::from_secs(120))
+    );
+    assert_eq!(
+        retry_after("Wed Dec  9 12:01:30 2026", now),
+        Some(Duration::from_secs(90))
+    );
+    assert_eq!(
+        retry_after("Wed, 09 Dec 2026 11:59:00 GMT", now),
+        Some(Duration::ZERO)
+    );
+    assert_eq!(retry_after("garbage", now), None);
+
+    // Fresh FakeOnePassword per multi-response sequence so hit counters never skew page indexing.
+    // 1. client.users() 429 retry recovery.
+    let users_retry_fake = FakeOnePassword::start().await;
+    users_retry_fake.set(
+        USERS_FIRST_PAGE,
+        vec![
+            Page::json_status(
+                StatusCode::TOO_MANY_REQUESTS,
+                json!({ "code": "slow_down" }),
+            )
+            .header("Retry-After", "0"),
+            Page::ok(users_page(
+                vec![op_user(
+                    "U1",
+                    "ana@northwind.example",
+                    Some("Ana"),
+                    Some("ACTIVE"),
+                )],
+                None,
+            )),
+        ],
+    );
+    let client = OnePassword::new(users_retry_fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(5));
+    let token = client.token(CLIENT_ID, &secret, deadline).await.unwrap();
+    let recovered_users = client.users(ACCOUNT_ID, &token, deadline).await;
+    assert_eq!(recovered_users.error, None);
+    assert_eq!(recovered_users.items.len(), 1);
+
+    // 2. client.users() 429 exhaustion -> SourceError::RateLimited + observe() Degraded(RateLimit).
+    let users_exhaust_fake = FakeOnePassword::start().await;
+    users_exhaust_fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::json_status(
+            StatusCode::TOO_MANY_REQUESTS,
+            json!({ "code": "slow_down" }),
+        )],
+    );
+    users_exhaust_fake.set_first_events_pages(vec![Page::ok(events_page(vec![], None))]);
+    let client = OnePassword::new(users_exhaust_fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(5));
+    let token = client.token(CLIENT_ID, &secret, deadline).await.unwrap();
+    let exhausted_users = client.users(ACCOUNT_ID, &token, deadline).await;
+    assert_eq!(exhausted_users.error, Some(SourceError::RateLimited));
+    let (_dir1, secret_path1) = secret_file();
+    let config = Config::fixture_with_backoff(
+        "northwind",
+        users_exhaust_fake.origin.clone(),
+        ACCOUNT_ID,
+        CLIENT_ID,
+        secret_path1,
+        Duration::from_millis(5),
+    );
+    let obs_users = observe(&config, Some(roster.clone()), &settings, deadline).await;
+    assert_eq!(
+        obs_users.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        obs_users.receipt.assessment.coverage_reasons,
+        vec![CoverageReason::RateLimit]
+    );
+    assert_eq!(
+        obs_users.health,
+        HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::RateLimit),
+        }
+    );
+
+    // 3. client.audit_events() 429 retry recovery.
+    let events_retry_fake = FakeOnePassword::start().await;
+    events_retry_fake.set_first_events_pages(vec![
+        Page::json_status(
+            StatusCode::TOO_MANY_REQUESTS,
+            json!({ "code": "slow_down" }),
+        )
+        .header("Retry-After", "0"),
+        Page::ok(events_page(
+            vec![sign_in_event(
+                "evt-retry",
+                now - chrono::Duration::hours(1),
+                Some("U1"),
+                Some("ana@northwind.example"),
+                true,
+                "success",
+            )],
+            None,
+        )),
+    ]);
+    let client = OnePassword::new(events_retry_fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(5));
+    let token = client.token(CLIENT_ID, &secret, deadline).await.unwrap();
+    let recovered_events = client
+        .audit_events(ACCOUNT_ID, &token, window_from, now, deadline)
+        .await;
+    assert_eq!(recovered_events.error, None);
+    assert_eq!(recovered_events.summary.events_scanned, 1);
+
+    // 4. client.audit_events() 429 exhaustion -> RateLimited + observe() Degraded(RateLimit).
+    let events_exhaust_fake = FakeOnePassword::start().await;
+    events_exhaust_fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::ok(users_page(
+            vec![op_user(
+                "U1",
+                "ana@northwind.example",
+                Some("Ana"),
+                Some("ACTIVE"),
+            )],
+            None,
+        ))],
+    );
+    events_exhaust_fake.set_first_events_pages(vec![Page::json_status(
+        StatusCode::TOO_MANY_REQUESTS,
+        json!({ "code": "slow_down" }),
+    )]);
+    let client = OnePassword::new(events_exhaust_fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(5));
+    let token = client.token(CLIENT_ID, &secret, deadline).await.unwrap();
+    let exhausted_events = client
+        .audit_events(ACCOUNT_ID, &token, window_from, now, deadline)
+        .await;
+    assert_eq!(exhausted_events.error, Some(SourceError::RateLimited));
+    let (_dir2, secret_path2) = secret_file();
+    let config = Config::fixture_with_backoff(
+        "northwind",
+        events_exhaust_fake.origin.clone(),
+        ACCOUNT_ID,
+        CLIENT_ID,
+        secret_path2,
+        Duration::from_millis(5),
+    );
+    let obs_events = observe(&config, Some(roster), &settings, deadline).await;
+    assert_eq!(
+        obs_events.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        obs_events.receipt.assessment.coverage_reasons,
+        vec![CoverageReason::RateLimit]
+    );
+    assert_eq!(
+        obs_events.health,
+        HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::RateLimit),
+        }
+    );
+
+    // 5. Token scope pre-check short-circuits without hitting the denied endpoint.
+    let no_users_scope_fake = FakeOnePassword::start().await;
+    no_users_scope_fake.set_token_scope(Some(AUDIT_EVENTS_SCOPE));
+    let client = OnePassword::new(no_users_scope_fake.origin.clone()).unwrap();
+    let token = client.token(CLIENT_ID, &secret, deadline).await.unwrap();
+    assert_eq!(token.grants_scope(USERS_SCOPE), Some(false));
+    assert_eq!(
+        client.users(ACCOUNT_ID, &token, deadline).await.error,
+        Some(SourceError::ScopeDenied)
+    );
+    assert_eq!(
+        no_users_scope_fake
+            .requests()
+            .iter()
+            .filter(|req| req.path.ends_with("/users"))
+            .count(),
+        0
+    );
+
+    let no_events_scope_fake = FakeOnePassword::start().await;
+    no_events_scope_fake.set_token_scope(Some(USERS_SCOPE));
+    let client = OnePassword::new(no_events_scope_fake.origin.clone()).unwrap();
+    let token = client.token(CLIENT_ID, &secret, deadline).await.unwrap();
+    assert_eq!(token.grants_scope(AUDIT_EVENTS_SCOPE), Some(false));
+    assert_eq!(
+        client
+            .audit_events(ACCOUNT_ID, &token, window_from, now, deadline)
+            .await
+            .error,
+        Some(SourceError::ScopeDenied)
+    );
+    assert_eq!(
+        no_events_scope_fake
+            .requests()
+            .iter()
+            .filter(|req| req.path == AUDIT_EVENTS_PATH)
+            .count(),
+        0
+    );
+
+    // 6. Omitted token `scope` leaves grants_scope None and lets both HTTP calls proceed cleanly.
+    let omitted_scope_fake = FakeOnePassword::start().await;
+    omitted_scope_fake.set_token_scope(None);
+    omitted_scope_fake.serve_enrolled_and_suspended(now);
+    let client = OnePassword::new(omitted_scope_fake.origin.clone()).unwrap();
+    let token = client.token(CLIENT_ID, &secret, deadline).await.unwrap();
+    assert_eq!(token.grants_scope(USERS_SCOPE), None);
+    assert_eq!(token.grants_scope(AUDIT_EVENTS_SCOPE), None);
+    let users_ok = client.users(ACCOUNT_ID, &token, deadline).await;
+    assert_eq!(users_ok.error, None);
+    assert_eq!(users_ok.items.len(), 3);
+    let events_ok = client
+        .audit_events(ACCOUNT_ID, &token, window_from, now, deadline)
+        .await;
+    assert_eq!(events_ok.error, None);
+    assert_eq!(events_ok.summary.events_scanned, 3);
+}
+
+#[test]
+fn hr_matching_edge_cases() {
+    let now = fixed_time();
+    let settings = settings_with_grace(7);
+    let active_user = |id: &str, email: &str| simple_user(id, email, VaultState::Active);
+
+    // 1. NoWorkEmail: active with None and leaver with whitespace-only email -> undecided.
+    let no_email_roster = RosterSnapshot::from_recorded(complete_roster(
+        Provider::Rippling,
+        now,
+        vec![
+            hr_person("p-active-none", HrStatus::Active, None, None),
+            hr_person(
+                "p-leaver-blank",
+                HrStatus::Leaver,
+                Some("  "),
+                Some(day("2026-11-01")),
+            ),
+        ],
+    ));
+    let no_email = assess(
+        &base_inputs(
+            now,
+            vec![active_user("U1", "other@northwind.example")],
+            Some(no_email_roster),
+        ),
+        &settings,
+    );
+    assert_eq!(no_email.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(no_email.undecided, 2);
+    assert!(
+        no_email
+            .people
+            .iter()
+            .all(|p| p.standing == PersonStanding::NoWorkEmail)
+    );
+
+    // 2. VaultStateUnknown: active and leaver matched to STATE_UNSPECIFIED -> undecided.
+    let unknown_users = vec![
+        User {
+            id: "U-UNK-A".to_owned(),
+            email: "active@northwind.example".to_owned(),
+            display_name: Some("Active Unknown".to_owned()),
+            state: VaultState::Unknown,
+            raw_state: Some("STATE_UNSPECIFIED".to_owned()),
+            create_time: None,
+        },
+        User {
+            id: "U-UNK-L".to_owned(),
+            email: "leaver@northwind.example".to_owned(),
+            display_name: Some("Leaver Unknown".to_owned()),
+            state: VaultState::Unknown,
+            raw_state: Some("STATE_UNSPECIFIED".to_owned()),
+            create_time: None,
+        },
+    ];
+    let unknown_roster = RosterSnapshot::from_recorded(complete_roster(
+        Provider::Rippling,
+        now,
+        vec![
+            hr_person(
+                "p-unk-a",
+                HrStatus::Active,
+                Some("active@northwind.example"),
+                None,
+            ),
+            hr_person(
+                "p-unk-l",
+                HrStatus::Leaver,
+                Some("leaver@northwind.example"),
+                Some(day("2026-11-01")),
+            ),
+        ],
+    ));
+    let unknown = assess(
+        &base_inputs(now, unknown_users, Some(unknown_roster)),
+        &settings,
+    );
+    assert_eq!(unknown.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(unknown.undecided, 2);
+    assert!(
+        unknown
+            .people
+            .iter()
+            .all(|p| p.standing == PersonStanding::VaultStateUnknown)
+    );
+
+    // 3. LeaverNoEndDate: active-vault leaver with no HR end_date -> undecided.
+    let no_end_roster = RosterSnapshot::from_recorded(complete_roster(
+        Provider::Rippling,
+        now,
+        vec![hr_person(
+            "p-no-end",
+            HrStatus::Leaver,
+            Some("cleo@northwind.example"),
+            None,
+        )],
+    ));
+    let no_end = assess(
+        &base_inputs(
+            now,
+            vec![active_user("U3", "cleo@northwind.example")],
+            Some(no_end_roster),
+        ),
+        &settings,
+    );
+    assert_eq!(no_end.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(no_end.undecided, 1);
+    assert_eq!(no_end.people[0].standing, PersonStanding::LeaverNoEndDate);
+
+    // 4. LeaverNoAccount: leaver with work email matching zero 1Password users -> Passed.
+    let absent_roster = RosterSnapshot::from_recorded(complete_roster(
+        Provider::Rippling,
+        now,
+        vec![hr_person(
+            "p-absent",
+            HrStatus::Leaver,
+            Some("gone@northwind.example"),
+            Some(day("2026-11-01")),
+        )],
+    ));
+    let absent = assess(
+        &base_inputs(
+            now,
+            vec![active_user("U1", "other@northwind.example")],
+            Some(absent_roster),
+        ),
+        &settings,
+    );
+    assert_eq!(absent.outcome, Outcome::Passed);
+    assert_eq!(absent.leavers_satisfied, 1);
+    assert_eq!(absent.people[0].standing, PersonStanding::LeaverNoAccount);
+
+    // 5. RosterStatusUnknown: HrStatus::Other -> undecided.
+    let other_roster = RosterSnapshot::from_recorded(complete_roster(
+        Provider::Rippling,
+        now,
+        vec![hr_person(
+            "p-other",
+            HrStatus::Other,
+            Some("sabbatical@northwind.example"),
+            None,
+        )],
+    ));
+    let other = assess(
+        &base_inputs(
+            now,
+            vec![active_user("U1", "sabbatical@northwind.example")],
+            Some(other_roster),
+        ),
+        &settings,
+    );
+    assert_eq!(other.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(other.undecided, 1);
+    assert_eq!(
+        other.people[0].standing,
+        PersonStanding::RosterStatusUnknown
+    );
+
+    // 6. Re-hire collision (hr_holders > 1): prior Leaver + re-hired Active sharing one work email
+    //    matching 1 ACTIVE 1Password user -> both Ambiguous, user NOT listed as unmatched.
+    let rehire_roster = RosterSnapshot::from_recorded(complete_roster(
+        Provider::Rippling,
+        now,
+        vec![
+            hr_person(
+                "p-ana-old",
+                HrStatus::Leaver,
+                Some("ana@northwind.example"),
+                Some(day("2025-06-01")),
+            ),
+            hr_person(
+                "p-ana-new",
+                HrStatus::Active,
+                Some("ANA@northwind.example"),
+                None,
+            ),
+        ],
+    ));
+    let rehire = assess(
+        &base_inputs(
+            now,
+            vec![active_user("U1", "ana@northwind.example")],
+            Some(rehire_roster),
+        ),
+        &settings,
+    );
+    assert_eq!(rehire.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(rehire.undecided, 2);
+    assert!(
+        rehire
+            .people
+            .iter()
+            .all(|p| p.standing == PersonStanding::Ambiguous)
+    );
+    assert!(rehire.unmatched_accounts.is_empty());
+
+    // 7. Empty HR roster (complete, 0 people) with non-empty 1Password users -> InsufficientEvidence
+    //    and replays offline to InsufficientEvidence.
+    let empty_roster = RosterSnapshot::from_recorded(complete_roster(
+        Provider::Rippling,
+        now,
+        Vec::new(),
+    ));
+    let users = vec![
+        active_user("U1", "ana@northwind.example"),
+        active_user("U2", "ben@northwind.example"),
+    ];
+    let empty_inputs = base_inputs(now, users.clone(), Some(empty_roster));
+    let empty_assessment = assess(&empty_inputs, &settings);
+    assert_eq!(empty_assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(empty_assessment.active_people, 0);
+    assert_eq!(empty_assessment.leavers_total, 0);
+    assert_eq!(empty_assessment.unmatched_accounts_count, 2);
+    assert_eq!(empty_assessment.unmatched_accounts.len(), users.len());
+    let check = result(
+        "northwind",
+        ACCOUNT_ID,
+        "1Password (1Password.com (US))",
+        &empty_inputs,
+        &empty_assessment,
+        &settings,
+        now,
+    );
+    let bundle = portable::export("northwind", &check).unwrap();
+    let verified = bundle.replay_judged([RULE], &[JUDGE]).unwrap();
+    assert_eq!(verified.outcome, ContractOutcome::InsufficientEvidence);
 }

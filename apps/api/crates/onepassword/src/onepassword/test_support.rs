@@ -429,16 +429,6 @@ impl FakeOnePassword {
         self.inner.lock().unwrap().token_hits
     }
 
-    pub fn hits(&self, path_and_query: &str) -> usize {
-        self.inner
-            .lock()
-            .unwrap()
-            .hits
-            .get(path_and_query)
-            .copied()
-            .unwrap_or(0)
-    }
-
     pub fn requests(&self) -> Vec<RecordedRequest> {
         self.inner.lock().unwrap().requests.clone()
     }

@@ -15767,7 +15767,7 @@
         "file": "tests-onepassword.json",
         "test": "onepassword-enrolment-and-leavers"
       },
-      "review": "Evidences that every active person on the workspace's HR people roster holds an ACTIVE 1Password vault account and every leaver past the operator's grace period is SUSPENDED or absent, supported by complete 1Password user and 120-day MFA and sign-in audit event metadata (without reading or storing vault item contents or secrets). For the EU and UK packs, matching active workforce enrolment and revoking leavers' vault accounts promptly directly evidences NIS2 access lifecycle and identity deactivation (CIR-11.2.2, CIR-11.5.4), DORA identity lifecycle and access withdrawal (RTS-1774-ART-20, RTS-1774-ART-21, RTS-1774-ART-33), and Cyber Essentials disabling unneeded accounts (CE-4.3).",
+      "review": "Evidences that every active person on the workspace's HR people roster holds an ACTIVE 1Password vault account and every leaver past the operator's grace period is SUSPENDED or absent, supported by complete 1Password user and 120-day MFA and sign-in audit event metadata (without reading or storing vault item contents or secrets). Unmatched 1Password accounts and MFA-disable audit events are recorded as supporting metadata for visibility only and do not change pass/fail in @1. For the EU and UK packs, matching active workforce enrolment and revoking leavers' vault accounts promptly directly evidences NIS2 access lifecycle and identity deactivation (CIR-11.2.2, CIR-11.5.4), DORA identity lifecycle and access withdrawal (RTS-1774-ART-20, RTS-1774-ART-21, RTS-1774-ART-33), and Cyber Essentials disabling unneeded accounts (CE-4.3).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
