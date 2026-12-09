@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 104] {
+fn writers() -> [Writer; 106] {
     [
         Writer {
             name: "record a remediation fix",
@@ -416,6 +416,20 @@ fn writers() -> [Writer; 104] {
             path: "/api/connectors/jamf-pro/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("jamf_pro_schedule_configured"),
+        },
+        Writer {
+            name: "run the Kandji (Iru) check",
+            method: Method::POST,
+            path: "/api/connectors/kandji/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("kandji_collected"),
+        },
+        Writer {
+            name: "configure the Kandji (Iru) schedule",
+            method: Method::POST,
+            path: "/api/connectors/kandji/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("kandji_schedule_configured"),
         },
         Writer {
             name: "run the CrowdStrike Falcon check",

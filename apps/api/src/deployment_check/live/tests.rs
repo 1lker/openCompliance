@@ -873,6 +873,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         mongodb_atlas: ConnectorSetup::Disabled,
         intune: ConnectorSetup::Disabled,
         jamf_pro: ConnectorSetup::Disabled,
+        kandji: ConnectorSetup::Disabled,
         azure_devops: ConnectorSetup::Disabled,
         bitbucket: ConnectorSetup::Disabled,
         gitlab: ConnectorSetup::Disabled,
@@ -2610,6 +2611,7 @@ async fn intune_and_jamf_pro_workspace_probes_check_existence_and_scope() {
                 ),
             ]),
         ),
+        kandji: ConnectorSetup::Disabled,
         azure_devops: ConnectorSetup::Disabled,
         bitbucket: ConnectorSetup::Disabled,
         gitlab: ConnectorSetup::Disabled,
@@ -2686,6 +2688,7 @@ fn compose_forwards_intune_and_jamf_pro_settings_with_secret_overlays() {
     for setting in crate::intune::SETTINGS
         .iter()
         .chain(crate::jamf_pro::SETTINGS.iter())
+        .chain(crate::kandji::SETTINGS.iter())
     {
         assert!(
             app_section
@@ -2715,6 +2718,12 @@ fn compose_forwards_intune_and_jamf_pro_settings_with_secret_overlays() {
             "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE",
             "jamf_pro_client_secret",
             "/run/secrets/jamf_pro_client_secret",
+        ),
+        (
+            "compose.kandji.yaml",
+            "OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE",
+            "kandji_api_token",
+            "/run/secrets/kandji_api_token",
         ),
     ] {
         let content = read(overlay);
@@ -3928,6 +3937,7 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
         mongodb_atlas: ConnectorSetup::Disabled,
         intune: ConnectorSetup::Disabled,
         jamf_pro: ConnectorSetup::Disabled,
+        kandji: ConnectorSetup::Disabled,
         azure_devops: ConnectorSetup::Disabled,
         bitbucket: ConnectorSetup::Disabled,
         gitlab: ConnectorSetup::Disabled,
@@ -4023,5 +4033,101 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
         ProbeId::MicrosoftDefenderEndpointWorkspace,
         Status::Skipped,
         "database_unavailable",
+    );
+}
+
+#[tokio::test]
+async fn kandji_live_probe_classifies_settings_and_token_file_without_leaking() {
+    let policy = AccessPolicy::new("https://compliance.example", false, false).unwrap();
+    let demo = AccessPolicy::new("https://compliance.example", false, true).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let token_path = dir.path().join("kandji-token");
+    let token_sentinel = "kandji-live-probe-secret-sentinel-do-not-print";
+
+    let disabled = kandji::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &kandji::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::KandjiConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let public_demo = kandji::load_with(
+        &demo,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_KANDJI_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &kandji::probes(&public_demo, Scope::Installation).await[0],
+        ProbeId::KandjiConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let no_oidc = kandji::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_KANDJI_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &kandji::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::KandjiConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    let missing_url = kandji::load_with(
+        &policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_KANDJI_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &kandji::probes(&missing_url, Scope::Installation).await[0],
+        ProbeId::KandjiConnection,
+        Status::Failed,
+        "api_url_missing",
+    );
+
+    let configured = kandji::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_KANDJI_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_KANDJI_URL", "https://northwind.api.iru.com"),
+            (
+                "OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE",
+                token_path.to_str().unwrap(),
+            ),
+        ]),
+    );
+    // Missing token file fails with api_token_unreadable.
+    assert_probe(
+        &kandji::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::KandjiConnection,
+        Status::Failed,
+        "api_token_unreadable",
+    );
+    // Symlink token file is refused.
+    let target_file = dir.path().join("real-token");
+    std::fs::write(&target_file, format!("{token_sentinel}\n")).unwrap();
+    std::os::unix::fs::symlink(&target_file, &token_path).unwrap();
+    assert_probe(
+        &kandji::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::KandjiConnection,
+        Status::Failed,
+        "api_token_unreadable",
+    );
+    std::fs::remove_file(&token_path).unwrap();
+    // Regular readable file succeeds and never echoes the token.
+    std::fs::write(&token_path, format!("{token_sentinel}\n")).unwrap();
+    let ready = kandji::probes(&configured, Scope::Workspace("northwind")).await;
+    assert_probe(&ready[0], ProbeId::KandjiConnection, Status::Ok, "configured");
+    assert!(!serde_json::to_string(&ready[0]).unwrap().contains(token_sentinel));
+    // Another workspace sees not_enabled.
+    assert_probe(
+        &kandji::probes(&configured, Scope::Workspace("other")).await[0],
+        ProbeId::KandjiConnection,
+        Status::Skipped,
+        "not_enabled",
     );
 }

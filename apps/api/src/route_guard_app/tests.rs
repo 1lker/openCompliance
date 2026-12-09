@@ -853,6 +853,7 @@ const KNOWN_FILES: [&str; 37] = [
     "crates/intune/src/intune.rs",
     "crates/jamf-pro/src/jamf_pro.rs",
     "crates/jumpcloud/src/jumpcloud_connector.rs",
+    "crates/kandji/src/kandji.rs",
     "crates/microsoft-defender-endpoint/src/microsoft_defender_endpoint.rs",
     "crates/migrations/src/lib.rs",
     "crates/mongodb-atlas/src/mongodb_atlas_connector.rs",

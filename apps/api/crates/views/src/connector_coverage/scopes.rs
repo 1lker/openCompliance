@@ -22,7 +22,7 @@ use crate::{
     github_tests::rules::ORGANIZATION_RULES,
     gitlab,
     google_cloud::Scope,
-    google_routes, heroku_connector, intune, jamf_pro, jumpcloud_connector,
+    google_routes, heroku_connector, intune, jamf_pro, jumpcloud_connector, kandji,
     microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
     render_connector, rippling, supabase,
     test_catalog::reads_email_domain,
@@ -73,6 +73,7 @@ pub(super) struct Configured {
     rippling_workers: BTreeSet<String>,
     intune_rules: BTreeMap<&'static str, BTreeSet<String>>,
     jamf_pro_rules: BTreeMap<&'static str, BTreeSet<String>>,
+    kandji_rules: BTreeMap<&'static str, BTreeSet<String>>,
     empty: BTreeSet<String>,
     sending_domains: BTreeSet<String>,
     parked_domains: BTreeSet<String>,
@@ -235,6 +236,18 @@ impl Configured {
                 jamf_pro_rules.insert(rule.id, scopes);
             }
         }
+        let mut kandji_rules = BTreeMap::new();
+        if let Some(config) = kandji::routes::configured_for(&platforms.kandji, workspace) {
+            for rule in kandji::rules::RULES {
+                let mut scopes = BTreeSet::new();
+                if kandji::rule_scope_decided(connection, workspace, config.api_host(), rule.id)
+                    .await?
+                {
+                    scopes.insert(config.api_host().to_owned());
+                }
+                kandji_rules.insert(rule.id, scopes);
+            }
+        }
         // CrowdStrike Falcon reads the deployment's cloud base URL. With none set for this
         // workspace, or while the latest run for that base URL did not reach a decided outcome
         // under current settings, no result counts.
@@ -395,6 +408,7 @@ impl Configured {
             rippling_workers,
             intune_rules,
             jamf_pro_rules,
+            kandji_rules,
             empty: BTreeSet::new(),
             sending_domains,
             parked_domains,
@@ -449,6 +463,7 @@ impl Configured {
             Provider::JamfPro => {
                 Scopes::Only(self.jamf_pro_rules.get(rule_id).unwrap_or(&self.empty))
             }
+            Provider::Kandji => Scopes::Only(self.kandji_rules.get(rule_id).unwrap_or(&self.empty)),
             Provider::EmailDomain if reads_email_domain(rule_id, true) => {
                 Scopes::Only(&self.sending_domains)
             }

@@ -1463,6 +1463,7 @@ mod tests {
                 "aws-securityhub-enabled",
                 "rippling.device-disk-encryption",
                 "jamf-pro.filevault-enabled",
+                "kandji.filevault-enabled",
                 "microsoft-intune.defender-protection-state",
                 "microsoft-intune.disk-encryption",
                 "github.default-code-security-configuration",

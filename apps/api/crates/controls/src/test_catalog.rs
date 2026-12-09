@@ -28,7 +28,7 @@ use crate::{
     github_tests,
     gitlab::rules as gitlab,
     google_cloud::rules as gcp,
-    heroku_connector, intune, jamf_pro, jumpcloud_connector, microsoft_defender_endpoint,
+    heroku_connector, intune, jamf_pro, jumpcloud_connector, kandji, microsoft_defender_endpoint,
     mongodb_atlas_connector,
     netlify::rules as netlify,
     okta_connector, render_connector, rippling,
@@ -552,6 +552,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     intune::rules::CATALOG[2],
     jamf_pro::rules::CATALOG[0],
     jamf_pro::rules::CATALOG[1],
+    kandji::rules::CATALOG[0],
     ado::CATALOG[0],
     ado::CATALOG[1],
     ado::CATALOG[2],
@@ -616,6 +617,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(intune::rules::RULES)
     .chain(intune::rules::V1_RULES)
     .chain(jamf_pro::rules::RULES)
+    .chain(kandji::rules::RULES)
     .chain([
         crate::crowdstrike_falcon::RULE,
         crate::microsoft_defender_endpoint::RULE,
@@ -663,6 +665,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(entra::PARAMETERS)
         .chain(intune::rules::PARAMETERS)
         .chain(jamf_pro::rules::PARAMETERS)
+        .chain(kandji::rules::PARAMETERS)
         .chain(github_tests::rules::PARAMETERS)
         .chain(aws::PARAMETERS)
         .chain(gcp::PARAMETERS)
@@ -721,6 +724,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(entra::HISTORICAL_JUDGES)
         .chain(intune::rules::JUDGES)
         .chain(jamf_pro::rules::JUDGES)
+        .chain(kandji::rules::JUDGES)
         .chain(github_tests::rules::JUDGES)
         .chain(aws::JUDGES)
         .chain(gcp::JUDGES)

@@ -172,6 +172,10 @@ async fn only_an_operator_reads_the_setup_check_for_its_own_workspace() {
         ("skipped", "not_enabled")
     );
     assert_eq!(
+        status_of(&own, "kandji_connection"),
+        ("skipped", "not_enabled")
+    );
+    assert_eq!(
         status_of(&own, "azure_devops_connection"),
         ("skipped", "not_enabled")
     );
@@ -315,6 +319,7 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         mongodb_atlas: ConnectorSetup::Disabled,
         intune: ConnectorSetup::Disabled,
         jamf_pro: ConnectorSetup::Disabled,
+        kandji: ConnectorSetup::Disabled,
         azure_devops: ConnectorSetup::Disabled,
         bitbucket: ConnectorSetup::Disabled,
         gitlab: ConnectorSetup::Disabled,
@@ -550,6 +555,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             mongodb_atlas: ConnectorSetup::Disabled,
             intune: ConnectorSetup::Disabled,
             jamf_pro: ConnectorSetup::Disabled,
+            kandji: ConnectorSetup::Disabled,
             azure_devops: live::azure_devops::load_with(&policy, true, find(&ado_entries), enc),
             bitbucket: live::bitbucket::load_with(&policy, true, find(&bb_entries), enc),
             gitlab: live::gitlab::load_with(&policy, true, find(&gl_entries), enc),
@@ -583,6 +589,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         mongodb_atlas: ConnectorSetup::Disabled,
         intune: ConnectorSetup::Disabled,
         jamf_pro: ConnectorSetup::Disabled,
+        kandji: ConnectorSetup::Disabled,
         azure_devops: ConnectorSetup::Disabled,
         bitbucket: ConnectorSetup::Disabled,
         gitlab: ConnectorSetup::Disabled,
@@ -822,6 +829,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
             mongodb_atlas: ConnectorSetup::Disabled,
             intune: live::intune::load_with(&policy, true, find(&intune_entries)),
             jamf_pro: live::jamf_pro::load_with(&policy, true, find(&jamf_entries)),
+            kandji: ConnectorSetup::Disabled,
             azure_devops: ConnectorSetup::Disabled,
             bitbucket: ConnectorSetup::Disabled,
             gitlab: ConnectorSetup::Disabled,
@@ -855,6 +863,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
         mongodb_atlas: ConnectorSetup::Disabled,
         intune: ConnectorSetup::Disabled,
         jamf_pro: ConnectorSetup::Disabled,
+        kandji: ConnectorSetup::Disabled,
         azure_devops: ConnectorSetup::Disabled,
         bitbucket: ConnectorSetup::Disabled,
         gitlab: ConnectorSetup::Disabled,
@@ -1016,6 +1025,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
             mongodb_atlas: ConnectorSetup::Disabled,
             intune: ConnectorSetup::Disabled,
             jamf_pro: ConnectorSetup::Disabled,
+            kandji: ConnectorSetup::Disabled,
             azure_devops: ConnectorSetup::Disabled,
             bitbucket: ConnectorSetup::Disabled,
             gitlab: ConnectorSetup::Disabled,
@@ -1057,6 +1067,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
         mongodb_atlas: ConnectorSetup::Disabled,
         intune: ConnectorSetup::Disabled,
         jamf_pro: ConnectorSetup::Disabled,
+        kandji: ConnectorSetup::Disabled,
         azure_devops: ConnectorSetup::Disabled,
         bitbucket: ConnectorSetup::Disabled,
         gitlab: ConnectorSetup::Disabled,

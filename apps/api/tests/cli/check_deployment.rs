@@ -2019,3 +2019,87 @@ fn heroku_render_digitalocean_and_mongodb_atlas_offline_checks_validate_secret_f
     assert_eq!(bad_ids["render"], "invalid");
     assert_eq!(bad_ids["mongodbAtlas"], "invalid");
 }
+
+#[test]
+fn kandji_deployment_checks_report_states_without_leaking_token() {
+    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
+    let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
+    drop(provider);
+    let store = tempfile::tempdir().unwrap();
+    fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let token_file = directory.path().join("kandji-api-token");
+    let token_sentinel = "cli-kandji-token-sentinel-must-not-print";
+
+    let assert_no_leaks = |stdout: &str, stderr: &str| {
+        assert_eq!(stderr, "");
+        assert!(!stdout.contains(token_sentinel));
+    };
+    let run_live = |extra: &[(&str, &str)]| {
+        let mut settings = oidc_settings(&issuer, store.path().to_str().unwrap(), "fixture-acr");
+        settings.extend_from_slice(extra);
+        let (exit, stdout, stderr) = run(&["check-deployment", "--live"], None, &settings);
+        assert_no_leaks(&stdout, &stderr);
+        (exit, serde_json::from_str::<Value>(&stdout).unwrap())
+    };
+
+    // Missing URL fails offline and names OPEN_COMPLIANCE_KANDJI_URL in live probe.
+    let (exit, report) = run_live(&[("OPEN_COMPLIANCE_KANDJI_WORKSPACE", "northwind")]);
+    assert_eq!(exit, 1);
+    assert_eq!(report["kandji"], "invalid");
+    assert_eq!(
+        probe(&report, "kandji_connection")["code"],
+        "api_url_missing"
+    );
+    assert!(
+        probe(&report, "kandji_connection")["hint"]
+            .as_str()
+            .unwrap()
+            .contains("OPEN_COMPLIANCE_KANDJI_URL")
+    );
+
+    // Non-official URL is rejected.
+    let (exit, bad_url) = run_live(&[
+        ("OPEN_COMPLIANCE_KANDJI_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_KANDJI_URL", "https://evil.example.com"),
+        (
+            "OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE",
+            token_file.to_str().unwrap(),
+        ),
+    ]);
+    assert_eq!(exit, 1);
+    assert_eq!(bad_url["kandji"], "invalid");
+    assert_eq!(
+        probe(&bad_url, "kandji_connection")["code"],
+        "api_url_missing"
+    );
+
+    // Complete settings with missing file -> invalid / api_token_unreadable.
+    let full = [
+        ("OPEN_COMPLIANCE_KANDJI_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_KANDJI_URL",
+            "https://northwind.api.kandji.io",
+        ),
+        (
+            "OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE",
+            token_file.to_str().unwrap(),
+        ),
+    ];
+    let (_, missing_file) = run_live(&full);
+    assert_eq!(missing_file["kandji"], "invalid");
+    assert_eq!(
+        probe(&missing_file, "kandji_connection")["code"],
+        "api_token_unreadable"
+    );
+
+    // Valid regular token file -> configured offline and ok live without leaking token.
+    fs::write(&token_file, format!("{token_sentinel}\n")).unwrap();
+    let (_, configured) = run_live(&full);
+    assert_eq!(configured["kandji"], "configured");
+    assert_eq!(probe(&configured, "kandji_connection")["status"], "ok");
+    assert_eq!(
+        probe(&configured, "kandji_connection")["code"],
+        "configured"
+    );
+}

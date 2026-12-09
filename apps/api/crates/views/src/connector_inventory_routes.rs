@@ -25,7 +25,7 @@ use crate::{
     crowdstrike_falcon, digitalocean_connector, entra, errors,
     github_inventory::{self as github, ResourceCheck},
     github_routes::{self, ActiveKey, Connection},
-    gitlab, google_routes, heroku_connector, intune, jamf_pro, jumpcloud_connector,
+    gitlab, google_routes, heroku_connector, intune, jamf_pro, jumpcloud_connector, kandji,
     microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
     render_connector, rippling, supabase,
     test_catalog_routes::{AzureDevopsConfig, BitbucketConfig, GitlabConfig, PlatformConfigs},
@@ -411,6 +411,19 @@ async fn bootstraps(
             has_connection: true,
         });
     }
+    if let Some(config) = kandji::routes::configured_for(&platforms.kandji, workspace) {
+        items.push(Bootstrap {
+            provider: Provider::Kandji,
+            resources: vec![config.api_host().to_owned()],
+            selected_by_id: false,
+            secret: SecretReference::file(config.token_file()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+            has_connection: true,
+        });
+    }
     items.extend(
         db_connector_bootstraps(
             database,
@@ -606,6 +619,7 @@ fn provider(value: &str) -> Result<Provider, AppError> {
         "mongodb_atlas" => Ok(Provider::MongodbAtlas),
         "intune" => Ok(Provider::Intune),
         "jamf_pro" => Ok(Provider::JamfPro),
+        "kandji" => Ok(Provider::Kandji),
         "azure_devops" => Ok(Provider::AzureDevops),
         "bitbucket" => Ok(Provider::Bitbucket),
         "gitlab" => Ok(Provider::Gitlab),

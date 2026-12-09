@@ -35,6 +35,7 @@ open-compliance-okta.workspace = true
 open-compliance-hr.workspace = true
 open-compliance-intune.workspace = true
 open-compliance-jamf-pro.workspace = true
+open-compliance-kandji.workspace = true
 open-compliance-crowdstrike-falcon.workspace = true
 open-compliance-microsoft-defender-endpoint.workspace = true
 open-compliance-google-cloud.workspace = true

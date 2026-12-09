@@ -176,6 +176,8 @@ pub fn source_name(provider: Provider) -> &'static str {
         Provider::Rippling => "Rippling",
         Provider::Intune => "Microsoft Intune",
         Provider::JamfPro => "Jamf Pro",
+        Provider::Kandji => "Kandji (Iru)",
+        Provider::Jumpcloud => "JumpCloud",
         other => other.as_str(),
     }
 }
@@ -371,6 +373,8 @@ mod tests {
         assert_eq!(source_name(Provider::Rippling), "Rippling");
         assert_eq!(source_name(Provider::Intune), "Microsoft Intune");
         assert_eq!(source_name(Provider::JamfPro), "Jamf Pro");
+        assert_eq!(source_name(Provider::Kandji), "Kandji (Iru)");
+        assert_eq!(source_name(Provider::Jumpcloud), "JumpCloud");
         assert_eq!(source_name(Provider::Github), "github");
     }
 

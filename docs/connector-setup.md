@@ -2193,6 +2193,20 @@ Create a dedicated Jamf Pro **API Role** with only **`Read Computers`** and assi
 
 Each test's decision parameters (`max_days_since_inventory_report`, `excluded_computer_group_ids`, `approved_antimalware_applications`) are configured on that test's **Settings** page under **Tests** and start unset; while a required parameter is unset, the test records insufficient evidence naming the missing setting. Operators run checks on demand (`POST /api/connectors/jamf-pro/runs`), configure the 1–168 hour schedule (`POST /api/connectors/jamf-pro/schedule`), inspect recorded runs (`GET /api/connectors/jamf-pro`), and disconnect or reconnect via **Connectors**.
 
+## Kandji (Iru) setup
+
+The Kandji (Iru Endpoint Management) connector reads managed device inventory (`GET /api/v1/prism/device_information`) and macOS FileVault status (`GET /api/v1/prism/filevault`) from one Kandji (Iru) tenant through a read-only Bearer API token, records the shared managed device roster for endpoint EDR checks, and evaluates **FileVault disk encryption enabled on managed Macs** (`kandji.filevault-enabled@1`). It issues strictly HTTP `GET` requests with redirects disabled, writes nothing to Kandji (Iru), and never requests FileVault recovery keys, bypass codes, or recovery passwords. Like the other enterprise connectors it requires [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) and refuses to start without shared sign-in or in public demo mode. See [Kandji (Iru) setup](kandji-setup.md) for the complete token permission, service-admin, Prism enablement, test-settings, and troubleshooting guide.
+
+### Kandji (Iru) settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_KANDJI_WORKSPACE` | The private workspace ID that owns the connector (never `demo`) |
+| `OPEN_COMPLIANCE_KANDJI_URL` | Official tenant API origin (`https://{subdomain}.api.{,eu.}{kandji.io,iru.com}`), with no path or port |
+| `OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE` | Path to the regular file holding the read-only Bearer API token (<= 64 KiB) |
+
+With Docker Compose, `compose.yaml` forwards all three variables and `compose.kandji.yaml` mounts the token file read-only at `/run/secrets/kandji_api_token`. Create the token under a dedicated service admin account (deleting the creator deletes their tokens), grant only read-only `Device information` and `FileVault` (Prism / `Device list` GET) permissions — **never** `Device FileVault recovery key`, `Device bypass code`, `Device recovery password`, or any write permission — and confirm API / Prism enablement with your Customer Success Manager if Prism endpoints return HTTP `404`. Kandji (Iru) enforces 10,000 requests/hour per tenant shared across all tokens. Configure `max_days_since_last_checkin` and optional `excluded_blueprint_ids` under **Tests** > **Settings**; operators run checks on demand (`POST /api/connectors/kandji/runs`), configure the 1–168 hour schedule (`POST /api/connectors/kandji/schedule`), inspect recorded runs (`GET /api/connectors/kandji`), and disconnect or reconnect via **Connectors**.
+
 ## CrowdStrike Falcon setup
 
 The CrowdStrike Falcon connector lists every host in one Falcon tenant through a read-only OAuth2 API client, joins those hosts against the workspace's latest recorded device roster, and runs the **CrowdStrike Falcon sensor coverage of managed computers** check (`crowdstrike-falcon-sensor-coverage@1`). It calls only read endpoints (`POST /oauth2/token` and `GET /devices/combined/devices/v1`) and writes nothing to CrowdStrike. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the connector refuses to start without shared sign-in and is unavailable in public demo mode.
@@ -2226,7 +2240,7 @@ An operator starts a manual run with `POST /api/connectors/crowdstrike-falcon/ru
 
 ### Device roster prerequisite and test settings
 
-This connector reads no device management system directly. Each run reads the latest device roster recorded for the same workspace by a device connector (Rippling, Microsoft Intune, or Jamf Pro; see [Rippling setup](#rippling-setup), [Microsoft Intune setup](microsoft-intune-setup.md), and [Jamf Pro setup](jamf-pro-setup.md)). Without a recorded roster, or when the latest roster is incomplete, the run records insufficient evidence naming why.
+This connector reads no device management system directly. Each run reads the latest device roster recorded for the same workspace by a device connector (Rippling, Microsoft Intune, Jamf Pro, or Kandji (Iru); see [Rippling setup](#rippling-setup), [Microsoft Intune setup](microsoft-intune-setup.md), [Jamf Pro setup](jamf-pro-setup.md), and [Kandji (Iru) setup](kandji-setup.md)). Without a recorded roster, or when the latest roster is incomplete, the run records insufficient evidence naming why.
 
 Managed computers (`macos`, `windows`, `linux`) are matched against deduplicated Falcon hosts by normalized serial number first, falling back to exact normalized hostname when no serial match exists. Non-computer mobile and ChromeOS devices are out of scope; computers with an unknown platform or ambiguous matches stay undecided (`insufficient_evidence`).
 
@@ -2279,7 +2293,7 @@ An operator starts a manual run with `POST /api/connectors/microsoft-defender-en
 
 ### Device roster prerequisite and test settings
 
-This connector reads no device management system directly. Each run reads the latest device roster recorded for the same workspace by a device connector (Microsoft Intune, Jamf Pro, or Rippling; Microsoft Intune supplies Microsoft Entra device IDs from `azureADDeviceId` alongside hostnames and serial numbers). Without a recorded roster, or when the latest roster is incomplete, the run records insufficient evidence naming why.
+This connector reads no device management system directly. Each run reads the latest device roster recorded for the same workspace by a device connector (Microsoft Intune, Jamf Pro, Kandji (Iru), or Rippling; Microsoft Intune supplies Microsoft Entra device IDs from `azureADDeviceId` alongside hostnames and serial numbers). Without a recorded roster, or when the latest roster is incomplete, the run records insufficient evidence naming why.
 
 Managed computers (`macos`, `windows`, `linux`) are matched against deduplicated Defender machines by Microsoft Entra device ID (`aadDeviceId`) first, falling back to exact normalized hostname (`computerDnsName`). Because Microsoft Defender for Endpoint's `/api/machines` API does not return hardware serial numbers, a roster that provides only serial numbers (with neither `entra_device_id` nor `hostname`) leaves managed computers undecided (`insufficient_evidence`) until a device roster source supplies Entra device IDs or hostnames.
 
