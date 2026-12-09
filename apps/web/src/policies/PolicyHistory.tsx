@@ -6,9 +6,9 @@ import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ScopePageActions, personInSentence } from "../program-scope/ScopeRecords";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
-import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { ContentStack, DividerRows, InlineFacts, Region, TightStack } from "../ui/layout";
+import { policyRecordHref } from "./policyRoute";
 import PolicyRevisionView from "./PolicyRevisionView";
 import PolicyStatus from "./PolicyStatus";
 import { listPolicyRevisions } from "./transport";
@@ -73,7 +73,7 @@ export default function PolicyHistory({
                     items={[
                       <Link
                         key="acks"
-                        href={workspaceHref("policies", { policy: policyId, tab: "acknowledgements" })}
+                        href={policyRecordHref(policyId, { tab: "acknowledgements" })}
                         hasUnderline
                         onClick={(event) => {
                           if (!onOpenAcknowledgements) return;
@@ -86,7 +86,7 @@ export default function PolicyHistory({
                       </Link>,
                       <Link
                         key="timeline"
-                        href={workspaceHref("policies", { policy: policyId, tab: "timeline" })}
+                        href={policyRecordHref(policyId, { tab: "timeline" })}
                         hasUnderline
                         onClick={(event) => {
                           if (!onOpenTimeline) return;

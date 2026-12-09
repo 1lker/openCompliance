@@ -32,6 +32,7 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
     return (
       <Page type="overview" description={PAGE_DESCRIPTION}>
         <EmptyState title="Connector coverage unavailable" headingLevel={2}
+          description="Recheck access to reload, or ask a workspace administrator to confirm your access."
           actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
       </Page>
     );

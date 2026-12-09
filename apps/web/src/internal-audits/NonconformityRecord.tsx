@@ -66,13 +66,11 @@ function NonconformityHistory({
   nc,
   pinned,
   revisionCount,
-  onAccessChange,
 }: {
   access: WorkspaceAccess;
   nc: Nonconformity;
   pinned?: PinnedGovernanceRead;
   revisionCount: number;
-  onAccessChange: (error?: ApiError) => void;
 }) {
   const [page, setPage] = useState(1);
   const pinnedRevision = pinned?.revision;
@@ -99,7 +97,6 @@ function NonconformityHistory({
     readRevisions,
     totalCount: revisionCount,
     pageNumber: page,
-    onAccessChange,
   });
 
   return (
@@ -180,7 +177,6 @@ export default function NonconformityRecord({
   onTab,
   onEdit,
   onReviewEffectiveness,
-  onAccessChange,
 }: {
   access: WorkspaceAccess;
   nonconformityId: string;
@@ -194,7 +190,6 @@ export default function NonconformityRecord({
   onTab: (tab: NonconformityRecordTab) => void;
   onEdit: (detail: NonconformityDetail) => void;
   onReviewEffectiveness: (detail: NonconformityDetail) => void;
-  onAccessChange: (error?: ApiError) => void;
 }) {
   const narrow = useIsNarrow();
   const tab = resolveTab(rawTab);
@@ -202,11 +197,6 @@ export default function NonconformityRecord({
   const isPinned = Boolean(pinned?.revision !== undefined || pinnedEngagementId);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const detailQuery = useQuery(nonconformityDetailQuery(access, nonconformityId, pinned));
-
-  useEffect(() => {
-    const err = detailQuery.error;
-    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onAccessChange(err);
-  }, [detailQuery.error, onAccessChange]);
 
   const detail = detailQuery.data;
   const nc = detail?.nonconformity;
@@ -544,7 +534,6 @@ export default function NonconformityRecord({
           nc={nc}
           pinned={pinned}
           revisionCount={detail.revisionCount}
-          onAccessChange={onAccessChange}
         />
       )}
     </Page>

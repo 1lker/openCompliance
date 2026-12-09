@@ -221,22 +221,38 @@ test("a task whose owner left has no owner and an overdue task says so", async (
   await workspace(page, operator, () => ({ ...task, owner: null, unowned: true, dueOn: "2026-11-20", overdue: true }));
   await page.goto(route);
   const remediation = section(page);
+  const ownerSlot = remediation.getByRole("term").filter({ hasText: /^Owner$/ }).locator("+ dd");
+  await expect(ownerSlot.getByText("No owner", { exact: true })).toBeVisible();
+  await expect(ownerSlot).not.toContainText(owner.displayName);
+  await expect(remediation.getByRole("list", { name: "Task history" })).toContainText(owner.displayName);
   await expect(remediation.locator("time[datetime='2026-11-20']").first()).toBeVisible();
   await expect(remediation.getByRole("button", { name: "Change owner", exact: true })).toBeVisible();
   await expectAccessibleAndContained(page);
 });
 
-test("a task whose owner is no longer an operator needs a new owner", async ({ page }) => {
-  // The owner is still a member of the workspace, so only the operator role is gone.
-  await workspace(page, operator, () => ({ ...task, owner: { ...owner, active: true }, unowned: true }));
+test("an open connector task with no owner reads No owner in the owner slot and keeps the former owner in history", async ({ page }) => {
+  let current: RemediationTask = { ...task, owner: { ...owner, active: true }, unowned: true };
+  await workspace(page, operator, () => current);
   await page.goto(route);
   const remediation = section(page);
-  await expect(remediation.getByText(owner.displayName, { exact: true }).first()).toBeVisible();
-  await expect(remediation.getByText("No longer an operator", { exact: true })).toBeVisible();
-  await expect(remediation.getByText("Left the workspace", { exact: true })).toHaveCount(0);
-  await expect(remediation.locator('[data-status-form="attention"]', { hasText: "Needs a new owner" })).toBeVisible();
+  const ownerSlot = remediation.getByRole("term").filter({ hasText: /^Owner$/ }).locator("+ dd");
+  const historyList = remediation.getByRole("list", { name: "Task history" });
+
+  // Former owner lost the operator role: owner slot reads No owner; former owner stays only in history.
+  await expect(ownerSlot.getByText("No owner", { exact: true })).toBeVisible();
+  await expect(ownerSlot).not.toContainText(owner.displayName);
+  await expect(remediation.getByText(/Needs a new owner|No longer an operator|Left the workspace/)).toHaveCount(0);
   await expect(remediation.locator(".astryx-badge")).toHaveCount(0);
+  await expect(historyList).toContainText(owner.displayName);
   await expectAccessibleAndContained(page);
+
+  // Former owner left the workspace: same No owner display in the owner slot, former owner only in history.
+  current = { ...task, owner: { ...owner, active: false }, unowned: true };
+  await page.reload();
+  await expect(ownerSlot.getByText("No owner", { exact: true })).toBeVisible();
+  await expect(ownerSlot).not.toContainText(owner.displayName);
+  await expect(remediation.getByText(/Needs a new owner|No longer an operator|Left the workspace/)).toHaveCount(0);
+  await expect(historyList).toContainText(owner.displayName);
 });
 
 test("a reviewer sees no connector remediation actions", async ({ page }) => {

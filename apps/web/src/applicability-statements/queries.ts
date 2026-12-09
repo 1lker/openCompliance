@@ -64,21 +64,26 @@ export function useStatementRegister(
     kept.current = { data: query.data, at: query.dataUpdatedAt };
   }
 
-  const rejectScope = useCallback((failure: unknown) => {
+  const withdraw = useCallback((failure: unknown) => {
     if (!isScopeFailure(failure)) return false;
     lifetime.current?.abort();
     setUnavailable(true);
     kept.current = undefined;
     void queryClient.cancelQueries({ queryKey: familyRef.current });
     queryClient.removeQueries({ queryKey: familyRef.current });
+    return true;
+  }, [queryClient]);
+
+  const rejectScope = useCallback((failure: unknown) => {
+    if (!withdraw(failure)) return false;
     if (isAuthError(failure)) onAccessChange(failure);
     return true;
-  }, [onAccessChange, queryClient]);
+  }, [onAccessChange, withdraw]);
 
   const failure = query.error;
   useLayoutEffect(() => {
-    if (failure) rejectScope(failure);
-  }, [failure, rejectScope]);
+    if (failure) withdraw(failure);
+  }, [failure, withdraw]);
 
   const outOfScope = unavailable || (failure !== null && isScopeFailure(failure));
   const shown = outOfScope
@@ -232,7 +237,7 @@ export function useStatementDetail(
     kept.current = { data: query.data, at: query.dataUpdatedAt };
   }
 
-  const rejectScope = useCallback((failure: unknown) => {
+  const withdraw = useCallback((failure: unknown) => {
     if (!isScopeFailure(failure)) return false;
     setUnavailable(true);
     kept.current = undefined;
@@ -241,21 +246,26 @@ export function useStatementDetail(
     expectedStatement.current = undefined;
     void queryClient.cancelQueries({ queryKey: familyRef.current });
     queryClient.removeQueries({ queryKey: familyRef.current });
+    return true;
+  }, [queryClient]);
+
+  const rejectScope = useCallback((failure: unknown) => {
+    if (!withdraw(failure)) return false;
     if (isAuthError(failure)) onAccessChange(failure);
     return true;
-  }, [onAccessChange, queryClient]);
+  }, [onAccessChange, withdraw]);
 
   const failure = query.error;
   useLayoutEffect(() => {
     if (!failure) return;
     if (isAuthError(failure)) {
-      rejectScope(failure);
+      withdraw(failure);
     } else if (isMissingStatementError(failure) && !kept.current) {
       setNotFound(true);
     } else if (isScopeFailure(failure)) {
-      rejectScope(failure);
+      withdraw(failure);
     }
-  }, [failure, rejectScope]);
+  }, [failure, withdraw]);
 
   const outOfScope = unavailable || (failure !== null && !isMissingStatementError(failure) && isScopeFailure(failure))
     || (failure !== null && isMissingStatementError(failure) && Boolean(kept.current));

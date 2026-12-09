@@ -177,12 +177,10 @@ export function ManagementReviewFormDrawer({
   const auditsQuery = useEveryGovernanceRecord(
     governanceKeys.selectorAudits(access),
     readAudits,
-    onAccessChange,
   );
   const nonconformitiesQuery = useEveryGovernanceRecord(
     governanceKeys.selectorNonconformities(access),
     readNonconformities,
-    onAccessChange,
   );
   const loadingLinks = auditsQuery.status === "loading" || nonconformitiesQuery.status === "loading";
 
