@@ -13,7 +13,7 @@ use sqlx::{Postgres, Transaction};
 use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
-    aws_connector, azure, azure_devops, bitbucket, cloudflare,
+    aws_connector, azure, azure_devops, bamboohr, bitbucket, cloudflare,
     connector_contract::{
         Provider,
         health::{self, HealthState},
@@ -63,6 +63,7 @@ pub(crate) type GitlabConfig = Option<Extension<Arc<gitlab::Config>>>;
 pub(crate) type CrowdstrikeFalconConfig = Option<Extension<Arc<crowdstrike_falcon::Config>>>;
 pub(crate) type MicrosoftDefenderEndpointConfig =
     Option<Extension<Arc<microsoft_defender_endpoint::Config>>>;
+pub(crate) type BamboohrConfig = Option<Extension<Arc<bamboohr::Config>>>;
 
 /// Deployment configurations of the platform, device, and code-host connectors bundled into one
 /// extractor so handlers stay within Axum's extractor limit.
@@ -83,6 +84,7 @@ pub struct PlatformConfigs {
     pub gitlab: GitlabConfig,
     pub crowdstrike_falcon: CrowdstrikeFalconConfig,
     pub microsoft_defender_endpoint: MicrosoftDefenderEndpointConfig,
+    pub bamboohr: BamboohrConfig,
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
@@ -163,6 +165,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             microsoft_defender_endpoint: parts
                 .extensions
                 .get::<Arc<microsoft_defender_endpoint::Config>>()
+                .cloned()
+                .map(Extension),
+            bamboohr: parts
+                .extensions
+                .get::<Arc<bamboohr::Config>>()
                 .cloned()
                 .map(Extension),
         })
@@ -830,6 +837,14 @@ pub(crate) async fn sources(
         } else {
             None
         };
+    let (bamboohr, bamboohr_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Bamboohr,
+        bamboohr::routes::configured_for(&platforms.bamboohr, workspace).is_some(),
+        "bamboohr_check_schedules",
+    )
+    .await?;
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -861,6 +876,7 @@ pub(crate) async fn sources(
                 Provider::MicrosoftDefenderEndpoint,
                 microsoft_defender_endpoint,
             ),
+            (Provider::Bamboohr, bamboohr),
         ],
         github_installation,
         github_interval_hours,
@@ -887,6 +903,7 @@ pub(crate) async fn sources(
         gitlab_interval_hours,
         crowdstrike_falcon_interval_hours,
         microsoft_defender_endpoint_interval_hours,
+        bamboohr_interval_hours,
     })
 }
 

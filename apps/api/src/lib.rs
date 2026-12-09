@@ -166,6 +166,12 @@ mod rippling {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_hr::bamboohr`, with the BambooHR tests that drive the router.
+mod bamboohr {
+    pub(crate) use open_compliance_hr::bamboohr::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_jumpcloud::jumpcloud_connector`, with the JumpCloud tests that call handlers
 /// through the router's helper.
 mod jumpcloud_connector {
@@ -1000,6 +1006,10 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         microsoft_defender_endpoint::routes::read,
         microsoft_defender_endpoint::routes::run_now,
         microsoft_defender_endpoint::routes::configure_schedule,
+        bamboohr::routes::read,
+        bamboohr::routes::joiners_and_leavers,
+        bamboohr::routes::run_now,
+        bamboohr::routes::configure_schedule,
         control_register::reviews::list,
         remediation_tasks::control_reviews::record,
         control_register::reviews::set_interval,
@@ -1609,6 +1619,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let pool = state.pool.clone();
         tokio::spawn(microsoft_defender_endpoint::schedule(pool, config))
     });
+    let bamboohr = bamboohr::Config::load(&state.access, state.oidc.is_some())?;
+    let bamboohr_schedule = bamboohr
+        .clone()
+        .map(|config| tokio::spawn(bamboohr::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -1733,6 +1747,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = defender {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = bamboohr {
+        router = router.layer(Extension(config));
+    }
     let result = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
@@ -1847,6 +1864,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = defender_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = bamboohr_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -2651,6 +2672,22 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(ADMINISTER),
                 microsoft_defender_endpoint::routes::configure_schedule,
             ),
+        )
+        .route(
+            "/connectors/bamboohr",
+            route_guard::get(Members(ADMINISTER), bamboohr::routes::read),
+        )
+        .route(
+            "/connectors/bamboohr/joiners-and-leavers",
+            route_guard::get(Members(ADMINISTER), bamboohr::routes::joiners_and_leavers),
+        )
+        .route(
+            "/connectors/bamboohr/runs",
+            route_guard::post_collecting(Members(ADMINISTER), bamboohr::routes::run_now),
+        )
+        .route(
+            "/connectors/bamboohr/schedule",
+            route_guard::post(Members(ADMINISTER), bamboohr::routes::configure_schedule),
         )
         .route(
             "/connectors/inventory",

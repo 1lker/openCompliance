@@ -77,6 +77,7 @@ define_error_codes! {
     AzureDevopsUnavailable => "azure_devops_unavailable",
     AzureRunInProgress => "azure_run_in_progress",
     BackfillScopeChanged => "backfill_scope_changed",
+    BamboohrRunInProgress => "bamboohr_run_in_progress",
     BitbucketNotConfigured => "bitbucket_not_configured",
     BitbucketRateLimited => "bitbucket_rate_limited",
     BitbucketRunInProgress => "bitbucket_run_in_progress",

@@ -2403,3 +2403,56 @@ Open Compliance inspects token scopes via `GET /api/v4/personal_access_tokens/se
 - **Token expiry warning:** Each run checks `expires_at` from `GET /api/v4/personal_access_tokens/self` ([personal access tokens API](https://docs.gitlab.com/api/personal_access_tokens/#self-inform)) and records a connector health warning whenever the token expires within the connection's `tokenExpiryWarningDays` setting (`0..=400`, bounded by GitLab's documented maximum access-token lifetime) or before the next scheduled run, without changing check outcomes.
 - **Published API limits:** Open Compliance uses offset pagination up to `per_page=100` following consecutive `x-next-page` / `Link` `rel="next"` headers ([GitLab REST API pagination](https://docs.gitlab.com/api/rest/)). GitLab.com Free enforces 5,000 requests per hour and 100 requests per minute per authenticated user ([GitLab.com rate limits](https://docs.gitlab.com/user/gitlab_com/rate_limits/)); Self-Managed limits are set by the instance administrator. On HTTP 429 or HTTP 401, Open Compliance stops the read immediately and records `insufficient_evidence` (`rate_limit` / `authentication`, never passing partial listings).
 - **Operator parameters and retrospective approvals:** `emergency_label`, `retrospective_approval_days`, and `required_approvals` start unset with no defaults; leaving `required_approvals` unset causes `gitlab-approval-rule-on-production-branch` to record `insufficient_evidence` naming `required_approvals`. On save, `required_approvals` enforces GitLab's documented range of `1..=100` required approvals (`min >= 1`, `max <= 100`, `min <= max`). Retrospective approvals for emergency merge requests require a well-formed GitLab username read for that project that is not the MR author, can be replaced by a later valid approval, and fail `gitlab-merged-mr-approved` (`failed`) if still missing when `retrospective_approval_days` passes. (`tokenExpiryWarningDays` is a connection/schedule setting rather than a test parameter.)
+
+## BambooHR setup
+
+The BambooHR connector reads one BambooHR company's unfiltered employee directory (`GET /api/v1/employees?fields=workEmail,hireDate,terminationDate,departmentName,reportsToId&page[limit]=2500`), publishes the people roster to the workspace's shared HR roster (`hr_rosters`) for all downstream offboarding and account-linking checks, lists joiners and leavers for any period an operator chooses, and runs **BambooHR people roster is complete and current** (`bamboohr.roster-complete@1`). It issues read-only `GET` requests only, keeps zero personal PII (`homeEmail`, `birthDate`, `addressLine1`, `payRate`, `ssn`), requires shared OIDC sign-in, and is unavailable in public demo mode.
+
+### Single active HR source
+
+Connect **one active HR source per workspace** at a time (for example, either BambooHR or Rippling). Downstream offboarding checks read the most recently collected roster from an active (non-disconnected) HR connector. If you switch HR providers or test a second HR connector, disconnect the unused HR connector on **Connectors** so its rows immediately stop shadowing the active HR source. Merging populations across two simultaneously active HR systems is not supported.
+
+### Credentials, scopes, and read-only verification
+
+BambooHR supports two mutually exclusive authentication modes — configure strictly one:
+
+- **API key (`OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE`):** Sent as HTTP Basic Auth (`Authorization: Basic base64("{api_key}:x")`). API keys must not contain `:`, whitespace, newlines, or control characters.
+- **OAuth 2.0 access token (`OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE`):** Sent as `Authorization: Bearer {access_token}`.
+
+Setting both credential file variables at the same time is refused at startup and reported by `check-deployment --live` and **Setup check**.
+
+| Scope | Status | What it lets the connector read |
+| --- | --- | --- |
+| `employee` | Required today | Each employee's ID, status, hire date, termination date, work email, department, job title, and manager (`GET /api/v1/employees`). |
+| `offline_access` | Optional (OAuth refresh only) | Keeps OAuth authorization renewable without manual re-consent; not used with an API key. |
+| `training` | Optional (future) | Employee training completion records; not requested by the people roster check today. |
+| `onboarding` | Optional (future) | New-hire packet and onboarding status; not requested by the people roster check today. |
+| `user` | Optional (future) | BambooHR user accounts; not requested by the people roster check today. |
+
+- **Read-only access-level caveat:** BambooHR's API documentation still lists plain `employee` on write endpoints (`POST /api/v1/employees/{id}`), and an API key inherits its BambooHR user's access level. Create a **dedicated BambooHR service user** with a **custom View-only access level** granting view access to every required roster field (`status`, `hireDate`, `terminationDate`, `workEmail`, `departmentName`, `jobTitleName`, `reportsToId`) and **no Edit permissions** on any employee field. Before production use, verify in your BambooHR tenant that employee update requests using this credential return HTTP `403` while `GET /api/v1/employees` succeeds.
+- **Plan note:** BambooHR offers `Core`, `Pro`, and `Elite` plans; BambooHR does not publish a minimum plan tier for Open API access. Confirm Open API entitlement with BambooHR if your tenant returns HTTP `403` or `404`.
+
+### Connect the server
+
+Put only the API key or OAuth access token in a server file readable by the app container's UID 10001 and mount it read-only. The file is read fresh at the start of every run so credential rotation needs no restart.
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE` | Private workspace ID that owns the BambooHR connector (never `demo`). |
+| `OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN` | BambooHR company subdomain (letters, digits, and hyphens only; used to build `https://{subdomain}.bamboohr.com`). |
+| `OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE` | Path to a readable server file holding the BambooHR API key (mutually exclusive with `OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE`). With Docker Compose and `compose.bamboohr.yaml`, set this in `.env` to the host path. |
+| `OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE` | Path to a readable server file holding the BambooHR OAuth 2.0 Bearer access token (mutually exclusive with `OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE`). |
+
+```sh
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.bamboohr.yaml run --rm --no-deps app check-deployment
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.bamboohr.yaml up -d
+```
+
+### People roster, restricted fields, and offline replay
+
+Each run reads the full cursor-paged listing (`page[limit]=2500`, following `meta.page.nextCursor` via `page[after]`, capped at 1,000 pages and the run lease deadline). If any employee row reports one of the 8 watched fields (`employeeId`, `status`, `hireDate`, `terminationDate`, `workEmail`, `departmentName`, `jobTitleName`, `reportsToId`) in `_restrictedFields`, the run stops with `insufficient_evidence` (`missing_permission`) and marks the roster incomplete; unwatched fields such as `photoUrl` are ignored. Empty listings (`0` employees), pagination gaps, cursor loops, and listings returning fewer distinct employees than `max(meta.total)` also record `insufficient_evidence` and mark the roster incomplete so downstream offboarding checks never decide on partial or empty data.
+
+Every run stores a full receipt (`bamboohr_runs.receipt`, with no credentials or personal PII) that replays offline, and exports a portable `open-compliance.connector-check.v1` check record verified by `open-compliance-api verify-connector-check`.
+

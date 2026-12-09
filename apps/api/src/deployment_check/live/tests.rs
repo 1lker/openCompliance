@@ -878,6 +878,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         gitlab: ConnectorSetup::Disabled,
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        bamboohr: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -945,6 +946,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::GitlabConnection,
             ProbeId::CrowdstrikeFalconConnection,
             ProbeId::MicrosoftDefenderEndpointConnection,
+            ProbeId::BamboohrConnection,
             ProbeId::ProwlerWorkspace,
             ProbeId::EvidenceDirectory,
             ProbeId::ClockSkew,
@@ -2615,6 +2617,7 @@ async fn intune_and_jamf_pro_workspace_probes_check_existence_and_scope() {
         gitlab: ConnectorSetup::Disabled,
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        bamboohr: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -3969,6 +3972,7 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
                 ),
             ]),
         ),
+        bamboohr: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -4024,4 +4028,166 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
         Status::Skipped,
         "database_unavailable",
     );
+}
+
+#[tokio::test]
+async fn bamboohr_probe_reports_dual_credentials_both_modes_unreadable_and_workspace_scope() {
+    let policy = AccessPolicy::new("https://compliance.example", false, false).unwrap();
+    let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let key_file = dir.path().join("bamboohr-key");
+    let token_file = dir.path().join("bamboohr-token");
+    let key_secret = "bamboohr-live-probe-key-sentinel-9a8b7c";
+    let token_secret = "bamboohr-live-probe-token-sentinel-1d2e3f";
+
+    assert_probe(
+        &bamboohr::probes(&bamboohr::load_with(&policy, true, lookup(&[])), Scope::Installation).await[0],
+        ProbeId::BamboohrConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+    assert_probe(
+        &bamboohr::probes(
+            &bamboohr::load_with(
+                &demo,
+                true,
+                lookup(&[("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind")]),
+            ),
+            Scope::Installation,
+        )
+        .await[0],
+        ProbeId::BamboohrConnection,
+        Status::Failed,
+        "public_demo",
+    );
+    assert_probe(
+        &bamboohr::probes(
+            &bamboohr::load_with(
+                &policy,
+                false,
+                lookup(&[("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind")]),
+            ),
+            Scope::Installation,
+        )
+        .await[0],
+        ProbeId::BamboohrConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+    assert_probe(
+        &bamboohr::probes(
+            &bamboohr::load_with(
+                &policy,
+                true,
+                lookup(&[
+                    ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
+                    ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "bad.host"),
+                    (
+                        "OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE",
+                        key_file.to_str().unwrap(),
+                    ),
+                ]),
+            ),
+            Scope::Installation,
+        )
+        .await[0],
+        ProbeId::BamboohrConnection,
+        Status::Failed,
+        "subdomain_invalid",
+    );
+    // Dedicated Issue when both credential files are set.
+    let dual = bamboohr::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
+            (
+                "OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE",
+                key_file.to_str().unwrap(),
+            ),
+            (
+                "OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE",
+                token_file.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &bamboohr::probes(&dual, Scope::Workspace("northwind")).await[0],
+        ProbeId::BamboohrConnection,
+        Status::Failed,
+        "multiple_credential_files",
+    );
+    assert_probe(
+        &bamboohr::probes(&dual, Scope::Workspace("other")).await[0],
+        ProbeId::BamboohrConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    // API key mode: missing -> invalid (colon) -> valid -> workspace isolation.
+    let key_setup = bamboohr::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
+            (
+                "OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE",
+                key_file.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &bamboohr::probes(&key_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::BamboohrConnection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+    std::fs::write(&key_file, "bad:key\n").unwrap();
+    assert_probe(
+        &bamboohr::probes(&key_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::BamboohrConnection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+    std::fs::write(&key_file, format!("{key_secret}\n")).unwrap();
+    let ok_key = bamboohr::probes(&key_setup, Scope::Workspace("northwind")).await;
+    assert_probe(&ok_key[0], ProbeId::BamboohrConnection, Status::Ok, "api_key_configured");
+    assert!(!serde_json::to_string(&ok_key).unwrap().contains(key_secret));
+    assert_probe(
+        &bamboohr::probes(&key_setup, Scope::Workspace("other")).await[0],
+        ProbeId::BamboohrConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    // OAuth access token mode: missing -> valid.
+    let token_setup = bamboohr::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
+            (
+                "OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE",
+                token_file.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &bamboohr::probes(&token_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::BamboohrConnection,
+        Status::Failed,
+        "access_token_unreadable",
+    );
+    std::fs::write(&token_file, format!("{token_secret}\n")).unwrap();
+    let ok_token = bamboohr::probes(&token_setup, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &ok_token[0],
+        ProbeId::BamboohrConnection,
+        Status::Ok,
+        "access_token_configured",
+    );
+    assert!(!serde_json::to_string(&ok_token).unwrap().contains(token_secret));
 }

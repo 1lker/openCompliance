@@ -350,6 +350,7 @@ pub fn judge_leavers(judged: &Judged<'_>, parameters: &[Parameter]) -> Option<Ou
 pub fn source_name(provider: Provider) -> &'static str {
     match provider {
         Provider::Rippling => "Rippling",
+        Provider::Bamboohr => "BambooHR",
         other => other.as_str(),
     }
 }

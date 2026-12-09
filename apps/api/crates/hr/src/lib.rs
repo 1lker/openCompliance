@@ -1,7 +1,7 @@
 //! HR system connectors: each reads the people roster an HR system holds into the common shape
 //! of `connectors::hr_roster`, which every people test reads, and runs the system's own checks.
-//! Rippling is the first; it uses `core` and `connectors`.
 
+pub mod bamboohr;
 pub mod rippling;
 
 pub use open_compliance_connectors::hr_roster;

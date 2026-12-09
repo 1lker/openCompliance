@@ -192,6 +192,17 @@ impl OptionalConfiguration {
             Self::Invalid
         }
     }
+
+    async fn bamboohr(result: io::Result<Option<Arc<crate::bamboohr::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::bamboohr::credential_check(&config).await.is_some() {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
 }
 
 /// A lazy single-connection pool for the checks that read the database, when one is configured.
@@ -249,6 +260,7 @@ pub(crate) struct Report {
     gitlab: OptionalConfiguration,
     crowdstrike_falcon: OptionalConfiguration,
     microsoft_defender_endpoint: OptionalConfiguration,
+    bamboohr: OptionalConfiguration,
 }
 
 impl Report {
@@ -286,6 +298,7 @@ impl Report {
             && self.gitlab.valid()
             && self.crowdstrike_falcon.valid()
             && self.microsoft_defender_endpoint.valid()
+            && self.bamboohr.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
     }
@@ -421,8 +434,10 @@ pub(crate) async fn inspect() -> Report {
         jamf_pro,
         crowdstrike_falcon,
         microsoft_defender_endpoint,
+        bamboohr,
     ) = match runtime_access_configuration() {
         Ok(runtime) if runtime.seed_example => (
+            OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
@@ -487,6 +502,10 @@ pub(crate) async fn inspect() -> Report {
                     OptionalConfiguration::microsoft_defender_endpoint(
                         crate::microsoft_defender_endpoint::Config::load(&runtime.policy, oidc),
                     ),
+                    OptionalConfiguration::bamboohr(crate::bamboohr::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
                 )
             }
             Err(_) => (
@@ -502,9 +521,11 @@ pub(crate) async fn inspect() -> Report {
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
             ),
         },
         Err(_) => (
+            OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
@@ -641,6 +662,7 @@ pub(crate) async fn inspect() -> Report {
         gitlab,
         crowdstrike_falcon,
         microsoft_defender_endpoint,
+        bamboohr,
     }
 }
 
@@ -790,6 +812,7 @@ mod tests {
             gitlab: OptionalConfiguration::Disabled,
             crowdstrike_falcon: OptionalConfiguration::Disabled,
             microsoft_defender_endpoint: OptionalConfiguration::Disabled,
+            bamboohr: OptionalConfiguration::Disabled,
         }
     }
 
@@ -1383,6 +1406,100 @@ mod tests {
                 &defender_cert_entries
             ))
             .await,
+            OptionalConfiguration::Configured
+        );
+    }
+
+    #[tokio::test]
+    async fn bamboohr_offline_check_validates_settings_and_both_credential_modes() {
+        let mut ready = base_report();
+        ready.bamboohr = OptionalConfiguration::Configured;
+        assert!(ready.ready());
+        let mut invalid = base_report();
+        invalid.bamboohr = OptionalConfiguration::Invalid;
+        assert!(!invalid.ready());
+
+        let policy = crate::access::AccessPolicy::new("https://compliance.example", false, false)
+            .unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let key_file = directory.path().join("bamboohr-api-key");
+        let token_file = directory.path().join("bamboohr-access-token");
+
+        assert_eq!(
+            OptionalConfiguration::bamboohr(crate::bamboohr::Config::from_settings(
+                &policy,
+                true,
+                lookup(&[]),
+            ))
+            .await,
+            OptionalConfiguration::Disabled
+        );
+
+        // Dual credential files configured -> Invalid.
+        assert_eq!(
+            OptionalConfiguration::bamboohr(crate::bamboohr::Config::from_settings(
+                &policy,
+                true,
+                lookup(&[
+                    ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
+                    ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
+                    (
+                        "OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE",
+                        key_file.to_str().unwrap(),
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE",
+                        token_file.to_str().unwrap(),
+                    ),
+                ]),
+            ))
+            .await,
+            OptionalConfiguration::Invalid
+        );
+
+        // API key mode: missing file -> Invalid; invalid colon -> Invalid; valid key -> Configured.
+        let key_entries = [
+            ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
+            (
+                "OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE",
+                key_file.to_str().unwrap(),
+            ),
+        ];
+        let load_key = || crate::bamboohr::Config::from_settings(&policy, true, lookup(&key_entries));
+        assert_eq!(
+            OptionalConfiguration::bamboohr(load_key()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&key_file, "bad:key\n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::bamboohr(load_key()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&key_file, "valid-bamboohr-key\n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::bamboohr(load_key()).await,
+            OptionalConfiguration::Configured
+        );
+
+        // Access token mode: missing file -> Invalid; valid token -> Configured.
+        let token_entries = [
+            ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
+            (
+                "OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE",
+                token_file.to_str().unwrap(),
+            ),
+        ];
+        let load_token =
+            || crate::bamboohr::Config::from_settings(&policy, true, lookup(&token_entries));
+        assert_eq!(
+            OptionalConfiguration::bamboohr(load_token()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&token_file, "valid-oauth-token\n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::bamboohr(load_token()).await,
             OptionalConfiguration::Configured
         );
     }

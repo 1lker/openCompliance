@@ -5175,6 +5175,15 @@
       ]
     },
     {
+      "rule": "bamboohr.roster-complete",
+      "source": {
+        "file": "tests-bamboohr.json",
+        "test": "bamboohr-roster-complete"
+      },
+      "review": "Evidences only that the BambooHR employee listing was read in full and that every active person has a status, start date, and work email recorded to serve downstream offboarding tests; no requirement of the shipped packs asks for exactly that.",
+      "mappings": []
+    },
+    {
       "rule": "bitbucket-accounts-linked-to-current-people",
       "source": {
         "file": "tests-bitbucket.json",

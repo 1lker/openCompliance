@@ -183,15 +183,26 @@ pub async fn record(
     Ok(())
 }
 
-/// The roster the people tests of `workspace` read: the one an HR connector read last. `None`
-/// before any HR connector recorded one.
+/// The roster the people tests of `workspace` read: the one an active HR connector read last,
+/// skipping any HR provider disconnected in `connector_inventory`. `None` before any active HR
+/// connector recorded one.
 pub async fn latest(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<Recorded>, sqlx::Error> {
     let row = sqlx::query_as::<_, (String, Json<Roster>)>(
-        "SELECT provider, roster FROM hr_rosters WHERE workspace_id = $1
-         ORDER BY as_of DESC, provider LIMIT 1",
+        "SELECT provider, roster
+         FROM hr_rosters
+         WHERE workspace_id = $1
+           AND NOT EXISTS (
+               SELECT 1
+               FROM connector_inventory ci
+               WHERE ci.workspace_id = hr_rosters.workspace_id
+                 AND ci.provider = hr_rosters.provider
+                 AND ci.disconnected_at IS NOT NULL
+           )
+         ORDER BY as_of DESC, provider
+         LIMIT 1",
     )
     .bind(workspace)
     .fetch_optional(connection)

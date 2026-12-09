@@ -15,7 +15,7 @@ use axum::Extension;
 use sqlx::PgConnection;
 
 use crate::{
-    azure, azure_devops, bitbucket, cloudflare,
+    azure, azure_devops, bamboohr, bitbucket, cloudflare,
     connector_contract::Provider,
     connector_inventory::{self, CollectionState},
     crowdstrike_falcon, digitalocean_connector,
@@ -288,6 +288,15 @@ impl Configured {
         listed.push((
             Provider::MicrosoftDefenderEndpoint,
             Listed::Only(defender_scopes),
+        ));
+        listed.push((
+            Provider::Bamboohr,
+            Listed::Only(
+                match bamboohr::routes::configured_for(&platforms.bamboohr, workspace) {
+                    Some(config) => BTreeSet::from([config.subdomain().to_owned()]),
+                    None => BTreeSet::new(),
+                },
+            ),
         ));
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {
             listed.push((Provider::GoogleCloud, projects));
