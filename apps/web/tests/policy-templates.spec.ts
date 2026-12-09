@@ -104,6 +104,12 @@ type Options = {
   listed?: string[];
   /** The catalog leaves out a field the server always sends. */
   malformed?: boolean;
+  /** The templates endpoint fails with HTTP 500 this many times before succeeding. */
+  templatesFailures?: number;
+  /** The starter controls library endpoint fails with HTTP 500 this many times before succeeding. */
+  libraryFailures?: number;
+  /** The starter controls library leaves out a field the server always sends. */
+  malformedLibrary?: boolean;
 };
 
 async function fixture(page: Page, options: Options = {}) {
@@ -126,6 +132,17 @@ async function fixture(page: Page, options: Options = {}) {
       ? { submittedAt: "2026-12-06T09:30:00Z", submittedByMemberId: actor.memberId, submittedBy: marcus } : null,
   });
   let linkFailures = options.linkFailsOnce ? 1 : 0;
+  let templatesFailures = options.templatesFailures ?? 0;
+  let libraryFailures = options.libraryFailures ?? 0;
+  let templateRequests = 0;
+  let libraryRequests = 0;
+  let settledTemplates = 0;
+  let settledLibrary = 0;
+  page.on("response", (response) => {
+    const url = response.url();
+    if (url.endsWith("/api/program/policies/templates")) settledTemplates += 1;
+    else if (url.endsWith("/api/starter-controls")) settledLibrary += 1;
+  });
   await page.route("**/api/session", (route) => route.fulfill({ json: actor }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: { access: actor, memberIds: [actor.memberId], nextAfter: null } }));
@@ -142,14 +159,30 @@ async function fixture(page: Page, options: Options = {}) {
     return route.fulfill({ status: replay ? 200 : 201, json: { access: actor, revision: revisionOf(newPolicy!, String(body.content)) } });
   });
   await page.route("**/api/program/policies/templates", (route) => {
+    templateRequests += 1;
     if (options.refused) return route.fulfill({ status: 403, json: { error: "forbidden" } });
+    if (templatesFailures > 0) {
+      templatesFailures -= 1;
+      return route.fulfill({ status: 500, json: { error: "internal" } });
+    }
     const templates = options.malformed ? catalog.map(({ sectionOutline: _outline, ...rest }) => rest) : catalog;
     return route.fulfill({ json: { access: options.otherWorkspace ? { ...actor, workspaceId: "other" } : actor,
       licenceNote: "Licence.", sourceNote: "Sources.", templates } });
   });
   await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: actor, required, notAdopted: [riskUnadopted], nextAfter: null } }));
-  await page.route("**/api/starter-controls", (route) => route.fulfill({ json: stock }));
+  await page.route("**/api/starter-controls", (route) => {
+    libraryRequests += 1;
+    if (libraryFailures > 0) {
+      libraryFailures -= 1;
+      return route.fulfill({ status: 500, json: { error: "internal" } });
+    }
+    if (options.malformedLibrary) {
+      const { entries: _entries, ...rest } = stock;
+      return route.fulfill({ json: rest });
+    }
+    return route.fulfill({ json: stock });
+  });
   await page.route("**/api/program/policies/60", (route) => route.fulfill({ json: {
     access: actor, policy: policyNow(), currentRevision: revisionNow(), lastPublishedRevision: null, inForceRevision: null,
   } }));
@@ -195,7 +228,11 @@ async function fixture(page: Page, options: Options = {}) {
     found.status = "adopted";
     found.controlId = controlId;
   };
-  return { creates, links, submits, reviews, revisions, adopt };
+  return {
+    creates, links, submits, reviews, revisions, adopt,
+    requests: () => ({ templates: templateRequests, library: libraryRequests }),
+    settled: () => ({ templates: settledTemplates, library: settledLibrary }),
+  };
 }
 
 function requiredTable(page: Page) {
@@ -450,4 +487,71 @@ test("a draft saved before its link failed is listed with the policies when the 
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("table", { name: "Policies" }).getByRole("button", { name: "Incident Response Policy", exact: true })).toBeVisible();
+});
+
+test("active framework codes sit inside the framework mark beside its name with valid markup", async ({ page }) => {
+  await fixture(page);
+  await row(page, "Incident response policy").getByRole("button", { name: "Use template", exact: true }).click();
+  const dialog = drawer(page);
+  const frameworkMark = dialog.locator("[data-mark]");
+  await expect(frameworkMark).toHaveCount(1);
+  const label = frameworkMark.locator(".oc-mark-name");
+  await expect(label).toBeVisible();
+  await expect(label).toContainText("SOC 2");
+  await expect(label).toContainText("CC7.3, CC7.4");
+  await expect(dialog.locator("span [data-mark]")).toHaveCount(0);
+  await expect(frameworkMark.locator("span div")).toHaveCount(0);
+});
+
+test("an unavailable template catalog with a failed controls read asks to reload instead of offering retry", async ({ page }) => {
+  const { creates, settled } = await fixture(page, { malformed: true, libraryFailures: Number.POSITIVE_INFINITY });
+  await expect(requiredTable(page)).toContainText("Incident response policy");
+  await expect.poll(() => settled().templates).toBeGreaterThanOrEqual(1);
+  await expect.poll(() => settled().library).toBeGreaterThanOrEqual(1);
+  await expect(page.getByRole("button", { name: "Use template" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Start from template", exact: true }).click();
+  const dialog = drawer(page);
+  const alert = dialog.getByRole("alert");
+  await expect(alert).toBeVisible();
+  await expect(alert).toContainText(/reload/i);
+  await expect(dialog.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Create draft", exact: true })).toBeDisabled();
+  expect(creates).toEqual([]);
+});
+
+test("a failed templates read with an unavailable controls library asks to reload instead of offering retry", async ({ page }) => {
+  const { creates, settled } = await fixture(page, { templatesFailures: Number.POSITIVE_INFINITY, malformedLibrary: true });
+  await expect(requiredTable(page)).toContainText("Incident response policy");
+  await expect.poll(() => settled().templates).toBeGreaterThanOrEqual(1);
+  await expect.poll(() => settled().library).toBeGreaterThanOrEqual(1);
+  await page.getByRole("button", { name: "Start from template", exact: true }).click();
+  const dialog = drawer(page);
+  const alert = dialog.getByRole("alert");
+  await expect(alert).toBeVisible();
+  await expect(alert).toContainText(/reload/i);
+  await expect(dialog.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Create draft", exact: true })).toBeDisabled();
+  expect(creates).toEqual([]);
+});
+
+test("a retryable read failure in the template drawer offers retry and loads once the read recovers", async ({ page }) => {
+  const { requests, settled } = await fixture(page, { templatesFailures: 1, libraryFailures: 1 });
+  await expect(requiredTable(page)).toContainText("Incident response policy");
+  await expect.poll(() => settled().templates).toBeGreaterThanOrEqual(1);
+  await expect.poll(() => settled().library).toBeGreaterThanOrEqual(1);
+  await page.getByRole("button", { name: "Start from template", exact: true }).click();
+  const dialog = drawer(page);
+  const alert = dialog.getByRole("alert");
+  await expect(alert).toBeVisible();
+  await expect(alert).not.toContainText(/reload/i);
+  const retry = dialog.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  const before = requests();
+  await retry.click();
+  await expect(alert).toHaveCount(0);
+  await expect.poll(() => requests().templates).toBeGreaterThan(before.templates);
+  await expect.poll(() => requests().library).toBeGreaterThan(before.library);
+  await dialog.getByRole("button", { name: /^Template/ }).click();
+  await page.getByRole("option", { name: "Incident Response Policy" }).click();
+  await expect(dialog.getByRole("button", { name: "Create draft", exact: true })).toBeEnabled();
 });
