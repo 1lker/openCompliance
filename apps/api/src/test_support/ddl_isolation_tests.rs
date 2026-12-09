@@ -42,7 +42,8 @@ const KNOWN_SCANNED_FILES: &[&str] = &[
 
 /// Creates a dedicated simulated shared database (`oc_ddl_holder_*`), acquires an
 /// `AccessShareLock` on `table` inside it, and holds that transaction open while running
-/// `run_test(holder_url)` under a bounded timeout (`default_lock_timeout()`).
+/// `run_test(holder_url)` under a bounded outer watchdog (`2 * default_lock_timeout()`, while
+/// PostgreSQL's own `lock_timeout` stays at `default_lock_timeout()`).
 ///
 /// Verifies a second reader on `table` in the holder database is not blocked behind a queued DDL
 /// lock and that `leftover_check_sql` returns `0`. Always rolls back the holder transaction
@@ -84,6 +85,7 @@ async fn check_isolated_reader<F, Fut>(
     Fut: Future<Output = ()> + Send + 'static,
 {
     let bound = default_lock_timeout();
+    let watchdog = bound + bound;
 
     let mut tx_holder = pool.begin().await.unwrap();
     sqlx::query(&format!("SELECT 1 FROM {table} LIMIT 1"))
@@ -92,7 +94,7 @@ async fn check_isolated_reader<F, Fut>(
         .unwrap();
 
     let mut handle = tokio::spawn(run_test(url));
-    let run_outcome = tokio::time::timeout(bound, &mut handle).await;
+    let run_outcome = tokio::time::timeout(watchdog, &mut handle).await;
     if run_outcome.is_err() {
         handle.abort();
         let _ = handle.await;
@@ -115,7 +117,7 @@ async fn check_isolated_reader<F, Fut>(
     tx_holder.rollback().await.unwrap();
 
     let join_result = run_outcome.unwrap_or_else(|_| {
-        panic!("test blocked on shared `{table}` AccessShareLock past lock timeout ({bound:?})")
+        panic!("test blocked on shared `{table}` AccessShareLock past watchdog ({watchdog:?})")
     });
     join_result.unwrap_or_else(|err| {
         panic!("test failed while shared `{table}` AccessShareLock was held: {err}")
