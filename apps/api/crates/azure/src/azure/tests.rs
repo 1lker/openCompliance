@@ -25,7 +25,7 @@ use crate::{
 use super::{
     Config, DEFAULT_MAX_SUBSCRIPTION_OWNERS, Parameters,
     auth::{AuthError, classify_token_error},
-    collect, constants,
+    collect, collect_immutability, constants,
     groups::{
         BoxFuture, GroupContext, GroupDirectory, GroupMember, GroupMemberKind, GroupMembers,
         GroupResolutionError,
@@ -795,6 +795,37 @@ fn compliant_mock(now: DateTime<Utc>) -> MockFetch {
             "id": AKS_ID,
             "name": "nw-aks",
             "properties": { "currentKubernetesVersion": "1.35.1" }
+        }]),
+    );
+    mock.list(
+        "Microsoft.Security/alerts",
+        rules::defender_alerts::SECURITY_ALERTS_API,
+        json!([]),
+    );
+    mock.list(
+        "Microsoft.Insights/scheduledQueryRules",
+        rules::server_log_alerts::SCHEDULED_QUERY_RULES_API,
+        json!([]),
+    );
+    mock.list(
+        "Microsoft.OperationalInsights/workspaces",
+        collect_immutability::LOG_ANALYTICS_API,
+        json!([{
+            "id": LAW_ID,
+            "name": "nw-logs",
+            "properties": {
+                "retentionInDays": 90,
+                "features": { "immediatePurgeDataOn30Days": false }
+            }
+        }]),
+    );
+    mock.list(
+        "Microsoft.Authorization/locks",
+        collect_immutability::LOCKS_API,
+        json!([{
+            "id": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/locks/keep-logs"),
+            "name": "keep-logs",
+            "properties": { "level": "CanNotDelete" }
         }]),
     );
     mock
