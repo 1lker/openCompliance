@@ -2578,8 +2578,18 @@ test("355-39: Narrow page tab strip aligns active end tab clear of arrows, respe
   test.skip((page.viewportSize()?.width ?? 1440) >= 640, "Tab strip overflows only on narrow viewports");
   await mockSession(page, () => operator);
 
-  await page.route(/\/api\/iso-27001\/readiness(?:\?|$)/, (route) =>
-    route.fulfill({
+  let holdInitialReadiness = true;
+  let releaseInitialReadiness = () => {};
+  const initialReadinessGate = new Promise<void>((resolve) => {
+    releaseInitialReadiness = resolve;
+  });
+
+  await page.route(/\/api\/iso-27001\/readiness(?:\?|$)/, async (route) => {
+    if (holdInitialReadiness) {
+      holdInitialReadiness = false;
+      await initialReadinessGate;
+    }
+    return route.fulfill({
       json: baseReadinessResponse(operator, {
         gaps: [
           {
@@ -2606,7 +2616,8 @@ test("355-39: Narrow page tab strip aligns active end tab clear of arrows, respe
           },
         ],
       }),
-    }));
+    });
+  });
   await page.route(/\/api\/iso-27001\/objectives(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, objectives: [], nextBefore: null } }));
   await page.route("**/api/controls/101/revisions*", (route) =>
@@ -2667,11 +2678,30 @@ test("355-39: Narrow page tab strip aligns active end tab clear of arrows, respe
     });
   }
 
-  // 1. /iso-27001?section=gaps
+  // 1. /iso-27001?section=gaps: hold readiness initially so "Gaps" aligns first, then grows asynchronously
+  // to "Gaps (2)" and must advance scrollLeft to the new end rather than staying at the shorter "Gaps" offset.
   await page.goto("/iso-27001?section=gaps");
   const isoNav = page.getByRole("navigation", { name: "ISO 27001 ISMS sections" });
-  await expect(isoNav.getByRole("button", { name: /^Gaps/ })).toHaveAttribute("aria-current", "true");
-  await expect.poll(async () => (await readTabScroll(isoNav)).scrollLeft).toBeGreaterThan(0);
+  let initialScroll = { scrollLeft: 0, maxScroll: 0 };
+  try {
+    await expect(isoNav.getByRole("button", { name: "Gaps", exact: true })).toHaveAttribute("aria-current", "true");
+    await expect.poll(async () => {
+      initialScroll = await readTabScroll(isoNav);
+      return initialScroll.maxScroll > 0 && Math.abs(initialScroll.scrollLeft - initialScroll.maxScroll) <= 2;
+    }).toBe(true);
+    // Let the initial settle timer finish before releasing readiness so label growth triggers realignment on its own.
+    await page.waitForTimeout(200);
+  } finally {
+    releaseInitialReadiness();
+  }
+
+  await expect(isoNav.getByRole("button", { name: "Gaps (2)", exact: true })).toHaveAttribute("aria-current", "true");
+  await expect.poll(async () => {
+    const afterScroll = await readTabScroll(isoNav);
+    return afterScroll.maxScroll > initialScroll.maxScroll
+      && afterScroll.scrollLeft > initialScroll.scrollLeft
+      && Math.abs(afterScroll.scrollLeft - afterScroll.maxScroll) <= 2;
+  }).toBe(true);
 
   await manualScrollTabsToStart(isoNav);
   await page.waitForTimeout(300);
