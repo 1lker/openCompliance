@@ -145,6 +145,7 @@ pub enum BlockerKind {
     TrustCenterPublication,
     LegalHold,
     ActiveMember,
+    OpenRemediation,
 }
 
 /// One active holder blocking deletion of an evidence record.

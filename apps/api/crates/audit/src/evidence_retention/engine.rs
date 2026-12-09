@@ -1,6 +1,51 @@
 //! Retention preview, transactional deletion-to-tombstone engine (shared by scheduled/manual
 //! retention runs and DSR erasure), post-commit safe `EvidenceStore` blob unlinking, and
 //! cursor-paginated tombstone listing.
+//!
+//! # Canonical Evidence-Retention Lock Order
+//!
+//! Every transaction touching evidence-retention advisory locks or retention-guarded tables MUST
+//! acquire locks strictly in this global order (`L1 < L2 < L3 < L4 < L5`, with `ActivityLog`
+//! always last among classes) so the wait-for graph remains acyclic:
+//!
+//! - **L1** — `pg_try_advisory_xact_lock(hashtextextended('evidence-retention:' || ws, 0))`
+//!   (`X`: `execute_retention_run_in_tx`, `execute_erasure`).
+//! - **L2(class)** — `pg_advisory_xact_lock[_shared](hashtextextended('evidence-retention-lifecycle:' || ws || ':' || class, 0))`
+//!   in class rank order: `0: connector_receipts (CR) < 1: uploaded_documents (UD) < 2: people_records (PR) < 3: activity_log (AL)`.
+//!   - `X`: retention runs, DSR erasure, `rules::update_rule(class)`.
+//!   - `S`: `legal_holds::place_hold`, `create_check_redaction(CR)`, `remediation_tasks::store::open(CR)`,
+//!     `github_remediation_store::assign(CR)`, `audit_engagement::{create,added_evidence}(CR, UD)`,
+//!     `change_records(UD)`, `platform_migration::execute(UD)`.
+//! - **L3(class)** — `pg_advisory_xact_lock[_shared](hashtextextended('evidence-retention-rule:' || ws || ':' || class, 0))`
+//!   in class rank order `CR < UD < PR < AL`.
+//!   - `X`: `rules::update_rule(class)`.
+//!   - `S`: `set_evidence_retention_due_at` triggers, retention/DSR phased class loops,
+//!     `place_hold(AL)`, `platform_migration::execute(UD)`, `google_routes`/`google_schedule`(CR, PR).
+//!   - Any transaction that writes `access_events` (`L3(S, AL)`) MUST acquire all `CR`/`UD`/`PR`
+//!     locks (`L2`/`L3`/`L4`) BEFORE its first `INSERT INTO access_events` (or pre-acquire
+//!     `L3(S, CR/UD/PR)` beforehand).
+//! - **L4(class, table, pk)** — Row locks on retention-guarded tables, strictly by `class_rank` ->
+//!   `table_rank` -> ascending primary-key tuple with `COLLATE "C" ASC` on every `text` PK column
+//!   (matching Rust `str::cmp` across all PostgreSQL locales):
+//!   - `CR.0`: `checks` — `(id COLLATE "C" ASC)`
+//!   - `CR.1`: `github_change_captures` — `(check_id COLLATE "C" ASC)`
+//!   - `CR.2`: `remediation_tasks` (`source_kind = 'connector_check' AND verified_at IS NULL`) — `(id ASC)`
+//!     *(row-disjoint from `retest.rs`'s verified `github_scheduled_check` rows)*
+//!   - `UD.0`: `evidence_document_versions` — `(document_id ASC, version ASC)`
+//!   - `PR.0`: `workspace_members` — `(member_id COLLATE "C" ASC)`
+//!   - `PR.1`: `workspace_member_profiles` — `(member_id COLLATE "C" ASC)`
+//!   - `PR.2`: `google_admin_accounts` — `(user_id COLLATE "C" ASC)`
+//!   - `PR.3`: `hr_rosters` — `(provider COLLATE "C" ASC)`
+//!   - `PR.4`: `azure_devops_identities` — `(identity_key COLLATE "C" ASC)`
+//!   - `PR.5`: `azure_devops_pr_authors` — `(repository_id COLLATE "C" ASC, pull_request_id ASC)`
+//!   - `PR.6`: `bitbucket_workspace_identities` — `(user_uuid COLLATE "C" ASC)`
+//!   - `PR.7`: `gitlab_project_identities` — `(project_id ASC, username_lower COLLATE "C" ASC)`
+//!   - `PR.8`: `gitlab_observed_mrs` — `(project_id ASC, merge_request_iid ASC)`
+//!   - `PR.9`: `gitlab_retrospective_approvals` — `(project_id ASC, merge_request_iid ASC)`
+//!   - `AL.0`: `access_events` — `(id ASC)` (numeric integer order)
+//! - **L5(digest)** — `pg_advisory_xact_lock[_shared](hashtextextended('evidence-object:' || digest, 0))`
+//!   in ascending `digest COLLATE "C" ASC` order. `L5(X)` runs only in standalone post-commit blob
+//!   cleanup holding zero `L1..L4` locks, so `L5` is a sink in the wait-for graph.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1094,6 +1139,65 @@ pub async fn delete_record_to_tombstone(
 
                     sqlx::query(
                         "DELETE FROM observations WHERE workspace_id = $1 AND check_id = $2",
+                    )
+                    .bind(params.workspace_id)
+                    .bind(check_id)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(database_unavailable)?;
+
+                    // Persist run-proof closure onto any auto-closed `connector_check` remediation
+                    // task whose failing check OR proving passing check is about to lose its
+                    // `connector_check_records` row, so the task remains closed without the deleted
+                    // rows. Only tasks that already have a real proving check matching `$2` are
+                    // locked (strictly in `ORDER BY t.id ASC FOR UPDATE`, `CR.2`).
+                    sqlx::query(
+                        "WITH rec AS (
+                             SELECT provider, rule_id, target_id
+                             FROM connector_check_records
+                             WHERE workspace_id = $1 AND check_id = $2
+                         ),
+                         resolved AS MATERIALIZED (
+                             SELECT t.id,
+                                    proof.id AS proof_check_id,
+                                    proof.checked_at AS proof_checked_at
+                             FROM remediation_tasks t
+                             CROSS JOIN LATERAL (
+                                 SELECT connector_check_fixed_by($1, t.failure_check_id) AS proof_id
+                             ) f
+                             JOIN checks proof
+                               ON (proof.workspace_id, proof.id) = ($1, f.proof_id)
+                             WHERE t.workspace_id = $1
+                               AND t.source_kind = 'connector_check'
+                               AND t.verified_at IS NULL
+                               AND t.proof_check_id IS NULL
+                               AND t.closure_note IS NULL
+                               AND (
+                                   t.failure_check_id = $2
+                                   OR t.source_id IN (
+                                       SELECT jsonb_build_array(rec.provider, rec.rule_id, rec.target_id)::text
+                                       FROM rec
+                                   )
+                               )
+                               AND f.proof_id IS NOT NULL
+                               AND (t.failure_check_id = $2 OR f.proof_id = $2)
+                         ),
+                         locked AS MATERIALIZED (
+                             SELECT t.id, r.proof_check_id, r.proof_checked_at
+                             FROM remediation_tasks t
+                             JOIN resolved r ON r.id = t.id
+                             WHERE t.workspace_id = $1
+                               AND t.verified_at IS NULL
+                               AND t.proof_check_id IS NULL
+                               AND t.closure_note IS NULL
+                             ORDER BY t.id ASC
+                             FOR UPDATE OF t
+                         )
+                         UPDATE remediation_tasks t
+                         SET proof_check_id = l.proof_check_id,
+                             verified_at = l.proof_checked_at
+                         FROM locked l
+                         WHERE t.workspace_id = $1 AND t.id = l.id",
                     )
                     .bind(params.workspace_id)
                     .bind(check_id)
@@ -2424,8 +2528,15 @@ pub async fn execute_retention_run_in_tx(
             let b_doc = (b.evidence_class == EvidenceRetentionClass::UploadedDocuments)
                 .then(|| parse_document_version_record_id(&b.record_id))
                 .flatten();
+            let a_event = (a.evidence_class == EvidenceRetentionClass::ActivityLog)
+                .then(|| parse_positive_id(&a.record_id))
+                .flatten();
+            let b_event = (b.evidence_class == EvidenceRetentionClass::ActivityLog)
+                .then(|| parse_positive_id(&b.record_id))
+                .flatten();
             a_doc
                 .cmp(&b_doc)
+                .then_with(|| a_event.cmp(&b_event))
                 .then_with(|| a.record_id.cmp(&b.record_id))
         });
 

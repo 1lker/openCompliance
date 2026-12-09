@@ -221,21 +221,34 @@ pub(crate) async fn assign(
         };
     }
 
-    let failure = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (
-             SELECT 1 FROM github_scheduled_check_run_checks link
-             JOIN github_scheduled_check_runs run
-               ON (run.workspace_id, run.id) = (link.workspace_id, link.run_id)
-             JOIN checks c ON (c.workspace_id, c.id) = (link.workspace_id, link.check_id)
-             WHERE link.workspace_id = $1 AND link.run_id = $2 AND link.check_id = $3
-               AND run.outcome = 'failed' AND c.status = 'failed'
+    // Follow the canonical evidence-retention lock order (L2(S, CR) -> checks FOR SHARE)
+    // documented in `open_compliance_audit::evidence_retention::engine` so assignment
+    // serializes cleanly against retention runs and DSR erasure.
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock_shared(
+             hashtextextended('evidence-retention-lifecycle:' || $1 || ':connector_receipts', 0)
          )",
+    )
+    .bind(workspace)
+    .execute(&mut **tx)
+    .await?;
+
+    let failure = sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM github_scheduled_check_run_checks link
+         JOIN github_scheduled_check_runs run
+           ON (run.workspace_id, run.id) = (link.workspace_id, link.run_id)
+         JOIN checks c ON (c.workspace_id, c.id) = (link.workspace_id, link.check_id)
+         WHERE link.workspace_id = $1 AND link.run_id = $2 AND link.check_id = $3
+           AND run.outcome = 'failed' AND c.status = 'failed'
+           AND c.tombstoned_at IS NULL
+         FOR SHARE OF c",
     )
     .bind(workspace)
     .bind(input.failure_run_id)
     .bind(&input.failure_check_id)
-    .fetch_one(&mut **tx)
-    .await?;
+    .fetch_optional(&mut **tx)
+    .await?
+    .unwrap_or(false);
     if !failure {
         return Err(Error::NotFound);
     }

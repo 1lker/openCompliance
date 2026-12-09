@@ -237,6 +237,20 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
     if let Some(connection) = &refused {
         grant::delete(&mut tx, workspace, connection).await?;
     }
+    // Pre-acquire L3(S, CR) -> L3(S, PR) before writing checks, google_admin_accounts, or
+    // access_events so global acquisition stays strictly CR -> PR -> AL per
+    // `open_compliance_audit::evidence_retention::engine`.
+    for class in ["connector_receipts", "people_records"] {
+        sqlx::query(
+            "SELECT pg_advisory_xact_lock_shared(
+                 hashtextextended('evidence-retention-rule:' || $1 || ':' || $2, 0)
+             )",
+        )
+        .bind(workspace)
+        .bind(class)
+        .execute(&mut *tx)
+        .await?;
+    }
     collect::record(
         &mut tx,
         workspace,

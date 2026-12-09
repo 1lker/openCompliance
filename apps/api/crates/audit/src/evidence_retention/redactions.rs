@@ -915,8 +915,30 @@ pub async fn create_document_text_redaction(
 
     let store = evidence_documents::storage(&state)?;
     let limits = evidence_documents::configured(limits);
-    let original_bytes =
-        evidence_documents::read_stored(store, &version_meta.content_digest).await?;
+    let original_bytes = match evidence_documents::read_stored(store, &version_meta.content_digest)
+        .await
+    {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            let tombstoned: bool = sqlx::query_scalar(
+                "SELECT tombstoned_at IS NOT NULL
+                 FROM evidence_document_versions
+                 WHERE workspace_id = $1 AND document_id = $2 AND version = $3",
+            )
+            .bind(&member.workspace_id)
+            .bind(document_id)
+            .bind(version)
+            .fetch_optional(&state.pool)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or(false);
+            if tombstoned {
+                return Err(conflict(ErrorCode::EvidenceTombstoned));
+            }
+            return Err(err);
+        }
+    };
     let redacted_file_name =
         redacted_text_file_name(&version_meta.file_name, &version_meta.content_type);
     let is_csv = version_meta.content_type == "text/csv";
@@ -1294,6 +1316,35 @@ pub async fn create_check_redaction(
                 redaction: record,
             }),
         ));
+    }
+
+    // Follow the canonical evidence-retention lock order (L2(S, CR) -> checks FOR SHARE)
+    // documented in `evidence_retention::engine` before reading or saving the receipt so
+    // retention runs and DSR erasure cannot tombstone the check while a redaction is created.
+    super::engine::lock_lifecycle_shared(
+        &mut tx,
+        &member.workspace_id,
+        EvidenceRetentionClass::ConnectorReceipts,
+    )
+    .await
+    .map_err(database_unavailable)?;
+
+    let check_tombstoned: Option<Option<DateTime<Utc>>> = sqlx::query_scalar(
+        "SELECT tombstoned_at
+         FROM checks
+         WHERE workspace_id = $1 AND id = $2
+         FOR SHARE",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(database_unavailable)?;
+    let Some(tombstoned_at) = check_tombstoned else {
+        return Err(not_found());
+    };
+    if tombstoned_at.is_some() {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
     }
 
     let evidence = match reviews::receipt(&mut tx, &member, &id, &digest).await {

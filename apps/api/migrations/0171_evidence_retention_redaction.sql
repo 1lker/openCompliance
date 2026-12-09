@@ -570,3 +570,46 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'audit_record_withdrawn', 'audit_record_access_denied',
     'dsr_erasure_executed'
 ));
+
+-- Restate remediation_tasks_closure (from 0166) with all 5 existing clauses verbatim plus a 6th
+-- clause permitting persisted run-proof closure on auto-closed connector_check tasks before
+-- retention/DSR deletes connector_check_records.
+ALTER TABLE remediation_tasks
+    DROP CONSTRAINT remediation_tasks_closure,
+    ADD CONSTRAINT remediation_tasks_closure CHECK (
+        (proof_check_id IS NULL AND proof_run_id IS NULL AND fix_document_id IS NULL AND closure_note IS NULL
+         AND closed_connector_disconnected_at IS NULL
+         AND fixed_by IS NULL AND fixed_at IS NULL AND verified_by IS NULL AND verified_at IS NULL)
+        OR
+        (source_kind = 'github_scheduled_check' AND proof_run_id IS NOT NULL AND proof_check_id IS NOT NULL
+         AND fix_document_id IS NULL AND closure_note IS NULL AND closed_connector_disconnected_at IS NULL
+         AND fixed_by IS NULL AND fixed_at IS NULL
+         AND verified_by IS NOT NULL AND verified_at IS NOT NULL)
+        OR
+        (source_kind IN ('review_disposition', 'external_finding', 'vendor_finding')
+         AND fix_document_id IS NOT NULL AND fix_document_version IS NOT NULL AND closure_note IS NULL
+         AND closed_connector_disconnected_at IS NULL
+         AND proof_run_id IS NULL AND proof_check_id IS NULL
+         AND fixed_by IS NOT NULL AND fixed_at IS NOT NULL
+         AND (verified_by IS NULL) = (verified_at IS NULL)
+         AND (verified_at IS NULL OR verified_at >= fixed_at))
+        OR
+        (source_kind IN ('vendor_finding', 'control_review', 'nonconformity')
+         AND closure_note IS NOT NULL AND closed_connector_disconnected_at IS NULL
+         AND fix_document_id IS NULL AND fix_document_version IS NULL
+         AND proof_run_id IS NULL AND proof_check_id IS NULL AND fixed_by IS NULL AND fixed_at IS NULL
+         AND verified_by IS NOT NULL AND verified_at IS NOT NULL)
+        OR
+        (source_kind IN ('connector_check', 'github_scheduled_check')
+         AND closure_note IS NOT NULL AND closed_connector_disconnected_at IS NOT NULL
+         AND fix_document_id IS NULL AND fix_document_version IS NULL
+         AND proof_run_id IS NULL AND proof_check_id IS NULL AND fixed_by IS NULL AND fixed_at IS NULL
+         AND verified_by IS NOT NULL AND verified_at IS NOT NULL)
+        OR
+        (source_kind = 'connector_check'
+         AND proof_check_id IS NOT NULL AND proof_run_id IS NULL
+         AND fix_document_id IS NULL AND fix_document_version IS NULL
+         AND closure_note IS NULL AND closed_connector_disconnected_at IS NULL
+         AND fixed_by IS NULL AND fixed_at IS NULL
+         AND verified_by IS NULL AND verified_at IS NOT NULL)
+    );

@@ -325,6 +325,57 @@ pub async fn add(
     )
     .await
     .map_err(errors::database_unavailable)?;
+    // Global canonical L4 pre-lock passes (CR.0 -> UD.0) per `evidence_retention::engine`,
+    // strictly BEFORE `period::refusals`, so nonconformity checks and pinned/review document
+    // versions are locked once in ascending primary-key order.
+    let doc_pin_ids = documents
+        .iter()
+        .map(|selection| positive_id(&selection.pin_id))
+        .collect::<Result<Vec<_>, _>>()?;
+    if !nonconformity_ids.is_empty() {
+        sqlx::query(
+            "SELECT c.id
+             FROM checks c
+             WHERE c.workspace_id = $1
+               AND c.id IN (
+                   SELECT nc.check_id FROM nonconformities nc
+                   WHERE nc.workspace_id = $1 AND nc.id = ANY($2::bigint[]) AND nc.check_id IS NOT NULL
+               )
+             ORDER BY c.id COLLATE \"C\" ASC
+             FOR SHARE OF c",
+        )
+        .bind(&member.workspace_id)
+        .bind(&nonconformity_ids)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
+    if !doc_pin_ids.is_empty() || !nonconformity_ids.is_empty() {
+        sqlx::query(
+            "SELECT v.document_id, v.version
+             FROM evidence_document_versions v
+             WHERE v.workspace_id = $1
+               AND (v.document_id, v.version) IN (
+                   SELECT p.document_id, p.document_version
+                   FROM control_document_pins p
+                   WHERE p.workspace_id = $1 AND p.id = ANY($2::bigint[])
+                   UNION
+                   SELECT ner.evidence_document_id, ner.evidence_document_version
+                   FROM nonconformity_effectiveness_reviews ner
+                   WHERE ner.workspace_id = $1 AND ner.nonconformity_id = ANY($3::bigint[])
+                     AND ner.evidence_document_id IS NOT NULL
+                     AND ner.evidence_document_version IS NOT NULL
+               )
+             ORDER BY v.document_id ASC, v.version ASC
+             FOR SHARE OF v",
+        )
+        .bind(&member.workspace_id)
+        .bind(&doc_pin_ids)
+        .bind(&nonconformity_ids)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
     period::refusals(&state, &mut tx, &member, records, engagement.window()).await?;
     for selection in documents {
         document_versions::attach(&mut tx, &engagement, selection).await?;

@@ -470,6 +470,21 @@ pub async fn complete(
         return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     }
     lock_session(&state, &headers, &mut tx).await?;
+    // Pre-acquire L3(S, CR) -> L3(S, PR) before inserting CONSENTED / COLLECTED access_events
+    // (L3(S, AL)) so global acquisition stays strictly CR -> PR -> AL per
+    // `open_compliance_audit::evidence_retention::engine`.
+    for class in ["connector_receipts", "people_records"] {
+        sqlx::query(
+            "SELECT pg_advisory_xact_lock_shared(
+                 hashtextextended('evidence-retention-rule:' || $1 || ':' || $2, 0)
+             )",
+        )
+        .bind(&current.workspace_id)
+        .bind(class)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
     // A grant this consent replaces is not revoked at Google: revoking removes the client's
     // whole grant for that Google account, which would also end the token just stored.
     if let (Some(seal), Some(refresh)) = (config.seal.as_ref(), refresh.as_ref()) {

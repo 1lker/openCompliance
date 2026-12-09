@@ -278,6 +278,9 @@ async fn validate_retention_days_representable(
     Ok(())
 }
 
+/// Bulk-recomputes `retention_due_at` across all guarded tables for `evidence_class`, locking rows
+/// strictly in canonical ascending PK order (`COLLATE "C" ASC`, `FOR NO KEY UPDATE`) per the
+/// lock order documented in `evidence_retention::engine`.
 async fn bulk_update_retention_due_at(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -287,12 +290,20 @@ async fn bulk_update_retention_due_at(
     match evidence_class {
         EvidenceRetentionClass::ConnectorReceipts => {
             let checks = sqlx::query(
-                "UPDATE checks
+                "WITH locked AS MATERIALIZED (
+                     SELECT id
+                     FROM checks
+                     WHERE workspace_id = $1 AND tombstoned_at IS NULL
+                     ORDER BY id COLLATE \"C\" ASC
+                     FOR NO KEY UPDATE
+                 )
+                 UPDATE checks c
                  SET retention_due_at = CASE
                      WHEN $2::integer IS NULL THEN NULL
-                     ELSE checked_at + make_interval(days => $2)
+                     ELSE c.checked_at + make_interval(days => $2)
                  END
-                 WHERE workspace_id = $1 AND tombstoned_at IS NULL",
+                 FROM locked
+                 WHERE c.workspace_id = $1 AND c.id = locked.id",
             )
             .bind(workspace_id)
             .bind(retention_days)
@@ -301,12 +312,20 @@ async fn bulk_update_retention_due_at(
             .rows_affected();
 
             let ado_identities = sqlx::query(
-                "UPDATE azure_devops_identities
+                "WITH locked AS MATERIALIZED (
+                     SELECT identity_key
+                     FROM azure_devops_identities
+                     WHERE workspace_id = $1
+                     ORDER BY identity_key COLLATE \"C\" ASC
+                     FOR NO KEY UPDATE
+                 )
+                 UPDATE azure_devops_identities t
                  SET retention_due_at = CASE
                      WHEN $2::integer IS NULL THEN NULL
-                     ELSE last_seen_at + make_interval(days => $2)
+                     ELSE t.last_seen_at + make_interval(days => $2)
                  END
-                 WHERE workspace_id = $1",
+                 FROM locked
+                 WHERE t.workspace_id = $1 AND t.identity_key = locked.identity_key",
             )
             .bind(workspace_id)
             .bind(retention_days)
@@ -315,12 +334,22 @@ async fn bulk_update_retention_due_at(
             .rows_affected();
 
             let ado_authors = sqlx::query(
-                "UPDATE azure_devops_pr_authors
+                "WITH locked AS MATERIALIZED (
+                     SELECT repository_id, pull_request_id
+                     FROM azure_devops_pr_authors
+                     WHERE workspace_id = $1
+                     ORDER BY repository_id COLLATE \"C\" ASC, pull_request_id ASC
+                     FOR NO KEY UPDATE
+                 )
+                 UPDATE azure_devops_pr_authors t
                  SET retention_due_at = CASE
                      WHEN $2::integer IS NULL THEN NULL
-                     ELSE updated_at + make_interval(days => $2)
+                     ELSE t.updated_at + make_interval(days => $2)
                  END
-                 WHERE workspace_id = $1",
+                 FROM locked
+                 WHERE t.workspace_id = $1
+                   AND t.repository_id = locked.repository_id
+                   AND t.pull_request_id = locked.pull_request_id",
             )
             .bind(workspace_id)
             .bind(retention_days)
@@ -329,12 +358,20 @@ async fn bulk_update_retention_due_at(
             .rows_affected();
 
             let bb_identities = sqlx::query(
-                "UPDATE bitbucket_workspace_identities
+                "WITH locked AS MATERIALIZED (
+                     SELECT user_uuid
+                     FROM bitbucket_workspace_identities
+                     WHERE workspace_id = $1
+                     ORDER BY user_uuid COLLATE \"C\" ASC
+                     FOR NO KEY UPDATE
+                 )
+                 UPDATE bitbucket_workspace_identities t
                  SET retention_due_at = CASE
                      WHEN $2::integer IS NULL THEN NULL
-                     ELSE last_seen_at + make_interval(days => $2)
+                     ELSE t.last_seen_at + make_interval(days => $2)
                  END
-                 WHERE workspace_id = $1",
+                 FROM locked
+                 WHERE t.workspace_id = $1 AND t.user_uuid = locked.user_uuid",
             )
             .bind(workspace_id)
             .bind(retention_days)
@@ -343,12 +380,22 @@ async fn bulk_update_retention_due_at(
             .rows_affected();
 
             let gl_identities = sqlx::query(
-                "UPDATE gitlab_project_identities
+                "WITH locked AS MATERIALIZED (
+                     SELECT project_id, username_lower
+                     FROM gitlab_project_identities
+                     WHERE workspace_id = $1
+                     ORDER BY project_id ASC, username_lower COLLATE \"C\" ASC
+                     FOR NO KEY UPDATE
+                 )
+                 UPDATE gitlab_project_identities t
                  SET retention_due_at = CASE
                      WHEN $2::integer IS NULL THEN NULL
-                     ELSE last_seen_at + make_interval(days => $2)
+                     ELSE t.last_seen_at + make_interval(days => $2)
                  END
-                 WHERE workspace_id = $1",
+                 FROM locked
+                 WHERE t.workspace_id = $1
+                   AND t.project_id = locked.project_id
+                   AND t.username_lower = locked.username_lower",
             )
             .bind(workspace_id)
             .bind(retention_days)
@@ -357,12 +404,22 @@ async fn bulk_update_retention_due_at(
             .rows_affected();
 
             let gl_mrs = sqlx::query(
-                "UPDATE gitlab_observed_mrs
+                "WITH locked AS MATERIALIZED (
+                     SELECT project_id, merge_request_iid
+                     FROM gitlab_observed_mrs
+                     WHERE workspace_id = $1
+                     ORDER BY project_id ASC, merge_request_iid ASC
+                     FOR NO KEY UPDATE
+                 )
+                 UPDATE gitlab_observed_mrs t
                  SET retention_due_at = CASE
                      WHEN $2::integer IS NULL THEN NULL
-                     ELSE updated_at + make_interval(days => $2)
+                     ELSE t.updated_at + make_interval(days => $2)
                  END
-                 WHERE workspace_id = $1",
+                 FROM locked
+                 WHERE t.workspace_id = $1
+                   AND t.project_id = locked.project_id
+                   AND t.merge_request_iid = locked.merge_request_iid",
             )
             .bind(workspace_id)
             .bind(retention_days)
@@ -371,12 +428,22 @@ async fn bulk_update_retention_due_at(
             .rows_affected();
 
             let gl_approvals = sqlx::query(
-                "UPDATE gitlab_retrospective_approvals
+                "WITH locked AS MATERIALIZED (
+                     SELECT project_id, merge_request_iid
+                     FROM gitlab_retrospective_approvals
+                     WHERE workspace_id = $1
+                     ORDER BY project_id ASC, merge_request_iid ASC
+                     FOR NO KEY UPDATE
+                 )
+                 UPDATE gitlab_retrospective_approvals t
                  SET retention_due_at = CASE
                      WHEN $2::integer IS NULL THEN NULL
-                     ELSE approved_at + make_interval(days => $2)
+                     ELSE t.approved_at + make_interval(days => $2)
                  END
-                 WHERE workspace_id = $1",
+                 FROM locked
+                 WHERE t.workspace_id = $1
+                   AND t.project_id = locked.project_id
+                   AND t.merge_request_iid = locked.merge_request_iid",
             )
             .bind(workspace_id)
             .bind(retention_days)
@@ -394,12 +461,22 @@ async fn bulk_update_retention_due_at(
         }
         EvidenceRetentionClass::UploadedDocuments => {
             let result = sqlx::query(
-                "UPDATE evidence_document_versions
+                "WITH locked AS MATERIALIZED (
+                     SELECT document_id, version
+                     FROM evidence_document_versions
+                     WHERE workspace_id = $1 AND tombstoned_at IS NULL
+                     ORDER BY document_id ASC, version ASC
+                     FOR NO KEY UPDATE
+                 )
+                 UPDATE evidence_document_versions v
                  SET retention_due_at = CASE
                      WHEN $2::integer IS NULL THEN NULL
-                     ELSE uploaded_at + make_interval(days => $2)
+                     ELSE v.uploaded_at + make_interval(days => $2)
                  END
-                 WHERE workspace_id = $1 AND tombstoned_at IS NULL",
+                 FROM locked
+                 WHERE v.workspace_id = $1
+                   AND v.document_id = locked.document_id
+                   AND v.version = locked.version",
             )
             .bind(workspace_id)
             .bind(retention_days)
@@ -409,14 +486,22 @@ async fn bulk_update_retention_due_at(
         }
         EvidenceRetentionClass::PeopleRecords => {
             let profiles = sqlx::query(
-                "UPDATE workspace_member_profiles
+                "WITH locked AS MATERIALIZED (
+                     SELECT member_id
+                     FROM workspace_member_profiles
+                     WHERE workspace_id = $1
+                       AND deactivated_at IS NOT NULL
+                       AND tombstoned_at IS NULL
+                     ORDER BY member_id COLLATE \"C\" ASC
+                     FOR NO KEY UPDATE
+                 )
+                 UPDATE workspace_member_profiles p
                  SET retention_due_at = CASE
                      WHEN $2::integer IS NULL THEN NULL
-                     ELSE deactivated_at + make_interval(days => $2)
+                     ELSE p.deactivated_at + make_interval(days => $2)
                  END
-                 WHERE workspace_id = $1
-                   AND deactivated_at IS NOT NULL
-                   AND tombstoned_at IS NULL",
+                 FROM locked
+                 WHERE p.workspace_id = $1 AND p.member_id = locked.member_id",
             )
             .bind(workspace_id)
             .bind(retention_days)
@@ -425,12 +510,20 @@ async fn bulk_update_retention_due_at(
             .rows_affected();
 
             let google = sqlx::query(
-                "UPDATE google_admin_accounts
+                "WITH locked AS MATERIALIZED (
+                     SELECT user_id
+                     FROM google_admin_accounts
+                     WHERE workspace_id = $1
+                     ORDER BY user_id COLLATE \"C\" ASC
+                     FOR NO KEY UPDATE
+                 )
+                 UPDATE google_admin_accounts g
                  SET retention_due_at = CASE
                      WHEN $2::integer IS NULL THEN NULL
-                     ELSE read_at + make_interval(days => $2)
+                     ELSE g.read_at + make_interval(days => $2)
                  END
-                 WHERE workspace_id = $1",
+                 FROM locked
+                 WHERE g.workspace_id = $1 AND g.user_id = locked.user_id",
             )
             .bind(workspace_id)
             .bind(retention_days)
@@ -439,12 +532,20 @@ async fn bulk_update_retention_due_at(
             .rows_affected();
 
             let hr = sqlx::query(
-                "UPDATE hr_rosters
+                "WITH locked AS MATERIALIZED (
+                     SELECT provider
+                     FROM hr_rosters
+                     WHERE workspace_id = $1
+                     ORDER BY provider COLLATE \"C\" ASC
+                     FOR NO KEY UPDATE
+                 )
+                 UPDATE hr_rosters h
                  SET retention_due_at = CASE
                      WHEN $2::integer IS NULL THEN NULL
-                     ELSE as_of + make_interval(days => $2)
+                     ELSE h.as_of + make_interval(days => $2)
                  END
-                 WHERE workspace_id = $1",
+                 FROM locked
+                 WHERE h.workspace_id = $1 AND h.provider = locked.provider",
             )
             .bind(workspace_id)
             .bind(retention_days)
@@ -456,12 +557,20 @@ async fn bulk_update_retention_due_at(
         }
         EvidenceRetentionClass::ActivityLog => {
             let result = sqlx::query(
-                "UPDATE access_events
+                "WITH locked AS MATERIALIZED (
+                     SELECT id
+                     FROM access_events
+                     WHERE workspace_id = $1
+                     ORDER BY id ASC
+                     FOR NO KEY UPDATE
+                 )
+                 UPDATE access_events a
                  SET retention_due_at = CASE
                      WHEN $2::integer IS NULL THEN NULL
-                     ELSE occurred_at + make_interval(days => $2)
+                     ELSE a.occurred_at + make_interval(days => $2)
                  END
-                 WHERE workspace_id = $1",
+                 FROM locked
+                 WHERE a.workspace_id = $1 AND a.id = locked.id",
             )
             .bind(workspace_id)
             .bind(retention_days)

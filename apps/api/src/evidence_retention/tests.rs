@@ -10471,3 +10471,1562 @@ async fn indirect_engagement_writers_reject_tombstoned_records_and_lock_for_shar
     assert_eq!(st, StatusCode::CONFLICT, "{pin_race_resp}");
     assert_eq!(pin_race_resp["error"], "evidence_tombstoned");
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn b75c_356_43_remediation_tasks_survive_tombstoning_and_open_tasks_hold_checks() {
+    use crate::{
+        connector_contract::{
+            CheckResult, Collection, CollectionRun, Coverage, Observation, Outcome, Target,
+            store as contract,
+        },
+        slack_connector::rules::ADMINS_TWO_FACTOR,
+    };
+
+    let pool = test_pool().await;
+    let (_dir, store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+
+    let record_check = |target_id: &'static str, finished: &str, outcome: Outcome| {
+        let pool = pool.clone();
+        let workspace = workspace.clone();
+        let finished = finished.parse::<DateTime<Utc>>().unwrap();
+        async move {
+            let result = CheckResult::new(
+                Collection {
+                    rule: ADMINS_TWO_FACTOR,
+                    target: Target {
+                        id: target_id.to_owned(),
+                        name: format!("Workspace {target_id}"),
+                    },
+                    run: CollectionRun {
+                        requested_scope: vec![target_id.to_owned()],
+                        window_from: None,
+                        as_of: finished,
+                        collector_version: "test-collector@1",
+                        started_at: finished,
+                        finished_at: finished,
+                    },
+                    coverage: Coverage::complete(),
+                },
+                outcome,
+                vec![Observation {
+                    key: format!("{target_id}-{outcome:?}"),
+                    label: "Observed setting".to_owned(),
+                    detail: format!("Outcome: {}", outcome.as_str()),
+                    source: target_id.to_owned(),
+                    observed_at: finished,
+                }],
+                ADMINS_TWO_FACTOR.statement.to_owned(),
+            );
+            let mut tx = pool.begin().await.unwrap();
+            let id = contract::record(&mut tx, &workspace, &result)
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+            id
+        }
+    };
+
+    let due_on = (Utc::now() + chrono::Duration::days(14))
+        .format("%Y-%m-%d")
+        .to_string();
+
+    // Case A: failing check `fail_1` opens `t_fixed`, then passing check `pass_2` auto-closes it.
+    // `fail_1` will be tombstoned while `pass_2` stays live.
+    let fail_1 = record_check("T-CASE-A", "2025-01-01T10:00:00Z", Outcome::Failed).await;
+    let (st, t_fixed_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/remediations",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "b75c-43-open-a",
+            "sourceKind": "connector_check",
+            "sourceId": fail_1,
+            "ownerMemberId": "operator",
+            "severity": "medium",
+            "dueOn": due_on,
+            "dueReason": "Fix within SLA",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{t_fixed_resp}");
+    let t_fixed_id = t_fixed_resp["id"].as_str().unwrap().to_owned();
+    let pass_2 = record_check("T-CASE-A", "2025-01-02T10:00:00Z", Outcome::Passed).await;
+
+    // Case B: failing check `fail_held` (under legal hold) opens `t_fixed_by_deleted_pass`, then
+    // `pass_deleted` auto-closes it. `pass_deleted` will be tombstoned first while `fail_held` stays live.
+    let fail_held = record_check("T-CASE-B", "2025-01-01T10:00:00Z", Outcome::Failed).await;
+    let (st, t_pass_del_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/remediations",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "b75c-43-open-b",
+            "sourceKind": "connector_check",
+            "sourceId": fail_held,
+            "ownerMemberId": "operator",
+            "severity": "medium",
+            "dueOn": due_on,
+            "dueReason": "Fix within SLA",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{t_pass_del_resp}");
+    let t_pass_del_id = t_pass_del_resp["id"].as_str().unwrap().to_owned();
+    let pass_deleted = record_check("T-CASE-B", "2025-01-02T10:00:00Z", Outcome::Passed).await;
+
+    let (st, hold_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/legal-holds",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "b75c-43-hold-fail-b",
+            "evidenceClass": "connector_receipts",
+            "recordId": fail_held,
+            "title": "Hold Case B Failure",
+            "reason": "Force proving pass to expire first",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{hold_resp}");
+
+    // Case C: unfixed failing check `fail_open` opens `t_open` with no passing check.
+    let fail_open = record_check("T-CASE-C", "2025-01-01T10:00:00Z", Outcome::Failed).await;
+    let (st, t_open_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/remediations",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "b75c-43-open-c",
+            "sourceKind": "connector_check",
+            "sourceId": fail_open,
+            "ownerMemberId": "operator",
+            "severity": "high",
+            "dueOn": due_on,
+            "dueReason": "Open issue must hold check",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{t_open_resp}");
+    let t_open_id = t_open_resp["id"].as_str().unwrap().to_owned();
+
+    // Confirm both auto-closed tasks start with NULL proof_check_id & verified_at in Postgres.
+    let pre_persisted: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM remediation_tasks
+         WHERE workspace_id = $1 AND id = ANY($2)
+           AND (proof_check_id IS NOT NULL OR verified_at IS NOT NULL)",
+    )
+    .bind(&workspace)
+    .bind(vec![
+        t_fixed_id.parse::<i64>().unwrap(),
+        t_pass_del_id.parse::<i64>().unwrap(),
+    ])
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(pre_persisted, 0);
+
+    // Backdate due_on on all three tasks into the past so any open (or resurrected!) task shows
+    // up in Needs attention (`overdueRemediations`) and My work (`overdue`).
+    sqlx::query(
+        "UPDATE remediation_tasks
+         SET due_on = '2025-01-15'
+         WHERE workspace_id = $1 AND id = ANY($2)",
+    )
+    .bind(&workspace)
+    .bind(vec![
+        t_fixed_id.parse::<i64>().unwrap(),
+        t_pass_del_id.parse::<i64>().unwrap(),
+        t_open_id.parse::<i64>().unwrap(),
+    ])
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Configure 1-day retention on connector_receipts and keep `pass_2` future-dated so ONLY
+    // `fail_1`, `fail_held`, `pass_deleted`, and `fail_open` are due.
+    let (st, rule_resp) = send_json(
+        &app,
+        Method::PUT,
+        "/api/retention/rules/connector_receipts",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "retentionDays": 1,
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{rule_resp}");
+    sqlx::query(
+        "UPDATE checks
+         SET retention_due_at = '2099-01-01T00:00:00Z'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(&pass_2)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Preview must show `fail_1` and `pass_deleted` eligible, and `fail_open` held by open_remediation.
+    let (st, preview) = send_json(
+        &app,
+        Method::GET,
+        "/api/retention/preview?evidenceClass=connector_receipts",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{preview}");
+    let eligible_ids: Vec<&str> = preview["eligible"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["recordId"].as_str())
+        .collect();
+    assert!(
+        eligible_ids.contains(&fail_1.as_str()) && eligible_ids.contains(&pass_deleted.as_str()),
+        "expected fail_1 and pass_deleted eligible: {preview}"
+    );
+    let fail_open_held = preview["held"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["recordId"] == fail_open)
+        .expect("fail_open must be held in retention preview");
+    let open_blocker = fail_open_held["blockers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["kind"] == "open_remediation")
+        .expect("fail_open must carry an open_remediation blocker");
+    assert_eq!(open_blocker["id"], t_open_id);
+    assert_eq!(
+        open_blocker["reason"],
+        "Referenced by an open remediation task"
+    );
+
+    // Run through the scheduled retention job engine.
+    let outcome = execute_retention_run(
+        &pool,
+        Some(&store),
+        ExecuteRunParams {
+            workspace_id: &workspace,
+            actor_member_id: SYSTEM_RETENTION_ACTOR,
+            trigger: DeletionTrigger::Schedule,
+            evidence_class: Some(EvidenceRetentionClass::ConnectorReceipts),
+            reason: None,
+            request_id: None,
+            request_digest: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(outcome.deleted_count, 2);
+    assert_eq!(outcome.held_count, 2);
+
+    // Verify `connector_check_records` deleted for `fail_1` and `pass_deleted`, preserved for `fail_open`.
+    let remaining_deleted_recs: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM connector_check_records
+         WHERE workspace_id = $1 AND check_id = ANY($2)",
+    )
+    .bind(&workspace)
+    .bind(vec![fail_1.clone(), pass_deleted.clone()])
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(remaining_deleted_recs, 0);
+
+    // Verify persisted `(proof_check_id, verified_at)` with `verified_by IS NULL` on both fixed tasks.
+    type PersistedTaskRow = (i64, Option<String>, Option<DateTime<Utc>>, Option<String>);
+    let persisted_rows: Vec<PersistedTaskRow> = sqlx::query_as(
+        "SELECT id, proof_check_id, verified_at, verified_by
+         FROM remediation_tasks
+         WHERE workspace_id = $1 AND id = ANY($2)
+         ORDER BY id ASC",
+    )
+        .bind(&workspace)
+        .bind(vec![
+            t_fixed_id.parse::<i64>().unwrap(),
+            t_pass_del_id.parse::<i64>().unwrap(),
+        ])
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(persisted_rows.len(), 2);
+    assert_eq!(persisted_rows[0].1.as_deref(), Some(pass_2.as_str()));
+    assert!(persisted_rows[0].2.is_some());
+    assert!(persisted_rows[0].3.is_none());
+    assert_eq!(persisted_rows[1].1.as_deref(), Some(pass_deleted.as_str()));
+    assert!(persisted_rows[1].2.is_some());
+    assert!(persisted_rows[1].3.is_none());
+
+    // 1. Needs attention: neither fixed task resurrected; `t_open` stays in overdueRemediations.
+    let (st, needs_attention) = send_json(
+        &app,
+        Method::GET,
+        "/api/workspace/readiness/needs-attention",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{needs_attention}");
+    let overdue_rem_ids: Vec<&str> = needs_attention["groups"]["overdueRemediations"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["id"].as_str())
+        .collect();
+    assert!(
+        !overdue_rem_ids.contains(&t_fixed_id.as_str()),
+        "{needs_attention}"
+    );
+    assert!(
+        !overdue_rem_ids.contains(&t_pass_del_id.as_str()),
+        "{needs_attention}"
+    );
+    assert!(
+        overdue_rem_ids.contains(&t_open_id.as_str()),
+        "{needs_attention}"
+    );
+
+    // 2. My work: neither fixed task resurrected; `t_open` stays open.
+    let (st, my_work) = send_json(&app, Method::GET, "/api/my-work", &operator, None).await;
+    assert_eq!(st, StatusCode::OK, "{my_work}");
+    let mut my_work_rem_ids = Vec::new();
+    for bucket in ["overdue", "dueSoon", "upcoming", "waiting", "noDate"] {
+        if let Some(items) = my_work["groups"][bucket]["items"].as_array() {
+            for item in items {
+                if item["kind"] == "remediation"
+                    && let Some(id) = item["id"].as_str()
+                {
+                    my_work_rem_ids.push(id.to_owned());
+                }
+            }
+        }
+    }
+    assert!(!my_work_rem_ids.contains(&t_fixed_id), "{my_work}");
+    assert!(!my_work_rem_ids.contains(&t_pass_del_id), "{my_work}");
+    assert!(my_work_rem_ids.contains(&t_open_id), "{my_work}");
+
+    // 3. Remediation tasks list: fixed tasks remain `verified`/`run` with proofCheckId + verifiedAt;
+    //    `t_open` remains `open` and its check is still readable (200 OK).
+    let (st, rem_list) = send_json(&app, Method::GET, "/api/remediations", &operator, None).await;
+    assert_eq!(st, StatusCode::OK, "{rem_list}");
+    let tasks = rem_list["tasks"].as_array().unwrap();
+    for (task_id, expected_proof) in [
+        (&t_fixed_id, &pass_2),
+        (&t_pass_del_id, &pass_deleted),
+    ] {
+        let task = tasks
+            .iter()
+            .find(|t| t["id"] == task_id.as_str())
+            .expect("fixed task must remain in /api/remediations");
+        assert_eq!(task["status"], "verified", "{task}");
+        assert_eq!(task["closedBy"], "run", "{task}");
+        assert_eq!(task["proofCheckId"], expected_proof.as_str(), "{task}");
+        assert!(task["verifiedAt"].is_string(), "{task}");
+        assert_eq!(task["overdue"], false, "{task}");
+    }
+    let open_task = tasks
+        .iter()
+        .find(|t| t["id"] == t_open_id.as_str())
+        .expect("open task must remain in /api/remediations");
+    assert_eq!(open_task["status"], "open", "{open_task}");
+
+    let (st, check_resp) = send_json(
+        &app,
+        Method::GET,
+        &format!("/api/checks/{fail_open}"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{check_resp}");
+
+    // Opening a new remediation task on a tombstoned check is refused cleanly.
+    let (st, tomb_open_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/remediations",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "b75c-43-open-tombstoned",
+            "sourceKind": "connector_check",
+            "sourceId": fail_1,
+            "ownerMemberId": "operator",
+            "severity": "medium",
+            "dueOn": due_on,
+            "dueReason": "Should fail on tombstoned check",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND, "{tomb_open_resp}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn b75c_356_44_check_redaction_locks_against_retention_and_dsr_erasure() {
+    let pool = test_pool().await;
+    let (_dir, store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+
+    insert_check_with_observation(
+        &pool,
+        &workspace,
+        "b75c-44-chk-ret",
+        "2025-01-01T10:00:00Z",
+        "alice@contoso.example",
+    )
+    .await;
+    insert_check_with_observation(
+        &pool,
+        &workspace,
+        "b75c-44-chk-dsr",
+        "2025-01-01T11:00:00Z",
+        "bob@contoso.example",
+    )
+    .await;
+
+    // Fetch revision digests without saving a receipt on `b75c-44-chk-dsr` so we exercise BOTH the
+    // existing-receipt path and the `reviews::save_receipt` path.
+    let ret_digest = fetch_check_revision_digest(&app, &operator, "b75c-44-chk-ret").await;
+    let dsr_digest = fetch_check_revision_digest(&app, &operator, "b75c-44-chk-dsr").await;
+    // Save a receipt on `b75c-44-chk-ret` by running a review disposition or reading via check redaction?
+    // Even simpler: save an explicit receipt row for `b75c-44-chk-ret` via `check_review_store::save_receipt`
+    // while leaving `b75c-44-chk-dsr` with NO receipt row!
+    let (st, ret_review) = send_json(
+        &app,
+        Method::GET,
+        "/api/checks/b75c-44-chk-ret/review",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{ret_review}");
+
+    // --- Scenario 1A: Retention run holds L2(X, CR) -> create_check_redaction waits via pg_locks ---
+    let mut tx_ret = pool.begin().await.unwrap();
+    let pid_ret: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_ret)
+        .await
+        .unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!(
+            "evidence-retention-lifecycle:{workspace}:connector_receipts"
+        ))
+        .execute(&mut *tx_ret)
+        .await
+        .unwrap();
+
+    let red_app = app.clone();
+    let red_cookie = operator.clone();
+    let red_ws = workspace.clone();
+    let red_digest = ret_digest.clone();
+    let redact_task = tokio::spawn(async move {
+        send_json(
+            &red_app,
+            Method::POST,
+            &format!("/api/checks/b75c-44-chk-ret/revisions/{red_digest}/redactions"),
+            &red_cookie,
+            Some(json!({
+                "workspaceId": red_ws,
+                "memberId": "operator",
+                "requestId": "b75c-44-red-ret",
+                "redactedFields": ["repository", "observations.detail"],
+                "reason": "Must fail with 409 when retention tombstones check",
+            })),
+        )
+        .await
+    });
+
+    assert!(
+        wait_for_pg_blocker(&pool, pid_ret, &redact_task).await,
+        "create_check_redaction must acquire L2(S, CR) and wait behind retention L2(X, CR)"
+    );
+
+    // Tombstone the check inside Tx A and commit.
+    let del_outcome = delete_record_to_tombstone(
+        &mut tx_ret,
+        DeleteRecordParams {
+            workspace_id: &workspace,
+            evidence_class: EvidenceRetentionClass::ConnectorReceipts,
+            record_id: "b75c-44-chk-ret",
+            actor_member_id: "operator",
+            trigger: DeletionTrigger::Manual,
+            reason: "Retention tombstoning during check redaction race",
+            dsr_request_id: None,
+            verify_due: false,
+            check_blockers: false,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(matches!(del_outcome, DeleteRecordOutcome::Deleted(_)));
+    tx_ret.commit().await.unwrap();
+
+    let (st, red_resp) = redact_task.await.unwrap();
+    assert_eq!(st, StatusCode::CONFLICT, "{red_resp}");
+    assert_eq!(red_resp["error"], "evidence_tombstoned");
+
+    let live_redactions: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM evidence_redactions
+         WHERE workspace_id = $1 AND check_id = 'b75c-44-chk-ret' AND tombstoned_at IS NULL",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(live_redactions, 0);
+
+    // --- Scenario 1B: Reverse direction — checks FOR SHARE held while DSR erasure runs ---
+    let (st, dsr_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/data-subject-requests",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "b75c-44-dsr-create",
+            "receivedOn": "2026-01-10",
+            "intakeChannel": "email",
+            "processingRole": "controller",
+            "requesterType": "customer_user",
+            "requestTypes": ["erasure"],
+            "summary": "Art. 17 erasure check redaction race",
+            "ownerMemberId": "operator",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{dsr_resp}");
+    let dsr_id = dsr_resp["request"]["id"].as_str().unwrap().to_owned();
+
+    // Hold FOR UPDATE on `checks` for `b75c-44-chk-dsr` (matching DSR erasure's row lock without
+    // holding L2, proving `create_check_redaction` ALSO locks `checks FOR SHARE`!).
+    let mut tx_row = pool.begin().await.unwrap();
+    let pid_row: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_row)
+        .await
+        .unwrap();
+    sqlx::query(
+        "SELECT 1 FROM checks WHERE workspace_id = $1 AND id = 'b75c-44-chk-dsr' FOR UPDATE",
+    )
+    .bind(&workspace)
+    .fetch_one(&mut *tx_row)
+    .await
+    .unwrap();
+
+    let red_app2 = app.clone();
+    let red_cookie2 = operator.clone();
+    let red_ws2 = workspace.clone();
+    let red_digest2 = dsr_digest.clone();
+    let redact_dsr_task = tokio::spawn(async move {
+        send_json(
+            &red_app2,
+            Method::POST,
+            &format!("/api/checks/b75c-44-chk-dsr/revisions/{red_digest2}/redactions"),
+            &red_cookie2,
+            Some(json!({
+                "workspaceId": red_ws2,
+                "memberId": "operator",
+                "requestId": "b75c-44-red-dsr",
+                "redactedFields": ["repository", "observations.detail"],
+                "reason": "Must block on checks FOR SHARE until DSR erasure finishes",
+            })),
+        )
+        .await
+    });
+
+    assert!(
+        wait_for_pg_blocker(&pool, pid_row, &redact_dsr_task).await,
+        "create_check_redaction must lock checks FOR SHARE and wait behind FOR UPDATE"
+    );
+
+    // Tombstone via DSR erasure trigger inside tx_row and commit.
+    let dsr_del = delete_record_to_tombstone(
+        &mut tx_row,
+        DeleteRecordParams {
+            workspace_id: &workspace,
+            evidence_class: EvidenceRetentionClass::ConnectorReceipts,
+            record_id: "b75c-44-chk-dsr",
+            actor_member_id: "operator",
+            trigger: DeletionTrigger::DsrErasure,
+            reason: "DSR erasure race",
+            dsr_request_id: Some(dsr_id.parse::<i64>().unwrap()),
+            verify_due: false,
+            check_blockers: false,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(matches!(dsr_del, DeleteRecordOutcome::Deleted(_)));
+    tx_row.commit().await.unwrap();
+
+    let (st, red_dsr_resp) = redact_dsr_task.await.unwrap();
+    assert_eq!(st, StatusCode::CONFLICT, "{red_dsr_resp}");
+    assert_eq!(red_dsr_resp["error"], "evidence_tombstoned");
+
+    // Neither live redactions NOR live unredacted review_evidence_receipts may exist for `b75c-44-chk-dsr`.
+    let live_dsr_rows: (i64, i64) = sqlx::query_as(
+        "SELECT
+             (SELECT count(*) FROM evidence_redactions
+              WHERE workspace_id = $1 AND check_id = 'b75c-44-chk-dsr' AND tombstoned_at IS NULL),
+             (SELECT count(*) FROM review_evidence_receipts
+              WHERE workspace_id = $1 AND check_id = 'b75c-44-chk-dsr' AND tombstoned_at IS NULL)",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(live_dsr_rows, (0, 0));
+
+    // Also prove real POST /api/data-subject-requests/{id}/erasure/execute blocks behind L2(S, CR)
+    // held by an active check redaction.
+    insert_check_with_observation(
+        &pool,
+        &workspace,
+        "b75c-44-chk-dsr2",
+        "2025-01-01T12:00:00Z",
+        "carol@contoso.example",
+    )
+    .await;
+    let mut tx_l2s = pool.begin().await.unwrap();
+    let pid_l2s: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_l2s)
+        .await
+        .unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))")
+        .bind(format!(
+            "evidence-retention-lifecycle:{workspace}:connector_receipts"
+        ))
+        .execute(&mut *tx_l2s)
+        .await
+        .unwrap();
+
+    let dsr_app = app.clone();
+    let dsr_cookie = operator.clone();
+    let dsr_ws = workspace.clone();
+    let dsr_id_clone = dsr_id.clone();
+    let dsr_task = tokio::spawn(async move {
+        send_json(
+            &dsr_app,
+            Method::POST,
+            &format!("/api/data-subject-requests/{dsr_id_clone}/erasure/execute"),
+            &dsr_cookie,
+            Some(json!({
+                "workspaceId": dsr_ws,
+                "memberId": "operator",
+                "requestId": "b75c-44-dsr-exec",
+                "targets": [
+                    { "evidenceClass": "connector_receipts", "recordId": "b75c-44-chk-dsr2" }
+                ],
+            })),
+        )
+        .await
+    });
+
+    assert!(
+        wait_for_pg_blocker(&pool, pid_l2s, &dsr_task).await,
+        "DSR erasure must wait on L2(X, CR) while check redaction holds L2(S, CR)"
+    );
+    tx_l2s.rollback().await.unwrap();
+    let (st, dsr_exec_resp) = dsr_task.await.unwrap();
+    assert_eq!(st, StatusCode::OK, "{dsr_exec_resp}");
+    assert_eq!(
+        dsr_exec_resp["tombstones"].as_array().unwrap().len(),
+        1,
+        "{dsr_exec_resp}"
+    );
+    let _ = store;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn b75c_356_45a_lock_order_cycle_a_rules_engagement_and_retest_no_deadlock() {
+    let pool = test_pool().await;
+    let (_dir, _store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+
+    // Insert check_z BEFORE check_a so heap-scan order is `check_z` -> `check_a` (reverse of
+    // canonical `COLLATE "C" ASC` order `check_a` -> `check_z`).
+    let check_z = "b75c-45a-check-z";
+    let check_a = "b75c-45a-check-a";
+    insert_check_with_observation(
+        &pool,
+        &workspace,
+        check_z,
+        "2026-01-10T10:00:00Z",
+        "z-observation",
+    )
+    .await;
+    insert_check_with_observation(
+        &pool,
+        &workspace,
+        check_a,
+        "2026-01-10T11:00:00Z",
+        "a-observation",
+    )
+    .await;
+
+    // --- Sub-case 1: rules::update_rule(CR) vs retest-order lock (`check_a` then `check_z`) ---
+    let mut tx_retest_sim = pool.begin().await.unwrap();
+    let pid_sim: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_retest_sim)
+        .await
+        .unwrap();
+    // Acquire `check_a` first (matching `retest::link` locking `ORDER BY id COLLATE "C" ASC`).
+    sqlx::query("SELECT id FROM checks WHERE workspace_id = $1 AND id = $2 FOR UPDATE")
+        .bind(&workspace)
+        .bind(check_a)
+        .fetch_one(&mut *tx_retest_sim)
+        .await
+        .unwrap();
+
+    let rule_app = app.clone();
+    let rule_cookie = operator.clone();
+    let rule_ws = workspace.clone();
+    let rule_task = tokio::spawn(async move {
+        send_json(
+            &rule_app,
+            Method::PUT,
+            "/api/retention/rules/connector_receipts",
+            &rule_cookie,
+            Some(json!({
+                "workspaceId": rule_ws,
+                "memberId": "operator",
+                "retentionDays": 365,
+            })),
+        )
+        .await
+    });
+
+    assert!(
+        wait_for_pg_blocker(&pool, pid_sim, &rule_task).await,
+        "rules::update_rule(CR) must block on check_a in COLLATE \"C\" ASC order"
+    );
+
+    // Request `check_z` FOR UPDATE while `rule_task` is blocked on `check_a`.
+    // Without the ordered MATERIALIZED CTE in rules.rs, heap scan visits `check_z` first -> 40P01!
+    let locked_z: String =
+        sqlx::query_scalar("SELECT id FROM checks WHERE workspace_id = $1 AND id = $2 FOR UPDATE")
+            .bind(&workspace)
+            .bind(check_z)
+            .fetch_one(&mut *tx_retest_sim)
+            .await
+            .expect("canonical lock order must prevent 40P01 between retest and rules::update_rule");
+    assert_eq!(locked_z, check_z);
+    tx_retest_sim.commit().await.unwrap();
+
+    let (st, rule_resp) = rule_task.await.unwrap();
+    assert_eq!(st, StatusCode::OK, "{rule_resp}");
+
+    // --- Sub-case 2: audit_engagement::create (selection `check_z` + nonconformity `check_a`)
+    //     vs retest-order lock (`check_a` then `check_z`) ---
+    let digest_z = fetch_check_revision_digest(&app, &operator, check_z).await;
+    let nc_id: i64 = sqlx::query_scalar(
+        "INSERT INTO nonconformities
+             (workspace_id, source_kind, check_id, discovered_on, created_by_member_id, request_id, request_digest)
+         VALUES ($1, 'failed_check', $2, '2026-01-12', 'operator', 'b75c-45a-nc', $3)
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(check_a)
+    .bind(vec![45u8; 32])
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO nonconformity_revisions
+             (workspace_id, nonconformity_id, revision, title, description, severity,
+              owner_member_id, due_on, status, revised_by_member_id, request_id, request_digest)
+         VALUES ($1, $2, 1, 'NC Check A', 'Desc', 'high', 'operator', '2030-01-01', 'open',
+                 'operator', 'b75c-45a-nc-rev', $3)",
+    )
+    .bind(&workspace)
+    .bind(nc_id)
+    .bind(vec![46u8; 32])
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let mut tx_retest_sim2 = pool.begin().await.unwrap();
+    let pid_sim2: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_retest_sim2)
+        .await
+        .unwrap();
+    sqlx::query("SELECT id FROM checks WHERE workspace_id = $1 AND id = $2 FOR UPDATE")
+        .bind(&workspace)
+        .bind(check_a)
+        .fetch_one(&mut *tx_retest_sim2)
+        .await
+        .unwrap();
+
+    let today = Utc::now().date_naive();
+    let access_end = (today + chrono::Duration::days(30)).format("%Y-%m-%d").to_string();
+    let access_start = today.format("%Y-%m-%d").to_string();
+
+    let eng_app = app.clone();
+    let eng_cookie = operator.clone();
+    let eng_ws = workspace.clone();
+    let eng_nc = nc_id.to_string();
+    let eng_task = tokio::spawn(async move {
+        send_json(
+            &eng_app,
+            Method::POST,
+            "/api/audit-engagements",
+            &eng_cookie,
+            Some(json!({
+                "workspaceId": eng_ws,
+                "memberId": "operator",
+                "requestId": "b75c-45a-eng",
+                "title": "Ordered Lock Engagement",
+                "periodFrom": "2026-01-01",
+                "periodUntil": "2026-01-31",
+                "accessStartsOn": access_start,
+                "accessEndsOn": access_end,
+                "selections": [
+                    { "kind": "check", "checkId": check_z, "evidenceRevisionDigest": digest_z }
+                ],
+                "nonconformityIds": [eng_nc],
+            })),
+        )
+        .await
+    });
+
+    assert!(
+        wait_for_pg_blocker(&pool, pid_sim2, &eng_task).await,
+        "audit_engagement::create must pre-lock check_a before check_z in one COLLATE \"C\" ASC pass"
+    );
+
+    // Without the single global pre-lock pass, `audit_engagement::create` locks `check_z` in
+    // `selections` first and then blocks on `check_a` in `nonconformities` -> instant 40P01!
+    let locked_z2: String =
+        sqlx::query_scalar("SELECT id FROM checks WHERE workspace_id = $1 AND id = $2 FOR UPDATE")
+            .bind(&workspace)
+            .bind(check_z)
+            .fetch_one(&mut *tx_retest_sim2)
+            .await
+            .expect("canonical lock order must prevent 40P01 between retest and audit_engagement::create");
+    assert_eq!(locked_z2, check_z);
+    tx_retest_sim2.commit().await.unwrap();
+
+    let (st, eng_resp) = eng_task.await.unwrap();
+    assert_eq!(st, StatusCode::CREATED, "{eng_resp}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn b75c_356_45c_platform_migration_three_way_fifo_no_deadlock() {
+    const FIXTURE_ARCHIVE: &[u8] =
+        include_bytes!("../../../web/tests/fixtures/ciso-assistant-backup-full.tar.gz");
+
+    let pool = test_pool().await;
+    let (_dir, _store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+
+    // Tx U holds L3(X, UD) — the exact rule lock held by PUT /api/retention/rules/uploaded_documents.
+    let mut tx_u = pool.begin().await.unwrap();
+    let pid_u: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_u)
+        .await
+        .unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!(
+            "evidence-retention-rule:{workspace}:uploaded_documents"
+        ))
+        .execute(&mut *tx_u)
+        .await
+        .unwrap();
+
+    // Spawn Tx M: POST /api/migrations with controls (writes access_events -> L3(S, AL)) AND
+    // evidence documents (writes evidence_document_versions -> L3(S, UD)).
+    let expected_digest = sha256_prefixed_bytes(FIXTURE_ARCHIVE);
+    let mig_path = format!(
+        "/api/migrations?workspaceId={workspace}&memberId=operator&requestId=b75c-45c-mig\
+         &sourcePlatform=ciso_assistant\
+         &fileName=ciso-assistant-backup-full.tar.gz\
+         &periodFrom=2026-07-01&periodUntil=2026-10-01\
+         &defaultClassification=confidential&defaultNextReviewOn=2027-03-01\
+         &expectedArchiveDigest={expected_digest}"
+    );
+    let mig_app = app.clone();
+    let mig_cookie = operator.clone();
+    let mig_task = tokio::spawn(async move {
+        let (st, _, bytes) = raw_request(
+            &mig_app,
+            Method::POST,
+            &mig_path,
+            &mig_cookie,
+            Some("application/gzip"),
+            FIXTURE_ARCHIVE.to_vec(),
+        )
+        .await;
+        (st, serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null))
+    });
+
+    assert!(
+        wait_for_pg_blocker(&pool, pid_u, &mig_task).await,
+        "platform_migration must acquire L3(S, UD) and block on Tx U before inserting access_events"
+    );
+
+    // Spawn Tx A: PUT /api/retention/rules/activity_log (requests L3(X, AL)).
+    // With our fix, Tx M has NOT touched L3(S, AL) yet, so Tx A completes immediately while Tx U
+    // still holds L3(X, UD). Without our fix, Tx M already holds L3(S, AL) from Loop 1, so Tx A
+    // queues behind Tx M on L3(X, AL) and Tx U's access_events insert triggers a 3-way FIFO 40P01!
+    let al_app = app.clone();
+    let al_cookie = operator.clone();
+    let al_ws = workspace.clone();
+    let al_task = tokio::spawn(async move {
+        send_json(
+            &al_app,
+            Method::PUT,
+            "/api/retention/rules/activity_log",
+            &al_cookie,
+            Some(json!({
+                "workspaceId": al_ws,
+                "memberId": "operator",
+                "retentionDays": 365,
+            })),
+        )
+        .await
+    });
+
+    // Wait deterministically until EITHER `al_task` finishes OR `al_task` is blocked in pg_locks
+    // waiting on L3(X, AL) (which happens immediately on a reverted build!).
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while std::time::Instant::now() < deadline && !al_task.is_finished() {
+        let al_blocked: bool = sqlx::query_scalar(
+            "SELECT EXISTS (
+                 SELECT 1 FROM pg_locks l
+                 WHERE NOT l.granted
+                   AND l.locktype = 'advisory'
+                   AND EXISTS (
+                       SELECT 1 FROM pg_locks h
+                       WHERE h.granted AND h.locktype = 'advisory'
+                         AND h.classid = l.classid AND h.objid = l.objid
+                         AND h.pid <> $1
+                   )
+             )",
+        )
+        .bind(pid_u)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        if al_blocked {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+
+    // Complete Tx U by inserting an access_events row (acquiring L3(S, AL) via trigger, identical to
+    // update_rule(UD)'s final record_lifecycle_event) and committing Tx U.
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind)
+         VALUES ($1, 'operator', 'signed_in')",
+    )
+    .bind(&workspace)
+    .execute(&mut *tx_u)
+    .await
+    .expect("Tx U access_events insert must not hit 3-way FIFO 40P01 deadlock");
+    tx_u.commit().await.unwrap();
+
+    let (al_st, al_resp) = al_task.await.unwrap();
+    assert_eq!(al_st, StatusCode::OK, "{al_resp}");
+
+    let (mig_st, mig_resp) = mig_task.await.unwrap();
+    assert_eq!(mig_st, StatusCode::CREATED, "{mig_resp}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn b75c_356_46_platform_migration_creates_live_version_when_tombstoned_and_locks_for_share() {
+    let pool = test_pool().await;
+    let (_dir, store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+
+    // Build a workspace-unique minimal CISO Assistant backup-full archive so the uploaded PDF's
+    // SHA-256 content digest is not shared with parallel tests in the same PostgreSQL database
+    // (allowing `cleanup_unreferenced_blobs` to genuinely unlink the blob after v1 tombstoning).
+    const CTRL_ID: &str = "40000000-0000-4000-8000-000000000001";
+    const EV_ID: &str = "50000000-0000-4000-8000-000000000001";
+    let unique_pdf = format!("%PDF-1.7\n% b75c-46 unique evidence for {workspace}\n").into_bytes();
+    let objects = vec![
+        json!({
+            "model": "core.folder",
+            "pk": "10000000-0000-4000-8000-000000000001",
+            "fields": { "name": "B75C Migration Program" }
+        }),
+        json!({
+            "model": "iam.user",
+            "pk": "20000000-0000-4000-8000-000000000001",
+            "fields": { "email": "operator@northwind.example" }
+        }),
+        json!({
+            "model": "core.appliedcontrol",
+            "pk": CTRL_ID,
+            "fields": {
+                "ref_id": "AC-01",
+                "name": "Quarterly production access review",
+                "description": "Review privileged production accounts every quarter.",
+                "status": "active",
+                "folder": "10000000-0000-4000-8000-000000000001",
+                "owner": ["20000000-0000-4000-8000-000000000001"],
+                "evidences": [EV_ID]
+            }
+        }),
+        json!({
+            "model": "core.evidence",
+            "pk": EV_ID,
+            "fields": {
+                "name": "Q3 production access review sign-off",
+                "ref_id": "EV-2026-Q3",
+                "owner": ["20000000-0000-4000-8000-000000000001"],
+                "applied_controls": [CTRL_ID],
+                "created_at": "2026-08-15T14:30:00Z"
+            }
+        }),
+        json!({
+            "model": "core.evidencerevision",
+            "pk": "51000000-0000-4000-8000-000000000001",
+            "fields": {
+                "evidence": EV_ID,
+                "version": 1,
+                "original_filename": "q3-access-review.pdf",
+                "attachment_hash": sha256_hex_bytes(&unique_pdf),
+                "created_at": "2026-08-15T14:30:00Z"
+            }
+        }),
+    ];
+    let v1_path = format!("attachments/evidence-revisions/{EV_ID}_v1_q3-access-review.pdf");
+    let backup_gz = crate::platform_migration::test_support::gzip_bytes(
+        &serde_json::to_vec(&objects).unwrap(),
+    );
+    let archive_bytes = crate::platform_migration::test_support::build_tar_gz(&[
+        ("backup.json.gz", backup_gz.as_slice()),
+        (v1_path.as_str(), unique_pdf.as_slice()),
+    ]);
+    let expected_digest = sha256_prefixed_bytes(&archive_bytes);
+    let run_migration = |app: Router, cookie: String, ws: String, req_id: &str, review_on: &str| {
+        let path = format!(
+            "/api/migrations?workspaceId={ws}&memberId=operator&requestId={req_id}\
+             &sourcePlatform=ciso_assistant\
+             &fileName=ciso-assistant-backup-full.tar.gz\
+             &periodFrom=2026-07-01&periodUntil=2026-10-01\
+             &defaultClassification=confidential&defaultNextReviewOn={review_on}\
+             &expectedArchiveDigest={expected_digest}"
+        );
+        let body = archive_bytes.clone();
+        async move {
+            let (st, _, bytes) = raw_request(
+                &app,
+                Method::POST,
+                &path,
+                &cookie,
+                Some("application/gzip"),
+                body,
+            )
+            .await;
+            (st, serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null))
+        }
+    };
+
+    // --- Sub-case A: Tombstone migrated v1, re-run migration -> must create live v2 + restore bytes ---
+    let (st, mig1) = run_migration(
+        app.clone(),
+        operator.clone(),
+        workspace.clone(),
+        "b75c-46-mig-1",
+        "2027-03-01",
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{mig1}");
+
+    let (doc_id, ctrl_id, orig_digest): (i64, i64, String) = sqlx::query_as(
+        "SELECT p.document_id, p.control_id, v.content_digest
+         FROM control_document_pins p
+         JOIN evidence_document_versions v
+           ON (v.workspace_id, v.document_id, v.version)
+            = (p.workspace_id, p.document_id, p.document_version)
+         WHERE p.workspace_id = $1
+         ORDER BY p.id ASC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let (st, _, orig_bytes) = raw_request(
+        &app,
+        Method::GET,
+        &format!("/api/documents/{doc_id}/versions/1/download"),
+        &operator,
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(!orig_bytes.is_empty());
+
+    // Revise the control so v1 is no longer pinned to the current revision, then tombstone v1.
+    revise_control(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        &ctrl_id.to_string(),
+        1,
+        "b75c-46-rev-ctrl",
+        "Access Control Policy rev 2",
+    )
+    .await;
+    let (st, rule_resp) = send_json(
+        &app,
+        Method::PUT,
+        "/api/retention/rules/uploaded_documents",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "retentionDays": 1,
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{rule_resp}");
+    sqlx::query(
+        "UPDATE evidence_document_versions
+         SET uploaded_at = '2025-01-01T00:00:00Z', retention_due_at = '2025-01-02T00:00:00Z'
+         WHERE workspace_id = $1 AND document_id = $2 AND version = 1",
+    )
+    .bind(&workspace)
+    .bind(doc_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (st, run_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/run",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "b75c-46-tombstone-v1",
+            "evidenceClass": "uploaded_documents",
+            "reason": "Tombstone v1 before re-migration",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{run_resp}");
+    assert_eq!(run_resp["deletedCount"], 1, "{run_resp}");
+    assert!(
+        store.read(&orig_digest).await.is_err(),
+        "blob must be unlinked after v1 is tombstoned"
+    );
+
+    // Re-run migration with distinct option (defaultNextReviewOn=2027-03-02) so it re-executes
+    // against the existing document whose v1 is now tombstoned.
+    let (st, mig2) = run_migration(
+        app.clone(),
+        operator.clone(),
+        workspace.clone(),
+        "b75c-46-mig-2",
+        "2027-03-02",
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{mig2}");
+
+    let v2_tombstoned: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT tombstoned_at FROM evidence_document_versions
+         WHERE workspace_id = $1 AND document_id = $2 AND version = 2",
+    )
+    .bind(&workspace)
+    .bind(doc_id)
+    .fetch_one(&pool)
+    .await
+    .expect("migration must create live v2 when v1 is tombstoned");
+    assert!(v2_tombstoned.is_none());
+
+    let pinned_v2: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM control_document_pins
+         WHERE workspace_id = $1 AND control_id = $2 AND document_id = $3 AND document_version = 2",
+    )
+    .bind(&workspace)
+    .bind(ctrl_id)
+    .bind(doc_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(pinned_v2, 1, "new live v2 must be pinned to the control");
+
+    let (st, _, v2_bytes) = raw_request(
+        &app,
+        Method::GET,
+        &format!("/api/documents/{doc_id}/versions/2/download"),
+        &operator,
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(v2_bytes, orig_bytes);
+
+    let (st, _, v1_err_bytes) = raw_request(
+        &app,
+        Method::GET,
+        &format!("/api/documents/{doc_id}/versions/1/download"),
+        &operator,
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    let v1_err: Value = serde_json::from_slice(&v1_err_bytes).unwrap();
+    assert_eq!(v1_err["error"], "evidence_tombstoned");
+
+    // --- Sub-case B: pg_locks race — retention holds L2(X, UD), tombstones v2 while mig3 waits ---
+    revise_control(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        &ctrl_id.to_string(),
+        2,
+        "b75c-46-rev-ctrl-3",
+        "Access Control Policy rev 3",
+    )
+    .await;
+    sqlx::query(
+        "UPDATE evidence_document_versions
+         SET uploaded_at = '2025-01-01T00:00:00Z', retention_due_at = '2025-01-02T00:00:00Z'
+         WHERE workspace_id = $1 AND document_id = $2 AND version = 2",
+    )
+    .bind(&workspace)
+    .bind(doc_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let mut tx_ret = pool.begin().await.unwrap();
+    let pid_ret: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_ret)
+        .await
+        .unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!(
+            "evidence-retention-lifecycle:{workspace}:uploaded_documents"
+        ))
+        .execute(&mut *tx_ret)
+        .await
+        .unwrap();
+
+    let mig3_task = tokio::spawn(run_migration(
+        app.clone(),
+        operator.clone(),
+        workspace.clone(),
+        "b75c-46-mig-3",
+        "2027-03-03",
+    ));
+
+    assert!(
+        wait_for_pg_blocker(&pool, pid_ret, &mig3_task).await,
+        "platform_migration must acquire L2(S, UD) and wait behind concurrent retention L2(X, UD)"
+    );
+
+    let del_v2 = delete_record_to_tombstone(
+        &mut tx_ret,
+        DeleteRecordParams {
+            workspace_id: &workspace,
+            evidence_class: EvidenceRetentionClass::UploadedDocuments,
+            record_id: &format!("{doc_id}:v2"),
+            actor_member_id: "operator",
+            trigger: DeletionTrigger::Manual,
+            reason: "Concurrent tombstone during migration race",
+            dsr_request_id: None,
+            verify_due: true,
+            check_blockers: true,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(matches!(del_v2, DeleteRecordOutcome::Deleted(_)));
+    tx_ret.commit().await.unwrap();
+
+    let (st, mig3) = mig3_task.await.unwrap();
+    assert_eq!(st, StatusCode::CREATED, "{mig3}");
+
+    // Migration saw v2 tombstoned after L2(S, UD) unblocked and created live v3 with bytes!
+    let (st, _, v3_bytes) = raw_request(
+        &app,
+        Method::GET,
+        &format!("/api/documents/{doc_id}/versions/3/download"),
+        &operator,
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(v3_bytes, orig_bytes);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn b75c_356_55_tombstone_race_returns_409_in_text_redaction_and_github_window_sample() {
+    use std::num::NonZeroU64;
+
+    let pool = test_pool().await;
+    let (_dir, store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+
+    // --- Sub-case A: github_window_sample with a tombstoned check whose capture row was deleted ---
+    let mut tx = pool.begin().await.unwrap();
+    let captured = crate::github_store::store_capture(
+        &mut tx,
+        Some(&store),
+        &workspace,
+        &crate::github_transport::Repository {
+            owner: "acme",
+            name: "window-repo",
+        },
+        NonZeroU64::new(55).unwrap(),
+        deterministic_github_capture(),
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let check_id = captured.check_id;
+    let check_digest = fetch_check_revision_digest(&app, &operator, &check_id).await;
+
+    sqlx::query(
+        "INSERT INTO github_collection_checkpoints (workspace_id, installation_id, repository_id)
+         VALUES ($1, 7, 901) ON CONFLICT DO NOTHING",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let run_id: String = sqlx::query_scalar(
+        "INSERT INTO github_collection_runs
+             (workspace_id, installation_id, repository_id, window_from, window_until, captured, check_ids, failure)
+         VALUES ($1, 7, 901, '2025-11-24T00:00:00Z', '2025-11-26T00:00:00Z', 1, $2, NULL)
+         RETURNING id::text",
+    )
+    .bind(&workspace)
+    .bind(vec![check_id.clone()])
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    // Tombstone the check via retention (which hard-deletes `github_change_captures`).
+    let (st, rule_resp) = send_json(
+        &app,
+        Method::PUT,
+        "/api/retention/rules/connector_receipts",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "retentionDays": 1,
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{rule_resp}");
+    sqlx::query(
+        "UPDATE checks
+         SET checked_at = '2025-01-01T00:00:00Z', retention_due_at = '2025-01-02T00:00:00Z'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(&check_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (st, run_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/run",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "b75c-55-tomb-gh",
+            "evidenceClass": "connector_receipts",
+            "reason": "Tombstone GitHub capture",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{run_resp}");
+    assert_eq!(run_resp["deletedCount"], 1, "{run_resp}");
+
+    // Pinning this window sample in a new engagement must return 409 evidence_tombstoned (NOT 400).
+    let today = Utc::now().date_naive();
+    let (st, eng_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/audit-engagements",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "b75c-55-eng-gh",
+            "title": "Tombstoned Window Engagement",
+            "periodFrom": "2025-11-01",
+            "periodUntil": "2025-12-01",
+            "accessStartsOn": today.format("%Y-%m-%d").to_string(),
+            "accessEndsOn": (today + chrono::Duration::days(30)).format("%Y-%m-%d").to_string(),
+            "selections": [],
+            "githubWindowSample": {
+                "collectionRunId": run_id,
+                "samples": [
+                    { "checkId": check_id, "evidenceRevisionDigest": check_digest }
+                ],
+            },
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{eng_resp}");
+    assert_eq!(eng_resp["error"], "evidence_tombstoned", "{eng_resp}");
+
+    // --- Sub-case B: text redaction on tombstoned doc with unlinked blob -> 409 evidence_tombstoned,
+    //     while a live doc with missing blob still reports 500 document_unavailable ---
+    let tomb_bytes = format!("Contact alice@example.com ({workspace}) for details\n").into_bytes();
+    let live_bytes = format!("Contact bob@example.com ({workspace}) for details\n").into_bytes();
+    let txt_tomb = upload_document(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        "b75c-55-doc-tomb",
+        "TombstonedNote",
+        "note-tomb.txt",
+        "text/plain",
+        &tomb_bytes,
+    )
+    .await;
+    let txt_live = upload_document(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        "b75c-55-doc-live",
+        "MissingBlobNote",
+        "note-live.txt",
+        "text/plain",
+        &live_bytes,
+    )
+    .await;
+
+    // Tombstone `txt_tomb` via retention (unlinks its blob).
+    let (st, _) = send_json(
+        &app,
+        Method::PUT,
+        "/api/retention/rules/uploaded_documents",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "retentionDays": 1,
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    sqlx::query(
+        "UPDATE evidence_document_versions
+         SET uploaded_at = '2025-01-01T00:00:00Z', retention_due_at = '2025-01-02T00:00:00Z'
+         WHERE workspace_id = $1 AND document_id = $2",
+    )
+    .bind(&workspace)
+    .bind(txt_tomb.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (st, run_doc) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/run",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "b75c-55-tomb-doc",
+            "evidenceClass": "uploaded_documents",
+            "reason": "Tombstone text doc",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{run_doc}");
+    assert_eq!(run_doc["deletedCount"], 1, "{run_doc}");
+
+    let (st, tomb_red_resp) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/documents/{txt_tomb}/versions/1/redactions/text"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "b75c-55-red-tomb",
+            "redactTerms": ["alice@example.com"],
+            "redactedFields": ["email"],
+            "reason": "Tombstoned doc must return 409",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{tomb_red_resp}");
+    assert_eq!(tomb_red_resp["error"], "evidence_tombstoned", "{tomb_red_resp}");
+
+    // Delete `txt_live`'s blob directly from disk while keeping `tombstoned_at IS NULL` -> 500.
+    let live_digest: String = sqlx::query_scalar(
+        "SELECT content_digest FROM evidence_document_versions
+         WHERE workspace_id = $1 AND document_id = $2 AND version = 1",
+    )
+    .bind(&workspace)
+    .bind(txt_live.parse::<i64>().unwrap())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    store.remove(&live_digest).await.unwrap();
+
+    let (st, live_missing_resp) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/documents/{txt_live}/versions/1/redactions/text"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "b75c-55-red-live-missing",
+            "redactTerms": ["bob@example.com"],
+            "redactedFields": ["email"],
+            "reason": "Non-tombstoned missing blob must still report 500",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::INTERNAL_SERVER_ERROR, "{live_missing_resp}");
+    assert_eq!(
+        live_missing_resp["error"], "document_unavailable",
+        "{live_missing_resp}"
+    );
+}

@@ -136,9 +136,6 @@ pub async fn record(
     if let Ok(found) = &collection.administrators {
         roster::record_discovery(connection, workspace, found).await?;
     }
-    if let Ok(accounts) = &collection.accounts {
-        roster::record_accounts(connection, workspace, accounts).await?;
-    }
     let snapshot = roster::read(connection, workspace).await?;
     let expected = snapshot.expected();
     let differences = snapshot.differences(collection.administrators.as_deref().ok());
@@ -186,6 +183,11 @@ pub async fn record(
     let check_id = store::record(connection, workspace, &assessment.result)
         .await
         .map_err(|_| RecordError::Check)?;
+    // Record `google_admin_accounts` (PR.2) after `checks` (CR.0) and before `access_events`
+    // (AL.0) for defense-in-depth adherence to the canonical CR -> PR -> AL lock order.
+    if let Ok(accounts) = &collection.accounts {
+        roster::record_accounts(connection, workspace, accounts).await?;
+    }
     health::record(connection, workspace, Provider::GoogleWorkspace, health).await?;
     let (member, trigger_name) = match trigger {
         Trigger::Consent { member } => (Some(member), "consent"),

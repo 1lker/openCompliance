@@ -78,7 +78,8 @@ pub async fn link(
         if target.evidence_revision_digest != *digest {
             return Err(conflict(ErrorCode::RevisionChanged));
         }
-        // The verifier locks the remediation first. Lock both check rows afterwards, in ID order.
+        // The verifier locks the remediation first. Lock both check rows afterwards in canonical
+        // COLLATE "C" ASC order (CR.0 in `open_compliance_audit::evidence_retention::engine`).
         let proof =
             remediations::lock_verified_retest(&mut tx, &member.workspace_id, remediation_id, &id)
                 .await
@@ -88,7 +89,7 @@ pub async fn link(
                 })?
                 .ok_or_else(|| conflict(ErrorCode::RemediationNotVerified))?;
         let locked: Vec<String> = sqlx::query_scalar(
-            "SELECT id FROM checks WHERE workspace_id=$1 AND id=ANY($2) ORDER BY id FOR UPDATE",
+            "SELECT id FROM checks WHERE workspace_id=$1 AND id=ANY($2) ORDER BY id COLLATE \"C\" ASC FOR UPDATE",
         )
         .bind(&member.workspace_id)
         .bind([id.as_str(), proof.check_id.as_str()].as_slice())

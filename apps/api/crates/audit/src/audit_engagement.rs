@@ -916,6 +916,153 @@ pub async fn create(
     )
     .await
     .map_err(errors::database_unavailable)?;
+    let doc_pin_ids = input
+        .document_version_selections
+        .iter()
+        .map(|selection| positive_id(&selection.pin_id))
+        .collect::<Result<Vec<_>, _>>()?;
+    let vendor_ids = input
+        .vendor_ids
+        .iter()
+        .map(|id| positive_id(id))
+        .collect::<Result<Vec<_>, _>>()?;
+    let nonconformity_ids = input
+        .nonconformity_ids
+        .iter()
+        .map(|id| positive_id(id))
+        .collect::<Result<Vec<_>, _>>()?;
+
+    // Global canonical L4 pre-lock passes (CR.0 -> CR.1 -> UD.0) per `evidence_retention::engine`,
+    // strictly BEFORE `period::refusals` (which invokes `pin_check` / `document_versions::governing`
+    // in input order), so every check, capture, and document version attached across selections,
+    // statements, GitHub samples, vendors, and nonconformities is locked once in ascending PK order.
+    let mut direct_check_ids: Vec<String> = input
+        .selections
+        .iter()
+        .filter_map(|selection| match selection {
+            AuditSelection::Check { check_id, .. } => Some(check_id.clone()),
+            AuditSelection::Report { .. } => None,
+        })
+        .collect();
+    let mut github_run_id: Option<i64> = None;
+    if let Some(sample) = input.github_window_sample.as_ref()
+        && let Ok(value) = serde_json::to_value(sample)
+    {
+        if let Some(run_id_str) = value
+            .get("collectionRunId")
+            .and_then(serde_json::Value::as_str)
+            && let Ok(parsed) = positive_id(run_id_str)
+        {
+            github_run_id = Some(parsed);
+        }
+        if let Some(samples) = value.get("samples").and_then(serde_json::Value::as_array) {
+            for item in samples {
+                if let Some(check_id) = item.get("checkId").and_then(serde_json::Value::as_str) {
+                    direct_check_ids.push(check_id.to_owned());
+                }
+            }
+        }
+    }
+    if !direct_check_ids.is_empty()
+        || statement_id.is_some()
+        || !nonconformity_ids.is_empty()
+        || github_run_id.is_some()
+    {
+        sqlx::query(
+            "SELECT c.id
+             FROM checks c
+             WHERE c.workspace_id = $1
+               AND (
+                   c.id = ANY($2::text[])
+                   OR ($3::bigint IS NOT NULL AND c.id IN (
+                       SELECT asrl.check_id FROM applicability_statement_receipt_links asrl
+                       WHERE asrl.workspace_id = $1 AND asrl.statement_id = $3
+                   ))
+                   OR (cardinality($4::bigint[]) > 0 AND c.id IN (
+                       SELECT nc.check_id FROM nonconformities nc
+                       WHERE nc.workspace_id = $1 AND nc.id = ANY($4) AND nc.check_id IS NOT NULL
+                   ))
+                   OR ($5::bigint IS NOT NULL AND c.id IN (
+                       SELECT unnest(gcr.check_ids) FROM github_collection_runs gcr
+                       WHERE gcr.workspace_id = $1 AND gcr.id = $5 AND gcr.captured <= $6
+                   ))
+               )
+             ORDER BY c.id COLLATE \"C\" ASC
+             FOR SHARE OF c",
+        )
+        .bind(&member.workspace_id)
+        .bind(&direct_check_ids)
+        .bind(statement_id)
+        .bind(&nonconformity_ids)
+        .bind(github_run_id)
+        .bind(MAX_SELECTIONS as i64)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
+    if let Some(run_id) = github_run_id {
+        sqlx::query(
+            "SELECT g.check_id
+             FROM github_change_captures g
+             WHERE g.workspace_id = $1
+               AND g.check_id IN (
+                   SELECT unnest(gcr.check_ids) FROM github_collection_runs gcr
+                   WHERE gcr.workspace_id = $1 AND gcr.id = $2 AND gcr.captured <= $3
+               )
+             ORDER BY g.check_id COLLATE \"C\" ASC
+             FOR SHARE OF g",
+        )
+        .bind(&member.workspace_id)
+        .bind(run_id)
+        .bind(MAX_SELECTIONS as i64)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
+    if !doc_pin_ids.is_empty() || !vendor_ids.is_empty() || !nonconformity_ids.is_empty() {
+        sqlx::query(
+            "SELECT v.document_id, v.version
+             FROM evidence_document_versions v
+             WHERE v.workspace_id = $1
+               AND (v.document_id, v.version) IN (
+                   SELECT p.document_id, p.document_version
+                   FROM control_document_pins p
+                   WHERE p.workspace_id = $1 AND p.id = ANY($2::bigint[])
+                   UNION
+                   SELECT vr.report_document_id, vr.report_version
+                   FROM vendor_reviews vr
+                   WHERE vr.workspace_id = $1 AND vr.vendor_id = ANY($3::bigint[])
+                     AND vr.report_document_id IS NOT NULL AND vr.report_version IS NOT NULL
+                   UNION
+                   SELECT vr.questionnaire_document_id, vr.questionnaire_version
+                   FROM vendor_reviews vr
+                   WHERE vr.workspace_id = $1 AND vr.vendor_id = ANY($3::bigint[])
+                     AND vr.questionnaire_document_id IS NOT NULL
+                     AND vr.questionnaire_version IS NOT NULL
+                   UNION
+                   SELECT vr.certificate_document_id, vr.certificate_version
+                   FROM vendor_reviews vr
+                   WHERE vr.workspace_id = $1 AND vr.vendor_id = ANY($3::bigint[])
+                     AND vr.certificate_document_id IS NOT NULL
+                     AND vr.certificate_version IS NOT NULL
+                   UNION
+                   SELECT ner.evidence_document_id, ner.evidence_document_version
+                   FROM nonconformity_effectiveness_reviews ner
+                   WHERE ner.workspace_id = $1 AND ner.nonconformity_id = ANY($4::bigint[])
+                     AND ner.evidence_document_id IS NOT NULL
+                     AND ner.evidence_document_version IS NOT NULL
+               )
+             ORDER BY v.document_id ASC, v.version ASC
+             FOR SHARE OF v",
+        )
+        .bind(&member.workspace_id)
+        .bind(&doc_pin_ids)
+        .bind(&vendor_ids)
+        .bind(&nonconformity_ids)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
     period::refusals(&state, &mut tx, &member, records, engagement.window()).await?;
     let mut seen_rosters =
         std::collections::HashSet::with_capacity(input.policy_roster_selections.len());
@@ -992,11 +1139,6 @@ pub async fn create(
     {
         return Err(selection_unavailable());
     }
-    let nonconformity_ids = input
-        .nonconformity_ids
-        .iter()
-        .map(|id| positive_id(id))
-        .collect::<Result<Vec<_>, _>>()?;
     if !governance_records::attach_nonconformities(&mut tx, &engagement, &nonconformity_ids).await?
     {
         return Err(selection_unavailable());

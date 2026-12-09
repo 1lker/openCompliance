@@ -1,11 +1,12 @@
 //! Unified transactional blocker evaluation and per-record retention status endpoint.
 //!
-//! Evaluates all 5 holder categories for any record (whether expired or not):
+//! Evaluates all 6 holder categories for any record (whether expired or not):
 //! 1. Control pins, evidence links, and evidence request submissions (`ControlPin`)
 //! 2. Open audit engagements (`completed_at IS NULL AND revoked_at IS NULL`) (`OpenEngagement`)
 //! 3. Active Trust Center publications (`withdrawn_at IS NULL`) (`TrustCenterPublication`)
 //! 4. Active legal holds (`released_at IS NULL`) (`LegalHold`)
 //! 5. Active workspace memberships / expected Google Workspace admin roster entries (`ActiveMember`)
+//! 6. Open remediation tasks referencing a failing connector check (`OpenRemediation`)
 
 use axum::{
     Json,
@@ -267,6 +268,33 @@ pub async fn evaluate_blockers(
                         id: row.id,
                         label: row.label,
                         reason: Some("Selected in an open audit engagement".to_owned()),
+                    });
+                }
+
+                let open_tasks: Vec<IdLabelRow> = sqlx::query_as(&format!(
+                    "SELECT task.id::text AS id,
+                            ('Remediation task #' || task.id::text) AS label
+                     FROM remediation_tasks task
+                     WHERE task.workspace_id = $1
+                       AND {task_open}
+                       AND (
+                           task.failure_check_id = $2
+                           OR task.first_failure_check_id = $2
+                           OR (task.source_kind = 'review_disposition' AND task.source_id = $2)
+                       )
+                     ORDER BY task.id ASC",
+                    task_open = crate::checks::TASK_OPEN,
+                ))
+                .bind(workspace_id)
+                .bind(check_id)
+                .fetch_all(&mut *connection)
+                .await?;
+                for row in open_tasks {
+                    blockers.push(RetentionBlocker {
+                        kind: BlockerKind::OpenRemediation,
+                        id: row.id,
+                        label: row.label,
+                        reason: Some("Referenced by an open remediation task".to_owned()),
                     });
                 }
             }
