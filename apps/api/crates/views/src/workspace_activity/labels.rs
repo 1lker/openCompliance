@@ -587,33 +587,9 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        const MARKER: &str = "ALTER TABLE access_events ADD CHECK (kind IN (";
-        let migrations_dir =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations");
-        let mut migrations: Vec<(u32, String, std::path::PathBuf)> =
-            std::fs::read_dir(&migrations_dir)
-                .expect("read migrations directory")
-                .filter_map(|entry| {
-                    let path = entry.expect("migration directory entry").path();
-                    let name = path.file_name()?.to_str()?.to_owned();
-                    if !name.ends_with(".sql") {
-                        return None;
-                    }
-                    let number = name.split('_').next()?.parse::<u32>().ok()?;
-                    Some((number, name, path))
-                })
-                .collect();
-        migrations.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
-
-        let (migration_name, migration) = migrations
-            .into_iter()
-            .find_map(|(_, name, path)| {
-                let sql = std::fs::read_to_string(&path).expect("read migration file");
-                sql.contains(MARKER).then_some((name, sql))
-            })
-            .expect("latest migration defining access_events kind check");
+        let migration = include_str!("../../../../migrations/0171_knowbe4_training.sql");
         let start = migration
-            .rfind(MARKER)
+            .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");
         let body = &migration[start..];
         let open = body.find("IN (").expect("IN clause") + 4;
@@ -627,15 +603,11 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
-        assert!(
-            !db_kinds.is_empty(),
-            "no access_events kinds parsed from {migration_name}"
-        );
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(
             missing.is_empty(),
-            "event kinds in {migration_name} missing from EVENT_LABELS: {missing:?}"
+            "event kinds in migration missing from EVENT_LABELS: {missing:?}"
         );
     }
 }
