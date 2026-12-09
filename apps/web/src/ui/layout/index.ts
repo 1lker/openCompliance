@@ -34,6 +34,7 @@ export {
   TabPanel,
   TableRowButton,
   TightStack,
+  TruncatedMachineValue,
   WrapButton,
 } from "./TextHelpers";
 export { Region } from "../Region";

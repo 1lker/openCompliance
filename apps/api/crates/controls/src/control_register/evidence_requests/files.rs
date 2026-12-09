@@ -176,13 +176,14 @@ pub(super) async fn submittable_version(
     document: i64,
     version: i32,
 ) -> Result<String, AppError> {
-    sqlx::query_scalar::<_, String>(
-        "SELECT stored.content_digest FROM evidence_document_versions stored
+    let (digest, tombstoned_at): (String, Option<chrono::DateTime<chrono::Utc>>) = sqlx::query_as(
+        "SELECT stored.content_digest, stored.tombstoned_at FROM evidence_document_versions stored
          WHERE (stored.workspace_id,stored.document_id,stored.version)=($1,$2,$3)
            AND ($4 OR (stored.uploaded_by_member_id=$5 AND EXISTS (
                SELECT 1 FROM control_evidence_request_documents belongs
                WHERE (belongs.workspace_id,belongs.document_id,belongs.control_id,belongs.evidence_request_id)
-                   =(stored.workspace_id,stored.document_id,$6,$7))))",
+                   =(stored.workspace_id,stored.document_id,$6,$7))))
+         FOR SHARE OF stored",
     )
     .bind(&member.workspace_id)
     .bind(document)
@@ -194,5 +195,9 @@ pub(super) async fn submittable_version(
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)?
-    .ok_or_else(not_found)
+    .ok_or_else(not_found)?;
+    if tombstoned_at.is_some() {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
+    Ok(digest)
 }

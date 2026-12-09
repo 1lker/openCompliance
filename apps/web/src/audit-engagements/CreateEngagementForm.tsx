@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
+import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
@@ -67,6 +68,7 @@ import {
   type AuditSelection,
   type PeriodRecord,
   type RecordPeriod,
+  type RestrictedExportClass,
 } from "./types";
 import { useAssuranceChoices } from "./useAssuranceChoices";
 import { useReviewerDirectory } from "./useReviewerDirectory";
@@ -281,6 +283,7 @@ function CreateEngagementForm({
   const [periodDates, setPeriodFrom, setPeriodUntil] = usePeriodDates();
   const [accessStartsOn, setAccessStartsOn] = useState("");
   const [accessEndsOn, setAccessEndsOn] = useState("");
+  const [restrictedExportClasses, setRestrictedExportClasses] = useState<RestrictedExportClass[]>([]);
   const [pinned, setPinned] = useState<EvidenceSelectionBundle>(emptyEvidenceSelectionBundle);
   const [policyVersions, setPolicyVersions] = useState<SelectedPolicyVersionPin[]>([]);
   const [policyRosters, setPolicyRosters] = useState<SelectedPolicyRosterPin[]>([]);
@@ -580,9 +583,14 @@ function CreateEngagementForm({
     && pendingCheckCount === 0
     && effectiveCount <= MAX_ENGAGEMENT_SELECTIONS
     && windowValid;
+  const canonicalRestrictedClasses = useMemo(
+    () => [...restrictedExportClasses].sort(),
+    [restrictedExportClasses],
+  );
   const isDirty = title !== "" || leadMemberId !== undefined || firm !== "" || assurance.type !== undefined
     || assurance.pack !== undefined || assurance.scopeEntries.length > 0 || asOfOn !== "" || periodDates.from !== ""
-    || periodDates.until !== "" || accessStartsOn !== "" || accessEndsOn !== "" || effectiveCount > 0;
+    || periodDates.until !== "" || accessStartsOn !== "" || accessEndsOn !== "" || restrictedExportClasses.length > 0
+    || effectiveCount > 0;
   const missing = [
     !titleValid && "a title",
     !assuranceValid && "the audit type",
@@ -631,6 +639,7 @@ function CreateEngagementForm({
         ...(sortedRiskSnapshotIds.length ? { riskSnapshotIds: sortedRiskSnapshotIds } : {}),
         githubWindowSample: canonicalWindow,
         documentVersionSelections: canonicalDocumentSelections,
+        restrictedExportClasses: canonicalRestrictedClasses,
       }),
     [
       access.memberId,
@@ -644,6 +653,7 @@ function CreateEngagementForm({
       canonicalPolicyRosterSelections,
       canonicalPolicyVersionSelections,
       canonicalProwlerSelections,
+      canonicalRestrictedClasses,
       canonicalSelections,
       canonicalWindow,
       firm,
@@ -704,6 +714,7 @@ function CreateEngagementForm({
           ...(sortedRiskSnapshotIds.length ? { riskSnapshotIds: sortedRiskSnapshotIds } : {}),
           ...(canonicalWindow ? { githubWindowSample: canonicalWindow } : {}),
           ...(canonicalDocumentSelections.length ? { documentVersionSelections: canonicalDocumentSelections } : {}),
+          ...(canonicalRestrictedClasses.length ? { restrictedExportClasses: canonicalRestrictedClasses } : {}),
         },
         withRequestTimeout(signal),
       );
@@ -887,6 +898,17 @@ function CreateEngagementForm({
         isOptional
         isDisabled={submitting || reviewerOptions.length === 0}
       />
+
+      <CheckboxList
+        label="Restrict export to redacted derivatives"
+        description="Optional. When enabled, reviewers and handoff packages receive redacted derivatives only for the chosen record types."
+        value={restrictedExportClasses}
+        onChange={(values) => setRestrictedExportClasses(values as RestrictedExportClass[])}
+        isDisabled={submitting}
+      >
+        <CheckboxListItem value="document_versions" label="Uploaded documents" />
+        <CheckboxListItem value="check_receipts" label="Connector check receipts" />
+      </CheckboxList>
 
       <Divider />
 

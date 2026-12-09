@@ -245,7 +245,8 @@ pub async fn save_profile(
              display_name = EXCLUDED.display_name, contact_email = EXCLUDED.contact_email,
              created_by_member_id = EXCLUDED.created_by_member_id,
              created_at = statement_timestamp(),
-             deactivated_by_member_id = NULL, deactivated_at = NULL",
+             deactivated_by_member_id = NULL, deactivated_at = NULL,
+             retention_due_at = NULL, tombstoned_at = NULL",
     )
     .bind(workspace)
     .bind(member)
@@ -444,7 +445,8 @@ pub async fn end_access(
          VALUES ($1, $2, $3, statement_timestamp())
          ON CONFLICT (workspace_id, member_id) DO UPDATE SET
              deactivated_by_member_id = EXCLUDED.deactivated_by_member_id,
-             deactivated_at = EXCLUDED.deactivated_at",
+             deactivated_at = EXCLUDED.deactivated_at,
+             tombstoned_at = NULL",
     )
     .bind(workspace)
     .bind(member)
@@ -479,12 +481,15 @@ pub(crate) async fn page(
 ) -> Result<Vec<MemberRow>, sqlx::Error> {
     sqlx::query_as(
         "SELECT member_id, display_name, contact_email, role, presets,
-                deactivated_at, identity_linked, code_expires_at, last_signed_in_at
+                deactivated_at, identity_linked, code_expires_at, last_signed_in_at,
+                retention_due_at, tombstoned_at
          FROM (
              SELECT COALESCE(m.member_id, p.member_id) AS member_id,
                     p.display_name, p.contact_email, m.role,
                     COALESCE(m.presets, '{}') AS presets,
                     CASE WHEN m.member_id IS NULL THEN p.deactivated_at END AS deactivated_at,
+                    CASE WHEN m.member_id IS NULL THEN p.retention_due_at END AS retention_due_at,
+                    CASE WHEN m.member_id IS NULL THEN p.tombstoned_at END AS tombstoned_at,
                     EXISTS (
                         SELECT 1 FROM oidc_identities i
                         WHERE i.workspace_id = $1 AND i.member_id = m.member_id

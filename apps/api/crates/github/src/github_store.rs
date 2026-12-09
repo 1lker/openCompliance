@@ -287,15 +287,32 @@ pub async fn store_example(
     .await
 }
 
-async fn store(
-    transaction: &mut Transaction<'_, Postgres>,
-    evidence_store: Option<&EvidenceStore>,
+pub(crate) struct PreparedCapture {
+    number: NonZeroU64,
+    record: Record,
+    encoded: String,
+    check_id: String,
+    identity: serde_json::Value,
+    outcome: Outcome,
+    coverage: connector_contract::Coverage,
+    status: &'static str,
+    title: String,
+    description: String,
+}
+
+impl PreparedCapture {
+    pub(crate) fn check_id(&self) -> &str {
+        &self.check_id
+    }
+}
+
+pub(crate) fn prepare_capture(
     workspace: &str,
     repository: &Repository<'_>,
     number: NonZeroU64,
     capture: Capture,
     source: Option<&'static str>,
-) -> Result<StoredCapture, StoreError> {
+) -> Result<PreparedCapture, StoreError> {
     if workspace == DEMO_WORKSPACE {
         return Err(StoreError::DemoWorkspace);
     }
@@ -344,93 +361,236 @@ async fn store(
             format!("Approval evidence for GitHub pull request #{number}."),
         )
     };
+    Ok(PreparedCapture {
+        number,
+        record,
+        encoded,
+        check_id,
+        identity,
+        outcome,
+        coverage,
+        status,
+        title,
+        description,
+    })
+}
 
-    let mut write = transaction.begin().await?;
-    let recorded_at = sqlx::query_scalar::<_, DateTime<Utc>>(
-        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
-         VALUES ($1, $2, $3, $4, $5, statement_timestamp(), $6::text::check_status,
-                 'The latest effective decision by an independent reviewer must approve the final pull request head before merge.')
-         ON CONFLICT (workspace_id, id) DO NOTHING
-         RETURNING checked_at",
+async fn store(
+    transaction: &mut Transaction<'_, Postgres>,
+    evidence_store: Option<&EvidenceStore>,
+    workspace: &str,
+    repository: &Repository<'_>,
+    number: NonZeroU64,
+    capture: Capture,
+    source: Option<&'static str>,
+) -> Result<StoredCapture, StoreError> {
+    let prepared = prepare_capture(workspace, repository, number, capture, source)?;
+    store_prepared(transaction, evidence_store, workspace, prepared).await
+}
+
+pub(crate) async fn store_prepared(
+    transaction: &mut Transaction<'_, Postgres>,
+    evidence_store: Option<&EvidenceStore>,
+    workspace: &str,
+    prepared: PreparedCapture,
+) -> Result<StoredCapture, StoreError> {
+    let PreparedCapture {
+        number,
+        record,
+        encoded,
+        check_id,
+        identity,
+        outcome,
+        coverage,
+        status,
+        title,
+        description,
+    } = prepared;
+
+    // Follow canonical evidence-retention lock order (L2(S, CR) -> L3(S, CR) -> checks FOR SHARE)
+    // documented in `open_compliance_audit::evidence_retention::engine`.
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock_shared(
+             hashtextextended('evidence-retention-lifecycle:' || $1 || ':connector_receipts', 0)
+         )",
     )
     .bind(workspace)
-    .bind(&check_id)
-    .bind(title)
-    .bind(description)
-    .bind(&record.repository)
-    .bind(status)
-    .fetch_optional(&mut *write)
+    .execute(&mut **transaction)
     .await?;
 
-    if let Some(recorded_at) = recorded_at {
-        let (inline, artifact_digest) = if let Some(store) = evidence_store {
-            // Publish the immutable bytes before committing a reference.
-            let digest = store
-                .write(encoded.into_bytes())
-                .await
-                .map_err(|_| StoreError::Artifact)?;
-            (None, Some(digest))
-        } else {
-            (Some(encoded), None)
-        };
-        sqlx::query(
-            "INSERT INTO github_change_captures (workspace_id, check_id, record, artifact_digest)
-             VALUES ($1, $2, $3::text::jsonb, $4)",
-        )
-        .bind(workspace)
-        .bind(&check_id)
-        .bind(inline)
-        .bind(artifact_digest)
-        .execute(&mut *write)
-        .await?;
+    let mut write = transaction.begin().await?;
+    let mut wrote_digest: Option<String> = None;
 
-        let facts = observations(&record, recorded_at);
-        sqlx::query(
-            "INSERT INTO observations (workspace_id, id, check_id, label, detail, recorded_at, source, identifiers)
-             SELECT $1, $2 || ':' || facts.id, $2, facts.label, facts.detail, facts.recorded_at, facts.source,
-                    facts.identifiers
-             FROM jsonb_to_recordset($3::jsonb)
-                  AS facts(id text, label text, detail text, recorded_at timestamptz, source text,
-                           identifiers jsonb)",
+    let write_outcome: Result<(), StoreError> = async {
+        let recorded_at = sqlx::query_scalar::<_, DateTime<Utc>>(
+            "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+             VALUES ($1, $2, $3, $4, $5, statement_timestamp(), $6::text::check_status,
+                     'The latest effective decision by an independent reviewer must approve the final pull request head before merge.')
+             ON CONFLICT (workspace_id, id) DO NOTHING
+             RETURNING checked_at",
         )
         .bind(workspace)
         .bind(&check_id)
-        .bind(Json(&facts))
-        .execute(&mut *write)
-        .await?;
-
-        let result = connector_contract::github::result(
-            connector_contract::github::collection(
-                record.repository_id,
-                &record.repository,
-                number,
-                coverage,
-                recorded_at,
-            ),
-            outcome,
-            facts.into_iter().map(Observation::into_contract).collect(),
-        );
-        connector_contract::store::record_capture(&mut write, workspace, &check_id, &result)
-            .await
-            .map_err(|_| StoreError::Database)?;
-    } else {
-        let existing: CaptureLocation = sqlx::query_as(
-            "SELECT record, artifact_digest FROM github_change_captures
-             WHERE workspace_id = $1 AND check_id = $2",
-        )
-        .bind(workspace)
-        .bind(&check_id)
+        .bind(title)
+        .bind(description)
+        .bind(&record.repository)
+        .bind(status)
         .fetch_optional(&mut *write)
-        .await?
-        .ok_or(StoreError::ConflictingRecord)?;
-        let (_, prior_identity) = capture_identity(existing.read(evidence_store).await?)?;
-        if identity != prior_identity {
-            return Err(StoreError::ConflictingRecord);
+        .await?;
+
+        if let Some(recorded_at) = recorded_at {
+            let (inline, artifact_digest) = if let Some(store) = evidence_store {
+                // Hold the shared object advisory lock across EvidenceStore::write and transaction
+                // commit so retention's post-commit blob cleanup never unlinks an uncommitted blob.
+                let bytes = encoded.into_bytes();
+                let digest = format!("{:x}", Sha256::digest(&bytes));
+                sqlx::query(
+                    "SELECT pg_advisory_xact_lock_shared(hashtextextended('evidence-object:' || $1, 0))",
+                )
+                .bind(&digest)
+                .execute(&mut *write)
+                .await?;
+                let stored_digest = store.write(bytes).await.map_err(|_| StoreError::Artifact)?;
+                if stored_digest != digest {
+                    return Err(StoreError::Artifact);
+                }
+                wrote_digest = Some(stored_digest.clone());
+                (None, Some(stored_digest))
+            } else {
+                (Some(encoded), None)
+            };
+            sqlx::query(
+                "INSERT INTO github_change_captures (workspace_id, check_id, record, artifact_digest)
+                 VALUES ($1, $2, $3::text::jsonb, $4)",
+            )
+            .bind(workspace)
+            .bind(&check_id)
+            .bind(inline)
+            .bind(artifact_digest)
+            .execute(&mut *write)
+            .await?;
+
+            let facts = observations(&record, recorded_at);
+            sqlx::query(
+                "INSERT INTO observations (workspace_id, id, check_id, label, detail, recorded_at, source, identifiers)
+                 SELECT $1, $2 || ':' || facts.id, $2, facts.label, facts.detail, facts.recorded_at, facts.source,
+                        facts.identifiers
+                 FROM jsonb_to_recordset($3::jsonb)
+                      AS facts(id text, label text, detail text, recorded_at timestamptz, source text,
+                               identifiers jsonb)",
+            )
+            .bind(workspace)
+            .bind(&check_id)
+            .bind(Json(&facts))
+            .execute(&mut *write)
+            .await?;
+
+            let result = connector_contract::github::result(
+                connector_contract::github::collection(
+                    record.repository_id,
+                    &record.repository,
+                    number,
+                    coverage,
+                    recorded_at,
+                ),
+                outcome,
+                facts.into_iter().map(Observation::into_contract).collect(),
+            );
+            connector_contract::store::record_capture(&mut write, workspace, &check_id, &result)
+                .await
+                .map_err(|_| StoreError::Database)?;
+        } else {
+            let tombstoned: bool = sqlx::query_scalar(
+                "SELECT tombstoned_at IS NOT NULL FROM checks
+                 WHERE workspace_id = $1 AND id = $2
+                 FOR SHARE",
+            )
+            .bind(workspace)
+            .bind(&check_id)
+            .fetch_optional(&mut *write)
+            .await?
+            .ok_or(StoreError::ConflictingRecord)?;
+            if tombstoned {
+                return Ok(());
+            }
+            let existing: CaptureLocation = sqlx::query_as(
+                "SELECT record, artifact_digest FROM github_change_captures
+                 WHERE workspace_id = $1 AND check_id = $2",
+            )
+            .bind(workspace)
+            .bind(&check_id)
+            .fetch_optional(&mut *write)
+            .await?
+            .ok_or(StoreError::ConflictingRecord)?;
+            let (_, prior_identity) = capture_identity(existing.read(evidence_store).await?)?;
+            if identity != prior_identity {
+                return Err(StoreError::ConflictingRecord);
+            }
         }
+        Ok(())
+    }
+    .await;
+
+    if let Err(error) = write_outcome {
+        let _ = write.rollback().await;
+        if let (Some(store), Some(digest)) = (evidence_store, wrote_digest.as_deref()) {
+            discard_unreferenced_capture_object(transaction, store, digest).await;
+        }
+        return Err(error);
     }
 
     write.commit().await?;
     Ok(StoredCapture { check_id, outcome })
+}
+
+async fn discard_unreferenced_capture_object(
+    transaction: &mut Transaction<'_, Postgres>,
+    store: &EvidenceStore,
+    digest: &str,
+) {
+    let Ok(mut cleanup) = transaction.begin().await else {
+        return;
+    };
+    let acquired = sqlx::query_scalar::<_, bool>(
+        "SELECT pg_try_advisory_xact_lock(hashtextextended('evidence-object:' || $1, 0))",
+    )
+    .bind(digest)
+    .fetch_one(&mut *cleanup)
+    .await
+    .unwrap_or(false);
+    if !acquired {
+        let _ = cleanup.rollback().await;
+        return;
+    }
+    let referenced = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (
+             SELECT 1 FROM evidence_document_versions
+             WHERE content_digest = $1 AND tombstoned_at IS NULL
+         )
+         OR EXISTS (
+             SELECT 1 FROM evidence_redactions
+             WHERE redacted_content_digest = $1 AND tombstoned_at IS NULL
+         )
+         OR EXISTS (
+             SELECT 1 FROM external_finding_report_files
+             WHERE content_digest = $1
+         )
+         OR EXISTS (
+             SELECT 1 FROM github_change_captures
+             WHERE artifact_digest = $1 AND tombstoned_at IS NULL
+         )
+         OR EXISTS (
+             SELECT 1 FROM prowler_scan_imports
+             WHERE source_sha256 = $1 AND tombstoned_at IS NULL
+         )",
+    )
+    .bind(digest)
+    .fetch_one(&mut *cleanup)
+    .await;
+    if matches!(referenced, Ok(false)) {
+        let _ = store.remove(digest).await;
+    }
+    let _ = cleanup.rollback().await;
 }
 
 /// Identify the recorded revision, including the original display slug for legacy captures. A

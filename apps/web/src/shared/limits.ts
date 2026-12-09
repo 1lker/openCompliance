@@ -87,3 +87,5 @@ export const CUSTOM_RULE_ID_MAX = 128;
 export const DOMAIN_MAX = 253;
 /** Standard cursor-paged register page size (`evidence_documents.rs`, `workspace_activity.rs`, `control_register/prowler.rs`: 30). */
 export const REGISTER_PAGE_SIZE = 30;
+/** Longest retention or DSR erasure target record identifier (`apps/api/crates/audit/src/evidence_retention/types.rs` `MAX_RECORD_ID_LEN = 256`). */
+export const RETENTION_RECORD_ID_MAX = 256;

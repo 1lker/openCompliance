@@ -9,12 +9,15 @@ export type Evidence = {
   openedId: string | null;
   /** The detail of `openedId`; absent only when that read found no such check. */
   selected?: Check;
+  /** Scheduled deletion date of `selected` under the `connector_receipts` retention rule, when configured. */
+  selectedRetentionDueAt?: string | null;
   access?: WorkspaceAccess | null;
 };
 
 export type WorkspaceView =
   | "overview"
   | "evidence"
+  | "evidence-retention"
   | "engagements"
   | "findings"
   | "internal-audits"
