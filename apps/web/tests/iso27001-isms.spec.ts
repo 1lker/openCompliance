@@ -59,6 +59,7 @@ const participant: WorkspaceAccess = {
 };
 
 const priya = { id: "priya-shah", displayName: "Priya Shah", active: true };
+const alex = { id: "alex-chen", displayName: "Alex Chen", active: true };
 const marco = { id: "marco-ruiz", displayName: "Marco Ruiz", active: true };
 const marcoReviewerRef = { id: "marco-ruiz", displayName: "Marco Ruiz" };
 const priyaReviewerRef = { id: "priya-shah", displayName: "Priya Shah" };
@@ -110,11 +111,13 @@ function buildAll93SoaEntries(
       annexACode: code,
       annexATitle: code === "A.7.1"
         ? "Physical security perimeters"
-        : code === "A.8.30"
-          ? "Outsourced development"
-          : code === "A.8.32"
-            ? "Change management"
-            : `Control ${code}`,
+        : code === "A.7.2"
+          ? "Physical entry"
+          : code === "A.8.30"
+            ? "Outsourced development"
+            : code === "A.8.32"
+              ? "Change management"
+              : `Control ${code}`,
       domain,
       position: idx + 1,
       applicable: true,
@@ -409,8 +412,15 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
         justification: null,
         suggestedExclusion: {
           starterControlId: "physical-access",
-          rationale: "Cloud-hosted workspace with no dedicated on-premises server room.",
-          flipTrigger: "Flip to applicable if the organisation leases a dedicated office or server room.",
+          starterControlTitle: "Physical access to sites",
+        },
+      },
+      "A.7.2": {
+        applicable: true,
+        justification: null,
+        suggestedExclusion: {
+          starterControlId: "physical-access",
+          starterControlTitle: "Physical access to sites",
         },
       },
       "A.8.32": {
@@ -464,7 +474,10 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
     }
     const body = route.request().postDataJSON() as Record<string, unknown>;
     const v1 = versions.get("1")!;
-    const copiedEntries = v1.entries.map((entry) => ({ ...entry }));
+    const copiedEntries = v1.entries.map((entry) =>
+      entry.annexACode === "A.8.30"
+        ? { ...entry, applicable: true, justification: null }
+        : { ...entry });
     const header = summarizeSoaHeader(
       {
         id: "2",
@@ -474,11 +487,11 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
         edition: "2022",
         revision: 1,
         createdAt: "2026-12-08T11:00:00Z",
-        createdByMemberId: operator.memberId,
-        createdBy: priya,
+        createdByMemberId: alex.id,
+        createdBy: alex,
         updatedAt: "2026-12-08T11:00:00Z",
-        updatedByMemberId: operator.memberId,
-        updatedBy: priya,
+        updatedByMemberId: alex.id,
+        updatedBy: alex,
         approvedAt: null,
         approvedByMemberId: null,
         approvedBy: null,
@@ -538,21 +551,46 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
     if (!record) return route.fulfill({ status: 404, json: { error: "not_found" } });
     const body = route.request().postDataJSON() as Record<string, unknown>;
     approvePayloads.push(body);
-    approveAttempt += 1;
-    if (approveAttempt === 1) {
-      return route.fulfill({
-        status: 400,
-        json: { error: "iso27001_soa_justification_required", annexACodes: ["A.8.30"] },
-      });
-    }
-    if (approveAttempt === 2 && body.singleOperator !== true) {
-      return route.fulfill({
-        status: 403,
-        json: { error: "independent_approver_required" },
-      });
+    if (id === "1") {
+      approveAttempt += 1;
+      if (approveAttempt === 1) {
+        // Simulate a concurrent edit introducing an excluded control without justification so reload updates revision & warning banner.
+        const concurrentEntries = record.entries.map((entry) =>
+          entry.annexACode === "A.8.30"
+            ? { ...entry, applicable: false, justification: null }
+            : entry);
+        const concurrentHeader = summarizeSoaHeader(
+          {
+            ...record.header,
+            revision: record.header.revision + 1,
+            updatedAt: "2026-12-08T10:20:00Z",
+          },
+          concurrentEntries,
+        );
+        versions.set(id, { header: concurrentHeader, entries: concurrentEntries });
+        return route.fulfill({
+          status: 409,
+          json: { error: "revision_changed" },
+        });
+      }
+      if (approveAttempt === 2) {
+        return route.fulfill({
+          status: 400,
+          json: { error: "iso27001_soa_justification_required", annexACodes: ["A.8.30"] },
+        });
+      }
+      if (approveAttempt === 3 && body.singleOperator !== true) {
+        return route.fulfill({
+          status: 403,
+          json: { error: "independent_approver_required" },
+        });
+      }
     }
     const frozenEntries = record.entries.map((entry) => ({
       ...entry,
+      ...(entry.annexACode === "A.8.30" && !entry.applicable && !entry.justification
+        ? { justification: "All software engineering is performed in-house." }
+        : {}),
       linkedControls: entry.linkedControls.map(({ controlId, controlRevision, controlTitle }) => ({
         controlId,
         controlRevision,
@@ -569,7 +607,7 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
         approvedBy: priya,
         singleOperator: body.singleOperator === true,
         approvalNote: typeof body.approvalNote === "string" ? body.approvalNote : null,
-        contentDigest: digestV1,
+        contentDigest: id === "1" ? digestV1 : "d".repeat(64),
       },
       frozenEntries,
     );
@@ -597,22 +635,33 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
   await expect(a71Row).toContainText("Applicable");
   await expect(a71Row).toContainText("Suggested exclusion awaiting review");
 
-  // Open A.7.1: verify it stays Applicable until operator clicks "Confirm exclusion", displays flip trigger, and handles stale 409 while keeping form input.
-  await a71Row.getByRole("button", { name: /A\.7\.1/ }).click();
+  // Open A.7.1 via URL-synced <Link>: verify human starter-control title (no raw slug or prefilled rationale/flipTrigger),
+  // confirm exclusion keeps justification blank and focuses the textarea, then handle stale 409 and save.
+  const a71Link = a71Row.getByRole("link", { name: /A\.7\.1/ });
+  await expect(a71Link).toHaveAttribute("href", /entry=A\.7\.1/);
+  await a71Link.click();
+  await expect(page).toHaveURL(/entry=A\.7\.1/);
   const entryDrawer = page.getByRole("dialog", { name: /A\.7\.1/ });
   await expect(entryDrawer).toBeVisible();
-  await expect(entryDrawer).toContainText("Flip to applicable if the organisation leases a dedicated office or server room.");
+  await expect(entryDrawer).toContainText("Physical access to sites");
+  await expect(entryDrawer).not.toContainText("physical-access");
+  await expect(entryDrawer).not.toContainText("Suggested rationale");
+  await expect(entryDrawer).not.toContainText("When this flips back to applicable");
   await expect(entryDrawer.getByRole("combobox", { name: /^Applicability/ })).toContainText("Applicable");
 
   await entryDrawer.getByRole("button", { name: "Confirm exclusion", exact: true }).click();
   await expect(entryDrawer.getByRole("combobox", { name: /^Applicability/ })).toContainText("Excluded");
   const justificationInput = entryDrawer.getByLabel(/^Justification/);
-  await expect(justificationInput).toHaveValue("Cloud-hosted workspace with no dedicated on-premises server room.");
+  await expect(justificationInput).toHaveValue("");
+  await expect(justificationInput).toBeFocused();
+
+  const operatorJustification = "Hosted solely in managed third-party regions with no workspace-operated physical perimeter.";
+  await justificationInput.fill(operatorJustification);
 
   await entryDrawer.getByRole("button", { name: "Save entry", exact: true }).click();
   await expect(entryDrawer.getByRole("alert")).toBeVisible();
   await expect(entryDrawer.getByRole("button", { name: "Reload draft", exact: true })).toBeVisible();
-  await expect(justificationInput).toHaveValue("Cloud-hosted workspace with no dedicated on-premises server room.");
+  await expect(justificationInput).toHaveValue(operatorJustification);
   expect(updatePayloads).toHaveLength(1);
   expect(updatePayloads[0]).toMatchObject({
     expectedRevision: 1,
@@ -620,21 +669,54 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
       expect.objectContaining({
         annexACode: "A.7.1",
         applicable: false,
-        justification: "Cloud-hosted workspace with no dedicated on-premises server room.",
+        justification: operatorJustification,
         clearSuggestedExclusion: true,
       }),
     ],
   });
 
-  // Retry save after conflict clears
+  // Retry save after conflict clears; focus restores to the A.7.1 row link
   await entryDrawer.getByRole("button", { name: "Save entry", exact: true }).click();
   await expect(entryDrawer).toHaveCount(0);
   await expect(soaTable.getByRole("row").filter({ hasText: "A.7.1 Physical security perimeters" })).toContainText("Excluded");
+  await expect(a71Link).toBeFocused();
 
-  // Approve dialog: 400 missing justification -> 403 independent_approver_required -> single-operator checkbox retry -> 200
-  await page.getByRole("button", { name: "Approve version", exact: true }).click();
+  // Open A.7.2 and dismiss suggestion: keeps Applicability as Applicable and focuses the Applicability combobox
+  const a72Row = soaTable.getByRole("row").filter({ hasText: "A.7.2 Physical entry" });
+  const a72Link = a72Row.getByRole("link", { name: /A\.7\.2/ });
+  await a72Link.click();
+  await expect(page).toHaveURL(/entry=A\.7\.2/);
+  const a72Drawer = page.getByRole("dialog", { name: /A\.7\.2/ });
+  await expect(a72Drawer).toBeVisible();
+  await a72Drawer.getByRole("button", { name: "Keep applicable (dismiss suggestion)", exact: true }).click();
+  const a72Applicability = a72Drawer.getByRole("combobox", { name: /^Applicability/ });
+  await expect(a72Applicability).toContainText("Applicable");
+  await expect(a72Applicability).toBeFocused();
+  await a72Drawer.getByRole("button", { name: "Save entry", exact: true }).click();
+  await expect(a72Drawer).toHaveCount(0);
+  await expect(a72Row).not.toContainText("Suggested exclusion awaiting review");
+  await expect(a72Link).toBeFocused();
+
+  // Approve dialog: focus restore on Cancel -> stale 409 + reload -> pre-submit missing-justification warning -> 400 -> 403 -> single-operator 200
+  const approveTrigger = page.getByRole("button", { name: "Approve version", exact: true });
+  await approveTrigger.click();
   const approveDialog = page.getByRole("dialog", { name: /Approve Statement of Applicability v1/ });
   await expect(approveDialog).toBeVisible();
+  await approveDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(approveDialog).toHaveCount(0);
+  await expect(approveTrigger).toBeFocused();
+
+  await approveTrigger.click();
+  await expect(approveDialog).toBeVisible();
+  await approveDialog.getByRole("button", { name: "Approve version", exact: true }).click();
+  await expect(approveDialog.getByRole("alert")).toContainText(/changed since you opened it/i);
+  await approveDialog.getByRole("button", { name: "Reload draft", exact: true }).click();
+  await expect(approveDialog).toHaveCount(0);
+  await expect(page.getByLabel("Selected SoA version summary")).toContainText("Revision 4");
+
+  await approveTrigger.click();
+  await expect(approveDialog).toBeVisible();
+  await expect(approveDialog).toContainText(/1 excluded control lacks a justification/i);
 
   await approveDialog.getByRole("button", { name: "Approve version", exact: true }).click();
   await expect(approveDialog.getByRole("alert")).toContainText("A.8.30");
@@ -647,27 +729,53 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
   await approveDialog.getByRole("button", { name: "Approve version", exact: true }).click();
   await expect(approveDialog).toHaveCount(0);
 
-  expect(approvePayloads).toHaveLength(3);
-  expect(approvePayloads[2]).toMatchObject({ expectedRevision: 2, singleOperator: true });
+  expect(approvePayloads).toHaveLength(4);
+  expect(approvePayloads[3]).toMatchObject({ expectedRevision: 4, singleOperator: true });
 
-  // Create draft v2, then switch back to earlier approved v1 and verify immutable read-only view with approver & date.
+  // Create draft v2 (last edited by Alex Chen), verify independent-approver flow hides the single-operator checkbox and submits singleOperator: false
   await page.getByRole("button", { name: "New draft", exact: true }).first().click();
   const newDraftDialog = page.getByRole("dialog", { name: "New Statement of Applicability draft" });
   await newDraftDialog.getByRole("button", { name: "Create draft", exact: true }).click();
   await expect(newDraftDialog).toHaveCount(0);
 
+  await page.getByRole("button", { name: "Approve version", exact: true }).click();
+  const approveV2Dialog = page.getByRole("dialog", { name: /Approve Statement of Applicability v2/ });
+  await expect(approveV2Dialog).toBeVisible();
+  await expect(approveV2Dialog.getByRole("checkbox", { name: /Approve without an independent approver/ })).toHaveCount(0);
+  await approveV2Dialog.getByRole("button", { name: "Approve version", exact: true }).click();
+  await expect(approveV2Dialog).toHaveCount(0);
+  expect(approvePayloads).toHaveLength(5);
+  expect(approvePayloads[4]).toMatchObject({ expectedRevision: 1, singleOperator: false });
+
+  // Switch back to earlier approved v1 and verify immutable read-only view, approver, and "Content fingerprint" label.
   const historyTable = page.getByRole("table", { name: "Statement of Applicability version history" });
   const v1HistoryRow = historyTable.getByRole("row").filter({ hasText: "Version 1" });
   await expect(v1HistoryRow).toContainText("Priya Shah");
   await v1HistoryRow.getByRole("button", { name: "View", exact: true }).click();
 
-  await expect(page.getByLabel("Selected SoA version summary")).toContainText("Priya Shah");
+  const soaSummaryFacts = page.getByLabel("Selected SoA version summary");
+  await expect(soaSummaryFacts).toContainText("Priya Shah");
+  await expect(soaSummaryFacts).toContainText("Content fingerprint");
+  await expect(soaSummaryFacts).not.toContainText("Content digest");
   await expect(page.getByRole("button", { name: "Export JSON", exact: true }).first()).toBeVisible();
 
-  await soaTable.getByRole("row").filter({ hasText: "A.7.1 Physical security perimeters" }).getByRole("button", { name: /A\.7\.1/ }).click();
+  const readOnlyA71Link = soaTable.getByRole("row").filter({ hasText: "A.7.1 Physical security perimeters" }).getByRole("link", { name: /A\.7\.1/ });
+  await readOnlyA71Link.click();
   const readOnlyDrawer = page.getByRole("dialog", { name: /A\.7\.1/ });
   await expect(readOnlyDrawer).toContainText("Approved (immutable)");
   await expect(readOnlyDrawer.getByRole("button", { name: "Save entry", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(readOnlyDrawer).toHaveCount(0);
+  await expect(readOnlyA71Link).toBeFocused();
+
+  // Invalid deep link ?version=999999 renders explicit unavailable state (no silent fallback, no Retry) and recovers via "Show latest version"
+  await page.goto("/iso-27001?section=soa&version=999999");
+  await expect(page.getByRole("heading", { level: 2, name: "Statement of Applicability version not found" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "ISO 27001 Annex A Statement of Applicability" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Show latest version", exact: true }).click();
+  await expect(page).not.toHaveURL(/version=999999/);
+  await expect(page.getByRole("table", { name: "ISO 27001 Annex A Statement of Applicability" })).toBeVisible();
 });
 
 test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratings, Annex A codes and treatment plan items", async ({ page }) => {
@@ -903,11 +1011,29 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   await page.route("**/api/program/scope*", (route) =>
     route.fulfill({ json: { access: operator, entries: [], nextBefore: null } }));
 
-  // Part A: Save risk method & freeze snapshot, mutate live risk, confirm frozen snapshot stays immutable.
+  // Part A: Save risk method from blank fields (no Pre-fill button), verify focus restore, freeze snapshot, mutate live risk, confirm frozen snapshot stays immutable.
   await page.goto("/iso-27001?section=risks");
-  await page.getByRole("button", { name: "Document method", exact: true }).first().click();
+  const documentMethodBtn = page.getByRole("button", { name: "Document method", exact: true }).first();
+  await documentMethodBtn.click();
   const methodDrawer = page.getByRole("dialog", { name: "Document risk assessment method" });
-  await methodDrawer.getByRole("button", { name: "Pre-fill starting criteria", exact: true }).click();
+  await expect(methodDrawer).toBeVisible();
+  await expect(methodDrawer.getByRole("button", { name: "Pre-fill starting criteria" })).toHaveCount(0);
+  await methodDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(methodDrawer).toHaveCount(0);
+  await expect(documentMethodBtn).toBeFocused();
+
+  await documentMethodBtn.click();
+  await expect(methodDrawer).toBeVisible();
+  await methodDrawer.getByLabel("Method title").fill("Information security risk assessment method");
+  await methodDrawer.getByLabel("Low likelihood").fill("Unlikely under existing controls.");
+  await methodDrawer.getByLabel("Medium likelihood").fill("Possible based on observed threats or prior incidents.");
+  await methodDrawer.getByLabel("High likelihood").fill("Likely without additional controls.");
+  await methodDrawer.getByLabel("Low impact").fill("Contained operational disruption.");
+  await methodDrawer.getByLabel("Medium impact").fill("Material disruption or limited data exposure.");
+  await methodDrawer.getByLabel("High impact").fill("Severe outage or widespread unauthorised disclosure.");
+  await methodDrawer.getByLabel("Rating matrix and evaluation criteria").fill("Combine likelihood and impact on a 3x3 scale and re-score residual risk.");
+  await methodDrawer.getByLabel("Risk acceptance criteria").fill("Accepted risks require independent approval before acceptance takes effect.");
+  await methodDrawer.getByLabel("Review cadence").fill("Review on scheduled cycles and after significant architectural changes.");
   await methodDrawer.getByRole("button", { name: "Save method", exact: true }).click();
   await expect(methodDrawer).toHaveCount(0);
 
@@ -915,6 +1041,19 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   expect(methodPayloads[0]).toMatchObject({
     expectedRevision: 0,
     title: "Information security risk assessment method",
+    likelihoodCriteria: {
+      low: "Unlikely under existing controls.",
+      medium: "Possible based on observed threats or prior incidents.",
+      high: "Likely without additional controls.",
+    },
+    impactCriteria: {
+      low: "Contained operational disruption.",
+      medium: "Material disruption or limited data exposure.",
+      high: "Severe outage or widespread unauthorised disclosure.",
+    },
+    ratingMatrixNote: "Combine likelihood and impact on a 3x3 scale and re-score residual risk.",
+    acceptanceCriteria: "Accepted risks require independent approval before acceptance takes effect.",
+    reviewCadenceNote: "Review on scheduled cycles and after significant architectural changes.",
   });
   await expect(page.getByText("Revision 1")).toBeVisible();
 
@@ -937,6 +1076,8 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
 
   const snapDrawer = page.getByRole("dialog", { name: "Q4 2026 ISO Risk Freeze" });
   await expect(snapDrawer).toBeVisible();
+  await expect(snapDrawer).toContainText("Content fingerprint");
+  await expect(snapDrawer).not.toContainText("Content digest");
   await expect(snapDrawer).toContainText("Low likelihood · Medium impact");
   await expect(snapDrawer).toContainText("Original frozen mitigation plan enforcing peer review.");
   await expect(snapDrawer).not.toContainText("Live edited after freeze");
@@ -997,19 +1138,36 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   });
   expect(riskRevisePayloads[0]?.annexACodes).toEqual(expect.arrayContaining(["A.5.1", "A.8.32"]));
 
-  // Re-open frozen snapshot "10" after the UI risk reassessment and treatment edits to confirm snapshot immutability.
+  // Re-open frozen snapshot "10" after the UI risk reassessment and treatment edits to confirm snapshot immutability and focus restore.
   await page.goto("/iso-27001?section=risks");
   const snapshotsTable = page.getByRole("table", { name: "Frozen risk assessment snapshots" });
+  await expect(snapshotsTable).not.toContainText("Content digest");
   const frozenRow = snapshotsTable.getByRole("row").filter({ hasText: "Q4 2026 ISO Risk Freeze" });
   await expect(frozenRow).toBeVisible();
-  await frozenRow.getByRole("button", { name: "Inspect", exact: true }).click();
+  const inspectSnapBtn = frozenRow.getByRole("button", { name: "Inspect", exact: true });
+  await inspectSnapBtn.click();
 
   const reopenedSnapDrawer = page.getByRole("dialog", { name: "Q4 2026 ISO Risk Freeze" });
   await expect(reopenedSnapDrawer).toBeVisible();
+  await expect(reopenedSnapDrawer).toContainText("Content fingerprint");
+  await expect(reopenedSnapDrawer).not.toContainText("Content digest");
   await expect(reopenedSnapDrawer).toContainText("Low likelihood · Medium impact");
   await expect(reopenedSnapDrawer).toContainText("Original frozen mitigation plan enforcing peer review.");
   await expect(reopenedSnapDrawer).not.toContainText("Enable branch protection checks");
   await expect(reopenedSnapDrawer).not.toContainText("A.5.1");
+  await page.keyboard.press("Escape");
+  await expect(reopenedSnapDrawer).toHaveCount(0);
+  await expect(inspectSnapBtn).toBeFocused();
+
+  // Invalid deep link ?snapshot=999999 renders explicit not-found banner with Close button and no Retry
+  await page.goto("/iso-27001?section=risks&snapshot=999999");
+  const missingSnapDrawer = page.getByRole("dialog", { name: "Risk assessment snapshot" });
+  await expect(missingSnapDrawer).toBeVisible();
+  await expect(missingSnapDrawer.getByRole("alert")).toContainText("Risk assessment snapshot not found");
+  await expect(missingSnapDrawer.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+  await missingSnapDrawer.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(missingSnapDrawer).toHaveCount(0);
+  await expect(page).not.toHaveURL(/snapshot=999999/);
 });
 
 test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and separate reviewer dispositions", async ({ page }) => {
@@ -1037,14 +1195,14 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
     },
   });
 
-  function approvedSoaHeader(forReviewer: boolean): Iso27001SoaHeader {
+  function approvedSoaHeader(forReviewer: boolean, version: "1" | "2" = "1"): Iso27001SoaHeader {
     const actorRef = forReviewer ? priyaReviewerRef : priya;
     return summarizeSoaHeader(
       {
-        id: "1",
-        versionNumber: 1,
+        id: version,
+        versionNumber: Number(version),
         status: "approved",
-        title: "ISO/IEC 27001:2022 SoA v1",
+        title: `ISO/IEC 27001:2022 SoA v${version}`,
         edition: "2022",
         revision: 2,
         createdAt: "2026-12-01T10:00:00Z",
@@ -1057,9 +1215,9 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
         approvedByMemberId: operator.memberId,
         approvedBy: actorRef,
         singleOperator: false,
-        approvalNote: "Approved for Stage 1 audit.",
-        contentDigest: digestV1,
-        seededFromAdopted: true,
+        approvalNote: `Approved v${version} for Stage 1 audit.`,
+        contentDigest: version === "1" ? digestV1 : "e".repeat(64),
+        seededFromAdopted: version === "1",
       },
       soaEntries,
     );
@@ -1078,13 +1236,37 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
     recordedAt: string;
   };
 
-  let selectedSoa = false;
+  let selectedSoaId: "1" | "2" | null = null;
   let selectedSnapshot = false;
+  let failSoaReplaceOnce = true;
+  let engagementDetailFetches = 0;
+  let attachedPolicies: Array<{ policyId: string; revision: number; title: string; effectiveFrom: string }> = [];
   const feedbackEntries: RecordedFeedbackEvent[] = [];
   const selectSoaPayloads: Record<string, unknown>[] = [];
   const selectSnapshotPayloads: Record<string, unknown>[] = [];
+  const addEvidencePayloads: Record<string, unknown>[] = [];
+  const deleteSoaCalls: number[] = [];
+  const deleteSnapshotCalls: string[] = [];
   const feedbackPayloads: Record<string, unknown>[] = [];
   const reviewerOperatorUrls: string[] = [];
+
+  function buildEngagement(isRev: boolean) {
+    return {
+      id: engagementId,
+      workspaceId: operator.workspaceId,
+      title: "ISO 27001 Stage 1 Audit",
+      ...releasedTeam,
+      assuranceType: "iso27001_stage1",
+      periodFrom: "2026-01-01",
+      periodUntil: "2026-12-31",
+      periodState: "in_progress",
+      createdByMemberId: operator.memberId,
+      createdBy: isRev ? priyaReviewerRef : priya,
+      createdAt: "2026-12-01T09:00:00Z",
+      revokedAt: null,
+      revokedByMemberId: null,
+    };
+  }
 
   page.on("request", (req) => {
     if (activeAccess.role === "reviewer") {
@@ -1111,28 +1293,47 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
   await page.route("**/api/nonconformities*", (route) =>
     route.fulfill({ json: { access: activeAccess, nonconformities: [], total: 0, nextBefore: null } }));
 
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: activeAccess,
+        policies: [
+          {
+            id: "7",
+            title: "Information Security Policy",
+            currentRevision: 1,
+            currentState: "in_force",
+            latestPublishedRevision: 1,
+            lastPublishedAt: "2026-01-15T10:00:00Z",
+            createdAt: "2026-01-01T10:00:00Z",
+            createdByMemberId: operator.memberId,
+            createdBy: priya,
+            ownerMemberId: operator.memberId,
+            owner: priya,
+            reviewIntervalMonths: 12,
+            inForceRevision: 1,
+            effectiveFrom: "2026-01-15",
+            nextReviewOn: "2027-01-15",
+            reviewDue: false,
+            retiredAt: null,
+          },
+        ],
+        nextBefore: null,
+      },
+    }));
+
+  await page.route(/\/api\/program\/risks(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: activeAccess, risks: [], nextBefore: null } }));
+
   await page.route(`**/api/audit-engagements/${engagementId}`, (route) => {
+    engagementDetailFetches += 1;
     const isRev = activeAccess.role === "reviewer";
     const snap1 = sampleRiskSnapshot("10", "Q4 2026 ISO Risk Freeze", digestSnap1, isRev);
     const { method: _m, risks: _r, ...snap1Header } = snap1;
     return route.fulfill({
       json: {
         access: activeAccess,
-        engagement: {
-          id: engagementId,
-          workspaceId: operator.workspaceId,
-          title: "ISO 27001 Stage 1 Audit",
-          ...releasedTeam,
-          assuranceType: "iso27001_stage1",
-          periodFrom: "2026-01-01",
-          periodUntil: "2026-12-31",
-          periodState: "in_progress",
-          createdByMemberId: operator.memberId,
-          createdBy: isRev ? priyaReviewerRef : priya,
-          createdAt: "2026-12-01T09:00:00Z",
-          revokedAt: null,
-          revokedByMemberId: null,
-        },
+        engagement: buildEngagement(isRev),
         selections: [],
         reviewers: [
           {
@@ -1147,14 +1348,32 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
             signedIn: true,
           },
         ],
-        ...(selectedSoa ? { iso27001Soa: approvedSoaHeader(isRev) } : {}),
+        ...(attachedPolicies.length > 0 ? { policies: attachedPolicies } : {}),
+        ...(selectedSoaId ? { iso27001Soa: approvedSoaHeader(isRev, selectedSoaId) } : {}),
         ...(selectedSnapshot ? { riskSnapshots: [snap1Header] } : {}),
       },
     });
   });
 
+  await page.route(`**/api/audit-engagements/${engagementId}/evidence`, async (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    addEvidencePayloads.push(body);
+    if (Array.isArray(body.policyIds) && body.policyIds.includes("7")) {
+      attachedPolicies = [
+        { policyId: "7", revision: 1, title: "Information Security Policy", effectiveFrom: "2026-01-15" },
+      ];
+    }
+    return route.fulfill({ status: 201, json: buildEngagement(false) });
+  });
+
   await page.route(/\/api\/iso-27001\/soa-versions(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: activeAccess, versions: [approvedSoaHeader(false)], nextBefore: null } }));
+    route.fulfill({
+      json: {
+        access: activeAccess,
+        versions: [approvedSoaHeader(false, "2"), approvedSoaHeader(false, "1")],
+        nextBefore: null,
+      },
+    }));
 
   await page.route(/\/api\/program\/risks\/snapshots(?:\?|$)/, (route) => {
     const { method: _m1, risks: _r1, ...h1 } = sampleRiskSnapshot("10", "Q4 2026 ISO Risk Freeze", digestSnap1);
@@ -1164,14 +1383,23 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
 
   await page.route(`**/api/audit-engagements/${engagementId}/iso-27001-soa`, async (route) => {
     const isRev = activeAccess.role === "reviewer";
+    if (route.request().method() === "DELETE") {
+      deleteSoaCalls.push(1);
+      return route.fulfill({ status: 409, json: { error: "conflict" } });
+    }
     if (route.request().method() === "PUT") {
       const body = route.request().postDataJSON() as Record<string, unknown>;
       selectSoaPayloads.push(body);
-      selectedSoa = true;
-      return route.fulfill({ json: { access: activeAccess, iso27001Soa: approvedSoaHeader(false) } });
+      const requestedId = body.soaVersionId === "2" ? "2" : "1";
+      if (requestedId === "2" && failSoaReplaceOnce) {
+        failSoaReplaceOnce = false;
+        return route.fulfill({ status: 409, json: { error: "conflict" } });
+      }
+      selectedSoaId = requestedId;
+      return route.fulfill({ json: { access: activeAccess, iso27001Soa: approvedSoaHeader(false, requestedId) } });
     }
     return route.fulfill({
-      json: { access: activeAccess, version: approvedSoaHeader(isRev), entries: soaEntries },
+      json: { access: activeAccess, version: approvedSoaHeader(isRev, selectedSoaId ?? "1"), entries: soaEntries },
     });
   });
 
@@ -1183,13 +1411,18 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
     return route.fulfill({ status: 201, json: { access: activeAccess, snapshot: header } });
   });
 
-  await page.route(`**/api/audit-engagements/${engagementId}/risk-snapshots/10`, (route) =>
-    route.fulfill({
+  await page.route(`**/api/audit-engagements/${engagementId}/risk-snapshots/10`, (route) => {
+    if (route.request().method() === "DELETE") {
+      deleteSnapshotCalls.push("10");
+      return route.fulfill({ status: 409, json: { error: "conflict" } });
+    }
+    return route.fulfill({
       json: {
         access: activeAccess,
         snapshot: sampleRiskSnapshot("10", "Q4 2026 ISO Risk Freeze", digestSnap1, activeAccess.role === "reviewer"),
       },
-    }));
+    });
+  });
 
   await page.route(new RegExp(`/api/audit-engagements/${engagementId}/feedback(?:\\?|$)`), async (route) => {
     if (route.request().method() === "GET") {
@@ -1280,6 +1513,8 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
   await soaRegion.getByRole("button", { name: "Inspect statement", exact: true }).click();
   const soaInspector = page.getByRole("dialog", { name: /ISO 27001 Statement of Applicability · Version 1/ });
   await expect(soaInspector).toBeVisible();
+  await expect(soaInspector).toContainText("Content fingerprint");
+  await expect(soaInspector).not.toContainText("Content digest");
   await expect(soaInspector).toContainText("A.7.1");
   await expect(soaInspector).toContainText("Cloud-only infrastructure with no organisation-operated server rooms.");
   await page.keyboard.press("Escape");
@@ -1289,6 +1524,8 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
   await snapshotsRegion.getByRole("button", { name: "Inspect Q4 2026 ISO Risk Freeze", exact: true }).click();
   const snapInspector = page.getByRole("dialog", { name: "Q4 2026 ISO Risk Freeze" });
   await expect(snapInspector).toBeVisible();
+  await expect(snapInspector).toContainText("Content fingerprint");
+  await expect(snapInspector).not.toContainText("Content digest");
   await expect(snapInspector).toContainText("Original frozen mitigation plan enforcing peer review.");
   await page.keyboard.press("Escape");
   await expect(snapInspector).toHaveCount(0);
@@ -1326,10 +1563,74 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
   ]);
   expect(reviewerOperatorUrls).toEqual([]);
 
-  // Part C: Operator sees reviewer dispositions separately on /iso-27001?section=overview without merging into org readiness
+  // Part C: Operator encounters 409 conflict removing reviewed SoA/snapshot (with focus restore on ConfirmDialog close)
+  // and recovers cleanly from an AddEvidenceDrawer partial commit (policy succeeds, SoA replacement 409s -> detail refreshes, policy cleared, retry sends ONLY SoA).
   activeAccess = operator;
+  await page.goto(`/audit-engagements?engagement=${engagementId}`);
+  await expect(page.getByRole("heading", { level: 1, name: "ISO 27001 Stage 1 Audit" })).toBeVisible();
+
+  const removeSoaMenuBtn = page.getByRole("button", { name: "More actions for ISO 27001 Statement of Applicability", exact: true });
+  await removeSoaMenuBtn.click();
+  await page.getByRole("menuitem", { name: "Remove from engagement", exact: true }).click();
+  const removeSoaDialog = page.getByRole("alertdialog", { name: /Remove Version 1 from this engagement/ });
+  await expect(removeSoaDialog).toBeVisible();
+  await removeSoaDialog.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(removeSoaDialog).toContainText(/already has reviewer feedback/i);
+  expect(deleteSoaCalls).toHaveLength(1);
+  await removeSoaDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(removeSoaDialog).toHaveCount(0);
+  await expect(removeSoaMenuBtn).toBeFocused();
+
+  const removeSnapMenuBtn = page.getByRole("button", { name: "More actions for Q4 2026 ISO Risk Freeze", exact: true });
+  await removeSnapMenuBtn.click();
+  await page.getByRole("menuitem", { name: "Remove from engagement", exact: true }).click();
+  const removeSnapDialog = page.getByRole("alertdialog", { name: /Remove Q4 2026 ISO Risk Freeze from this engagement/ });
+  await expect(removeSnapDialog).toBeVisible();
+  await removeSnapDialog.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(removeSnapDialog).toContainText(/already has reviewer feedback/i);
+  expect(deleteSnapshotCalls).toEqual(["10"]);
+  await removeSnapDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(removeSnapDialog).toHaveCount(0);
+  await expect(removeSnapMenuBtn).toBeFocused();
+
+  // AddEvidenceDrawer partial-failure recovery: policy commits, SoA v2 replace fails with 409 conflict
+  await page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true }).click();
+  const addEvidenceDrawer = page.getByRole("dialog", { name: "Add evidence" });
+  await expect(addEvidenceDrawer).toBeVisible();
+  const policiesCombo = addEvidenceDrawer.getByRole("combobox", { name: /^Policies/ });
+  await expect(policiesCombo).not.toHaveAttribute("aria-busy", "true");
+  await policiesCombo.click();
+  await page.getByRole("option", { name: "Information Security Policy" }).click();
+  await page.keyboard.press("Escape");
+
+  await addEvidenceDrawer.getByRole("button", { name: "Browse ISO 27001 records", exact: true }).click();
+  const soaReplaceCombo = addEvidenceDrawer.getByRole("combobox", { name: /^Approved ISO 27001 Statement of Applicability/ });
+  await expect(soaReplaceCombo).toBeEnabled();
+  await soaReplaceCombo.click();
+  await page.getByRole("option", { name: /Version 2/ }).click();
+
+  const fetchesBeforePartial = engagementDetailFetches;
+  await addEvidenceDrawer.getByRole("button", { name: "Add evidence", exact: true }).click();
+  await expect(addEvidenceDrawer.getByRole("alert")).toContainText(/Earlier selections were added/i);
+  await expect.poll(() => engagementDetailFetches).toBeGreaterThan(fetchesBeforePartial);
+  await expect(page.locator("#engagement-detail").getByText("Information Security Policy")).toBeVisible();
+  await expect(policiesCombo).not.toContainText("Information Security Policy");
+  expect(addEvidencePayloads).toHaveLength(1);
+  expect(addEvidencePayloads[0]).toMatchObject({ policyIds: ["7"] });
+
+  // Retrying submits ONLY the remaining failed SoA replacement (does NOT re-send the already-committed policy)
+  await addEvidenceDrawer.getByRole("button", { name: "Add evidence", exact: true }).click();
+  await expect(addEvidenceDrawer).toHaveCount(0);
+  expect(addEvidencePayloads).toHaveLength(1);
+  expect(selectSoaPayloads).toEqual([
+    expect.objectContaining({ soaVersionId: "1" }),
+    expect.objectContaining({ soaVersionId: "2" }),
+    expect.objectContaining({ soaVersionId: "2" }),
+  ]);
+
+  // Part D: Operator sees reviewer dispositions separately on /iso-27001?section=overview without merging into org readiness
   await page.goto("/iso-27001?section=overview");
-  await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0 of 100 requirements met (0%)");
+  await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0% ready · 0 of 100 requirements met");
   const dispTable = page.getByRole("table", { name: "External reviewer dispositions" });
   await expect(dispTable).toBeVisible();
   await expect(dispTable).toContainText("ISO/IEC 27001:2022 SoA v1");
@@ -1343,12 +1644,42 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
   await mockSession(page, () => operator);
 
   const objectivePayloads: Record<string, unknown>[] = [];
-  let objectives: IsmsObjective[] = [];
+  let objectives: IsmsObjective[] = [
+    {
+      id: "6",
+      title: "Zero overdue high risks",
+      description: "Close or approve every high-severity risk treatment action before its target date.",
+      measurementMethod: "Monthly risk register overdue treatment audit.",
+      targetOn: "2026-12-01",
+      ownerMemberId: operator.memberId,
+      owner: priya,
+      ownerActive: true,
+      status: "met",
+      linkedControlIds: ["101"],
+      revision: 1,
+      createdAt: "2026-10-01T10:00:00Z",
+      createdByMemberId: operator.memberId,
+      createdBy: priya,
+      updatedAt: "2026-12-01T10:00:00Z",
+      updatedByMemberId: operator.memberId,
+      updatedBy: priya,
+    },
+  ];
 
   await page.route("**/api/controls*", (route) =>
     route.fulfill({ json: { access: operator, controls: [controlChangeMgmt], nextBefore: null } }));
   await page.route("**/api/workspace/members*", (route) =>
     route.fulfill({ json: memberPage(operator, [[operator.memberId, priya.displayName]]) }));
+  await page.route(/\/api\/iso-27001\/soa-versions(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, versions: [], nextBefore: null } }));
+  await page.route(/\/api\/iso-27001\/soa-versions\/\d+$/, (route) =>
+    route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/program/risks/method", (route) =>
+    route.fulfill({ json: { access: operator, method: null } }));
+  await page.route(/\/api\/program\/risks\/snapshots(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, snapshots: [], nextBefore: null } }));
+  await page.route(/\/api\/program\/risks\/snapshots\/\d+$/, (route) =>
+    route.fulfill({ status: 404, json: { error: "not_found" } }));
 
   await page.route(/\/api\/iso-27001\/objectives(?:\?|$)/, async (route) => {
     if (route.request().method() === "GET") {
@@ -1379,9 +1710,25 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
     return route.fulfill({ status: 201, json: { access: operator, objective: created } });
   });
 
-  await page.route(/\/api\/iso-27001\/readiness(?:\?|$)/, (route) =>
-    route.fulfill({
-      json: baseReadinessResponse(operator, {
+  await page.route(/\/api\/iso-27001\/readiness(?:\?|$)/, (route) => {
+    const base = baseReadinessResponse(operator);
+    return route.fulfill({
+      json: {
+        ...base,
+        clauses: base.clauses.map((clause) =>
+          clause.clause === "6"
+            ? {
+                ...clause,
+                metrics: [
+                  { key: "risk_method_documented", label: "Risk assessment method documented", count: 1 },
+                  { key: "risks_total", label: "Total risks", count: 2 },
+                  { key: "soa_approved_versions", label: "Approved SoA versions", count: 1 },
+                  { key: "active_objectives", label: "Active objectives", count: 1 },
+                  { key: "met_objectives", label: "Met objectives", count: 1 },
+                  { key: "total_objectives", label: "Total objectives", count: 2 },
+                ],
+              }
+            : clause),
         traceability: [
           {
             riskId: "1",
@@ -1450,12 +1797,22 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
             traceGaps: [],
           },
         ],
-      }),
-    }));
+      },
+    });
+  });
 
-  // AC 4: Clauses 4-10 links + create Clause 6.2 ISMS objective
+  // AC 4: Clauses 4-10 links, all Clause 6 metrics without truncation ("Documented" not ": 1"), Met objective Done mark, and ObjectiveDrawer focus restore
   await page.goto("/iso-27001?section=clauses");
   const clausesRegion = page.getByLabel("ISO 27001 Clauses 4 to 10");
+  const clause6Row = clausesRegion.getByRole("row").filter({ hasText: "Clause 6" });
+  await expect(clause6Row).toContainText("Risk assessment method: Documented");
+  await expect(clause6Row).not.toContainText("Risk assessment method documented: 1");
+  await expect(clause6Row).toContainText("Total risks: 2");
+  await expect(clause6Row).toContainText("Approved SoA versions: 1");
+  await expect(clause6Row).toContainText("Active objectives: 1");
+  await expect(clause6Row).toContainText("Met objectives: 1");
+  await expect(clause6Row).toContainText("Total objectives: 2");
+
   await expect(clausesRegion.getByRole("link", { name: /Program scope/ })).toHaveAttribute("href", "/program-scope");
   await expect(clausesRegion.getByRole("link", { name: /Policies/ })).toHaveAttribute("href", "/policies");
   await expect(clausesRegion.getByRole("link", { name: /Members and roles/ })).toHaveAttribute("href", "/members");
@@ -1466,14 +1823,26 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
     "/internal-audits?section=corrective-actions",
   );
 
-  await page.getByRole("button", { name: "Add objective", exact: true }).first().click();
+  const objectivesTable = page.getByRole("table", { name: "Clause 6.2 ISMS objectives" });
+  const metObjectiveRow = objectivesTable.getByRole("row").filter({ hasText: "Zero overdue high risks" });
+  await expect(metObjectiveRow.locator('[data-status-form="done"]')).toContainText("Met");
+
+  const addObjectiveBtn = page.getByRole("button", { name: "Add objective", exact: true }).first();
+  await addObjectiveBtn.click();
   const objDrawer = page.getByRole("dialog", { name: "Add ISMS objective" });
+  await expect(objDrawer).toBeVisible();
+  await objDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(objDrawer).toHaveCount(0);
+  await expect(addObjectiveBtn).toBeFocused();
+
+  await addObjectiveBtn.click();
   await objDrawer.getByLabel("Objective title").fill("100% production change peer approval");
   await objDrawer.getByLabel("Description").fill("Ensure every production change has an independent review before deploy.");
   await objDrawer.getByLabel("Measurement method").fill("Automated GitHub branch-protection check pass rate across production repos.");
   await objDrawer.getByLabel("Target date (UTC)").fill("2027-06-30");
   await objDrawer.getByRole("button", { name: "Add objective", exact: true }).click();
   await expect(objDrawer).toHaveCount(0);
+  await expect(addObjectiveBtn).toBeFocused();
 
   expect(objectivePayloads).toHaveLength(1);
   expect(objectivePayloads[0]).toMatchObject({
@@ -1481,19 +1850,34 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
     targetOn: "2027-06-30",
     ownerMemberId: operator.memberId,
   });
-  await expect(page.getByRole("table", { name: "Clause 6.2 ISMS objectives" })).toContainText(
-    "100% production change peer approval",
-  );
+  await expect(objectivesTable).toContainText("100% production change peer approval");
+
+  // Switching tabs clears stale section-specific query params (version, domain, entry, snapshot, risk, gapKind) while preserving engagementId
+  const sectionNav = page.getByRole("navigation", { name: "ISO 27001 ISMS sections" });
+  await page.goto("/iso-27001?section=soa&version=1&domain=A.7&entry=A.7.1&engagementId=eng-iso-1");
+  await sectionNav.getByRole("button", { name: "Risks", exact: true }).click();
+  await expect(page).toHaveURL(/section=risks/);
+  await expect(page).toHaveURL(/engagementId=eng-iso-1/);
+  await expect(page).not.toHaveURL(/(?:^|[?&])(version|domain|entry)=/);
+
+  await page.goto("/iso-27001?section=risks&snapshot=10&engagementId=eng-iso-1");
+  await sectionNav.getByRole("button", { name: "Traceability", exact: true }).click();
+  await expect(page).toHaveURL(/section=traceability/);
+  await expect(page).toHaveURL(/engagementId=eng-iso-1/);
+  await expect(page).not.toHaveURL(/(?:^|[?&])snapshot=/);
 
   // AC 5: Traceability chain drawer with reachable links to control, Annex A citation with edition, in-force policy, and evidence
-  await page.goto("/iso-27001?section=traceability");
   const traceTable = page.getByRole("table", { name: "Treatment-to-evidence traceability" });
   await expect(traceTable).toContainText("Unapproved change reaches production");
   await expect(traceTable).toContainText("A.8.32 (2022)");
 
-  await traceTable
-    .getByRole("button", { name: "Inspect traceability chain for Unapproved change reaches production", exact: true })
-    .click();
+  const inspectTraceBtn = traceTable.getByRole("button", {
+    name: "Inspect traceability chain for Unapproved change reaches production",
+    exact: true,
+  });
+  await inspectTraceBtn.click();
+  await expect(page).toHaveURL(/risk=1/);
+  await expect(page).toHaveURL(/engagementId=eng-iso-1/);
   const traceDrawer = page.getByRole("dialog", { name: "Unapproved change reaches production" });
   await expect(traceDrawer).toBeVisible();
   await expect(traceDrawer.getByRole("link", { name: controlChangeMgmt.title })).toHaveAttribute(
@@ -1522,6 +1906,17 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
     "href",
     "/controls/101?tab=evidence",
   );
+
+  // Switching tabs from Traceability clears risk while preserving engagementId; switching from Gaps clears gapKind while preserving engagementId
+  await sectionNav.getByRole("button", { name: /^Gaps/ }).click();
+  await expect(page).toHaveURL(/section=gaps/);
+  await expect(page).toHaveURL(/engagementId=eng-iso-1/);
+  await expect(page).not.toHaveURL(/(?:^|[?&])risk=/);
+
+  await page.goto("/iso-27001?section=gaps&gapKind=annex_a_unlinked&engagementId=eng-iso-1");
+  await sectionNav.getByRole("button", { name: "Overview", exact: true }).click();
+  await expect(page).toHaveURL(/engagementId=eng-iso-1/);
+  await expect(page).not.toHaveURL(/(?:^|[?&])gapKind=/);
 });
 
 test("AC 6 & C5.1-C5.4: Unified gaps filtering and ISO 27001 framework journey (Controls mapped, 0% readiness, Evidence not defined)", async ({ page }) => {
@@ -1591,7 +1986,7 @@ test("AC 6 & C5.1-C5.4: Unified gaps filtering and ISO 27001 framework journey (
       }),
     }));
 
-  // AC 6: Unified gaps register + filtering by ?gapKind=
+  // AC 6: Unified gaps register (single link per row) + filtering by ?gapKind=
   await page.goto("/iso-27001?section=gaps");
   const gapsTable = page.getByRole("table", { name: "ISO 27001 ISMS gaps" });
   await expect(gapsTable).toContainText("Annex A unlinked");
@@ -1599,6 +1994,12 @@ test("AC 6 & C5.1-C5.4: Unified gaps filtering and ISO 27001 framework journey (
   await expect(gapsTable).toContainText("Untreated risk");
   await expect(gapsTable).toContainText("Unapproved accepted risk");
   await expect(gapsTable).toContainText("Overdue treatment item");
+
+  const gapBodyRows = gapsTable.locator("tbody tr");
+  await expect(gapBodyRows).toHaveCount(5);
+  for (let i = 0; i < 5; i += 1) {
+    await expect(gapBodyRows.nth(i).getByRole("link")).toHaveCount(1);
+  }
 
   await expect(gapsTable.getByRole("link", { name: "Segregation of duties has no linked control" })).toHaveAttribute(
     "href",
@@ -1624,6 +2025,12 @@ test("AC 6 & C5.1-C5.4: Unified gaps filtering and ISO 27001 framework journey (
   await page.goto("/iso-27001?section=gaps&gapKind=treatment_item_overdue");
   await expect(gapsTable).toContainText("Rotate staging signing key is overdue");
   await expect(gapsTable).not.toContainText("Security roles charter has no evidence defined");
+
+  // Overview canonical readiness phrasing and Link-only navigation
+  await page.goto("/iso-27001?section=overview");
+  await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0% ready · 0 of 100 requirements met");
+  await expect(page.getByRole("link", { name: "Open ISO 27001 pack", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open ISO 27001 pack" })).toHaveCount(0);
 
   // C5.1-C5.4: ISO 27001 Framework Journey (/frameworks?pack=shipped%2Fiso-iec-27001%2F2022)
   const isoPack: PackSummary = {
@@ -1763,7 +2170,8 @@ test("AC 6 & C5.1-C5.4: Unified gaps filtering and ISO 27001 framework journey (
     "href",
     "/iso-27001",
   );
-  await expect(page.getByText(/0% ready/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open ISO 27001 ISMS workspace" })).toHaveCount(0);
+  await expect(page.getByText("0% ready · 0 of 100 requirements met")).toBeVisible();
   await expect(page.getByText("Evidence not defined").first()).toBeVisible();
   await expect(page.getByRole("link", { name: controlUnconfigured.title }).first()).toHaveAttribute(
     "href",
