@@ -128,6 +128,7 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   gitlab: "gitlab",
   crowdstrike_falcon: "crowdstrike-falcon",
   microsoft_defender_endpoint: "microsoft-defender-endpoint",
+  datadog: "datadog",
   jira: "jira",
   linear: "linear",
 };
@@ -332,7 +333,7 @@ export function workItemHref(item: WorkItem): string {
         ? exceptionHref(item.checkId, item.evidenceRevisionDigest, item.id)
         : views.evidence.href;
     case "policy_acknowledgement":
-      return views["assigned-policies"].href;
+      return workspaceHref("assigned-policies", { assignment: item.id });
     case "finding":
       return hrefForViewSearch(buildFindingsSearch(item.id));
     case "engagement":

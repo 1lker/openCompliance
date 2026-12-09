@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -13,7 +14,21 @@ import {
   EngagementEvidencePicker,
   type EvidenceSelectionBundle,
 } from "./EngagementEvidencePicker";
-import { periodKey } from "./helpers";
+import PolicyRosterPicker, {
+  type HeldPolicyRoster,
+  type HeldPolicyVersion,
+  type SelectedPolicyRosterPin,
+  type SelectedPolicyVersionPin,
+} from "./PolicyRosterPicker";
+import {
+  canonicalizePolicyRosterSelections,
+  canonicalizePolicyVersionSelections,
+  periodKey,
+  policyRosterRecord,
+  policyRosterSelectionKey,
+  policyVersionRecord,
+  policyVersionSelectionKey,
+} from "./helpers";
 import { addEngagementEvidence } from "./teamTransport";
 import {
   EngagementApiError,
@@ -54,6 +69,8 @@ export default function AddEvidenceDrawer({
   access,
   engagement,
   heldPolicyIds,
+  heldPolicyVersions = [],
+  heldPolicyRosters = [],
   heldRiskIds,
   heldDocuments,
   heldInternalAuditIds = [],
@@ -68,6 +85,8 @@ export default function AddEvidenceDrawer({
   access: WorkspaceAccess;
   engagement: AuditEngagement;
   heldPolicyIds: readonly string[];
+  heldPolicyVersions?: readonly HeldPolicyVersion[];
+  heldPolicyRosters?: readonly HeldPolicyRoster[];
   heldRiskIds: readonly string[];
   heldDocuments: readonly HeldDocumentVersion[];
   heldInternalAuditIds?: readonly string[];
@@ -82,6 +101,8 @@ export default function AddEvidenceDrawer({
   onAuthFailure: (error?: ApiError) => void;
 }) {
   const [bundle, setBundle] = useState<EvidenceSelectionBundle>(emptyEvidenceSelectionBundle);
+  const [policyVersions, setPolicyVersions] = useState<SelectedPolicyVersionPin[]>([]);
+  const [policyRosters, setPolicyRosters] = useState<SelectedPolicyRosterPin[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [refusedRecords, setRefusedRecords] = useState<readonly RecordPeriod[]>([]);
@@ -89,8 +110,9 @@ export default function AddEvidenceDrawer({
   const formRef = useRef<HTMLFormElement>(null);
   const refusalBannerRef = useRef<HTMLDivElement>(null);
   useEffect(() => () => running.current?.abort(), []);
-
   const chosen = bundle.policies.length
+    + policyVersions.length
+    + policyRosters.length
     + bundle.documents.length
     + bundle.risks.length
     + bundle.internalAudits.length
@@ -98,6 +120,7 @@ export default function AddEvidenceDrawer({
     + bundle.nonconformities.length;
   const committedCount = heldCount + chosen;
   const remainingCapacity = Math.max(MAX_ENGAGEMENT_SELECTIONS - heldCount, 0);
+  const pickerRemainingCapacity = Math.max(MAX_ENGAGEMENT_SELECTIONS - committedCount, 0);
   const engagementFull = remainingCapacity === 0;
   const canSubmit = chosen > 0 && committedCount <= MAX_ENGAGEMENT_SELECTIONS;
 
@@ -120,13 +143,15 @@ export default function AddEvidenceDrawer({
   const selectedRecordKeys = useMemo(
     () => new Set([
       ...bundle.policies.map((policy): PeriodRecord => ({ kind: "policy", policyId: policy.id })),
+      ...policyVersions.map(policyVersionRecord),
+      ...policyRosters.map(policyRosterRecord),
       ...bundle.documents.map((doc): PeriodRecord => ({
         kind: "document_version",
         controlId: doc.controlId,
         pinId: doc.pinId,
       })),
     ].map(periodKey)),
-    [bundle.documents, bundle.policies],
+    [bundle.documents, bundle.policies, policyRosters, policyVersions],
   );
   const refused = useMemo(
     () => refusedRecords.filter((entry) => selectedRecordKeys.has(periodKey(entry.record))),
@@ -145,6 +170,17 @@ export default function AddEvidenceDrawer({
     setError("");
     setRefusedRecords([]);
     try {
+      const canonicalPolicyVersions = canonicalizePolicyVersionSelections(
+        policyVersions.map(({ policyId, revision }) => ({ policyId, revision })),
+      );
+      const canonicalPolicyRosters = canonicalizePolicyRosterSelections(
+        policyRosters.map(({ policyId, revision, asOfOn, roundId }) => ({
+          policyId,
+          revision,
+          asOfOn,
+          ...(roundId ? { roundId } : {}),
+        })),
+      );
       const policyIds = bundle.policies.map(({ id }) => id);
       const riskIds = bundle.risks.map(({ id }) => id);
       const internalAuditIds = bundle.internalAudits.map(({ id }) => id);
@@ -153,6 +189,8 @@ export default function AddEvidenceDrawer({
       const documentVersionSelections = bundle.documents.map(({ controlId, pinId }) => ({ controlId, pinId }));
       const { added } = await addEngagementEvidence(access, engagement.id, {
         policyIds,
+        ...(canonicalPolicyVersions.length > 0 ? { policyVersionSelections: canonicalPolicyVersions } : {}),
+        ...(canonicalPolicyRosters.length > 0 ? { policyRosterSelections: canonicalPolicyRosters } : {}),
         ...(riskIds.length > 0 ? { riskIds } : {}),
         ...(internalAuditIds.length > 0 ? { internalAuditIds } : {}),
         ...(managementReviewIds.length > 0 ? { managementReviewIds } : {}),
@@ -247,6 +285,49 @@ export default function AddEvidenceDrawer({
               refusals={refusals}
               submitting={busy}
               onChangeBundle={setBundle}
+              onAuthFailure={onAuthFailure}
+            />
+            <Divider />
+            <PolicyRosterPicker
+              access={access}
+              periodFrom={engagement.periodFrom}
+              periodUntil={engagement.periodUntil}
+              selectedVersions={policyVersions}
+              selectedRosters={policyRosters}
+              heldVersions={heldPolicyVersions}
+              heldRosters={heldPolicyRosters}
+              remainingCapacity={pickerRemainingCapacity}
+              atLimit={committedCount >= MAX_ENGAGEMENT_SELECTIONS}
+              disabled={busy}
+              inDrawer
+              refusals={refusals}
+              onSelectVersion={(item) => setPolicyVersions((prev) => {
+                const key = policyVersionSelectionKey(item);
+                if (committedCount >= MAX_ENGAGEMENT_SELECTIONS
+                  || prev.some((entry) => policyVersionSelectionKey(entry) === key)) return prev;
+                return [...prev, item];
+              })}
+              onSelectVersions={(items) => setPolicyVersions((prev) => {
+                const existing = new Set(prev.map(policyVersionSelectionKey));
+                const next = [...prev];
+                let count = committedCount;
+                for (const item of items) {
+                  const key = policyVersionSelectionKey(item);
+                  if (count >= MAX_ENGAGEMENT_SELECTIONS || existing.has(key)) continue;
+                  existing.add(key);
+                  next.push(item);
+                  count += 1;
+                }
+                return next.length === prev.length ? prev : next;
+              })}
+              onRemoveVersion={(item) => setPolicyVersions((prev) => prev.filter((entry) => entry !== item))}
+              onSelectRoster={(item) => setPolicyRosters((prev) => {
+                const key = policyRosterSelectionKey(item);
+                if (committedCount >= MAX_ENGAGEMENT_SELECTIONS
+                  || prev.some((entry) => policyRosterSelectionKey(entry) === key)) return prev;
+                return [...prev, item];
+              })}
+              onRemoveRoster={(item) => setPolicyRosters((prev) => prev.filter((entry) => entry !== item))}
               onAuthFailure={onAuthFailure}
             />
           </AsOfDateContext.Provider>

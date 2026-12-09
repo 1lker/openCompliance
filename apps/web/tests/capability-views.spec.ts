@@ -114,6 +114,9 @@ test("every view hides by the capability its route requires in the contract", ()
   for (const route of ["POST /api/connectors/microsoft-defender-endpoint/schedule", "POST /api/connectors/microsoft-defender-endpoint/runs"]) {
     expect(contractRequirement(route), route).toBe(viewRequirements["microsoft-defender-endpoint"]?.requires);
   }
+  for (const route of ["POST /api/connectors/datadog/schedule", "POST /api/connectors/datadog/runs"]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements.datadog?.requires);
+  }
   for (const route of ["POST /api/connectors/jira/schedule", "POST /api/connectors/jira/runs"]) {
     expect(contractRequirement(route), route).toBe(viewRequirements.jira?.requires);
   }
@@ -165,6 +168,7 @@ test("a member's served capabilities decide which views they see", () => {
   expect(lacksViewCapability(controlOwner, "gitlab")).toBe(true);
   expect(lacksViewCapability(controlOwner, "crowdstrike-falcon")).toBe(true);
   expect(lacksViewCapability(controlOwner, "microsoft-defender-endpoint")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "datadog")).toBe(true);
   expect(lacksViewCapability(controlOwner, "jira")).toBe(true);
   expect(lacksViewCapability(controlOwner, "linear")).toBe(true);
   expect(lacksViewCapability(controlOwner, "engagements")).toBe(true);
@@ -617,6 +621,7 @@ test("My work offers Program overview only to a member who may open it", async (
 
 const managementReads = [
   /\/api\/framework-packs(?:\?|$)/, /\/api\/workspace\/readiness\/evidence-requests(?:\?|$)/,
+  /\/api\/workspace\/readiness\/needs-attention(?:\?|$)/,
   /\/api\/program\/scope(?:\?|$)/, /\/api\/workspace\/readiness\/control-evidence(?:\?|$)/,
   /\/api\/remediations\/github(?:\?|$)/, /\/api\/workspace\/setup-checklist(?:\?|$)/,
 ];

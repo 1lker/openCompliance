@@ -565,6 +565,19 @@ pub(crate) async fn run_times(
                 (SELECT next_due_at FROM microsoft_defender_endpoint_check_schedules
                  WHERE workspace_id = $1 AND enabled) AS next_run_at"
         }
+        Provider::Datadog => {
+            "SELECT
+                (SELECT max(finished_at) FROM datadog_runs
+                 WHERE workspace_id = $1 AND site = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM datadog_runs
+                 WHERE workspace_id = $1 AND site = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM datadog_runs
+                 WHERE workspace_id = $1 AND site = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM datadog_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
         Provider::Jira => {
             "SELECT
                 (SELECT max(finished_at) FROM jira_runs
@@ -604,6 +617,7 @@ pub(crate) async fn run_times(
         | Provider::JamfPro
         | Provider::CrowdstrikeFalcon
         | Provider::MicrosoftDefenderEndpoint
+        | Provider::Datadog
         | Provider::Jira
         | Provider::Linear => query.bind(resources),
         _ => query,

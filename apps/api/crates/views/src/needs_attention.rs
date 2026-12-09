@@ -12,10 +12,12 @@ use crate::{
     access::Member,
     config::DueSoonWindow,
     control_register::{
-        CONTROL_OWNERS, OPERATOR_MEMBER, PAGE_SIZE, current_control_definitions, date_overdue,
+        CONTROL_OWNERS, OPERATOR_MEMBER, PAGE_SIZE, TODAY_UTC, current_control_definitions,
+        date_overdue,
         evidence_requests::{self, PINNED_REQUEST_JOINS, REQUEST_AWAITING_SUBMISSION},
         evidence_schedule::freshness_join,
         member_admitted,
+        policies::distribution,
         reviews::review_due_on,
     },
     errors, github_inventory,
@@ -35,6 +37,7 @@ enum AttentionRecordKind {
     Remediation,
     Exception,
     Policy,
+    PolicyAcknowledgement,
     FollowUp,
     Vendor,
     EvidenceRequest,
@@ -144,6 +147,10 @@ struct AttentionGroups {
     overdue_management_reviews: AttentionGroup,
     /// Overdue planned or in-progress internal audits, or the workspace's overdue internal audit cadence when no open audit exists.
     overdue_internal_audits: AttentionGroup,
+    /// Open distribution rounds of in-force policies with at least one overdue recipient.
+    overdue_policy_acknowledgements: AttentionGroup,
+    /// Open distribution rounds of in-force policies whose periodic renewal date has arrived.
+    policy_acknowledgement_renewals_due: AttentionGroup,
 }
 
 #[derive(FromRow)]
@@ -300,6 +307,8 @@ pub async fn list(
     headers: HeaderMap,
 ) -> Result<Json<NeedsAttention>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+    distribution::activate_due_material_revisions_in_tx(&mut tx, Some(&member.workspace_id), None)
+        .await?;
     let vendor_group = |kind: &str| {
         group(
             &format!(
@@ -579,6 +588,74 @@ pub async fn list(
         ),
         "due_on, id COLLATE \"C\"",
     );
+    let overdue_policy_acknowledgements = group(
+        &format!(
+            "(SELECT {}, due_on, policy_id, round_id FROM (
+                  SELECT round.policy_id AS policy_id,
+                         active.active_revision AS revision,
+                         round.id AS round_id,
+                         draft.title || ' (' || count(*)::text || ' overdue)' AS label,
+                         policy.owner_member_id AS owner_member_id,
+                         min(r.due_on) AS due_on
+                  FROM policy_distribution_recipients r
+                  JOIN policy_distribution_rounds round
+                    ON (round.workspace_id, round.id) = (r.workspace_id, r.round_id)
+                  JOIN policy_distribution_active_rounds active
+                    ON (active.workspace_id, active.round_id) = (round.workspace_id, round.id)
+                  JOIN program_policies policy
+                    ON (policy.workspace_id, policy.id) = (round.workspace_id, round.policy_id)
+                  JOIN program_policy_revisions draft
+                    ON (draft.workspace_id, draft.policy_id, draft.revision)
+                     = (active.workspace_id, active.policy_id, active.active_revision)
+                  WHERE r.workspace_id = $1
+                    AND r.acknowledged_at IS NULL
+                    AND r.closed_state IS NULL
+                    AND {recipient_overdue}
+                  GROUP BY round.policy_id, active.active_revision, round.id, draft.title,
+                           policy.owner_member_id
+              ) overdue_acknowledgements) source",
+            row(
+                "policy_acknowledgement",
+                &format!(
+                    "'id',policy_id::text,'label',label,'ownerMemberId',owner_member_id,
+                     'ownerActive',{OPERATOR_MEMBER},'since',due_on,'revision',revision"
+                )
+            ),
+            recipient_overdue = date_overdue("r.due_on"),
+        ),
+        "due_on, policy_id, round_id",
+    );
+    let policy_acknowledgement_renewals_due = group(
+        &format!(
+            "(SELECT {}, renewal_on, policy_id, round_id FROM (
+                  SELECT round.policy_id AS policy_id,
+                         active.active_revision AS revision,
+                         round.id AS round_id,
+                         draft.title AS label,
+                         policy.owner_member_id AS owner_member_id,
+                         round.next_renewal_on AS renewal_on
+                  FROM policy_distribution_rounds round
+                  JOIN policy_distribution_active_rounds active
+                    ON (active.workspace_id, active.round_id) = (round.workspace_id, round.id)
+                  JOIN program_policies policy
+                    ON (policy.workspace_id, policy.id) = (round.workspace_id, round.policy_id)
+                  JOIN program_policy_revisions draft
+                    ON (draft.workspace_id, draft.policy_id, draft.revision)
+                     = (active.workspace_id, active.policy_id, active.active_revision)
+                  WHERE round.workspace_id = $1
+                    AND round.next_renewal_on IS NOT NULL
+                    AND round.next_renewal_on <= {TODAY_UTC}
+              ) renewals_due) source",
+            row(
+                "policy_acknowledgement",
+                &format!(
+                    "'id',policy_id::text,'label',label,'ownerMemberId',owner_member_id,
+                     'ownerActive',{OPERATOR_MEMBER},'since',renewal_on,'revision',revision"
+                )
+            ),
+        ),
+        "renewal_on, policy_id, round_id",
+    );
     let current_controls = current_control_definitions();
     let control_owner_may_own = CONTROL_OWNERS.member_sql("member");
     let organization_rules = github_inventory::organization_rule_ids();
@@ -619,7 +696,9 @@ pub async fn list(
              'vendorCertificatesExpiring',{vendor_certificates_expiring},
              'vendorCertificatesExpired',{vendor_certificates_expired},
              'overdueManagementReviews',{overdue_management_reviews},
-             'overdueInternalAudits',{overdue_internal_audits}
+             'overdueInternalAudits',{overdue_internal_audits},
+             'overduePolicyAcknowledgements',{overdue_policy_acknowledgements},
+             'policyAcknowledgementRenewalsDue',{policy_acknowledgement_renewals_due}
          ) AS groups",
         vendor_attention = vendors::attention::items("$3"),
         review_due_on = review_due_on("$1", "snapshot.id", "snapshot.definition"),

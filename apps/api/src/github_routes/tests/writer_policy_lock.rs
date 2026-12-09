@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 108] {
+fn writers() -> [Writer; 110] {
     [
         Writer {
             name: "record a remediation fix",
@@ -444,6 +444,20 @@ fn writers() -> [Writer; 108] {
             path: "/api/connectors/microsoft-defender-endpoint/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("microsoft_defender_endpoint_schedule_configured"),
+        },
+        Writer {
+            name: "run the Datadog check",
+            method: Method::POST,
+            path: "/api/connectors/datadog/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("datadog_collected"),
+        },
+        Writer {
+            name: "configure the Datadog schedule",
+            method: Method::POST,
+            path: "/api/connectors/datadog/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("datadog_schedule_configured"),
         },
         Writer {
             name: "run the Jira Cloud check",

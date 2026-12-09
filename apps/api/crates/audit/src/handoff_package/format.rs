@@ -16,6 +16,10 @@ pub const SIGNATURE_FILE: &str = "manifest.sig";
 pub const HANDOFF_FILE: &str = "handoff.json";
 /// Folder holding the exact bytes of each selected document version.
 pub(crate) const DOCUMENTS_FOLDER: &str = "documents";
+/// Folder holding approved policy documents pinned to the engagement.
+pub const POLICIES_FOLDER: &str = "policies";
+/// Folder holding frozen dated policy acknowledgement rosters (CSV and JSON).
+pub const POLICY_ROSTERS_FOLDER: &str = "policy-rosters";
 /// The file name used when a document's own name has no usable character left.
 pub(crate) const FALLBACK_DOCUMENT_NAME: &str = "content";
 
@@ -42,14 +46,10 @@ pub(crate) const SECTIONS: [&str; 11] = [
 ];
 
 /// Sections the product cannot provide yet, with the words the manifest uses for each.
-pub(crate) const NOT_AVAILABLE: [(&str, &str); 5] = [
+pub(crate) const NOT_AVAILABLE: [(&str, &str); 4] = [
     (
         "engagementTypeAndScopeStatement",
         "The product does not record an engagement type or a scope statement yet. The engagement title and period are in handoff.json.",
-    ),
-    (
-        "policyRosters",
-        "The product cannot export policy acknowledgement rosters yet.",
     ),
     (
         "populationsAndSampling",

@@ -1,6 +1,7 @@
 //! Rule tests on recorded Microsoft Graph answers. No test calls Microsoft.
 
 mod essential_eight;
+mod m365;
 
 use std::{collections::HashMap, sync::Mutex};
 

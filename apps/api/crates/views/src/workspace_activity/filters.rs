@@ -183,7 +183,7 @@ impl ActivityRecordType {
                 "a.kind IN ('access_issued', 'access_revoked', 'member_added', 'member_role_changed', 'signed_in', 'signed_out', 'oidc_identity_linked', 'example_role_switched', 'sign_in_throttled', 'oidc_policy_invalidated')"
             }
             Self::Connector => {
-                "(a.github_repository_id IS NOT NULL OR a.kind LIKE 'connector_%' OR a.kind LIKE 'github_%' OR a.kind LIKE 'google_%' OR a.kind LIKE 'aws_%' OR a.kind LIKE 'azure_%' OR a.kind LIKE 'entra_%' OR a.kind LIKE 'okta_%' OR a.kind LIKE 'rippling_%' OR a.kind LIKE 'jumpcloud_%' OR a.kind LIKE 'supabase_%' OR a.kind LIKE 'vercel_%' OR a.kind LIKE 'cloudflare_%' OR a.kind LIKE 'netlify_%' OR a.kind LIKE 'heroku_%' OR a.kind LIKE 'render_%' OR a.kind LIKE 'digitalocean_%' OR a.kind LIKE 'mongodb_atlas_%' OR a.kind LIKE 'intune_%' OR a.kind LIKE 'jamf_pro_%' OR a.kind LIKE 'bitbucket_%' OR a.kind LIKE 'gitlab_%' OR a.kind LIKE 'email_domain_%' OR a.kind LIKE 'prowler_%' OR a.kind LIKE 'crowdstrike_falcon_%' OR a.kind LIKE 'microsoft_defender_endpoint_%' OR a.kind LIKE 'jira_%' OR a.kind LIKE 'linear_%')"
+                "(a.github_repository_id IS NOT NULL OR a.kind LIKE 'connector_%' OR a.kind LIKE 'github_%' OR a.kind LIKE 'google_%' OR a.kind LIKE 'aws_%' OR a.kind LIKE 'azure_%' OR a.kind LIKE 'entra_%' OR a.kind LIKE 'okta_%' OR a.kind LIKE 'rippling_%' OR a.kind LIKE 'jumpcloud_%' OR a.kind LIKE 'supabase_%' OR a.kind LIKE 'vercel_%' OR a.kind LIKE 'cloudflare_%' OR a.kind LIKE 'netlify_%' OR a.kind LIKE 'heroku_%' OR a.kind LIKE 'render_%' OR a.kind LIKE 'digitalocean_%' OR a.kind LIKE 'mongodb_atlas_%' OR a.kind LIKE 'intune_%' OR a.kind LIKE 'jamf_pro_%' OR a.kind LIKE 'bitbucket_%' OR a.kind LIKE 'gitlab_%' OR a.kind LIKE 'email_domain_%' OR a.kind LIKE 'prowler_%' OR a.kind LIKE 'crowdstrike_falcon_%' OR a.kind LIKE 'microsoft_defender_endpoint_%' OR a.kind LIKE 'datadog_%' OR a.kind LIKE 'jira_%' OR a.kind LIKE 'linear_%')"
             }
             Self::Test => "a.test_rule_id IS NOT NULL",
             Self::RestoreDrill => "a.restore_drill_id IS NOT NULL",
@@ -920,5 +920,25 @@ mod tests {
         }
         assert!(!sql.contains("github_repositories"));
         assert!(!sql.contains("program_risk_snapshots"));
+    }
+
+    #[test]
+    fn accepts_datadog_activity_kinds_and_connector_filter() {
+        let parsed = ParsedActivityFilters::parse(RawActivityFilterParams {
+            record_type: Some("connector"),
+            kind: Some("datadog_collected,datadog_schedule_configured"),
+            ..Default::default()
+        })
+        .expect("datadog activity filters");
+        assert_eq!(
+            parsed.kinds,
+            vec!["datadog_collected", "datadog_schedule_configured"]
+        );
+        assert_eq!(parsed.record_types, vec![ActivityRecordType::Connector]);
+        assert!(
+            ActivityRecordType::Connector
+                .type_sql()
+                .contains("a.kind LIKE 'datadog_%'")
+        );
     }
 }

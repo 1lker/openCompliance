@@ -68,6 +68,8 @@ const probeLabels: Record<ProbeId, string> = {
   crowdstrike_falcon_workspace: "CrowdStrike Falcon connector workspace",
   microsoft_defender_endpoint_connection: "Microsoft Defender for Endpoint connection",
   microsoft_defender_endpoint_workspace: "Microsoft Defender for Endpoint connector workspace",
+  datadog_connection: "Datadog connection",
+  datadog_workspace: "Datadog connector workspace",
   jira_connection: "Jira Cloud connection",
   jira_workspace: "Jira Cloud connector workspace",
   linear_connection: "Linear connection",
@@ -86,7 +88,7 @@ const connectorIds: readonly ProbeId[] = [
   "mongodb_atlas_connection", "mongodb_atlas_workspace", "intune_connection", "intune_workspace", "jamf_pro_connection", "jamf_pro_workspace",
   "azure_devops_connection", "azure_devops_workspace", "bitbucket_connection", "bitbucket_workspace", "gitlab_connection", "gitlab_workspace",
   "crowdstrike_falcon_connection", "crowdstrike_falcon_workspace", "microsoft_defender_endpoint_connection", "microsoft_defender_endpoint_workspace",
-  "jira_connection", "jira_workspace", "linear_connection", "linear_workspace",
+  "datadog_connection", "datadog_workspace", "jira_connection", "jira_workspace", "linear_connection", "linear_workspace",
   "prowler_workspace",
 ];
 
@@ -138,6 +140,8 @@ const connectorMarkIds: Partial<Record<ProbeId, string>> = {
   crowdstrike_falcon_workspace: "crowdstrike_falcon",
   microsoft_defender_endpoint_connection: "microsoft_defender_endpoint",
   microsoft_defender_endpoint_workspace: "microsoft_defender_endpoint",
+  datadog_connection: "datadog",
+  datadog_workspace: "datadog",
   jira_connection: "jira",
   jira_workspace: "jira",
   linear_connection: "linear",

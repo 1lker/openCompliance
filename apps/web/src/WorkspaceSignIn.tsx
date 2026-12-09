@@ -59,6 +59,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   gitlab: "Sign in to view the GitLab connection",
   "crowdstrike-falcon": "Sign in to view CrowdStrike Falcon",
   "microsoft-defender-endpoint": "Sign in to view Microsoft Defender for Endpoint",
+  datadog: "Sign in to view the Datadog connection",
   jira: "Sign in to view Jira Cloud",
   linear: "Sign in to view Linear",
   "setup-check": "Sign in to run the setup check",

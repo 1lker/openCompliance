@@ -921,6 +921,7 @@ test("a link straight to each connector page still opens it", async ({ page }) =
     ["/gitlab", "GitLab"],
     ["/crowdstrike-falcon", "CrowdStrike Falcon"],
     ["/microsoft-defender-endpoint", "Microsoft Defender for Endpoint"],
+    ["/datadog", "Datadog"],
     ["/jira", "Jira Cloud"],
     ["/linear", "Linear"],
   ];
@@ -1334,7 +1335,12 @@ test("Heroku, Render, DigitalOcean and MongoDB Atlas are listed from the invento
   await expectAccessible(page);
 });
 
-test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Jira Cloud and Linear are listed from the inventory with links, targets, secret references and disconnect/reconnect actions", async ({ page }) => {
+test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, Jira Cloud and Linear are listed from the inventory with links, targets, secret references and disconnect/reconnect actions", async ({ page }) => {
+  let datadogOwnReads = 0;
+  await page.route(/\/api\/connectors\/datadog$/, (route) => {
+    datadogOwnReads += 1;
+    return route.fulfill({ status: 500, json: { error: "internal" } });
+  });
   const falcon: Connector = {
     ...intune,
     provider: "crowdstrike_falcon",
@@ -1346,6 +1352,12 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Jira Cloud and Linear
     provider: "microsoft_defender_endpoint",
     resources: ["bbbbbbbb-cccc-dddd-eeee-ffffffffffff"],
     secretReference: { source: "file", reference: "/run/secrets/defender_client_secret" },
+  };
+  const datadog: Connector = {
+    ...intune,
+    provider: "datadog",
+    resources: ["datadoghq.com"],
+    secretReference: { source: "file", reference: "/run/secrets/datadog_app_key" },
   };
   const jira: Connector = {
     ...intune,
@@ -1359,11 +1371,12 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Jira Cloud and Linear
     resources: ["northwind-eng"],
     secretReference: { source: "file", reference: "/run/secrets/linear_token" },
   };
-  await openInventory(page, [github, falcon, defender, jira, linear]);
+  await openInventory(page, [github, falcon, defender, datadog, jira, linear]);
 
   const cases = [
     { label: "CrowdStrike Falcon", href: "/crowdstrike-falcon", resourceText: "1 tenant", secretFile: "…/crowdstrike_falcon_client_secret" },
     { label: "Microsoft Defender for Endpoint", href: "/microsoft-defender-endpoint", resourceText: "1 tenant", secretFile: "…/defender_client_secret" },
+    { label: "Datadog", href: "/datadog", resourceText: "1 site", secretFile: "…/datadog_app_key" },
     { label: "Jira Cloud", href: "/jira", resourceText: "1 site", secretFile: "…/jira_token" },
     { label: "Linear", href: "/linear", resourceText: "1 workspace", secretFile: "…/linear_token" },
   ] as const;
@@ -1381,6 +1394,7 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Jira Cloud and Linear
       await expect(cell.getByRole("link")).toHaveCount(0);
     }
   }
+  expect(datadogOwnReads).toBe(0);
 
   const posted: string[] = [];
   await page.route(/\/api\/connectors\/inventory\/crowdstrike_falcon\/(disconnect|reconnect)$/, (route) => {
@@ -1408,6 +1422,7 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Jira Cloud and Linear
     "/api/connectors/inventory/crowdstrike_falcon/reconnect",
   ]);
   await expect(statusOf(page, "CrowdStrike Falcon")).toHaveAttribute("data-status-form", "on");
+  expect(datadogOwnReads).toBe(0);
   await expectAccessible(page);
 });
 

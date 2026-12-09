@@ -53,6 +53,7 @@ pub enum Provider {
     Gitlab,
     CrowdstrikeFalcon,
     MicrosoftDefenderEndpoint,
+    Datadog,
     Jira,
     Linear,
 }
@@ -86,6 +87,7 @@ impl Provider {
             Self::Gitlab => "gitlab",
             Self::CrowdstrikeFalcon => "crowdstrike_falcon",
             Self::MicrosoftDefenderEndpoint => "microsoft_defender_endpoint",
+            Self::Datadog => "datadog",
             Self::Jira => "jira",
             Self::Linear => "linear",
         }

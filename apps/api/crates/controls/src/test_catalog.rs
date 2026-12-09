@@ -22,7 +22,7 @@ use crate::{
     cloudflare::rules as cloudflare,
     connector_contract::{RuleIdentity, github, google, google_directory, portable::Judge},
     control_register::starter_controls::library::{self, Library, LibraryEntry},
-    crowdstrike_falcon, digitalocean_connector,
+    crowdstrike_falcon, datadog, digitalocean_connector,
     entra::rules as entra,
     framework_packs::catalogue,
     github_tests,
@@ -381,6 +381,10 @@ pub const SHIPPED: &[CatalogRule] = &[
     entra::ESSENTIAL_EIGHT_CATALOG[2],
     entra::ESSENTIAL_EIGHT_CATALOG[3],
     entra::ESSENTIAL_EIGHT_CATALOG[4],
+    entra::M365_CATALOG[0],
+    entra::M365_CATALOG[1],
+    entra::M365_CATALOG[2],
+    entra::M365_CATALOG[3],
     okta_connector::rules::CATALOG,
     rippling::rules::CATALOG,
     rippling::leavers::END_DATE_CATALOG,
@@ -578,6 +582,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     gitlab::CATALOG[3],
     crowdstrike_falcon::CATALOG,
     microsoft_defender_endpoint::CATALOG,
+    datadog::CATALOG,
     jira::CATALOG,
     linear::CATALOG,
 ];
@@ -621,6 +626,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain([
         crate::crowdstrike_falcon::RULE,
         crate::microsoft_defender_endpoint::RULE,
+        crate::datadog::RULE,
         crate::jira::RULE,
         crate::linear::RULE,
     ])
@@ -661,12 +667,14 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
             crate::rippling::rules::PARAMETERS,
             crate::crowdstrike_falcon::PARAMETERS,
             crate::microsoft_defender_endpoint::PARAMETERS,
+            crate::datadog::PARAMETERS,
             crate::jira::PARAMETERS,
             crate::linear::PARAMETERS,
             slack::LEAVERS_PARAMETERS,
         ])
         .chain(google_directory::essential_eight::PARAMETERS)
         .chain(entra::PARAMETERS)
+        .chain(entra::M365_PARAMETERS)
         .chain(intune::rules::PARAMETERS)
         .chain(jamf_pro::rules::PARAMETERS)
         .chain(github_tests::rules::PARAMETERS)
@@ -696,7 +704,9 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .chain(gcp::PARAMETER_INPUTS)
         .chain(azure::PARAMETER_INPUTS)
         .chain(entra::PARAMETER_INPUTS)
+        .chain(entra::M365_PARAMETER_INPUTS)
         .chain(google_directory::essential_eight::PARAMETER_INPUTS)
+        .chain(datadog::PARAMETER_INPUTS)
         .chain(crate::jira::PARAMETER_INPUTS)
         .chain(crate::linear::PARAMETER_INPUTS)
         .copied()
@@ -721,6 +731,7 @@ pub fn replay_judges() -> Vec<Judge> {
             crate::rippling::rules::JUDGE,
             crate::crowdstrike_falcon::JUDGE,
             crate::microsoft_defender_endpoint::JUDGE,
+            crate::datadog::JUDGE,
             crate::jira::JUDGE,
             crate::linear::JUDGE,
             slack::LEAVERS_JUDGE,
@@ -729,6 +740,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(google_directory::essential_eight::HISTORICAL_JUDGES)
         .chain(entra::JUDGES)
         .chain(entra::HISTORICAL_JUDGES)
+        .chain(entra::M365_JUDGES)
         .chain(intune::rules::JUDGES)
         .chain(jamf_pro::rules::JUDGES)
         .chain(github_tests::rules::JUDGES)

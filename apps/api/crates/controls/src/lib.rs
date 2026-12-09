@@ -31,6 +31,7 @@ use open_compliance_core::{
     validation,
 };
 use open_compliance_crowdstrike_falcon::crowdstrike_falcon;
+use open_compliance_datadog::datadog;
 use open_compliance_digitalocean::digitalocean_connector;
 use open_compliance_email_domain::email_domain;
 use open_compliance_entra::entra;

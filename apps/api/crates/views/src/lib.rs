@@ -1,7 +1,8 @@
-//! Views across features: my work, notifications, workspace activity, connector coverage, the
-//! connector inventory routes, needs attention, the setup checklist, the test catalogue routes and
-//! view, and the status an API token reads. It uses `core`, `connectors`, `github`, `google`,
-//! `azure`, `google-cloud`, `aws`, `controls`, `remediation` and `audit`; only the router uses it.
+//! Views across features: my work, notifications, policy distribution reminders, workspace
+//! activity, connector coverage, the connector inventory routes, needs attention, the setup
+//! checklist, the test catalogue routes and view, and the status an API token reads. It uses
+//! `core`, `connectors`, `github`, `google`, `azure`, `google-cloud`, `aws`, `controls`,
+//! `remediation` and `audit`; only the router uses it.
 
 pub mod api_status;
 pub mod connector_coverage;
@@ -11,6 +12,7 @@ pub mod my_work;
 pub mod needs_attention;
 pub mod notifications;
 pub mod ops_metrics;
+pub mod policy_reminders;
 pub mod setup_checklist;
 pub mod test_catalog_routes;
 pub mod test_catalog_view;
@@ -30,6 +32,7 @@ use open_compliance_core::{
     limits, oidc_provider, page_cursor, people, route_guard, validation,
 };
 use open_compliance_crowdstrike_falcon::crowdstrike_falcon;
+use open_compliance_datadog::datadog;
 use open_compliance_digitalocean::digitalocean_connector;
 use open_compliance_entra::entra;
 use open_compliance_github::{github_inventory, github_repositories, github_routes, github_tests};

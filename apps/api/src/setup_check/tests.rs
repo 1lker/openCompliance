@@ -328,6 +328,7 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         gitlab: ConnectorSetup::Disabled,
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        datadog: ConnectorSetup::Disabled,
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         evidence_directory: None,
@@ -565,6 +566,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             gitlab: live::gitlab::load_with(&policy, true, find(&gl_entries), enc),
             crowdstrike_falcon: ConnectorSetup::Disabled,
             microsoft_defender_endpoint: ConnectorSetup::Disabled,
+            datadog: ConnectorSetup::Disabled,
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             evidence_directory: None,
@@ -600,6 +602,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         gitlab: ConnectorSetup::Disabled,
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        datadog: ConnectorSetup::Disabled,
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         evidence_directory: None,
@@ -841,6 +844,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
             gitlab: ConnectorSetup::Disabled,
             crowdstrike_falcon: ConnectorSetup::Disabled,
             microsoft_defender_endpoint: ConnectorSetup::Disabled,
+            datadog: ConnectorSetup::Disabled,
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             evidence_directory: None,
@@ -876,6 +880,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
         gitlab: ConnectorSetup::Disabled,
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        datadog: ConnectorSetup::Disabled,
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         evidence_directory: None,
@@ -1047,6 +1052,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
                 true,
                 find(&defender_entries),
             ),
+            datadog: ConnectorSetup::Disabled,
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             evidence_directory: None,
@@ -1082,6 +1088,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
         gitlab: ConnectorSetup::Disabled,
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        datadog: ConnectorSetup::Disabled,
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         evidence_directory: None,
@@ -1141,6 +1148,188 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
     let serialized = own_json.to_string();
     assert!(!serialized.contains(falcon_secret));
     assert!(!serialized.contains(defender_secret));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn datadog_probes_are_reported_for_own_workspace_only() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: policy.clone(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state.clone(), Path::new("unused"));
+    let operator = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+    let _other = sign_in(&pool, &app, &other_workspace, "owner", Role::Operator).await;
+    let mut headers = HeaderMap::new();
+    headers.insert(header::COOKIE, operator.parse().unwrap());
+
+    let directory = tempfile::tempdir().unwrap();
+    let api_key_file = directory.path().join("datadog-api-key");
+    let app_key_file = directory.path().join("datadog-app-key");
+    let missing_app_key_file = directory.path().join("missing-datadog-app-key");
+    let api_secret = "datadog-setup-check-api-sentinel";
+    let app_secret = "datadog-setup-check-app-sentinel";
+    std::fs::write(&api_key_file, format!("{api_secret}\n")).unwrap();
+    std::fs::write(&app_key_file, format!("{app_secret}\n")).unwrap();
+
+    let configured_target = |owner_workspace: &str, app_path: &Path| {
+        let entries = [
+            ("OPEN_COMPLIANCE_DATADOG_WORKSPACE", owner_workspace),
+            ("OPEN_COMPLIANCE_DATADOG_SITE", "datadoghq.com"),
+            (
+                "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE",
+                api_key_file.to_str().unwrap(),
+            ),
+            (
+                "OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE",
+                app_path.to_str().unwrap(),
+            ),
+        ];
+        let owned: Vec<(String, String)> = entries
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+        let read = move |key: &str| {
+            owned
+                .iter()
+                .find_map(|(name, value)| (name == key).then(|| value.clone()))
+        };
+        Target {
+            origin: ORIGIN.to_owned(),
+            public_demo: false,
+            oidc: Setup::Disabled,
+            github: Setup::Disabled,
+            google: Setup::Disabled,
+            google_cloud: Setup::Disabled,
+            aws: Ok(None),
+            prowler_workspace: Setup::Disabled,
+            azure: Setup::Disabled,
+            entra: ConnectorSetup::Disabled,
+            okta: ConnectorSetup::Disabled,
+            rippling: ConnectorSetup::Disabled,
+            jumpcloud: ConnectorSetup::Disabled,
+            supabase: ConnectorSetup::Disabled,
+            vercel: ConnectorSetup::Disabled,
+            cloudflare: ConnectorSetup::Disabled,
+            netlify: ConnectorSetup::Disabled,
+            heroku: ConnectorSetup::Disabled,
+            render: ConnectorSetup::Disabled,
+            digitalocean: ConnectorSetup::Disabled,
+            mongodb_atlas: ConnectorSetup::Disabled,
+            intune: ConnectorSetup::Disabled,
+            jamf_pro: ConnectorSetup::Disabled,
+            azure_devops: ConnectorSetup::Disabled,
+            bitbucket: ConnectorSetup::Disabled,
+            gitlab: ConnectorSetup::Disabled,
+            crowdstrike_falcon: ConnectorSetup::Disabled,
+            microsoft_defender_endpoint: ConnectorSetup::Disabled,
+            datadog: live::datadog::load_with(&policy, true, read),
+            jira: ConnectorSetup::Disabled,
+            linear: ConnectorSetup::Disabled,
+            evidence_directory: None,
+            thresholds: Thresholds::from_environment(),
+        }
+    };
+    let disabled_target = Target {
+        origin: ORIGIN.to_owned(),
+        public_demo: false,
+        oidc: Setup::Disabled,
+        github: Setup::Disabled,
+        google: Setup::Disabled,
+        google_cloud: Setup::Disabled,
+        aws: Ok(None),
+        prowler_workspace: Setup::Disabled,
+        azure: Setup::Disabled,
+        entra: ConnectorSetup::Disabled,
+        okta: ConnectorSetup::Disabled,
+        rippling: ConnectorSetup::Disabled,
+        jumpcloud: ConnectorSetup::Disabled,
+        supabase: ConnectorSetup::Disabled,
+        vercel: ConnectorSetup::Disabled,
+        cloudflare: ConnectorSetup::Disabled,
+        netlify: ConnectorSetup::Disabled,
+        heroku: ConnectorSetup::Disabled,
+        render: ConnectorSetup::Disabled,
+        digitalocean: ConnectorSetup::Disabled,
+        mongodb_atlas: ConnectorSetup::Disabled,
+        intune: ConnectorSetup::Disabled,
+        jamf_pro: ConnectorSetup::Disabled,
+        azure_devops: ConnectorSetup::Disabled,
+        bitbucket: ConnectorSetup::Disabled,
+        gitlab: ConnectorSetup::Disabled,
+        crowdstrike_falcon: ConnectorSetup::Disabled,
+        microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        datadog: ConnectorSetup::Disabled,
+        jira: ConnectorSetup::Disabled,
+        linear: ConnectorSetup::Disabled,
+        evidence_directory: None,
+        thresholds: Thresholds::from_environment(),
+    };
+    let serve = |target| {
+        route_guard_app::serving(
+            &state.access,
+            Method::GET,
+            "/workspace/setup-check",
+            check(&state, &headers, target),
+        )
+    };
+    let Ok(without) = serve(&disabled_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    let other_target = configured_target(&other_workspace, &app_key_file);
+    let Ok(with_other) = serve(&other_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    let find_probe = |report: &SetupCheck, id: ProbeId| {
+        serde_json::to_value(report.probes.iter().find(|probe| probe.id == id).unwrap()).unwrap()
+    };
+    assert_eq!(
+        find_probe(&with_other, ProbeId::DatadogConnection),
+        find_probe(&without, ProbeId::DatadogConnection)
+    );
+    assert!(
+        !with_other
+            .probes
+            .iter()
+            .any(|probe| probe.id == ProbeId::DatadogWorkspace)
+    );
+
+    let own_target = configured_target(&workspace, &app_key_file);
+    let Ok(with_own) = serve(&own_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    let own_json = serde_json::to_value(&with_own).unwrap();
+    assert_eq!(
+        status_of(&own_json, "datadog_connection"),
+        ("ok", "configured")
+    );
+    assert_eq!(
+        status_of(&own_json, "datadog_workspace"),
+        ("ok", "workspace_exists")
+    );
+    let serialized = own_json.to_string();
+    assert!(!serialized.contains(api_secret));
+    assert!(!serialized.contains(app_secret));
+
+    let missing_app_target = configured_target(&workspace, &missing_app_key_file);
+    let Ok(with_missing_app) = serve(&missing_app_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    let missing_json = serde_json::to_value(&with_missing_app).unwrap();
+    assert_eq!(
+        status_of(&missing_json, "datadog_connection"),
+        ("failed", "app_key_unreadable")
+    );
 }
 
 #[tokio::test]
@@ -1242,6 +1431,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
             gitlab: ConnectorSetup::Disabled,
             crowdstrike_falcon: ConnectorSetup::Disabled,
             microsoft_defender_endpoint: ConnectorSetup::Disabled,
+            datadog: ConnectorSetup::Disabled,
             jira: live::jira::load_with(&policy, true, find(&jira_entries)),
             linear: live::linear::load_with(&policy, true, find(&linear_entries)),
             evidence_directory: None,
@@ -1277,6 +1467,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
         gitlab: ConnectorSetup::Disabled,
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        datadog: ConnectorSetup::Disabled,
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         evidence_directory: None,
