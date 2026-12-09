@@ -1,5 +1,6 @@
 use std::{
     collections::BTreeMap,
+    fmt::Write as _,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -12,9 +13,7 @@ use url::Url;
 
 use super::{
     Config, Failure,
-    client::{
-        AccessToken, ClientSecret, OnePassword, TokenFailure, parse_region_origin, valid_account_id,
-    },
+    client::{ClientSecret, OnePassword, TokenFailure, parse_region_origin, valid_account_id},
     observe,
     rules::{
         AUDIT_EVENTS_SCOPE, AuditEventsSummary, Inputs, JUDGE, JudgedInputs, LEAVER_GRACE_DAYS,
@@ -237,6 +236,7 @@ async fn oauth_uses_basic_auth_only_and_classifies_token_failures() {
     let token = client.token(CLIENT_ID, &secret, deadline).await.unwrap();
     assert_eq!(token.grants_scope(USERS_SCOPE), Some(true));
     assert_eq!(token.grants_scope(AUDIT_EVENTS_SCOPE), Some(true));
+    assert!(!format!("{token:?}").contains(ACCESS_TOKEN));
 
     // Persistent 429 exhausts retries -> TokenFailure::RateLimited.
     fake.set_token_pages(vec![Page::json_status(
@@ -849,7 +849,7 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for LogCapture {
         struct Visitor<'a>(&'a mut String);
         impl tracing::field::Visit for Visitor<'_> {
             fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
-                self.0.push_str(&format!("{}={:?} ", field.name(), value));
+                let _ = write!(self.0, "{}={:?} ", field.name(), value);
             }
         }
         event.record(&mut Visitor(&mut message));
@@ -911,10 +911,8 @@ async fn secrets_and_bearer_tokens_never_appear_in_logs_receipts_or_checks() {
 
     let token_dbg = {
         let client = OnePassword::new(Url::parse("https://api.1password.com").unwrap()).unwrap();
-        let _ = client;
-        format!("{:?}", ClientSecret::new(CLIENT_SECRET).unwrap())
+        format!("{client:?} {:?}", ClientSecret::new(CLIENT_SECRET).unwrap())
     };
-    let _ = std::any::type_name::<AccessToken>();
 
     for secret in [CLIENT_SECRET, ACCESS_TOKEN] {
         for haystack in [

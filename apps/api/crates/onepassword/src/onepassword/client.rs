@@ -372,7 +372,8 @@ fn error_text_lower(bytes: &[u8]) -> (Option<String>, String) {
         if let Some(desc) = body.error_description.as_deref() {
             parts.push(desc);
         }
-        return (code, parts.join(" ").to_ascii_lowercase());
+        let joined = parts.join(" ").to_ascii_lowercase();
+        return (code, joined);
     }
     (
         None,
