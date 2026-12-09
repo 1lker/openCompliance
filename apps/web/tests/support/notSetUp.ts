@@ -3,11 +3,16 @@ import { expect, type Locator } from "@playwright/test";
 /**
  * What every capability the server is not set up for shows, whatever the capability: the plain
  * `Not connected` status with no tone, no retry and no technical wording, and who can change it.
- * An operator also gets Setup check; everyone else is told whom to ask.
+ * An operator also gets Setup check; in the example workspace nobody is told to ask an operator;
+ * everyone else is told whom to ask.
  */
 export async function expectNotSetUp(
   group: Locator,
-  { isOperator, onSetupCheck = false }: { isOperator: boolean; onSetupCheck?: boolean },
+  { isOperator, onSetupCheck = false, isDemo = false }: {
+    isOperator: boolean;
+    onSetupCheck?: boolean;
+    isDemo?: boolean;
+  },
 ) {
   await expect(group).toBeVisible();
   await expect(group.locator('[data-status-form="plain"]', { hasText: "Not connected" })).toBeVisible();
@@ -15,7 +20,10 @@ export async function expectNotSetUp(
   await expect(group.getByRole("alert")).toHaveCount(0);
   await expect(group.getByRole("button")).toHaveCount(0);
   const setupCheck = group.getByRole("link", { name: "Open Setup check" });
-  if (isOperator && !onSetupCheck) {
+  if (isDemo) {
+    await expect(setupCheck).toHaveCount(0);
+    await expect(group).not.toContainText(/ask an operator/i);
+  } else if (isOperator && !onSetupCheck) {
     await expect(setupCheck).toHaveAttribute("href", "/setup-check");
   } else {
     await expect(setupCheck).toHaveCount(0);

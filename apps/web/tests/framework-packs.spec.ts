@@ -805,7 +805,8 @@ test("a requirement names the connectors whose tests would provide its evidence,
   const tests = page.getByRole("region", { name: "Automated tests" });
   await expect(tests.getByRole("link", { name: "Google Workspace" })).toHaveAttribute("href", "/connector-coverage?connector=google_workspace");
   await expect(tests.getByText("Administrator 2-Step Verification", { exact: false })).toBeVisible();
-  await expect(tests.getByText("Not connected", { exact: true })).toBeVisible();
+  const status = tests.locator('[data-status-form="plain"]', { hasText: "Not connected" });
+  await expect(status).toBeVisible();
 
   await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.6.1");
   await expect(page.getByRole("region", { name: "Automated tests" }).getByText(NO_AUTOMATED_TEST, { exact: false })).toBeVisible();

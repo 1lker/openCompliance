@@ -204,7 +204,7 @@ function Entries({
       title="Confirmed roster"
       meta={`${count("expected")} checked · ${excluded} excluded${removed > 0 ? ` · ${removed} removed` : ""}`}
       description={seededAt
-        ? <>The upgrade on <DateText value={seededAt} withTime /> started this roster from the retired OPEN_COMPLIANCE_GOOGLE_USER_IDS list.</>
+        ? <>The upgrade on <DateText value={seededAt} withTime /> started this roster from the retired server account list.</>
         : undefined}
     >
       <RegisterTable

@@ -3,7 +3,8 @@ import type { WorkspaceAccess } from "../src/api";
 import { scanAccessibility } from "./support/accessibility";
 import { COMPLETE_RUN_COUNT_LABEL, COUNTED_TEST, COUNTING_RULE, NO_AUTOMATED_TEST } from "../src/connector-coverage/counting";
 import {
-  coverage, githubDegraded, githubNotCounted, googleFirstRunPartial, mockConnectorCoverage, nothingConnected, operator,
+  azureUnreadScopes, coverage, githubDegraded, githubNotCounted, googleFirstRunPartial, mockConnectorCoverage,
+  nothingConnected, operator,
 } from "./support/connectorCoverage";
 import { mockPacks, mockRequirements } from "./support/marksViews";
 
@@ -293,10 +294,42 @@ test("a degraded connector still counts a test whose latest run read its whole s
   const panel = page.getByRole("dialog", { name: "GitHub" });
   const test = (title: string) => testOf(panel, page, title);
   await expect(test("Change approval")).toContainText(COUNTED_TEST);
-  await expect(test("Branch protection").getByText("Its latest run did not read its whole scope: GitHub rate limited collection."))
-    .toBeVisible();
+  await expect(test("Branch protection")).toContainText("northwind/web");
+  await expect(test("Branch protection")).toContainText("GitHub rate limited collection.");
   await expect(test("Branch protection")).not.toContainText(COUNTED_TEST);
   await expect(test("Branch protection").locator("time")).toHaveCount(0);
+  expect((await scanPage(page)).violations).toEqual([]);
+});
+
+test("the side panel names each unread scope next to its reason and omits scopes that read whole", async ({ page }) => {
+  await mockSession(page);
+  await mockConnectorCoverage(page, azureUnreadScopes());
+  await page.goto("/connector-coverage?peek=connector%3Aazure");
+  const panel = page.getByRole("dialog", { name: "Azure" });
+
+  const partial = testOf(panel, page, "Storage accounts require secure transfer");
+  await expect(partial).toContainText("Northwind staging");
+  await expect(partial).toContainText("A permission is missing");
+  await expect(partial).not.toContainText("missing_permission");
+  await expect(partial).not.toContainText("Northwind production");
+  await expect(partial).not.toContainText(COUNTED_TEST);
+
+  const neverRead = testOf(panel, page, "Key Vault recovery protection");
+  await expect(neverRead).toContainText("Northwind dev");
+  await expect(neverRead).toContainText("Not run yet");
+  await expect(neverRead).not.toContainText("Northwind production");
+  await expect(neverRead).not.toContainText(COUNTED_TEST);
+
+  const unsetSetting = testOf(panel, page, "Backup roles approved");
+  await expect(unsetSetting).toContainText("Northwind production");
+  await expect(unsetSetting).toContainText("Approved backup principals is not set");
+  await expect(unsetSetting).not.toContainText("setting_not_set");
+
+  const complete = testOf(panel, page, "SQL auditing enabled");
+  await expect(complete).toContainText(COUNTED_TEST);
+  await expect(complete).not.toContainText("Northwind staging");
+  await expect(complete).not.toContainText("Northwind dev");
+
   expect((await scanPage(page)).violations).toEqual([]);
 });
 
