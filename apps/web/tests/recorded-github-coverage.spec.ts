@@ -339,17 +339,17 @@ test("keeps the last good coverage and its loaded time when a manual refresh fai
   await expect(banner).toHaveCount(1);
   await expect(page.getByRole("alert").filter({ hasText: /Could not/ })).toHaveCount(0);
   await expect(panel.getByRole("alert")).toHaveCount(0);
-  const loadedTime = panel.locator(".oc-region-title-row").locator("time[datetime]").last();
+  const loadedTime = panel.locator(".oc-region-title-row").first().locator("time[datetime]").last();
   const loadedDatetime = await loadedTime.getAttribute("datetime");
   expect(loadedDatetime).toBeTruthy();
   expect(loadedDatetime).not.toBe(asOf);
   expect(Number.isFinite(Date.parse(loadedDatetime!))).toBe(true);
-  await expect(panel.locator(".oc-region-title-row")).toContainText(/Loaded .*20\d\d/);
+  await expect(panel.locator(".oc-region-title-row").first()).toContainText(/Loaded .*20\d\d/);
   await expect(panel.getByText("example/production", { exact: true })).toBeVisible();
   await expect(panel.getByText("0 pull requests captured", { exact: true })).toBeVisible();
   await expect(panel.getByText("Current", { exact: true })).toBeVisible();
 
-  const retry = banner.getByRole("button", { name: "Retry", exact: true });
+  const retry = page.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeVisible();
   await retry.click();
   await expect(panel.getByText("2 pull requests captured", { exact: true })).toBeVisible();
