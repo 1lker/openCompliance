@@ -1081,7 +1081,12 @@ async fn truncated_and_timed_out_403_bodies_never_fabricate_empty_bytes() {
     })
     .to_string();
     let users_p1 = users_page(
-        vec![op_user("U1", "ana@northwind.example", Some("Ana"), Some("ACTIVE"))],
+        vec![op_user(
+            "U1",
+            "ana@northwind.example",
+            Some("Ana"),
+            Some("ACTIVE"),
+        )],
         Some("cursor-p2"),
     )
     .to_string();
@@ -1188,7 +1193,10 @@ async fn structured_json_error_bodies_classify_details_detail_and_numeric_code()
     });
     fake.set(
         USERS_FIRST_PAGE,
-        vec![Page::json_status(StatusCode::FORBIDDEN, details_mismatch.clone())],
+        vec![Page::json_status(
+            StatusCode::FORBIDDEN,
+            details_mismatch.clone(),
+        )],
     );
     fake.set_first_events_pages(vec![Page::json_status(
         StatusCode::FORBIDDEN,
@@ -1210,7 +1218,10 @@ async fn structured_json_error_bodies_classify_details_detail_and_numeric_code()
     let rfc9457_mismatch = json!({ "status": 403, "detail": "account_uuid_mismatch" });
     fake.set(
         USERS_FIRST_PAGE,
-        vec![Page::json_status(StatusCode::FORBIDDEN, rfc9457_mismatch.clone())],
+        vec![Page::json_status(
+            StatusCode::FORBIDDEN,
+            rfc9457_mismatch.clone(),
+        )],
     );
     fake.set_first_events_pages(vec![Page::json_status(
         StatusCode::FORBIDDEN,
@@ -1316,7 +1327,12 @@ fn midnight_grace_boundary_and_direct_receipt_replay_with_changed_settings() {
                 Provider::Rippling,
                 observed_at,
                 vec![
-                    hr_person("p-ana", HrStatus::Active, Some("ana@northwind.example"), None),
+                    hr_person(
+                        "p-ana",
+                        HrStatus::Active,
+                        Some("ana@northwind.example"),
+                        None,
+                    ),
                     hr_person(
                         "p-cleo",
                         HrStatus::Leaver,
@@ -1330,7 +1346,10 @@ fn midnight_grace_boundary_and_direct_receipt_replay_with_changed_settings() {
 
     // Exact boundary with grace = 7:
     // end_date + 7 == today (2026-12-02 + 7 == 2026-12-09) -> LeaverWithinGrace -> Passed.
-    let on_boundary = assess(&inputs_for(today, day("2026-12-02")), &settings_with_grace(7));
+    let on_boundary = assess(
+        &inputs_for(today, day("2026-12-02")),
+        &settings_with_grace(7),
+    );
     assert_eq!(on_boundary.outcome, Outcome::Passed);
     assert_eq!(on_boundary.leavers_within_grace, 1);
     assert_eq!(on_boundary.leavers_active_past_grace, 0);
@@ -1345,7 +1364,10 @@ fn midnight_grace_boundary_and_direct_receipt_replay_with_changed_settings() {
     );
 
     // end_date + 7 == today - 1 (2026-12-01 + 7 == 2026-12-08) -> LeaverActiveAfterGrace -> Failed.
-    let past_boundary = assess(&inputs_for(today, day("2026-12-01")), &settings_with_grace(7));
+    let past_boundary = assess(
+        &inputs_for(today, day("2026-12-01")),
+        &settings_with_grace(7),
+    );
     assert_eq!(past_boundary.outcome, Outcome::Failed);
     assert_eq!(past_boundary.leavers_within_grace, 0);
     assert_eq!(past_boundary.leavers_active_past_grace, 1);
@@ -1361,12 +1383,17 @@ fn midnight_grace_boundary_and_direct_receipt_replay_with_changed_settings() {
 
     // Exact boundary with grace = 0:
     // end_date == today -> LeaverWithinGrace -> Passed; end_date == today - 1 -> Failed.
-    let grace_zero_today = assess(&inputs_for(today, day("2026-12-09")), &settings_with_grace(0));
+    let grace_zero_today = assess(
+        &inputs_for(today, day("2026-12-09")),
+        &settings_with_grace(0),
+    );
     assert_eq!(grace_zero_today.outcome, Outcome::Passed);
     assert_eq!(grace_zero_today.leavers_within_grace, 1);
 
-    let grace_zero_yesterday =
-        assess(&inputs_for(today, day("2026-12-08")), &settings_with_grace(0));
+    let grace_zero_yesterday = assess(
+        &inputs_for(today, day("2026-12-08")),
+        &settings_with_grace(0),
+    );
     assert_eq!(grace_zero_yesterday.outcome, Outcome::Failed);
     assert_eq!(grace_zero_yesterday.leavers_active_past_grace, 1);
 
@@ -1395,12 +1422,24 @@ fn midnight_grace_boundary_and_direct_receipt_replay_with_changed_settings() {
     );
 
     // Direct Receipt::replay(&changed_settings) flips outcome deterministically without network/DB.
-    let receipt = Receipt::new(inputs_for(today, day("2026-12-02")), &settings_with_grace(7));
+    let receipt = Receipt::new(
+        inputs_for(today, day("2026-12-02")),
+        &settings_with_grace(7),
+    );
     assert_eq!(receipt.assessment.outcome, Outcome::Passed);
     assert_eq!(receipt.replay_recorded(), Some(Outcome::Passed));
-    assert_eq!(receipt.replay(&settings_with_grace(10)).outcome, Outcome::Passed);
-    assert_eq!(receipt.replay(&settings_with_grace(6)).outcome, Outcome::Failed);
-    assert_eq!(receipt.replay(&settings_with_grace(0)).outcome, Outcome::Failed);
+    assert_eq!(
+        receipt.replay(&settings_with_grace(10)).outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        receipt.replay(&settings_with_grace(6)).outcome,
+        Outcome::Failed
+    );
+    assert_eq!(
+        receipt.replay(&settings_with_grace(0)).outcome,
+        Outcome::Failed
+    );
     let replayed_unset = receipt.replay(&unset_settings());
     assert_eq!(replayed_unset.outcome, Outcome::InsufficientEvidence);
     assert_eq!(

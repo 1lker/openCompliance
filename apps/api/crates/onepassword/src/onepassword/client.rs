@@ -377,9 +377,8 @@ fn collect_json_strings(root: &serde_json::Value) -> Vec<&str> {
                     stack.push(value);
                 }
             }
-            serde_json::Value::Null
-            | serde_json::Value::Bool(_)
-            | serde_json::Value::Number(_) => {}
+            serde_json::Value::Null | serde_json::Value::Bool(_) | serde_json::Value::Number(_) => {
+            }
         }
     }
     parts
