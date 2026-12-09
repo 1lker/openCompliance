@@ -457,7 +457,9 @@ test("displays JumpCloud System Insights notices across blocking, info, and iden
   await page.route(basePath, (route) => route.fulfill({ json: state }));
 
   await page.goto("/jumpcloud");
-  await expect(page.getByRole("status").filter({ hasText: /System Insights is not enabled/i })).toBeVisible();
+  const blockedBanner = page.getByRole("status").filter({ hasText: /System Insights is not enabled/i });
+  await expect(blockedBanner).toBeVisible();
+  await expect(blockedBanner).toContainText(/undecided/i);
   await expect(page.getByText("payment_required")).toHaveCount(0);
   await expect(page.getByText(/HTTP 402/i)).toHaveCount(0);
   await expect(page.getByText("out_of_licence")).toHaveCount(0);
@@ -478,7 +480,9 @@ test("displays JumpCloud System Insights notices across blocking, info, and iden
   sysInsightsInfoRun.receipt.inputs.bitlockerError = "payment_required";
   state = makeConnection({ latestRun: sysInsightsInfoRun });
   await page.goto("/jumpcloud");
-  await expect(page.getByRole("status").filter({ hasText: /System Insights is not enabled/i })).toBeVisible();
+  const infoBanner = page.getByRole("status").filter({ hasText: /System Insights is not enabled/i });
+  await expect(infoBanner).toBeVisible();
+  await expect(infoBanner).not.toContainText(/undecided/i);
   await expect(page.getByText(/HTTP 402/i)).toHaveCount(0);
   await expect(page.getByText("out_of_licence")).toHaveCount(0);
 
