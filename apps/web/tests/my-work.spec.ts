@@ -561,6 +561,24 @@ test("CrowdStrike Falcon and Microsoft Defender for Endpoint connections needing
   await expect(rowLink(page, defenderRow, "Microsoft Defender for Endpoint", "Open connection")).toHaveAttribute("href", "/microsoft-defender-endpoint");
 });
 
+test("BambooHR and Deel connections needing attention open their own screens", async ({ page }) => {
+  await routeSession(page, operator, async () => ({
+    status: 200,
+    json: queue(operator, {
+      waiting: group([
+        item({ kind: "connector_attention", id: "bamboohr", title: "BambooHR", waitingSince: "2026-12-08" }),
+        item({ kind: "connector_attention", id: "deel", title: "Deel", waitingSince: "2026-12-08" }),
+      ]),
+    }),
+  }));
+  await page.goto("/?view=my-work");
+  const waiting = page.getByRole("region", { name: "Waiting for you" });
+  const bamboohrRow = waiting.getByRole("row").filter({ hasText: "BambooHR" });
+  await expect(rowLink(page, bamboohrRow, "BambooHR", "Open connection")).toHaveAttribute("href", "/bamboohr");
+  const deelRow = waiting.getByRole("row").filter({ hasText: "Deel" });
+  await expect(rowLink(page, deelRow, "Deel", "Open connection")).toHaveAttribute("href", "/deel");
+});
+
 test("lists a risk acceptance waiting on an approver and one due for review, each opening the risk register", async ({ page }) => {
   await routeSession(page, operator, async () => ({
     status: 200,

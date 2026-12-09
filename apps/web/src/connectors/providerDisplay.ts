@@ -155,6 +155,16 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
       guideAnchor: "microsoft-defender-for-endpoint-setup",
     },
   },
+  bamboohr: {
+    label: "BambooHR",
+    resources: "Company",
+    setup: { href: workspaceHref("bamboohr"), label: "Open BambooHR", guideAnchor: "bamboohr-setup" },
+  },
+  deel: {
+    label: "Deel",
+    resources: "Organization",
+    setup: { href: workspaceHref("deel"), label: "Open Deel", guideAnchor: "deel-setup" },
+  },
 };
 
 /** The connector whose own screen is at this address; that screen's title carries the connector's mark. */

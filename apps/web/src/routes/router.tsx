@@ -405,6 +405,18 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("microsoft-defender-endpoint", () => import("./screens/MicrosoftDefenderEndpointScreen")),
   });
+  const bamboohrRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.bamboohr,
+    validateSearch: searchParams(),
+    ...screenOptions("bamboohr", () => import("./screens/BambooHRScreen")),
+  });
+  const deelRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.deel,
+    validateSearch: searchParams(),
+    ...screenOptions("deel", () => import("./screens/DeelScreen")),
+  });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
@@ -606,6 +618,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       gitlabRoute,
       crowdStrikeFalconRoute,
       microsoftDefenderEndpointRoute,
+      bamboohrRoute,
+      deelRoute,
       setupCheckRoute,
       migrationsRoute,
       connectorsRoute,

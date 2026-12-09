@@ -551,6 +551,28 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     rule: "Microsoft's own Defender shield icon from microsoft.com/en-us/security/business/microsoft-defender, one colour file that reads on both light and dark.",
     checkedOn: "2026-12-08",
   },
+  bamboohr: {
+    decision: "file",
+    tile: "directory",
+    researchId: "bamboohr",
+    researchDecision: "use-official-mark",
+    owner: "Bamboo HR LLC",
+    sourceUrl: "https://documentation.bamboohr.com/",
+    guidelinesUrl: "not_found",
+    rule: "BambooHR's own green leaf-and-b icon from documentation.bamboohr.com, one colour file with transparent corners that reads on both light and dark.",
+    checkedOn: "2026-12-08",
+  },
+  deel: {
+    decision: "file",
+    tile: "directory",
+    researchId: "deel",
+    researchDecision: "use-official-mark",
+    owner: "Deel Inc.",
+    sourceUrl: "https://www.deel.com/",
+    guidelinesUrl: "not_found",
+    rule: "Deel's own d. symbol cut from its official light and dark SVG logos on deel.com: dark ink (#1B1B1B) on light, white (#FFFFFF) on dark.",
+    checkedOn: "2026-12-08",
+  },
 };
 
 /**
@@ -652,6 +674,9 @@ export const markAssets: MarkAsset[] = [
   assetOf("connector", "crowdstrike_falcon", connectorMarks.crowdstrike_falcon, "crowdstrike-falcon-light.svg", "light", 31, 24, "https://www.crowdstrike.com/content/dam/crowdstrike/marketing/en-us/images/graphics-and-illustrations/marketplace/CS_Logo_Falcon.svg"),
   assetOf("connector", "crowdstrike_falcon", connectorMarks.crowdstrike_falcon, "crowdstrike-falcon-dark.svg", "dark", 31, 24, "https://www.crowdstrike.com/content/dam/crowdstrike/marketing/en-us/images/graphics-and-illustrations/marketplace/CS_Logo_Falcon.svg"),
   assetOf("connector", "microsoft_defender_endpoint", connectorMarks.microsoft_defender_endpoint, "microsoft-defender.svg", "any", 24, 24, "https://cdn-dynmedia-1.microsoft.com/is/content/microsoftcorp/3568520-SCI-Microsoft-Defender"),
+  assetOf("connector", "bamboohr", connectorMarks.bamboohr, "bamboohr.png", "any", 252, 252, "https://files.readme.io/35262e9-bamboohricon.png"),
+  assetOf("connector", "deel", connectorMarks.deel, "deel-light.svg", "light", 28.92, 26.42, "https://website-media.deel.com/logo_revamp_164ddaed0c.svg"),
+  assetOf("connector", "deel", connectorMarks.deel, "deel-dark.svg", "dark", 28.92, 26.42, "https://website-media.deel.com/logo_revamp_white_3237bd2303.svg"),
   assetOf("framework", "aicpa-soc2-security", frameworkMarks["aicpa-soc2-security"]!, "aicpa-soc2.png", "any", 140, 140),
   assetOf("framework", "iso-iec-27001", frameworkMarks["iso-iec-27001"]!, "iso.png", "any", 152, 152),
   assetOf("framework", "iso-iec-27701", frameworkMarks["iso-iec-27701"]!, "iso.png", "any", 152, 152),

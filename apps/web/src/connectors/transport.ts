@@ -26,6 +26,7 @@ export const INVENTORY_PROVIDERS = [
   "intune", "jamf_pro",
   "azure_devops", "bitbucket", "gitlab",
   "crowdstrike_falcon", "microsoft_defender_endpoint",
+  "bamboohr", "deel",
 ] as const satisfies readonly ConnectorProvider[];
 export type InventoryProvider = (typeof INVENTORY_PROVIDERS)[number];
 

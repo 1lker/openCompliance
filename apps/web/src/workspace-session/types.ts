@@ -58,6 +58,8 @@ export type WorkspaceView =
   | "gitlab"
   | "crowdstrike-falcon"
   | "microsoft-defender-endpoint"
+  | "bamboohr"
+  | "deel"
   | "setup-check"
   | "migrations"
   | "connectors"

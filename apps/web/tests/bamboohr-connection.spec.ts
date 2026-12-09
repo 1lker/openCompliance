@@ -1,0 +1,616 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { BamboohrConnection, HrPerson } from "../src/bamboohr-connection/transport";
+import { scanAccessibility } from "./support/accessibility";
+import { expectNotSetUp } from "./support/notSetUp";
+import { dismissToasts, notifications } from "./support/toast";
+
+const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
+const administratorOnly = {
+  workspaceId: "northwind",
+  memberId: "ada-lin",
+  role: "operator",
+  presets: ["administrator"],
+  capabilities: [{ capability: "workspace_administration", reach: "workspace" }],
+} satisfies WorkspaceAccess;
+const reviewer = { workspaceId: "northwind", memberId: "marcus-lee", role: "reviewer" } satisfies WorkspaceAccess;
+const tester = { workspaceId: "northwind", memberId: "elena-vargas", role: "tester" } satisfies WorkspaceAccess;
+const participant = { workspaceId: "northwind", memberId: "sam-patel", role: "participant" } satisfies WorkspaceAccess;
+
+const connectionPath = "**/api/connectors/bamboohr";
+const runPath = "**/api/connectors/bamboohr/runs";
+const schedulePath = "**/api/connectors/bamboohr/schedule";
+const periodPath = /\/api\/connectors\/bamboohr\/joiners-and-leavers\?/;
+const disconnectPath = "**/api/connectors/inventory/bamboohr/disconnect";
+const reconnectPath = "**/api/connectors/inventory/bamboohr/reconnect";
+const catalogPath = /\/api\/test-catalog(?:\?|$)/;
+
+const defaultScopes: BamboohrConnection["scopes"] = [
+  {
+    scope: "employee",
+    purpose: "Required today: read each employee's ID, status, hire date, termination date, work email, department, job title, and manager (GET /api/v1/employees). Use a dedicated BambooHR user with a custom View-only access level (no Edit permissions).",
+    granted: null,
+  },
+  {
+    scope: "offline_access",
+    purpose: "Optional (OAuth refresh only): keep OAuth authorization renewable without manual re-consent; not used with an API key.",
+    granted: null,
+  },
+  {
+    scope: "training",
+    purpose: "Optional (future): employee training completion records; not requested by the people roster check today.",
+    granted: null,
+  },
+  {
+    scope: "onboarding",
+    purpose: "Optional (future): new-hire packet and onboarding status; not requested by the people roster check today.",
+    granted: null,
+  },
+  {
+    scope: "user",
+    purpose: "Optional (future): BambooHR user accounts; not requested by the people roster check today.",
+    granted: null,
+  },
+];
+
+const rosterPeople: HrPerson[] = [
+  {
+    id: "emp-101",
+    status: "active",
+    sourceStatus: "Active",
+    startDate: "2026-01-12",
+    endDate: null,
+    workEmail: "ana@northwind.example",
+    managerId: "emp-100",
+    department: "Engineering",
+    title: "Staff Engineer",
+  },
+  {
+    id: "emp-102",
+    status: "active",
+    sourceStatus: "Active",
+    startDate: null,
+    endDate: null,
+    workEmail: "ben@northwind.example",
+    managerId: "emp-101",
+    department: "Security",
+    title: "Analyst",
+  },
+  {
+    id: "emp-103",
+    status: "leaver",
+    sourceStatus: "Inactive",
+    startDate: "2024-03-01",
+    endDate: "2026-02-20",
+    workEmail: "cleo@northwind.example",
+    managerId: "emp-101",
+    department: "Engineering",
+    title: "Engineer",
+  },
+];
+
+function baseConnection(overrides: Partial<BamboohrConnection> = {}): BamboohrConnection {
+  return {
+    access: operator,
+    configured: true,
+    subdomain: "northwind",
+    credentialSource: "api_key",
+    health: "configured",
+    disconnected: false,
+    schedule: null,
+    nextRunAt: null,
+    running: false,
+    scopes: defaultScopes,
+    latestRun: null,
+    roster: null,
+    ...overrides,
+  };
+}
+
+function completedConnection(overrides: Partial<BamboohrConnection> = {}): BamboohrConnection {
+  const finishedAt = "2026-12-08T09:00:00Z";
+  return baseConnection({
+    health: "verified",
+    schedule: { enabled: true, intervalHours: 24 },
+    nextRunAt: "2026-12-09T09:00:00Z",
+    scopes: defaultScopes.map((item) => ({ ...item, granted: item.scope === "employee" ? true : null })),
+    latestRun: {
+      trigger: "scheduled",
+      startedAt: "2026-12-08T08:59:30Z",
+      finishedAt,
+      outcome: "failed",
+      failure: null,
+      checkId: "chk-bamboohr-latest",
+      assessment: {
+        outcome: "failed",
+        coverage: "complete",
+        coverageReasons: [],
+        rosterComplete: true,
+        totalPeople: 3,
+        active: 2,
+        leavers: 1,
+        notStarted: 0,
+        other: 0,
+        peopleWithMissingFields: 1,
+        leaversWithoutEndDate: 0,
+        people: [
+          {
+            id: "emp-102",
+            status: "active",
+            sourceStatus: "Active",
+            startDate: null,
+            endDate: null,
+            workEmail: "ben@northwind.example",
+            missingFields: ["start_date"],
+          },
+          {
+            id: "emp-103",
+            status: "leaver",
+            sourceStatus: "Inactive",
+            startDate: "2024-03-01",
+            endDate: "2026-02-20",
+            workEmail: "cleo@northwind.example",
+            missingFields: [],
+          },
+          {
+            id: "emp-101",
+            status: "active",
+            sourceStatus: "Active",
+            startDate: "2026-01-12",
+            endDate: null,
+            workEmail: "ana@northwind.example",
+            missingFields: [],
+          },
+        ],
+      },
+    },
+    roster: { asOf: finishedAt, complete: true, people: rosterPeople },
+    ...overrides,
+  });
+}
+
+function catalogEntry(
+  ruleId: string,
+  title: string,
+  provider: string,
+  scope?: { targetId: string; targetName: string; result: "passed" | "failed" | "insufficient_evidence"; checkId: string; checkedAt: string },
+) {
+  return {
+    ruleId,
+    title,
+    provider,
+    version: `${ruleId}@1`,
+    permissions: [],
+    resourceScope: "Connected HR roster.",
+    cadence: { kind: "scheduled", intervalHours: 24 },
+    requirements: [],
+    howToFix: "Fix the finding and run again.",
+    versions: [{ version: `${ruleId}@1`, checks: "-", passesWhen: "-", failsWhen: "-", insufficientWhen: "-" }],
+    connectorHealth: "verified",
+    state: scope ? "run" : "never_run",
+    scopes: scope ? [{
+      targetId: scope.targetId,
+      targetName: scope.targetName,
+      result: scope.result,
+      ruleVersion: `${ruleId}@1`,
+      versionKnown: true,
+      checkId: scope.checkId,
+      checkedAt: scope.checkedAt,
+      coverage: "complete",
+      coverageReasons: [],
+      runReason: null,
+      lastCompleteRunAt: scope.checkedAt,
+    }] : [],
+  };
+}
+
+async function mockSession(page: Page, access: WorkspaceAccess | null = operator) {
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) =>
+    access ? route.fulfill({ json: access }) : route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
+  await page.route("**/api/example/roster", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+}
+
+async function mockCatalog(page: Page, entries: unknown[] = []) {
+  await page.route(catalogPath, (route) => route.fulfill({
+    json: { access: operator, entries, unknown: [] },
+  }));
+}
+
+async function expectAccessible(page: Page) {
+  const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(results.violations.map(({ id }) => id)).toEqual([]);
+}
+
+async function expectNoHorizontalOverflow(page: Page) {
+  const { content, viewport } = await page.evaluate(() => ({
+    content: document.documentElement.scrollWidth,
+    viewport: document.documentElement.clientWidth,
+  }));
+  expect(content).toBeLessThanOrEqual(viewport);
+}
+
+test("shows the unconfigured state with all five scopes, read-only caveat, and no credential inputs", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockCatalog(page);
+  await page.route(connectionPath, (route) => route.fulfill({
+    json: baseConnection({ configured: false, subdomain: null, credentialSource: null, health: "not_configured" }),
+  }));
+
+  await page.goto("/bamboohr");
+  await expect(page.getByRole("heading", { name: "BambooHR", level: 1 })).toBeVisible();
+  await expectNotSetUp(page.getByRole("group", { name: "BambooHR", exact: true }), { isOperator: true });
+
+  const accessRegion = page.getByRole("region", { name: "Access" });
+  for (const scope of ["employee", "offline_access", "training", "onboarding", "user"]) {
+    await expect(accessRegion).toContainText(scope);
+  }
+  await expect(accessRegion).toContainText("OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE");
+  await expect(accessRegion).toContainText("OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE");
+  await expect(accessRegion).toContainText(/View-only/i);
+  await expect(accessRegion).toContainText(/Core.*Pro.*Elite/i);
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await expect(page.locator('input[type="password"]')).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Run|Enable schedule/i })).toHaveCount(0);
+  await expectAccessible(page);
+});
+
+test("renders facts, tests, people roster with missing fields and leavers, scopes, and zero overflow", { tag: "@narrow" }, async ({ page }) => {
+  await mockSession(page, operator);
+  await mockCatalog(page, [
+    catalogEntry(
+      "bamboohr.roster-complete",
+      "BambooHR people roster is complete and current",
+      "bamboohr",
+      { targetId: "northwind", targetName: "BambooHR (northwind)", result: "passed", checkId: "chk-bamboohr-older", checkedAt: "2026-12-07T09:00:00Z" },
+    ),
+    catalogEntry(
+      "google-workspace.leavers-suspended",
+      "Accounts of people who left are suspended",
+      "google_workspace",
+      { targetId: "C01234", targetName: "northwind.example", result: "failed", checkId: "chk-google-leavers", checkedAt: "2026-12-08T08:00:00Z" },
+    ),
+    catalogEntry(
+      "slack.leavers-deactivated",
+      "Slack accounts of people who left are deactivated",
+      "slack",
+      { targetId: "T01234", targetName: "Northwind", result: "passed", checkId: "chk-slack-leavers", checkedAt: "2026-12-08T08:30:00Z" },
+    ),
+  ]);
+  await page.route(connectionPath, (route) => route.fulfill({ json: completedConnection() }));
+
+  await page.goto("/bamboohr");
+  await expect(page.getByRole("heading", { name: "BambooHR", level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run again" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
+
+  const facts = page.getByRole("region", { name: "Connection" });
+  await expect(facts).toContainText("northwind.bamboohr.com");
+  await expect(facts).toContainText("Every 24 hours");
+  await expect(facts).toContainText("2 active · 1 leaver");
+
+  const testsTable = page.getByRole("table", { name: "BambooHR tests" });
+  const ownRow = testsTable.getByRole("row").filter({ hasText: "BambooHR people roster is complete and current" });
+  await expect(ownRow.getByRole("link", { name: "BambooHR people roster is complete and current" }))
+    .toHaveAttribute("href", "/tests?rule=bamboohr.roster-complete");
+  await expect(ownRow.getByRole("link", { name: "Open check" }))
+    .toHaveAttribute("href", "/evidence?check=chk-bamboohr-latest");
+  await expect(ownRow).toContainText("Failed");
+
+  const googleRow = testsTable.getByRole("row").filter({ hasText: "Accounts of people who left are suspended" });
+  await expect(googleRow.getByRole("link", { name: "Accounts of people who left are suspended" }))
+    .toHaveAttribute("href", "/tests?rule=google-workspace.leavers-suspended");
+  const slackRow = testsTable.getByRole("row").filter({ hasText: "Slack accounts of people who left are deactivated" });
+  await expect(slackRow.getByRole("link", { name: "Slack accounts of people who left are deactivated" }))
+    .toHaveAttribute("href", "/tests?rule=slack.leavers-deactivated");
+
+  const rosterRegion = page.getByRole("region", { name: "People roster" });
+  await expect(rosterRegion).toContainText("ben@northwind.example");
+  await expect(rosterRegion).toContainText(/start date/i);
+  await expect(rosterRegion).toContainText("cleo@northwind.example");
+  await expect(rosterRegion).toContainText("ana@northwind.example");
+
+  const accessRegion = page.getByRole("region", { name: "Access" });
+  await expect(accessRegion).toContainText("employee");
+  await expect(accessRegion.locator('[data-status-form="on"]')).toHaveCount(1);
+
+  await expectNoHorizontalOverflow(page);
+  await expectAccessible(page);
+});
+
+test("starts a manual run and handles 409 run_in_progress, 409 disconnected, and 500 retry", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockCatalog(page);
+  let state = baseConnection();
+  const requests: unknown[] = [];
+  let nextStatus = 202;
+  let nextError = "";
+
+  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
+  await page.route(runPath, (route) => {
+    requests.push(route.request().postDataJSON());
+    if (nextStatus !== 202) {
+      return route.fulfill({ status: nextStatus, json: { error: nextError } });
+    }
+    state = baseConnection({ running: true });
+    return route.fulfill({ status: 202, json: state });
+  });
+
+  await page.goto("/bamboohr");
+  await page.getByRole("button", { name: "Run now" }).click();
+  await expect.poll(() => requests).toEqual([{ workspaceId: "northwind", memberId: "priya-shah" }]);
+  await expect(page.getByRole("button", { name: "Run now" })).toBeDisabled();
+  await dismissToasts(page);
+
+  state = baseConnection({ running: false });
+  await page.reload();
+  nextStatus = 409;
+  nextError = "bamboohr_run_in_progress";
+  await page.getByRole("button", { name: "Run now" }).click();
+  await expect(notifications(page)).toContainText(/already in progress/i);
+  await expect(notifications(page).getByRole("button", { name: /retry/i })).toHaveCount(0);
+  await dismissToasts(page);
+
+  nextStatus = 409;
+  nextError = "connector_disconnected";
+  await page.getByRole("button", { name: "Run now" }).click();
+  await expect(notifications(page)).toContainText(/disconnected/i);
+  await expect(notifications(page).getByRole("button", { name: /retry/i })).toHaveCount(0);
+  await dismissToasts(page);
+
+  nextStatus = 500;
+  nextError = "internal_error";
+  await page.getByRole("button", { name: "Run now" }).click();
+  await expect(notifications(page).getByRole("button", { name: /retry/i })).toBeVisible();
+});
+
+test("enables, edits, and disables the recurring schedule", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockCatalog(page);
+  let state = baseConnection();
+  const posted: unknown[] = [];
+
+  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
+  await page.route(schedulePath, (route) => {
+    const body = route.request().postDataJSON() as { workspaceId: string; memberId: string; intervalHours: number; enabled: boolean };
+    posted.push(body);
+    state = baseConnection({
+      schedule: { enabled: body.enabled, intervalHours: body.intervalHours },
+      nextRunAt: body.enabled ? "2026-12-09T12:00:00Z" : null,
+    });
+    return route.fulfill({ json: state });
+  });
+
+  await page.goto("/bamboohr");
+  await page.getByRole("button", { name: "Enable schedule" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel(/hours/i).fill("12");
+  await dialog.getByRole("button", { name: /save|enable/i }).click();
+  await expect(dialog).toBeHidden();
+  expect(posted.at(-1)).toEqual({ workspaceId: "northwind", memberId: "priya-shah", intervalHours: 12, enabled: true });
+  await expect(page.getByRole("region", { name: "Connection" })).toContainText("Every 12 hours");
+  await dismissToasts(page);
+
+  await page.getByRole("button", { name: "BambooHR connection actions" }).click();
+  await page.getByRole("menuitem", { name: "Disable schedule" }).click();
+  await expect.poll(() => posted.at(-1)).toEqual({
+    workspaceId: "northwind",
+    memberId: "priya-shah",
+    intervalHours: 12,
+    enabled: false,
+  });
+  await expect(page.getByRole("button", { name: "Enable schedule" })).toBeVisible();
+});
+
+test("queries joiners and leavers for a period and handles 200, 400, and 409 roster_incomplete", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockCatalog(page);
+  let connectionReads = 0;
+  let periodStatus = 200;
+  const queries: string[] = [];
+
+  await page.route(connectionPath, (route) => {
+    connectionReads += 1;
+    return route.fulfill({ json: completedConnection() });
+  });
+  await page.route(periodPath, (route) => {
+    queries.push(new URL(route.request().url()).search);
+    if (periodStatus === 409) {
+      return route.fulfill({ status: 409, json: { error: "roster_incomplete" } });
+    }
+    if (periodStatus === 400) {
+      return route.fulfill({ status: 400, json: { error: "invalid_request" } });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        joiners: [rosterPeople[0]!],
+        leavers: [rosterPeople[2]!],
+      },
+    });
+  });
+
+  await page.goto("/bamboohr");
+  const region = page.getByRole("region", { name: "Joiners and leavers" });
+
+  // Client validation rejects end date before start date.
+  await region.getByLabel("From").fill("2026-03-01");
+  await region.getByLabel("To").fill("2026-02-01");
+  await expect(region.getByRole("button", { name: "Show" })).toBeDisabled();
+
+  // Valid range lists joiners and leavers.
+  await region.getByLabel("From").fill("2026-01-01");
+  await region.getByLabel("To").fill("2026-03-31");
+  await region.getByRole("button", { name: "Show" }).click();
+  await expect(region.getByRole("table", { name: "Joiners" })).toContainText("ana@northwind.example");
+  await expect(region.getByRole("table", { name: "Leavers" })).toContainText("cleo@northwind.example");
+  expect(queries).toEqual(["?from=2026-01-01&to=2026-03-31"]);
+
+  // 400 invalid range shows an alert banner.
+  periodStatus = 400;
+  await region.getByLabel("To").fill("2026-04-01");
+  await region.getByRole("button", { name: "Show" }).click();
+  await expect(region.getByRole("alert")).toBeVisible();
+
+  // 409 roster_incomplete shows a conflict notice and revalidates connection state.
+  const readsBeforeConflict = connectionReads;
+  periodStatus = 409;
+  await region.getByLabel("To").fill("2026-04-02");
+  await region.getByRole("button", { name: "Show" }).click();
+  await expect(region.getByRole("status")).toContainText(/incomplete/i);
+  await expect.poll(() => connectionReads).toBeGreaterThan(readsBeforeConflict);
+});
+
+test("disconnects and reconnects via the header menu and confirmation dialog", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockCatalog(page);
+  let state = completedConnection();
+  const posted: string[] = [];
+
+  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
+  await page.route(disconnectPath, (route) => {
+    posted.push("disconnect");
+    state = completedConnection({ disconnected: true, nextRunAt: null });
+    return route.fulfill({
+      json: {
+        access: operator,
+        connector: {
+          provider: "bamboohr",
+          collection: "disconnected",
+          health: "disconnected",
+          healthReason: null,
+          resources: ["northwind"],
+          secretReference: { source: "file", reference: "/run/secrets/bamboohr_api_key" },
+          previousSecretReference: null,
+          rotatedAt: null,
+          disconnected: { at: "2026-12-08T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
+          lastAttemptAt: "2026-12-08T09:00:00Z",
+          lastCompleteRunAt: "2026-12-08T09:00:00Z",
+          lastRunCoverage: "complete",
+          nextRunAt: null,
+          collectedResource: null,
+          secretProblem: null,
+          actions: { validate: false, changeScope: false, rotateSecret: false },
+        },
+      },
+    });
+  });
+  await page.route(reconnectPath, (route) => {
+    posted.push("reconnect");
+    state = completedConnection({ disconnected: false });
+    return route.fulfill({
+      json: {
+        access: operator,
+        connector: {
+          provider: "bamboohr",
+          collection: "connected",
+          health: "healthy",
+          healthReason: null,
+          resources: ["northwind"],
+          secretReference: { source: "file", reference: "/run/secrets/bamboohr_api_key" },
+          previousSecretReference: null,
+          rotatedAt: null,
+          disconnected: null,
+          lastAttemptAt: "2026-12-08T09:00:00Z",
+          lastCompleteRunAt: "2026-12-08T09:00:00Z",
+          lastRunCoverage: "complete",
+          nextRunAt: "2026-12-09T09:00:00Z",
+          collectedResource: null,
+          secretProblem: null,
+          actions: { validate: false, changeScope: false, rotateSecret: false },
+        },
+      },
+    });
+  });
+
+  await page.goto("/bamboohr");
+  await page.getByRole("button", { name: "BambooHR connection actions" }).click();
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Disconnect BambooHR?" });
+  await dialog.getByRole("button", { name: "Disconnect" }).click();
+  await expect(dialog).toBeHidden();
+  expect(posted).toEqual(["disconnect"]);
+  await expect(page.getByRole("button", { name: "Run again" })).toBeDisabled();
+  await expect(page.getByRole("main")).toContainText(/disconnected/i);
+  await dismissToasts(page);
+
+  await page.getByRole("button", { name: "BambooHR connection actions" }).click();
+  await page.getByRole("menuitem", { name: "Reconnect" }).click();
+  await expect.poll(() => posted).toEqual(["disconnect", "reconnect"]);
+  await expect(page.getByRole("button", { name: "Run again" })).toBeEnabled();
+});
+
+test("handles 403 from /api/test-catalog gracefully for administrator-only sessions without losing latestRun", async ({ page }) => {
+  await mockSession(page, administratorOnly);
+  let catalogReads = 0;
+  await page.route(catalogPath, (route) => {
+    catalogReads += 1;
+    return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+  });
+  await page.route(connectionPath, (route) => route.fulfill({ json: completedConnection({ access: administratorOnly }) }));
+
+  await page.goto("/bamboohr");
+  await expect(page.getByRole("heading", { name: "BambooHR", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
+  const testsTable = page.getByRole("table", { name: "BambooHR tests" });
+  const ownRow = testsTable.getByRole("row").filter({ hasText: "BambooHR people roster is complete and current" });
+  await expect(ownRow).toContainText("Failed");
+  await expect(ownRow.getByRole("link", { name: "Open check" })).toHaveAttribute("href", "/evidence?check=chk-bamboohr-latest");
+  const googleRow = testsTable.getByRole("row").filter({ hasText: "Accounts of people who left are suspended" });
+  await expect(googleRow).toContainText("Not available");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+  expect(catalogReads).toBe(0);
+
+  // Also verify runtime 403 when session omits served capabilities.
+  await page.unroute("**/api/session");
+  await mockSession(page, operator);
+  await page.unroute(catalogPath);
+  await page.route(catalogPath, (route) => {
+    catalogReads += 1;
+    return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+  });
+  await page.unroute(connectionPath);
+  await page.route(connectionPath, (route) => route.fulfill({ json: completedConnection() }));
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "BambooHR", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
+  await expect(testsTable.getByRole("row").filter({ hasText: "BambooHR people roster is complete and current" })).toContainText("Failed");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+  expect(catalogReads).toBeGreaterThan(0);
+});
+
+test("enforces 401 session expiry, 403 refusal, and hides the page from non-operator roles", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockCatalog(page);
+  await page.route(connectionPath, (route) => route.fulfill({ status: 403, json: { error: "role_not_allowed" } }));
+  await page.goto("/bamboohr");
+  await expect(page.getByRole("button", { name: /Run|Enable schedule/i })).toHaveCount(0);
+
+  let signedIn = true;
+  await page.unroute("**/api/session");
+  await page.route("**/api/session", (route) =>
+    signedIn ? route.fulfill({ json: operator }) : route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
+  await page.unroute(connectionPath);
+  await page.route(connectionPath, (route) => {
+    signedIn = false;
+    return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+  });
+  await page.goto("/bamboohr");
+  await expect(page.getByRole("heading", { level: 1, name: /Sign in/i })).toBeVisible();
+
+  for (const role of [reviewer, tester, participant]) {
+    let reads = 0;
+    await page.unroute("**/api/session");
+    await mockSession(page, role);
+    await page.unroute(connectionPath);
+    await page.route(connectionPath, (route) => {
+      reads += 1;
+      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+    });
+    await page.goto("/bamboohr");
+    await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Run (now|again)$/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
+    expect(reads).toBe(0);
+  }
+});

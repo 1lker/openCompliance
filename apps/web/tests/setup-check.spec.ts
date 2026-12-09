@@ -632,3 +632,39 @@ test("lists CrowdStrike Falcon and Microsoft Defender for Endpoint probes with t
   await expect(defenderWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
   await expect(defenderWorkspace.locator("[data-mark]")).toHaveCount(1);
 });
+
+test("lists BambooHR and Deel probes with their marks, connection states and setting names", async ({ page }) => {
+  await mockSession(page, operator);
+  const hrProbes: Probe[] = [
+    ...working,
+    { id: "bamboohr_connection", status: "ok", code: "bamboohr_configured" },
+    { id: "bamboohr_workspace", status: "ok", code: "workspace_exists" },
+    {
+      id: "deel_connection",
+      status: "failed",
+      code: "missing_setting",
+      hint: "Set OPEN_COMPLIANCE_DEEL_TOKEN_FILE before restarting.",
+    },
+    { id: "deel_workspace", status: "skipped", code: "not_configured" },
+  ];
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(hrProbes, "fix_failed_probes") }));
+  await page.goto("/setup-check");
+
+  const connectors = page.getByRole("list", { name: "Connectors items" });
+  const bamboohr = connectors.getByRole("listitem").filter({ hasText: "BambooHR connection" });
+  await expect(bamboohr.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(bamboohr.locator("[data-mark]")).toHaveCount(1);
+
+  const bamboohrWorkspace = connectors.getByRole("listitem").filter({ hasText: "BambooHR connector workspace" });
+  await expect(bamboohrWorkspace.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(bamboohrWorkspace.locator("[data-mark]")).toHaveCount(1);
+
+  const deel = connectors.getByRole("listitem").filter({ hasText: "Deel connection" });
+  await expect(deel.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(deel.locator("[data-mark]")).toHaveCount(1);
+  await expect(deel.locator("code", { hasText: "OPEN_COMPLIANCE_DEEL_TOKEN_FILE" })).toHaveCount(1);
+
+  const deelWorkspace = connectors.getByRole("listitem").filter({ hasText: "Deel connector workspace" });
+  await expect(deelWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
+  await expect(deelWorkspace.locator("[data-mark]")).toHaveCount(1);
+});

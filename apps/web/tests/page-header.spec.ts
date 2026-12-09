@@ -254,6 +254,16 @@ const operatorViews: ViewCase[] = [
     actions: ["Run again", "Microsoft Defender for Endpoint connection actions"],
     mock: (page) => page.route(connections.microsoftDefenderEndpoint.path, (route) => route.fulfill({ json: connections.microsoftDefenderEndpoint.connected })),
   },
+  {
+    name: "BambooHR, connected", path: viewPaths.bamboohr, title: "BambooHR",
+    actions: ["Run again", "BambooHR connection actions"],
+    mock: (page) => page.route(connections.bamboohr.path, (route) => route.fulfill({ json: connections.bamboohr.connected })),
+  },
+  {
+    name: "Deel, connected", path: viewPaths.deel, title: "Deel",
+    actions: ["Run again", "Deel connection actions"],
+    mock: (page) => page.route(connections.deel.path, (route) => route.fulfill({ json: connections.deel.connected })),
+  },
   { name: "Vendors", path: viewPaths.vendors, primary: "Add vendor" },
   {
     name: "Changes",

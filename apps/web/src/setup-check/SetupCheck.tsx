@@ -68,6 +68,10 @@ const probeLabels: Record<ProbeId, string> = {
   crowdstrike_falcon_workspace: "CrowdStrike Falcon connector workspace",
   microsoft_defender_endpoint_connection: "Microsoft Defender for Endpoint connection",
   microsoft_defender_endpoint_workspace: "Microsoft Defender for Endpoint connector workspace",
+  bamboohr_connection: "BambooHR connection",
+  bamboohr_workspace: "BambooHR connector workspace",
+  deel_connection: "Deel connection",
+  deel_workspace: "Deel connector workspace",
   tls_certificate: "HTTPS certificate",
   evidence_directory: "Evidence storage",
   clock_skew: "Database clock",
@@ -82,6 +86,7 @@ const connectorIds: readonly ProbeId[] = [
   "mongodb_atlas_connection", "mongodb_atlas_workspace", "intune_connection", "intune_workspace", "jamf_pro_connection", "jamf_pro_workspace",
   "azure_devops_connection", "azure_devops_workspace", "bitbucket_connection", "bitbucket_workspace", "gitlab_connection", "gitlab_workspace",
   "crowdstrike_falcon_connection", "crowdstrike_falcon_workspace", "microsoft_defender_endpoint_connection", "microsoft_defender_endpoint_workspace",
+  "bamboohr_connection", "bamboohr_workspace", "deel_connection", "deel_workspace",
   "prowler_workspace",
 ];
 
@@ -133,6 +138,10 @@ const connectorMarkIds: Partial<Record<ProbeId, string>> = {
   crowdstrike_falcon_workspace: "crowdstrike_falcon",
   microsoft_defender_endpoint_connection: "microsoft_defender_endpoint",
   microsoft_defender_endpoint_workspace: "microsoft_defender_endpoint",
+  bamboohr_connection: "bamboohr",
+  bamboohr_workspace: "bamboohr",
+  deel_connection: "deel",
+  deel_workspace: "deel",
   prowler_workspace: "prowler",
 };
 
