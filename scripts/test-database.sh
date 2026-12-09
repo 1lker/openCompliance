@@ -93,6 +93,9 @@ main="${prefix}_main"
 if ! database_exists "$main"; then
     sql "CREATE DATABASE $main"
 fi
+# Bound lock waits on the shared database to sqlx's default PgPoolOptions acquire timeout (30s)
+# so a blocked DDL or lock-queue cycle fails loudly instead of hanging the full test suite.
+sql "ALTER DATABASE $main SET lock_timeout = '30s'"
 for name in $per_run; do
     recreate "${prefix}_$name"
 done

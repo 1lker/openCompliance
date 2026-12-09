@@ -1,8 +1,12 @@
 //! Shared `#[cfg(test)]` helpers for `open-compliance-api` library tests.
 
+pub(crate) mod ddl_isolation_tests;
 pub(crate) mod mdm_races;
 
-use sqlx::PgPool;
+use sqlx::{
+    PgPool,
+    postgres::{PgConnectOptions, PgPoolOptions},
+};
 
 pub(crate) use mdm_races::{MdmRaceTarget, assert_mdm_disconnect_serializes_and_fences_runs};
 
@@ -18,11 +22,15 @@ pub(crate) async fn migrate_once(url: &str, pool: &PgPool) {
     .unwrap();
 }
 
-/// Connects a fresh [`PgPool`] to the database URL stored in environment variable `var` and
-/// ensures migrations have run once for that URL in this process.
+/// Connects a fresh [`PgPool`] to the database URL stored in environment variable `var` with
+/// [`open_compliance_core::scratch_database::with_default_lock_timeout`] applied, and ensures
+/// migrations have run once for that URL in this process.
 pub(crate) async fn connect_and_migrate_env(var: &str) -> PgPool {
     let url = std::env::var(var).unwrap();
-    let pool = PgPool::connect(&url).await.unwrap();
+    let options = open_compliance_core::scratch_database::with_default_lock_timeout(
+        url.parse::<PgConnectOptions>().unwrap(),
+    );
+    let pool = PgPoolOptions::new().connect_with(options).await.unwrap();
     migrate_once(&url, &pool).await;
     pool
 }

@@ -15,6 +15,7 @@ use std::{
     future::Future,
     pin::Pin,
     task::{Context, Poll},
+    time::Duration,
 };
 
 use sqlx::{
@@ -27,6 +28,18 @@ use crate::access;
 /// Maximum scratch database identifier length, matching the existing 48-character convention used
 /// across migration tests (and within PostgreSQL's 63-byte `NAMEDATALEN - 1` limit).
 const MAX_NAME_LEN: usize = 48;
+
+/// Default PostgreSQL `lock_timeout` for test pools, matching `sqlx`'s built-in default
+/// [`PgPoolOptions`] acquire timeout so a blocked lock fails loudly instead of hanging the suite.
+pub fn default_lock_timeout() -> Duration {
+    PgPoolOptions::new().get_acquire_timeout()
+}
+
+/// Appends PostgreSQL's `lock_timeout` session option derived from [`default_lock_timeout`].
+pub fn with_default_lock_timeout(options: PgConnectOptions) -> PgConnectOptions {
+    let timeout = format!("{}ms", default_lock_timeout().as_millis());
+    options.options([("lock_timeout", timeout)])
+}
 
 /// A disposable per-test PostgreSQL database owned by one test run.
 pub struct ScratchDatabase {
@@ -76,7 +89,7 @@ impl ScratchDatabase {
     {
         let db = Self::create_with_max_connections(admin_url, prefix, max_connections).await;
         let pool = db.pool.clone();
-        let options = db.admin.clone().database(&db.name);
+        let options = with_default_lock_timeout(db.admin.clone().database(&db.name));
         match catch_unwind(body(pool, options)).await {
             Ok(value) => {
                 db.close().await;
@@ -109,7 +122,7 @@ impl ScratchDatabase {
         connection.close().await.unwrap();
         let pool = PgPoolOptions::new()
             .max_connections(max_connections)
-            .connect_with(admin.clone().database(&name))
+            .connect_with(with_default_lock_timeout(admin.clone().database(&name)))
             .await
             .unwrap();
         Self { admin, name, pool }
