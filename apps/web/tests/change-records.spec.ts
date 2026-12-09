@@ -1,5 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
+import { decodeChangeRecord } from "../src/change-records/transport";
 import type {
   ChangeEvidenceDocument,
   ChangeHistoryEvent,
@@ -799,4 +800,79 @@ test("retries transient 503 detail responses once automatically while 404 fails 
   await page.goto("/changes/999");
   await expect(page.getByRole("heading", { level: 1, name: "Change record not found" })).toBeVisible();
   expect(notFoundAttempts).toBe(1);
+});
+
+function detailFactValue(region: Locator, label: string) {
+  return region.locator("dt", { hasText: new RegExp(`^${label}$`) }).locator("xpath=following-sibling::dd[1]");
+}
+
+test("renders Not recorded for empty or whitespace-only change notes on the Overview tab", async ({ page }) => {
+  const emptyNotesChange: ChangeRecord = {
+    ...awaitingApprovalOtherRequester,
+    id: "301",
+    title: "Add webhook egress route without optional notes",
+    state: "draft",
+    riskImpactNote: "",
+    testingNote: "",
+    rollbackPlan: "",
+  };
+  const whitespaceNotesChange: ChangeRecord = {
+    ...emptyNotesChange,
+    id: "302",
+    title: "Draft with whitespace-only notes",
+    riskImpactNote: "   ",
+    testingNote: "\n\t",
+    rollbackPlan: " ",
+  };
+
+  // Transport decoding normalizes empty and whitespace-only API note strings to null while preserving recorded notes.
+  const decodedEmpty = decodeChangeRecord(emptyNotesChange);
+  expect(decodedEmpty.riskImpactNote).toBeNull();
+  expect(decodedEmpty.testingNote).toBeNull();
+  expect(decodedEmpty.rollbackPlan).toBeNull();
+
+  const decodedWhitespace = decodeChangeRecord(whitespaceNotesChange);
+  expect(decodedWhitespace.riskImpactNote).toBeNull();
+  expect(decodedWhitespace.testingNote).toBeNull();
+  expect(decodedWhitespace.rollbackPlan).toBeNull();
+
+  const decodedPopulated = decodeChangeRecord(unapprovedNormalChange);
+  expect(decodedPopulated.riskImpactNote).toBe(unapprovedNormalChange.riskImpactNote);
+  expect(decodedPopulated.testingNote).toBe(unapprovedNormalChange.testingNote);
+  expect(decodedPopulated.rollbackPlan).toBe(unapprovedNormalChange.rollbackPlan);
+
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    details: {
+      "301": { change: emptyNotesChange },
+      "302": { change: whitespaceNotesChange },
+      "101": { change: unapprovedNormalChange, evidenceDocuments: [linkedEvidence], history: changeHistory },
+    },
+  });
+
+  // 1. API empty strings ("") render "Not recorded" for all three notes on Overview -> Change details.
+  await page.goto("/changes/301");
+  await expect(page.getByRole("heading", { level: 1, name: emptyNotesChange.title })).toBeVisible();
+  const emptyDetails = page.getByRole("region", { name: "Change details" });
+  await expect(emptyDetails).toBeVisible();
+  await expect(detailFactValue(emptyDetails, "Risk and impact")).toHaveText("Not recorded");
+  await expect(detailFactValue(emptyDetails, "Testing note")).toHaveText("Not recorded");
+  await expect(detailFactValue(emptyDetails, "Rollback plan")).toHaveText("Not recorded");
+
+  // 2. Whitespace-only strings also render "Not recorded" rather than blank values.
+  await page.goto("/changes/302");
+  await expect(page.getByRole("heading", { level: 1, name: whitespaceNotesChange.title })).toBeVisible();
+  const blankDetails = page.getByRole("region", { name: "Change details" });
+  await expect(blankDetails).toBeVisible();
+  await expect(detailFactValue(blankDetails, "Risk and impact")).toHaveText("Not recorded");
+  await expect(detailFactValue(blankDetails, "Testing note")).toHaveText("Not recorded");
+  await expect(detailFactValue(blankDetails, "Rollback plan")).toHaveText("Not recorded");
+
+  // 3. Recorded notes continue to render their text verbatim.
+  await page.goto("/changes/101");
+  await expect(page.getByRole("heading", { level: 1, name: unapprovedNormalChange.title })).toBeVisible();
+  const populatedDetails = page.getByRole("region", { name: "Change details" });
+  await expect(detailFactValue(populatedDetails, "Risk and impact")).toHaveText(unapprovedNormalChange.riskImpactNote!);
+  await expect(detailFactValue(populatedDetails, "Testing note")).toHaveText(unapprovedNormalChange.testingNote!);
+  await expect(detailFactValue(populatedDetails, "Rollback plan")).toHaveText(unapprovedNormalChange.rollbackPlan!);
 });
