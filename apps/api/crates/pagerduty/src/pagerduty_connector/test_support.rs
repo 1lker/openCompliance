@@ -698,13 +698,13 @@ fn normalized_key(uri: &Uri) -> String {
     format!("{path}?{}", encoded.finish())
 }
 
-async fn handle(
-    State(inner): State<Arc<Mutex<Inner>>>,
+fn resolve_page(
+    inner: &Arc<Mutex<Inner>>,
     method: Method,
     uri: Uri,
     headers: HeaderMap,
     body: Bytes,
-) -> Response {
+) -> Page {
     let mut inner = inner.lock().unwrap();
     if method == Method::POST && uri.path() == "/oauth/token" {
         inner.token_hits += 1;
@@ -727,10 +727,8 @@ async fn handle(
             inner.audit_token_hits += 1;
             let audit_hit = inner.audit_token_hits;
             if !inner.audit_token_pages.is_empty() {
-                let page = inner.audit_token_pages
-                    [(audit_hit - 1).min(inner.audit_token_pages.len() - 1)]
-                .clone();
-                return page.into_response();
+                let index = (audit_hit - 1).min(inner.audit_token_pages.len() - 1);
+                return inner.audit_token_pages[index].clone();
             }
             if inner.deny_audit_scope {
                 return Page::json_status(
@@ -739,13 +737,11 @@ async fn handle(
                         "error": "invalid_scope",
                         "error_description": "audit_records.read not granted"
                     }),
-                )
-                .into_response();
+                );
             }
         }
         if !inner.token_pages.is_empty() {
-            let page = inner.token_pages[(hit - 1).min(inner.token_pages.len() - 1)].clone();
-            return page.into_response();
+            return inner.token_pages[(hit - 1).min(inner.token_pages.len() - 1)].clone();
         }
         let content_ok = headers
             .get(header::CONTENT_TYPE)
@@ -764,8 +760,7 @@ async fn handle(
                     "error": "invalid_client",
                     "error_description": "Client authentication failed"
                 }),
-            )
-            .into_response();
+            );
         }
         let token = if is_audit_request {
             AUDIT_ACCESS_TOKEN
@@ -778,8 +773,7 @@ async fn handle(
             "scope": scope_value,
             "token_type": "bearer",
             "expires_in": 86400
-        }))
-        .into_response();
+        }));
     }
 
     let accept_ok = headers
@@ -795,8 +789,7 @@ async fn handle(
             StatusCode::BAD_REQUEST,
             2001,
             "Missing required PagerDuty v2 Accept or Content-Type header",
-        )
-        .into_response();
+        );
     }
 
     let auth_header = headers
@@ -816,8 +809,7 @@ async fn handle(
                 auth_header == expected_core_bearer
             });
     if !authorized {
-        return Page::pd_error(StatusCode::UNAUTHORIZED, 2006, "Authentication failed")
-            .into_response();
+        return Page::pd_error(StatusCode::UNAUTHORIZED, 2006, "Authentication failed");
     }
     if auth_header == expected_token {
         inner.secrets.push(API_KEY.to_owned());
@@ -836,7 +828,7 @@ async fn handle(
         norm_key.clone()
     } else {
         *inner.hits.entry(exact_key).or_default() += 1;
-        return Page::pd_error(StatusCode::NOT_FOUND, 2100, "Not Found").into_response();
+        return Page::pd_error(StatusCode::NOT_FOUND, 2100, "Not Found");
     };
     let hit = {
         let hits = inner.hits.entry(lookup_key.clone()).or_default();
@@ -847,8 +839,17 @@ async fn handle(
         *inner.hits.entry(exact_key).or_default() += 1;
     }
     let pages = inner.pages.get(&lookup_key).unwrap();
-    let page = pages[(hit - 1).min(pages.len() - 1)].clone();
-    drop(inner);
+    pages[(hit - 1).min(pages.len() - 1)].clone()
+}
+
+async fn handle(
+    State(inner): State<Arc<Mutex<Inner>>>,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let page = resolve_page(&inner, method, uri, headers, body);
     if let Some(delay) = page.delay {
         tokio::time::sleep(delay).await;
     }
