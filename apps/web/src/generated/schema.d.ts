@@ -5866,6 +5866,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/my-work/bulk/assign-owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["bulkAssignMyWorkOwner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/my-work/bulk/due-date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["bulkMoveMyWorkDueDate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/my-work/{group}": {
         parameters: {
             query?: never;
@@ -10595,6 +10627,16 @@ export interface components {
         BreachProcessingRole: "controller" | "processor" | "both";
         /** @enum {string} */
         BreachRiskLevel: "unlikely" | "likely" | "high_risk";
+        /** @description Assigns up to 30 open work items to one eligible owner in a single transaction. */
+        BulkAssignWorkOwner: {
+            items: components["schemas"]["WorkItemKey"][];
+            memberId: string;
+            ownerMemberId: string;
+            /** @description Required (1..=2000 characters) when `items` includes any `evidence_request`. */
+            reason?: string | null;
+            requestId: string;
+            workspaceId: string;
+        };
         BulkControlOwnerOutcome: {
             access: components["schemas"]["Member"];
             skipped: components["schemas"]["SkippedControlOwner"][];
@@ -10608,6 +10650,16 @@ export interface components {
             requestId: string;
             /** @description One to 30 distinct requests. */
             requests: components["schemas"]["RegisterRequestKey"][];
+            workspaceId: string;
+        };
+        /** @description Moves the due date of up to 30 open work items in a single transaction. */
+        BulkMoveWorkDueDate: {
+            /** Format: date */
+            dueOn: string;
+            items: components["schemas"]["WorkItemKey"][];
+            memberId: string;
+            reason: string;
+            requestId: string;
             workspaceId: string;
         };
         BulkOutcome: {
@@ -10633,6 +10685,17 @@ export interface components {
             ownerMemberId: string;
             requestId: string;
             workspaceId: string;
+        };
+        /**
+         * @description Why one item in a bulk queue update was left unchanged.
+         * @enum {string}
+         */
+        BulkSkipReason: "not_open" | "unchanged" | "not_movable";
+        /** @description Outcome of a bulk owner or due-date update on the My work queue. */
+        BulkWorkOutcome: {
+            access: components["schemas"]["Member"];
+            skipped: components["schemas"]["SkippedWorkItem"][];
+            updated: components["schemas"]["WorkItemKey"][];
         };
         /**
          * @description Time state of a governance review schedule against the UTC calendar and deployment due-soon setting.
@@ -21115,10 +21178,7 @@ export interface components {
             access: components["schemas"]["Member"];
             /** Format: date-time */
             asOf: string;
-            /**
-             * @description The kinds of work this member can be asked to do, by the permission matrix, in source
-             *     order: what the queue holds once there is work.
-             */
+            /** @description The kinds of work available in this scope for this member, in source order. */
             asked: components["schemas"]["WorkKind"][];
             /**
              * Format: int32
@@ -21126,12 +21186,16 @@ export interface components {
              */
             dueSoonDays: number | null;
             groups: components["schemas"]["WorkGroups"];
+            /** @description Queue scope returned: `mine`, `everyone`, or `no_owner`. */
+            scope?: components["schemas"]["WorkScope"];
         };
         MyWorkPage: {
             access: components["schemas"]["Member"];
             /** Format: date-time */
             asOf: string;
             group: components["schemas"]["WorkGroup"];
+            /** @description Queue scope returned: `mine`, `everyone`, or `no_owner`. */
+            scope?: components["schemas"]["WorkScope"];
         };
         NeedsAttention: {
             access: components["schemas"]["Member"];
@@ -27121,6 +27185,13 @@ export interface components {
             id: string;
             reason: components["schemas"]["SkipReason"];
         };
+        /** @description One item skipped during a bulk queue update, with the reason it was left alone. */
+        SkippedWorkItem: {
+            id: string;
+            kind: components["schemas"]["WorkKind"];
+            parentId?: string | null;
+            reason: components["schemas"]["BulkSkipReason"];
+        };
         /** @description The Slack connection as the operator's screen shows it. */
         SlackConnection: {
             /** @description Whether this installation has a Slack connector for this workspace. */
@@ -29211,6 +29282,10 @@ export interface components {
             waiting: components["schemas"]["WorkGroup"];
         };
         WorkItem: {
+            /** @description True when a program manager can reassign this row's owner in bulk. */
+            canAssignOwner?: boolean;
+            /** @description True when a program manager can move this row's due date in bulk. */
+            canMoveDueDate?: boolean;
             checkId: string | null;
             /** @description True when a remediation task's connector is currently disconnected, so proof cannot arrive until it reconnects. */
             connectorDisconnected?: boolean;
@@ -29236,6 +29311,12 @@ export interface components {
             /** @description Record ID, unique within its kind. */
             id: string;
             kind: components["schemas"]["WorkKind"];
+            owner?: null | components["schemas"]["PersonRef"];
+            /**
+             * @description Whether `owner` still holds a role/preset allowed to hold this work; sent to program managers
+             *     only, and omitted on items with no single owner.
+             */
+            ownerActive?: boolean | null;
             /**
              * @description Control that holds an evidence request or whose review opened a remediation task; for a
              *     vendor finding's remediation task, its vendor.
@@ -29259,10 +29340,24 @@ export interface components {
             waitingSince: string | null;
         };
         /**
+         * @description Identifies one open work item in a bulk request or outcome. `parentId` names the owning control
+         *     for `evidence_request` items.
+         */
+        WorkItemKey: {
+            id: string;
+            kind: components["schemas"]["WorkKind"];
+            parentId?: string | null;
+        };
+        /**
          * @description The kinds of work a member can be asked to do. Each kind has one module under `sources`.
          * @enum {string}
          */
         WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step";
+        /**
+         * @description Which slice of open work the queue reads.
+         * @enum {string}
+         */
+        WorkScope: "mine" | "everyone" | "no_owner";
         /**
          * @description The groups of the queue, by the time state of their work.
          * @enum {string}
@@ -48449,7 +48544,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused; or the route does not admit the member's role */
+            /** @description Origin, actor binding or role refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -48856,7 +48951,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused, or the submitter reviews their own submission while another member could review it (evidence_review_not_independent); or the route does not admit the member's role */
+            /** @description Origin, actor binding or role refused, or the submitter reviews their own submission while another member could review it (evidence_review_not_independent); or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -59586,14 +59681,19 @@ export interface operations {
     };
     listMyWork: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Queue scope: mine (default), everyone, or no_owner (program managers only) */
+                scope?: components["schemas"]["WorkScope"];
+                /** @description Comma-separated WorkKind values to include */
+                kind?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description The signed-in member's own open work grouped as overdue, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group */
+            /** @description Open work grouped as overdue, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -59602,7 +59702,7 @@ export interface operations {
                     "application/json": components["schemas"]["MyWork"];
                 };
             };
-            /** @description The queue takes no parameters */
+            /** @description Unknown query parameter, scope, or kind */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -59620,7 +59720,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The route does not admit the member's role */
+            /** @description Team scopes require program management; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -59649,31 +59749,38 @@ export interface operations {
             };
         };
     };
-    listMyWorkGroup: {
+    bulkAssignMyWorkOwner: {
         parameters: {
-            query?: {
-                /** @description Use nextCursor from the preceding page */
-                cursor?: string;
-            };
+            query?: never;
             header?: never;
-            path: {
-                /** @description The group to read */
-                group: components["schemas"]["WorkState"];
-            };
+            path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkAssignWorkOwner"];
+            };
+        };
         responses: {
-            /** @description Up to 30 of the signed-in member's own items in one group, continuing after the cursor */
+            /** @description Original answer for an exact retry */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MyWorkPage"];
+                    "application/json": components["schemas"]["BulkWorkOutcome"];
                 };
             };
-            /** @description Unknown group or invalid page cursor */
+            /** @description Each eligible open item moved to the new owner; closed or unchanged items are listed as skipped */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkWorkOutcome"];
+                };
+            };
+            /** @description Invalid owner, reason, request ID, or item list */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -59691,7 +59798,187 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The route does not admit the member's role */
+            /** @description Origin, session binding, or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description An item or the target owner is unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused or a record reached the revision limit */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The target owner's role or presets cannot hold one of the selected item kinds */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The reassignment could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    bulkMoveMyWorkDueDate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkMoveWorkDueDate"];
+            };
+        };
+        responses: {
+            /** @description Original answer for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkWorkOutcome"];
+                };
+            };
+            /** @description Each movable open item moved to the new due date; closed, unchanged, or fixed-schedule items are listed as skipped */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkWorkOutcome"];
+                };
+            };
+            /** @description Invalid reason, due date, request ID, or item list, or a due date before today in UTC (invalid_due_date) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding, or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description An item is unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused or a record reached the revision limit */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The new due dates could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listMyWorkGroup: {
+        parameters: {
+            query?: {
+                /** @description Use nextCursor from the preceding page */
+                cursor?: string;
+                /** @description Queue scope: mine (default), everyone, or no_owner (program managers only) */
+                scope?: components["schemas"]["WorkScope"];
+                /** @description Comma-separated WorkKind values to include */
+                kind?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The group to read */
+                group: components["schemas"]["WorkState"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 open items in one group, continuing after the cursor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyWorkPage"];
+                };
+            };
+            /** @description Unknown group, scope, kind, or invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Team scopes require program management; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
