@@ -555,3 +555,33 @@ test("a retryable read failure in the template drawer offers retry and loads onc
   await page.getByRole("option", { name: "Incident Response Policy" }).click();
   await expect(dialog.getByRole("button", { name: "Create draft", exact: true })).toBeEnabled();
 });
+
+test("a dismissed template draft notice stays dismissed after opening and cancelling a drawer", async ({ page }) => {
+  await fixture(page);
+  await startIncidentDraft(page);
+  const record = page.getByRole("region", { name: "Incident Response Policy" });
+  const unlinked = record.getByRole("list", { name: "Controls the draft is not linked to" });
+  const dismiss = record.getByRole("button", { name: /^Dismiss/ });
+  await expect(unlinked).toBeVisible();
+  await dismiss.click();
+  await expect(unlinked).toHaveCount(0);
+  await expect(dismiss).toHaveCount(0);
+
+  await record.getByRole("button", { name: "More policy actions" }).click();
+  await page.getByRole("menuitem", { name: "New draft revision" }).click();
+  const revise = page.getByRole("dialog", { name: "New draft revision" });
+  await expect(revise).toBeVisible();
+  await revise.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(revise).toHaveCount(0);
+  await expect(unlinked).toHaveCount(0);
+  await expect(dismiss).toHaveCount(0);
+
+  await record.getByRole("button", { name: "More policy actions" }).click();
+  await page.getByRole("menuitem", { name: "Review revision" }).click();
+  const review = page.getByRole("dialog", { name: "Review revision" });
+  await expect(review).toBeVisible();
+  await review.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(review).toHaveCount(0);
+  await expect(unlinked).toHaveCount(0);
+  await expect(dismiss).toHaveCount(0);
+});
