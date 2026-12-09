@@ -1010,3 +1010,404 @@ async fn secrets_and_bearer_tokens_never_appear_in_logs_receipts_or_checks() {
         }
     }
 }
+
+async fn spawn_raw_http_server(responses: Vec<(String, bool)>) -> Url {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = Url::parse(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
+    tokio::spawn(async move {
+        for (raw_response, stall) in responses {
+            let Ok((mut stream, _)) = listener.accept().await else {
+                break;
+            };
+            tokio::spawn(async move {
+                let mut request = Vec::new();
+                let mut chunk = [0u8; 1024];
+                loop {
+                    let Ok(n) = stream.read(&mut chunk).await else {
+                        break;
+                    };
+                    if n == 0 {
+                        break;
+                    }
+                    request.extend_from_slice(&chunk[..n]);
+                    if let Some(pos) = request.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let headers = String::from_utf8_lossy(&request[..pos]);
+                        let content_len = headers
+                            .lines()
+                            .find_map(|line| {
+                                let (name, value) = line.split_once(':')?;
+                                name.eq_ignore_ascii_case("content-length")
+                                    .then(|| value.trim().parse::<usize>().ok())
+                                    .flatten()
+                            })
+                            .unwrap_or(0);
+                        if request.len() >= pos + 4 + content_len {
+                            break;
+                        }
+                    }
+                }
+                let _ = stream.write_all(raw_response.as_bytes()).await;
+                let _ = stream.flush().await;
+                if stall {
+                    tokio::time::sleep(Duration::from_secs(5)).await;
+                }
+            });
+        }
+    });
+    origin
+}
+
+fn raw_http_ok(body: &str) -> String {
+    format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+#[tokio::test]
+async fn truncated_and_timed_out_403_bodies_never_fabricate_empty_bytes() {
+    const TRUNCATED_403: &str = "HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: 64\r\nConnection: close\r\n\r\n{\"code\":";
+    const TRUNCATED_400: &str = "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: 64\r\nConnection: close\r\n\r\n{\"error\":";
+    const EMPTY_403: &str =
+        "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+
+    let now = fixed_time();
+    let window_from = now - chrono::Duration::days(120);
+    let secret = ClientSecret::new(CLIENT_SECRET).unwrap();
+    let token_body = json!({
+        "access_token": ACCESS_TOKEN,
+        "token_type": "Bearer",
+        "expires_in": 900,
+        "scope": "users.view audit-events.view",
+    })
+    .to_string();
+    let users_p1 = users_page(
+        vec![op_user("U1", "ana@northwind.example", Some("Ana"), Some("ACTIVE"))],
+        Some("cursor-p2"),
+    )
+    .to_string();
+    let events_p1 = events_page(
+        vec![sign_in_event(
+            "evt-1",
+            now - chrono::Duration::hours(1),
+            Some("U1"),
+            Some("ana@northwind.example"),
+            true,
+            "success",
+        )],
+        Some("cursor-e2"),
+    )
+    .to_string();
+
+    // 1. Truncated/dropped 403 bodies on page 1 -> Unavailable (NEVER Authentication or ScopeDenied),
+    //    and on page 2 after a valid page 1 -> PaginationGap; genuine Content-Length: 0 403 on
+    //    Events API v3 still maps to Authentication.
+    let origin = spawn_raw_http_server(vec![
+        (raw_http_ok(&token_body), false),
+        (TRUNCATED_403.to_owned(), false),
+        (TRUNCATED_403.to_owned(), false),
+        (raw_http_ok(&users_p1), false),
+        (TRUNCATED_403.to_owned(), false),
+        (raw_http_ok(&events_p1), false),
+        (TRUNCATED_403.to_owned(), false),
+        (EMPTY_403.to_owned(), false),
+        (TRUNCATED_400.to_owned(), false),
+    ])
+    .await;
+    let client = OnePassword::new(origin).unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let token = client.token(CLIENT_ID, &secret, deadline).await.unwrap();
+
+    let users_trunc = client.users(ACCOUNT_ID, &token, deadline).await;
+    assert_eq!(users_trunc.error, Some(SourceError::Unavailable));
+
+    let events_trunc = client
+        .audit_events(ACCOUNT_ID, &token, window_from, now, deadline)
+        .await;
+    assert_eq!(events_trunc.error, Some(SourceError::Unavailable));
+
+    let users_p2_trunc = client.users(ACCOUNT_ID, &token, deadline).await;
+    assert_eq!(users_p2_trunc.error, Some(SourceError::PaginationGap));
+
+    let events_p2_trunc = client
+        .audit_events(ACCOUNT_ID, &token, window_from, now, deadline)
+        .await;
+    assert_eq!(events_p2_trunc.error, Some(SourceError::PaginationGap));
+
+    let events_empty = client
+        .audit_events(ACCOUNT_ID, &token, window_from, now, deadline)
+        .await;
+    assert_eq!(events_empty.error, Some(SourceError::Authentication));
+
+    let token_trunc = client.token(CLIENT_ID, &secret, deadline).await;
+    assert_eq!(token_trunc.unwrap_err(), TokenFailure::Unavailable);
+
+    // 2. Stalled 403 bodies past a short deadline -> Unavailable on page 1, PaginationGap on page 2.
+    let stalled_origin = spawn_raw_http_server(vec![
+        (TRUNCATED_403.to_owned(), true),
+        (TRUNCATED_403.to_owned(), true),
+        (raw_http_ok(&events_p1), false),
+        (TRUNCATED_403.to_owned(), true),
+    ])
+    .await;
+    let stalled_client = OnePassword::new(stalled_origin).unwrap();
+
+    let short_deadline = tokio::time::Instant::now() + Duration::from_millis(150);
+    let users_timeout = stalled_client
+        .users(ACCOUNT_ID, &token, short_deadline)
+        .await;
+    assert_eq!(users_timeout.error, Some(SourceError::Unavailable));
+
+    let short_deadline = tokio::time::Instant::now() + Duration::from_millis(150);
+    let events_timeout = stalled_client
+        .audit_events(ACCOUNT_ID, &token, window_from, now, short_deadline)
+        .await;
+    assert_eq!(events_timeout.error, Some(SourceError::Unavailable));
+
+    let short_deadline = tokio::time::Instant::now() + Duration::from_millis(200);
+    let events_p2_timeout = stalled_client
+        .audit_events(ACCOUNT_ID, &token, window_from, now, short_deadline)
+        .await;
+    assert_eq!(events_p2_timeout.error, Some(SourceError::PaginationGap));
+}
+
+#[tokio::test]
+async fn structured_json_error_bodies_classify_details_detail_and_numeric_code() {
+    let fake = FakeOnePassword::start().await;
+    let client = OnePassword::new(fake.origin.clone()).unwrap();
+    let secret = ClientSecret::new(CLIENT_SECRET).unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let token = client.token(CLIENT_ID, &secret, deadline).await.unwrap();
+    let now = fixed_time();
+    let window_from = now - chrono::Duration::days(120);
+
+    // 403 with nested details[].reason = "account_uuid_mismatch" -> AccountMismatch (not ScopeDenied).
+    let details_mismatch = json!({
+        "code": "permission_denied",
+        "message": "Forbidden",
+        "details": [{ "reason": "account_uuid_mismatch" }],
+    });
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::json_status(StatusCode::FORBIDDEN, details_mismatch.clone())],
+    );
+    fake.set_first_events_pages(vec![Page::json_status(
+        StatusCode::FORBIDDEN,
+        details_mismatch,
+    )]);
+    assert_eq!(
+        client.users(ACCOUNT_ID, &token, deadline).await.error,
+        Some(SourceError::AccountMismatch)
+    );
+    assert_eq!(
+        client
+            .audit_events(ACCOUNT_ID, &token, window_from, now, deadline)
+            .await
+            .error,
+        Some(SourceError::AccountMismatch)
+    );
+
+    // 403 RFC 9457 {"status": 403, "detail": "account_uuid_mismatch"} -> AccountMismatch.
+    let rfc9457_mismatch = json!({ "status": 403, "detail": "account_uuid_mismatch" });
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::json_status(StatusCode::FORBIDDEN, rfc9457_mismatch.clone())],
+    );
+    fake.set_first_events_pages(vec![Page::json_status(
+        StatusCode::FORBIDDEN,
+        rfc9457_mismatch,
+    )]);
+    assert_eq!(
+        client.users(ACCOUNT_ID, &token, deadline).await.error,
+        Some(SourceError::AccountMismatch)
+    );
+    assert_eq!(
+        client
+            .audit_events(ACCOUNT_ID, &token, window_from, now, deadline)
+            .await
+            .error,
+        Some(SourceError::AccountMismatch)
+    );
+
+    // 403 with nested details[].reason = "scim_automated_provisioning" -> ScimUnsupported (not ScopeDenied).
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::json_status(
+            StatusCode::FORBIDDEN,
+            json!({
+                "code": "permission_denied",
+                "message": "Forbidden",
+                "details": [{ "reason": "scim_automated_provisioning" }],
+            }),
+        )],
+    );
+    assert_eq!(
+        client.users(ACCOUNT_ID, &token, deadline).await.error,
+        Some(SourceError::ScimUnsupported)
+    );
+
+    // 400 RFC 9457 detail mentioning SCIM -> ScimUnsupported.
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::json_status(
+            StatusCode::BAD_REQUEST,
+            json!({ "status": 400, "detail": "SCIM automated provisioning not supported" }),
+        )],
+    );
+    assert_eq!(
+        client.users(ACCOUNT_ID, &token, deadline).await.error,
+        Some(SourceError::ScimUnsupported)
+    );
+
+    // 400 with numeric code + failed_precondition in message -> ScimUnsupported.
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::json_status(
+            StatusCode::BAD_REQUEST,
+            json!({ "code": 400, "message": "failed_precondition" }),
+        )],
+    );
+    assert_eq!(
+        client.users(ACCOUNT_ID, &token, deadline).await.error,
+        Some(SourceError::ScimUnsupported)
+    );
+
+    // 501 with numeric code + unimplemented -> ScimUnsupported.
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::json_status(
+            StatusCode::NOT_IMPLEMENTED,
+            json!({ "code": 501, "message": "unimplemented" }),
+        )],
+    );
+    assert_eq!(
+        client.users(ACCOUNT_ID, &token, deadline).await.error,
+        Some(SourceError::ScimUnsupported)
+    );
+
+    // Deeply nested JSON error payload never overflows the stack and falls back safely.
+    let deep = format!(
+        "{}\"account_uuid_mismatch\"{}",
+        "[".repeat(200),
+        "]".repeat(200)
+    );
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::raw(StatusCode::FORBIDDEN, deep)],
+    );
+    assert_eq!(
+        client.users(ACCOUNT_ID, &token, deadline).await.error,
+        Some(SourceError::AccountMismatch)
+    );
+}
+
+#[test]
+fn midnight_grace_boundary_and_direct_receipt_replay_with_changed_settings() {
+    let today = fixed_time(); // 2026-12-09T12:00:00Z
+    let users = vec![
+        simple_user("U1", "ana@northwind.example", VaultState::Active),
+        simple_user("U2", "cleo@northwind.example", VaultState::Active),
+    ];
+
+    let inputs_for = |observed_at: DateTime<Utc>, end_date: NaiveDate| {
+        base_inputs(
+            observed_at,
+            users.clone(),
+            Some(RosterSnapshot::from_recorded(complete_roster(
+                Provider::Rippling,
+                observed_at,
+                vec![
+                    hr_person("p-ana", HrStatus::Active, Some("ana@northwind.example"), None),
+                    hr_person(
+                        "p-cleo",
+                        HrStatus::Leaver,
+                        Some("cleo@northwind.example"),
+                        Some(end_date),
+                    ),
+                ],
+            ))),
+        )
+    };
+
+    // Exact boundary with grace = 7:
+    // end_date + 7 == today (2026-12-02 + 7 == 2026-12-09) -> LeaverWithinGrace -> Passed.
+    let on_boundary = assess(&inputs_for(today, day("2026-12-02")), &settings_with_grace(7));
+    assert_eq!(on_boundary.outcome, Outcome::Passed);
+    assert_eq!(on_boundary.leavers_within_grace, 1);
+    assert_eq!(on_boundary.leavers_active_past_grace, 0);
+    assert_eq!(
+        on_boundary
+            .people
+            .iter()
+            .find(|p| p.person_id == "p-cleo")
+            .unwrap()
+            .standing,
+        PersonStanding::LeaverWithinGrace
+    );
+
+    // end_date + 7 == today - 1 (2026-12-01 + 7 == 2026-12-08) -> LeaverActiveAfterGrace -> Failed.
+    let past_boundary = assess(&inputs_for(today, day("2026-12-01")), &settings_with_grace(7));
+    assert_eq!(past_boundary.outcome, Outcome::Failed);
+    assert_eq!(past_boundary.leavers_within_grace, 0);
+    assert_eq!(past_boundary.leavers_active_past_grace, 1);
+    assert_eq!(
+        past_boundary
+            .people
+            .iter()
+            .find(|p| p.person_id == "p-cleo")
+            .unwrap()
+            .standing,
+        PersonStanding::LeaverActiveAfterGrace
+    );
+
+    // Exact boundary with grace = 0:
+    // end_date == today -> LeaverWithinGrace -> Passed; end_date == today - 1 -> Failed.
+    let grace_zero_today = assess(&inputs_for(today, day("2026-12-09")), &settings_with_grace(0));
+    assert_eq!(grace_zero_today.outcome, Outcome::Passed);
+    assert_eq!(grace_zero_today.leavers_within_grace, 1);
+
+    let grace_zero_yesterday =
+        assess(&inputs_for(today, day("2026-12-08")), &settings_with_grace(0));
+    assert_eq!(grace_zero_yesterday.outcome, Outcome::Failed);
+    assert_eq!(grace_zero_yesterday.leavers_active_past_grace, 1);
+
+    // UTC midnight rollover: 23:59:59Z stays within grace, 00:00:00Z next day fails.
+    let before_midnight = DateTime::parse_from_rfc3339("2026-12-08T23:59:59Z")
+        .unwrap()
+        .with_timezone(&Utc);
+    let at_midnight = DateTime::parse_from_rfc3339("2026-12-09T00:00:00Z")
+        .unwrap()
+        .with_timezone(&Utc);
+    assert_eq!(
+        assess(
+            &inputs_for(before_midnight, day("2026-12-01")),
+            &settings_with_grace(7)
+        )
+        .outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        assess(
+            &inputs_for(at_midnight, day("2026-12-01")),
+            &settings_with_grace(7)
+        )
+        .outcome,
+        Outcome::Failed
+    );
+
+    // Direct Receipt::replay(&changed_settings) flips outcome deterministically without network/DB.
+    let receipt = Receipt::new(inputs_for(today, day("2026-12-02")), &settings_with_grace(7));
+    assert_eq!(receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(receipt.replay_recorded(), Some(Outcome::Passed));
+    assert_eq!(receipt.replay(&settings_with_grace(10)).outcome, Outcome::Passed);
+    assert_eq!(receipt.replay(&settings_with_grace(6)).outcome, Outcome::Failed);
+    assert_eq!(receipt.replay(&settings_with_grace(0)).outcome, Outcome::Failed);
+    let replayed_unset = receipt.replay(&unset_settings());
+    assert_eq!(replayed_unset.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        replayed_unset.missing_parameters,
+        vec![LEAVER_GRACE_DAYS_PARAMETER.to_owned()]
+    );
+}

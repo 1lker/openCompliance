@@ -207,18 +207,6 @@ struct TokenErrorBody {
 }
 
 #[derive(Deserialize)]
-struct ApiErrorBody {
-    #[serde(default)]
-    code: Option<String>,
-    #[serde(default)]
-    message: Option<String>,
-    #[serde(default)]
-    error: Option<String>,
-    #[serde(default)]
-    error_description: Option<String>,
-}
-
-#[derive(Deserialize)]
 struct ListUsersResponse {
     #[serde(default)]
     results: Option<Vec<RawUser>>,
@@ -368,23 +356,42 @@ fn classify_token_bad_request(bytes: &[u8]) -> TokenFailure {
     TokenFailure::Unavailable
 }
 
+fn collect_json_strings(root: &serde_json::Value) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut stack = vec![root];
+    while let Some(node) = stack.pop() {
+        match node {
+            serde_json::Value::String(text) => {
+                let trimmed = text.trim();
+                if !trimmed.is_empty() {
+                    parts.push(trimmed);
+                }
+            }
+            serde_json::Value::Array(items) => {
+                for item in items {
+                    stack.push(item);
+                }
+            }
+            serde_json::Value::Object(map) => {
+                for value in map.values() {
+                    stack.push(value);
+                }
+            }
+            serde_json::Value::Null
+            | serde_json::Value::Bool(_)
+            | serde_json::Value::Number(_) => {}
+        }
+    }
+    parts
+}
+
 fn error_text_lower(bytes: &[u8]) -> (Option<String>, String) {
-    if let Ok(body) = serde_json::from_slice::<ApiErrorBody>(bytes) {
-        let code = body.code.map(|c| c.trim().to_ascii_lowercase());
-        let mut parts = Vec::new();
-        if let Some(code) = &code {
-            parts.push(code.as_str());
-        }
-        if let Some(message) = body.message.as_deref() {
-            parts.push(message);
-        }
-        if let Some(error) = body.error.as_deref() {
-            parts.push(error);
-        }
-        if let Some(desc) = body.error_description.as_deref() {
-            parts.push(desc);
-        }
-        let joined = parts.join(" ").to_ascii_lowercase();
+    if let Ok(value) = serde_json::from_slice::<serde_json::Value>(bytes) {
+        let code = value
+            .get("code")
+            .and_then(serde_json::Value::as_str)
+            .map(|c| c.trim().to_ascii_lowercase());
+        let joined = collect_json_strings(&value).join(" ").to_ascii_lowercase();
         return (code, joined);
     }
     (None, String::from_utf8_lossy(bytes).to_ascii_lowercase())
@@ -412,7 +419,9 @@ fn classify_users_bad_request_or_unimplemented(bytes: &[u8]) -> SourceError {
     if matches!(
         code.as_deref(),
         Some("failed_precondition" | "unimplemented")
-    ) || mentions_scim(&text)
+    ) || text.contains("failed_precondition")
+        || text.contains("unimplemented")
+        || mentions_scim(&text)
         || text.contains("not supported")
     {
         SourceError::ScimUnsupported
@@ -431,6 +440,30 @@ fn classify_events_forbidden(bytes: &[u8]) -> SourceError {
         SourceError::AccountMismatch
     } else {
         SourceError::ScopeDenied
+    }
+}
+
+async fn read_token_body(
+    response: reqwest::Response,
+    deadline: Instant,
+    rate_limited: bool,
+) -> Result<Vec<u8>, TokenFailure> {
+    match tokio::time::timeout_at(deadline, response.bytes()).await {
+        Ok(Ok(bytes)) => Ok(bytes.to_vec()),
+        Err(_) if rate_limited => Err(TokenFailure::RateLimited),
+        Ok(Err(_)) | Err(_) => Err(TokenFailure::Unavailable),
+    }
+}
+
+async fn read_source_body(
+    response: reqwest::Response,
+    deadline: Instant,
+    rate_limited: bool,
+) -> Result<Vec<u8>, SourceError> {
+    match tokio::time::timeout_at(deadline, response.bytes()).await {
+        Ok(Ok(bytes)) => Ok(bytes.to_vec()),
+        Err(_) if rate_limited => Err(SourceError::RateLimited),
+        Ok(Err(_)) | Err(_) => Err(SourceError::Unavailable),
     }
 }
 
@@ -635,11 +668,7 @@ impl OnePassword {
             };
             let status = response.status();
             if status.is_success() {
-                let bytes = match tokio::time::timeout_at(deadline, response.bytes()).await {
-                    Ok(Ok(bytes)) => bytes,
-                    Err(_) if rate_limited => return Err(TokenFailure::RateLimited),
-                    Ok(Err(_)) | Err(_) => return Err(TokenFailure::Unavailable),
-                };
+                let bytes = read_token_body(response, deadline, rate_limited).await?;
                 let parsed: TokenResponse =
                     serde_json::from_slice(&bytes).map_err(|_| TokenFailure::Unavailable)?;
                 return AccessToken::from_response(&parsed.access_token, parsed.scope.as_deref())
@@ -648,11 +677,7 @@ impl OnePassword {
             match status {
                 StatusCode::UNAUTHORIZED => return Err(TokenFailure::Refused),
                 StatusCode::BAD_REQUEST => {
-                    let bytes = tokio::time::timeout_at(deadline, response.bytes())
-                        .await
-                        .ok()
-                        .and_then(Result::ok)
-                        .unwrap_or_default();
+                    let bytes = read_token_body(response, deadline, rate_limited).await?;
                     return Err(classify_token_bad_request(&bytes));
                 }
                 StatusCode::TOO_MANY_REQUESTS => {
@@ -693,28 +718,14 @@ impl OnePassword {
                 Err(_) => return Err(SourceError::Unavailable),
             };
             match response.status() {
-                StatusCode::OK => {
-                    return match tokio::time::timeout_at(deadline, response.bytes()).await {
-                        Ok(Ok(bytes)) => Ok(bytes.to_vec()),
-                        Err(_) if rate_limited => Err(SourceError::RateLimited),
-                        Ok(Err(_)) | Err(_) => Err(SourceError::Unavailable),
-                    };
-                }
+                StatusCode::OK => return read_source_body(response, deadline, rate_limited).await,
                 StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
                 StatusCode::FORBIDDEN => {
-                    let bytes = tokio::time::timeout_at(deadline, response.bytes())
-                        .await
-                        .ok()
-                        .and_then(Result::ok)
-                        .unwrap_or_default();
+                    let bytes = read_source_body(response, deadline, rate_limited).await?;
                     return Err(classify_users_forbidden(&bytes));
                 }
                 StatusCode::BAD_REQUEST | StatusCode::NOT_IMPLEMENTED => {
-                    let bytes = tokio::time::timeout_at(deadline, response.bytes())
-                        .await
-                        .ok()
-                        .and_then(Result::ok)
-                        .unwrap_or_default();
+                    let bytes = read_source_body(response, deadline, rate_limited).await?;
                     return Err(classify_users_bad_request_or_unimplemented(&bytes));
                 }
                 StatusCode::TOO_MANY_REQUESTS => {
@@ -886,20 +897,10 @@ impl OnePassword {
                 Err(_) => return Err(SourceError::Unavailable),
             };
             match response.status() {
-                StatusCode::OK => {
-                    return match tokio::time::timeout_at(deadline, response.bytes()).await {
-                        Ok(Ok(bytes)) => Ok(bytes.to_vec()),
-                        Err(_) if rate_limited => Err(SourceError::RateLimited),
-                        Ok(Err(_)) | Err(_) => Err(SourceError::Unavailable),
-                    };
-                }
+                StatusCode::OK => return read_source_body(response, deadline, rate_limited).await,
                 StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
                 StatusCode::FORBIDDEN => {
-                    let bytes = tokio::time::timeout_at(deadline, response.bytes())
-                        .await
-                        .ok()
-                        .and_then(Result::ok)
-                        .unwrap_or_default();
+                    let bytes = read_source_body(response, deadline, rate_limited).await?;
                     return Err(classify_events_forbidden(&bytes));
                 }
                 StatusCode::BAD_REQUEST => return Err(SourceError::InvalidResponse),
