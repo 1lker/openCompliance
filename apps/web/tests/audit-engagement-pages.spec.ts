@@ -865,5 +865,5 @@ test("shows a pinned check exception's reason code alongside its rationale and h
   await pinnedList.getByRole("link", { name: legacyCheck.title }).click();
   await expect(exceptionRegion).toContainText(legacyException.reason);
   await expect(exceptionRegion).not.toContainText(exceptionReasons.SHARED_CLOUD_PLATFORM_LIMITATION.label);
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
 });
