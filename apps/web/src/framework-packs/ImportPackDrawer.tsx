@@ -50,6 +50,28 @@ export const problemText: Record<PackProblem["code"], string> = {
   ambiguous_requirement: "More than one active framework has this requirement",
 };
 
+const policyProblemCodes: ReadonlySet<PackProblem["code"]> = new Set<PackProblem["code"]>([
+  "unknown_policy_need",
+  "duplicate_policy",
+  "unknown_starter_control",
+  "unknown_policy_requirement",
+  "policy_names_section",
+]);
+
+function isPolicyProblem(problem: PackProblem) {
+  return policyProblemCodes.has(problem.code)
+    || Boolean(problem.field?.startsWith("requiredPolicies."))
+    || (problem.field === "requiredPolicies" && problem.code === "invalid_field");
+}
+
+// A JSON pack's problems count requirements or required policies; only an unreadable file points at a line.
+function problemPlace(problem: PackProblem, format: "csv" | "json") {
+  const position = !problem.line ? ""
+    : format !== "json" || problem.code === "malformed_file" ? `Line ${problem.line}`
+    : isPolicyProblem(problem) ? `Policy ${problem.line}` : `Requirement ${problem.line}`;
+  return [position, problem.identifier ?? "", problem.field ? `Field ${problem.field}` : ""].filter(Boolean).join(" · ");
+}
+
 export default function ImportPackDrawer({ access, isOpen, onClose, onImported, onScopeFailure }: {
   access: WorkspaceAccess;
   isOpen: boolean;
@@ -118,13 +140,6 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
     }
   }
 
-  // A JSON pack's problems count requirements; only an unreadable file points at a line.
-  function problemPlace(problem: PackProblem) {
-    const position = !problem.line ? ""
-      : format === "json" && problem.code !== "malformed_file" ? `Requirement ${problem.line}` : `Line ${problem.line}`;
-    return [position, problem.identifier ?? "", problem.field ? `Field ${problem.field}` : ""].filter(Boolean).join(" · ");
-  }
-
   const missing = !file ? "Choose a file to check." : format === "csv" && (!framework || !name || !edition || !sourceNote || !licenceNote)
     ? "Fill in the framework details." : "";
   const valid = preview && preview.problems.length === 0;
@@ -164,7 +179,7 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
           collapsible={false}>
           <Rows aria-label="Problems">
             {preview.problems.map((problem, index) => (
-              <ListItem key={index} label={problemText[problem.code]} description={problemPlace(problem)} />
+              <ListItem key={index} label={problemText[problem.code]} description={problemPlace(problem, format) || undefined} />
             ))}
           </Rows>
         </Banner>
