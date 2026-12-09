@@ -4,17 +4,15 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import RequestSubmissionDrawer from "../controls/RequestSubmissionDrawer";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
-import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
+import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { useActionToast } from "../ui/feedback";
 import { DateText } from "../ui/DateText";
 import {
   Actions,
-  InlineRow,
   ItemLines,
   Page,
   Region,
@@ -22,10 +20,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
-import { Person } from "../ui/Person";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
-import { DueText } from "../ui/status/DueText";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
 import {
@@ -41,34 +36,18 @@ import {
   type WorkKind,
 } from "./transport";
 import { useMyWork, workTitleId, type MoreStatus } from "./useMyWork";
+import WorkItemPeek, {
+  isPeekableWorkItem,
+  kindLabels,
+  Why,
+  workItemPeekKey,
+  workPeekSearch,
+  type OpenItem,
+  type OpenMode,
+  type QueueRow,
+} from "./WorkItemPeek";
 
-export const kindLabels: Record<WorkKind, string> = {
-  control_review: "Control review",
-  evidence_request: "Evidence request",
-  remediation_task: "Remediation",
-  exception_decision: "Exception decision",
-  expired_exception: "Expired exception",
-  policy_acknowledgement: "Policy acknowledgement",
-  finding: "External finding",
-  engagement: "Audit engagement",
-  vendor_review: "Vendor review",
-  vendor_certificate: "Vendor certificate",
-  failed_check: "Check",
-  insufficient_evidence: "Check",
-  policy_approval: "Policy approval",
-  control_owner: "Control",
-  risk_owner: "Risk",
-  connector_attention: "Connection",
-  risk_acceptance_decision: "Risk acceptance",
-  risk_acceptance_review: "Risk acceptance review",
-  management_review: "Management review",
-  internal_audit: "Internal audit",
-  corrective_action: "Corrective action",
-  review_follow_up: "Auditor follow-up",
-  setup_evidence: "Required evidence",
-  setup_policy: "Required policy",
-  setup_step: "Setup step",
-};
+export { kindLabels, Why, type OpenItem, type OpenMode, type QueueRow };
 
 const actionLabels: Record<WorkAction, string> = {
   review_control: "Review control",
@@ -109,9 +88,6 @@ const groupedTitles: Partial<Record<WorkKind, (count: number) => string>> = {
 const groupedActionLabels: Partial<Record<WorkKind, string>> = {
   control_review: "Review controls",
 };
-
-/** One row of a queue, with the group the server placed it in. */
-export type QueueRow = WorkItem & { rowKey: string; group: WorkGroupKey };
 
 export function queueRows(items: readonly WorkItem[], group: WorkGroupKey): QueueRow[] {
   return items.map((item) => ({ ...item, rowKey: workItemKey(item), group }));
@@ -171,54 +147,11 @@ function actionLabel(item: WorkItem, access: WorkspaceAccess): string {
     : recordItemLabel(item) ?? actionLabels[item.primaryAction];
 }
 
-/** A check's result with the day it was checked: "Failed · checked 3 Dec 2026". */
-function CheckWhy({ item }: { item: WorkItem }) {
-  return (
-    <InlineRow>
-      <CheckResultBadge result={item.kind === "failed_check" ? "failed" : "insufficient_evidence"} />
-      <Text color="secondary">checked <DateText value={item.waitingSince ?? ""} /></Text>
-    </InlineRow>
-  );
-}
-
-/** Why a row needs the member: its result, health or owner, else its governing date in the group the server chose. */
-export function Why({ item, asOf }: { item: QueueRow; asOf: string }) {
-  switch (item.kind) {
-    case "failed_check":
-    case "insufficient_evidence":
-      return <CheckWhy item={item} />;
-    case "connector_attention":
-      return <ConnectorHealthText state="degraded" reason={<>since <DateText value={item.waitingSince ?? ""} /></>} />;
-    case "control_owner":
-    case "risk_owner":
-      return <Person person={null} />;
-    default:
-      break;
-  }
-  // A record whose owner can no longer act is waiting for an owner, whatever its date.
-  if (item.primaryAction === "assign_owner") return <Person person={null} />;
-  switch (item.group) {
-    case "overdue":
-      return <DueText date={item.dueOn} state="overdue" asOf={asOf} />;
-    case "dueSoon":
-      return <DueText date={item.dueOn} state="due_soon" />;
-    case "upcoming":
-      return <DueText date={item.dueOn} state="none" prefix="Due" />;
-    case "waiting":
-      return <DueText date={item.waitingSince} state="waiting" />;
-    case "noDate":
-      return <DueText date={null} state="none" />;
-  }
-}
-
 /** Whether a row needs the member for a reason other than its date: its result, health or owner. */
 function hasReason(item: WorkItem) {
   return item.kind === "failed_check" || item.kind === "insufficient_evidence" || item.kind === "connector_attention"
     || item.kind === "control_owner" || item.kind === "risk_owner" || item.primaryAction === "assign_owner";
 }
-
-/** An evidence request is answered in a drawer over the queue, so any assignee can submit without leaving it. */
-export type OpenItem = (item: WorkItem) => void;
 
 /** The view a remediation task's record opens in: its check's, its control's (a control review names a revision), its vendor's or a finding's. */
 function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "findings" {
@@ -247,19 +180,27 @@ function opensInPlace(item: WorkItem, access: WorkspaceAccess) {
     && !isGroupedRow(item)) || opensTaskInPlace(item, access);
 }
 
-function ItemTitle({ item, access, onOpen, asLink }: {
+function ItemTitle({ item, access, onOpen, asLink, isCurrent }: {
   item: QueueRow;
   access: WorkspaceAccess;
   onOpen: OpenItem;
   /** Below 640 px the row's one action is its button, so the title is text. */
   asLink: boolean;
+  isCurrent: boolean;
 }) {
   const title = rowTitle(item);
+  const opensDirectTask = opensTaskInPlace(item, access);
+  const peekable = isPeekableWorkItem(item);
   const label = asLink ? (
     <Link
       href={workRowHref(item, item.group, access)}
       id={workTitleId(item.rowKey)}
-      onClick={opensInPlace(item, access) ? (event) => { event.preventDefault(); onOpen(item); } : undefined}
+      aria-current={isCurrent ? "true" : undefined}
+      onClick={opensDirectTask || peekable ? (event) => {
+        if (!isPlainLinkClick(event)) return;
+        event.preventDefault();
+        onOpen(item, opensDirectTask ? "action" : "peek");
+      } : undefined}
     >
       {title}
     </Link>
@@ -279,22 +220,33 @@ function ItemTitle({ item, access, onOpen, asLink }: {
   );
 }
 
-function ActionButton({ item, access, onOpen, id, describedBy }: {
+function ActionButton({ item, access, onOpen, id, describedBy, isCurrent }: {
   item: QueueRow;
   access: WorkspaceAccess;
   onOpen: OpenItem;
   id?: string;
   /** The row's title, when the button is the row's only control and its label alone does not name the record. */
   describedBy?: string;
+  isCurrent?: boolean;
 }) {
   const inPlace = opensInPlace(item, access);
+  const peekable = !inPlace && isPeekableWorkItem(item);
   return (
     <Button
       id={id}
       aria-describedby={describedBy}
+      aria-current={isCurrent ? "true" : undefined}
       label={actionLabel(item, access)}
       href={inPlace ? undefined : workRowHref(item, item.group, access)}
-      onClick={inPlace ? () => onOpen(item) : undefined}
+      onClick={inPlace
+        ? () => onOpen(item, "action")
+        : peekable
+          ? (event) => {
+            if (!isPlainLinkClick(event)) return;
+            event.preventDefault();
+            onOpen(item, "peek");
+          }
+          : undefined}
       variant="secondary"
     />
   );
@@ -304,12 +256,13 @@ function ActionButton({ item, access, onOpen, id, describedBy }: {
  * The rows of a work queue. At 640 px and wider each row has its title link, why it needs the
  * member, and its action; below that each row stacks its title, why and one action at full width.
  */
-export function WorkTable({ rows, headingId, asOf, access, onOpen, showWhy = true }: {
+export function WorkTable({ rows, headingId, asOf, access, onOpen, activePeekKey = null, showWhy = true }: {
   rows: QueueRow[];
   headingId: string;
   asOf: string;
   access: WorkspaceAccess;
   onOpen: OpenItem;
+  activePeekKey?: string | null;
   showWhy?: boolean;
 }) {
   const columns: TableColumn<QueueRow>[] = [
@@ -317,7 +270,15 @@ export function WorkTable({ rows, headingId, asOf, access, onOpen, showWhy = tru
       key: "item",
       header: "Item",
       width: proportional(2, { minWidth: 180 }),
-      renderCell: (item: QueueRow) => <ItemTitle item={item} access={access} onOpen={onOpen} asLink />,
+      renderCell: (item: QueueRow) => (
+        <ItemTitle
+          item={item}
+          access={access}
+          onOpen={onOpen}
+          asLink
+          isCurrent={activePeekKey !== null && item.rowKey === activePeekKey}
+        />
+      ),
     },
     ...(showWhy ? [{
       key: "why",
@@ -340,13 +301,14 @@ export function WorkTable({ rows, headingId, asOf, access, onOpen, showWhy = tru
       width: proportional(1),
       renderCell: (item: QueueRow) => (
         <TightStack>
-          <ItemTitle item={item} access={access} onOpen={onOpen} asLink={false} />
+          <ItemTitle item={item} access={access} onOpen={onOpen} asLink={false} isCurrent={false} />
           {showWhy && <Why item={item} asOf={asOf} />}
           <Actions stretchBelow="narrow">
             <ActionButton
               item={item}
               access={access}
               onOpen={onOpen}
+              isCurrent={activePeekKey !== null && item.rowKey === activePeekKey}
               id={workTitleId(item.rowKey)}
               describedBy={workTitleTextId(item.rowKey)}
             />
@@ -425,7 +387,7 @@ export function askedDescription(asked: readonly WorkKind[], role: WorkspaceAcce
   return `${list.charAt(0).toUpperCase()}${list.slice(1)} appear here.${sender ? ` ${sender}` : ""}`;
 }
 
-function WorkGroupSection({ groupKey, group, dueSoonDays, asOf, access, more, onMore, onOpen }: {
+function WorkGroupSection({ groupKey, group, dueSoonDays, asOf, access, more, onMore, onOpen, activePeekKey }: {
   groupKey: WorkGroupKey;
   group: WorkGroup;
   dueSoonDays: number | null;
@@ -434,6 +396,7 @@ function WorkGroupSection({ groupKey, group, dueSoonDays, asOf, access, more, on
   more: MoreStatus[WorkGroupKey];
   onMore: (key: WorkGroupKey, cursor: string) => void;
   onOpen: OpenItem;
+  activePeekKey: string | null;
 }) {
   const headingId = `my-work-${groupKey}`;
   const cursor = group.nextCursor;
@@ -457,7 +420,15 @@ function WorkGroupSection({ groupKey, group, dueSoonDays, asOf, access, more, on
         />
       )}
     >
-      <WorkTable rows={rows} headingId={headingId} asOf={asOf} access={access} onOpen={onOpen} showWhy={groupKey !== "noDate" || rows.some(hasReason)} />
+      <WorkTable
+        rows={rows}
+        headingId={headingId}
+        asOf={asOf}
+        access={access}
+        onOpen={onOpen}
+        activePeekKey={activePeekKey}
+        showWhy={groupKey !== "noDate" || rows.some(hasReason)}
+      />
       {more === "error" && (
         <Banner
           status="warning"
@@ -477,14 +448,38 @@ export default function MyWork({
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { search, onNavigateSearch } = useWorkspaceRoute();
   const { data, loadedAt, status, more, loadMore, retry } = useMyWork({ access, onAccessChange });
-  const [opened, setOpened] = useState<WorkItem>();
+  const [actionItem, setActionItem] = useState<WorkItem>();
   const toast = useActionToast();
+  const peekKey = new URLSearchParams(search).get("peek") || null;
+  const activePeekKey = actionItem ? null : peekKey;
+  const allRows = useMemo(
+    () => (data ? workGroupKeys.flatMap((key) => queueRows(data.groups[key].items, key)) : []),
+    [data],
+  );
   const onAccessError = useCallback((failure: unknown) => {
-    setOpened(undefined);
+    setActionItem(undefined);
     onAccessChange(failure instanceof ApiError ? failure : undefined);
   }, [onAccessChange]);
-  const open = useCallback((item: WorkItem) => { toast.clearFailures(); setOpened(item); }, [toast]);
+  const open = useCallback((item: WorkItem, mode: OpenMode = "peek") => {
+    toast.clearFailures();
+    if (mode === "action") {
+      setActionItem(item);
+      return;
+    }
+    setActionItem(undefined);
+    onNavigateSearch(workPeekSearch(search, workItemPeekKey(item)), {
+      replace: peekKey !== null,
+      settled: true,
+    });
+  }, [onNavigateSearch, peekKey, search, toast]);
+  const stepPeek = useCallback((nextKey: string) => {
+    onNavigateSearch(workPeekSearch(search, nextKey), { replace: true, settled: true });
+  }, [onNavigateSearch, search]);
+  const closePeek = useCallback(() => {
+    onNavigateSearch(workPeekSearch(search, null), { unwindPeek: true, settled: true });
+  }, [onNavigateSearch, search]);
 
   if (status === "unavailable") {
     return (
@@ -531,27 +526,23 @@ export default function MyWork({
     </>
   ) : undefined;
   const overlays = (
-    <>
-      {opened?.kind === "remediation_task" && (
-        <RemediationTaskDrawer
-          access={access}
-          taskId={opened.id}
-          onClose={() => setOpened(undefined)}
-          onAccessError={onAccessError}
-          onFixed={(message) => { setOpened(undefined); toast.done(message); retry(); }}
-        />
-      )}
-      {opened?.kind === "evidence_request" && opened.parentId && (
-        <RequestSubmissionDrawer
-          access={access}
-          controlId={opened.parentId}
-          requestId={opened.id}
-          onClose={() => setOpened(undefined)}
-          onAccessError={onAccessError}
-          onSubmitted={(message) => { setOpened(undefined); toast.done(message); retry(); }}
-        />
-      )}
-    </>
+    <WorkItemPeek
+      access={access}
+      rows={allRows}
+      asOf={data.asOf}
+      ready
+      peekKey={peekKey}
+      actionItem={actionItem}
+      originLabel="My work"
+      onStepPeek={stepPeek}
+      onClosePeek={closePeek}
+      onCloseAction={() => setActionItem(undefined)}
+      onAccessError={onAccessError}
+      onMutated={(message) => {
+        toast.done(message);
+        retry();
+      }}
+    />
   );
   return (
     <Page type="overview" notice={notice} overlays={overlays}>
@@ -576,6 +567,7 @@ export default function MyWork({
               more={more[key]}
               onMore={loadMore}
               onOpen={open}
+              activePeekKey={activePeekKey}
             />
           ))
       )}

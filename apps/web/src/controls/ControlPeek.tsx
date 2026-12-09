@@ -7,6 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { Actions, ContentStack, Facts, Rows } from "../ui/layout";
+import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
@@ -30,6 +31,7 @@ export default function ControlPeek({
   access,
   peek,
   from,
+  originLabel,
   focusKey,
   onPrevious,
   onNext,
@@ -41,13 +43,14 @@ export default function ControlPeek({
   access: WorkspaceAccess;
   peek: Exclude<PeekedControlState, { kind: "closed" }>;
   from?: string;
+  originLabel?: string;
   focusKey?: string | null;
   onPrevious?: () => void;
   onNext?: () => void;
   hasNavigation?: boolean;
   onClose: () => void;
-  onEdit: (control: Control) => void;
-  onRequestEvidence: (control: Control) => void;
+  onEdit?: (control: Control) => void;
+  onRequestEvidence?: (control: Control) => void;
 }) {
   const control = peek.kind === "ready" ? peek.control : undefined;
 
@@ -62,16 +65,20 @@ export default function ControlPeek({
   const subtitle = control
     ? (externalCode ? `${externalCode} · Revision ${control.revision}` : `Revision ${control.revision}`)
     : undefined;
-  const canEdit = control ? changesControl(access, control) : false;
-  const canRequest = control ? meets(access, MANAGE_CONTROL_REQUIRES) : false;
+  const canEdit = Boolean(control && onEdit && changesControl(access, control));
+  const canRequest = Boolean(control && onRequestEvidence && meets(access, MANAGE_CONTROL_REQUIRES));
 
   const footer = control ? (
-    <>
-      <Button label="Open full record" variant="secondary" href={controlRecordHref(control.id, { from })} />
-      {canEdit && (
+    <OriginScope origin={originLabel}>
+      <Button
+        label="Open full record"
+        variant={onEdit ? "secondary" : "primary"}
+        href={controlRecordHref(control.id, { from })}
+      />
+      {canEdit && onEdit && (
         <Button label="Edit control" variant="primary" onClick={() => onEdit(control)} />
       )}
-    </>
+    </OriginScope>
   ) : undefined;
 
   return (
@@ -80,8 +87,8 @@ export default function ControlPeek({
       subtitle={subtitle}
       isOpen
       onClose={onClose}
-      onPrevious={control ? onPrevious : undefined}
-      onNext={control ? onNext : undefined}
+      onPrevious={onPrevious}
+      onNext={onNext}
       hasNavigation={hasNavigation}
       focusKey={focusKey}
       footer={footer}
@@ -100,7 +107,7 @@ export default function ControlPeek({
       ) : (
         <>
           <ContentStack>
-            {canRequest && (
+            {canRequest && onRequestEvidence && (
               <Actions>
                 <Button label="Request evidence" variant="secondary" onClick={() => onRequestEvidence(control)} />
               </Actions>
@@ -134,19 +141,21 @@ export default function ControlPeek({
           </ContentStack>
 
           <PeekBlock title="Record sections">
-            <Rows aria-label="Control sections">
-              {CONTROL_TABS.map((tab) => (
-                <ListItem
-                  key={tab}
-                  label={
-                    <Link href={controlRecordHref(control.id, { tab, from })} hasUnderline>
-                      {CONTROL_TAB_LABELS[tab]}
-                    </Link>
-                  }
-                  description={<Text type="supporting" color="secondary">{TAB_SUMMARIES[tab]}</Text>}
-                />
-              ))}
-            </Rows>
+            <OriginScope origin={originLabel}>
+              <Rows aria-label="Control sections">
+                {CONTROL_TABS.map((tab) => (
+                  <ListItem
+                    key={tab}
+                    label={
+                      <Link href={controlRecordHref(control.id, { tab, from })} hasUnderline>
+                        {CONTROL_TAB_LABELS[tab]}
+                      </Link>
+                    }
+                    description={<Text type="supporting" color="secondary">{TAB_SUMMARIES[tab]}</Text>}
+                  />
+                ))}
+              </Rows>
+            </OriginScope>
           </PeekBlock>
         </>
       )}

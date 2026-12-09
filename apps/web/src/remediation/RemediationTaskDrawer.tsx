@@ -20,6 +20,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { vendorHref } from "../vendors/route";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, InlineRow, Rows, TightStack } from "../ui/layout";
+import { OriginScope } from "../ui/layout/OriginScope";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -70,12 +71,24 @@ function closureHint(task: RemediationTaskRecord): string | undefined {
  * What the task's check found: its result, what it requires, and what it observed, with a link to
  * the full check for a member who may open it.
  */
-function TaskCheck({ check, href }: { check: NonNullable<RemediationTaskRecord["checkDetail"]>; href?: string }) {
+function TaskCheck({
+  check,
+  href,
+  originLabel,
+}: {
+  check: NonNullable<RemediationTaskRecord["checkDetail"]>;
+  href?: string;
+  originLabel?: string;
+}) {
   return (
     <ContentStack as="section" aria-labelledby="remediation-task-check-heading">
       <InlineRow justify="between">
         <Heading level={3} id="remediation-task-check-heading">Check</Heading>
-        {href && <Button label="Open check" variant="secondary" href={href} />}
+        {href && (
+          <OriginScope origin={originLabel}>
+            <Button label="Open check" variant="secondary" href={href} />
+          </OriginScope>
+        )}
       </InlineRow>
       <WrittenText as="p">{check.description}</WrittenText>
       {check.observations.length > 0 && (
@@ -99,12 +112,14 @@ function TaskCheck({ check, href }: { check: NonNullable<RemediationTaskRecord["
 }
 
 /** Link to the external finding record for members who may open External findings. */
-function TaskFinding({ href }: { href: string }) {
+function TaskFinding({ href, originLabel }: { href: string; originLabel?: string }) {
   return (
     <ContentStack as="section" aria-labelledby="remediation-task-finding-heading">
       <InlineRow justify="between">
         <Heading level={3} id="remediation-task-finding-heading">External finding</Heading>
-        <Button label="Open finding" variant="secondary" href={href} />
+        <OriginScope origin={originLabel}>
+          <Button label="Open finding" variant="secondary" href={href} />
+        </OriginScope>
       </InlineRow>
       <Text color="secondary">
         Inspect the finding scope, tester reports, and remediation details.
@@ -114,12 +129,16 @@ function TaskFinding({ href }: { href: string }) {
 }
 
 /** Vendor and finding details for a vendor finding remediation task, with a link to the vendor record when permitted. */
-function TaskVendor({ vendor, href }: { vendor: VendorSource; href?: string }) {
+function TaskVendor({ vendor, href, originLabel }: { vendor: VendorSource; href?: string; originLabel?: string }) {
   return (
     <ContentStack as="section" aria-labelledby="remediation-task-vendor-heading">
       <InlineRow justify="between">
         <Heading level={3} id="remediation-task-vendor-heading">Vendor finding</Heading>
-        {href && <Button label="Open vendor" variant="secondary" href={href} />}
+        {href && (
+          <OriginScope origin={originLabel}>
+            <Button label="Open vendor" variant="secondary" href={href} />
+          </OriginScope>
+        )}
       </InlineRow>
       <Facts placement="stack">
         <MetadataListItem label="Vendor">{vendor.vendorName}</MetadataListItem>
@@ -135,9 +154,17 @@ function TaskVendor({ vendor, href }: { vendor: VendorSource; href?: string }) {
  * management verification (with separation of duties), sending a recorded fix back with a reason,
  * task history, and linking to the underlying check, finding, or vendor record.
  */
-export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed, onAccessError }: {
+export default function RemediationTaskDrawer({
+  access,
+  taskId,
+  originLabel,
+  onClose,
+  onFixed,
+  onAccessError,
+}: {
   access: WorkspaceAccess;
   taskId: string;
+  originLabel?: string;
   onClose: () => void;
   /** The task changed state (fix recorded/replaced, verified, or sent back): refresh the queue. */
   onFixed: (message: string) => void;
@@ -409,19 +436,19 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
         {task.checkDetail && (
           <>
             <Divider />
-            <TaskCheck check={task.checkDetail} href={checkLink} />
+            <TaskCheck check={task.checkDetail} href={checkLink} originLabel={originLabel} />
           </>
         )}
         {!task.checkDetail && findingLink && (
           <>
             <Divider />
-            <TaskFinding href={findingLink} />
+            <TaskFinding href={findingLink} originLabel={originLabel} />
           </>
         )}
         {!task.checkDetail && task.sourceKind === "vendor_finding" && task.vendor && (
           <>
             <Divider />
-            <TaskVendor vendor={task.vendor} href={vendorLink} />
+            <TaskVendor vendor={task.vendor} href={vendorLink} originLabel={originLabel} />
           </>
         )}
         {task.history.length > 0 && (

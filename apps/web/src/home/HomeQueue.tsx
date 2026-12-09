@@ -3,11 +3,11 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import RequestSubmissionDrawer from "../controls/RequestSubmissionDrawer";
 import { workGroupKeys, workTotal, type MyWork, type WorkItem, type WorkKind } from "../my-work/transport";
 import { useMyWork } from "../my-work/useMyWork";
 import { askedDescription, queueRows, WorkTable } from "../my-work/MyWork";
-import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
+import WorkItemPeek, { workItemPeekKey, workPeekSearch, type OpenMode } from "../my-work/WorkItemPeek";
+import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { useActionToast } from "../ui/feedback";
 import { Region } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -72,14 +72,27 @@ export default function HomeQueue({
   /** Evidence was submitted from the queue, so other sections listing the request read it again. */
   onSubmitted?: () => void;
 }) {
+  const { search, onNavigateSearch } = useWorkspaceRoute();
   const { data, loadedAt, status, retry } = useMyWork({ access, onAccessChange });
-  const [opened, setOpened] = useState<WorkItem>();
+  const [actionItem, setActionItem] = useState<WorkItem>();
   const toast = useActionToast();
+  const peekKey = new URLSearchParams(search).get("peek") || null;
   const onAccessError = useCallback((failure: unknown) => {
-    setOpened(undefined);
+    setActionItem(undefined);
     onAccessChange(failure instanceof ApiError ? failure : undefined);
   }, [onAccessChange]);
-  const open = useCallback((item: WorkItem) => { toast.clearFailures(); setOpened(item); }, [toast]);
+  const open = useCallback((item: WorkItem, mode: OpenMode = "peek") => {
+    toast.clearFailures();
+    if (mode === "action") {
+      setActionItem(item);
+      return;
+    }
+    setActionItem(undefined);
+    onNavigateSearch(workPeekSearch(search, workItemPeekKey(item)), {
+      replace: peekKey !== null,
+      settled: true,
+    });
+  }, [onNavigateSearch, peekKey, search, toast]);
 
   // A failed read is the page's one banner; this section keeps its earlier rows with the time they were loaded, or says it has none.
   const failed = status === "error";
@@ -115,19 +128,34 @@ export default function HomeQueue({
             description={askedDescription(asked, access.role)}
           />
         ) : (
-          <WorkTable rows={rows} headingId={HEADING_ID} asOf={data.asOf} access={access} onOpen={open} />
+          <WorkTable
+            rows={rows}
+            headingId={HEADING_ID}
+            asOf={data.asOf}
+            access={access}
+            onOpen={open}
+            activePeekKey={actionItem ? null : peekKey}
+          />
         )
       )}
-      {opened?.kind === "remediation_task" && (
-        <RemediationTaskDrawer access={access} taskId={opened.id}
-          onClose={() => setOpened(undefined)} onAccessError={onAccessError}
-          onFixed={(message) => { setOpened(undefined); toast.done(message); retry(); }} />
-      )}
-      {opened?.kind === "evidence_request" && opened.parentId && (
-        <RequestSubmissionDrawer access={access} controlId={opened.parentId} requestId={opened.id}
-          onClose={() => setOpened(undefined)} onAccessError={onAccessError}
-          onSubmitted={(message) => { setOpened(undefined); toast.done(message); retry(); onSubmitted?.(); }} />
-      )}
+      <WorkItemPeek
+        access={access}
+        rows={rows}
+        asOf={data?.asOf ?? ""}
+        ready={Boolean(data)}
+        peekKey={peekKey}
+        actionItem={actionItem}
+        originLabel="Home · Needs attention"
+        onStepPeek={(nextKey) => onNavigateSearch(workPeekSearch(search, nextKey), { replace: true, settled: true })}
+        onClosePeek={() => onNavigateSearch(workPeekSearch(search, null), { unwindPeek: true, settled: true })}
+        onCloseAction={() => setActionItem(undefined)}
+        onAccessError={onAccessError}
+        onMutated={(message, submitted) => {
+          toast.done(message);
+          retry();
+          if (submitted) onSubmitted?.();
+        }}
+      />
     </Region>
   );
 }

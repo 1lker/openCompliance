@@ -1,6 +1,6 @@
 import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { VStack } from "@astryxdesign/core/VStack";
-import { isValidElement, useEffect, useState, type ReactNode } from "react";
+import { cloneElement, Fragment, isValidElement, useEffect, useState, type ReactNode } from "react";
 import { useIsNarrow } from "../breakpoints";
 import {
   HeaderAreasContext,
@@ -9,7 +9,10 @@ import {
   type PageHeaderProps,
 } from "../PageHeader";
 import "../ui.css";
-import { InsidePageContext, useShellPageContext } from "./PageContext";
+import { ArrivalBackLink } from "./ArrivalBackLink";
+import { InsidePageContext, useIsInsidePage, useShellPageContext } from "./PageContext";
+import { usePageHostContext } from "./PageHostContext";
+import { WayfindingBreadcrumbs } from "./WayfindingBreadcrumbs";
 
 export type PageType =
   | "register"
@@ -108,109 +111,15 @@ function measureScrollArrowInsets(container: HTMLElement, stripRect: DOMRect): {
   return { start: start || fallback, end: end || fallback };
 }
 
-export type PageProps = Partial<PageHeaderProps> & {
-  /** Page type deciding frame and `contentWidth` (LAYOUT-SPEC §2). */
-  type: PageType;
-  /** Register filter row (`FilterBar`) or section switcher pinned inside `LayoutHeader` ([T:table-filter:4370]). */
-  toolbar?: ReactNode;
-  /** Record tabs (`TabList`) sitting directly on the header divider (`paddingBlockEnd={0}`, [T:detail-page:180]). */
-  tabs?: ReactNode;
-  /** Record-level or connection-level `Facts` strip rendered above regions with a divider between them. */
-  facts?: ReactNode;
-  /** Page-level `Banner` rendered above `facts` and regions without drawing a divider beneath itself. */
-  notice?: ReactNode;
-  /** Drawers and dialogs owned by the screen, rendered outside the region divider stack. */
-  overlays?: ReactNode;
-  /** Suppresses the `LayoutHeader` slot while a dedicated record skeleton is shown. */
-  hideHeader?: boolean;
-  /** Marks the content area busy while refreshing. */
-  isBusy?: boolean;
-  /** Landmark role for standalone pages outside `AppShell`; omit inside `AppShell` which owns `<main>`. */
-  contentRole?: "main";
-  /** Optional DOM id attached to the page frame wrapper (e.g. `#engagement-detail`, `#finding-detail`). */
-  id?: string;
-  children?: ReactNode;
-};
-
 /**
- * The one page frame for every screen in Open Compliance (LAYOUT-SPEC §1, §2, §3 and §6).
- *
- * Responsive contract (LAYOUT-SPEC §6):
- * - Navigation: >=1024 rail | 640-1023 mobile drawer | <640 mobile drawer (`AppShell mobileNav.breakpoint="lg"`)
- * - Page header actions: >=1024 on title row | 640-1023 on title row | <640 stack full width (`useIsNarrow` in `PageHeader`)
- * - Register table: >=1024 columns | 640-1023 columns | <640 stacked rows (`useIsNarrow` in `RegisterTable`)
- * - Capped column (record/connection/settings=960, form=640): >=1024 capped | 640-1023 fills | <640 fills (`Layout contentWidth`)
- * - Facts, TileGrid, SettingsGroup: reflow automatically (`MetadataList columns="multi"`, `Grid columns={{minWidth, max}}`)
- * - Split reading pane: >=1024 side by side resizable (`useResizable`) | <1024 stacked with Divider (`useIsCompact` in `SplitView`)
- * - Peek and FormDrawer: >=640 400 / wide | <640 full width (`experimental.isFullWidthOnMobile`)
+ * Aligns an overflowing tab strip on mount and active-tab changes, measuring clearance from the
+ * visible scroll arrows' own bounds. Resize realignment runs only when the strip is still at the
+ * recorded scroll position and keyboard focus is not on another tab.
  */
-export function Page({
-  type,
-  title,
-  mark,
-  status,
-  description,
-  breadcrumbs,
-  primaryAction,
-  secondaryActions,
-  actions,
-  headingId,
-  headingRef,
-  toolbar,
-  tabs,
-  facts,
-  notice,
-  overlays,
-  hideHeader = false,
-  isBusy,
-  contentRole,
-  id,
-  children,
-}: PageProps) {
-  const shell = useShellPageContext();
-  const isNarrow = useIsNarrow();
-  const isAutoHeight = isNarrow && contentRole !== "main";
-  const isRecord = type === "record";
-  const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
-  const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
-  const [tabsContainer, setTabsContainer] = useState<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!bodyEl || !scrollEl || type === "split" || isAutoHeight) {
-      scrollEl?.removeAttribute("tabindex");
-      return;
-    }
-    const syncFocusable = () => {
-      const scrollable = scrollEl.scrollHeight > scrollEl.clientHeight + 1 || scrollEl.scrollWidth > scrollEl.clientWidth + 1;
-      const hasFocusable = scrollEl.querySelector(FOCUSABLE_SELECTOR) !== null;
-      if (scrollable && !hasFocusable) {
-        if (scrollEl.getAttribute("tabindex") !== "0") scrollEl.setAttribute("tabindex", "0");
-      } else if (scrollEl.hasAttribute("tabindex")) {
-        scrollEl.removeAttribute("tabindex");
-      }
-    };
-    syncFocusable();
-    const mutationObserver = typeof MutationObserver !== "undefined" ? new MutationObserver(syncFocusable) : null;
-    mutationObserver?.observe(scrollEl, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["disabled", "tabindex", "href", "hidden", "contenteditable", "type"],
-    });
-    const resizeObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncFocusable) : null;
-    resizeObserver?.observe(scrollEl);
-    resizeObserver?.observe(bodyEl);
-    return () => {
-      mutationObserver?.disconnect();
-      resizeObserver?.disconnect();
-    };
-  }, [bodyEl, scrollEl, type, isAutoHeight]);
-
-  const activeTabValue = getActiveTabValue(tabs);
-
-  // Align an overflowing tab strip on mount and active-tab changes, measuring clearance from the
-  // visible scroll arrows' own bounds. Resize realignment runs only when the strip is still at the
-  // recorded scroll position and keyboard focus is not on another tab.
+function useAlignActiveTabStrip(
+  tabsContainer: HTMLDivElement | null,
+  activeTabValue: string | undefined,
+): void {
   useEffect(() => {
     if (!tabsContainer) return;
     const activeTab = findActiveTab(tabsContainer, activeTabValue);
@@ -330,26 +239,169 @@ export function Page({
       resizeObserver?.disconnect();
     };
   }, [tabsContainer, activeTabValue]);
-  const resolvedTitle = title ?? shell?.header?.title;
-  const resolvedMark = mark !== undefined ? mark : (isRecord ? undefined : shell?.header?.mark);
-  const resolvedDescription = description !== undefined ? description : (isRecord ? undefined : shell?.header?.description);
+}
+
+export type PageProps = Partial<PageHeaderProps> & {
+  /** Page type deciding frame and `contentWidth` (LAYOUT-SPEC §2). */
+  type: PageType;
+  /** Register filter row (`FilterBar`) or section switcher pinned inside `LayoutHeader` ([T:table-filter:4370]). */
+  toolbar?: ReactNode;
+  /** Record tabs (`TabList`) sitting directly on the header divider (`paddingBlockEnd={0}`, [T:detail-page:180]). */
+  tabs?: ReactNode;
+  /** Record-level or connection-level `Facts` strip rendered above regions with a divider between them. */
+  facts?: ReactNode;
+  /** Page-level `Banner` rendered above `facts` and regions without drawing a divider beneath itself. */
+  notice?: ReactNode;
+  /** Drawers and dialogs owned by the screen, rendered outside the region divider stack. */
+  overlays?: ReactNode;
+  /** Suppresses the `LayoutHeader` slot while a dedicated record skeleton is shown. */
+  hideHeader?: boolean;
+  /** Marks the content area busy while refreshing. */
+  isBusy?: boolean;
+  /** Landmark role for standalone pages outside `AppShell`; omit inside `AppShell` which owns `<main>`. */
+  contentRole?: "main";
+  /** Optional DOM id attached to the page frame wrapper (e.g. `#engagement-detail`, `#finding-detail`). */
+  id?: string;
+  children?: ReactNode;
+};
+
+/**
+ * The one page frame for every screen in Open Compliance (LAYOUT-SPEC §1, §2, §3 and §6).
+ *
+ * Responsive contract (LAYOUT-SPEC §6):
+ * - Navigation: >=1024 rail | 640-1023 mobile drawer | <640 mobile drawer (`AppShell mobileNav.breakpoint="lg"`)
+ * - Page header actions: >=1024 on title row | 640-1023 on title row | <640 stack full width (`useIsNarrow` in `PageHeader`)
+ * - Register table: >=1024 columns | 640-1023 columns | <640 stacked rows (`useIsNarrow` in `RegisterTable`)
+ * - Capped column (record/connection/settings=960, form=640): >=1024 capped | 640-1023 fills | <640 fills (`Layout contentWidth`)
+ * - Facts, TileGrid, SettingsGroup: reflow automatically (`MetadataList columns="multi"`, `Grid columns={{minWidth, max}}`)
+ * - Split reading pane: >=1024 side by side resizable (`useResizable`) | <1024 stacked with Divider (`useIsCompact` in `SplitView`)
+ * - Peek and FormDrawer: >=640 400 / wide | <640 full width (`experimental.isFullWidthOnMobile`)
+ */
+export function Page({
+  type,
+  title,
+  mark,
+  status,
+  description,
+  arrivalBack,
+  breadcrumbs,
+  primaryAction,
+  secondaryActions,
+  actions,
+  headingId,
+  headingRef,
+  toolbar,
+  tabs,
+  facts,
+  notice,
+  overlays,
+  hideHeader = false,
+  isBusy,
+  contentRole,
+  id,
+  children,
+}: PageProps) {
+  const shell = useShellPageContext();
+  const host = usePageHostContext();
+  const insidePage = useIsInsidePage();
+  const activeHost = insidePage ? undefined : host;
+  const effectiveType = activeHost?.pageType ?? type;
+  const isNarrow = useIsNarrow();
+  const isAutoHeight = isNarrow && contentRole !== "main";
+  const isRecord = type === "record";
+  const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
+  const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
+  const [areaTabsContainer, setAreaTabsContainer] = useState<HTMLDivElement | null>(null);
+  const [tabsContainer, setTabsContainer] = useState<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!bodyEl || !scrollEl || effectiveType === "split" || isAutoHeight) {
+      scrollEl?.removeAttribute("tabindex");
+      return;
+    }
+    const syncFocusable = () => {
+      const scrollable = scrollEl.scrollHeight > scrollEl.clientHeight + 1 || scrollEl.scrollWidth > scrollEl.clientWidth + 1;
+      const hasFocusable = scrollEl.querySelector(FOCUSABLE_SELECTOR) !== null;
+      if (scrollable && !hasFocusable) {
+        if (scrollEl.getAttribute("tabindex") !== "0") scrollEl.setAttribute("tabindex", "0");
+      } else if (scrollEl.hasAttribute("tabindex")) {
+        scrollEl.removeAttribute("tabindex");
+      }
+    };
+    syncFocusable();
+    const mutationObserver = typeof MutationObserver !== "undefined" ? new MutationObserver(syncFocusable) : null;
+    mutationObserver?.observe(scrollEl, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["disabled", "tabindex", "href", "hidden", "contenteditable", "type"],
+    });
+    const resizeObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncFocusable) : null;
+    resizeObserver?.observe(scrollEl);
+    resizeObserver?.observe(bodyEl);
+    return () => {
+      mutationObserver?.disconnect();
+      resizeObserver?.disconnect();
+    };
+  }, [bodyEl, scrollEl, effectiveType, isAutoHeight]);
+
+  const areaTabsNode = activeHost?.areaTabs ?? undefined;
+  const areaTabsNeedsDivider = Boolean(tabs || toolbar);
+  const resolvedAreaTabs =
+    areaTabsNode
+    && isValidElement<{ hasDivider?: boolean }>(areaTabsNode)
+    && typeof areaTabsNode.type !== "string"
+    && areaTabsNode.type !== Fragment
+      ? cloneElement(areaTabsNode, { hasDivider: areaTabsNeedsDivider })
+      : areaTabsNode;
+
+  const activeAreaTabValue = getActiveTabValue(resolvedAreaTabs);
+  const activeTabValue = getActiveTabValue(tabs);
+  useAlignActiveTabStrip(areaTabsContainer, activeAreaTabValue);
+  useAlignActiveTabStrip(tabsContainer, activeTabValue);
+
+  const resolvedTitle = activeHost?.title ?? title ?? shell?.header?.title;
+  const resolvedMark =
+    activeHost?.mark !== undefined
+      ? (activeHost.mark ?? undefined)
+      : (mark !== undefined ? mark : (isRecord ? undefined : shell?.header?.mark));
+  const resolvedDescription =
+    activeHost?.description !== undefined
+      ? activeHost.description
+      : (description !== undefined ? description : (isRecord ? undefined : shell?.header?.description));
   const hasExplicitActions = primaryAction !== undefined || secondaryActions !== undefined || actions !== undefined;
   const resolvedActions = hasExplicitActions ? actions : (isRecord ? undefined : shell?.header?.actions);
+  const resolvedArrivalBack =
+    arrivalBack !== undefined
+      ? arrivalBack
+      : activeHost?.arrivalBack
+        ? <ArrivalBackLink {...activeHost.arrivalBack} />
+        : undefined;
+  const resolvedBreadcrumbs = (
+    <WayfindingBreadcrumbs
+      areaBreadcrumbs={activeHost?.areaBreadcrumbs}
+      screenBreadcrumbs={breadcrumbs}
+      breadcrumbSuffix={activeHost?.breadcrumbSuffix}
+    />
+  );
 
   const showHeader = !hideHeader && resolvedTitle !== undefined;
   const { headingId: resolvedHeadingId, areas, areaRefs } = useHeaderAreasController(headingId, showHeader);
-  const contentWidth = CONTENT_WIDTH_BY_TYPE[type];
-  const hasTabs = Boolean(tabs);
+  const contentWidth = CONTENT_WIDTH_BY_TYPE[effectiveType];
+  const hasAnyTabs = Boolean(resolvedAreaTabs || tabs);
+  const showLeadingContent = !insidePage && Boolean(activeHost?.leadingContent) && !(isBusy && !facts);
 
   const headerSlot = showHeader ? (
-    <LayoutHeader hasDivider padding={6} paddingBlockEnd={hasTabs && !toolbar ? 0 : undefined}>
+    <LayoutHeader hasDivider padding={6} paddingBlockEnd={hasAnyTabs && !toolbar ? 0 : undefined}>
       <VStack gap={4}>
+        {activeHost?.sectionPicker}
         <PageHeader
           title={resolvedTitle}
           mark={resolvedMark}
           status={status}
           description={resolvedDescription}
-          breadcrumbs={breadcrumbs}
+          arrivalBack={resolvedArrivalBack}
+          breadcrumbs={resolvedBreadcrumbs}
           primaryAction={primaryAction}
           secondaryActions={secondaryActions}
           actions={resolvedActions}
@@ -357,13 +409,22 @@ export function Page({
           headingRef={headingRef}
           areaRefs={areaRefs}
         />
-        {tabs && <div ref={setTabsContainer} className="oc-page-tabs">{tabs}</div>}
+        {resolvedAreaTabs && tabs ? (
+          <VStack gap={2}>
+            <div ref={setAreaTabsContainer} className="oc-page-tabs">{resolvedAreaTabs}</div>
+            <div ref={setTabsContainer} className="oc-page-tabs">{tabs}</div>
+          </VStack>
+        ) : resolvedAreaTabs ? (
+          <div ref={setAreaTabsContainer} className="oc-page-tabs">{resolvedAreaTabs}</div>
+        ) : tabs ? (
+          <div ref={setTabsContainer} className="oc-page-tabs">{tabs}</div>
+        ) : null}
         {toolbar}
       </VStack>
     </LayoutHeader>
   ) : undefined;
 
-  const contentSlot = type === "split" ? (
+  const contentSlot = effectiveType === "split" ? (
     children
   ) : (
     <LayoutContent ref={setScrollEl} padding={6} isScrollable={!isAutoHeight} role={contentRole}>
@@ -372,6 +433,7 @@ export function Page({
         {notice}
         <VStack gap={6} className="oc-page-regions">
           {facts}
+          {showLeadingContent && activeHost?.leadingContent}
           {children}
         </VStack>
       </VStack>

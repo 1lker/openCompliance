@@ -53,6 +53,8 @@ const ZERO_SCROLL: SavedScrollPosition = {
 const MAX_SAVED_ENTRIES = 200;
 const SESSION_TRANSFER_KEY = "open-compliance.scroll-restoration.v1";
 const RESTORE_TIMEOUT_MS = 4000;
+const SCHEDULED_RESTORE_TTL_MS = 5000;
+const SCHEDULED_BASE_ORIGIN = "https://open-compliance.invalid";
 const ROUTE_RESOLVE_FALLBACK_MS = 150;
 const SHRUNK_SETTLE_MS = 250;
 const IDLE_EMPTY_SETTLE_MS = 1200;
@@ -77,9 +79,9 @@ const USER_SCROLL_KEYS = new Set([
 const SURFACE_KEYS_BY_VIEW: Partial<Record<WorkspaceView, readonly string[]>> = {
   tests: ["rule", "custom"],
   controls: ["control", "request"],
-  frameworks: ["pack"],
+  frameworks: ["pack", "section", "tab", "statement"],
   evidence: ["section", "exception"],
-  engagements: ["engagement"],
+  engagements: ["engagement", "section"],
   findings: ["finding"],
   "risk-register": ["risk"],
   "applicability-statements": ["statement"],
@@ -156,6 +158,82 @@ function captureScrollSnapshot(): SavedScrollPosition {
     windowX: window.scrollX,
     windowY: window.scrollY,
   };
+}
+
+/** Captures the active shell, page, and window scroll offsets for restoration on arrival back. */
+export function captureCurrentScroll(): SavedScrollPosition {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return { ...ZERO_SCROLL };
+  }
+  return captureScrollSnapshot();
+}
+
+type ScheduledScrollRestore = {
+  pathname: string;
+  queryKey: string;
+  scroll: SavedScrollPosition;
+  scheduledAt: number;
+};
+
+let pendingScheduledRestore: ScheduledScrollRestore | null = null;
+
+function canonicalQueryKey(search: string): string {
+  if (!search) return "";
+  const params = new URLSearchParams(search);
+  const entries = [...params.entries()].sort((a, b) => {
+    if (a[0] !== b[0]) return a[0] < b[0] ? -1 : 1;
+    if (a[1] !== b[1]) return a[1] < b[1] ? -1 : 1;
+    return 0;
+  });
+  return new URLSearchParams(entries).toString();
+}
+
+function parseScheduledTarget(targetHref: string): { pathname: string; queryKey: string } | null {
+  try {
+    const origin = typeof window !== "undefined" ? window.location.origin : SCHEDULED_BASE_ORIGIN;
+    const url = new URL(targetHref, origin);
+    return {
+      pathname: trimTrailingSlash(url.pathname),
+      queryKey: canonicalQueryKey(url.search),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Schedules a one-shot scroll restore for the next arriving navigation matching `targetHref`,
+ * covering both post-reload `history.back()` (when in-memory `savedPositions` is empty) and
+ * direct navigation back to `origin.href` when `depth > 1`.
+ */
+export function scheduleScrollRestore(targetHref: string, scroll: SavedScrollPosition): void {
+  const parsed = parseScheduledTarget(targetHref);
+  if (!parsed) {
+    pendingScheduledRestore = null;
+    return;
+  }
+  pendingScheduledRestore = {
+    pathname: parsed.pathname,
+    queryKey: parsed.queryKey,
+    scroll: { ...scroll },
+    scheduledAt: Date.now(),
+  };
+}
+
+function consumeScheduledScrollRestore(
+  location: Pick<HistoryLocationLike, "pathname" | "search">,
+): SavedScrollPosition | null {
+  const scheduled = pendingScheduledRestore;
+  if (!scheduled) return null;
+  pendingScheduledRestore = null;
+  if (Date.now() - scheduled.scheduledAt > SCHEDULED_RESTORE_TTL_MS) return null;
+  if (
+    trimTrailingSlash(location.pathname) === scheduled.pathname
+    && canonicalQueryKey(location.search) === scheduled.queryKey
+  ) {
+    return scheduled.scroll;
+  }
+  return null;
 }
 
 function scrollElementTo(element: HTMLElement, top: number, left: number): void {
@@ -667,6 +745,12 @@ export function installWorkspaceScrollRestoration(router: ScrollRestorationRoute
       return;
     }
 
+    const scheduled = consumeScheduledScrollRestore(location);
+    if (scheduled) {
+      startRestore(scheduled);
+      return;
+    }
+
     if (isTraversal) {
       const saved = savedPositions.get(nextEntryKey);
       if (saved) {
@@ -722,6 +806,7 @@ export function installWorkspaceScrollRestoration(router: ScrollRestorationRoute
   }
 
   return () => {
+    pendingScheduledRestore = null;
     cancelPending();
     unsubscribeHistory();
     unsubscribeBeforeNavigate();

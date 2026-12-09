@@ -19,6 +19,8 @@ export type PageHeaderProps = {
   /** Status shown beside the title, such as a connector's connection health (DESIGN.md pattern 18). */
   status?: ReactNode;
   description?: string;
+  /** Cross-area arrival back link shown above breadcrumbs when arriving from another area (IAN-601). */
+  arrivalBack?: ReactNode;
   /** Breadcrumbs row shown above the title on record and connection pages (LAYOUT-SPEC §2, §3). */
   breadcrumbs?: ReactNode;
   primaryAction?: ReactNode;
@@ -46,6 +48,7 @@ export function PageHeader({
   mark,
   status,
   description,
+  arrivalBack,
   breadcrumbs,
   primaryAction,
   secondaryActions,
@@ -89,6 +92,7 @@ export function PageHeader({
 
   return (
     <VStack as="header" gap={2}>
+      {arrivalBack}
       {breadcrumbs}
       {narrow ? (
         <VStack gap={3}>
