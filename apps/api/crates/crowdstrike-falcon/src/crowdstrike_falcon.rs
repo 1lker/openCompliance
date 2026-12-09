@@ -3,9 +3,14 @@
 //! roster, and evaluates endpoint sensor coverage on demand and on the schedule an operator
 //! enables. Every run keeps a full receipt that replays offline.
 
+pub mod alerts_triaged;
 pub mod client;
+pub mod discover_asset_discovery;
+pub mod edr_telemetry_coverage;
 pub mod routes;
 pub mod rules;
+pub mod sensor_uninstall_protection;
+pub mod spotlight_scanner_active;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 
@@ -35,7 +40,10 @@ use crate::{
     test_settings::{self, Settings},
 };
 
-pub use self::rules::{CATALOG, JUDGE, PARAMETERS, RULE};
+pub use self::rules::{
+    ALL_PARAMETERS, CATALOG, CATALOGS, JUDGE, JUDGES, PARAMETER_INPUTS, PARAMETERS, RULE, RULES,
+    RuleSettings,
+};
 
 /// Connector provider identity for CrowdStrike Falcon.
 pub const PROVIDER: Provider = Provider::CrowdstrikeFalcon;
@@ -281,27 +289,43 @@ pub struct RunSummary {
 pub struct Collected {
     pub started_at: DateTime<Utc>,
     pub settings: Settings,
+    pub rule_settings: RuleSettings,
     pub receipt: Receipt,
     pub failure: Option<Failure>,
     pub health: HealthChange,
 }
 
-/// Performs one CrowdStrike Falcon collection without database access, joining against `roster`
-/// under `settings`.
-pub async fn observe(
+fn set_all_errors(inputs: &mut Inputs, error: SourceError) {
+    inputs.hosts_error = Some(error);
+    inputs.alerts_error = Some(error);
+    inputs.discover_hosts_error = Some(error);
+    inputs.netscan_error = Some(error);
+    inputs.sensor_update_policies_error = Some(error);
+    inputs.spotlight_vulnerabilities_error = Some(error);
+}
+
+fn push_missing_scope(inputs: &mut Inputs, scope: &str) {
+    if !inputs
+        .missing_scopes
+        .iter()
+        .any(|existing| existing == scope)
+    {
+        inputs.missing_scopes.push(scope.to_owned());
+    }
+}
+
+/// Performs one CrowdStrike Falcon collection across all six checks without database access,
+/// joining against `roster` under `settings`.
+pub async fn observe_all(
     config: &Config,
     roster: Option<device_roster::Recorded>,
-    settings: &Settings,
+    settings: &RuleSettings,
     deadline: tokio::time::Instant,
 ) -> Collected {
     let started_at = Utc::now();
-    let mut inputs = Inputs {
-        observed_at: started_at,
-        roster,
-        hosts: Vec::new(),
-        hosts_error: None,
-        missing_scopes: Vec::new(),
-    };
+    let require_network_scans = settings.require_network_scans();
+    let mut inputs = Inputs::empty(started_at);
+    inputs.roster = roster;
 
     let secret = tokio::fs::read_to_string(&config.client_secret_file)
         .await
@@ -310,7 +334,7 @@ pub async fn observe(
 
     let failure = match secret {
         None => {
-            inputs.hosts_error = Some(SourceError::Authentication);
+            set_all_errors(&mut inputs, SourceError::Authentication);
             Some(Failure::SecretUnreadable)
         }
         Some(secret) => match config
@@ -319,48 +343,142 @@ pub async fn observe(
             .await
         {
             Ok(token) => {
-                let listing = config.falcon.hosts(&token, deadline).await;
-                if listing.error == Some(SourceError::ScopeDenied) {
-                    inputs.missing_scopes.push(rules::HOSTS_SCOPE.to_owned());
+                let mut auth_failed = false;
+
+                let hosts = config.falcon.hosts(&token, deadline).await;
+                if hosts.error == Some(SourceError::ScopeDenied) {
+                    push_missing_scope(&mut inputs, rules::HOSTS_SCOPE);
                 }
-                inputs.hosts = listing.items;
-                inputs.hosts_error = listing.error;
+                inputs.hosts = hosts.items;
+                inputs.hosts_error = hosts.error;
+                if inputs.hosts_error == Some(SourceError::Authentication) {
+                    auth_failed = true;
+                }
+
+                if auth_failed {
+                    inputs.alerts_error = Some(SourceError::Authentication);
+                } else {
+                    let alerts = config.falcon.alerts(&token, deadline).await;
+                    if alerts.error == Some(SourceError::ScopeDenied) {
+                        push_missing_scope(&mut inputs, rules::ALERTS_SCOPE);
+                    }
+                    inputs.alerts = alerts.items;
+                    inputs.alerts_error = alerts.error;
+                    if inputs.alerts_error == Some(SourceError::Authentication) {
+                        auth_failed = true;
+                    }
+                }
+
+                if auth_failed {
+                    inputs.discover_hosts_error = Some(SourceError::Authentication);
+                } else {
+                    let discover = config.falcon.discover_hosts(&token, deadline).await;
+                    if discover.error == Some(SourceError::ScopeDenied) {
+                        push_missing_scope(&mut inputs, rules::ASSETS_SCOPE);
+                    }
+                    inputs.discover_hosts = discover.items;
+                    inputs.discover_hosts_error = discover.error;
+                    if inputs.discover_hosts_error == Some(SourceError::Authentication) {
+                        auth_failed = true;
+                    }
+                }
+
+                if auth_failed {
+                    inputs.netscan_error = Some(SourceError::Authentication);
+                } else {
+                    let netscan = config.falcon.netscan(&token, deadline).await;
+                    if netscan.error == Some(SourceError::ScopeDenied) && require_network_scans {
+                        push_missing_scope(&mut inputs, rules::NETWORK_SCANNING_SCOPE);
+                    }
+                    inputs.netscan_scans = netscan.scans;
+                    inputs.netscan_runs = netscan.runs;
+                    inputs.netscan_error = netscan.error;
+                    if inputs.netscan_error == Some(SourceError::Authentication) {
+                        auth_failed = true;
+                    }
+                }
+
+                if auth_failed {
+                    inputs.sensor_update_policies_error = Some(SourceError::Authentication);
+                } else {
+                    let policies = config.falcon.sensor_update_policies(&token, deadline).await;
+                    if policies.error == Some(SourceError::ScopeDenied) {
+                        push_missing_scope(&mut inputs, rules::SENSOR_UPDATE_POLICIES_SCOPE);
+                    }
+                    inputs.sensor_update_policies = policies.items;
+                    inputs.sensor_update_policies_error = policies.error;
+                    if inputs.sensor_update_policies_error == Some(SourceError::Authentication) {
+                        auth_failed = true;
+                    }
+                }
+
+                if auth_failed {
+                    inputs.spotlight_vulnerabilities_error = Some(SourceError::Authentication);
+                } else {
+                    let spotlight = config
+                        .falcon
+                        .spotlight_vulnerabilities(&token, deadline)
+                        .await;
+                    if spotlight.error == Some(SourceError::ScopeDenied) {
+                        push_missing_scope(&mut inputs, rules::VULNERABILITIES_SCOPE);
+                    }
+                    inputs.spotlight_vulnerabilities = spotlight.items;
+                    inputs.spotlight_vulnerabilities_error = spotlight.error;
+                }
                 None
             }
             Err(TokenFailure::Refused) => {
-                inputs.hosts_error = Some(SourceError::Authentication);
+                set_all_errors(&mut inputs, SourceError::Authentication);
                 Some(Failure::TokenRefused)
             }
             Err(TokenFailure::ScopeDenied) => {
-                inputs.hosts_error = Some(SourceError::ScopeDenied);
-                inputs.missing_scopes.push(rules::HOSTS_SCOPE.to_owned());
+                set_all_errors(&mut inputs, SourceError::ScopeDenied);
+                push_missing_scope(&mut inputs, rules::HOSTS_SCOPE);
                 None
             }
             Err(TokenFailure::RateLimited) => {
-                inputs.hosts_error = Some(SourceError::RateLimited);
+                set_all_errors(&mut inputs, SourceError::RateLimited);
                 Some(Failure::RateLimited)
             }
             Err(TokenFailure::Unavailable) => {
-                inputs.hosts_error = Some(SourceError::Unavailable);
+                set_all_errors(&mut inputs, SourceError::Unavailable);
                 Some(Failure::TokenUnavailable)
             }
         },
     };
 
     inputs.observed_at = Utc::now().max(started_at);
-    let health = rules::run_health(&inputs, failure);
-    let receipt = Receipt::new(inputs, settings);
+    let health = rules::run_health(&inputs, failure, require_network_scans);
+    let receipt = Receipt::new_all(inputs, settings);
     Collected {
         started_at,
-        settings: settings.clone(),
+        settings: settings.sensor_coverage.clone(),
+        rule_settings: settings.clone(),
         receipt,
         failure,
         health,
     }
 }
 
-/// Reads test settings and the latest device roster from PostgreSQL, releases the connection, and
-/// performs the CrowdStrike Falcon collection over HTTP.
+/// Performs one CrowdStrike Falcon collection without database access, joining against `roster`
+/// under sensor-coverage `settings` (with default/unset settings for the remaining rules).
+pub async fn observe(
+    config: &Config,
+    roster: Option<device_roster::Recorded>,
+    settings: &Settings,
+    deadline: tokio::time::Instant,
+) -> Collected {
+    observe_all(
+        config,
+        roster,
+        &RuleSettings::with_sensor_coverage(settings.clone()),
+        deadline,
+    )
+    .await
+}
+
+/// Reads all CrowdStrike Falcon test settings and the latest device roster from PostgreSQL,
+/// releases the connection, and performs the CrowdStrike Falcon collection over HTTP.
 pub async fn collect(
     pool: &PgPool,
     config: &Config,
@@ -368,12 +486,11 @@ pub async fn collect(
 ) -> Result<Collected, sqlx::Error> {
     let (settings, roster) = {
         let mut connection = pool.acquire().await?;
-        let settings =
-            test_settings::resolve(&mut connection, &config.workspace, &rules::PARAMETERS).await?;
+        let settings = RuleSettings::resolve(&mut connection, &config.workspace).await?;
         let roster = device_roster::latest(&mut connection, &config.workspace).await?;
         (settings, roster)
     };
-    Ok(observe(config, roster, &settings, deadline).await)
+    Ok(observe_all(config, roster, &settings, deadline).await)
 }
 
 #[derive(Debug)]
@@ -407,14 +524,22 @@ pub struct Claim {
     fence: i64,
 }
 
-/// Whether a run finished without a connection or provider gap. A check left undecided only by
-/// an unset test setting does not mark the run incomplete.
+/// Whether a run finished without a connection or provider gap across one check result.
 pub(crate) fn run_complete(collected: &Collected, result: &CheckResult) -> bool {
     collected.failure.is_none() && result.collection().coverage.complete_for_connection()
 }
 
-/// Stores one run in the caller's transaction: the contract check record, connection health, full
-/// receipt, and for a manual run its Activity event. Refuses recording if the connector was
+/// Whether a multi-rule run finished without a connection or provider gap across all six checks.
+/// Checks left undecided only by unset operator settings do not mark the run incomplete.
+pub(crate) fn run_complete_all(collected: &Collected, results: &[&CheckResult]) -> bool {
+    collected.failure.is_none()
+        && results
+            .iter()
+            .all(|result| result.collection().coverage.complete_for_connection())
+}
+
+/// Stores one run in the caller's transaction: all six contract check records, connection health,
+/// full receipt, and for a manual run its Activity event. Refuses recording if the connector was
 /// disconnected while the run read.
 pub async fn store_run(
     connection: &mut PgConnection,
@@ -434,12 +559,114 @@ pub async fn store_run(
         &target_name,
         &receipt.inputs,
         &receipt.assessment,
-        &collected.settings,
+        &collected.rule_settings.sensor_coverage,
         collected.started_at,
     );
+    let alerts_assessment = receipt
+        .alerts_triaged
+        .as_ref()
+        .map(|stored| stored.assessment.clone())
+        .unwrap_or_else(|| {
+            alerts_triaged::assess(&receipt.inputs, &collected.rule_settings.alerts_triaged)
+        });
+    let alerts_result = alerts_triaged::result(
+        &config.workspace,
+        config.base_url(),
+        &target_name,
+        &receipt.inputs,
+        &alerts_assessment,
+        &collected.rule_settings.alerts_triaged,
+        collected.started_at,
+    );
+    let discover_assessment = receipt
+        .discover_asset_discovery
+        .as_ref()
+        .map(|stored| stored.assessment.clone())
+        .unwrap_or_else(|| {
+            discover_asset_discovery::assess(
+                &receipt.inputs,
+                &collected.rule_settings.discover_asset_discovery,
+            )
+        });
+    let discover_result = discover_asset_discovery::result(
+        &config.workspace,
+        config.base_url(),
+        &target_name,
+        &receipt.inputs,
+        &discover_assessment,
+        &collected.rule_settings.discover_asset_discovery,
+        collected.started_at,
+    );
+    let edr_assessment = receipt
+        .edr_telemetry_coverage
+        .as_ref()
+        .map(|stored| stored.assessment.clone())
+        .unwrap_or_else(|| {
+            edr_telemetry_coverage::assess(
+                &receipt.inputs,
+                &collected.rule_settings.edr_telemetry_coverage,
+            )
+        });
+    let edr_result = edr_telemetry_coverage::result(
+        &config.workspace,
+        config.base_url(),
+        &target_name,
+        &receipt.inputs,
+        &edr_assessment,
+        &collected.rule_settings.edr_telemetry_coverage,
+        collected.started_at,
+    );
+    let uninstall_assessment = receipt
+        .sensor_uninstall_protection
+        .as_ref()
+        .map(|stored| stored.assessment.clone())
+        .unwrap_or_else(|| sensor_uninstall_protection::assess(&receipt.inputs));
+    let uninstall_result = sensor_uninstall_protection::result(
+        &config.workspace,
+        config.base_url(),
+        &target_name,
+        &receipt.inputs,
+        &uninstall_assessment,
+        collected.started_at,
+    );
+    let spotlight_assessment = receipt
+        .spotlight_scanner_active
+        .as_ref()
+        .map(|stored| stored.assessment.clone())
+        .unwrap_or_else(|| {
+            spotlight_scanner_active::assess(
+                &receipt.inputs,
+                &collected.rule_settings.spotlight_scanner_active,
+            )
+        });
+    let spotlight_result = spotlight_scanner_active::result(
+        &config.workspace,
+        config.base_url(),
+        &target_name,
+        &receipt.inputs,
+        &spotlight_assessment,
+        &collected.rule_settings.spotlight_scanner_active,
+        collected.started_at,
+    );
+
     let check_id = store::record(connection, &config.workspace, &result).await?;
+    store::record(connection, &config.workspace, &alerts_result).await?;
+    store::record(connection, &config.workspace, &discover_result).await?;
+    store::record(connection, &config.workspace, &edr_result).await?;
+    store::record(connection, &config.workspace, &uninstall_result).await?;
+    store::record(connection, &config.workspace, &spotlight_result).await?;
     health::record_change(connection, &config.workspace, PROVIDER, collected.health).await?;
-    let complete = run_complete(&collected, &result);
+    let complete = run_complete_all(
+        &collected,
+        &[
+            &result,
+            &alerts_result,
+            &discover_result,
+            &edr_result,
+            &uninstall_result,
+            &spotlight_result,
+        ],
+    );
     let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO crowdstrike_falcon_runs (workspace_id, base_url, trigger,
              requested_by_member_id, started_at, finished_at, outcome, complete, failure,
@@ -482,8 +709,51 @@ pub async fn store_run(
 }
 
 /// Whether the latest recorded run for `(workspace, base_url)` reached a decided outcome
-/// (`passed` or `failed`) AND replaying that run's stored receipt under current resolved settings
-/// still reaches a decided outcome (`passed` or `failed`).
+/// (`passed` or `failed`) for `rule_id` AND replaying that run's stored receipt under current
+/// resolved settings for `rule_id` still reaches a decided outcome (`passed` or `failed`).
+pub async fn rule_scope_decided(
+    connection: &mut PgConnection,
+    workspace: &str,
+    base_url: &str,
+    rule_id: &str,
+) -> Result<bool, sqlx::Error> {
+    let resolved = match rules::parameters_for(rule_id) {
+        Some(params) => Some(test_settings::resolve(connection, workspace, params).await?),
+        None if rule_id == sensor_uninstall_protection::RULE_ID => None,
+        None => return Ok(false),
+    };
+    let row = sqlx::query_as::<_, (Json<serde_json::Value>,)>(
+        "SELECT receipt
+         FROM crowdstrike_falcon_runs
+         WHERE workspace_id = $1 AND base_url = $2
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(workspace)
+    .bind(base_url)
+    .fetch_optional(connection)
+    .await?;
+    let Some((Json(raw_receipt),)) = row else {
+        return Ok(false);
+    };
+    let Ok(receipt) = serde_json::from_value::<Receipt>(raw_receipt) else {
+        return Ok(false);
+    };
+    let stored_decided = matches!(
+        receipt.stored_outcome_for(rule_id),
+        Some(Outcome::Passed | Outcome::Failed)
+    );
+    if !stored_decided {
+        return Ok(false);
+    }
+    Ok(matches!(
+        receipt.replay_rule(rule_id, resolved.as_ref()),
+        Some(Outcome::Passed | Outcome::Failed)
+    ))
+}
+
+/// Whether the latest recorded run for `(workspace, base_url)` reached a decided outcome
+/// (`passed` or `failed`) for `crowdstrike-falcon-sensor-coverage` AND replaying that run's stored
+/// receipt under `settings` still reaches a decided outcome (`passed` or `failed`).
 pub async fn latest_run_decided(
     connection: &mut PgConnection,
     workspace: &str,

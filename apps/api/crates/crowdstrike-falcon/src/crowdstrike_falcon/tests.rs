@@ -186,6 +186,10 @@ fn last_seen_boundary_and_forward_clock_skew_are_accepted() {
         last_seen: Some(last_seen),
         status: Some("normal".to_owned()),
         reduced_functionality_mode: Some("no".to_owned()),
+        product_type_desc: None,
+        groups: Vec::new(),
+        tags: Vec::new(),
+        sensor_update_policy: None,
     };
     let inputs = Inputs {
         observed_at: observed,
@@ -194,8 +198,7 @@ fn last_seen_boundary_and_forward_clock_skew_are_accepted() {
             make_host("aid-exact", "SN-EXACT", observed - ChronoDuration::days(7)),
             make_host("aid-skew", "SN-SKEW", observed + ChronoDuration::minutes(2)),
         ],
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(observed)
     };
     let settings = settings_with(Some(7), None, Some(vec![]));
     let assessment = assess(&inputs, &settings);
@@ -362,6 +365,7 @@ async fn missing_serial_limit_unset_over_limit_min_gt_zero_and_hostname_fallback
         ],
     );
     let fake = FakeFalcon::start().await;
+    fake.serve_extra_endpoints_empty();
     fake.set(
         HOSTS_FIRST_PAGE,
         vec![Page::ok(hosts_page(
@@ -550,9 +554,12 @@ fn hostname_fallback_is_exact_and_refuses_serial_conflicts_and_claimed_hosts() {
         last_seen: Some(now - ChronoDuration::hours(1)),
         status: Some("normal".to_owned()),
         reduced_functionality_mode: Some("no".to_owned()),
+        product_type_desc: None,
+        groups: Vec::new(),
+        tags: Vec::new(),
+        sensor_update_policy: None,
     };
     let inputs = Inputs {
-        observed_at: now,
         roster: Some(roster),
         hosts: vec![
             make_host("aid-fqdn", None, Some("laptop-01.corp.example")),
@@ -563,8 +570,7 @@ fn hostname_fallback_is_exact_and_refuses_serial_conflicts_and_claimed_hosts() {
             ),
             make_host("aid-claimed", Some("SN-CLAIMED"), Some("owner.example")),
         ],
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(now)
     };
     let settings = settings_with(Some(7), Some(5), Some(vec![]));
     let assessment = assess(&inputs, &settings);
@@ -593,13 +599,16 @@ fn ambiguous_serial_hostname_and_cross_computer_collisions_stay_undecided() {
         last_seen: Some(now - ChronoDuration::hours(1)),
         status: Some("normal".to_owned()),
         reduced_functionality_mode: Some("no".to_owned()),
+        product_type_desc: None,
+        groups: Vec::new(),
+        tags: Vec::new(),
+        sensor_update_policy: None,
     };
     let settings = settings_with(Some(7), Some(5), Some(vec![]));
 
     // 1. Multiple Falcon hosts share one serial number.
     let dup_serial = assess(
         &Inputs {
-            observed_at: now,
             roster: Some(complete_roster(
                 Provider::Rippling,
                 now,
@@ -614,8 +623,7 @@ fn ambiguous_serial_hostname_and_cross_computer_collisions_stay_undecided() {
                 make_host("aid-a", Some("SN-DUP"), Some("h1")),
                 make_host("aid-b", Some("SN-DUP"), Some("h2")),
             ],
-            hosts_error: None,
-            missing_scopes: Vec::new(),
+            ..Inputs::empty(now)
         },
         &settings,
     );
@@ -625,7 +633,6 @@ fn ambiguous_serial_hostname_and_cross_computer_collisions_stay_undecided() {
     // 2. Multiple Falcon hosts share one hostname on fallback.
     let dup_host = assess(
         &Inputs {
-            observed_at: now,
             roster: Some(complete_roster(
                 Provider::Rippling,
                 now,
@@ -640,8 +647,7 @@ fn ambiguous_serial_hostname_and_cross_computer_collisions_stay_undecided() {
                 make_host("aid-a", None, Some("shared.example")),
                 make_host("aid-b", None, Some("shared.example")),
             ],
-            hosts_error: None,
-            missing_scopes: Vec::new(),
+            ..Inputs::empty(now)
         },
         &settings,
     );
@@ -651,7 +657,6 @@ fn ambiguous_serial_hostname_and_cross_computer_collisions_stay_undecided() {
     // 3. Two distinct roster computers resolve to the same Falcon device_id.
     let collision = assess(
         &Inputs {
-            observed_at: now,
             roster: Some(complete_roster(
                 Provider::Rippling,
                 now,
@@ -661,8 +666,7 @@ fn ambiguous_serial_hostname_and_cross_computer_collisions_stay_undecided() {
                 ],
             )),
             hosts: vec![make_host("aid-single", Some("SN-SAME"), None)],
-            hosts_error: None,
-            missing_scopes: Vec::new(),
+            ..Inputs::empty(now)
         },
         &settings,
     );
@@ -681,7 +685,6 @@ fn mobile_platforms_are_out_of_scope_and_other_platform_is_undecided() {
     let settings = settings_with(Some(7), None, Some(vec![]));
     let mobile_only = assess(
         &Inputs {
-            observed_at: now,
             roster: Some(complete_roster(
                 Provider::Rippling,
                 now,
@@ -692,9 +695,7 @@ fn mobile_platforms_are_out_of_scope_and_other_platform_is_undecided() {
                     roster_device("m4", Some("SN-CHR"), None, Platform::Chromeos),
                 ],
             )),
-            hosts: Vec::new(),
-            hosts_error: None,
-            missing_scopes: Vec::new(),
+            ..Inputs::empty(now)
         },
         &settings,
     );
@@ -709,7 +710,6 @@ fn mobile_platforms_are_out_of_scope_and_other_platform_is_undecided() {
 
     let with_other = assess(
         &Inputs {
-            observed_at: now,
             roster: Some(complete_roster(
                 Provider::Rippling,
                 now,
@@ -728,9 +728,12 @@ fn mobile_platforms_are_out_of_scope_and_other_platform_is_undecided() {
                 last_seen: Some(now - ChronoDuration::hours(1)),
                 status: Some("normal".to_owned()),
                 reduced_functionality_mode: Some("no".to_owned()),
+                product_type_desc: None,
+                groups: Vec::new(),
+                tags: Vec::new(),
+                sensor_update_policy: None,
             }],
-            hosts_error: None,
-            missing_scopes: Vec::new(),
+            ..Inputs::empty(now)
         },
         &settings,
     );
@@ -759,19 +762,21 @@ fn excluded_serial_numbers_unset_invariance_none_and_operator_list() {
         last_seen: Some(now - ChronoDuration::hours(1)),
         status: Some("normal".to_owned()),
         reduced_functionality_mode: Some("no".to_owned()),
+        product_type_desc: None,
+        groups: Vec::new(),
+        tags: Vec::new(),
+        sensor_update_policy: None,
     };
 
     // 1. All covered + excludedSerialNumbers Unset -> Passed.
     let all_covered_inputs = Inputs {
-        observed_at: now,
         roster: Some(complete_roster(
             Provider::Rippling,
             now,
             vec![roster_device("c1", Some("SN-1"), None, Platform::Macos)],
         )),
         hosts: vec![covered_host.clone()],
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(now)
     };
     let unset_exclusions = settings_with(Some(7), None, None);
     let res = assess(&all_covered_inputs, &unset_exclusions);
@@ -782,7 +787,6 @@ fn excluded_serial_numbers_unset_invariance_none_and_operator_list() {
 
     // 2. Failing computer WITH serial + Unset -> InsufficientEvidence naming excludedSerialNumbers.
     let failing_with_serial = Inputs {
-        observed_at: now,
         roster: Some(complete_roster(
             Provider::Rippling,
             now,
@@ -792,8 +796,7 @@ fn excluded_serial_numbers_unset_invariance_none_and_operator_list() {
             ],
         )),
         hosts: vec![covered_host.clone()],
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(now)
     };
     let waiting = assess(&failing_with_serial, &unset_exclusions);
     assert_eq!(waiting.outcome, Outcome::InsufficientEvidence);
@@ -842,7 +845,6 @@ fn excluded_serial_numbers_unset_invariance_none_and_operator_list() {
 
     // 3. Failing computer WITHOUT serial + Unset -> Failed (cannot be excluded by serial).
     let failing_without_serial = Inputs {
-        observed_at: now,
         roster: Some(complete_roster(
             Provider::Rippling,
             now,
@@ -853,9 +855,7 @@ fn excluded_serial_numbers_unset_invariance_none_and_operator_list() {
                 Platform::Linux,
             )],
         )),
-        hosts: Vec::new(),
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(now)
     };
     let unset_exclusions_allow_missing = settings_with(Some(7), Some(1), None);
     let failed = assess(&failing_without_serial, &unset_exclusions_allow_missing);
@@ -899,7 +899,6 @@ fn all_three_parameters_have_no_default_and_unset_window_names_parameter() {
 
     let now = Utc::now();
     let inputs = Inputs {
-        observed_at: now,
         roster: Some(complete_roster(
             Provider::Rippling,
             now,
@@ -915,9 +914,12 @@ fn all_three_parameters_have_no_default_and_unset_window_names_parameter() {
             last_seen: Some(now - ChronoDuration::hours(1)),
             status: Some("normal".to_owned()),
             reduced_functionality_mode: Some("no".to_owned()),
+            product_type_desc: None,
+            groups: Vec::new(),
+            tags: Vec::new(),
+            sensor_update_policy: None,
         }],
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(now)
     };
     let assessment = assess(&inputs, &unset);
     assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
@@ -1939,15 +1941,17 @@ fn fleet_of_400_computers_exports_within_64_kib_and_passes_verify_judged() {
             last_seen,
             status: Some("normal".to_owned()),
             reduced_functionality_mode: Some("no".to_owned()),
+            product_type_desc: None,
+            groups: Vec::new(),
+            tags: Vec::new(),
+            sensor_update_policy: None,
         });
     }
 
     let inputs = Inputs {
-        observed_at: now,
         roster: Some(complete_roster(Provider::Rippling, now, devices)),
         hosts,
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(now)
     };
     let settings = settings_with(Some(7), None, Some(vec![]));
     let assessment = assess(&inputs, &settings);
@@ -2253,6 +2257,10 @@ fn hostname_fallback_never_steals_host_from_excluded_ambiguous_or_other_roster_d
         last_seen: Some(recent),
         status: Some("normal".to_owned()),
         reduced_functionality_mode: Some("no".to_owned()),
+        product_type_desc: None,
+        groups: Vec::new(),
+        tags: Vec::new(),
+        sensor_update_policy: None,
     };
 
     // Case A: excluded computer's Falcon host cannot be stolen by a serial-less sibling sharing
@@ -2266,11 +2274,9 @@ fn hostname_fallback_never_steals_host_from_excluded_ambiguous_or_other_roster_d
         ],
     );
     let excluded_inputs = Inputs {
-        observed_at: observed,
         roster: Some(excluded_roster),
         hosts: vec![make_host("aid-1", Some("SN-EX"), Some("k.example"))],
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(observed)
     };
     let excluded_settings = settings_with(Some(7), Some(1), Some(vec!["SN-EX"]));
     let excluded_receipt = Receipt::new(excluded_inputs, &excluded_settings);
@@ -2290,14 +2296,12 @@ fn hostname_fallback_never_steals_host_from_excluded_ambiguous_or_other_roster_d
         ],
     );
     let ambiguous_inputs = Inputs {
-        observed_at: observed,
         roster: Some(ambiguous_roster),
         hosts: vec![
             make_host("aid-1", Some("SN-1"), Some("s.example")),
             make_host("aid-2", Some("SN-1"), Some("o.example")),
         ],
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(observed)
     };
     let none_excluded = settings_with(Some(7), Some(2), Some(vec![]));
     let ambiguous_receipt = Receipt::new(ambiguous_inputs, &none_excluded);
@@ -2319,14 +2323,12 @@ fn hostname_fallback_never_steals_host_from_excluded_ambiguous_or_other_roster_d
         ],
     );
     let other_inputs = Inputs {
-        observed_at: observed,
         roster: Some(other_roster),
         hosts: vec![
             make_host("aid-oth", Some("SN-O"), Some("o.example")),
             make_host("aid-ios", Some("SN-I"), Some("i.example")),
         ],
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(observed)
     };
     let other_receipt = Receipt::new(other_inputs, &none_excluded);
     let other_map = standings_by_id(&other_receipt);
@@ -2469,6 +2471,10 @@ fn zero_in_scope_complete_rosters_and_zero_boundaries_verify_portably() {
         last_seen: Some(last_seen),
         status: Some("normal".to_owned()),
         reduced_functionality_mode: Some("no".to_owned()),
+        product_type_desc: None,
+        groups: Vec::new(),
+        tags: Vec::new(),
+        sensor_update_policy: None,
     };
 
     // 1. Complete rosters with zero in-scope computers (empty, mobile-only, and all-excluded)
@@ -2503,11 +2509,8 @@ fn zero_in_scope_complete_rosters_and_zero_boundaries_verify_portably() {
     ];
     for (roster, settings, expected_excluded) in zero_cases {
         let inputs = Inputs {
-            observed_at: observed,
             roster: Some(roster),
-            hosts: Vec::new(),
-            hosts_error: None,
-            missing_scopes: Vec::new(),
+            ..Inputs::empty(observed)
         };
         let receipt = verify_inputs_portable(inputs, &settings);
         let assessment = &receipt.assessment;
@@ -2525,15 +2528,13 @@ fn zero_in_scope_complete_rosters_and_zero_boundaries_verify_portably() {
         vec![roster_device("d1", Some("SN-1"), None, Platform::Macos)],
     );
     let zero_serial_inputs = Inputs {
-        observed_at: observed,
         roster: Some(one_device.clone()),
         hosts: vec![make_host(
             "aid-1",
             "SN-1",
             observed - ChronoDuration::hours(1),
         )],
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(observed)
     };
     let zero_serial_settings = settings_with(Some(7), Some(0), Some(vec![]));
     let passed = verify_inputs_portable(zero_serial_inputs, &zero_serial_settings);
@@ -2545,25 +2546,21 @@ fn zero_in_scope_complete_rosters_and_zero_boundaries_verify_portably() {
     // 3. `maxDaysSinceLastSeen = 0`: `last_seen == observed` passes; 1 second older fails.
     let zero_days_settings = settings_with(Some(0), Some(0), Some(vec![]));
     let at_zero = Inputs {
-        observed_at: observed,
         roster: Some(one_device.clone()),
         hosts: vec![make_host("aid-1", "SN-1", observed)],
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(observed)
     };
     let at_zero_receipt = verify_inputs_portable(at_zero, &zero_days_settings);
     assert_eq!(at_zero_receipt.assessment.outcome, Outcome::Passed);
 
     let past_zero = Inputs {
-        observed_at: observed,
         roster: Some(one_device),
         hosts: vec![make_host(
             "aid-1",
             "SN-1",
             observed - ChronoDuration::seconds(1),
         )],
-        hosts_error: None,
-        missing_scopes: Vec::new(),
+        ..Inputs::empty(observed)
     };
     let past_zero_receipt = verify_inputs_portable(past_zero, &zero_days_settings);
     assert_eq!(past_zero_receipt.assessment.outcome, Outcome::Failed);
@@ -2852,6 +2849,7 @@ async fn normal_last_page_completes_cleanly() {
 
     // (a) Full page 1 with cursor followed by short last page 2 (no cursor, no `total`) -> Complete + Passed.
     let normal_last = FakeFalcon::start().await;
+    normal_last.serve_extra_endpoints_empty();
     normal_last.set(
         HOSTS_FIRST_PAGE,
         vec![Page::ok(hosts_page(
@@ -2891,6 +2889,7 @@ async fn normal_last_page_completes_cleanly() {
 
     // (b) Exact full single page whose `total` confirms all hosts were read -> Complete + Passed.
     let exact_total = FakeFalcon::start().await;
+    exact_total.serve_extra_endpoints_empty();
     exact_total.set(
         HOSTS_FIRST_PAGE,
         vec![Page::ok(hosts_page(
