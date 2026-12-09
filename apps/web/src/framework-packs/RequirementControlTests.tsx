@@ -76,15 +76,13 @@ export default function RequirementControlTests({
       {failure && (tests ? (
         <PageFailure
           kind="refresh"
-          headingLevel={3}
           title="Could not refresh the tests of mapped controls."
-          loadedAt={query.dataUpdatedAt}
+          loadedAt={query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined}
           onRetry={() => void query.refetch()}
         />
       ) : (
         <PageFailure
           kind="load"
-          headingLevel={3}
           title="Could not load the tests of mapped controls."
           onRetry={() => void query.refetch()}
         />

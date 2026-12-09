@@ -558,7 +558,6 @@ export function DsrDetailRetentionSection({
             {currentCursor !== null && eventsQuery.isError && (
               <PageFailure
                 kind="refresh"
-                headingLevel={3}
                 title="Could not load older audit events"
                 description="Try loading this page of events again."
                 onRetry={() => void eventsQuery.refetch()}

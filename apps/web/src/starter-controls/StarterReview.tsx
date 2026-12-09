@@ -1,4 +1,3 @@
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useId, type MouseEvent } from "react";
@@ -38,7 +37,7 @@ export function StarterReview({ created, owner, packs, onLeave, isLoading, hasFa
         </TightStack>
       )}
       <ContentStack as="section" aria-labelledby={headingId}>
-        <Heading level={3} accessibilityLevel={2} id={headingId}>Requirements with a control</Heading>
+        <Text type="label" id={headingId}>Requirements with a control</Text>
         {hasFailed ? (
           <PageFailure kind="load" title="Could not load the frameworks." onRetry={onRetry} />
         ) : isLoading ? (

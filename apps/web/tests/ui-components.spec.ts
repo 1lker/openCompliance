@@ -406,6 +406,15 @@ test.describe("page failures", () => {
       await refresh.getByRole("button", { name: "Retry" }).click();
       await expect(refresh).toContainText("Refresh retry count: 1");
 
+      const invalidTimestamp = page.getByTestId("page-failure-refresh-invalid-loaded-at");
+      const invalidStatus = invalidTimestamp.getByRole("status");
+      await expect(invalidStatus).toBeVisible();
+      await expect(invalidStatus).toContainText("The latest data could not be loaded.");
+      await expect(invalidStatus).not.toContainText(/Showing data from|1970|Not available/i);
+      await expect(invalidStatus.locator("time")).toHaveCount(0);
+      await expect(invalidTimestamp.getByRole("button", { name: "Retry" })).toBeVisible();
+      await expect(invalidTimestamp.getByRole("button")).toHaveCount(1);
+
       const load = page.getByTestId("page-failure-load");
       const loadAlert = load.getByRole("alert");
       await expect(loadAlert).toBeVisible();

@@ -229,6 +229,15 @@ export default function Gallery() {
               <Text type="supporting" color="secondary">Refresh retry count: {refreshRetries}</Text>
             </VStack>
           </Specimen>
+          <Specimen id="page-failure-refresh-invalid-loaded-at" label="Refresh failed (unset timestamp)">
+            <PageFailure
+              kind="refresh"
+              title="Could not refresh controls"
+              description="The latest data could not be loaded."
+              loadedAt={0}
+              onRetry={() => undefined}
+            />
+          </Specimen>
           <Specimen id="page-failure-load" label="Load failed">
             <VStack gap={2}>
               <PageFailure

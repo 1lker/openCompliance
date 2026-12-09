@@ -3,6 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import type { ReactNode } from "react";
 import { DateText } from "../DateText";
+import { parseInstant } from "../format";
 import { Actions } from "../layout/Actions";
 
 export type PageFailureKind = "denied" | "refresh" | "load";
@@ -45,10 +46,24 @@ export type PageFailureProps = {
   announcement?: "alert" | "status";
 };
 
-function toIso(value: string | number | Date): string {
-  if (typeof value === "string") return value;
-  const date = value instanceof Date ? value : new Date(value);
-  return Number.isNaN(date.getTime()) ? "" : date.toISOString();
+function normalizeLoadedAt(value: string | number | Date | undefined): string | null {
+  if (value === undefined) return null;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    return parseInstant(trimmed) ? trimmed : null;
+  }
+  if (typeof value === "number") {
+    if (!Number.isFinite(value) || value <= 0) return null;
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return null;
+    const iso = date.toISOString();
+    return parseInstant(iso) ? iso : null;
+  }
+  const time = value.getTime();
+  if (!Number.isFinite(time) || time <= 0) return null;
+  const iso = value.toISOString();
+  return parseInstant(iso) ? iso : null;
 }
 
 /**
@@ -79,22 +94,30 @@ export function PageFailure({
     </Heading>
   ) : title;
 
-  const loadedAtLine = kind === "refresh" && loadedAt !== undefined ? (
-    <>Showing data from <DateText value={toIso(loadedAt)} withTime />.</>
+  const loadedAtIso = kind === "refresh" ? normalizeLoadedAt(loadedAt) : null;
+  const loadedAtLine = loadedAtIso !== null ? (
+    <>Showing data from <DateText value={loadedAtIso} withTime />.</>
   ) : undefined;
+
+  const hasDescription =
+    description !== undefined
+    && description !== null
+    && description !== false
+    && (typeof description !== "string" || description.trim() !== "");
 
   let bannerDescription: ReactNode;
   if (kind === "denied") {
-    bannerDescription = description ?? `Ask ${grantedBy ?? "an administrator of this workspace"} for access.`;
+    bannerDescription = hasDescription
+      ? description
+      : `Ask ${grantedBy ?? "an administrator of this workspace"} for access.`;
   } else if (kind === "refresh") {
-    const hasDescription = description !== undefined && description !== null && description !== false && description !== "";
     if (hasDescription && loadedAtLine) {
       bannerDescription = <>{description} {loadedAtLine}</>;
     } else {
       bannerDescription = hasDescription ? description : loadedAtLine;
     }
   } else {
-    bannerDescription = description;
+    bannerDescription = hasDescription ? description : undefined;
   }
 
   const retryButton = onRetry ? (
