@@ -15700,7 +15700,7 @@
         "file": "tests-okta.json",
         "test": "okta-admin-mfa"
       },
-      "review": "Evidences that every Okta admin has an active second factor and that the accounts holding admin roles match the operator's roster. For the EU and UK packs, administrator MFA directly evidences NIS2 multi-factor and privileged-account authentication (ART-21(2)(j), CIR-11.3.2, CIR-11.7.1), DORA strong authentication (RTS-1774-ART-21, RTS-1774-ART-33), UK GDPR Article 32 and Cyber Essentials cloud MFA (CE-4.4).",
+      "review": "Evidences that every active Okta administrator in the roster has an active second factor enrolled, that the Admin Console authentication policy requires two factors for them, and that the accounts holding admin roles match the operator's confirmed roster. For the EU and UK packs, administrator MFA directly evidences NIS2 multi-factor and privileged-account authentication (ART-21(2)(j), CIR-11.3.2, CIR-11.7.1), DORA strong authentication (RTS-1774-ART-21, RTS-1774-ART-33), UK GDPR Article 32 and Cyber Essentials cloud MFA (CE-4.4).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
