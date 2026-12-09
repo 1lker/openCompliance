@@ -59,13 +59,19 @@ function isInvalidPeriod(error: unknown): boolean {
 
 function missingSummary(person: HrPersonResult): string | null {
   if (person.missingFields.length === 0) return null;
-  const labels = person.missingFields.map((field) => {
-    if (field === "status" && person.sourceStatus.trim() !== "") {
-      return `unrecognized status (${person.sourceStatus})`;
-    }
-    return MISSING_FIELD_LABELS[field];
-  });
-  return `Missing ${labels.join(", ")}`;
+  const sourceStatus = person.sourceStatus.trim();
+  const hasUnrecognizedStatus = person.missingFields.includes("status") && sourceStatus !== "";
+  const missingLabels = person.missingFields
+    .filter((field) => !(field === "status" && hasUnrecognizedStatus))
+    .map((field) => MISSING_FIELD_LABELS[field]);
+  const parts: string[] = [];
+  if (hasUnrecognizedStatus) {
+    parts.push(`Unrecognized status (${sourceStatus})`);
+  }
+  if (missingLabels.length > 0) {
+    parts.push(`Missing ${missingLabels.join(", ")}`);
+  }
+  return parts.join("; ");
 }
 
 function personDisplayName(person: { workEmail: string | null; id: string }): ReactNode {
