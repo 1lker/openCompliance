@@ -5,7 +5,7 @@ import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { openCheckSearch } from "../evidence/route";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isEvidenceRequestsRoute } from "../evidence-register/route";
-import { hrefForViewSearch, viewSearchForLocation } from "../routes/paths";
+import { hrefForViewSearch, isUnknownWorkspaceLocation, viewSearchForLocation } from "../routes/paths";
 import {
   canonicalViewSearch,
   listSearchWithoutPeek,
@@ -60,6 +60,23 @@ export type NavigateSearchOptions = {
 
 type RouteTarget = { pathname: string; key: string };
 
+type WorkspaceLocationState = {
+  pathname: string;
+  rawSearch: string;
+  search: string;
+  notFound: boolean;
+};
+
+function readLocationState(location: { pathname: string; search: string }): WorkspaceLocationState {
+  const { pathname, search: rawSearch } = location;
+  return {
+    pathname,
+    rawSearch,
+    search: locationViewSearch(location),
+    notFound: isUnknownWorkspaceLocation(pathname, rawSearch),
+  };
+}
+
 function routeTargetForSearch(search: string): RouteTarget {
   const url = new URL(hrefForViewSearch(search), window.location.origin);
   return { pathname: url.pathname, key: normalizedSearchKey(search) };
@@ -76,13 +93,16 @@ export function useWorkspaceNavigation(
   role?: WorkspaceAccess["role"],
 ) {
   const router = useRouter();
-  const [search, setSearch] = useState(() => locationViewSearch(router.history.location));
+  const [locationState, setLocationState] = useState<WorkspaceLocationState>(() => readLocationState(router.history.location));
+  const { pathname, rawSearch, search, notFound } = locationState;
+  const locationHref = `${pathname}${rawSearch}`;
   const [navRevision, setNavRevision] = useState(0);
   const [restoreSelectionFocus, setRestoreSelectionFocus] = useState(false);
 
   const searchRef = useRef(search);
-  searchRef.current = search;
-  const pathnameRef = useRef(router.history.location.pathname);
+  const pathnameRef = useRef(pathname);
+  const rawSearchRef = useRef(rawSearch);
+  const notFoundRef = useRef(notFound);
   const navRevisionRef = useRef(navRevision);
   navRevisionRef.current = navRevision;
   /** The address a screen settles by dropping a parameter it has consumed; reaching it is not a new navigation. */
@@ -93,9 +113,9 @@ export function useWorkspaceNavigation(
   const pendingBackTargetRef = useRef<string | undefined>(undefined);
 
   const view = parseView(search);
-  const checkView = isCheckView(view);
-  const sessionView = isSessionView(view);
-  const protectedView = isProtectedView(view);
+  const checkView = !notFound && isCheckView(view);
+  const sessionView = notFound || isSessionView(view);
+  const protectedView = notFound || isProtectedView(view);
 
   const hasProtectedScopeRef = useRef(hasProtectedScope);
   hasProtectedScopeRef.current = hasProtectedScope;
@@ -123,12 +143,18 @@ export function useWorkspaceNavigation(
     }
   }, []);
 
-  const commitSearch = useCallback((nextPathname: string, nextSearch: string, fromPopState: boolean) => {
-    if (nextSearch === searchRef.current) {
-      if (!samePathname(pathnameRef.current, nextPathname)) {
+  const commitSearch = useCallback((nextPathname: string, nextRawSearch: string, nextSearch: string, fromPopState: boolean) => {
+    const prevNotFound = notFoundRef.current;
+    const nextNotFound = isUnknownWorkspaceLocation(nextPathname, nextRawSearch);
+    if (nextSearch === searchRef.current && prevNotFound === nextNotFound) {
+      if (!samePathname(pathnameRef.current, nextPathname) || rawSearchRef.current !== nextRawSearch) {
         pathnameRef.current = nextPathname;
+        rawSearchRef.current = nextRawSearch;
         pendingBackTargetRef.current = undefined;
         pendingPeekOriginRef.current = null;
+        if (nextNotFound) {
+          setLocationState({ pathname: nextPathname, rawSearch: nextRawSearch, search: nextSearch, notFound: true });
+        }
       } else {
         stampPendingPeekOrigin(nextPathname, nextSearch);
       }
@@ -140,33 +166,39 @@ export function useWorkspaceNavigation(
     } else {
       pendingPeekOriginRef.current = null;
     }
-    const settled = matchesRouteTarget(settledSearchRef.current, nextPathname, nextSearch);
+    const settled = !prevNotFound && !nextNotFound && matchesRouteTarget(settledSearchRef.current, nextPathname, nextSearch);
     settledSearchRef.current = undefined;
     const currentPathname = pathnameRef.current;
     const currentSearch = searchRef.current;
     const currentView = parseView(currentSearch);
     const nextView = parseView(nextSearch);
+    const prevScope = prevNotFound ? "not-found" : accessScope(currentSearch);
+    const nextScope = nextNotFound ? "not-found" : accessScope(nextSearch);
     const currentInfo = listSearchWithoutPeek(currentSearch);
     const nextInfo = listSearchWithoutPeek(nextSearch);
     const requiresFindingsVerification = nextView === "findings" && roleRef.current === "tester";
     const sameListPeekTransition =
       fromPopState
+      && !prevNotFound
+      && !nextNotFound
       && currentInfo.hasPeek
       && !nextInfo.hasPeek
       && !requiresFindingsVerification
       && samePathname(currentPathname, nextPathname)
       && normalizedSearchKey(currentInfo.listSearch) === normalizedSearchKey(nextInfo.listSearch)
-      && accessScope(nextSearch) === accessScope(currentSearch);
+      && nextScope === prevScope;
     pathnameRef.current = nextPathname;
+    rawSearchRef.current = nextRawSearch;
     searchRef.current = nextSearch;
-    setSearch(nextSearch);
+    notFoundRef.current = nextNotFound;
+    setLocationState({ pathname: nextPathname, rawSearch: nextRawSearch, search: nextSearch, notFound: nextNotFound });
     if (!hasProtectedScopeRef.current) {
-      if (nextView !== currentView) {
+      if (nextNotFound !== prevNotFound || nextView !== currentView) {
         onUnauthenticatedRef.current();
       }
       return;
     }
-    if (accessScope(nextSearch) !== accessScope(currentSearch)) {
+    if (nextScope !== prevScope) {
       onCrossBoundaryRef.current();
     } else if (settled || sameListPeekTransition || sameOpenEngagement(currentSearch, nextSearch)) {
       // The same view at a settled, same-list peek unwind, or same-engagement address: the session it verified still holds.
@@ -219,14 +251,19 @@ export function useWorkspaceNavigation(
 
     void router.navigate({ href, replace });
     router.history.flush();
-    commitSearch(router.history.location.pathname, locationViewSearch(router.history.location), false);
+    commitSearch(
+      router.history.location.pathname,
+      router.history.location.search,
+      locationViewSearch(router.history.location),
+      false,
+    );
   }, [commitSearch, router]);
 
   const onNavigateSearch = useCallback((nextSearch: string, options?: NavigateSearchOptions) => {
     const normalized = nextSearch === "" || nextSearch.startsWith("?") ? nextSearch : `?${nextSearch}`;
     const canonical = canonicalViewSearch(normalized);
     const target = routeTargetForSearch(canonical);
-    if (canonical === searchRef.current && samePathname(pathnameRef.current, target.pathname)) return;
+    if (!notFoundRef.current && canonical === searchRef.current && samePathname(pathnameRef.current, target.pathname)) return;
     if (options?.unwindPeek) {
       if (pendingBackTargetRef.current === target.key) return;
       const pending = pendingPeekOriginRef.current;
@@ -259,7 +296,12 @@ export function useWorkspaceNavigation(
 
   useEffect(
     () => router.history.subscribe(() =>
-      commitSearch(router.history.location.pathname, locationViewSearch(router.history.location), true),
+      commitSearch(
+        router.history.location.pathname,
+        router.history.location.search,
+        locationViewSearch(router.history.location),
+        true,
+      ),
     ),
     [commitSearch, router],
   );
@@ -270,7 +312,7 @@ export function useWorkspaceNavigation(
     event.preventDefault();
     const currentHref = `${router.history.location.pathname}${router.history.location.search}`;
     const targetCanonical = canonicalViewSearch(target.search);
-    if (target.href === currentHref && targetCanonical === searchRef.current) return;
+    if (!notFoundRef.current && target.href === currentHref && targetCanonical === searchRef.current) return;
     const targetUrl = new URL(target.href, window.location.origin);
     const currentInfo = listSearchWithoutPeek(searchRef.current);
     const targetInfo = listSearchWithoutPeek(targetCanonical);
@@ -298,6 +340,9 @@ export function useWorkspaceNavigation(
   return {
     search,
     view,
+    notFound,
+    notFoundRef,
+    locationHref,
     checkView,
     sessionView,
     protectedView,

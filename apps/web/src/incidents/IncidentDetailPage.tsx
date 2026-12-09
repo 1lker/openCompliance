@@ -984,10 +984,7 @@ export default function IncidentDetailPage({
     },
     onError: (failure) => {
       setUnpinningId(null);
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-        onAccessChange(failure);
-        return;
-      }
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) return;
       toast.failed("Could not remove incident from engagement.");
     },
   });

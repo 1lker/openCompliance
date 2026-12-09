@@ -279,6 +279,19 @@ test("activates a shipped pack, lists requirements with no control and maps a co
   expect(results.violations).toEqual([]);
 });
 
+test("a framework's requirements leave no closed Map control drawer in the page", async ({ page }) => {
+  await mockSession(page);
+  await mockPackRoutes(page, { isoActive: true, mapped: false, writes: [] });
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  await expect(page.getByRole("button", { name: "Map control", exact: true })).toBeEnabled();
+  const closedDrawer = page.getByRole("dialog", { name: "Map control", includeHidden: true });
+  await expect(closedDrawer).toHaveCount(0);
+  await page.getByRole("button", { name: "Map control", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Map control" })).toBeVisible();
+  await page.getByRole("dialog", { name: "Map control" }).getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(closedDrawer).toHaveCount(0);
+});
+
 test("maps a control from an unmapped citation with the requirement and control chosen for the user", async ({ page }) => {
   await mockSession(page);
   const state = { isoActive: true, mapped: false, writes: [] as unknown[] };

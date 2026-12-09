@@ -176,9 +176,9 @@ test("an operator gives an open item whose owner left a new owner, with severity
 
   await page.goto(`/?view=vendors&vendor=${vendor.id}`);
   const finding = page.getByRole("group", { name: "No breach notice window in the contract" });
-  await expect(finding.getByText("Needs a new owner")).toBeVisible();
-  await expect(finding.getByText("Omar Haddad")).toBeVisible();
-  await expect(finding.getByText("Left the workspace")).toBeVisible();
+  await expect(finding.getByText("No owner", { exact: true })).toBeVisible();
+  await expect(finding).not.toContainText("Omar Haddad");
+  await expect(finding.getByText(/Needs a new owner|Left the workspace|No longer an operator/)).toHaveCount(0);
   await expect(finding.getByRole("button", { name: "Open item" })).toHaveCount(0);
   const more = finding.getByRole("button", { name: "More actions for the remediation item" });
   await more.click();
@@ -207,24 +207,33 @@ test("an operator gives an open item whose owner left a new owner, with severity
   });
   expect(writes[0]).not.toHaveProperty("dueOn");
   await expect(finding.getByText("Omar Haddad")).toBeVisible();
+  await expect(finding.getByText("No owner", { exact: true })).toHaveCount(0);
   await expect(finding.getByText("Needs a new owner")).toHaveCount(0);
   await expect(finding.locator(":focus")).toContainText("Omar Haddad");
   await expectNoViolations(page, "#astryx-app-shell-main");
 });
 
-test("an owner who stays on as a reviewer reads as no longer an operator", async ({ page }) => {
+test("an open item whose former owner lost the operator role reads No owner without naming them", async ({ page }) => {
   await routeVendor(page, operator, () => ownerNowReviewer);
   await page.goto(`/?view=vendors&vendor=${vendor.id}`);
   const finding = page.getByRole("group", { name: "No breach notice window in the contract" });
-  await expect(finding.getByText("No longer an operator")).toBeVisible();
-  await expect(finding.getByText("Left the workspace")).toHaveCount(0);
+  await expect(finding.getByText("No owner", { exact: true })).toBeVisible();
+  await expect(finding).not.toContainText("Omar Haddad");
+  await expect(finding.getByText(/Needs a new owner|No longer an operator|Left the workspace/)).toHaveCount(0);
 });
 
-test("a reviewer sees the owner by name and nothing about their membership", async ({ page }) => {
+test("a reviewer sees No owner on an open unowned item and sees a fixed item's owner without membership details", async ({ page }) => {
   // The response names the owner without membership status for a reviewer.
-  await routeVendor(page, reviewer, () => ({ ...ownerNowReviewer, owner: { id: "omar", displayName: "Omar Haddad" } }));
+  let current: FindingRemediation = { ...ownerNowReviewer, owner: { id: "omar", displayName: "Omar Haddad" } };
+  await routeVendor(page, reviewer, () => current);
   await page.goto(`/?view=vendors&vendor=${vendor.id}`);
   const finding = page.getByRole("group", { name: "No breach notice window in the contract" });
+  await expect(finding.getByText("No owner", { exact: true })).toBeVisible();
+  await expect(finding).not.toContainText("Omar Haddad");
+  await expect(finding.getByText(/Needs a new owner|No longer an operator|Left the workspace/)).toHaveCount(0);
+
+  current = { ...ownerNowReviewer, status: "fixed", owner: { id: "omar", displayName: "Omar Haddad" } };
+  await page.reload();
   await expect(finding.getByText("Omar Haddad")).toBeVisible();
   await expect(finding.getByText(/No longer an operator|Left the workspace/)).toHaveCount(0);
 });
@@ -233,8 +242,8 @@ test("a link to a remediation item opens the vendor at that item", { tag: "@webk
   await routeVendor(page, operator, () => ownerLeft);
   await page.goto(`/?view=vendors&vendor=${vendor.id}&item=${opened.id}`);
   const finding = page.getByRole("group", { name: "No breach notice window in the contract" });
-  await expect(finding.getByText("Needs a new owner")).toBeVisible();
-  await expect(finding.locator(":focus")).toContainText("Needs a new owner");
+  await expect(finding.getByText("No owner", { exact: true })).toBeVisible();
+  await expect(finding.locator(":focus")).toContainText("No owner");
   // The status line takes focus for screen readers, but it is not a control, so it draws no ring.
   await expect(finding.locator(":focus")).toHaveCSS("outline-style", "none");
   await expect(page.getByRole("heading", { level: 1, name: vendor.name })).not.toBeFocused();
