@@ -555,6 +555,7 @@ fn branch_sql(kind: EvidenceCandidateItemKind, layout: QueryBindLayout) -> Strin
                       SELECT c.id, c.title, c.repository, c.checked_at, c.status
                       FROM checks c
                       WHERE c.workspace_id = $1
+                        AND c.tombstoned_at IS NULL
                         AND NOT EXISTS (
                             SELECT 1 FROM prowler_scan_findings pf
                             WHERE pf.workspace_id = $1 AND pf.check_id = c.id
@@ -973,6 +974,7 @@ fn branch_sql(kind: EvidenceCandidateItemKind, layout: QueryBindLayout) -> Strin
                             ON (rev.workspace_id, rev.control_id, rev.revision)
                              = (p.workspace_id, p.control_id, p.control_revision)
                           WHERE p.workspace_id = $1
+                            AND v.tombstoned_at IS NULL
                             AND (strpos(lower(d.title), lower(${p_search})) > 0
                                  OR strpos(lower(v.file_name), lower(${p_search})) > 0
                                  OR strpos(lower(COALESCE(rev.definition->>'title', ctrl.title)), lower(${p_search})) > 0)
@@ -1015,6 +1017,13 @@ fn branch_sql(kind: EvidenceCandidateItemKind, layout: QueryBindLayout) -> Strin
                                  p.document_id, p.document_version, p.evidence_on, p.pinned_at
                           FROM control_document_pins p
                           WHERE p.workspace_id = $1
+                            AND EXISTS (
+                                SELECT 1 FROM evidence_document_versions live_v
+                                WHERE live_v.workspace_id = p.workspace_id
+                                  AND live_v.document_id = p.document_id
+                                  AND live_v.version = p.document_version
+                                  AND live_v.tombstoned_at IS NULL
+                            )
                             {cursor}
                           ORDER BY p.pinned_at DESC, {key_expr} ASC
                           LIMIT $2
@@ -1025,6 +1034,7 @@ fn branch_sql(kind: EvidenceCandidateItemKind, layout: QueryBindLayout) -> Strin
                         ON v.workspace_id = $1
                        AND v.document_id = p.document_id
                        AND v.version = p.document_version
+                       AND v.tombstoned_at IS NULL
                       JOIN program_controls ctrl
                         ON ctrl.workspace_id = $1 AND ctrl.id = p.control_id
                       LEFT JOIN program_control_revisions rev

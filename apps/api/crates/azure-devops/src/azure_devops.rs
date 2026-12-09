@@ -15,7 +15,7 @@ pub mod test_support;
 mod tests;
 
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, btree_map::Entry},
     fmt, io,
     path::{Path, PathBuf},
     sync::Arc,
@@ -44,7 +44,10 @@ use self::{
         RunSettings,
         pr_approval::{self, ObservedPullRequest, RetrospectiveApproval},
     },
-    store::{Claim, KnownIdentityInput, RepositoryDecision, StoredConnection, StoredRepository},
+    store::{
+        Claim, KnownIdentityInput, ObservedPrAuthor, RepositoryDecision, StoredConnection,
+        StoredRepository,
+    },
 };
 use crate::{
     access::{self, AccessPolicy},
@@ -1294,68 +1297,6 @@ pub async fn run(
     };
     let current_repos = store::list_repositories_locked(&mut tx, &claim.workspace_id).await?;
 
-    // 325-48: Persist every provider identity read by the connector for this organisation so
-    // `POST /retrospective-approvals` can verify approver IDs against known org identities.
-    {
-        let mut known_identities: Vec<KnownIdentityInput<'_>> = Vec::new();
-        if let Ok(ref listing) = observed.user_entitlements {
-            for user in &listing.users {
-                known_identities.push(KnownIdentityInput {
-                    identity_id: Some(user.id.as_str()),
-                    principal_name: user.principal_name.as_deref(),
-                    mail_address: user.mail_address.as_deref(),
-                });
-            }
-        }
-        if let Ok(ref exp) = observed.collection_admins {
-            for member in &exp.members {
-                known_identities.push(KnownIdentityInput {
-                    identity_id: member
-                        .origin_id
-                        .as_deref()
-                        .or(member.application_id.as_deref()),
-                    principal_name: member.principal_name.as_deref(),
-                    mail_address: member.mail_address.as_deref(),
-                });
-            }
-        }
-        for obs in observed.repo_observations.values() {
-            if let Ok(ref prs) = obs.prs {
-                for observed_pr in prs {
-                    let pr = &observed_pr.pull_request;
-                    if let Some(ref creator) = pr.created_by {
-                        known_identities.push(KnownIdentityInput {
-                            identity_id: Some(creator.id.as_str()),
-                            principal_name: creator.unique_name.as_deref(),
-                            mail_address: None,
-                        });
-                    }
-                    if let Some(ref closer) = pr.closed_by {
-                        known_identities.push(KnownIdentityInput {
-                            identity_id: Some(closer.id.as_str()),
-                            principal_name: closer.unique_name.as_deref(),
-                            mail_address: None,
-                        });
-                    }
-                    if let Some(ref reviewers) = pr.reviewers {
-                        for reviewer in reviewers {
-                            if !reviewer.is_container.unwrap_or(false) {
-                                known_identities.push(KnownIdentityInput {
-                                    identity_id: reviewer.id.as_deref(),
-                                    principal_name: reviewer.unique_name.as_deref(),
-                                    mail_address: None,
-                                });
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if !known_identities.is_empty() {
-            store::record_known_identities(&mut tx, &claim.workspace_id, &known_identities).await?;
-        }
-    }
-
     let org_target = Target {
         id: stored.organization.clone(),
         name: stored.organization.clone(),
@@ -1573,6 +1514,8 @@ pub async fn run(
         .days(pr_approval::PARAM_RETRO_DAYS.key)
         .is_some();
 
+    let mut observed_pr_authors: BTreeMap<(String, i64), ObservedPrAuthor> = BTreeMap::new();
+
     for repo in current_repos
         .iter()
         .filter(|r| r.parsed_decision() == Some(RepositoryDecision::Selected))
@@ -1619,23 +1562,39 @@ pub async fn run(
                     serde_json::to_value(&fitted_judged).expect("JudgedRepoPrs serializes");
                 if let (Ok(observed_prs), Some(branch)) = (&obs.prs, production_branch.as_deref()) {
                     for observed_pr in observed_prs {
-                        store::record_pr_author(
-                            &mut tx,
-                            &claim.workspace_id,
-                            &repo.repository_id,
-                            observed_pr.pull_request.pull_request_id,
-                            observed_pr
-                                .pull_request
-                                .created_by
-                                .as_ref()
-                                .map(|c| c.id.as_str()),
-                            observed_pr
-                                .pull_request
-                                .created_by
-                                .as_ref()
-                                .and_then(|c| c.unique_name.as_deref()),
-                        )
-                        .await?;
+                        let pr_id = observed_pr.pull_request.pull_request_id;
+                        let created_by_id = observed_pr
+                            .pull_request
+                            .created_by
+                            .as_ref()
+                            .map(|c| c.id.trim())
+                            .filter(|v| !v.is_empty())
+                            .map(str::to_owned);
+                        let created_by_unique_name = observed_pr
+                            .pull_request
+                            .created_by
+                            .as_ref()
+                            .and_then(|c| c.unique_name.as_deref())
+                            .map(str::trim)
+                            .filter(|v| !v.is_empty())
+                            .map(str::to_owned);
+                        match observed_pr_authors.entry((repo.repository_id.clone(), pr_id)) {
+                            Entry::Occupied(mut entry) => {
+                                let existing = entry.get_mut();
+                                if created_by_id.is_some() {
+                                    existing.created_by_id = created_by_id;
+                                }
+                                if created_by_unique_name.is_some() {
+                                    existing.created_by_unique_name = created_by_unique_name;
+                                }
+                            }
+                            Entry::Vacant(entry) => {
+                                entry.insert(ObservedPrAuthor {
+                                    created_by_id,
+                                    created_by_unique_name,
+                                });
+                            }
+                        }
                     }
                     // 325-59: Advance per-repo checkpoint ONLY after a complete PR listing AND
                     // when emergency settings are configured so unjudgeable PRs are neither
@@ -1922,6 +1881,73 @@ pub async fn run(
             coverage: collection.coverage.state().as_str().to_owned(),
         });
         push_receipt_entry(&mut receipt_entries, result, judged_val.clone());
+    }
+
+    // Canonical evidence-retention lock order (`audit::evidence_retention::engine`): persist
+    // `people_records` tables (`PR.4` `azure_devops_identities`, then `PR.5`
+    // `azure_devops_pr_authors`, each sorted in ascending `COLLATE "C"` primary-key order) AFTER
+    // all `checks` (`L3(S, CR)`) writes and BEFORE `access_events` (`L3(S, AL)`).
+    {
+        let mut known_identities: Vec<KnownIdentityInput<'_>> = Vec::new();
+        if let Ok(ref listing) = observed.user_entitlements {
+            for user in &listing.users {
+                known_identities.push(KnownIdentityInput {
+                    identity_id: Some(user.id.as_str()),
+                    principal_name: user.principal_name.as_deref(),
+                    mail_address: user.mail_address.as_deref(),
+                });
+            }
+        }
+        if let Ok(ref exp) = observed.collection_admins {
+            for member in &exp.members {
+                known_identities.push(KnownIdentityInput {
+                    identity_id: member
+                        .origin_id
+                        .as_deref()
+                        .or(member.application_id.as_deref()),
+                    principal_name: member.principal_name.as_deref(),
+                    mail_address: member.mail_address.as_deref(),
+                });
+            }
+        }
+        for obs in observed.repo_observations.values() {
+            if let Ok(ref prs) = obs.prs {
+                for observed_pr in prs {
+                    let pr = &observed_pr.pull_request;
+                    if let Some(ref creator) = pr.created_by {
+                        known_identities.push(KnownIdentityInput {
+                            identity_id: Some(creator.id.as_str()),
+                            principal_name: creator.unique_name.as_deref(),
+                            mail_address: None,
+                        });
+                    }
+                    if let Some(ref closer) = pr.closed_by {
+                        known_identities.push(KnownIdentityInput {
+                            identity_id: Some(closer.id.as_str()),
+                            principal_name: closer.unique_name.as_deref(),
+                            mail_address: None,
+                        });
+                    }
+                    if let Some(ref reviewers) = pr.reviewers {
+                        for reviewer in reviewers {
+                            if !reviewer.is_container.unwrap_or(false) {
+                                known_identities.push(KnownIdentityInput {
+                                    identity_id: reviewer.id.as_deref(),
+                                    principal_name: reviewer.unique_name.as_deref(),
+                                    mail_address: None,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if !known_identities.is_empty() {
+            store::record_known_identities(&mut tx, &claim.workspace_id, &known_identities).await?;
+        }
+        if !observed_pr_authors.is_empty() {
+            store::record_pr_authors(&mut tx, &claim.workspace_id, &observed_pr_authors).await?;
+        }
     }
 
     let receipt = Receipt {

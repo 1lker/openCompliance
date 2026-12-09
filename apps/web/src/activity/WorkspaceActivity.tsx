@@ -43,6 +43,7 @@ import {
   eventActor,
   eventKindLabel,
   isSystemActor,
+  systemActorLabel,
 } from "./eventLabels";
 import {
   ACTIVITY_RECORD_TYPES,
@@ -722,7 +723,7 @@ export default function WorkspaceActivity({
   if (parsed.reads === "include") activeFilterSummaryParts.push("all events including views");
   if (parsed.actors.length > 0) {
     activeFilterSummaryParts.push(
-      `actor: ${parsed.actors.map((id) => actorLabelMap.get(id) ?? (id === "system" ? "System" : UNKNOWN_MEMBER_LABEL)).join(", ")}`,
+      `actor: ${parsed.actors.map((id) => actorLabelMap.get(id) ?? systemActorLabel(id) ?? UNKNOWN_MEMBER_LABEL).join(", ")}`,
     );
   }
   if (parsed.recordType) {

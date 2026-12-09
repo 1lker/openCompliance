@@ -228,6 +228,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/{id}/checks/{check_id}/revisions/{digest}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["withdrawAuditCheckRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}/complete": {
         parameters: {
             query?: never;
@@ -340,6 +356,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/{id}/export-restrictions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateAuditEngagementExportRestrictions"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}/exports": {
         parameters: {
             query?: never;
@@ -430,6 +462,22 @@ export interface paths {
         get: operations["downloadAuditExternalReportFile"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["withdrawAuditExternalReport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1166,6 +1214,22 @@ export interface paths {
         get: operations["listReceiptControlLinks"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/checks/{id}/revisions/{digest}/redactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listCheckRevisionRedactions"];
+        put?: never;
+        post: operations["createCheckRevisionRedaction"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4372,6 +4436,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/data-subject-requests/{id}/erasure/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, and `gitlab_retrospective_approval:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
+        post: operations["executeDataSubjectRequestErasure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/data-subject-requests/{id}/events": {
         parameters: {
             query?: never;
@@ -4588,6 +4669,54 @@ export interface paths {
             cookie?: never;
         };
         get: operations["downloadEvidenceDocumentVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/versions/{version}/redactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listDocumentVersionRedactions"];
+        put?: never;
+        post: operations["createDocumentVersionFileRedaction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/versions/{version}/redactions/text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createDocumentVersionTextRedaction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/versions/{version}/redactions/{redaction_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadDocumentVersionRedaction"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7465,6 +7594,135 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/retention/legal-holds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listLegalHolds"];
+        put?: never;
+        /** @description Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, and `gitlab_retrospective_approval:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
+        post: operations["placeLegalHold"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/retention/legal-holds/{id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["releaseLegalHold"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/retention/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getRetentionOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/retention/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["previewEvidenceRetention"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/retention/records/{evidence_class}/{record_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getRecordRetentionStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/retention/rules/{evidence_class}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateRetentionRule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/retention/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runEvidenceRetention"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/retention/tombstones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRetentionTombstones"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/session": {
         parameters: {
             query?: never;
@@ -8481,6 +8739,7 @@ export interface components {
             /** @description Title of the ISO/IEC 27001:2022 Statement of Applicability version an event is about. */
             iso27001SoaTitle?: string | null;
             kind: string;
+            lifecycleEvent?: null | components["schemas"]["LifecycleEventDetail"];
             managementReviewTitle?: string | null;
             /** @description The recorded member by display name. */
             member: components["schemas"]["PersonRef"];
@@ -8520,6 +8779,12 @@ export interface components {
             /** @description Stored report file a report file download read. */
             reportFileId?: string | null;
             restoreDrill?: null | components["schemas"]["ActivityRestoreDrill"];
+            /**
+             * Format: date-time
+             * @description Scheduled deletion date for this activity event when an `activity_log` retention rule is
+             *     configured.
+             */
+            retentionDueAt?: string | null;
             reviewer: null | components["schemas"]["PersonRef"];
             riskAcceptance?: null | components["schemas"]["ActivityRiskAcceptance"];
             /** @description The risk a risk acceptance event is about. */
@@ -9238,6 +9503,9 @@ export interface components {
             access: components["schemas"]["Member"];
             coveredBy: null | components["schemas"]["CoveringException"];
             exception: null | components["schemas"]["CheckException"];
+            /** @description True when the returned receipt payload is an immutable redacted derivative. */
+            redacted?: boolean;
+            redaction?: null | components["schemas"]["RedactionSummary"];
             /**
              * @description Connector remediation tasks following this check that an operator closed without proof while
              *     the connector was disconnected, oldest first.
@@ -9307,6 +9575,11 @@ export interface components {
              * @description Reviewers the operator removed.
              */
             removedReviewers: number;
+            /**
+             * @description Evidence record types restricted to redacted derivatives only in this engagement.
+             *     Omitted when empty to keep pre-restriction handoff exports byte-identical.
+             */
+            restrictedExportClasses?: components["schemas"]["RestrictedExportClass"][];
             /**
              * Format: int64
              * @description Selected checks, external reports, pinned policies, policy rosters, ISO 27001 Statements of
@@ -10277,6 +10550,11 @@ export interface components {
             message: string;
             requestedWorkspace: string;
         };
+        /**
+         * @description Kind of active holder preventing retention or DSR erasure from deleting a record.
+         * @enum {string}
+         */
+        BlockerKind: "control_pin" | "open_engagement" | "trust_center_publication" | "legal_hold" | "active_member" | "open_remediation";
         BreachAssessment: {
             /** Format: int64 */
             approximateDataSubjects: number | null;
@@ -10379,7 +10657,7 @@ export interface components {
          * @description What a route requires of an internal member.
          * @enum {string}
          */
-        Capability: "workspace_administration" | "program_management" | "contribution" | "approval" | "test_settings" | "privacy";
+        Capability: "workspace_administration" | "program_management" | "contribution" | "approval" | "test_settings" | "privacy" | "legal_hold";
         CaptureRequest: {
             /** Format: int32 */
             pullRequest: number;
@@ -10744,6 +11022,11 @@ export interface components {
         CheckDetail: {
             access?: null | components["schemas"]["Member"];
             check: components["schemas"]["Check"];
+            /**
+             * Format: date-time
+             * @description Scheduled deletion date under the `connector_receipts` retention rule, when configured.
+             */
+            retentionDueAt?: string | null;
         };
         CheckDraft: {
             citationState: components["schemas"]["CitationState"];
@@ -10834,6 +11117,13 @@ export interface components {
              */
             total: number;
         };
+        /** @description Response for `GET /api/checks/{id}/revisions/{digest}/redactions`. */
+        CheckRedactionListResponse: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            originalDigest: string;
+            redactions: components["schemas"]["RedactionRecord"][];
+        };
         CheckReview: {
             checkId: string;
             currentDisposition?: null | components["schemas"]["DispositionRevision"];
@@ -10871,6 +11161,11 @@ export interface components {
             id: string;
             provider?: null | components["schemas"]["ConnectorProvider"];
             repository: string;
+            /**
+             * Format: date-time
+             * @description Scheduled deletion date under the `connector_receipts` retention rule, when configured.
+             */
+            retentionDueAt?: string | null;
             selfReported?: null | components["schemas"]["SelfReportedSource"];
             status: components["schemas"]["CheckStatus"];
             title: string;
@@ -11966,6 +12261,8 @@ export interface components {
             /** @description Retained Prowler results, selected by exact control revision and included in the shared 50-item limit. */
             prowlerEvidenceSelections?: components["schemas"]["ProwlerEvidenceSelection"][];
             requestId: string;
+            /** @description Record types restricted to redacted derivatives only in this engagement (default empty). */
+            restrictedExportClasses?: components["schemas"]["RestrictedExportClass"][];
             /** @description Optional lead reviewer, an existing reviewer member. More reviewers are invited from the engagement. */
             reviewerMemberId?: string | null;
             /** @description Frozen Risk Assessment Snapshot IDs, included in the shared 50-item limit. */
@@ -11994,6 +12291,18 @@ export interface components {
             systemScopeEntryId?: string | null;
             testingNote?: string | null;
             title: string;
+        };
+        /** @description Request body for `POST /api/checks/{id}/revisions/{digest}/redactions`. */
+        CreateCheckRedactionRequest: {
+            memberId: string;
+            reason: string;
+            /**
+             * @description Non-empty field names or dot-separated paths masked in the receipt clone (bounded by the
+             *     request body limit). Protected fields (`id`, `status`, `rule`, `checkedAt`) are always preserved.
+             */
+            redactedFields: string[];
+            requestId: string;
+            workspaceId: string;
         };
         /** @description Body of a 409 from engagement creation or a change of its assurance. */
         CreateConflict: {
@@ -12369,6 +12678,17 @@ export interface components {
             kind: components["schemas"]["ScopeKind"];
             memberId: string;
             name: string;
+            requestId: string;
+            workspaceId: string;
+        };
+        /** @description Request body for `POST /api/documents/{id}/versions/{version}/redactions/text`. */
+        CreateTextDocumentRedactionRequest: {
+            memberId: string;
+            reason: string;
+            /** @description Non-empty literal terms masked case-insensitively with `"[REDACTED]"` (bounded by the request body limit). */
+            redactTerms: string[];
+            /** @description Non-empty field labels removed in this derivative (bounded by the request body limit). */
+            redactedFields: string[];
             requestId: string;
             workspaceId: string;
         };
@@ -12774,6 +13094,10 @@ export interface components {
             deadlineRuleSummary: string;
             /** Format: date */
             effectiveDueOnAtClose: string | null;
+            /** @description Targeted records retained during erasure execution together with their legal basis. */
+            erasureRetainedItems: components["schemas"]["DsrErasureRetainedItem"][];
+            /** @description Immutable digest tombstones created by executing erasure under this DSR. */
+            erasureTombstones: components["schemas"]["RetentionTombstone"][];
             events: components["schemas"]["DsrAuditEvent"][];
             eventsNextBefore: string | null;
             /** Format: int64 */
@@ -13258,6 +13582,11 @@ export interface components {
             purpose: string;
             scope: string;
         };
+        /**
+         * @description What triggered a deletion tombstone or retention run.
+         * @enum {string}
+         */
+        DeletionTrigger: "schedule" | "manual" | "dsr_erasure";
         Delivery: {
             /** Format: int32 */
             attempts: number;
@@ -14032,6 +14361,13 @@ export interface components {
             access: components["schemas"]["Member"];
             pin: components["schemas"]["DocumentPin"];
         };
+        /** @description Response for `GET /api/documents/{id}/versions/{version}/redactions`. */
+        DocumentRedactionListResponse: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            originalDigest: string;
+            redactions: components["schemas"]["RedactionRecord"][];
+        };
         DocumentUpload: {
             access: components["schemas"]["Member"];
             document: components["schemas"]["Document"];
@@ -14042,8 +14378,19 @@ export interface components {
             /** @description SHA-256 the server computed over the stored bytes, prefixed with sha256:. */
             digest: string;
             fileName: string;
+            /**
+             * Format: date-time
+             * @description Scheduled retention deletion date computed from the workspace retention rule, or `null`
+             *     when no rule is configured for uploaded documents.
+             */
+            retentionDueAt: string | null;
             /** Format: int64 */
             sizeBytes: number;
+            /**
+             * Format: date-time
+             * @description Timestamp when retention or DSR erasure deleted the stored bytes to a digest tombstone.
+             */
+            tombstonedAt: string | null;
             /** Format: date-time */
             uploadedAt: string;
             uploadedBy: components["schemas"]["PersonRef"];
@@ -14067,6 +14414,11 @@ export interface components {
             controlId: string;
             pinId: string;
         };
+        /**
+         * @description Optional download/read variant for engagement documents and checks.
+         * @enum {string}
+         */
+        DownloadVariant: "original" | "redacted";
         /**
          * @description Final decision recorded on a DPIA record.
          * @enum {string}
@@ -14226,6 +14578,36 @@ export interface components {
             resumedBy: null | components["schemas"]["PersonRef"];
             /** Format: date */
             resumedOn: string | null;
+        };
+        /** @description Payload of `409 retention_legal_basis_required` listing every held target missing a legal basis. */
+        DsrErasureBlockedError: {
+            blockedItems: components["schemas"]["DsrErasureBlockedItem"][];
+            error: components["schemas"]["ErrorCode"];
+        };
+        /** @description Blocked target missing a legal basis when executing DSR erasure. */
+        DsrErasureBlockedItem: {
+            blockers: components["schemas"]["RetentionBlocker"][];
+            evidenceClass: components["schemas"]["EvidenceRetentionClass"];
+            recordId: string;
+        };
+        /** @description Response for `POST /api/data-subject-requests/{id}/erasure/execute`. */
+        DsrErasureResultResponse: {
+            access: components["schemas"]["Member"];
+            dsrId: string;
+            retainedItems: components["schemas"]["DsrErasureRetainedItem"][];
+            tombstones: components["schemas"]["RetentionTombstone"][];
+        };
+        /** @description One targeted record retained during DSR erasure together with its blockers and legal basis. */
+        DsrErasureRetainedItem: {
+            evidenceClass: components["schemas"]["EvidenceRetentionClass"];
+            holdBlockers: components["schemas"]["RetentionBlocker"][];
+            id: string;
+            legalBasis: string;
+            originalDigest: string;
+            recordId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            recordedBy: components["schemas"]["PersonRef"];
         };
         /** @enum {string} */
         DsrEventKind: "created" | "edited" | "owner_changed" | "identity_updated" | "clock_paused" | "clock_resumed" | "deadline_extended" | "workflow_updated" | "closed" | "anonymised" | "engagement_selected" | "engagement_removed";
@@ -14544,6 +14926,12 @@ export interface components {
             recordedAt: string;
             selection: null | components["schemas"]["EngagementItemSelection"];
         };
+        /** @description Response for `PUT /api/audit-engagements/{id}/export-restrictions`. */
+        EngagementExportRestrictionsResponse: {
+            access: components["schemas"]["Member"];
+            engagementId: string;
+            restrictedExportClasses: components["schemas"]["RestrictedExportClass"][];
+        };
         EngagementIso27001SoaResponse: {
             access: components["schemas"]["Member"];
             iso27001Soa: components["schemas"]["Iso27001SoaHeader"];
@@ -14786,11 +15174,26 @@ export interface components {
         };
         /** @enum {string} */
         EntryStatus: "available" | "adopted" | "not_adopted";
+        /** @description One evidence record targeted by a DSR erasure execution. */
+        ErasureTarget: {
+            evidenceClass: components["schemas"]["EvidenceRetentionClass"];
+            /**
+             * @description Record identifier within `evidenceClass`: check ID (`connector_receipts`),
+             *     `<document_id>:v<version>` (`uploaded_documents`), `<event_id>` (`activity_log`), or under
+             *     `people_records`: `member:<member_id>`, `google_admin:<user_id>`, `hr_roster:<provider>`,
+             *     `azure_devops_identity:<identity_key>`, `azure_devops_pr_author:<repository_id>:<pr_id>`,
+             *     `bitbucket_identity:<user_uuid>`, `gitlab_identity:<project_id>:<username_lower>`,
+             *     `gitlab_mr_author:<project_id>:<mr_iid>`, or
+             *     `gitlab_retrospective_approval:<project_id>:<mr_iid>` (with deterministic `:sha256:<64-hex>`
+             *     compact form when a code-host key exceeds 256 characters or starts with `sha256:`).
+             */
+            recordId: string;
+        };
         /**
          * @description Every machine-readable error code returned by the Open Compliance API.
          * @enum {string}
          */
-        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "access_ended" | "access_unavailable" | "access_window_too_long" | "already_accepted" | "already_anonymised" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_selection_limit" | "automated_rule_unknown" | "aware_at_required" | "aws_account_mismatch" | "aws_assume_role_failed" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_devops_not_configured" | "azure_devops_rate_limited" | "azure_devops_run_in_progress" | "azure_devops_unavailable" | "azure_run_in_progress" | "backfill_scope_changed" | "bamboohr_run_in_progress" | "bitbucket_not_configured" | "bitbucket_rate_limited" | "bitbucket_run_in_progress" | "bitbucket_run_unavailable" | "bitbucket_scope_denied" | "bitbucket_seal_failed" | "bitbucket_token_refused" | "bitbucket_token_unreadable" | "bitbucket_unavailable" | "bitbucket_workspace_already_connected" | "bitbucket_workspace_not_found" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "cloudflare_run_in_progress" | "collection_paused" | "collection_unavailable" | "conflict" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_unchanged" | "corrective_action_required" | "credential_refused" | "credential_unreadable" | "crowdstrike_falcon_run_in_progress" | "csv_has_invalid_rows" | "custom_endpoint_not_allowed" | "datadog_run_in_progress" | "decision_reasoning_required" | "deel_run_in_progress" | "delay_reason_required" | "different_organization_connected" | "digitalocean_connection_changed" | "digitalocean_missing_account_scope" | "digitalocean_plan_restricted" | "digitalocean_run_in_progress" | "digitalocean_run_superseded" | "digitalocean_run_unavailable" | "digitalocean_seal_unavailable" | "digitalocean_target_changed" | "digitalocean_token_refused" | "digitalocean_token_unreadable" | "digitalocean_unavailable" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "encryption_secret_required" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_unavailable" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exclusion_rationale_required" | "exercise_flag_immutable" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "false_positive_already_decided" | "false_positive_pending" | "follow_up_already_completed" | "follow_up_resolved" | "framework_pack_not_active" | "github_code_refused" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "gitlab_base_url_forbidden" | "gitlab_plan_unavailable" | "gitlab_project_unreachable" | "gitlab_rate_limited" | "gitlab_run_failed" | "gitlab_run_in_progress" | "gitlab_scope_denied" | "gitlab_target_conflict" | "gitlab_token_file_unreadable" | "gitlab_token_refused" | "gitlab_token_scope_must_be_read_api_only" | "gitlab_token_unreadable" | "gitlab_unavailable" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "heroku_connection_changed" | "heroku_run_in_progress" | "heroku_run_superseded" | "heroku_run_unavailable" | "heroku_scope_missing" | "heroku_seal_unavailable" | "heroku_token_refused" | "heroku_token_unreadable" | "heroku_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "import_too_large" | "in_scope_from_before_retirement" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "intune_run_in_progress" | "invalid_access_window" | "invalid_audit_log_lookback_days" | "invalid_auditing_policy_confirmed" | "invalid_azure_devops_request" | "invalid_backfill_run" | "invalid_bitbucket_request" | "invalid_client_id" | "invalid_collection_window" | "invalid_control_list" | "invalid_credential_secret" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_endpoint_url" | "invalid_enterprise_manager_bounds" | "invalid_eol_warning_days" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_expiry_warning_days" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_gitlab_connection" | "invalid_gitlab_project" | "invalid_gitlab_project_decision" | "invalid_gitlab_schedule" | "invalid_google_consent" | "invalid_initial_backup_grace_hours" | "invalid_jumpcloud_connection" | "invalid_leaver_grace_days" | "invalid_lookback_days" | "invalid_max_absolute_session_timeout_seconds" | "invalid_max_backup_age_hours" | "invalid_max_credential_age_days" | "invalid_max_droplet_backup_age_days" | "invalid_max_finding_age_days" | "invalid_max_idle_session_timeout_seconds" | "invalid_max_microvm_token_lifetime_days" | "invalid_max_open_alert_age_days" | "invalid_max_pending_invitation_days" | "invalid_max_pending_invite_days" | "invalid_max_restore_test_age_days" | "invalid_max_scan_age_days" | "invalid_max_secret_age_days" | "invalid_max_secret_validity_hours" | "invalid_max_snapshot_age_hours" | "invalid_max_spaces_key_age_days" | "invalid_max_ssh_key_age_days" | "invalid_max_token_age_days" | "invalid_max_unused_secret_days" | "invalid_max_user_inactivity_days" | "invalid_max_volume_snapshot_age_days" | "invalid_min_admins" | "invalid_min_allowed_cidr_prefix_length" | "invalid_min_allowed_prefix_length" | "invalid_min_archive_months" | "invalid_min_cert_days_remaining" | "invalid_min_certificate_validity_days" | "invalid_min_ipv4_prefix_length" | "invalid_min_log_retention_days" | "invalid_min_org_owners" | "invalid_min_recovery_window_days" | "invalid_min_restore_window_days" | "invalid_min_rsa_key_bits" | "invalid_min_snapshot_retention_days" | "invalid_minimum_approver_count" | "invalid_minimum_tls_protocol" | "invalid_mongodb_atlas_request" | "invalid_observation" | "invalid_org_audit_log_lookback_days" | "invalid_organization" | "invalid_pack" | "invalid_pause_date" | "invalid_production_branch" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_required_approvals" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_retrospective_approval" | "invalid_retrospective_approval_reason" | "invalid_retrospective_approver" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_stale_credential_grace_days" | "invalid_state_transition" | "invalid_team_admin_bounds" | "invalid_tenant_id" | "invalid_test_setting" | "invalid_timestamp_order" | "invalid_verification_grace_hours" | "invalid_window" | "iso27001_no_adopted_controls" | "iso27001_soa_draft_already_exists" | "iso27001_soa_incomplete" | "iso27001_soa_justification_required" | "iso27001_soa_not_approved" | "iso27001_soa_not_draft" | "jamf_pro_run_in_progress" | "jira_run_in_progress" | "jumpcloud_api_key_refused" | "jumpcloud_api_key_unreadable" | "jumpcloud_missing_scope" | "jumpcloud_org_id_required" | "jumpcloud_organization_not_found" | "jumpcloud_run_in_progress" | "jumpcloud_run_unavailable" | "jumpcloud_seal_unavailable" | "jumpcloud_unavailable" | "kandji_run_in_progress" | "knowbe4_run_in_progress" | "last_operator" | "lead_reviewer_required" | "library_changed" | "linear_run_in_progress" | "link_already_ended" | "malformed_csv" | "managed_identity_config_is_operator_only" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_exists" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "microsoft_defender_endpoint_run_in_progress" | "migration_failed" | "missing_permission" | "missing_required_columns" | "mongodb_atlas_credentials_refused" | "mongodb_atlas_not_connected" | "mongodb_atlas_permission_denied" | "mongodb_atlas_plan_not_included" | "mongodb_atlas_rate_limited" | "mongodb_atlas_run_in_progress" | "mongodb_atlas_run_superseded" | "mongodb_atlas_run_unavailable" | "mongodb_atlas_seal_unavailable" | "mongodb_atlas_unavailable" | "netlify_run_in_progress" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_found" | "not_risk_owner" | "note_required" | "notifications_not_configured" | "okta_run_in_progress" | "onepassword_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "out_of_scope_reason_required" | "out_of_scope_reason_too_long" | "pack_edition_exists" | "pack_inactive" | "pagerduty_run_in_progress" | "pause_interval_overlaps" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_access_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_audience_group_exists" | "policy_audience_required" | "policy_distribution_due_date_required" | "policy_exclusion_already_active" | "policy_has_placeholders" | "policy_recipient_closed" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_not_in_force" | "policy_revision_unavailable" | "prompt_required" | "prowler_account_locked" | "prowler_account_managed_by_aws_connector" | "prowler_account_mismatch" | "prowler_account_not_configured" | "prowler_check_record_failed" | "prowler_count_overflow" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_report_empty" | "prowler_report_malformed" | "prowler_report_too_large" | "prowler_report_truncated" | "prowler_schema_mismatch" | "prowler_scope_mismatch" | "prowler_source_unavailable" | "prowler_storage_unavailable" | "prowler_suggestion_invalid" | "rate_limited" | "rationale_required" | "reason_required" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "render_connection_changed" | "render_org_audit_pair_required" | "render_org_audit_token_file_unreadable" | "render_org_audit_token_refused" | "render_owner_not_found" | "render_plan_not_included" | "render_rate_limited" | "render_run_in_progress" | "render_run_superseded" | "render_run_unavailable" | "render_scope_missing" | "render_seal_unavailable" | "render_token_file_unreadable" | "render_token_refused" | "render_unavailable" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "seal_failed" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_method_unavailable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_entries" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "suggestion_already_decided" | "suggestion_requirement_unmappable" | "supabase_run_in_progress" | "tenant_and_client_required" | "text_required" | "tier_required" | "token_seal_failed" | "token_unavailable" | "too_many_controls" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unsupported_for_provider" | "unsupported_media_type" | "unsupported_prowler_provider" | "unsupported_prowler_report" | "unsupported_prowler_version" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vercel_run_in_progress" | "vulnerability_already_open" | "vulnerability_not_open";
+        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "access_ended" | "access_unavailable" | "access_window_too_long" | "already_accepted" | "already_anonymised" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_record_withdrawn" | "audit_selection_limit" | "automated_rule_unknown" | "aware_at_required" | "aws_account_mismatch" | "aws_assume_role_failed" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_devops_not_configured" | "azure_devops_rate_limited" | "azure_devops_run_in_progress" | "azure_devops_unavailable" | "azure_run_in_progress" | "backfill_scope_changed" | "bamboohr_run_in_progress" | "bitbucket_not_configured" | "bitbucket_rate_limited" | "bitbucket_run_in_progress" | "bitbucket_run_unavailable" | "bitbucket_scope_denied" | "bitbucket_seal_failed" | "bitbucket_token_refused" | "bitbucket_token_unreadable" | "bitbucket_unavailable" | "bitbucket_workspace_already_connected" | "bitbucket_workspace_not_found" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "cloudflare_run_in_progress" | "collection_paused" | "collection_unavailable" | "conflict" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_unchanged" | "corrective_action_required" | "credential_refused" | "credential_unreadable" | "crowdstrike_falcon_run_in_progress" | "csv_has_invalid_rows" | "custom_endpoint_not_allowed" | "datadog_run_in_progress" | "decision_reasoning_required" | "deel_run_in_progress" | "delay_reason_required" | "different_organization_connected" | "digitalocean_connection_changed" | "digitalocean_missing_account_scope" | "digitalocean_plan_restricted" | "digitalocean_run_in_progress" | "digitalocean_run_superseded" | "digitalocean_run_unavailable" | "digitalocean_seal_unavailable" | "digitalocean_target_changed" | "digitalocean_token_refused" | "digitalocean_token_unreadable" | "digitalocean_unavailable" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_not_erasure" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "encryption_secret_required" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_tombstoned" | "evidence_unavailable" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exclusion_rationale_required" | "exercise_flag_immutable" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "false_positive_already_decided" | "false_positive_pending" | "follow_up_already_completed" | "follow_up_resolved" | "framework_pack_not_active" | "github_code_refused" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "gitlab_base_url_forbidden" | "gitlab_plan_unavailable" | "gitlab_project_unreachable" | "gitlab_rate_limited" | "gitlab_run_failed" | "gitlab_run_in_progress" | "gitlab_scope_denied" | "gitlab_target_conflict" | "gitlab_token_file_unreadable" | "gitlab_token_refused" | "gitlab_token_scope_must_be_read_api_only" | "gitlab_token_unreadable" | "gitlab_unavailable" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "heroku_connection_changed" | "heroku_run_in_progress" | "heroku_run_superseded" | "heroku_run_unavailable" | "heroku_scope_missing" | "heroku_seal_unavailable" | "heroku_token_refused" | "heroku_token_unreadable" | "heroku_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "import_too_large" | "in_scope_from_before_retirement" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "intune_run_in_progress" | "invalid_access_window" | "invalid_audit_log_lookback_days" | "invalid_auditing_policy_confirmed" | "invalid_azure_devops_request" | "invalid_backfill_run" | "invalid_bitbucket_request" | "invalid_client_id" | "invalid_collection_window" | "invalid_control_list" | "invalid_credential_secret" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_endpoint_url" | "invalid_enterprise_manager_bounds" | "invalid_eol_warning_days" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_expiry_warning_days" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_gitlab_connection" | "invalid_gitlab_project" | "invalid_gitlab_project_decision" | "invalid_gitlab_schedule" | "invalid_google_consent" | "invalid_initial_backup_grace_hours" | "invalid_jumpcloud_connection" | "invalid_leaver_grace_days" | "invalid_lookback_days" | "invalid_max_absolute_session_timeout_seconds" | "invalid_max_backup_age_hours" | "invalid_max_credential_age_days" | "invalid_max_droplet_backup_age_days" | "invalid_max_finding_age_days" | "invalid_max_idle_session_timeout_seconds" | "invalid_max_microvm_token_lifetime_days" | "invalid_max_open_alert_age_days" | "invalid_max_pending_invitation_days" | "invalid_max_pending_invite_days" | "invalid_max_restore_test_age_days" | "invalid_max_scan_age_days" | "invalid_max_secret_age_days" | "invalid_max_secret_validity_hours" | "invalid_max_snapshot_age_hours" | "invalid_max_spaces_key_age_days" | "invalid_max_ssh_key_age_days" | "invalid_max_token_age_days" | "invalid_max_unused_secret_days" | "invalid_max_user_inactivity_days" | "invalid_max_volume_snapshot_age_days" | "invalid_min_admins" | "invalid_min_allowed_cidr_prefix_length" | "invalid_min_allowed_prefix_length" | "invalid_min_archive_months" | "invalid_min_cert_days_remaining" | "invalid_min_certificate_validity_days" | "invalid_min_ipv4_prefix_length" | "invalid_min_log_retention_days" | "invalid_min_org_owners" | "invalid_min_recovery_window_days" | "invalid_min_restore_window_days" | "invalid_min_rsa_key_bits" | "invalid_min_snapshot_retention_days" | "invalid_minimum_approver_count" | "invalid_minimum_tls_protocol" | "invalid_mongodb_atlas_request" | "invalid_observation" | "invalid_org_audit_log_lookback_days" | "invalid_organization" | "invalid_pack" | "invalid_pause_date" | "invalid_production_branch" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_required_approvals" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_retrospective_approval" | "invalid_retrospective_approval_reason" | "invalid_retrospective_approver" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_stale_credential_grace_days" | "invalid_state_transition" | "invalid_team_admin_bounds" | "invalid_tenant_id" | "invalid_test_setting" | "invalid_timestamp_order" | "invalid_verification_grace_hours" | "invalid_window" | "iso27001_no_adopted_controls" | "iso27001_soa_draft_already_exists" | "iso27001_soa_incomplete" | "iso27001_soa_justification_required" | "iso27001_soa_not_approved" | "iso27001_soa_not_draft" | "jamf_pro_run_in_progress" | "jira_run_in_progress" | "jumpcloud_api_key_refused" | "jumpcloud_api_key_unreadable" | "jumpcloud_missing_scope" | "jumpcloud_org_id_required" | "jumpcloud_organization_not_found" | "jumpcloud_run_in_progress" | "jumpcloud_run_unavailable" | "jumpcloud_seal_unavailable" | "jumpcloud_unavailable" | "kandji_run_in_progress" | "knowbe4_run_in_progress" | "last_operator" | "lead_reviewer_required" | "legal_hold_already_released" | "library_changed" | "linear_run_in_progress" | "link_already_ended" | "malformed_csv" | "managed_identity_config_is_operator_only" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_exists" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "microsoft_defender_endpoint_run_in_progress" | "migration_failed" | "missing_permission" | "missing_required_columns" | "mongodb_atlas_credentials_refused" | "mongodb_atlas_not_connected" | "mongodb_atlas_permission_denied" | "mongodb_atlas_plan_not_included" | "mongodb_atlas_rate_limited" | "mongodb_atlas_run_in_progress" | "mongodb_atlas_run_superseded" | "mongodb_atlas_run_unavailable" | "mongodb_atlas_seal_unavailable" | "mongodb_atlas_unavailable" | "netlify_run_in_progress" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_found" | "not_risk_owner" | "note_required" | "notifications_not_configured" | "okta_run_in_progress" | "onepassword_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "out_of_scope_reason_required" | "out_of_scope_reason_too_long" | "pack_edition_exists" | "pack_inactive" | "pagerduty_run_in_progress" | "pause_interval_overlaps" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_access_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_audience_group_exists" | "policy_audience_required" | "policy_distribution_due_date_required" | "policy_exclusion_already_active" | "policy_has_placeholders" | "policy_recipient_closed" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_not_in_force" | "policy_revision_unavailable" | "prompt_required" | "prowler_account_locked" | "prowler_account_managed_by_aws_connector" | "prowler_account_mismatch" | "prowler_account_not_configured" | "prowler_check_record_failed" | "prowler_count_overflow" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_report_empty" | "prowler_report_malformed" | "prowler_report_too_large" | "prowler_report_truncated" | "prowler_schema_mismatch" | "prowler_scope_mismatch" | "prowler_source_unavailable" | "prowler_storage_unavailable" | "prowler_suggestion_invalid" | "rate_limited" | "rationale_required" | "reason_required" | "redacted_derivative_required" | "redaction_unchanged" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "render_connection_changed" | "render_org_audit_pair_required" | "render_org_audit_token_file_unreadable" | "render_org_audit_token_refused" | "render_owner_not_found" | "render_plan_not_included" | "render_rate_limited" | "render_run_in_progress" | "render_run_superseded" | "render_run_unavailable" | "render_scope_missing" | "render_seal_unavailable" | "render_token_file_unreadable" | "render_token_refused" | "render_unavailable" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retention_legal_basis_required" | "retention_run_in_progress" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "seal_failed" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_method_unavailable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_entries" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "suggestion_already_decided" | "suggestion_requirement_unmappable" | "supabase_run_in_progress" | "tenant_and_client_required" | "text_required" | "tier_required" | "token_seal_failed" | "token_unavailable" | "too_many_controls" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unredacted_export_restricted" | "unsupported_for_provider" | "unsupported_media_type" | "unsupported_prowler_provider" | "unsupported_prowler_report" | "unsupported_prowler_version" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vercel_run_in_progress" | "vulnerability_already_open" | "vulnerability_not_open";
         EvidenceAcceptance: {
             evidenceRequestId: string;
             /**
@@ -15340,6 +15743,50 @@ export interface components {
             submittedByMemberId: string;
         };
         /**
+         * @description Evidence classes governed by per-workspace retention rules and legal holds.
+         *
+         *     - `connector_receipts`: recorded connector checks (`checks`).
+         *     - `uploaded_documents`: uploaded evidence document versions (`<document_id>:v<version>`).
+         *     - `people_records`: deactivated workspace member profiles (`member:<member_id>`), Google
+         *       Workspace admin accounts (`google_admin:<user_id>`), HR rosters (`hr_roster:<provider>`), and
+         *       code-host identity records (`azure_devops_identity:<identity_key>`,
+         *       `azure_devops_pr_author:<repository_id>:<pull_request_id>`, `bitbucket_identity:<user_uuid>`,
+         *       `gitlab_identity:<project_id>:<username_lower>`,
+         *       `gitlab_mr_author:<project_id>:<merge_request_iid>`, and
+         *       `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`). When a code-host key
+         *       would push its plain record ID past `256` characters or begins with `sha256:`, the canonical
+         *       compact form replaces the text key segment with `sha256:<64-lowercase-hex>`.
+         *     - `activity_log`: workspace activity events (`<event_id>`).
+         * @enum {string}
+         */
+        EvidenceRetentionClass: "connector_receipts" | "uploaded_documents" | "people_records" | "activity_log";
+        /** @description Kept evidence retention and redaction bounds published in the OpenAPI contract. */
+        EvidenceRetentionLimits: {
+            /** @description Default item limit per bucket on `GET /api/retention/preview` (`30`). */
+            defaultPreviewLimit: number;
+            /** @description Maximum target or retained-legal-basis selections per DSR erasure request (`50`). */
+            maxErasureSelections: number;
+            /** @description Maximum item limit per bucket on `GET /api/retention/preview` (`100`). */
+            maxPreviewLimit: number;
+            /** @description Maximum character length of a retention or legal-hold `recordId` (`256`). */
+            maxRecordIdLen: number;
+            /**
+             * Format: int32
+             * @description Minimum configurable retention period in days (`1`). The column type (`integer`) and
+             *     timestamp representability bound the upper range.
+             */
+            minRetentionDays: number;
+            /** @description Cursor page size for legal holds, tombstones, and redaction lists (`30`). */
+            pageSize: number;
+            /**
+             * Format: int64
+             * @description Shared scheduler polling interval in seconds (`30`).
+             */
+            pollIntervalSeconds: number;
+            /** @description Root check fields that redaction always preserves (`["id", "status", "rule", "checkedAt"]`). */
+            protectedCheckFields: string[];
+        };
+        /**
          * @description The evidence fields of a control definition. All are absent on controls that declare no
          *     evidence type; such controls keep counting any evidence on their current revision.
          */
@@ -15507,6 +15954,14 @@ export interface components {
         };
         /** @enum {string} */
         ExceptionState: "pending" | "approved" | "rejected" | "expired" | "lapsed" | "undecidable";
+        /** @description Request body for `POST /api/data-subject-requests/{id}/erasure/execute`. */
+        ExecuteDsrErasureRequest: {
+            memberId: string;
+            requestId: string;
+            retainedLegalBases?: components["schemas"]["RetainedLegalBasisInput"][];
+            targets: components["schemas"]["ErasureTarget"][];
+            workspaceId: string;
+        };
         /** @enum {string} */
         ExerciseFilter: "exclude" | "only" | "include";
         ExportDsrRequest: {
@@ -16664,7 +17119,7 @@ export interface components {
             applicabilityStatement?: null | components["schemas"]["ApplicabilityStatementExport"];
             /** @description The audit team as the exporter sees it: current reviewers, and for operators removed ones too. */
             auditTeam: components["schemas"]["EngagementReviewer"][];
-            checks: components["schemas"]["SelectedCheck"][];
+            checks: components["schemas"]["HandoffCheck"][];
             /** @description Selected document versions. Each one's exact bytes are a file of the package, listed in its manifest. */
             documentVersions?: components["schemas"]["HandoffDocumentVersion"][];
             engagement: components["schemas"]["AuditEngagement"];
@@ -16689,7 +17144,14 @@ export interface components {
             /** @description Frozen dated policy acknowledgement rosters, each shipped as CSV and JSON inside the package. */
             policyRosters?: components["schemas"]["HandoffPolicyRoster"][];
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
-            reports: components["schemas"]["Report"][];
+            /**
+             * @description Ledger of redacted derivatives included in this package, linking each redacted digest to
+             *     its original digest and named redacted fields.
+             */
+            redactions?: components["schemas"]["HandoffRedactionEntry"][];
+            reports: components["schemas"]["HandoffReport"][];
+            /** @description Record types restricted to redacted derivatives only at export time. */
+            restrictedExportClasses?: components["schemas"]["RestrictedExportClass"][];
             /**
              * @description Selected frozen Risk Assessment Snapshots, newest first. People are named without their
              *     membership status.
@@ -16704,9 +17166,14 @@ export interface components {
             /** @description Frozen links on the selected statement whose exact receipt this engagement also selects. */
             statementReceiptLinks?: components["schemas"]["StatementReceiptLink"][];
         };
+        HandoffCheck: components["schemas"]["SelectedCheck"] | components["schemas"]["OmittedSelectedCheck"];
         HandoffDocumentVersion: components["schemas"]["SelectedDocumentVersion"] & {
-            /** @description Path of the exact bytes inside the package. Absent once access to the version was withdrawn. */
+            /** @description Path of the exact bytes inside the package. Absent once withdrawn or tombstoned. */
             file?: string | null;
+            /** @description Redacted derivative digest when `redacted` is true. */
+            redactedDigest?: string | null;
+            /** @description Named fields removed in this redacted derivative when `redacted` is true. */
+            redactedFields?: string[];
         };
         HandoffExport: {
             /** @description Where the engagement stood when the package was exported: completed, revoked or open. */
@@ -16758,6 +17225,23 @@ export interface components {
             /** Format: date-time */
             selectedAt: string;
         };
+        /**
+         * @description One immutable redacted derivative entry recorded in `handoff.json` and checked offline by
+         *     `verify-handoff`.
+         */
+        HandoffRedactionEntry: {
+            /** @description Path inside the ZIP archive for redacted document versions (`documents/...`). */
+            file?: string | null;
+            originalDigest: string;
+            reason: string;
+            /** @description `"<document_id>:v<version>"` or `"<check_id>"`. */
+            recordId: string;
+            redactedDigest: string;
+            redactedFields: string[];
+            /** @description `"document_version"` or `"check_receipt"`. */
+            targetKind: string;
+        };
+        HandoffReport: components["schemas"]["Report"] | components["schemas"]["WithdrawnHandoffReport"];
         /** @enum {string} */
         Health: "ok";
         HealthResponse: {
@@ -16964,11 +17448,11 @@ export interface components {
         /** @enum {string} */
         HistoryKind: "assigned" | "fixed" | "returned" | "verified" | "closed_without_proof";
         /**
-         * @description What keeps a document version: a control pin or evidence request submission, or an audit
-         *     engagement selection.
+         * @description What keeps a document version: a control pin or evidence request submission, an open audit
+         *     engagement selection, an active legal hold, or an active Trust Center publication.
          * @enum {string}
          */
-        HolderKind: "control" | "audit_engagement";
+        HolderKind: "control" | "audit_engagement" | "legal_hold" | "trust_center";
         /** @description One person of the roster. No personal email, address, birth date or pay is read. */
         HrPerson: {
             department: string | null;
@@ -18999,6 +19483,39 @@ export interface components {
             /** Format: int64 */
             userId: number;
         };
+        /** @description One legal hold (active or released) overriding retention until explicitly released. */
+        LegalHold: {
+            evidenceClass: components["schemas"]["EvidenceRetentionClass"];
+            id: string;
+            /** Format: date-time */
+            placedAt: string;
+            placedBy: components["schemas"]["PersonRef"];
+            reason: string;
+            /** @description Target record ID, or `null` for a class-wide legal hold. */
+            recordId: string | null;
+            releaseReason: string | null;
+            /** Format: date-time */
+            releasedAt: string | null;
+            releasedBy: null | components["schemas"]["PersonRef"];
+            title: string;
+        };
+        /** @description Response for `GET /api/retention/legal-holds`. */
+        LegalHoldPage: {
+            access: components["schemas"]["Member"];
+            canManageLegalHolds: boolean;
+            holds: components["schemas"]["LegalHold"][];
+            nextBefore: string | null;
+        };
+        /** @description Response for `POST /api/retention/legal-holds` and `POST /api/retention/legal-holds/{id}/release`. */
+        LegalHoldResponse: {
+            access: components["schemas"]["Member"];
+            hold: components["schemas"]["LegalHold"];
+        };
+        /**
+         * @description Filter for listing legal holds by lifecycle state.
+         * @enum {string}
+         */
+        LegalHoldStatusFilter: "active" | "released" | "all";
         LibraryEntry: {
             /** @description Identifier of the shipped automated rule that checks this control. */
             automatedRule?: string | null;
@@ -19047,6 +19564,13 @@ export interface components {
          * @enum {string}
          */
         Lifecycle: "planned" | "fieldwork" | "closed";
+        LifecycleEventDetail: {
+            evidenceClass?: string | null;
+            metadata: Record<string, never>;
+            reason?: string | null;
+            targetKind?: string | null;
+            targetRef?: string | null;
+        };
         /** @description A Linear user account identity (immutable `id` plus display `name`; email is never stored). */
         LinearActor: {
             id: string;
@@ -19586,7 +20110,17 @@ export interface components {
             memberId: string;
             /** @description The presets of an internal member; empty for an external or deactivated member. */
             presets?: components["schemas"]["Preset"][];
+            /**
+             * Format: date-time
+             * @description Scheduled deletion date under the `people_records` retention rule for a deactivated member.
+             */
+            retentionDueAt?: string | null;
             role: null | components["schemas"]["Role"];
+            /**
+             * Format: date-time
+             * @description When personal profile fields were scrubbed to a retention tombstone.
+             */
+            tombstonedAt?: string | null;
         };
         /** @description Full assessment produced by [`assess`] and persisted inside the run's receipt. */
         MicrosoftDefenderEndpointAssessment: {
@@ -21167,6 +21701,21 @@ export interface components {
          * @enum {string}
          */
         OktaSourceError: "authentication" | "scope_denied" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response";
+        /**
+         * @description Marker emitted in `handoff.json` when a selected check was withdrawn or deleted under retention
+         *     so its payload is omitted while its immutable digest and withdrawal/tombstone metadata remain.
+         */
+        OmittedSelectedCheck: {
+            checkId: string;
+            evidenceRevisionDigest: string;
+            tombstoned?: boolean;
+            withdrawn?: boolean;
+            /** Format: date-time */
+            withdrawnAt?: string | null;
+            withdrawnByMemberId?: string | null;
+            withdrawnByName?: string | null;
+            withdrawnReason?: string | null;
+        };
         OneTimeCode: {
             /** @description Shown once. Only its digest is stored. */
             code: string;
@@ -22004,9 +22553,27 @@ export interface components {
             evidenceRevisionDigest: string;
             /** @enum {string} */
             kind: "check";
+            /** @description Original immutable revision digest when `redacted` is true. */
+            originalDigest?: string | null;
+            /** @description True when this check resolves to an immutable redacted derivative. */
+            redacted?: boolean;
+            redaction?: null | components["schemas"]["RedactionSummary"];
+            /** @description True when restricted export requires a redacted derivative and none exists yet. */
+            redactionMissing?: boolean;
             selfReported?: null | components["schemas"]["SelfReportedSource"];
-            /** @description The check's title in the pinned revision. */
+            /** @description The check's title in the pinned revision (or redacted payload when restricted). */
             title: string;
+            /**
+             * Format: date-time
+             * @description Set when retention or DSR erasure deleted the original receipt to a digest tombstone.
+             */
+            tombstonedAt?: string | null;
+            /** Format: date-time */
+            withdrawnAt?: string | null;
+            withdrawnBy?: null | components["schemas"]["PersonRef"];
+            withdrawnByMemberId?: string | null;
+            withdrawnByName?: string | null;
+            withdrawnReason?: string | null;
         } | {
             findingId: string;
             /** @enum {string} */
@@ -22016,6 +22583,32 @@ export interface components {
             revisionNumber: number;
             /** @description The title of the finding the report belongs to. */
             title: string;
+            /** Format: date-time */
+            withdrawnAt?: string | null;
+            withdrawnBy?: null | components["schemas"]["PersonRef"];
+            withdrawnByMemberId?: string | null;
+            withdrawnByName?: string | null;
+            withdrawnReason?: string | null;
+        };
+        /** @description Request body for `POST /api/retention/legal-holds`. */
+        PlaceLegalHoldRequest: {
+            evidenceClass: components["schemas"]["EvidenceRetentionClass"];
+            memberId: string;
+            reason: string;
+            /**
+             * @description Optional target record ID within `evidenceClass` (omit or `null` for a class-wide hold).
+             *     Formats: check ID (`connector_receipts`), `<document_id>:v<version>` (`uploaded_documents`),
+             *     `<event_id>` (`activity_log`), or for `people_records`: `member:<id>`, `google_admin:<uid>`,
+             *     `hr_roster:<provider>`, `azure_devops_identity:<key>`,
+             *     `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<user_uuid>`,
+             *     `gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,
+             *     `gitlab_retrospective_approval:<project_id>:<mr_iid>` (using `:sha256:<64-hex>` for long
+             *     code-host keys).
+             */
+            recordId?: string | null;
+            requestId: string;
+            title: string;
+            workspaceId: string;
         };
         /** @description The text still carries a placeholder of a starter policy template. */
         PlaceholdersNotFilled: {
@@ -23732,6 +24325,17 @@ export interface components {
             verifyRecoveryResult: components["schemas"]["RecoveryVerificationReport"];
             workspaceId: string;
         };
+        /** @description Response for `GET /api/retention/records/{evidence_class}/{record_id}/status`. */
+        RecordRetentionStatusResponse: {
+            access: components["schemas"]["Member"];
+            blockers: components["schemas"]["RetentionBlocker"][];
+            evidenceClass: components["schemas"]["EvidenceRetentionClass"];
+            recordId: string;
+            /** Format: date-time */
+            retentionDueAt: string | null;
+            /** Format: date-time */
+            tombstonedAt: string | null;
+        };
         RecordVendorReview: components["schemas"]["VendorRevisionBinding"] & {
             certificate?: null | components["schemas"]["CertificateInput"];
             decision: components["schemas"]["VendorReviewDecision"];
@@ -23811,6 +24415,47 @@ export interface components {
             privateEvidence: components["schemas"]["RecoveryPrivateEvidence"];
             transientSignIn: components["schemas"]["RecoveryTransientSignIn"];
         };
+        /** @description Complete metadata for one immutable redacted derivative record. */
+        RedactionRecord: {
+            checkId?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: components["schemas"]["PersonRef"];
+            documentId?: string | null;
+            /** Format: int32 */
+            documentVersion?: number | null;
+            evidenceRevisionDigest?: string | null;
+            id: string;
+            originalDigest: string;
+            reason: string;
+            redactedContentType?: string | null;
+            redactedDigest: string;
+            redactedFields: string[];
+            redactedFileName?: string | null;
+            /** Format: int64 */
+            redactedSizeBytes?: number | null;
+            targetKind: components["schemas"]["RedactionTargetKind"];
+        };
+        /** @description Response for creating a document or check redacted derivative. */
+        RedactionResponse: {
+            access: components["schemas"]["Member"];
+            redaction: components["schemas"]["RedactionRecord"];
+        };
+        /** @description Compact redaction metadata surfaced on engagement selections, check reads, and handoffs. */
+        RedactionSummary: {
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            originalDigest: string;
+            reason: string;
+            redactedDigest: string;
+            redactedFields: string[];
+        };
+        /**
+         * @description Target evidence type of an immutable redacted derivative.
+         * @enum {string}
+         */
+        RedactionTargetKind: "document_version" | "check_receipt";
         ReenterScopeEntry: {
             /** @description The latest, retired period this new period follows. */
             expectedPeriodId: string;
@@ -23907,6 +24552,13 @@ export interface components {
         RejectChangeRequest: {
             reason: string;
             requestId: string;
+        };
+        /** @description Request body for `POST /api/retention/legal-holds/{id}/release`. */
+        ReleaseLegalHoldRequest: {
+            memberId: string;
+            reason: string;
+            requestId: string;
+            workspaceId: string;
         };
         /**
          * @description A connector remediation task closed without proof while its connector was disconnected,
@@ -24914,11 +25566,153 @@ export interface components {
             access: components["schemas"]["Member"];
             drill: components["schemas"]["RestoreDrill"];
         };
+        /**
+         * @description Record types that an audit engagement can restrict to redacted derivatives only.
+         * @enum {string}
+         */
+        RestrictedExportClass: "document_versions" | "check_receipts";
         ResumeDsrClock: {
             memberId: string;
             /** Format: date */
             resumedOn: string;
             workspaceId: string;
+        };
+        /** @description Legal basis supplied by the privacy operator for a targeted record that is held or retained. */
+        RetainedLegalBasisInput: {
+            evidenceClass: components["schemas"]["EvidenceRetentionClass"];
+            legalBasis: string;
+            recordId: string;
+        };
+        /** @description One active holder blocking deletion of an evidence record. */
+        RetentionBlocker: {
+            id: string;
+            kind: components["schemas"]["BlockerKind"];
+            label: string;
+            reason: string | null;
+        };
+        /** @description One record past its retention date that will be skipped because at least one holder blocks it. */
+        RetentionHeldItem: {
+            blockers: components["schemas"]["RetentionBlocker"][];
+            evidenceClass: components["schemas"]["EvidenceRetentionClass"];
+            label: string;
+            recordId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: date-time */
+            retentionDueAt: string;
+        };
+        /** @description Response for `GET /api/retention/overview`. */
+        RetentionOverviewResponse: {
+            access: components["schemas"]["Member"];
+            /** Format: int64 */
+            activeHoldCount: number;
+            canConfigureRetention: boolean;
+            canManageLegalHolds: boolean;
+            lastRun: null | components["schemas"]["RetentionRunSummary"];
+            rules: components["schemas"]["RetentionRuleSummary"][];
+            /** Format: int64 */
+            tombstoneCount: number;
+        };
+        /** @description One record past its retention date with no active holder blocking deletion. */
+        RetentionPreviewItem: {
+            evidenceClass: components["schemas"]["EvidenceRetentionClass"];
+            label: string;
+            originalDigest: string;
+            recordId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: date-time */
+            retentionDueAt: string;
+        };
+        /** @description Response for `GET /api/retention/preview` (zero database writes). */
+        RetentionPreviewResponse: {
+            access: components["schemas"]["Member"];
+            eligible: components["schemas"]["RetentionPreviewItem"][];
+            /** Format: int64 */
+            eligibleCount: number;
+            /** Format: date-time */
+            evaluatedAt: string;
+            held: components["schemas"]["RetentionHeldItem"][];
+            /** Format: int64 */
+            heldCount: number;
+        };
+        /** @description Response for `PUT /api/retention/rules/{evidence_class}`. */
+        RetentionRuleResponse: {
+            access: components["schemas"]["Member"];
+            rule: components["schemas"]["RetentionRuleSummary"];
+            /** Format: int64 */
+            updatedRecordCount: number;
+        };
+        /** @description Configured retention schedule and summary metrics for one evidence class. */
+        RetentionRuleSummary: {
+            evidenceClass: components["schemas"]["EvidenceRetentionClass"];
+            /**
+             * Format: date-time
+             * @description Earliest scheduled deletion date among non-tombstoned records, or `null`.
+             */
+            nextDueAt: string | null;
+            /**
+             * Format: int64
+             * @description Number of non-tombstoned records currently tracked in this class.
+             */
+            recordCount: number;
+            /**
+             * Format: int32
+             * @description Configured retention period in days, or `null` when not set (no default period).
+             */
+            retentionDays: number | null;
+            /** Format: date-time */
+            updatedAt: string | null;
+            updatedBy: null | components["schemas"]["PersonRef"];
+        };
+        /** @description Response for `POST /api/retention/run`. */
+        RetentionRunResponse: {
+            access: components["schemas"]["Member"];
+            /** Format: int32 */
+            deletedCount: number;
+            /** Format: int32 */
+            heldCount: number;
+            run: components["schemas"]["RetentionRunSummary"];
+            tombstones: components["schemas"]["RetentionTombstone"][];
+        };
+        /** @description Summary of a completed manual or scheduled retention run (counts only; no deleted content). */
+        RetentionRunSummary: {
+            actor: components["schemas"]["PersonRef"];
+            /** Format: date-time */
+            completedAt: string;
+            /** Format: int32 */
+            deletedCount: number;
+            /** Format: int32 */
+            heldCount: number;
+            id: string;
+            reason: string | null;
+            /** Format: date-time */
+            startedAt: string;
+            summary: unknown;
+            trigger: components["schemas"]["DeletionTrigger"];
+        };
+        /** @description Immutable verifiable digest tombstone written when a record is deleted under retention or DSR erasure. */
+        RetentionTombstone: {
+            /** Format: date-time */
+            deletedAt: string;
+            deletedBy: components["schemas"]["PersonRef"];
+            deletionReason: string;
+            deletionTrigger: components["schemas"]["DeletionTrigger"];
+            dsrRequestId: string | null;
+            evidenceClass: components["schemas"]["EvidenceRetentionClass"];
+            id: string;
+            originalDigest: string;
+            recordId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: date-time */
+            retentionDueAt: string | null;
+        };
+        /** @description Response for `GET /api/retention/tombstones`. */
+        RetentionTombstonePage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            tombstones: components["schemas"]["RetentionTombstone"][];
         };
         RetirePolicy: {
             memberId: string;
@@ -25566,6 +26360,14 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        /** @description Request body for `POST /api/retention/run`. */
+        RunRetentionRequest: {
+            evidenceClass?: null | components["schemas"]["EvidenceRetentionClass"];
+            memberId: string;
+            reason?: string | null;
+            requestId: string;
+            workspaceId: string;
+        };
         ScheduleCadence: {
             /** Format: int32 */
             intervalMonths: number | null;
@@ -25894,18 +26696,30 @@ export interface components {
             checkId: string;
             coveredBy?: null | components["schemas"]["CoveringException"];
             exception?: null | components["schemas"]["CheckException"];
+            originalDigest?: string | null;
+            redacted?: boolean;
+            redactedDigest?: string | null;
+            redactedFields?: string[];
+            redaction?: null | components["schemas"]["RedactionSummary"];
             /**
              * @description Connector remediation tasks following this check that an operator closed without proof while
              *     the connector was disconnected, oldest first.
              */
             remediationClosuresWithoutProof?: components["schemas"]["RemediationClosureWithoutProof"][];
         };
-        /** @description The exact version and digest frozen when the engagement was created. */
+        /**
+         * @description The exact version and digest frozen when the engagement was created (or its immutable redacted
+         *     derivative when restricted export applies).
+         */
         SelectedDocumentVersion: {
             contentType: string;
             controlId: string;
-            /** @description SHA-256 frozen at selection, prefixed with sha256:. It stays after access is withdrawn. */
-            digest: string;
+            /**
+             * @description SHA-256 of the served bytes (frozen original, or redacted derivative digest when redacted),
+             *     or `null` for reviewers when the selection is withdrawn or awaiting redaction under
+             *     restricted export.
+             */
+            digest: string | null;
             documentId: string;
             documentTitle: string;
             /**
@@ -25914,9 +26728,21 @@ export interface components {
              */
             evidenceOn: string;
             fileName: string;
+            /** @description Original immutable SHA-256 digest when `redacted` is true. */
+            originalDigest?: string | null;
             pinId: string;
+            /** @description True when this selection resolves to an immutable redacted derivative. */
+            redacted?: boolean;
+            redaction?: null | components["schemas"]["RedactionSummary"];
+            /** @description True when restricted export requires a redacted derivative and none exists yet. */
+            redactionMissing?: boolean;
             /** Format: int64 */
             sizeBytes: number;
+            /**
+             * Format: date-time
+             * @description Set when retention or DSR erasure deleted the original stored bytes to a digest tombstone.
+             */
+            tombstonedAt?: string | null;
             /**
              * Format: date-time
              * @description When the server stored this version.
@@ -25934,8 +26760,11 @@ export interface components {
              * @description Set once an operator withdraws the reviewer's access to this version.
              */
             withdrawnAt: string | null;
+            withdrawnBy?: null | components["schemas"]["PersonRef"];
             withdrawnByMemberId: string | null;
             withdrawnByName: string | null;
+            /** @description Operator-supplied reason for withdrawing access to this version, if provided. */
+            withdrawnReason: string | null;
         };
         /** @description Pinned internal audit snapshot returned inside an audit engagement or handoff package. */
         SelectedInternalAudit: {
@@ -27396,6 +28225,13 @@ export interface components {
             verificationDone?: boolean | null;
             workspaceId: string;
         };
+        /** @description Request body for `PUT /api/audit-engagements/{id}/export-restrictions`. */
+        UpdateExportRestrictionsRequest: {
+            memberId: string;
+            reason: string;
+            restrictedExportClasses: components["schemas"]["RestrictedExportClass"][];
+            workspaceId: string;
+        };
         /** @enum {string} */
         UpdateField: "title" | "objective" | "scope";
         UpdateGovernanceCadence: {
@@ -27508,6 +28344,18 @@ export interface components {
             expectedChecks?: string[];
             expectedRegions?: string[];
             expectedServices?: string[];
+        };
+        /** @description Request body for `PUT /api/retention/rules/{evidence_class}`. */
+        UpdateRetentionRuleRequest: {
+            memberId: string;
+            reason?: string | null;
+            /**
+             * Format: int32
+             * @description Positive whole-number retention period in days (`>= 1`, bounded by column type and timestamp
+             *     representability), or `null` to clear the rule and keep indefinitely.
+             */
+            retentionDays?: number | null;
+            workspaceId: string;
         };
         UpdateRiskTreatmentItem: {
             controlId?: string | null;
@@ -28298,14 +29146,63 @@ export interface components {
         };
         /** @enum {string} */
         WindowStatus: "complete" | "incomplete";
+        /**
+         * @description Request body for `POST /api/audit-engagements/{id}/documents/{document_id}/versions/{version}/withdraw`.
+         *     `reason` is optional for backward compatibility with earlier callers; when provided it must
+         *     contain 1..=2000 non-whitespace characters.
+         */
+        WithdrawDocumentVersionRequest: components["schemas"]["EngagementActor"] & {
+            reason?: string | null;
+        };
+        /** @description Request body for withdrawing a shared check revision or external report from an engagement. */
+        WithdrawSharedRecordRequest: {
+            memberId: string;
+            reason: string;
+            requestId: string;
+            workspaceId: string;
+        };
         /** @description Request body to withdraw a published Trust Center document immediately. */
         WithdrawTrustCenterDocument: {
             memberId: string;
             workspaceId: string;
         };
+        /** @description Response for `POST /api/audit-engagements/{id}/checks/{check_id}/revisions/{digest}/withdraw`. */
+        WithdrawnCheckResponse: {
+            access: components["schemas"]["Member"];
+            checkId: string;
+            digest: string;
+            /** Format: date-time */
+            withdrawnAt: string;
+            withdrawnBy?: null | components["schemas"]["PersonRef"];
+            withdrawnByMemberId: string;
+            withdrawnByName: string | null;
+            withdrawnReason: string | null;
+        };
         WithdrawnDocumentVersion: {
             access: components["schemas"]["Member"];
             selection: components["schemas"]["SelectedDocumentVersion"];
+        };
+        WithdrawnHandoffReport: {
+            findingId: string;
+            reportId: string;
+            withdrawn: boolean;
+            /** Format: date-time */
+            withdrawnAt?: string | null;
+            withdrawnByMemberId?: string | null;
+            withdrawnByName?: string | null;
+            withdrawnReason?: string | null;
+        };
+        /** @description Response for `POST /api/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}/withdraw`. */
+        WithdrawnReportResponse: {
+            access: components["schemas"]["Member"];
+            findingId: string;
+            reportId: string;
+            /** Format: date-time */
+            withdrawnAt: string;
+            withdrawnBy?: null | components["schemas"]["PersonRef"];
+            withdrawnByMemberId: string;
+            withdrawnByName: string | null;
+            withdrawnReason: string | null;
         };
         /**
          * @description What the member does to complete one kind of work. The web renders it as the row's button.
@@ -29516,7 +30413,10 @@ export interface operations {
     };
     readAuditCheckRevision: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Optional variant (`original` or `redacted`); reviewers are refused unredacted originals on restricted engagements */
+                variant?: components["schemas"]["DownloadVariant"];
+            };
             header?: never;
             path: {
                 /** @description Audit engagement ID */
@@ -29530,13 +30430,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Exact check evidence selected for the engagement */
+            /** @description Exact check evidence (or its immutable redacted derivative when restricted) selected for the engagement */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["AuditCheckEvidence"];
+                };
+            };
+            /** @description Invalid variant query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Sign-in required; or a current session is required */
@@ -29548,7 +30457,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The route does not admit the member's role */
+            /** @description Check access was withdrawn or restricted to redacted derivatives only; refusal is logged in Activity; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29559,6 +30468,100 @@ export interface operations {
             };
             /** @description Check revision unavailable in this scope */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Original check receipt was tombstoned under retention, or a redacted derivative is required */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    withdrawAuditCheckRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+                /** @description Selected check ID */
+                check_id: string;
+                /** @description Selected evidence revision digest */
+                digest: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawSharedRecordRequest"];
+            };
+        };
+        responses: {
+            /** @description Auditor access to the selected check revision withdrawn, or idempotent replay for the same requestId; earlier handoffs stay immutable */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WithdrawnCheckResponse"];
+                };
+            };
+            /** @description Invalid input, requestId, or missing reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management capability or session binding required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement or selected check revision unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement is completed or requestId was already used for a different withdrawal */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Withdrawal could not be recorded */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -29755,7 +30758,10 @@ export interface operations {
     };
     downloadAuditDocumentVersion: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Optional variant (`original` or `redacted`); reviewers are refused unredacted originals on restricted engagements */
+                variant?: components["schemas"]["DownloadVariant"];
+            };
             header?: never;
             path: {
                 /** @description Audit engagement ID */
@@ -29769,7 +30775,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The selected version's bytes, matching the frozen digest, as an attachment */
+            /** @description The selected version's bytes (or its immutable redacted derivative when restricted) as an attachment */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -29778,7 +30784,7 @@ export interface operations {
                     "application/octet-stream": number[];
                 };
             };
-            /** @description Invalid document ID or version */
+            /** @description Invalid document ID, version, or variant */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -29796,7 +30802,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Access to this version was withdrawn, or it is another version of a selected document; the attempt is recorded; or the route does not admit the member's role */
+            /** @description Access to this version was withdrawn, restricted to redacted derivatives only, or another version was requested; the attempt is recorded; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29807,6 +30813,15 @@ export interface operations {
             };
             /** @description Engagement or document unavailable in this scope */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Original bytes were tombstoned under retention, or a redacted derivative is required and not yet prepared */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -29850,7 +30865,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["EngagementActor"];
+                "application/json": components["schemas"]["WithdrawDocumentVersionRequest"];
             };
         };
         responses: {
@@ -30061,7 +31076,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Signing is not set up on this server (handoff_signing_not_configured), or the signing key cannot be opened with the configured secret (handoff_signing_key_unreadable) */
+            /** @description Signing is not set up on this server (handoff_signing_not_configured), the signing key cannot be opened (handoff_signing_key_unreadable), or restricted export requires redacted derivatives that are not yet prepared (redacted_derivative_required) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -30080,6 +31095,87 @@ export interface operations {
                 };
             };
             /** @description Handoff or selected evidence unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateAuditEngagementExportRestrictions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateExportRestrictionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Engagement export restrictions updated and logged in Activity */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementExportRestrictionsResponse"];
+                };
+            };
+            /** @description Invalid input or missing reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management capability or session binding required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement is already completed or revoked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Export restrictions could not be updated */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -30275,7 +31371,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused; or the route does not admit the member's role */
+            /** @description Origin, actor binding, or withdrawn evidence record refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30494,7 +31590,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The route does not admit the member's role */
+            /** @description Report access was withdrawn; refusal is logged in Activity; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30548,7 +31644,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The route does not admit the member's role */
+            /** @description Report access was withdrawn; refusal is logged in Activity; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30577,6 +31673,91 @@ export interface operations {
             };
             /** @description Private document storage is not configured */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    withdrawAuditExternalReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+                /** @description External finding ID */
+                finding_id: string;
+                /** @description Selected external report ID */
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawSharedRecordRequest"];
+            };
+        };
+        responses: {
+            /** @description Auditor access to the selected external report withdrawn, or idempotent replay for the same requestId; earlier handoffs stay immutable */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WithdrawnReportResponse"];
+                };
+            };
+            /** @description Invalid input, requestId, or missing reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management capability or session binding required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement or selected report unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement is completed or requestId was already used for a different withdrawal */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Withdrawal could not be recorded */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -33246,7 +34427,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The route does not admit the member's role */
+            /** @description Check access was withdrawn (`audit_record_withdrawn`) or restricted to redacted derivatives only (`unredacted_export_restricted`) for this reviewer; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -34262,7 +35443,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The route does not admit the member's role */
+            /** @description Check access was withdrawn (`audit_record_withdrawn`) or restricted to redacted derivatives only (`unredacted_export_restricted`) for this reviewer; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -34669,7 +35850,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The route does not admit the member's role */
+            /** @description Check access restricted or withdrawn for this reviewer; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -34680,6 +35861,15 @@ export interface operations {
             };
             /** @description Check or revision unavailable in this scope */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Receipt was deleted under retention or DSR erasure; its digest tombstone remains */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -34761,6 +35951,171 @@ export interface operations {
                 };
             };
             /** @description Control links could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listCheckRevisionRedactions: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Check ID */
+                id: string;
+                /** @description Original evidence revision digest (sha256:...) */
+                digest: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 active immutable redacted derivatives for this check revision, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckRedactionListResponse"];
+                };
+            };
+            /** @description Invalid digest or page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role cannot list check redactions; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Check revision not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Redactions could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createCheckRevisionRedaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Check ID */
+                id: string;
+                /** @description Original evidence revision digest (sha256:...) */
+                digest: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCheckRedactionRequest"];
+            };
+        };
+        responses: {
+            /** @description Idempotent replay for the same requestId */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RedactionResponse"];
+                };
+            };
+            /** @description Immutable redacted check receipt stored without altering the original receipt */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RedactionResponse"];
+                };
+            };
+            /** @description Invalid request fields or digest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management capability or session binding required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Check revision not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Original receipt is tombstoned, requested fields produced no change, or requestId conflicts */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Redacted derivative could not be stored */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -49941,6 +51296,87 @@ export interface operations {
             };
         };
     };
+    executeDataSubjectRequestErasure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Data subject request ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExecuteDsrErasureRequest"];
+            };
+        };
+        responses: {
+            /** @description Erasure executed through the shared deletion-to-tombstone path; retained held records carry their recorded legal basis */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DsrErasureResultResponse"];
+                };
+            };
+            /** @description Invalid ID, targets, or legal basis input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Privacy capability or session binding required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Data subject request or targeted evidence record not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request closed, not an erasure request, held item missing legal basis (retention_legal_basis_required), already tombstoned, or requestId reused with different payload */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DsrErasureBlockedError"];
+                };
+            };
+            /** @description Erasure execution failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listDataSubjectRequestEvents: {
         parameters: {
             query?: {
@@ -51171,7 +52607,433 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Stored bytes were deleted under retention or DSR erasure; the digest tombstone remains */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description Stored bytes are missing or no longer match their hash */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Private document storage is not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listDocumentVersionRedactions: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+                /** @description Version number */
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 active immutable redacted derivatives for this document version, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentRedactionListResponse"];
+                };
+            };
+            /** @description Invalid document ID, version, or page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role cannot list document redactions; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Document version not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Redactions could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createDocumentVersionFileRedaction: {
+        parameters: {
+            query: {
+                /** @description Active workspace */
+                workspaceId: string;
+                /** @description Signed-in member */
+                memberId: string;
+                /** @description Idempotency key for this redaction */
+                requestId: string;
+                /** @description Redacted derivative file name */
+                fileName: string;
+                /** @description SHA-256 of the redacted bytes prefixed with sha256: */
+                sha256: string;
+                /** @description Comma-separated list of non-empty field names removed */
+                redactedFields: string;
+                /** @description Reason for creating this redacted derivative */
+                reason: string;
+            };
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+                /** @description Version number */
+                version: string;
+            };
+            cookie?: never;
+        };
+        /** @description Redacted derivative file bytes. Verified against the document allow-list and magic bytes. */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description Idempotent replay for the same requestId */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RedactionResponse"];
+                };
+            };
+            /** @description Immutable redacted derivative stored without altering the original */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RedactionResponse"];
+                };
+            };
+            /** @description Invalid metadata, empty file, or declared SHA-256 mismatch */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management capability or session binding required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Document version not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Original is tombstoned, bytes are unchanged from original, or requestId conflicts */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description File exceeds the configured size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description File type is not allowed or bytes do not match extension */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Redacted derivative could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Private document storage is not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createDocumentVersionTextRedaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+                /** @description Version number */
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTextDocumentRedactionRequest"];
+            };
+        };
+        responses: {
+            /** @description Idempotent replay for the same requestId */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RedactionResponse"];
+                };
+            };
+            /** @description Server-side redacted text/CSV derivative stored without altering the original */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RedactionResponse"];
+                };
+            };
+            /** @description Invalid request fields */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management capability or session binding required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Document version not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Original is tombstoned, no terms matched original text, or requestId conflicts */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Redacted text exceeds the workspace document size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only text/plain and text/csv originals support server-side text redaction */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Redacted derivative could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Private document storage is not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    downloadDocumentVersionRedaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+                /** @description Version number */
+                version: string;
+                /** @description Redaction derivative ID */
+                redaction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redacted derivative bytes as an attachment with redaction provenance headers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            /** @description Invalid ID or version */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role cannot download document redactions; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Redacted derivative not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Redacted derivative was tombstoned under retention or DSR erasure */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Stored redacted bytes are unavailable */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -66379,7 +68241,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No AWS account configured for workspace Prowler imports */
+            /** @description No AWS account configured for workspace Prowler imports, or scan source digest was previously tombstoned (evidence_tombstoned) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -67052,6 +68914,15 @@ export interface operations {
             };
             /** @description Scan import not found in this workspace */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Raw Prowler scan report was tombstoned under retention or DSR erasure */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -68350,6 +70221,626 @@ export interface operations {
                 };
             };
             /** @description Verification could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listLegalHolds: {
+        parameters: {
+            query?: {
+                /** @description Filter holds by status (default active) */
+                status?: components["schemas"]["LegalHoldStatusFilter"];
+                /** @description Optional filter by evidence class */
+                evidenceClass?: components["schemas"]["EvidenceRetentionClass"];
+                /** @description Copy nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 legal holds, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegalHoldPage"];
+                };
+            };
+            /** @description Invalid filter or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role cannot read legal holds; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Legal holds could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    placeLegalHold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaceLegalHoldRequest"];
+            };
+        };
+        responses: {
+            /** @description Idempotent replay for the same requestId */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegalHoldResponse"];
+                };
+            };
+            /** @description Legal hold placed, overriding retention until released */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegalHoldResponse"];
+                };
+            };
+            /** @description Invalid legal hold fields */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Legal hold capability required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace or targeted record not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID was already used for a different legal hold or targeted record is already tombstoned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Legal hold could not be placed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    releaseLegalHold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Legal hold ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseLegalHoldRequest"];
+            };
+        };
+        responses: {
+            /** @description Legal hold released with recorded reason, or idempotent replay for the same requestId */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegalHoldResponse"];
+                };
+            };
+            /** @description Invalid legal hold ID, requestId, or release reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Legal hold capability required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Legal hold not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Legal hold was already released or requestId was already used for a different release */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Legal hold could not be released */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getRetentionOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Per-class evidence retention rules, hold/tombstone totals, and latest run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionOverviewResponse"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role cannot read evidence retention settings; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Retention overview could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    previewEvidenceRetention: {
+        parameters: {
+            query?: {
+                /** @description Optional filter to one evidence class */
+                evidenceClass?: components["schemas"]["EvidenceRetentionClass"];
+                /** @description Maximum items returned per bucket (1..=100, default 30) */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read-only preview of records eligible for deletion vs skipped due to active holders */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionPreviewResponse"];
+                };
+            };
+            /** @description Invalid filter or limit */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role cannot read retention previews; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Retention preview could not be evaluated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getRecordRetentionStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Evidence retention class */
+                evidence_class: components["schemas"]["EvidenceRetentionClass"];
+                /** @description Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, or `gitlab_retrospective_approval:<project_id>:<mr_iid>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log) */
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scheduled retention date, tombstone timestamp, and active holders for the record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordRetentionStatusResponse"];
+                };
+            };
+            /** @description Invalid evidence class or record identifier */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role cannot read retention status; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Record not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Retention status could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateRetentionRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Evidence retention class to configure */
+                evidence_class: components["schemas"]["EvidenceRetentionClass"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRetentionRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description Retention rule updated and scheduled dates recalculated on existing records */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionRuleResponse"];
+                };
+            };
+            /** @description Invalid evidence class, retention days, or reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Privacy capability required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace does not match session */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Retention rule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runEvidenceRetention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunRetentionRequest"];
+            };
+        };
+        responses: {
+            /** @description Retention run completed, or idempotent replay for the same requestId */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionRunResponse"];
+                };
+            };
+            /** @description Invalid request fields */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Privacy capability required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace does not match session */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Another retention run is already in progress for this workspace, or requestId was already used for a different retention run */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Retention run failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listRetentionTombstones: {
+        parameters: {
+            query?: {
+                /** @description Optional filter by evidence class */
+                evidenceClass?: components["schemas"]["EvidenceRetentionClass"];
+                /** @description Copy nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 immutable deletion tombstones, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionTombstonePage"];
+                };
+            };
+            /** @description Invalid filter or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role cannot read retention tombstones; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Retention tombstones could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

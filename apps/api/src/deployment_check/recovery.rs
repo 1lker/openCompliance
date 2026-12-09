@@ -65,10 +65,15 @@ async fn read_snapshot() -> (Database, Option<(bool, Vec<String>)>) {
                  OR EXISTS (SELECT FROM access_codes)
                  OR EXISTS (SELECT FROM oidc_login_attempts),
                  ARRAY(SELECT artifact_digest FROM github_change_captures
-                       WHERE artifact_digest IS NOT NULL
+                       WHERE artifact_digest IS NOT NULL AND tombstoned_at IS NULL
                        UNION SELECT content_digest FROM evidence_document_versions
+                             WHERE tombstoned_at IS NULL
                        UNION SELECT content_digest FROM external_finding_report_files
-                       UNION SELECT source_sha256 FROM prowler_scan_imports)",
+                       UNION SELECT source_sha256 FROM prowler_scan_imports
+                             WHERE tombstoned_at IS NULL
+                       UNION SELECT redacted_content_digest FROM evidence_redactions
+                             WHERE redacted_content_digest IS NOT NULL
+                               AND tombstoned_at IS NULL)",
         )
         .fetch_one(&mut *tx)
         .await?;

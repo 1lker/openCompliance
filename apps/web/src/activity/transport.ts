@@ -1,5 +1,10 @@
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { isControlDate } from "../controls/transport";
+import {
+  isEvidenceRetentionClass,
+  SYSTEM_RETENTION_ACTOR,
+  type EvidenceRetentionClass,
+} from "../evidence-retention/types";
 import type { components, paths } from "../generated/schema";
 import { personOf } from "../people/personRecord";
 import { riskAcceptanceReasons, type RiskAcceptanceReason } from "../risk-register/acceptance";
@@ -39,6 +44,13 @@ type RecordTitle =
   | "ismsObjectiveTitle";
 type TestSettingDetail = "testRuleId" | "testTitle" | "testSetting" | "testSettingLabel" | "testSettingBefore" | "testSettingAfter";
 type DueDateChange = "previousDueOn" | "dueOn" | "dueChangeReason" | "evidenceRequestPrompt";
+export type ActivityLifecycleEvent = {
+  evidenceClass: EvidenceRetentionClass | null;
+  targetKind: string | null;
+  targetRef: string | null;
+  reason: string | null;
+  metadata: Record<string, unknown>;
+};
 
 export type SignInThrottleDetail = {
   scope: "source" | "member";
@@ -72,6 +84,8 @@ export type ActivityEvent = Omit<
   | "riskId"
   | "riskTitle"
   | "riskAcceptance"
+  | "retentionDueAt"
+  | "lifecycleEvent"
   | "restoreDrill"
   | "signInThrottle"
   | "incidentId"
@@ -158,6 +172,10 @@ export type ActivityEvent = Omit<
   riskId: string | null;
   riskTitle: string | null;
   riskAcceptance: RiskAcceptanceEventDetail | null;
+  /** Scheduled deletion date for this activity event when an `activity_log` retention rule is set. */
+  retentionDueAt: string | null;
+  /** Structured non-sensitive metadata for retention, hold, redaction, withdrawal and erasure events. */
+  lifecycleEvent: ActivityLifecycleEvent | null;
   /** Summarized sign-in throttling details (never contains access codes). */
   signInThrottle: SignInThrottleDetail | null;
   /** Restore drill details for `restore_drill_recorded`. */
@@ -244,6 +262,18 @@ export const trustCenterDocumentEventKinds: ReadonlySet<string> = new Set([
   "trust_center_document_withdrawn",
 ]);
 
+export const lifecycleEventKinds: ReadonlySet<string> = new Set([
+  "retention_rule_updated",
+  "retention_run_completed",
+  "legal_hold_placed",
+  "legal_hold_released",
+  "evidence_redacted",
+  "audit_export_restriction_updated",
+  "audit_record_withdrawn",
+  "audit_record_access_denied",
+  "dsr_erasure_executed",
+]);
+
 /** Audit team events whose item is the reviewer. */
 export const reviewerEventKinds: ReadonlySet<string> = new Set(["audit_reviewer_invited", "audit_reviewer_removed"]);
 
@@ -324,6 +354,10 @@ function decodeDocumentTarget(kind: string, { documentId, documentVersion }: Rec
     return { documentId: id, documentVersion: version };
   }
   throw new Error("Invalid activity document target");
+}
+
+function isActivityMemberId(value: unknown): value is string {
+  return value === SYSTEM_RETENTION_ACTOR || isValidId(value);
 }
 
 function decodePreviousMember(kind: string, { previousMemberId }: Record<string, unknown>): string | null {
@@ -469,7 +503,7 @@ function decodeEvent(value: unknown): ActivityEvent {
   if (!isRecord(value)) throw new Error("Invalid activity event");
   const { id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, applicabilityStatementId } = value;
   if (!isPositiveId(id) || !isTimestamp(recordedAt)
-    || typeof kind !== "string" || !isValidId(memberId)
+    || typeof kind !== "string" || !isActivityMemberId(memberId)
     || !isTargetId(checkId) || !isTargetId(externalFindingId) || !isTargetId(auditEngagementId) || !isTargetId(auditItemId)) {
     throw new Error("Invalid activity event");
   }
@@ -526,6 +560,9 @@ function decodeEvent(value: unknown): ActivityEvent {
     || checkId !== null || externalFindingId !== null)) {
     throw new Error("Invalid activity vendor target");
   }
+  if (lifecycleEventKinds.has(kind) && (checkId !== null || externalFindingId !== null || auditItemId !== null)) {
+    throw new Error("Invalid activity lifecycle target");
+  }
   return {
     id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, ...control, ...policy, ...document,
     applicabilityStatementId: typeof applicabilityStatementId === "string" ? applicabilityStatementId : null,
@@ -546,9 +583,35 @@ function decodeEvent(value: unknown): ActivityEvent {
     exceptionDecision,
     ...exceptionReason,
     ...risk,
+    retentionDueAt: decodeRetentionDueAt(value.retentionDueAt),
+    lifecycleEvent: decodeLifecycleEvent(value.lifecycleEvent),
     signInThrottle: decodeSignInThrottle(kind, value),
     restoreDrill: decodeRestoreDrill(value),
     ...decodeExtendedTargets(value),
+  };
+}
+
+function decodeRetentionDueAt(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (isTimestamp(value)) return value;
+  throw new Error("Invalid activity retention date");
+}
+
+function decodeLifecycleEvent(value: unknown): ActivityLifecycleEvent | null {
+  if (value === undefined || value === null) return null;
+  if (!isRecord(value) || !isRecord(value.metadata)) {
+    throw new Error("Invalid activity lifecycle detail");
+  }
+  const evidenceClass = optionalText(value.evidenceClass);
+  if (evidenceClass !== null && !isEvidenceRetentionClass(evidenceClass)) {
+    throw new Error("Invalid activity lifecycle evidence class");
+  }
+  return {
+    evidenceClass,
+    targetKind: optionalText(value.targetKind),
+    targetRef: optionalText(value.targetRef),
+    reason: optionalText(value.reason),
+    metadata: value.metadata,
   };
 }
 

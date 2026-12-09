@@ -218,6 +218,18 @@ pub const APPROVE: Admits = Admits::holding(Capability::Approval, Reach::Workspa
 pub const SET_TEST_SETTINGS: Admits = Admits::holding(Capability::TestSettings, Reach::Workspace);
 /// Privacy: reading restricted identifying requester details and managing data subject requests.
 pub const PRIVACY: Admits = Admits::holding(Capability::Privacy, Reach::Workspace);
+/// Legal hold: placing and releasing legal holds overriding evidence retention rules.
+pub const LEGAL_HOLD: Admits = Admits::holding(Capability::LegalHold, Reach::Workspace);
+/// Reads of evidence retention rules, previews, record statuses, legal holds, and tombstones.
+pub const READ_RETENTION: Admits = Admits {
+    internal: Internal::HoldingAny(&[
+        (Capability::Privacy, Reach::Workspace),
+        (Capability::LegalHold, Reach::Workspace),
+        (Capability::ProgramManagement, Reach::Workspace),
+        (Capability::WorkspaceAdministration, Reach::Workspace),
+    ]),
+    external: &[],
+};
 /// Reads of the data subject requests register: privacy holders read full records; other admitted
 /// internal operators read counts, status and pseudonymous references; external reviewers read
 /// only selected, pseudonymised rows in their open audit engagements.

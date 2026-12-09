@@ -1,6 +1,8 @@
 //! PostgreSQL storage, authorization scoping, restricted requester table isolation, retention
 //! anonymisation, and pseudonymised period exports for Data Subject Requests (IAN-97).
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use axum::http::StatusCode;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::{Value, json};
@@ -14,12 +16,13 @@ use super::{
     },
     types::{
         DataSubjectRequestDetail, DataSubjectRequestSummary, DsrAffectedSystem, DsrArt19Status,
-        DsrAuditEvent, DsrClockPause, DsrEventKind, DsrExportRow, DsrIntakeChannel, DsrOutcome,
+        DsrAuditEvent, DsrClockPause, DsrErasureBlockedError, DsrErasureBlockedItem,
+        DsrErasureRetainedItem, DsrEventKind, DsrExportRow, DsrIntakeChannel, DsrOutcome,
         DsrPauseReason, DsrPeriodExport, DsrProcessingRole, DsrQueueCounts, DsrQueueState,
         DsrRequesterType, DsrRightType, DsrSettings, DsrSystemExecutionStatus,
         DsrSystemExecutionUpdate, DsrTimelinessSummary, DsrVerificationStatus, DsrWorkflowSteps,
-        ListDsrQuery, RequesterDetails, RequesterDetailsInput, deadline_error, optional_text,
-        validate_date,
+        ErasureTarget, ListDsrQuery, RequesterDetails, RequesterDetailsInput,
+        RetainedLegalBasisInput, deadline_error, optional_text, validate_date,
     },
 };
 use crate::{
@@ -30,6 +33,16 @@ use crate::{
     config::DueSoonWindow,
     control_register::{PAGE_SIZE, TODAY_UTC},
     errors::{self, conflict, invalid, invalid_code, not_found},
+    evidence_retention::{
+        DeleteRecordOutcome, DeleteRecordParams, DeletionTrigger,
+        activity::{
+            EVENT_DSR_ERASURE_EXECUTED, LifecycleEvent, TARGET_DSR_ERASURE, record_lifecycle_event,
+        },
+        compute_original_digest, delete_record_to_tombstone,
+        engine::{TombstoneRow, lock_lifecycle_exclusive, lock_rule_shared},
+        evaluate_blockers, lookup_record,
+        types::{CanonicalLockKey, EvidenceRetentionClass, RetentionBlocker, RetentionTombstone},
+    },
     limits::TEXT_MAX,
     people::{self, PersonRef, person_json},
     route_guard::{Admits, Internal},
@@ -938,6 +951,10 @@ pub async fn load_detail(
         None
     };
 
+    let erasure_tombstones = load_dsr_tombstones(connection, &member.workspace_id, dsr_id).await?;
+    let erasure_retained_items =
+        load_dsr_retained_items(connection, &member.workspace_id, dsr_id).await?;
+
     let mut detail = DataSubjectRequestDetail {
         base,
         identity_verification_method,
@@ -967,6 +984,8 @@ pub async fn load_detail(
         events_total,
         events_next_before,
         requester_details,
+        erasure_tombstones,
+        erasure_retained_items,
     };
     people::as_seen_by(member.role, [&mut detail]);
     Ok(detail)
@@ -2523,5 +2542,509 @@ pub async fn build_period_export(
             on_time_rate_percent,
         },
         rows,
+    })
+}
+
+#[derive(FromRow)]
+struct RawRetainedItemRow {
+    id: String,
+    evidence_class: EvidenceRetentionClass,
+    record_id: String,
+    original_digest: String,
+    #[sqlx(json)]
+    hold_blockers: Vec<RetentionBlocker>,
+    legal_basis: String,
+    #[sqlx(json)]
+    recorded_by: PersonRef,
+    recorded_at: DateTime<Utc>,
+}
+
+impl From<RawRetainedItemRow> for DsrErasureRetainedItem {
+    fn from(row: RawRetainedItemRow) -> Self {
+        Self {
+            id: row.id,
+            evidence_class: row.evidence_class,
+            record_id: row.record_id,
+            original_digest: row.original_digest,
+            hold_blockers: row.hold_blockers,
+            legal_basis: row.legal_basis,
+            recorded_by: row.recorded_by,
+            recorded_at: row.recorded_at,
+        }
+    }
+}
+
+async fn load_dsr_tombstones(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    dsr_id: i64,
+) -> Result<Vec<RetentionTombstone>, AppError> {
+    let rows: Vec<TombstoneRow> = sqlx::query_as(&format!(
+        "SELECT t.id::text AS id, t.evidence_class, t.record_id, t.original_digest,
+                t.recorded_at, t.retention_due_at, t.deleted_at,
+                {deleted_by} AS deleted_by, t.deletion_trigger, t.deletion_reason,
+                t.dsr_request_id::text AS dsr_request_id
+         FROM evidence_retention_tombstones t
+         WHERE t.workspace_id = $1 AND t.dsr_request_id = $2
+         ORDER BY t.id DESC",
+        deleted_by = person_json("t.workspace_id", "t.deleted_by_member_id"),
+    ))
+    .bind(workspace_id)
+    .bind(dsr_id)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(rows.into_iter().map(Into::into).collect())
+}
+
+async fn load_tombstones_by_ids(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    ids: &[i64],
+) -> Result<Vec<RetentionTombstone>, AppError> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let rows: Vec<TombstoneRow> = sqlx::query_as(&format!(
+        "SELECT t.id::text AS id, t.evidence_class, t.record_id, t.original_digest,
+                t.recorded_at, t.retention_due_at, t.deleted_at,
+                {deleted_by} AS deleted_by, t.deletion_trigger, t.deletion_reason,
+                t.dsr_request_id::text AS dsr_request_id
+         FROM evidence_retention_tombstones t
+         WHERE t.workspace_id = $1 AND t.id = ANY($2)
+         ORDER BY t.id ASC",
+        deleted_by = person_json("t.workspace_id", "t.deleted_by_member_id"),
+    ))
+    .bind(workspace_id)
+    .bind(ids)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(rows.into_iter().map(Into::into).collect())
+}
+
+async fn load_dsr_retained_items(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    dsr_id: i64,
+) -> Result<Vec<DsrErasureRetainedItem>, AppError> {
+    let rows: Vec<RawRetainedItemRow> = sqlx::query_as(&format!(
+        "SELECT i.id::text AS id, i.evidence_class, i.record_id, i.original_digest,
+                i.hold_blockers, i.legal_basis, {recorded_by} AS recorded_by, i.recorded_at
+         FROM dsr_erasure_retained_items i
+         WHERE i.workspace_id = $1 AND i.dsr_id = $2
+         ORDER BY i.id DESC",
+        recorded_by = person_json("i.workspace_id", "i.recorded_by_member_id"),
+    ))
+    .bind(workspace_id)
+    .bind(dsr_id)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(rows.into_iter().map(Into::into).collect())
+}
+
+async fn load_retained_items_by_ids(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    ids: &[i64],
+) -> Result<Vec<DsrErasureRetainedItem>, AppError> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let rows: Vec<RawRetainedItemRow> = sqlx::query_as(&format!(
+        "SELECT i.id::text AS id, i.evidence_class, i.record_id, i.original_digest,
+                i.hold_blockers, i.legal_basis, {recorded_by} AS recorded_by, i.recorded_at
+         FROM dsr_erasure_retained_items i
+         WHERE i.workspace_id = $1 AND i.id = ANY($2)
+         ORDER BY i.id ASC",
+        recorded_by = person_json("i.workspace_id", "i.recorded_by_member_id"),
+    ))
+    .bind(workspace_id)
+    .bind(ids)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(rows.into_iter().map(Into::into).collect())
+}
+
+pub struct ExecuteErasureOutcome {
+    pub tombstones: Vec<RetentionTombstone>,
+    pub retained_items: Vec<DsrErasureRetainedItem>,
+    pub candidate_digests: Vec<String>,
+}
+
+#[derive(FromRow)]
+struct DsrErasureRunRow {
+    request_digest: Vec<u8>,
+    #[sqlx(json)]
+    response: Value,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn execute_erasure(
+    connection: &mut PgConnection,
+    member: &Member,
+    dsr_id: i64,
+    request_id: &str,
+    request_digest: [u8; 32],
+    targets: &[ErasureTarget],
+    retained_legal_bases: &[RetainedLegalBasisInput],
+) -> Result<ExecuteErasureOutcome, AppError> {
+    let header = sqlx::query_as::<_, (Option<DateTime<Utc>>, Vec<String>)>(
+        "SELECT closed_at, request_types
+         FROM data_subject_requests
+         WHERE workspace_id = $1 AND id = $2
+         FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(dsr_id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+
+    if let Some(existing) = sqlx::query_as::<_, DsrErasureRunRow>(
+        "SELECT request_digest, response
+         FROM dsr_erasure_runs
+         WHERE workspace_id = $1 AND dsr_id = $2 AND actor_member_id = $3 AND request_id = $4",
+    )
+    .bind(&member.workspace_id)
+    .bind(dsr_id)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    {
+        if existing.request_digest.as_slice() != request_digest.as_slice() {
+            return Err(conflict(ErrorCode::RequestIdReused));
+        }
+        let tombstone_ids: Vec<i64> = existing
+            .response
+            .get("tombstoneIds")
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|v| {
+                        v.as_i64()
+                            .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let retained_ids: Vec<i64> = existing
+            .response
+            .get("retainedItemIds")
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|v| {
+                        v.as_i64()
+                            .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let tombstones =
+            load_tombstones_by_ids(&mut *connection, &member.workspace_id, &tombstone_ids).await?;
+        let retained_items =
+            load_retained_items_by_ids(&mut *connection, &member.workspace_id, &retained_ids)
+                .await?;
+        return Ok(ExecuteErasureOutcome {
+            tombstones,
+            retained_items,
+            candidate_digests: Vec::new(),
+        });
+    }
+
+    if header.0.is_some() {
+        return Err(conflict(ErrorCode::RequestAlreadyClosed));
+    }
+    if !header
+        .1
+        .iter()
+        .any(|kind| kind == DsrRightType::Erasure.as_str())
+    {
+        return Err(conflict(ErrorCode::DsrNotErasure));
+    }
+
+    let locked: bool = sqlx::query_scalar(
+        "SELECT pg_try_advisory_xact_lock(hashtextextended('evidence-retention:' || $1, 0))",
+    )
+    .bind(&member.workspace_id)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if !locked {
+        return Err(conflict(ErrorCode::RetentionRunInProgress));
+    }
+
+    let target_keys: BTreeSet<(EvidenceRetentionClass, &str)> = targets
+        .iter()
+        .map(|target| (target.evidence_class, target.record_id.as_str()))
+        .collect();
+    if retained_legal_bases
+        .iter()
+        .any(|item| !target_keys.contains(&(item.evidence_class, item.record_id.as_str())))
+    {
+        return Err(invalid());
+    }
+
+    let retained_map: BTreeMap<(EvidenceRetentionClass, String), String> = retained_legal_bases
+        .iter()
+        .map(|item| {
+            (
+                (item.evidence_class, item.record_id.clone()),
+                item.legal_basis.clone(),
+            )
+        })
+        .collect();
+
+    // L2(X): serialize DSR erasure against concurrent legal hold placement across all targeted
+    // classes in deterministic EvidenceRetentionClass::ALL order.
+    let target_classes: Vec<EvidenceRetentionClass> =
+        targets.iter().map(|target| target.evidence_class).collect();
+    lock_lifecycle_exclusive(&mut *connection, &member.workspace_id, &target_classes)
+        .await
+        .map_err(errors::database_unavailable)?;
+
+    struct TargetPlan {
+        target: ErasureTarget,
+        blockers: Vec<RetentionBlocker>,
+        legal_basis: Option<String>,
+        lock_key: CanonicalLockKey,
+    }
+
+    let mut plans = Vec::with_capacity(targets.len());
+    let mut missing_legal_basis = Vec::new();
+
+    for target in targets {
+        let meta = lookup_record(
+            &mut *connection,
+            &member.workspace_id,
+            target.evidence_class,
+            &target.record_id,
+        )
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(not_found)?;
+
+        if meta.tombstoned_at.is_some() {
+            return Err(conflict(ErrorCode::EvidenceTombstoned));
+        }
+
+        let blockers = evaluate_blockers(
+            &mut *connection,
+            &member.workspace_id,
+            target.evidence_class,
+            &target.record_id,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+
+        let legal_basis = retained_map
+            .get(&(target.evidence_class, target.record_id.clone()))
+            .cloned();
+
+        if !blockers.is_empty() && legal_basis.is_none() {
+            missing_legal_basis.push(DsrErasureBlockedItem {
+                evidence_class: target.evidence_class,
+                record_id: target.record_id.clone(),
+                blockers,
+            });
+            continue;
+        }
+        plans.push(TargetPlan {
+            target: target.clone(),
+            blockers,
+            legal_basis,
+            lock_key: meta.lock_key,
+        });
+    }
+
+    if !missing_legal_basis.is_empty() {
+        return Err(AppError::with_payload(
+            StatusCode::CONFLICT,
+            ErrorCode::RetentionLegalBasisRequired,
+            DsrErasureBlockedError {
+                error: ErrorCode::RetentionLegalBasisRequired,
+                blocked_items: missing_legal_basis,
+            },
+        ));
+    }
+
+    let deletion_reason = format!("DSR #{dsr_id} erasure");
+    let mut tombstones = Vec::new();
+    let mut tombstone_ids: Vec<i64> = Vec::new();
+    let mut retained_items = Vec::new();
+    let mut retained_item_ids: Vec<i64> = Vec::new();
+    let mut candidate_digests = Vec::new();
+
+    // Sort targets by the shared CanonicalLockKey (class -> table -> raw DB PK tuple in
+    // COLLATE "C" / numeric ascending order) documented in `evidence_retention::engine`, so
+    // advisory/row lock ordering stays a DAG with `rules::update_rule`, retention runs,
+    // `set_evidence_retention_due_at`, and the `0162` code-host writers.
+    plans.sort_by(|a, b| a.lock_key.cmp(&b.lock_key));
+
+    let mut locked_rule_class: Option<EvidenceRetentionClass> = None;
+    for plan in plans {
+        if let Some(legal_basis) = plan.legal_basis {
+            let (original_digest, _, _) = compute_original_digest(
+                &mut *connection,
+                &member.workspace_id,
+                plan.target.evidence_class,
+                &plan.target.record_id,
+            )
+            .await
+            .map_err(errors::database_unavailable)?
+            .ok_or_else(not_found)?;
+
+            let row: RawRetainedItemRow = sqlx::query_as(&format!(
+                "INSERT INTO dsr_erasure_retained_items (
+                     workspace_id, dsr_id, evidence_class, record_id,
+                     original_digest, hold_blockers, legal_basis, recorded_by_member_id
+                 )
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                 ON CONFLICT (workspace_id, dsr_id, evidence_class, record_id)
+                 DO UPDATE SET
+                     original_digest = EXCLUDED.original_digest,
+                     hold_blockers = EXCLUDED.hold_blockers,
+                     legal_basis = EXCLUDED.legal_basis,
+                     recorded_by_member_id = EXCLUDED.recorded_by_member_id,
+                     recorded_at = statement_timestamp()
+                 RETURNING id::text AS id, evidence_class, record_id, original_digest,
+                           hold_blockers, legal_basis,
+                           {recorded_by} AS recorded_by, recorded_at",
+                recorded_by = person_json(
+                    "dsr_erasure_retained_items.workspace_id",
+                    "dsr_erasure_retained_items.recorded_by_member_id",
+                ),
+            ))
+            .bind(&member.workspace_id)
+            .bind(dsr_id)
+            .bind(plan.target.evidence_class)
+            .bind(&plan.target.record_id)
+            .bind(&original_digest)
+            .bind(sqlx::types::Json(&plan.blockers))
+            .bind(&legal_basis)
+            .bind(&member.member_id)
+            .fetch_one(&mut *connection)
+            .await
+            .map_err(errors::database_input)?;
+
+            let item: DsrErasureRetainedItem = row.into();
+            if let Ok(parsed_id) = item.id.parse::<i64>() {
+                retained_item_ids.push(parsed_id);
+            }
+            retained_items.push(item);
+        } else {
+            // Acquire L3(S, class) right before locking/deleting each class in phased ALL order so
+            // L3(S, ActivityLog) is never held while waiting on non-ActivityLog row locks.
+            if locked_rule_class != Some(plan.target.evidence_class) {
+                lock_rule_shared(
+                    &mut *connection,
+                    &member.workspace_id,
+                    &[plan.target.evidence_class],
+                )
+                .await
+                .map_err(errors::database_unavailable)?;
+                locked_rule_class = Some(plan.target.evidence_class);
+            }
+            let outcome = match delete_record_to_tombstone(
+                &mut *connection,
+                DeleteRecordParams {
+                    workspace_id: &member.workspace_id,
+                    evidence_class: plan.target.evidence_class,
+                    record_id: &plan.target.record_id,
+                    actor_member_id: &member.member_id,
+                    trigger: DeletionTrigger::DsrErasure,
+                    reason: &deletion_reason,
+                    dsr_request_id: Some(dsr_id),
+                    verify_due: false,
+                    check_blockers: true,
+                },
+            )
+            .await?
+            {
+                DeleteRecordOutcome::Deleted(outcome) => outcome,
+                DeleteRecordOutcome::AlreadyTombstoned | DeleteRecordOutcome::NoLongerDue => {
+                    return Err(conflict(ErrorCode::EvidenceTombstoned));
+                }
+                DeleteRecordOutcome::Held(blockers) => {
+                    return Err(AppError::with_payload(
+                        StatusCode::CONFLICT,
+                        ErrorCode::RetentionLegalBasisRequired,
+                        DsrErasureBlockedError {
+                            error: ErrorCode::RetentionLegalBasisRequired,
+                            blocked_items: vec![DsrErasureBlockedItem {
+                                evidence_class: plan.target.evidence_class,
+                                record_id: plan.target.record_id,
+                                blockers,
+                            }],
+                        },
+                    ));
+                }
+            };
+            if let Ok(parsed_id) = outcome.tombstone.id.parse::<i64>() {
+                tombstone_ids.push(parsed_id);
+            }
+            tombstones.push(outcome.tombstone);
+            candidate_digests.extend(outcome.candidate_digests);
+        }
+    }
+
+    let cached_response = json!({
+        "dsrId": dsr_id.to_string(),
+        "tombstoneIds": tombstone_ids,
+        "retainedItemIds": retained_item_ids,
+        "tombstones": &tombstones,
+        "retainedItems": &retained_items,
+    });
+
+    sqlx::query(
+        "INSERT INTO dsr_erasure_runs (
+             workspace_id, dsr_id, actor_member_id, request_id, request_digest, response
+         )
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(&member.workspace_id)
+    .bind(dsr_id)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .bind(request_digest.as_slice())
+    .bind(sqlx::types::Json(&cached_response))
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_input)?;
+
+    let dsr_ref = dsr_id.to_string();
+    record_lifecycle_event(
+        connection,
+        LifecycleEvent {
+            workspace_id: &member.workspace_id,
+            actor_member_id: &member.member_id,
+            kind: EVENT_DSR_ERASURE_EXECUTED,
+            evidence_class: None,
+            target_kind: Some(TARGET_DSR_ERASURE),
+            target_ref: Some(&dsr_ref),
+            reason: Some(&deletion_reason),
+            audit_engagement_id: None,
+            metadata: json!({
+                "dsrId": dsr_ref,
+                "tombstonedCount": tombstones.len(),
+                "retainedCount": retained_items.len(),
+            }),
+        },
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    Ok(ExecuteErasureOutcome {
+        tombstones,
+        retained_items,
+        candidate_digests,
     })
 }
