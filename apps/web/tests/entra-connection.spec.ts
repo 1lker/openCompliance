@@ -927,7 +927,7 @@ test("permission codes, descriptions and long licence sentences stay readable wi
   const purviewPermission = {
     permission: "AuditLogsQuery-Exchange.Read.All",
     unlocks: "Microsoft Purview Unified Audit Log search queries and Exchange audit records",
-    licence: "Microsoft Purview Audit (Standard: 180-day default, off by default on Business plans; Premium: 1-year default on E5/Purview Suite); global cloud only",
+    licence: "Microsoft Purview Audit (Standard or Premium, global cloud)",
   };
   await openConnection(page, {
     ...notConfigured,
