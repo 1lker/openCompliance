@@ -2882,3 +2882,200 @@ fn humanize_drata_enum(raw: &str) -> String {
         .replace('_', " ")
         .to_ascii_lowercase()
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        access::Role,
+        evidence_documents::Classification,
+        platform_migration::{
+            drata_snapshot::parse_drata_snapshot, types::MigrationSourcePlatform,
+        },
+    };
+
+    use super::*;
+
+    #[test]
+    fn monitoring_test_provenance_detail_avoids_repeated_drata_source() {
+        let raw_snapshot = serde_json::to_vec(&json!({
+            "schemaVersion": 1,
+            "sourcePlatform": "drata",
+            "apiVersion": "v2",
+            "workspace": { "id": 101 },
+            "monitoringTests": [
+                {
+                    "testId": 9001,
+                    "name": "Built-in uppercase source",
+                    "checkResultStatus": "PASSED",
+                    "testSource": "DRATA"
+                },
+                {
+                    "testId": 9002,
+                    "name": "Built-in lowercase source",
+                    "checkResultStatus": "FAILED",
+                    "testSource": "drata"
+                },
+                {
+                    "testId": 9003,
+                    "name": "Built-in padded mixed-case draft source",
+                    "checkResultStatus": "PASSED",
+                    "testSource": " Drata ",
+                    "draft": true
+                },
+                {
+                    "testId": 9004,
+                    "name": "Unspecified source",
+                    "checkResultStatus": "PASSED"
+                },
+                {
+                    "testId": 9005,
+                    "name": "Empty source in snapshot JSON",
+                    "checkResultStatus": "ERROR",
+                    "testSource": ""
+                },
+                {
+                    "testId": 9006,
+                    "name": "Whitespace source directly in planner",
+                    "checkResultStatus": "PASSED"
+                },
+                {
+                    "testId": 9007,
+                    "name": "Empty source directly in planner",
+                    "checkResultStatus": "PASSED"
+                },
+                {
+                    "testId": 9008,
+                    "name": "Custom source",
+                    "checkResultStatus": "PASSED",
+                    "testSource": "CUSTOM"
+                },
+                {
+                    "testId": 9009,
+                    "name": "External source",
+                    "checkResultStatus": "FAILED",
+                    "testSource": "EXTERNAL"
+                },
+                {
+                    "testId": 9010,
+                    "name": "Drata library source",
+                    "checkResultStatus": "PASSED",
+                    "testSource": "DRATA_LIBRARY"
+                }
+            ]
+        }))
+        .unwrap();
+
+        let mut parsed = parse_drata_snapshot(&raw_snapshot).unwrap();
+        parsed
+            .snapshot
+            .monitoring_tests
+            .iter_mut()
+            .find(|test| test.test_id == 9006)
+            .unwrap()
+            .test_source = Some("   ".to_owned());
+        parsed
+            .snapshot
+            .monitoring_tests
+            .iter_mut()
+            .find(|test| test.test_id == 9007)
+            .unwrap()
+            .test_source = Some(String::new());
+
+        let snapshot = WorkspaceSnapshot {
+            existing_import_id: None,
+            owner_emails: HashMap::new(),
+            source_links: HashMap::new(),
+            document_digests: HashMap::new(),
+            existing_pins: HashMap::new(),
+            existing_req_mappings: HashMap::new(),
+            existing_policy_links: HashMap::new(),
+            pack_lookups: HashMap::new(),
+            pack_names: HashMap::new(),
+            active_custom_packs: Vec::new(),
+        };
+        let member = Member::new("ws-test", "priya", Role::Operator, &[]);
+        let limits = DocumentLimits::default();
+        let options = MigrationOptions {
+            source_platform: MigrationSourcePlatform::Drata,
+            archive_file_name: Some("drata-snapshot.json".to_owned()),
+            observation_period: None,
+            include_outside_period_evidence: false,
+            default_classification: Classification::Confidential,
+            default_next_review_on: NaiveDate::from_ymd_opt(2027, 3, 1).unwrap(),
+        };
+
+        let plan = match plan_drata_with_snapshot(&snapshot, &member, &limits, &parsed, &options) {
+            Ok(plan) => plan,
+            Err(error) => panic!("expected migration plan, got HTTP {}", error.status()),
+        };
+
+        let details_by_id: HashMap<&str, &str> = plan
+            .provenance_only_items
+            .iter()
+            .filter(|item| {
+                item.source_entity_type == "monitoring_test"
+                    && item.reason_code == "source_monitoring_test_not_imported"
+            })
+            .map(|item| (item.source_id.as_str(), item.detail.as_str()))
+            .collect();
+
+        let expected = [
+            (
+                "9001",
+                "Drata monitoring test result: passed. Kept as provenance only.",
+            ),
+            (
+                "9002",
+                "Drata monitoring test result: failed. Kept as provenance only.",
+            ),
+            (
+                "9003",
+                "Drata monitoring test result: passed (draft). Kept as provenance only.",
+            ),
+            (
+                "9004",
+                "Drata monitoring test result: passed. Kept as provenance only.",
+            ),
+            (
+                "9005",
+                "Drata monitoring test result: error. Kept as provenance only.",
+            ),
+            (
+                "9006",
+                "Drata monitoring test result: passed. Kept as provenance only.",
+            ),
+            (
+                "9007",
+                "Drata monitoring test result: passed. Kept as provenance only.",
+            ),
+            (
+                "9008",
+                "Drata custom monitoring test result: passed. Kept as provenance only.",
+            ),
+            (
+                "9009",
+                "Drata external monitoring test result: failed. Kept as provenance only.",
+            ),
+            (
+                "9010",
+                "Drata library monitoring test result: passed. Kept as provenance only.",
+            ),
+        ];
+
+        assert_eq!(details_by_id.len(), expected.len());
+        for (source_id, expected_detail) in expected {
+            let actual = details_by_id
+                .get(source_id)
+                .copied()
+                .unwrap_or_else(|| panic!("missing monitoring_test provenance item {source_id}"));
+            assert_eq!(
+                actual, expected_detail,
+                "unexpected monitoring test provenance detail for testId {source_id}"
+            );
+            assert!(
+                !actual.to_ascii_lowercase().contains("drata drata"),
+                "repeated Drata word in detail for testId {source_id}: {actual}"
+            );
+        }
+    }
+}
