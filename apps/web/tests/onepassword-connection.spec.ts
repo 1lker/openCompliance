@@ -590,6 +590,34 @@ test("surfaces SCIM unsupported, missing scope, missing/incomplete roster, unset
   await expect(workforceRegion.locator("dl dt", { hasText: /^Active enrolled$/ })).toHaveCount(0);
   await expect(workforceRegion).toContainText(/SCIM/i);
 
+  // Revoked credentials take precedence over rate_limit / pagination_gap / source_unavailable
+  // (e.g., 429 on users() combined with empty-body 403 auth failure on audit_events()).
+  state = completedConnection({
+    health: "revoked",
+    scopes: defaultScopes.map((scope) => ({ ...scope, granted: null })),
+    latestRun: {
+      ...completedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      failure: null,
+      assessment: {
+        ...completedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["rate_limit", "source_unavailable"],
+        scimUnsupported: false,
+        people: [],
+        unmatchedAccounts: [],
+      },
+    },
+  });
+  await page.reload();
+  const revokedAlert = page.getByRole("alert");
+  await expect(revokedAlert).toContainText(/refused|credentials/i);
+  await expect(revokedAlert).toContainText("OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE");
+  await expect(revokedAlert).not.toContainText(/rate-limit/i);
+  await expect(workforceRegion).toContainText(/credentials/i);
+  await expect(workforceRegion).not.toContainText(/rate-limit/i);
+
   // Refused audit-events.view scope.
   state = completedConnection({
     health: "degraded",

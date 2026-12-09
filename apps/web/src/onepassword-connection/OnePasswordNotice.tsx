@@ -79,9 +79,9 @@ export function isMissingOrIncompleteRoster(connection: OnepasswordConnection): 
 
 /**
  * The single prioritized notice shown above the facts strip (DESIGN.md Pattern 18):
- * refresh/catalog failures, disconnected state, token failure, SCIM unsupported, refused scope,
- * pagination or throttling gaps, revoked credentials, missing/incomplete HR people roster,
- * incomplete 1Password listing, missing leaver grace period, or degraded health.
+ * refresh/catalog failures, disconnected state, token failure, revoked credentials,
+ * SCIM unsupported, refused scope, pagination or throttling gaps, missing/incomplete HR people
+ * roster, incomplete 1Password listing, missing leaver grace period, or degraded health.
  */
 export default function OnePasswordNotice({ connection, dataFailure }: {
   connection: OnepasswordConnection;
@@ -175,6 +175,21 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
     );
   }
 
+  if (connection.health === "revoked") {
+    return (
+      <Banner
+        status="error"
+        role="alert"
+        title="1Password credentials were refused"
+        description={(
+          <>
+            Replace the OAuth client secret in <SettingCode value={SECRET_FILE_SETTING} /> on the server, then run again.
+          </>
+        )}
+      />
+    );
+  }
+
   const assessment = run?.assessment;
   if (assessment?.scimUnsupported) {
     return (
@@ -199,19 +214,6 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
     );
   }
 
-  const revokedBanner = (
-    <Banner
-      status="error"
-      role="alert"
-      title="1Password credentials were refused"
-      description={(
-        <>
-          Replace the OAuth client secret in <SettingCode value={SECRET_FILE_SETTING} /> on the server, then run again.
-        </>
-      )}
-    />
-  );
-
   if (assessment && assessment.coverage !== "complete") {
     if (assessment.coverageReasons.includes("rate_limit")) {
       return (
@@ -232,9 +234,6 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
           description="A pagination error prevented reading the full user list or audit events, so the check recorded insufficient evidence. Run again."
         />
       );
-    }
-    if (connection.health === "revoked") {
-      return revokedBanner;
     }
     if (isMissingOrIncompleteRoster(connection)) {
       if (!assessment.rosterSource) {
@@ -294,10 +293,6 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
         )}
       />
     );
-  }
-
-  if (connection.health === "revoked") {
-    return revokedBanner;
   }
 
   if (connection.health === "degraded") {

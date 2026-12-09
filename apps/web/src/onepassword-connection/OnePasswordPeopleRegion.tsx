@@ -113,6 +113,9 @@ function notEvaluatedReason(connection: OnepasswordConnection): string {
   if (run.failure !== null) {
     return "The latest run could not authenticate with 1Password, so workforce enrolment and leavers were not evaluated.";
   }
+  if (connection.health === "revoked") {
+    return "1Password refused the OAuth credentials, so workforce enrolment and leavers were not evaluated.";
+  }
   if (run.assessment.scimUnsupported) {
     return "Automated provisioning (SCIM) is active on this 1Password account, so the Users API is not supported and workforce enrolment was not evaluated.";
   }
@@ -124,9 +127,6 @@ function notEvaluatedReason(connection: OnepasswordConnection): string {
   }
   if (run.assessment.coverageReasons.includes("pagination_gap")) {
     return "The 1Password listing ended early, so workforce enrolment and leavers were not evaluated.";
-  }
-  if (connection.health === "revoked") {
-    return "1Password refused the OAuth credentials, so workforce enrolment and leavers were not evaluated.";
   }
   if (isMissingOrIncompleteRoster(connection)) {
     return run.assessment.rosterSource
