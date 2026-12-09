@@ -9,7 +9,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError, changeSession, downloadVerificationBundle, exportCheck, loadAuthentication, type WorkspaceAccess } from "./api";
 import { BODY_LIMIT_1K } from "./shared/limits";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
-import { Actions, ContentStack, Region, TightStack } from "./ui/layout";
+import { Actions, ContentStack, PageHeaderMenu, Region, TightStack } from "./ui/layout";
 
 export function EvidenceSignIn({
   onSuccess,
@@ -229,7 +229,7 @@ export function EvidenceExportAction({
   }
 
   return (
-    <TightStack>
+    <>
       <Actions stretchBelow="narrow">
         <Button
           label="Download evidence"
@@ -239,17 +239,21 @@ export function EvidenceExportAction({
           onClick={() => void download("export")}
         />
         {bundleAvailable && (
-          <Button
-            label="Download verification bundle"
-            variant="secondary"
-            isLoading={busy === "bundle"}
+          <PageHeaderMenu
+            label="More evidence actions"
             isDisabled={busy !== undefined}
-            onClick={() => void download("bundle")}
+            items={[
+              {
+                label: "Download verification bundle",
+                isDisabled: busy !== undefined,
+                onClick: () => void download("bundle"),
+              },
+            ]}
           />
         )}
       </Actions>
       {error && <Banner status="error" role="alert" title={error} />}
-    </TightStack>
+    </>
   );
 }
 
