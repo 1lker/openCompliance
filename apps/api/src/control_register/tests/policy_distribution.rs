@@ -7600,7 +7600,11 @@ async fn sync_people_reopens_group_rejoiners_only_while_active_in_unarchived_sou
     // - P_legacy: group LegacyTeam (cara), saveAsPolicyDefaults = true
     // - P_adhoc: group AdHocTeam (erin), saveAsPolicyDefaults = false (no policy_audience_rules)
     let (p_eng_id, _) = f
-        .publish_v1("r56-p-eng", "Engineering Policy", "Engineering policy text.")
+        .publish_v1(
+            "r56-p-eng",
+            "Engineering Policy",
+            "Engineering policy text.",
+        )
         .await;
     let (status, p_eng_r1) = call(
         &f.app,
