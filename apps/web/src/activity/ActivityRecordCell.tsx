@@ -31,7 +31,7 @@ import {
   type NamedTarget,
 } from "./eventLabels";
 import { recordLinkFor } from "./recordLinks";
-import { reviewerEventKinds, scopeFirstDayCorrected, type ActivityEvent } from "./transport";
+import { oktaRosterDecisionLabels, reviewerEventKinds, scopeFirstDayCorrected, type ActivityEvent } from "./transport";
 
 export type InlinePersonRenderer = (member: PersonRecord | string, relationship?: string) => ReactNode;
 
@@ -515,6 +515,12 @@ export function ActivityRecordDetails({
     || hasReviewer
     || event.githubRepositoryName !== null
     || event.exceptionDecision !== null
+    || event.exceptionReasonCode !== null
+    || event.exceptionReason !== null
+    || event.oktaAdministrator !== null
+    || event.oktaRosterDecision !== null
+    || event.oktaRosterReason !== null
+    || event.oktaRosterExpiresOn !== null
     || event.riskAcceptance !== null
     || event.accessEndsOn !== null
     || event.accessChangeReason !== null
@@ -563,6 +569,33 @@ export function ActivityRecordDetails({
         supporting: target.supporting,
       });
     }
+    if (event.oktaAdministrator !== null) {
+      primaryFacts.push({
+        key: "okta-admin",
+        content: <>Administrator: <bdi>{event.oktaAdministrator}</bdi></>,
+      });
+    }
+    if (event.oktaRosterDecision !== null) {
+      primaryFacts.push({
+        key: "okta-decision",
+        content: <>Decision: <bdi>{oktaRosterDecisionLabels[event.oktaRosterDecision]}</bdi></>,
+        supporting: true,
+      });
+    }
+    if (event.oktaRosterExpiresOn !== null) {
+      primaryFacts.push({
+        key: "okta-expiry",
+        content: <>Excluded until <DateText value={event.oktaRosterExpiresOn} /></>,
+        supporting: true,
+      });
+    }
+    if (event.oktaRosterReason !== null) {
+      primaryFacts.push({
+        key: "okta-reason",
+        content: <>Reason: <bdi>{event.oktaRosterReason}</bdi></>,
+        supporting: true,
+      });
+    }
     if (event.githubRepositoryName !== null) {
       primaryFacts.push({
         key: "repo",
@@ -605,6 +638,22 @@ export function ActivityRecordDetails({
       primaryFacts.push({
         key: "exc-rule",
         content: exceptionDecisionRule(event.exceptionDecision),
+        supporting: true,
+      });
+    }
+    if (event.exceptionReasonCode !== null) {
+      primaryFacts.push({
+        key: "exc-reason-code",
+        content: <>Reason: <bdi>{riskAcceptanceReasons[event.exceptionReasonCode].label}</bdi></>,
+        supporting: true,
+      });
+    }
+    if (event.exceptionReason !== null) {
+      primaryFacts.push({
+        key: "exc-reason",
+        content: event.exceptionReasonCode !== null
+          ? <bdi>{event.exceptionReason}</bdi>
+          : <>Reason: <bdi>{event.exceptionReason}</bdi></>,
         supporting: true,
       });
     }
@@ -726,6 +775,24 @@ export function ActivityRecordDetails({
       ) : named.map((target, index) => (
         <ActivityNamedTarget key={`${target.label}-${index}`} target={target} />
       ))}
+      {event.oktaAdministrator !== null && (
+        <ActivityText label="Administrator" value={event.oktaAdministrator} />
+      )}
+      {(event.oktaRosterDecision !== null || event.oktaRosterExpiresOn !== null) && (
+        <InlineFacts
+          items={[
+            event.oktaRosterDecision !== null && (
+              <>Decision: <bdi>{oktaRosterDecisionLabels[event.oktaRosterDecision]}</bdi></>
+            ),
+            event.oktaRosterExpiresOn !== null && (
+              <>Excluded until <DateText value={event.oktaRosterExpiresOn} /></>
+            ),
+          ]}
+        />
+      )}
+      {event.oktaRosterReason !== null && (
+        <ActivityText label="Reason" value={event.oktaRosterReason} supporting />
+      )}
       {event.githubRepositoryName !== null && (
         <Text>
           Repository:{" "}
@@ -744,6 +811,17 @@ export function ActivityRecordDetails({
             exceptionDecisionRule(event.exceptionDecision),
           ]}
         />
+      )}
+      {event.exceptionReasonCode !== null && (
+        <WrittenText type="supporting" color="secondary">
+          Reason: <bdi>{riskAcceptanceReasons[event.exceptionReasonCode].label}</bdi>
+          {event.exceptionReason !== null && (
+            <>{" · "}<bdi>{event.exceptionReason}</bdi></>
+          )}
+        </WrittenText>
+      )}
+      {event.exceptionReasonCode === null && event.exceptionReason !== null && (
+        <ActivityText label="Reason" value={event.exceptionReason} supporting />
       )}
       {event.riskAcceptance !== null && (
         <InlineFacts

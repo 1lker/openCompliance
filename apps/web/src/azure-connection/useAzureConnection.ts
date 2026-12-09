@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { setConnected } from "../connectors/transport";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
-import { ApiError, isAuthError } from "../shared/apiError";
+import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { azureConnectionKeys } from "./queries";
@@ -27,7 +27,7 @@ export type AzureVerificationState =
   | { kind: "idle" | "checking" | "error" }
   | { kind: "ready"; result: AzureVerification };
 
-export function useAzureConnection(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+export function useAzureConnection(access: WorkspaceAccess) {
   const queryClient = useQueryClient();
   const queryKey = azureConnectionKeys.connection(access);
   const keyRef = useRef(queryKey);
@@ -60,16 +60,15 @@ export function useAzureConnection(access: WorkspaceAccess, onAccessChange: (err
     return () => controller.abort();
   }, [access]);
 
-  /** A refused scope ends the screen; a sign-in or role change goes back to the workspace. */
+  /** A refused scope ends the screen; 401 and 403 go through the shared query scope handler. */
   const rejectScope = useCallback((failure: unknown) => {
     if (!isScopeFailure(failure)) return false;
     lifetime.current?.abort();
     setUnavailable(true);
     void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
     queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
-    if (isAuthError(failure)) onAccessChange(failure);
     return true;
-  }, [onAccessChange, queryClient]);
+  }, [queryClient]);
 
   const failure = query.error;
   useLayoutEffect(() => {

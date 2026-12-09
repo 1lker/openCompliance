@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -90,7 +89,7 @@ function DraftBody({ draft }: { draft: CheckDraft }) {
 function EarlierDrafts({ drafts }: { drafts: CheckDraft[] }) {
   return (
     <ContentStack>
-      <Heading level={4} id="earlier-drafts-heading">Earlier drafts</Heading>
+      <Text type="label" id="earlier-drafts-heading">Earlier drafts</Text>
       <DividerRows as="ol" aria-labelledby="earlier-drafts-heading">
         {drafts.map((draft) => (
           <ContentStack key={draft.id}>
@@ -174,7 +173,7 @@ export function FollowUpDraft({
           capability="Follow-up drafting"
           consequence="Follow-up requests cannot be drafted for you. Write them yourself until it is set up."
           access={access}
-          headingLevel={4}
+          operatorAdvice="The administrator of the server that runs Open Compliance turns follow-up drafting on in the server configuration and restarts the server."
         />
       )}
 

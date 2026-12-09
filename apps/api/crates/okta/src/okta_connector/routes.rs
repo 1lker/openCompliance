@@ -496,7 +496,7 @@ pub async fn decide(
         return Err(errors::invalid());
     }
     let workspace = member.workspace_id.clone();
-    match payload.change {
+    let decision_id = match payload.change {
         Change::Expected => {
             if payload.expires_on.is_some() {
                 return Err(errors::invalid());
@@ -511,7 +511,7 @@ pub async fn decide(
                 None,
             )
             .await
-            .map_err(errors::database_input)?;
+            .map_err(errors::database_input)?
         }
         Change::Excluded => {
             let (Some(reason), Some(expires_on)) = (reason, payload.expires_on) else {
@@ -535,27 +535,27 @@ pub async fn decide(
                 Some(expires_on),
             )
             .await
-            .map_err(errors::database_input)?;
+            .map_err(errors::database_input)?
         }
         Change::Removed => {
             if payload.expires_on.is_some() {
                 return Err(errors::invalid());
             }
-            if !roster::remove(&mut tx, &workspace, &user_id)
+            roster::remove(&mut tx, &workspace, &member.member_id, &user_id, reason)
                 .await
                 .map_err(errors::database_input)?
-            {
-                return Err(errors::conflict(ErrorCode::RosterEntryNotFound));
-            }
+                .ok_or_else(|| errors::conflict(ErrorCode::RosterEntryNotFound))?
         }
-    }
-    access::event(
-        &mut tx,
-        &workspace,
-        &member.member_id,
-        roster::CHANGED,
-        None,
+    };
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, audit_item_id)
+         VALUES ($1, $2, $3, $4)",
     )
+    .bind(&workspace)
+    .bind(&member.member_id)
+    .bind(roster::CHANGED)
+    .bind(decision_id.to_string())
+    .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
     let connection = read_connection(&mut tx, Some(&config), member)

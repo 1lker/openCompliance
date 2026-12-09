@@ -45,7 +45,20 @@ fn control_fields(due_soon: &str) -> String {
         &CONTROL_OWNERS.member_sql("owner"),
         "
            ) AS owner_active,
-           CASE WHEN rev_head.is_current THEN c.review_interval_months ELSE NULL END AS review_interval_months,
+           CASE
+               WHEN snapshot.definition ? 'reviewIntervalMonths'
+                   THEN (snapshot.definition->>'reviewIntervalMonths')::integer
+               WHEN rev_head.is_current
+                   THEN c.review_interval_months
+               ELSE NULL
+           END AS review_interval_months,
+           (snapshot.definition ? 'reviewIntervalMonths') AS review_interval_recorded,
+           CASE
+               WHEN snapshot.definition ? 'previousReviewIntervalMonths'
+                   THEN (snapshot.definition->>'previousReviewIntervalMonths')::integer
+               ELSE NULL
+           END AS previous_review_interval_months,
+           (snapshot.definition ? 'previousReviewIntervalMonths') AS previous_review_interval_recorded,
            review_schedule.due_on AS review_due_on,
            CASE WHEN rev_head.is_current AND review_schedule.due_on IS NOT NULL THEN ",
         &review_state,
@@ -111,7 +124,7 @@ pub const ORIGINAL_DEFINITION: &str = "jsonb_build_object(
     'nextReviewOn', c.next_review_on,
     'evidenceCadence', c.evidence_cadence, 'evidenceInterval', c.evidence_interval,
     'evidenceGraceDays', c.evidence_grace_days, 'evidenceAssigneeMemberId', c.evidence_assignee_member_id,
-    'automatedRule', c.automated_rule
+    'automatedRule', c.automated_rule, 'reviewIntervalMonths', c.review_interval_months
 )";
 
 pub const LATEST_CONTROL_REVISION: &str = "LEFT JOIN LATERAL (
@@ -420,8 +433,15 @@ struct Control {
     /// The evidence assignee by display name, when the control names one.
     #[sqlx(json(nullable))]
     evidence_assignee: Option<PersonRef>,
-    /// Months between reviews; null when the control has none, and on an older revision.
+    /// Months between reviews recorded on this revision; null when the control has none or on an
+    /// older legacy revision written before review intervals were stored in each revision.
     review_interval_months: Option<i32>,
+    #[serde(skip)]
+    review_interval_recorded: bool,
+    #[serde(skip)]
+    previous_review_interval_months: Option<i32>,
+    #[serde(skip)]
+    previous_review_interval_recorded: bool,
     /// UTC day the next review is due: with a review interval, the latest review's day plus the
     /// interval; otherwise the day the latest review set, or the next review date the definition
     /// stores. Null when the latest review left the date empty: the control has no next review. An
