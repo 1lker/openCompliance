@@ -17,7 +17,6 @@ import { Actions, ContentStack, Facts, InlineRow, TightStack } from "../ui/layou
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
-import { LifecycleText } from "../ui/status/LifecycleText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
 import { reachesSection } from "../workspace-session/capabilities";
 import AssignTaskDrawer, { SEVERITY_LABEL } from "./AssignTaskDrawer";
@@ -177,10 +176,7 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
           <MetadataListItem label="Status"><RemediationStatusText status={task.status} /></MetadataListItem>
           {!fixFacts && (
             <MetadataListItem label="Owner">
-              <TightStack>
-                <Person person={task.owner} operator={!task.unowned} />
-                {task.unowned && task.owner && open && <LifecycleText kind="remediation" state="needs_owner" />}
-              </TightStack>
+              <Person person={open && task.unowned ? null : task.owner} />
             </MetadataListItem>
           )}
           {task.severity && (
