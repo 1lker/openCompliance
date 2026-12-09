@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 43,
+  "version": 44,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -2190,7 +2190,6 @@
             "5.1.2.2",
             "5.1.3.4",
             "5.1.3.5",
-            "5.1.3.9",
             "5.1.3.11",
             "5.2.1.9",
             "5.2.1.17",
@@ -4294,7 +4293,6 @@
           "framework": "tr-big-rehberi",
           "edition": "1.1-2026-03",
           "requirements": [
-            "3.1.2.7",
             "3.1.3.5",
             "3.1.3.7",
             "3.1.4.3",
@@ -4454,7 +4452,6 @@
           "requirements": [
             "3.1.7.1",
             "3.1.7.3",
-            "4.1.1.9",
             "4.2.1.3"
           ]
         },
@@ -4966,7 +4963,6 @@
             "3.3.3.4",
             "3.4.1.4",
             "3.4.2.3",
-            "4.1.1.2",
             "4.1.1.10",
             "4.1.5.2",
             "4.1.5.3",
@@ -7134,7 +7130,6 @@
             "3.2.7.8",
             "3.2.7.19",
             "3.2.8.5",
-            "4.1.1.2",
             "4.1.2.2",
             "4.1.2.3",
             "4.1.6.2",
@@ -8421,8 +8416,7 @@
           "edition": "1.1-2026-03",
           "requirements": [
             "4.1.1.11",
-            "4.1.2.6",
-            "4.1.5.4"
+            "4.1.2.6"
           ]
         },
         {
@@ -9719,7 +9713,7 @@
     {
       "id": "ai-law-enforcement-biometric-safeguards",
       "title": "Law enforcement remote biometric identification safeguards",
-      "objective": "Where law enforcement deployment of real-time or post-remote biometric identification is authorised by law, deployers gate real-time use on a completed fundamental rights impact assessment and prior EU database registration (completed without undue delay in duly justified urgency), limit use to targeted strict necessity and proportionality with temporal, geographic and personal bounds, obtain binding judicial or independent administrative authorisation within statutory deadlines (prior, or within 24 hours in urgent real-time cases; ex ante or within 48 hours for covered post-remote searches), stop use and delete data immediately if authorisation is refused, prohibit untargeted searches and any decision producing an adverse legal effect based solely on real-time or post-remote biometric identification output, document each post-remote use in the relevant police file for inspection by market surveillance and national data protection authorities on request, and submit per-use real-time notifications and annual post-remote reports to those authorities while excluding sensitive operational data related to law enforcement.",
+      "objective": "Where law enforcement deployment of real-time or post-remote biometric identification is authorised by law, deployers gate real-time use on a fundamental rights impact assessment completed before use (Article 5(2), Article 27) and prior EU database registration (with only EU database registration deferred in duly justified urgency, to be completed without undue delay under Article 5(2)), limit use to targeted strict necessity and proportionality with temporal, geographic and personal bounds, obtain binding judicial or independent administrative authorisation granted beforehand for non-urgent real-time use or request it without undue delay and at the latest within 24 hours in duly justified urgent real-time cases (Article 5(3)), request binding judicial or administrative authorisation (subject to judicial review) ex ante or without undue delay and at the latest within 48 hours for covered post-remote searches (Article 26(10)), stop use and delete data immediately if authorisation is refused, prohibit untargeted searches and any decision producing an adverse legal effect based solely on real-time or post-remote biometric identification output, document each post-remote use in the relevant police file for inspection by market surveillance and national data protection authorities on request, and submit per-use real-time notifications and annual post-remote reports to those authorities while excluding sensitive operational data related to law enforcement.",
       "scope": "Law enforcement authorities deploying real-time or post-remote biometric identification AI systems under national legal authorisation.",
       "evidenceType": "record",
       "reviewInterval": "quarterly",
