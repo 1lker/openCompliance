@@ -167,6 +167,7 @@ export function SigningKeySection({ access, onAccessChange }: {
           consequence="Handoff packages cannot be exported until signing is set up."
           access={access}
           headingLevel={2}
+          onSetupCheckAdvice="The administrator of the server that runs Open Compliance gives the server a readable encryption secret file and restarts it."
         />
         {body}
       </ContentStack>

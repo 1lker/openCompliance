@@ -9,7 +9,6 @@ import {
   GOOGLE_DIRECTORY_EXPORT_FORMAT,
   GOOGLE_DIRECTORY_READ_SCOPE,
   GOOGLE_DIRECTORY_RULE_VERSION,
-  GOOGLE_SCOPES,
 } from "../src/google-workspace/transport";
 import type { NarrowedGoogleRecordedRun } from "../src/google-workspace/types";
 import { scanAccessibility } from "./support/accessibility";
@@ -21,6 +20,7 @@ import {
   googleLatestReply,
   googleStatusReply,
 } from "./support/google-contract";
+import { expectNotSetUp } from "./support/notSetUp";
 import { dismissToasts, expectOneToastOnly, notifications } from "./support/toast";
 
 const operatorAccess: WorkspaceAccess = {
@@ -488,13 +488,14 @@ test.describe("Google Workspace Directory operator screen", () => {
 
     await expect(page).toHaveURL("/google-workspace");
     const header = pageHeader(page);
+    const breadcrumbs = header.getByRole("navigation", { name: "Connector navigation", exact: true });
+    await expect(breadcrumbs.getByRole("link", { name: "Connectors", exact: true })).toHaveAttribute("href", "/connectors");
     await expect(
       header.getByRole("heading", { name: "Google Workspace", exact: true, level: 1 }),
     ).toBeVisible();
     await expect(header.getByText(/What Open Compliance reads from Google Workspace.*\.$/)).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "No collection yet", exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole("region", { name: "Tests", exact: true })).toContainText("Not run");
+    await expect(page.getByRole("heading", { name: "No collection yet" })).toHaveCount(0);
     expect(connectorRequests).toBeGreaterThanOrEqual(1);
     const connectButtons = page.getByRole("button", { name: "Connect Google Workspace", exact: true });
     await expect(connectButtons).toHaveCount(1);
@@ -523,20 +524,92 @@ test.describe("Google Workspace Directory operator screen", () => {
     }
     expect(connectorRequests).toBe(0);
 
-    // Demo workspace operator: explains demo restriction + self-hoster setup without hitting connector API
+    // Demo workspace operator: shows NotSetUp with no setup variable names and zero connector reads
     activeAccess = demoOperatorAccess;
     await page.goto("/?view=google-workspace");
-    await expect(
-      page.getByRole("heading", {
-        name: "Google Workspace is not available in the demo workspace",
-        exact: true,
-      }),
-    ).toBeVisible();
+    const demoGroup = page.getByRole("group", { name: "Google Workspace", exact: true });
+    await expectNotSetUp(demoGroup, { isOperator: true, isDemo: true });
+    await expect(demoGroup).toContainText(/example workspace/i);
+    await expect(demoGroup).toContainText(/scheduled collection/i);
+    await expect(demoGroup).not.toContainText(/ask an operator/i);
     await expect(page.getByRole("button", { name: /Connect Google Workspace|Run (now|again)/ })).toHaveCount(0);
-    await expect(page.getByText(/\bConnected\b/i)).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "No collection yet" })).toHaveCount(0);
+    expect(await page.locator("body").innerText()).not.toMatch(/OPEN_COMPLIANCE_/);
     expect(connectorRequests).toBe(0);
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
+  });
+
+  test("before Google Workspace is set up, shows one NotSetUp block with a Connectors breadcrumb, no empty collection state, and no server variable names", async ({
+    page,
+  }) => {
+    let oidc = false;
+    let statusConfigured = false;
+
+    await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc } }));
+    await page.route("**/api/connectors/google-workspace/latest", (route) =>
+      route.fulfill({ json: googleLatestReply(null, "not_configured") }),
+    );
+    await page.route("**/api/connectors/google-workspace/status", (route) =>
+      statusConfigured
+        ? route.fulfill({ json: googleStatusReply({ health: "not_configured" }) })
+        : route.fulfill({ status: 404, json: { error: "google_workspace_not_configured" } }),
+    );
+    await page.route(/\/api\/connectors\/inventory$/, (route) =>
+      route.fulfill({ json: { access: operatorAccess, connectors: [] } }),
+    );
+
+    const states: ReadonlyArray<{ label: string; oidc: boolean; statusConfigured: boolean }> = [
+      { label: "OIDC off and server unconfigured", oidc: false, statusConfigured: false },
+      { label: "OIDC on and server unconfigured", oidc: true, statusConfigured: false },
+      { label: "OIDC off with server status present", oidc: false, statusConfigured: true },
+    ];
+
+    for (const state of states) {
+      oidc = state.oidc;
+      statusConfigured = state.statusConfigured;
+      await page.goto("/google-workspace");
+
+      const header = pageHeader(page);
+      const heading = header.getByRole("heading", { name: "Google Workspace", exact: true, level: 1 });
+      await expect(heading, state.label).toBeVisible();
+
+      // Wait for the settled NotSetUp block before reading the page heading's id (WorkspacePending renders a transient h1).
+      const group = page.getByRole("group", { name: "Google Workspace", exact: true });
+      await expect(group, state.label).toHaveCount(1);
+      await expectNotSetUp(group, { isOperator: true });
+      const headingId = await heading.getAttribute("id");
+      expect(headingId, `${state.label}: page h1 carries an id`).toBeTruthy();
+
+      const breadcrumbs = header.getByRole("navigation", { name: "Connector navigation", exact: true });
+      await expect(breadcrumbs.getByRole("link", { name: "Connectors", exact: true }), state.label)
+        .toHaveAttribute("href", "/connectors");
+
+      // Labelled by the page title without repeating it, and no duplicate header status.
+      await expect(group, state.label).toHaveAttribute("aria-labelledby", headingId!);
+      await expect(group.getByRole("heading"), state.label).toHaveCount(0);
+      await expect(group.getByText("Google Workspace", { exact: true }), state.label).toHaveCount(0);
+      await expect(header.locator(".oc-status-text"), state.label).toHaveCount(0);
+
+      // No empty collection state, no facts strip, no setup guidance, and zero server variable names.
+      await expect(page.getByRole("heading", { name: "No collection yet" }), state.label).toHaveCount(0);
+      await expect(page.getByRole("region", { name: "Tests" }), state.label).toHaveCount(0);
+      await expect(page.getByRole("region", { name: "Connection" }), state.label).toHaveCount(0);
+      await expect(page.getByRole("region", { name: "Self-hosted setup" }), state.label).toHaveCount(0);
+      await expect(page.getByRole("button", { name: /Connect Google Workspace|Run (now|again)/ }), state.label).toHaveCount(0);
+      expect(await page.locator("body").innerText(), state.label).not.toMatch(/OPEN_COMPLIANCE_/);
+      await expectZeroAxeViolations(page);
+      await expectNoHorizontalOverflow(page);
+    }
+
+    // Breadcrumb navigates back to Connectors.
+    await pageHeader(page)
+      .getByRole("navigation", { name: "Connector navigation", exact: true })
+      .getByRole("link", { name: "Connectors", exact: true })
+      .click();
+    await expect(page).toHaveURL("/connectors");
+    await expect(page.getByRole("heading", { name: "Connectors", exact: true, level: 1 })).toBeVisible();
   });
 
   test("a refusal of the consent's completion comes back to this screen and says why", async ({ page }) => {
@@ -605,12 +678,10 @@ test.describe("Google Workspace Directory operator screen", () => {
     await expectNoHorizontalOverflow(page);
   });
 
-  test("handles disabled consent (shared OIDC off and start 404), displays exact self-hoster settings, and still exports retained runs", { tag: ["@narrow", "@webkit"] }, async ({
+  test("shows NotSetUp with no server variable names when shared OIDC is off or consent start returns 404, while keeping retained runs exportable", { tag: ["@narrow", "@webkit"] }, async ({
     page,
-    baseURL,
   }) => {
     let oidcEnabled = false;
-    const expectedOrigin = new URL(baseURL ?? "http://127.0.0.1:4173").origin;
     const { body: exportedBody, sha256: exportedSha256 } = buildExportPayload(completePassedRun);
 
     await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
@@ -637,30 +708,15 @@ test.describe("Google Workspace Directory operator screen", () => {
     );
 
     await page.goto("/?view=google-workspace");
-    await expect(
-      page.getByText("Shared sign-in is required to start a collection", { exact: true }),
-    ).toBeVisible();
+    const sharedSignInGroup = page.getByRole("group", { name: "Shared sign-in", exact: true });
+    await expectNotSetUp(sharedSignInGroup, { isOperator: true });
     await expect(page.getByRole("button", { name: /Connect Google Workspace|Run (now|again)/ })).toHaveCount(0);
-    // Connection health is the API's recorded fact; the banner below explains why a new collection cannot start.
+    // Connection health is the API's recorded fact; NotSetUp explains why a new collection cannot start.
     await expect(pageHeader(page).getByText("Connected", { exact: true })).toBeVisible();
 
-    // Exact self-hoster configuration guidance
-    await expect(
-      page.getByText(`${expectedOrigin}${GOOGLE_DIRECTORY_CALLBACK_PATH}`, { exact: true }),
-    ).toBeVisible();
-    const setup = page.getByRole("region", { name: "Self-hosted setup", exact: true });
-    for (const scope of GOOGLE_SCOPES) {
-      await expect(setup.getByText(scope, { exact: true })).toBeVisible();
-    }
-    for (const envVar of [
-      "OPEN_COMPLIANCE_GOOGLE_WORKSPACE",
-      "OPEN_COMPLIANCE_GOOGLE_CUSTOMER",
-      "OPEN_COMPLIANCE_GOOGLE_CLIENT_ID",
-      "OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE",
-      "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
-    ]) {
-      await expect(page.getByText(envVar, { exact: true })).toBeVisible();
-    }
+    // No self-hosted setup guidance or server variable names appear on the page.
+    await expect(page.getByRole("region", { name: "Self-hosted setup" })).toHaveCount(0);
+    expect(await page.locator("body").innerText()).not.toMatch(/OPEN_COMPLIANCE_/);
     await expect(page.getByText(/verify-google-directory/)).toHaveCount(0);
 
     // Retained run remains readable and exportable even while consent start is disabled
@@ -688,18 +744,17 @@ test.describe("Google Workspace Directory operator screen", () => {
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
 
-    // Now enable shared OIDC, verify start 404 shows unconfigured workspace alert while preserving the run
+    // Now enable shared OIDC, verify start 404 replaces Run again with NotSetUp while preserving the run
     oidcEnabled = true;
     await page.reload();
     const runAgainButton = pageHeader(page).getByRole("button", { name: "Run again", exact: true });
     await expect(runAgainButton).toBeVisible();
     await runAgainButton.click();
     await page.getByRole("button", { name: "Continue to Google", exact: true }).click();
-    await expect(
-      page.getByRole("alert").filter({
-        hasText: "Google Workspace is not set up for this workspace",
-      }),
-    ).toBeVisible();
+    const newCollectionsGroup = page.getByRole("group", { name: "New collections", exact: true });
+    await expectNotSetUp(newCollectionsGroup, { isOperator: true });
+    await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+    expect(await page.locator("body").innerText()).not.toMatch(/OPEN_COMPLIANCE_/);
     await expect(runAgainButton).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Copy Google customer ID", exact: true })).toBeVisible();
     await expect(
@@ -789,7 +844,8 @@ test.describe("Google Workspace Directory operator screen", () => {
     // Not configured: no run yet, and the screen still loads.
     await page.goto("/?view=google-workspace");
     await expect(header.getByText("Not connected", { exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "No collection yet", exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Tests", exact: true })).toContainText("Not run");
+    await expect(page.getByRole("heading", { name: "No collection yet" })).toHaveCount(0);
     await expect(loadError).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
 
