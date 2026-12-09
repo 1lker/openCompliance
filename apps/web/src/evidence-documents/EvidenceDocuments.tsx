@@ -22,7 +22,7 @@ import { DocumentPeek } from "./DocumentPeek";
 import { DocumentUploadDrawer, type UploadTarget } from "./DocumentUploadDrawer";
 import { EvidenceSections } from "./EvidenceSections";
 import { documentsSearch } from "./route";
-import { classificationLabels, type Classification, type EvidenceDocument } from "./transport";
+import { classificationLabels, type Classification, type DocumentVersion, type EvidenceDocument } from "./transport";
 import { useDocumentUploadRequests, useReportDocumentStorage, useReportDocumentUnavailable } from "./uploadRequests";
 import { useEvidenceDocuments } from "./useEvidenceDocuments";
 
@@ -39,6 +39,15 @@ function DocumentTitleLink({ document, selectedId }: { document: EvidenceDocumen
   );
 }
 
+function DocumentVersionSubtitle({ version }: { version: DocumentVersion }) {
+  const isTombstoned = version.tombstonedAt != null || version.fileName === "[deleted]";
+  return (
+    <Text type="supporting" color="secondary">
+      Version {version.version} · {isTombstoned ? "Tombstoned" : <bdi>{version.fileName}</bdi>}
+    </Text>
+  );
+}
+
 function DocumentList({ documents, selectedId }: {
   documents: EvidenceDocument[];
   selectedId: string | null;
@@ -50,9 +59,7 @@ function DocumentList({ documents, selectedId }: {
       renderCell: (document) => (
         <TightStack>
           <DocumentTitleLink document={document} selectedId={selectedId} />
-          <Text type="supporting" color="secondary">
-            Version {document.currentVersion.version} · <bdi>{document.currentVersion.fileName}</bdi>
-          </Text>
+          <DocumentVersionSubtitle version={document.currentVersion} />
           <Text type="supporting" color="secondary">
             <bdi>{personInSentence(document.owner ?? document.ownerMemberId)}</bdi> · {classificationLabels[document.classification]} ·{" "}
             <DateText value={document.currentVersion.uploadedAt} withTime />
@@ -70,9 +77,7 @@ function DocumentList({ documents, selectedId }: {
       renderCell: (document) => (
         <TightStack>
           <DocumentTitleLink document={document} selectedId={selectedId} />
-          <Text type="supporting" color="secondary">
-            Version {document.currentVersion.version} · <bdi>{document.currentVersion.fileName}</bdi>
-          </Text>
+          <DocumentVersionSubtitle version={document.currentVersion} />
         </TightStack>
       ),
     },
@@ -232,6 +237,8 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   const overlays = (
     <>
       <DocumentPeek
+        access={access}
+        limits={list.kind === "ready" ? list.value.limits : null}
         detail={vm.detail}
         isOpen={peekOpen}
         focusKey={vm.selectedId}
@@ -245,6 +252,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         onRetry={vm.retryDetail}
         onLoadMoreVersions={() => void vm.loadMoreVersions()}
         onNewVersion={(documentId, title) => setTarget({ kind: "version", documentId, title })}
+        onAccessChange={onAccessChange}
       />
       <DocumentUploadDrawer
         access={access}

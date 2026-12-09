@@ -5,6 +5,7 @@ use std::{
     io::{self, Write},
 };
 
+use open_compliance_audit::evidence_retention::SYSTEM_RETENTION_ACTOR;
 use open_compliance_core::{AppError, ErrorCode, errors::unprocessable};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -358,8 +359,12 @@ fn export_filename(format: ActivityExportFormat, filters: &ParsedActivityFilters
 }
 
 fn csv_person_name<'a>(id: &str, display_name: &'a str) -> &'a str {
-    if id == "system" && display_name.trim().is_empty() {
-        "System"
+    if display_name.trim().is_empty() {
+        match id {
+            "system" => "System",
+            SYSTEM_RETENTION_ACTOR => "Retention scheduler",
+            _ => display_name,
+        }
     } else {
         display_name
     }
@@ -746,6 +751,8 @@ mod tests {
             risk_title: None,
             risk_acceptance: None,
             restore_drill: None,
+            retention_due_at: None,
+            lifecycle_event: None,
             sign_in_throttle: None,
             incident_id: None,
             incident_title: None,
@@ -935,18 +942,20 @@ mod tests {
         vendor_read.audit_item_id = Some("9".to_owned());
         vendor_read.vendor_name = Some("Acme Cloud".to_owned());
         let system_event = sample_event("19", "oidc_policy_invalidated", "system", "");
+        let retention_event =
+            sample_event("18", "retention_run_completed", SYSTEM_RETENTION_ACTOR, "");
 
         let rendered = render_export_with_limit(
             "ws-1",
             ActivityExportFormat::Csv,
             &filters,
-            &[vendor_read, system_event],
+            &[vendor_read, system_event, retention_event],
             64 * 1024,
         )
         .unwrap();
         let csv = String::from_utf8(rendered.bytes).unwrap();
         let lines: Vec<&str> = csv.lines().collect();
-        assert_eq!(lines.len(), 3, "{csv}");
+        assert_eq!(lines.len(), 4, "{csv}");
         assert_eq!(
             lines[0],
             "id,recorded_at,kind,action,actor_id,actor_name,member_id,member_name,record_type,record_id,record_title,engagement_id,engagement_title,summary"
@@ -967,5 +976,11 @@ mod tests {
         assert_eq!(row2[5], "System");
         assert_eq!(row2[6], "system");
         assert_eq!(row2[7], "System");
+
+        let row3: Vec<&str> = lines[3].split(',').collect();
+        assert_eq!(row3[4], SYSTEM_RETENTION_ACTOR);
+        assert_eq!(row3[5], "Retention scheduler");
+        assert_eq!(row3[6], SYSTEM_RETENTION_ACTOR);
+        assert_eq!(row3[7], "Retention scheduler");
     }
 }

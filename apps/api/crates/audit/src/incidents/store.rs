@@ -409,6 +409,36 @@ pub async fn replace_links(
         .await
         .map_err(errors::database_input)?;
     if !document_ids.is_empty() {
+        crate::evidence_retention::engine::lock_lifecycle_shared(
+            &mut *conn,
+            workspace_id,
+            crate::evidence_retention::EvidenceRetentionClass::UploadedDocuments,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+        let doc_versions: Vec<(i64, bool)> = sqlx::query_as(
+            "SELECT v.document_id, v.tombstoned_at IS NULL
+             FROM evidence_document_versions v
+             WHERE v.workspace_id = $1 AND v.document_id = ANY($2)
+             ORDER BY v.document_id ASC, v.version ASC
+             FOR SHARE OF v",
+        )
+        .bind(workspace_id)
+        .bind(document_ids)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(errors::database_unavailable)?;
+        let mut doc_has_live = std::collections::BTreeMap::<i64, bool>::new();
+        for (doc_id, is_live) in doc_versions {
+            let entry = doc_has_live.entry(doc_id).or_insert(false);
+            if is_live {
+                *entry = true;
+            }
+        }
+        if doc_has_live.values().any(|has_live| !*has_live) {
+            return Err(conflict(ErrorCode::EvidenceTombstoned));
+        }
+
         let inserted = sqlx::query(
             "INSERT INTO incident_documents (workspace_id, incident_id, document_id)
              SELECT $1, $2, d.id FROM evidence_documents d
@@ -1379,12 +1409,33 @@ pub async fn load_incident_detail(
              WHERE link.workspace_id = $1 AND link.incident_id = $2
                AND EXISTS (
                    SELECT 1 FROM audit_engagement_document_versions pinned
+                   JOIN audit_engagements engagement
+                     ON (engagement.workspace_id, engagement.id)
+                      = (pinned.workspace_id, pinned.engagement_id)
+                   JOIN audit_engagement_reviewers reviewer
+                     ON (reviewer.workspace_id, reviewer.engagement_id)
+                      = (engagement.workspace_id, engagement.id)
                    WHERE (pinned.workspace_id, pinned.document_id) = (d.workspace_id, d.id)
                      AND pinned.withdrawn_at IS NULL
-                     AND {reviewed}
+                     AND {open}
+                     AND reviewer.member_id = $3
+                     AND reviewer.removed_at IS NULL
+                     AND (
+                         NOT ('document_versions' = ANY(engagement.restricted_export_classes)
+                              OR pinned.redaction_id IS NOT NULL)
+                         OR EXISTS (
+                             SELECT 1 FROM evidence_redactions red
+                             WHERE red.workspace_id = pinned.workspace_id
+                               AND red.target_kind = 'document_version'
+                               AND red.document_id = pinned.document_id
+                               AND red.document_version = pinned.document_version
+                               AND red.tombstoned_at IS NULL
+                               AND (pinned.redaction_id IS NULL OR red.id = pinned.redaction_id)
+                         )
+                     )
                )
              ORDER BY d.id",
-            reviewed = reviewed_by("pinned", "$3"),
+            open = team_open!(engagement),
         ))
         .bind(&member.workspace_id)
         .bind(incident_id)

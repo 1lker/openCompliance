@@ -209,7 +209,7 @@ pub async fn detail(
 ) -> Result<Json<GitHubCollectionWindowDetail>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let run = window(&mut tx, &member, positive_id(&run_id)?).await?;
-    let population = validated_population(&state, &mut tx, &member, &run).await?;
+    let population = validated_population(&state, &mut tx, &member, &run, false).await?;
     let candidates = population
         .into_iter()
         .map(|capture| GitHubWindowCandidate {
@@ -270,6 +270,13 @@ pub async fn attach(
             return Err(conflict(ErrorCode::EngagementRevoked));
         }
         super::team::require_not_completed(&engagement)?;
+        crate::evidence_retention::engine::lock_lifecycle_shared(
+            &mut tx,
+            &member.workspace_id,
+            crate::evidence_retention::EvidenceRetentionClass::ConnectorReceipts,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
         let saved = pin(&state, &mut tx, &member, &engagement, selection).await?;
         (StatusCode::CREATED, saved)
     };
@@ -304,7 +311,7 @@ pub(super) async fn pin(
     {
         return Err(conflict(ErrorCode::GithubWindowOutsideEngagementPeriod));
     }
-    let population = validated_population(state, tx, member, &run).await?;
+    let population = validated_population(state, tx, member, &run, true).await?;
     if input.samples.is_empty() != population.is_empty() {
         return Err(invalid_sample());
     }
@@ -452,6 +459,7 @@ async fn validated_population(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     run: &RecordedWindow,
+    lock_for_share: bool,
 ) -> Result<Vec<population::PopulationCapture>, AppError> {
     let window = &run.window;
     let repository_id = window
@@ -466,6 +474,7 @@ async fn validated_population(
         window.window_from..window.window_until,
         &run.check_ids,
         window.population_count,
+        lock_for_share,
     )
     .await
 }

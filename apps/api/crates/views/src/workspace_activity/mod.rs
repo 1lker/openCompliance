@@ -201,6 +201,17 @@ pub(crate) struct ActivityEvent {
     #[schema(required = false)]
     #[sqlx(json(nullable))]
     pub(crate) restore_drill: Option<ActivityRestoreDrill>,
+    /// Scheduled deletion date for this activity event when an `activity_log` retention rule is
+    /// configured.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) retention_due_at: Option<DateTime<Utc>>,
+    /// Structured non-sensitive metadata for evidence retention, legal hold, redaction, restricted
+    /// export, auditor withdrawal, denial, and DSR erasure events.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    #[sqlx(json(nullable))]
+    pub(crate) lifecycle_event: Option<LifecycleEventDetail>,
     /// Summarized sign-in throttling details for `sign_in_throttled` (never contains codes).
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
@@ -250,6 +261,25 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(crate) isms_objective_title: Option<String>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LifecycleEventDetail {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub evidence_class: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub target_kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub target_ref: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub reason: Option<String>,
+    #[schema(value_type = Object)]
+    pub metadata: serde_json::Value,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -408,6 +438,8 @@ fn select_prefix() -> String {
                 resolved.risk_title,
                 {risk_acceptance},
                 {restore_drill},
+                a.retention_due_at,
+                {lifecycle_event},
                 {sign_in_throttle},
                 a.incident_id::text AS incident_id,
                 incident.title AS incident_title,
@@ -494,6 +526,8 @@ fn select_prefix() -> String {
             = (risk_acceptance.workspace_id, risk_acceptance.risk_id, risk_acceptance.id)
          LEFT JOIN restore_drills restore_drill
            ON (restore_drill.workspace_id, restore_drill.id) = (a.workspace_id, a.restore_drill_id)
+         LEFT JOIN evidence_lifecycle_event_details led
+           ON (led.workspace_id, led.id) = (a.workspace_id, a.lifecycle_event_id)
          LEFT JOIN incidents incident
            ON (incident.workspace_id, incident.id) = (a.workspace_id, a.incident_id)
          LEFT JOIN vulnerabilities vulnerability
@@ -604,6 +638,12 @@ fn select_prefix() -> String {
                   'verifyRecoveryPassed', restore_drill.verify_recovery_passed,
                   'durationSeconds', restore_drill.duration_seconds,
                   'notes', restore_drill.notes) END AS restore_drill",
+        lifecycle_event = "CASE WHEN led.id IS NOT NULL THEN jsonb_build_object(
+                  'evidenceClass', led.evidence_class::text,
+                  'targetKind', led.target_kind,
+                  'targetRef', led.target_ref,
+                  'reason', led.reason,
+                  'metadata', led.metadata) END AS lifecycle_event",
         sign_in_throttle = "CASE WHEN a.kind = 'sign_in_throttled' AND a.sign_in_throttle_scope IS NOT NULL THEN jsonb_build_object(
                   'scope', a.sign_in_throttle_scope,
                   'attempts', a.sign_in_throttle_attempts,
@@ -863,6 +903,8 @@ mod tests {
             internal_audit_title: None,
             management_review_title: None,
             nonconformity_title: None,
+            retention_due_at: None,
+            lifecycle_event: None,
             iso27001_soa_title: None,
             risk_snapshot_title: None,
             risk_treatment_item_title: None,

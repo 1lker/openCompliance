@@ -11,8 +11,8 @@ use sqlx::PgConnection;
 
 use super::AuditEngagement;
 use crate::{
-    ApiError, AppError, AppState, access,
-    errors::{self, invalid},
+    ApiError, AppError, AppState, ErrorCode, access,
+    errors::{self, conflict, invalid},
     governance::{
         internal_audits, management_reviews,
         nonconformities::{self, CreateFromEngagementFeedback, NonconformityResponse},
@@ -150,6 +150,52 @@ pub(super) async fn attach_nonconformities(
     if nonconformity_ids.is_empty() {
         return Ok(true);
     }
+    // Lock indirect checks (CR) before document versions (UD) in ascending PK order so concurrent
+    // retention/erasure cannot tombstone linked evidence while this engagement attaches them.
+    let tombstoned_checks: Vec<bool> = sqlx::query_scalar(
+        "SELECT c.tombstoned_at IS NOT NULL
+         FROM checks c
+         WHERE c.workspace_id = $1
+           AND c.id IN (
+               SELECT nc.check_id FROM nonconformities nc
+               WHERE nc.workspace_id = $1 AND nc.id = ANY($2) AND nc.check_id IS NOT NULL
+           )
+         ORDER BY c.id COLLATE \"C\" ASC
+         FOR SHARE OF c",
+    )
+    .bind(&engagement.workspace_id)
+    .bind(nonconformity_ids)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if tombstoned_checks.into_iter().any(|tombstoned| tombstoned) {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
+
+    let tombstoned_docs: Vec<bool> = sqlx::query_scalar(
+        "SELECT v.tombstoned_at IS NOT NULL
+         FROM evidence_document_versions v
+         WHERE v.workspace_id = $1
+           AND (v.document_id, v.version) IN (
+               SELECT ner.evidence_document_id, ner.evidence_document_version
+               FROM nonconformity_effectiveness_reviews ner
+               WHERE ner.workspace_id = $1
+                 AND ner.nonconformity_id = ANY($2)
+                 AND ner.evidence_document_id IS NOT NULL
+                 AND ner.evidence_document_version IS NOT NULL
+           )
+         ORDER BY v.document_id ASC, v.version ASC
+         FOR SHARE OF v",
+    )
+    .bind(&engagement.workspace_id)
+    .bind(nonconformity_ids)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if tombstoned_docs.into_iter().any(|tombstoned| tombstoned) {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
+
     let inserted = sqlx::query(
         "INSERT INTO audit_engagement_nonconformities
              (workspace_id, engagement_id, nonconformity_id, nonconformity_revision)

@@ -46,24 +46,80 @@ pub fn open_task_names(member: &str, check: &str) -> String {
 }
 
 /// The checks a member reads: every check of the workspace for an operator, those shared with a
-/// reviewer through a grant, and those an assignee's open tasks name. `$2` is the reviewer or the
-/// assignee, null for an operator.
+/// reviewer through a grant (failing closed once any released engagement selecting the check has
+/// restricted, withdrawn, or ended access without another unrestricted open engagement), and those
+/// an assignee's open tasks name. `$2` is the reviewer or the assignee, null for an operator.
 fn check_scope() -> String {
+    let team_open = "e.completed_at IS NULL
+         AND e.revoked_at IS NULL
+         AND e.released_at IS NOT NULL
+         AND (
+             e.access_starts_on IS NULL
+             OR (now() AT TIME ZONE 'UTC')::date BETWEEN e.access_starts_on AND e.access_ends_on
+         )";
     format!(
         "checks.workspace_id = $1
+         AND checks.tombstoned_at IS NULL
          AND ($2::text IS NULL OR EXISTS (
              SELECT 1 FROM review_grants
              WHERE workspace_id = checks.workspace_id AND check_id = checks.id AND member_id = $2
-         ) OR {named})",
+         ) OR {named})
+         AND (
+             $2::text IS NULL
+             OR NOT EXISTS (
+                 SELECT 1 FROM audit_engagement_checks c
+                 JOIN audit_engagements e
+                   ON (e.workspace_id, e.id) = (c.workspace_id, c.engagement_id)
+                 JOIN audit_engagement_reviewers r
+                   ON (r.workspace_id, r.engagement_id) = (e.workspace_id, e.id)
+                 WHERE c.workspace_id = checks.workspace_id
+                   AND c.check_id = checks.id
+                   AND r.member_id = $2
+                   AND e.released_at IS NOT NULL
+                   AND NOT (
+                       r.removed_at IS NULL
+                       AND e.completed_at IS NULL
+                       AND e.revoked_at IS NULL
+                       AND e.access_starts_on IS NOT NULL
+                       AND (now() AT TIME ZONE 'UTC')::date < e.access_starts_on
+                       AND c.withdrawn_at IS NULL
+                       AND NOT (
+                           'check_receipts' = ANY(e.restricted_export_classes)
+                           OR c.redaction_id IS NOT NULL
+                       )
+                   )
+             )
+             OR EXISTS (
+                 SELECT 1 FROM audit_engagement_checks c
+                 JOIN audit_engagements e
+                   ON (e.workspace_id, e.id) = (c.workspace_id, c.engagement_id)
+                 JOIN audit_engagement_reviewers r
+                   ON (r.workspace_id, r.engagement_id) = (e.workspace_id, e.id)
+                 WHERE c.workspace_id = checks.workspace_id
+                   AND c.check_id = checks.id
+                   AND r.member_id = $2
+                   AND r.removed_at IS NULL
+                   AND {team_open}
+                   AND c.withdrawn_at IS NULL
+                   AND NOT (
+                       'check_receipts' = ANY(e.restricted_export_classes)
+                       OR c.redaction_id IS NOT NULL
+                   )
+             )
+         )",
         named = open_task_names("$2", "checks.id"),
     )
 }
 
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct CheckDetail {
     pub check: Check,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub access: Option<Member>,
+    /// Scheduled deletion date under the `connector_receipts` retention rule, when configured.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retention_due_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
@@ -209,6 +265,10 @@ pub struct CheckSummary {
     #[sqlx(skip)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     self_reported: Option<SelfReportedSource>,
+    /// Scheduled deletion date under the `connector_receipts` retention rule, when configured.
+    #[sqlx(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    retention_due_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Default, Serialize, ToSchema)]
@@ -269,6 +329,30 @@ pub async fn read(
         return Ok(Vec::new());
     };
     read_scoped(connection, workspace, reviewer, &[check_id]).await
+}
+
+/// Reads the scheduled retention date of one authorized check without altering `Check`
+/// serialization (which is hashed into `evidence_revision_digest`).
+pub async fn read_retention_due_at(
+    connection: &mut PgConnection,
+    member: Option<&Member>,
+    check_id: &str,
+) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
+    let Some((workspace, reviewer)) = scope(member) else {
+        return Ok(None);
+    };
+    sqlx::query_scalar(&format!(
+        "SELECT checks.retention_due_at
+         FROM checks
+         WHERE {check_scope} AND checks.id = $3",
+        check_scope = check_scope(),
+    ))
+    .bind(workspace)
+    .bind(reviewer)
+    .bind(check_id)
+    .fetch_optional(connection)
+    .await
+    .map(Option::flatten)
 }
 
 /// Reads one check of a workspace as its operators see it, for a writer that records the check's
@@ -381,7 +465,8 @@ pub async fn summaries(
         "SELECT jsonb_build_object(
                     'id', checks.id, 'title', checks.title, 'repository', checks.repository,
                     'checkedAt', checks.checked_at, 'status', checks.status,
-                    'provider', record.provider, 'selfReported', {self_reported}
+                    'provider', record.provider, 'selfReported', {self_reported},
+                    'retentionDueAt', checks.retention_due_at
                 )
          FROM checks
          LEFT JOIN connector_check_records record
@@ -480,6 +565,7 @@ async fn overview_in(
         r#"
         WITH authorized AS NOT MATERIALIZED (
             SELECT checks.id, checks.title, checks.repository, checks.checked_at, checks.status,
+                   checks.retention_due_at,
                    record.provider, record.target_id, {self_reported} AS self_reported,
                    custom_result.check_id IS NOT NULL AS custom_rule_result
             FROM checks
@@ -506,7 +592,7 @@ async fn overview_in(
                (SELECT COALESCE(jsonb_agg(jsonb_build_object(
                    'id', id, 'title', title, 'repository', repository,
                    'checkedAt', checked_at, 'status', status, 'provider', provider,
-                   'selfReported', self_reported
+                   'selfReported', self_reported, 'retentionDueAt', retention_due_at
                ) ORDER BY checked_at DESC, id), '[]'::jsonb) FROM recent) AS recent_checks
         FROM authorized
         "#,
@@ -531,3 +617,4 @@ pub async fn seed_demo(pool: &PgPool) -> Result<(), sqlx::Error> {
 }
 
 pub mod export;
+pub mod reviewer_guard;

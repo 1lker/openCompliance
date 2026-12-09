@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { EngagementApiError, type MissingRedaction } from "../audit-engagements/types";
 import { apiErrorCode, isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
 import { EXTENDED_REQUEST_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import {
@@ -12,6 +13,7 @@ const refusals: Record<string, string> = {
   handoff_signing_not_configured: "Signing is not set up on this server, so no package can be exported.",
   handoff_signing_key_unreadable: "The signing key cannot be opened with this server's secret. An operator can rotate the key in Setup check.",
   audit_handoff_too_large: "This handoff exceeds the maximum export size.",
+  redacted_derivative_required: "Redacted derivatives are required before exporting this restricted handoff.",
 };
 const GENERIC = "Could not export the package. Try again.";
 
@@ -28,6 +30,7 @@ export function useHandoffExports({ access, engagementId, isOpen, onExported, on
   const [status, setStatus] = useState<HistoryStatus>("loading");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [missingRedactions, setMissingRedactions] = useState<readonly MissingRedaction[]>([]);
   const lifetime = useRef<AbortController | null>(null);
 
   const load = useCallback(async () => {
@@ -58,6 +61,7 @@ export function useHandoffExports({ access, engagementId, isOpen, onExported, on
     const controller = new AbortController();
     lifetime.current = controller;
     setError("");
+    setMissingRedactions([]);
     void load();
     return () => controller.abort();
   }, [isOpen, load]);
@@ -89,6 +93,7 @@ export function useHandoffExports({ access, engagementId, isOpen, onExported, on
     if (!signal || signal.aborted || busy) return;
     setBusy(true);
     setError("");
+    setMissingRedactions([]);
     try {
       const blob = await exportHandoffPackage(
         engagementId,
@@ -116,11 +121,14 @@ export function useHandoffExports({ access, engagementId, isOpen, onExported, on
       }
       const code = apiErrorCode(failure);
       setError((code && refusals[code]) || GENERIC);
+      if (failure instanceof EngagementApiError && code === "redacted_derivative_required") {
+        setMissingRedactions(failure.missingRedactions);
+      }
       if (code === "handoff_signing_not_configured") void load();
     } finally {
       if (!signal.aborted) setBusy(false);
     }
   }, [access, busy, engagementId, load, onAuthFailure, onExported, onMissing]);
 
-  return { history, status, busy, error, loadingMore, retry: load, loadMore, exportPackage };
+  return { history, status, busy, error, missingRedactions, loadingMore, retry: load, loadMore, exportPackage };
 }
