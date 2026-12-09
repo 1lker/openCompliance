@@ -16,7 +16,7 @@ use axum::{
     http::{HeaderMap, Method, StatusCode as AxumStatusCode, Uri, header as axum_header},
     response::{IntoResponse, Response},
 };
-use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use chrono::{DateTime, Utc};
 use open_compliance_google_workspace::BACKOFF_DOUBLINGS;
 use reqwest::StatusCode;
 use serde_json::{Value, json};
@@ -512,17 +512,15 @@ async fn arm_get_honours_positive_retry_after_and_rejects_wait_past_deadline() {
 
 #[tokio::test]
 async fn graph_get_honours_future_http_date_retry_after_and_rejects_past_deadline() {
-    // Use +2s inside a generous 10s deadline so second-granularity IMF-fixdate truncation stays
-    // > 1s in the future at any sub-second offset even under CI scheduler jitter.
-    let future_date = (Utc::now() + ChronoDuration::seconds(2))
-        .format("%a, %d %b %Y %H:%M:%S GMT")
-        .to_string();
+    let fixed_now = DateTime::parse_from_rfc3339("2026-12-08T10:00:00Z")
+        .unwrap()
+        .with_timezone(&Utc);
+    let future_date = "Tue, 08 Dec 2026 10:00:01 GMT";
     let server = start_scripted_server(vec![
-        ScriptedResponse::too_many_requests(Some(&future_date)),
+        ScriptedResponse::too_many_requests(Some(future_date)),
         ScriptedResponse::ok(json!({ "id": USER_1, "userType": "Member" })),
     ])
     .await;
-    let started = Instant::now();
     let arm = Arm::with_graph(
         test_client(),
         "arm-tok".to_owned(),
@@ -530,7 +528,9 @@ async fn graph_get_honours_future_http_date_retry_after_and_rejects_past_deadlin
     )
     .with_graph_origin(&server.origin)
     .with_backoff_unit(Duration::from_millis(5))
-    .with_deadline(Instant::now() + Duration::from_secs(10));
+    .with_now(fixed_now)
+    .with_deadline(Instant::now() + Duration::from_secs(5));
+    let started = Instant::now();
     let body = arm
         .get_graph(collect::graph_user_url(USER_1))
         .await
@@ -551,16 +551,13 @@ async fn graph_get_honours_future_http_date_retry_after_and_rejects_past_deadlin
     }
 
     // Retry-After: 3600 and far-future HTTP-date fail immediately after 1 attempt.
-    let far_date = (Utc::now() + ChronoDuration::hours(1))
-        .format("%a, %d %b %Y %H:%M:%S GMT")
-        .to_string();
-    for header_val in ["3600".to_owned(), far_date] {
+    let far_date = "Tue, 08 Dec 2026 11:00:00 GMT";
+    for header_val in ["3600", far_date] {
         let server = start_scripted_server(vec![
-            ScriptedResponse::too_many_requests(Some(&header_val)),
+            ScriptedResponse::too_many_requests(Some(header_val)),
             ScriptedResponse::ok(json!({ "id": USER_1 })),
         ])
         .await;
-        let started = Instant::now();
         let arm = Arm::with_graph(
             test_client(),
             "arm-tok".to_owned(),
@@ -568,7 +565,9 @@ async fn graph_get_honours_future_http_date_retry_after_and_rejects_past_deadlin
         )
         .with_graph_origin(&server.origin)
         .with_backoff_unit(Duration::from_millis(5))
+        .with_now(fixed_now)
         .with_deadline(Instant::now() + Duration::from_secs(5));
+        let started = Instant::now();
         assert_eq!(
             arm.get_graph(collect::graph_user_url(USER_1)).await,
             Err(SourceError::RateLimited)
@@ -580,6 +579,9 @@ async fn graph_get_honours_future_http_date_retry_after_and_rejects_past_deadlin
 
 #[tokio::test]
 async fn zero_past_and_invalid_retry_after_fall_back_to_backoff_unit() {
+    let fixed_now = DateTime::parse_from_rfc3339("2026-12-08T10:00:00Z")
+        .unwrap()
+        .with_timezone(&Utc);
     for header_val in [
         Some("0"),
         Some("Mon, 01 Jan 2024 00:00:00 GMT"),
@@ -591,11 +593,12 @@ async fn zero_past_and_invalid_retry_after_fall_back_to_backoff_unit() {
             ScriptedResponse::ok(json!({ "ok": true })),
         ])
         .await;
-        let started = Instant::now();
         let arm = Arm::new(test_client(), "arm-tok".to_owned())
             .with_arm_origin(&server.origin)
             .with_backoff_unit(Duration::from_millis(15))
+            .with_now(fixed_now)
             .with_deadline(Instant::now() + Duration::from_secs(5));
+        let started = Instant::now();
         let body = arm.get(arm_sub_url()).await.unwrap();
         let elapsed = started.elapsed();
         assert_eq!(body, json!({ "ok": true }));
@@ -790,14 +793,15 @@ fn read_http_headers(stream: &mut std::net::TcpStream) {
     }
 }
 
-fn spawn_raw_http_once(reply: &'static str) -> (String, std::thread::JoinHandle<()>) {
+fn spawn_raw_http_once(reply: impl Into<Vec<u8>>) -> (String, std::thread::JoinHandle<()>) {
+    let bytes = reply.into();
     let listener = StdTcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
     let handle = std::thread::spawn(move || {
         let (mut stream, _) = listener.accept().unwrap();
         let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
         read_http_headers(&mut stream);
-        let _ = stream.write_all(reply.as_bytes());
+        let _ = stream.write_all(&bytes);
         let _ = stream.flush();
     });
     (format!("http://{addr}"), handle)
@@ -885,6 +889,98 @@ async fn truncated_graph_error_bodies_return_unavailable_and_slow_body_preserves
     drop(done_tx);
     handle.join().unwrap();
     assert_eq!(err, Err(SourceError::RateLimited));
+}
+
+#[tokio::test]
+async fn non_json_and_close_delimited_truncated_graph_error_bodies_return_unavailable() {
+    // Valid-framed HTML 403 proxy/WAF response must return Unavailable, not PermissionDenied.
+    let html_body = "<html><body><h1>403 Forbidden</h1><p>Blocked by proxy</p></body></html>";
+    let html_403 = [
+        "HTTP/1.1 403 Forbidden",
+        "Content-Type: text/html",
+        &format!("Content-Length: {}", html_body.len()),
+        "Connection: close",
+        "",
+        html_body,
+    ]
+    .join("\r\n");
+    let (origin, handle) = spawn_raw_http_once(html_403);
+    let arm = Arm::with_graph(
+        test_client(),
+        "arm-tok".to_owned(),
+        Ok("graph-tok".to_owned()),
+    )
+    .with_graph_origin(&origin)
+    .with_deadline(Instant::now() + Duration::from_secs(5));
+    let err = arm.get_graph(collect::graph_users_probe_url()).await;
+    handle.join().unwrap();
+    assert_eq!(err, Err(SourceError::Unavailable));
+
+    // Close-delimited (no Content-Length or Transfer-Encoding) truncated JSON 403 must return
+    // Unavailable, not PermissionDenied.
+    let close_delimited_403 = concat!(
+        "HTTP/1.1 403 Forbidden\r\n",
+        "Content-Type: application/json\r\n",
+        "Connection: close\r\n\r\n",
+        "{\"error\":{\"code\":\"InvalidAuthenticationToken\""
+    );
+    let (origin, handle) = spawn_raw_http_once(close_delimited_403);
+    let arm = Arm::with_graph(
+        test_client(),
+        "arm-tok".to_owned(),
+        Ok("graph-tok".to_owned()),
+    )
+    .with_graph_origin(&origin)
+    .with_deadline(Instant::now() + Duration::from_secs(5));
+    let err = arm.get_graph(collect::graph_users_probe_url()).await;
+    handle.join().unwrap();
+    assert_eq!(err, Err(SourceError::Unavailable));
+
+    // Close-delimited truncated JSON 404 must return Unavailable, not NotFound.
+    let close_delimited_404 = concat!(
+        "HTTP/1.1 404 Not Found\r\n",
+        "Content-Type: application/json\r\n",
+        "Connection: close\r\n\r\n",
+        "{\"error\":{\"code\":\"Authorization_RequestDenied\""
+    );
+    let (origin, handle) = spawn_raw_http_once(close_delimited_404);
+    let arm = Arm::with_graph(
+        test_client(),
+        "arm-tok".to_owned(),
+        Ok("graph-tok".to_owned()),
+    )
+    .with_graph_origin(&origin)
+    .with_deadline(Instant::now() + Duration::from_secs(5));
+    let err = arm.get_graph(collect::graph_user_url(USER_1)).await;
+    handle.join().unwrap();
+    assert_eq!(err, Err(SourceError::Unavailable));
+
+    // Empty and whitespace-only 403 bodies preserve existing PermissionDenied classification.
+    for reply in [
+        concat!(
+            "HTTP/1.1 403 Forbidden\r\n",
+            "Content-Length: 0\r\n",
+            "Connection: close\r\n\r\n"
+        ),
+        concat!(
+            "HTTP/1.1 403 Forbidden\r\n",
+            "Content-Length: 3\r\n",
+            "Connection: close\r\n\r\n",
+            " \r\n"
+        ),
+    ] {
+        let (origin, handle) = spawn_raw_http_once(reply);
+        let arm = Arm::with_graph(
+            test_client(),
+            "arm-tok".to_owned(),
+            Ok("graph-tok".to_owned()),
+        )
+        .with_graph_origin(&origin)
+        .with_deadline(Instant::now() + Duration::from_secs(5));
+        let err = arm.get_graph(collect::graph_users_probe_url()).await;
+        handle.join().unwrap();
+        assert_eq!(err, Err(SourceError::PermissionDenied));
+    }
 }
 
 #[derive(Clone)]

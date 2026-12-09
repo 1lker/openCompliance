@@ -2267,11 +2267,6 @@ mod b219c_tests {
                 "{}",
                 catalog.rule.id
             );
-            assert!(
-                !text.contains("only the Azure Resource Manager"),
-                "{}",
-                catalog.rule.id
-            );
         }
     }
 

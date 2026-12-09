@@ -551,7 +551,7 @@ pub struct VerificationChecks {
 }
 
 /// Probes Microsoft Graph v1.0 once to confirm `User.Read.All` tenant admin consent.
-pub async fn check_graph_consent(fetch: &impl Fetch) -> GraphConsent {
+async fn check_graph_consent(fetch: &impl Fetch) -> GraphConsent {
     match fetch.get_graph(collect::graph_users_probe_url()).await {
         Ok(body) if body["value"].is_array() => GraphConsent::Granted,
         Ok(_) => GraphConsent::Unavailable,
