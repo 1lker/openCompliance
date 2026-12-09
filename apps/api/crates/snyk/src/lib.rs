@@ -6,5 +6,10 @@
 
 pub mod snyk;
 
-use open_compliance_connectors::{connector_contract, secret_file};
-use open_compliance_core::{access, config, evidence_store, valid_id};
+use open_compliance_connectors::{
+    connector_contract, connector_inventory, repository_scope, secret_file, test_settings,
+    vulnerability_feed,
+};
+use open_compliance_core::{
+    ApiError, AppError, AppState, ErrorCode, access, config, errors, evidence_store, valid_id,
+};

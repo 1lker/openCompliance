@@ -223,6 +223,10 @@ async fn only_an_operator_reads_the_setup_check_for_its_own_workspace() {
         status_of(&own, "linear_connection"),
         ("skipped", "not_enabled")
     );
+    assert_eq!(
+        status_of(&own, "snyk_connection"),
+        ("skipped", "not_enabled")
+    );
     assert_eq!(status_of(&own, "tls_certificate").0, "skipped");
     assert_eq!(status_of(&own, "clock_skew").0, "ok");
     assert_eq!(own["ready"], true);
@@ -361,6 +365,7 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         deel: ConnectorSetup::Disabled,
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
+        snyk: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -605,6 +610,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             deel: ConnectorSetup::Disabled,
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
+            snyk: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -647,6 +653,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         deel: ConnectorSetup::Disabled,
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
+        snyk: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -909,6 +916,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
             deel: ConnectorSetup::Disabled,
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
+            snyk: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -951,6 +959,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
         deel: ConnectorSetup::Disabled,
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
+        snyk: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1148,6 +1157,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
             deel: ConnectorSetup::Disabled,
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
+            snyk: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1190,6 +1200,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
         deel: ConnectorSetup::Disabled,
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
+        snyk: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1341,6 +1352,7 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
             deel: ConnectorSetup::Disabled,
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
+            snyk: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1383,6 +1395,7 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
         deel: ConnectorSetup::Disabled,
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
+        snyk: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1532,6 +1545,7 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
             deel: ConnectorSetup::Disabled,
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
+            snyk: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1574,6 +1588,7 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
         deel: ConnectorSetup::Disabled,
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
+        snyk: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1719,6 +1734,7 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
             deel: ConnectorSetup::Disabled,
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
+            snyk: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1761,6 +1777,7 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
         deel: ConnectorSetup::Disabled,
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
+        snyk: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1921,6 +1938,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
             deel: ConnectorSetup::Disabled,
             jira: live::jira::load_with(&policy, true, find(&jira_entries)),
             linear: live::linear::load_with(&policy, true, find(&linear_entries)),
+            snyk: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1963,6 +1981,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
         deel: ConnectorSetup::Disabled,
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
+        snyk: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -2051,4 +2070,152 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
         "personal_api_key_rejected hint must not claim read/write access: {hint}"
     );
     assert!(!pak_json.to_string().contains(personal_key_secret));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn snyk_setup_check_probes_scope_to_workspace_and_never_leak_secrets() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = unique_workspace("snyk-setup");
+    let other_workspace = unique_workspace("snyk-setup-other");
+    let state = state(pool.clone(), AccessPolicy::new(ORIGIN, false, false).unwrap());
+    let operator = operator_cookie(&pool, &workspace, "priya-shah").await;
+    let mut headers = HeaderMap::new();
+    headers.insert(COOKIE, operator.parse().unwrap());
+    let policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+
+    let dir = tempfile::tempdir().unwrap();
+    let snyk_file = dir.path().join("snyk-token");
+    let snyk_secret = "snyk-setup-sentinel-token-never-print";
+    std::fs::write(&snyk_file, format!("{snyk_secret}\n")).unwrap();
+
+    let make_target = |owner_workspace: Option<&str>| {
+        let snyk = match owner_workspace {
+            Some(owner) => {
+                let entries = [
+                    ("OPEN_COMPLIANCE_SNYK_WORKSPACE", owner),
+                    ("OPEN_COMPLIANCE_SNYK_REGION", "SNYK-US-01"),
+                    (
+                        "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE",
+                        snyk_file.to_str().unwrap(),
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_SNYK_ORG_ID",
+                        crate::snyk::test_support::ORG_NORTHWIND_ID,
+                    ),
+                ];
+                let owned: Vec<(String, String)> = entries
+                    .iter()
+                    .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                    .collect();
+                live::snyk::load_with(&policy, true, move |key| {
+                    owned
+                        .iter()
+                        .find_map(|(name, value)| (name == key).then(|| value.clone()))
+                })
+            }
+            None => ConnectorSetup::Disabled,
+        };
+        Target {
+            origin: ORIGIN.to_owned(),
+            public_demo: false,
+            oidc: Setup::Disabled,
+            github: Setup::Disabled,
+            google: Setup::Disabled,
+            google_cloud: Setup::Disabled,
+            aws: Ok(None),
+            prowler_workspace: Setup::Disabled,
+            azure: Setup::Disabled,
+            entra: ConnectorSetup::Disabled,
+            okta: ConnectorSetup::Disabled,
+            rippling: ConnectorSetup::Disabled,
+            jumpcloud: ConnectorSetup::Disabled,
+            supabase: ConnectorSetup::Disabled,
+            vercel: ConnectorSetup::Disabled,
+            cloudflare: ConnectorSetup::Disabled,
+            netlify: ConnectorSetup::Disabled,
+            heroku: ConnectorSetup::Disabled,
+            render: ConnectorSetup::Disabled,
+            digitalocean: ConnectorSetup::Disabled,
+            mongodb_atlas: ConnectorSetup::Disabled,
+            intune: ConnectorSetup::Disabled,
+            jamf_pro: ConnectorSetup::Disabled,
+            kandji: ConnectorSetup::Disabled,
+            azure_devops: ConnectorSetup::Disabled,
+            bitbucket: ConnectorSetup::Disabled,
+            gitlab: ConnectorSetup::Disabled,
+            crowdstrike_falcon: ConnectorSetup::Disabled,
+            microsoft_defender_endpoint: ConnectorSetup::Disabled,
+            datadog: ConnectorSetup::Disabled,
+            knowbe4: ConnectorSetup::Disabled,
+            onepassword: ConnectorSetup::Disabled,
+            pagerduty: ConnectorSetup::Disabled,
+            bamboohr: ConnectorSetup::Disabled,
+            deel: ConnectorSetup::Disabled,
+            jira: ConnectorSetup::Disabled,
+            linear: ConnectorSetup::Disabled,
+            snyk,
+            evidence_directory: None,
+            thresholds: Thresholds::from_environment(),
+        }
+    };
+    let serve = |target| {
+        route_guard_app::serving(
+            &state.access,
+            Method::GET,
+            "/workspace/setup-check",
+            check(&state, &headers, target),
+        )
+    };
+
+    // Another workspace's Snyk configuration reads byte-identically to disabled.
+    let disabled = make_target(None);
+    let other = make_target(Some(&other_workspace));
+    let Ok(without) = serve(&disabled).await else {
+        panic!("operator reads setup check");
+    };
+    let Ok(with_other) = serve(&other).await else {
+        panic!("operator reads setup check");
+    };
+    let snyk_probe = |report: &SetupCheck| {
+        serde_json::to_value(
+            report
+                .probes
+                .iter()
+                .find(|probe| probe.id == ProbeId::SnykConnection)
+                .unwrap(),
+        )
+        .unwrap()
+    };
+    assert_eq!(snyk_probe(&with_other), snyk_probe(&without));
+    assert!(
+        !with_other
+            .probes
+            .iter()
+            .any(|probe| probe.id == ProbeId::SnykWorkspace)
+    );
+    let other_text = serde_json::to_value(&with_other).unwrap().to_string();
+    assert!(!other_text.contains(&other_workspace));
+    assert!(!other_text.contains(snyk_secret));
+
+    // Own workspace configured -> both snyk_connection and snyk_workspace succeed with zero leak.
+    let own = make_target(Some(&workspace));
+    let Ok(with_own) = serve(&own).await else {
+        panic!("operator reads setup check");
+    };
+    let own_json = serde_json::to_value(&with_own).unwrap();
+    assert_eq!(
+        status_of(&own_json, "snyk_connection"),
+        ("ok", "configured")
+    );
+    assert_eq!(
+        status_of(&own_json, "snyk_workspace"),
+        ("ok", "workspace_exists")
+    );
+    let own_text = own_json.to_string();
+    assert!(!own_text.contains(snyk_secret));
+    assert!(!own_text.contains(snyk_file.to_str().unwrap()));
 }

@@ -256,6 +256,10 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let snyk = match &target.snyk {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let mut probes = Vec::new();
     for (id, workspace) in [
         (ProbeId::GithubWorkspace, github),
@@ -293,6 +297,7 @@ pub(super) async fn connector_workspaces(
         (ProbeId::DeelWorkspace, deel),
         (ProbeId::JiraWorkspace, jira),
         (ProbeId::LinearWorkspace, linear),
+        (ProbeId::SnykWorkspace, snyk),
     ] {
         if let Some(workspace) = workspace.filter(|workspace| scope.includes(workspace)) {
             probes.push(workspace_resolves(pool, id, workspace).await);

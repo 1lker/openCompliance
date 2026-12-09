@@ -5,6 +5,10 @@
 
 pub mod client;
 pub mod model;
+pub mod routes;
+pub mod rules;
+pub mod schedule;
+pub mod store;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 
@@ -25,6 +29,14 @@ pub use self::model::{
     SlaParameters, SnykIssue, SnykOrg, SnykParameters, SnykProblem, SnykProject, SnykSeverity,
     SnykTarget, SourceError, is_official_origin, parse_org_id,
 };
+pub use self::{
+    rules::{CATALOG, JUDGES, PARAMETER_INPUTS, PARAMETERS, RULES, Receipt, RuleSettings},
+    schedule::{deadline, run, run_logged, schedule},
+    store::{
+        Claim, RunError, RunSummary, claim_due, claim_now, interval_hours, rule_scope_decided,
+        store_run,
+    },
+};
 use crate::{
     access,
     config::setting,
@@ -33,6 +45,7 @@ use crate::{
         health::{HealthChange, HealthState},
     },
     secret_file,
+    test_settings::Settings,
 };
 
 const WORKSPACE: &str = "OPEN_COMPLIANCE_SNYK_WORKSPACE";
@@ -255,6 +268,17 @@ pub struct Observed {
     pub health: HealthChange,
 }
 
+/// Complete evaluated Snyk collection run ready for persistence.
+#[derive(Debug)]
+pub struct Collected {
+    pub(crate) started_at: DateTime<Utc>,
+    pub monitored_settings: Settings,
+    pub sla_settings: Settings,
+    pub receipt: Receipt,
+    pub failure: Option<Failure>,
+    pub health: HealthChange,
+}
+
 fn push_unique_permission(missing_permissions: &mut Vec<String>, label: &str) {
     if !missing_permissions.iter().any(|existing| existing == label) {
         missing_permissions.push(label.to_owned());
@@ -442,5 +466,27 @@ pub async fn observe(
     }
 }
 
+/// Collects Snyk REST API (`2024-10-15`) data over HTTP using resolved workspace test settings
+/// and evaluates both Snyk rules into an offline-replayable [`Receipt`].
+pub async fn collect_with_settings(
+    config: &Config,
+    expected_repositories: Vec<ExpectedRepository>,
+    settings: &RuleSettings,
+    deadline: tokio::time::Instant,
+) -> Collected {
+    let observed = observe(config, expected_repositories, settings.parameters(), deadline).await;
+    let receipt = Receipt::new(observed.inputs);
+    Collected {
+        started_at: observed.started_at,
+        monitored_settings: settings.monitored.clone(),
+        sla_settings: settings.sla.clone(),
+        receipt,
+        failure: observed.failure,
+        health: observed.health,
+    }
+}
+
 #[cfg(test)]
 mod client_tests;
+#[cfg(test)]
+mod tests;

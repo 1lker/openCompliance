@@ -1220,8 +1220,15 @@ impl TestHarness {
         )))
         .layer(Extension(crate::linear::Config::fixture(
             &workspace,
-            synthetic_origin,
+            synthetic_origin.clone(),
             crate::linear::test_support::ORGANIZATION,
+            secret_path.clone(),
+        )))
+        .layer(Extension(crate::snyk::Config::with_origin_for_test(
+            &workspace,
+            crate::snyk::Region::Us01,
+            Some(crate::snyk::test_support::ORG_NORTHWIND_ID),
+            synthetic_origin,
             secret_path,
         )));
 
@@ -2375,6 +2382,27 @@ async fn input_constraint_violations_return_4xx_across_modules() {
             table: "linear_check_schedules",
             method: Method::POST,
             path: "/api/connectors/linear/schedule",
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "intervalHours": 24,
+                "enabled": false
+            }),
+        },
+    )
+    .await;
+
+    // 28m. snyk
+    assert_check_constraint_returns_400(
+        pool,
+        workspace,
+        app,
+        operator,
+        ConstraintCase {
+            module: "snyk",
+            table: "snyk_check_schedules",
+            method: Method::POST,
+            path: "/api/connectors/snyk/schedule",
             body: json!({
                 "workspaceId": workspace,
                 "memberId": "priya",
@@ -3548,6 +3576,25 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
             check_expr: ws_reject.clone(),
             method: Method::POST,
             path: "/api/connectors/linear/runs",
+            cookie: operator,
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya"
+            }),
+            expected_code: "access_unavailable",
+        },
+    )
+    .await;
+    assert_constraint_returns_500_and_logs(
+        pool,
+        workspace,
+        app,
+        InternalConstraintCase {
+            label: "snyk_claim_now",
+            table: "snyk_check_schedules",
+            check_expr: ws_reject.clone(),
+            method: Method::POST,
+            path: "/api/connectors/snyk/runs",
             cookie: operator,
             body: json!({
                 "workspaceId": workspace,

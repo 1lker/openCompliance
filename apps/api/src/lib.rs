@@ -327,6 +327,12 @@ mod linear {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_snyk::snyk`, with the Snyk tests that drive the router.
+mod snyk {
+    pub(crate) use open_compliance_snyk::snyk::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_identity::api_tokens`, with the API token tests that drive the router.
 mod api_tokens {
     pub(crate) use open_compliance_identity::api_tokens::*;
@@ -1111,6 +1117,9 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         linear::routes::read,
         linear::routes::run_now,
         linear::routes::configure_schedule,
+        snyk::routes::read,
+        snyk::routes::run_now,
+        snyk::routes::configure_schedule,
         control_register::reviews::list,
         remediation_tasks::control_reviews::record,
         control_register::reviews::set_interval,
@@ -1784,6 +1793,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let linear_schedule = linear
         .clone()
         .map(|config| tokio::spawn(linear::schedule(state.pool.clone(), config)));
+    let snyk = snyk::Config::load(&state.access, state.oidc.is_some())?;
+    let snyk_schedule = snyk
+        .clone()
+        .map(|config| tokio::spawn(snyk::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -1933,6 +1946,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         router = router.layer(Extension(config));
     }
     if let Some(config) = linear {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = snyk {
         router = router.layer(Extension(config));
     }
     let result = axum::serve(
@@ -2087,6 +2103,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = linear_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = snyk_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -3016,6 +3036,18 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/linear/schedule",
             route_guard::post(Members(ADMINISTER), linear::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/snyk",
+            route_guard::get(Members(ADMINISTER), snyk::routes::read),
+        )
+        .route(
+            "/connectors/snyk/runs",
+            route_guard::post_collecting(Members(ADMINISTER), snyk::routes::run_now),
+        )
+        .route(
+            "/connectors/snyk/schedule",
+            route_guard::post(Members(ADMINISTER), snyk::routes::configure_schedule),
         )
         .route(
             "/connectors/inventory",

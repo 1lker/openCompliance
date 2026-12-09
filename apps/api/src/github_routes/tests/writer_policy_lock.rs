@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 138] {
+fn writers() -> [Writer; 140] {
     [
         Writer {
             name: "record a remediation fix",
@@ -570,6 +570,20 @@ fn writers() -> [Writer; 138] {
             path: "/api/connectors/linear/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("linear_schedule_configured"),
+        },
+        Writer {
+            name: "run the Snyk check",
+            method: Method::POST,
+            path: "/api/connectors/snyk/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("snyk_collected"),
+        },
+        Writer {
+            name: "configure the Snyk schedule",
+            method: Method::POST,
+            path: "/api/connectors/snyk/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("snyk_schedule_configured"),
         },
         Writer {
             name: "record a control review",

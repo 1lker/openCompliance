@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 52,
+  "version": 53,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -4004,7 +4004,9 @@
         "mongodb-atlas-supported-mongodb-version@1",
         "ado-advsec-scanning-enabled@1",
         "ado-advsec-critical-high-within-sla@1",
-        "ado-advsec-secret-alerts-resolved@1"
+        "ado-advsec-secret-alerts-resolved@1",
+        "snyk.repositories-monitored@1",
+        "snyk.critical-high-within-sla@1"
       ],
       "mappings": [
         {
