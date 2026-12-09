@@ -227,6 +227,7 @@ struct Pagination {
 }
 
 #[derive(Deserialize)]
+#[serde(bound(deserialize = "T: Deserialize<'de>"))]
 struct Envelope<T> {
     #[serde(default)]
     meta: Option<PageMeta>,
