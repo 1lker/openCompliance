@@ -1139,6 +1139,7 @@ impl Falcon {
                 .ok_or(SourceError::PaginationGap)?;
 
             let page_len = resources.len();
+            let before_seen = seen_ids.len();
             for id in resources {
                 let trimmed = id.trim();
                 if trimmed.is_empty() {
@@ -1156,7 +1157,7 @@ impl Falcon {
                 if seen_ids.len() >= total {
                     return Ok(ordered_ids);
                 }
-                if page_len == 0 {
+                if page_len == 0 || seen_ids.len() == before_seen {
                     return Err(SourceError::PaginationGap);
                 }
                 let next_offset = pagination
@@ -1181,7 +1182,10 @@ impl Falcon {
                     .and_then(|value| value.parse::<usize>().ok())
                     .filter(|&next| next > req_offset)
                 {
-                    if page_len == 0 || !seen_offsets.insert(next_offset) {
+                    if page_len == 0
+                        || seen_ids.len() == before_seen
+                        || !seen_offsets.insert(next_offset)
+                    {
                         return Err(SourceError::PaginationGap);
                     }
                     current_offset = Some(next_offset);
@@ -1674,6 +1678,7 @@ impl Falcon {
 
             let page_len = resources.len();
             let page_empty = resources.is_empty();
+            let before_seen = seen_ids.len();
             for policy in resources {
                 let id = policy.id.trim().to_owned();
                 if id.is_empty() {
@@ -1701,13 +1706,19 @@ impl Falcon {
                 expected_total = Some(total);
             }
             let next_cursor = if let Some(next) = pagination.next.clone() {
+                if !page_empty && seen_ids.len() == before_seen {
+                    return Listing {
+                        items,
+                        error: Some(SourceError::PaginationGap),
+                    };
+                }
                 Some(next)
             } else if let Some(returned) = pagination.offset.as_deref() {
                 if let Ok(returned_num) = returned.parse::<usize>() {
                     if let Some(total) = expected_total {
                         if seen_ids.len() >= total {
                             None
-                        } else if page_empty {
+                        } else if page_empty || seen_ids.len() == before_seen {
                             return Listing {
                                 items,
                                 error: Some(SourceError::PaginationGap),
@@ -1733,6 +1744,12 @@ impl Falcon {
                             };
                         }
                     } else if returned_num > req_offset_num && !page_empty {
+                        if seen_ids.len() == before_seen {
+                            return Listing {
+                                items,
+                                error: Some(SourceError::PaginationGap),
+                            };
+                        }
                         Some(returned_num.to_string())
                     } else {
                         None
@@ -1740,6 +1757,12 @@ impl Falcon {
                 } else {
                     let done =
                         page_empty && expected_total.is_some_and(|total| seen_ids.len() >= total);
+                    if !done && !page_empty && seen_ids.len() == before_seen {
+                        return Listing {
+                            items,
+                            error: Some(SourceError::PaginationGap),
+                        };
+                    }
                     (!done).then(|| returned.to_owned())
                 }
             } else if expected_total.is_some_and(|total| seen_ids.len() < total) {

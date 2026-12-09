@@ -3013,3 +3013,81 @@ async fn multi_mdm_incomplete_roster_names_only_incomplete_source_and_legacy_sin
     );
     assert_eq!(replayed.replay_recorded(), Some(Outcome::Passed));
 }
+
+#[tokio::test]
+async fn stalled_duplicate_offset_pages_fail_closed_with_pagination_gap() {
+    use super::{
+        client::{ALERTS_QUERY_PAGE_LIMIT, SENSOR_UPDATE_POLICIES_PAGE_LIMIT},
+        test_support::{alerts_query_path, offset_page, sensor_update_policies_path},
+    };
+
+    let fake = FakeFalcon::start().await;
+    fake.serve_all_covered(Utc::now());
+
+    // Server reports total = 2 but ignores offset on page 2 and repeats the same alert ID.
+    let repeated_alert_page = offset_page(
+        vec![json!("alert-dup-1")],
+        Some(0),
+        Some(ALERTS_QUERY_PAGE_LIMIT),
+        Some(2),
+        Vec::new(),
+    );
+    fake.set(
+        &alerts_query_path(None),
+        vec![Page::ok(repeated_alert_page.clone())],
+    );
+    fake.set(
+        &alerts_query_path(Some(1)),
+        vec![Page::ok(repeated_alert_page)],
+    );
+
+    // Server reports total = 2 but ignores offset on page 2 and repeats the same policy ID.
+    let repeated_policy_page = offset_page(
+        vec![json!({
+            "id": "pol-dup-1",
+            "name": "Duplicate Policy",
+            "platform_name": "Windows",
+            "enabled": true,
+            "settings": { "build": "7.18", "uninstall_protection": "ENABLED" }
+        })],
+        Some(0),
+        Some(SENSOR_UPDATE_POLICIES_PAGE_LIMIT),
+        Some(2),
+        Vec::new(),
+    );
+    fake.set(
+        &sensor_update_policies_path(None),
+        vec![Page::ok(repeated_policy_page.clone())],
+    );
+    fake.set(
+        &sensor_update_policies_path(Some("1")),
+        vec![Page::ok(repeated_policy_page)],
+    );
+
+    let (_dir, secret_path) = secret_file();
+    let config = Config::fixture_with_backoff(
+        WORKSPACE,
+        fake.origin.clone(),
+        CLIENT_ID,
+        secret_path,
+        FAST_BACKOFF,
+    );
+    let collected = super::observe_all(
+        &config,
+        None,
+        &rules::RuleSettings::defaults(),
+        super::deadline(),
+    )
+    .await;
+
+    assert_eq!(
+        collected.receipt.inputs.alerts_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(
+        collected.receipt.inputs.sensor_update_policies_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(fake.hits(&alerts_query_path(Some(2))), 0);
+    assert_eq!(fake.hits(&sensor_update_policies_path(Some("2"))), 0);
+}

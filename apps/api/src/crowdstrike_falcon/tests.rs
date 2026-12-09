@@ -3443,8 +3443,13 @@ async fn all_five_new_crowdstrike_checks_pass_replay_cover_and_pin_end_to_end() 
     let deployment = app(&pool, None)
         .layer(Extension(rippling_config))
         .layer(Extension(falcon_config));
+    let other_workspace = access::random_token().unwrap();
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
     let reviewer = sign_in(&pool, &deployment, &workspace, "rahul", Role::Reviewer).await;
+    let tester = sign_in(&pool, &deployment, &workspace, "tomas", Role::Tester).await;
+    let participant = sign_in(&pool, &deployment, &workspace, "ines", Role::Participant).await;
+    let other_operator =
+        sign_in(&pool, &deployment, &other_workspace, "omar", Role::Operator).await;
 
     // Activate Essential Eight and ISO 27001, then adopt starter controls for pinning.
     activate_iso_27001(&deployment, &operator, &workspace, "priya").await;
@@ -3501,19 +3506,25 @@ async fn all_five_new_crowdstrike_checks_pass_replay_cover_and_pin_end_to_end() 
             .to_owned()
     };
 
-    // Non-operator cannot modify settings (403).
-    let (status, _) = put(
-        &deployment,
-        &format!(
-            "/api/test-catalog/{}/settings/{}",
-            alerts_triaged::RULE_ID,
-            alerts_triaged::MINIMUM_SEVERITY.key
-        ),
-        &reviewer,
-        json!({"state": "operator", "value": {"kind": "label", "label": "high"}}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
+    // Non-operator roles (Reviewer, Tester, Participant) cannot modify settings (403).
+    for (role_name, cookie) in [
+        ("reviewer", &reviewer),
+        ("tester", &tester),
+        ("participant", &participant),
+    ] {
+        let (status, _) = put(
+            &deployment,
+            &format!(
+                "/api/test-catalog/{}/settings/{}",
+                alerts_triaged::RULE_ID,
+                alerts_triaged::MINIMUM_SEVERITY.key
+            ),
+            cookie,
+            json!({"state": "operator", "value": {"kind": "label", "label": "high"}}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{role_name}");
+    }
 
     // Invalid hours (0) and invalid severity are rejected with 400.
     let (status, _) = put(
@@ -3686,6 +3697,15 @@ async fn all_five_new_crowdstrike_checks_pass_replay_cover_and_pin_end_to_end() 
 
         let cov = falcon_coverage_rule(&deployment, &operator, rule_id).await;
         assert_eq!(cov["covers"], true, "{rule_id}: {cov}");
+
+        // Cross-workspace operator gets 404 on every newly recorded CrowdStrike check ID.
+        let (other_status, _) =
+            get(&deployment, &format!("/api/checks/{check_id}"), &other_operator).await;
+        assert_eq!(
+            other_status,
+            StatusCode::NOT_FOUND,
+            "cross-workspace operator must get 404 on {rule_id} check {check_id}"
+        );
 
         if let Some(entry_id) = pin_entry {
             let control_id = control_for(entry_id);

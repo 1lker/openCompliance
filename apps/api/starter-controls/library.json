@@ -3588,7 +3588,7 @@
         "kandji.filevault-enabled@1",
         "jumpcloud.disk-encryption@1",
         "crowdstrike-falcon-edr-telemetry-coverage@1",
-        "crowdstrike-falcon-sensor-uninstall-protection@1"
+        "crowdstrike-falcon-spotlight-scanner-active@1"
       ],
       "mappings": [
         {
@@ -3817,6 +3817,7 @@
         "microsoft-intune.defender-protection-state@2",
         "jamf-pro.antimalware-installed@1",
         "crowdstrike-falcon-sensor-coverage@1",
+        "crowdstrike-falcon-edr-telemetry-coverage@1",
         "crowdstrike-falcon-sensor-uninstall-protection@1",
         "microsoft-defender-endpoint-sensor-coverage@1"
       ],

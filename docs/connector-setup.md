@@ -2301,6 +2301,7 @@ Configure each check's parameters on its **Settings** page under **Tests**:
 
 ### Partial-coverage boundaries
 
+- `crowdstrike-falcon-discover-asset-discovery@1` (`ISM-1807`) covers assets on internal network segments visible to Falcon sensors and configured Network Scan zones only; external internet-facing asset discovery requires external attack surface management (ASM) or a dedicated external scanner.
 - `crowdstrike-falcon-sensor-uninstall-protection@1` (`ISM-1815`) evidences Falcon endpoint telemetry sensor tamper/uninstall protection only; it does not inspect OS local event log ACLs or centralised SIEM archive immutability.
 - `crowdstrike-falcon-spotlight-scanner-active@1` (`ISM-1808`) evidences continuous sensor-based vulnerability assessment on Falcon-monitored hosts only; it does not verify external perimeter/unauthenticated network scanning or CVE remediation SLAs.
 - `crowdstrike-falcon-edr-telemetry-coverage@1` (`ISM-0109`, `ISM-1906`, `ISM-1907`) segments servers via Falcon `product_type_desc` and operator-configured Falcon host groups/tags; it does not reconcile an external cloud-provider server inventory unless joined separately.

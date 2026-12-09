@@ -1,5 +1,4 @@
 //! CrowdStrike Falcon Discover and Network Scan automated asset discovery rule (`IAN-507`, `ISM-1807`).
-//! Owned exclusively by `@ian-507`.
 //!
 //! Evaluates Falcon Discover host discovery entities (`GET /discover/combined/hosts/v1`) and
 //! optional Falcon Network Scan configurations and scan runs (`GET /netscan/queries/scans/v1`,

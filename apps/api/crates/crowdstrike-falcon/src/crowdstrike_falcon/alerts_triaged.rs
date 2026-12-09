@@ -1,7 +1,7 @@
 //! CrowdStrike Falcon alerts timely triage rule (`IAN-506`, `ISM-1228`).
 //!
 //! Pure evaluation of open CrowdStrike Falcon Alerts v2 records against operator-configured
-//! minimum severity and per-severity triage SLA hours. Owned exclusively by `@ian-506`.
+//! minimum severity and per-severity triage SLA hours.
 //!
 //! Every run persists a full [`RuleReceipt`] carrying only allowlisted alert metadata (never raw
 //! command lines, client secrets, or bearer tokens), and every recorded check carries compact

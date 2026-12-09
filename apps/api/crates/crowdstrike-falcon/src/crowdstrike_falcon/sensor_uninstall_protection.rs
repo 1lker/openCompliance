@@ -1,5 +1,4 @@
 //! CrowdStrike Falcon sensor uninstall and maintenance protection rule (`IAN-509`, `ISM-1815`).
-//! Owned exclusively by `@ian-509`.
 //!
 //! Joins active Falcon hosts (`GET /devices/combined/devices/v1`) with Falcon sensor update
 //! policies (`GET /policy/combined/sensor-update/v2`) via `device_policies.sensor_update` and
@@ -34,7 +33,7 @@ pub const SCOPES: [&str; 2] = [SENSOR_UPDATE_POLICIES_SCOPE, HOSTS_SCOPE];
 const HOSTS_ENDPOINT: &str = "GET /devices/combined/devices/v1";
 const POLICIES_ENDPOINT: &str = "GET /policy/combined/sensor-update/v2";
 
-/// Documented partial-coverage boundary for `ISM-1815` / `A.8.15`.
+/// Documented partial-coverage boundary for `ISM-1815`.
 const PARTIAL_COVERAGE_CAVEAT: &str = "Partial coverage: verifies CrowdStrike Falcon endpoint telemetry sensor persistence against local removal or tampering only; it does not inspect OS local event log ACLs or centralised SIEM archive immutability.";
 
 pub const RULE: RuleIdentity = RuleIdentity {
