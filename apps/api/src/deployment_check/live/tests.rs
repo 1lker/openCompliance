@@ -4038,8 +4038,8 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
 
 #[tokio::test]
 async fn kandji_live_probe_classifies_settings_and_token_file_without_leaking() {
-    let policy = AccessPolicy::new("https://compliance.example", false, false).unwrap();
-    let demo = AccessPolicy::new("https://compliance.example", false, true).unwrap();
+    let policy = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let token_path = dir.path().join("kandji-token");
     let token_sentinel = "kandji-live-probe-secret-sentinel-do-not-print";

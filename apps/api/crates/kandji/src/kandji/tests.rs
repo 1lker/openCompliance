@@ -48,7 +48,7 @@ use super::{
 use crate::access::AccessPolicy;
 
 fn policy(public_demo: bool) -> AccessPolicy {
-    AccessPolicy::new("https://compliance.example", false, public_demo).unwrap()
+    AccessPolicy::new("http://127.0.0.1:3000", public_demo, public_demo).unwrap()
 }
 
 fn lookup<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
