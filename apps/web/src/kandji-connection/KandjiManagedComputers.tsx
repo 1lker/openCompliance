@@ -142,6 +142,18 @@ function FileVaultComputersTable({ computers }: { computers: readonly KandjiFile
 }
 
 /**
+ * Whether FileVault collection completed for every managed Mac (a run whose only partial reason
+ * is an unset operator setting still read the full fleet, whereas an empty `coverageReasons` list
+ * or any operational/permission gap did not).
+ */
+export function hasCompleteCollection(filevault: KandjiFileVaultAssessment): boolean {
+  if (filevault.coverage === "complete") return true;
+  return filevault.coverage === "partial"
+    && filevault.coverageReasons.length > 0
+    && filevault.coverageReasons.every((reason) => reason === "setting_not_set");
+}
+
+/**
  * Operator settings and per-computer FileVault results from the latest Kandji (Iru) run.
  * Managed non-Mac computers are recorded to the shared device roster while FileVault scopes to managed Macs.
  */
@@ -157,6 +169,8 @@ export default function KandjiManagedComputers({
   disconnected: boolean;
 }) {
   const inScope = filevault?.computers.filter((computer) => computer.standing !== "out_of_scope") ?? [];
+  const unreadable = filevault !== null
+    && (filevault.coverage === "unknown" || (!hasCompleteCollection(filevault) && filevault.inScope === 0));
 
   return (
     <Region
@@ -179,7 +193,7 @@ export default function KandjiManagedComputers({
         <MetadataListItem label="Excluded blueprints">
           {blueprintIdsText(parameters.excludedBlueprintIds)}
         </MetadataListItem>
-        {filevault && (
+        {filevault && !unreadable && (
           <MetadataListItem label="Encrypted">
             {`${filevault.encrypted} of ${filevault.inScope}`}
           </MetadataListItem>
@@ -187,7 +201,11 @@ export default function KandjiManagedComputers({
       </Facts>
 
       {filevault && (
-        inScope.length > 0 ? (
+        unreadable ? (
+          <Text as="p" color="secondary">
+            {filevault.reason.trim() || "Managed Macs could not be read in the latest run."}
+          </Text>
+        ) : inScope.length > 0 ? (
           <FileVaultComputersTable computers={inScope} />
         ) : (
           <Text as="p" color="secondary">No managed Macs in scope in the latest run.</Text>

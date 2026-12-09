@@ -31,7 +31,6 @@ import {
   Region,
   RegisterTable,
   Rows,
-  SettingCode,
   TightStack,
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
@@ -43,7 +42,7 @@ import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
-import KandjiManagedComputers from "./KandjiManagedComputers";
+import KandjiManagedComputers, { hasCompleteCollection } from "./KandjiManagedComputers";
 import KandjiNotice, { PARAMETER_NAMES, type DataFailure } from "./KandjiNotice";
 import { kandjiConnectionKeys, kandjiConnectionQuery, kandjiTestsQuery } from "./queries";
 import {
@@ -73,27 +72,11 @@ const KANDJI_TESTS = [
   },
 ] as const;
 
-/** Server environment settings that enable the Kandji (Iru) connector for one workspace. */
-const SERVER_SETTINGS = [
-  {
-    name: "OPEN_COMPLIANCE_KANDJI_WORKSPACE",
-    purpose: "The private workspace ID that owns this connector (never demo).",
-  },
-  {
-    name: "OPEN_COMPLIANCE_KANDJI_URL",
-    purpose: "Official tenant API origin (https://{subdomain}.api.kandji.io, .api.eu.kandji.io, .api.iru.com, or .api.eu.iru.com) with no path, query, or port.",
-  },
-  {
-    name: "OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE",
-    purpose: "Path to a regular server file (64 KiB max) holding the read-only Bearer API token, read fresh per run and never stored or logged.",
-  },
-] as const;
-
 const ACCESS_DESCRIPTION_SETUP =
-  "Create the API token under a dedicated service admin account (deleting the user who created an API token deletes all tokens they created) and grant only the read-only GET permissions below (confirm exact toggle labels under Access → API tokens on your tenant). Never grant Device FileVault recovery key, Device bypass code, Device recovery password, or any write permission. Kandji (Iru) enforces 10,000 requests per hour per tenant shared across all tokens; if Prism endpoints return HTTP 404, ask your Customer Success Manager to enable API and Prism access.";
+  "Create the API token under a dedicated service admin account (deleting the user who created an API token deletes all tokens they created) and grant only the read-only GET permissions below (confirm exact toggle labels under Access → API tokens on your tenant). Never grant Device FileVault recovery key, Device bypass code, Device recovery password, or any write permission. Kandji (Iru) enforces 10,000 requests per hour per tenant shared across all tokens; if Prism endpoints are not available on your tenant, ask your Customer Success Manager to enable API and Prism access.";
 
 const ACCESS_DESCRIPTION_CONNECTED =
-  "The read-only GET permissions the Bearer API token needs, and whether the latest run was allowed under each one. Create the token under a dedicated service admin account, never grant Device FileVault recovery key or write permissions, and note the shared 10,000 requests per hour tenant rate limit (contact your Customer Success Manager if Prism access returns HTTP 404).";
+  "The read-only GET permissions the Bearer API token needs, and whether the latest run was allowed under each one. Create the token under a dedicated service admin account, never grant Device FileVault recovery key or write permissions, and note the shared 10,000 requests per hour tenant rate limit (contact your Customer Success Manager if Prism access is not enabled on your tenant).";
 
 type KandjiTestRow = {
   ruleId: string;
@@ -144,6 +127,8 @@ function buildTestRows(
     const isFilevault = ruleId === FILEVAULT_RULE_ID;
     const assessment = run && isFilevault ? run.filevault : null;
     const summary = run && !run.failure && isFilevault
+      && run.filevault.coverage !== "unknown"
+      && (hasCompleteCollection(run.filevault) || run.filevault.inScope > 0)
       ? `${run.filevault.encrypted} of ${run.filevault.inScope} encrypted`
       : null;
     const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
@@ -352,25 +337,6 @@ function AccessRegion({ permissions, description }: {
   );
 }
 
-function ServerConfigurationRegion() {
-  return (
-    <Region
-      title="Server configuration"
-      description="The server administrator sets these three environment variables and mounts the API token file read-only before starting Open Compliance."
-    >
-      <Rows aria-label="Kandji (Iru) server settings">
-        {SERVER_SETTINGS.map((setting) => (
-          <ListItem
-            key={setting.name}
-            label={<SettingCode value={setting.name} />}
-            description={<Text color="secondary">{setting.purpose}</Text>}
-          />
-        ))}
-      </Rows>
-    </Region>
-  );
-}
-
 function scheduleErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === "connector_disconnected") return "Kandji (Iru) is disconnected.";
@@ -571,7 +537,6 @@ export default function KandjiConnection({ access }: {
           access={access}
           consequence="FileVault disk encryption checks and the shared Kandji (Iru) device roster cannot run until the server administrator connects a Kandji (Iru) tenant with a read-only Bearer API token file."
         />
-        <ServerConfigurationRegion />
         {connection.permissions.length > 0 && (
           <AccessRegion
             permissions={connection.permissions}

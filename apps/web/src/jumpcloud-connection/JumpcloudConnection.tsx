@@ -140,8 +140,8 @@ function verifyErrorMessage(error: unknown): string {
 
 /**
  * The one notice the page shows, the most pressing first: a refresh failure, a disconnected
- * connector, a run that read nothing, a revoked key, missing scopes, or Directory Insights out of
- * licence (HTTP 402).
+ * connector, a run that read nothing, a revoked key, missing scopes, Directory Insights or
+ * System Insights not enabled on the JumpCloud plan, or unset required parameters.
  */
 function PageNotice({
   connection,
@@ -230,15 +230,18 @@ function PageNotice({
     );
   }
   const directoryInsightsOutOfLicence = run?.receipt.inputs.insightsError === "payment_required";
-  const systemInsightsOutOfLicence = run?.receipt.inputs.diskEncryptionError === "payment_required"
+  const systemInsightsUnlicensed = run?.receipt.inputs.diskEncryptionError === "payment_required"
     || run?.receipt.inputs.bitlockerError === "payment_required";
-  if (directoryInsightsOutOfLicence && systemInsightsOutOfLicence) {
+  const systemInsightsBlocksScope = (run?.receipt.assessment.diskEncryption?.coverageReasons.includes("out_of_licence") ?? false)
+    || (run?.receipt.assessment.diskEncryptionDetail?.coverageReasons.includes("out_of_licence") ?? false);
+  const hasInScopeComputers = (run?.receipt.assessment.diskEncryptionDetail?.inScope ?? 0) > 0;
+  if (directoryInsightsOutOfLicence && systemInsightsBlocksScope) {
     return (
       <Banner
         status="warning"
         role="status"
         title="Directory Insights and System Insights are not enabled on this JumpCloud plan"
-        description="JumpCloud returned HTTP 402 (out of licence) for both Directory Insights and System Insights. Those tests record insufficient evidence until the corresponding JumpCloud add-ons are enabled for the organization. This is a plan licence requirement, not a revoked API key or missing permission."
+        description="The Directory Insights test stays undecided until Directory Insights is enabled on a qualifying JumpCloud plan. macOS and Windows computers are still judged from JumpCloud's systems inventory, while Linux computers and any computer without reported encryption status stay undecided until the System Insights add-on is enabled. This is a plan licence requirement, not a revoked API key or missing permission."
       />
     );
   }
@@ -248,17 +251,17 @@ function PageNotice({
         status="warning"
         role="status"
         title="Directory Insights is not enabled on this JumpCloud plan"
-        description="JumpCloud returned HTTP 402 for Directory Insights. The Directory Insights test records insufficient evidence until Directory Insights is enabled on a qualifying JumpCloud package plan for the organization."
+        description="The Directory Insights test records insufficient evidence until Directory Insights is enabled on a qualifying JumpCloud plan for the organization. This is a plan licence requirement, not a revoked API key or missing permission."
       />
     );
   }
-  if (systemInsightsOutOfLicence) {
+  if (systemInsightsBlocksScope) {
     return (
       <Banner
         status="warning"
         role="status"
         title="System Insights is not enabled on this JumpCloud plan"
-        description="JumpCloud returned HTTP 402 (out of licence) for System Insights. The disk encryption test records insufficient evidence until the paid System Insights add-on is enabled for the organization. This is a licence requirement, not a revoked API key or missing permission."
+        description="macOS and Windows computers are judged from JumpCloud's systems inventory, while Linux computers and any computer without reported encryption status stay undecided until the System Insights add-on is enabled. This is a licence requirement, not a revoked API key or missing permission."
       />
     );
   }
@@ -277,6 +280,16 @@ function PageNotice({
             <Link href={testRecordHref(DISK_ENCRYPTION_RULE_ID, "settings")} hasUnderline>Disk encryption Settings</Link>.
           </>
         )}
+      />
+    );
+  }
+  if (systemInsightsUnlicensed && !systemInsightsBlocksScope && hasInScopeComputers) {
+    return (
+      <Banner
+        status="info"
+        role="status"
+        title="System Insights is not enabled on this JumpCloud plan"
+        description="macOS and Windows computers were judged from JumpCloud's systems inventory. Enable the System Insights add-on to add per-volume detail or check Linux computers."
       />
     );
   }
@@ -488,7 +501,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
           <Region
             title="Access"
             meta={`${connection.scopes.length} scopes`}
-            description="JumpCloud OpenAPI read-only scopes checked by the API (including systems.readonly and systeminsights.readonly for managed computers and disk encryption). Assign the administrator behind the API key the built-in Read Only role or a Custom Admin Role with read permissions only; never grant full-disk encryption recovery-key access (/api/v2/systems/{id}/fdekey)."
+            description="JumpCloud OpenAPI read-only scopes checked by the API (including systems.readonly and systeminsights.readonly for managed computers and disk encryption). Assign the administrator behind the API key the built-in Read Only role or a Custom Admin Role with read permissions only. Never grant full-disk encryption recovery-key access."
           >
             <Rows aria-label="JumpCloud access">
               {connection.scopes.map((scope) => {
@@ -780,7 +793,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
 
       <Region
         title="Access"
-        description="JumpCloud OpenAPI read-only scopes checked by the API (including systems.readonly and systeminsights.readonly for managed computers and disk encryption), and whether the latest run succeeded under each one. Assign the administrator behind the API key the built-in Read Only role or a Custom Admin Role with read permissions only; never grant full-disk encryption recovery-key access (/api/v2/systems/{id}/fdekey)."
+        description="JumpCloud OpenAPI read-only scopes checked by the API (including systems.readonly and systeminsights.readonly for managed computers and disk encryption), and whether the latest run succeeded under each one. Assign the administrator behind the API key the built-in Read Only role or a Custom Admin Role with read permissions only. Never grant full-disk encryption recovery-key access."
       >
         <Facts placement="page">
           {details ? (

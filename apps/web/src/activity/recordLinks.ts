@@ -34,6 +34,7 @@ const CONNECTOR_KIND_PREFIXES = [
   "mongodb_atlas_",
   "intune_",
   "jamf_pro_",
+  "kandji_",
   "bitbucket_",
   "gitlab_",
   "email_domain_",

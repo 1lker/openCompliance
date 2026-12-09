@@ -108,6 +108,8 @@ const labels = new Map<string, string>([
   ["intune_schedule_configured", "Microsoft Intune schedule updated"],
   ["jamf_pro_collected", "Jamf Pro check run"],
   ["jamf_pro_schedule_configured", "Jamf Pro schedule updated"],
+  ["kandji_collected", "Kandji (Iru) check run"],
+  ["kandji_schedule_configured", "Kandji (Iru) schedule updated"],
   ["crowdstrike_falcon_collected", "CrowdStrike Falcon check run"],
   ["crowdstrike_falcon_schedule_configured", "CrowdStrike Falcon schedule updated"],
   ["microsoft_defender_endpoint_collected", "Microsoft Defender for Endpoint check run"],

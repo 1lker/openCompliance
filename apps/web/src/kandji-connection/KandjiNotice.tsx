@@ -48,7 +48,7 @@ const FAILURES: Record<KandjiRunFailure, { title: string; description: ReactNode
   unavailable: {
     title: "Kandji (Iru) could not be reached",
     description:
-      "Nothing was read. Confirm the tenant API origin is reachable and that API and Prism access are enabled on your tenant (ask your Customer Success Manager if Prism returns HTTP 404), then run again.",
+      "Nothing was read. Confirm the tenant API origin is reachable and that API and Prism access are enabled on your tenant (ask your Customer Success Manager if Prism endpoints are not available), then run again.",
   },
 };
 
