@@ -13920,16 +13920,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint or datadog",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "provider",
-            "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint or pagerduty",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog or pagerduty",
             "required": true,
             "schema": {
               "type": "string"
@@ -14001,16 +13992,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint or datadog",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "provider",
-            "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint or pagerduty",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog or pagerduty",
             "required": true,
             "schema": {
               "type": "string"
@@ -14082,16 +14064,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint or datadog",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "provider",
-            "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint or pagerduty",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog or pagerduty",
             "required": true,
             "schema": {
               "type": "string"
@@ -14183,16 +14156,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint or datadog",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "provider",
-            "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint or pagerduty",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog or pagerduty",
             "required": true,
             "schema": {
               "type": "string"
@@ -14294,16 +14258,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint or datadog",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "provider",
-            "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint or pagerduty",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog or pagerduty",
             "required": true,
             "schema": {
               "type": "string"
@@ -16319,6 +16274,239 @@
           },
           "404": {
             "description": "No Okta org is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/pagerduty": {
+      "get": {
+        "tags": [
+          "pagerduty_connector::routes"
+        ],
+        "operationId": "readPagerdutyConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's PagerDuty connection, scopes, current parameters and latest run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagerdutyConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/pagerduty/runs": {
+      "post": {
+        "tags": [
+          "pagerduty_connector::routes"
+        ],
+        "operationId": "runPagerdutyNow",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PagerdutyOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagerdutyConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No PagerDuty account is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (pagerduty_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/pagerduty/schedule": {
+      "post": {
+        "tags": [
+          "pagerduty_connector::routes"
+        ],
+        "operationId": "configurePagerdutySchedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PagerdutyScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; returns the updated connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagerdutyConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No PagerDuty account is connected to this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -51610,239 +51798,6 @@
         },
         "x-required-capability": "program_management:workspace"
       }
-    },
-    "/api/connectors/pagerduty": {
-      "get": {
-        "tags": [
-          "pagerduty_connector::routes"
-        ],
-        "operationId": "readPagerdutyConnection",
-        "responses": {
-          "200": {
-            "description": "The workspace's PagerDuty connection, scopes, current parameters and latest run",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PagerdutyConnection"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A session is required; or a current session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Operator access is required; or the route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "The connection could not be read",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "x-required-capability": "workspace_administration:workspace"
-      }
-    },
-    "/api/connectors/pagerduty/runs": {
-      "post": {
-        "tags": [
-          "pagerduty_connector::routes"
-        ],
-        "operationId": "runPagerdutyNow",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PagerdutyOperatorRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PagerdutyConnection"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A session is required; or a current session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No PagerDuty account is connected to this workspace",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "A run is already in progress (pagerduty_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "The run could not be started",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "x-required-capability": "workspace_administration:workspace"
-      }
-    },
-    "/api/connectors/pagerduty/schedule": {
-      "post": {
-        "tags": [
-          "pagerduty_connector::routes"
-        ],
-        "operationId": "configurePagerdutySchedule",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PagerdutyScheduleRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "The schedule is saved; returns the updated connection",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PagerdutyConnection"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid request or schedule interval",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A session is required; or a current session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No PagerDuty account is connected to this workspace",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "The schedule could not be saved",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "x-required-capability": "workspace_administration:workspace"
-      }
     }
   },
   "components": {
@@ -74178,6 +74133,7 @@
           "out_of_scope_reason_too_long",
           "pack_edition_exists",
           "pack_inactive",
+          "pagerduty_run_in_progress",
           "pause_interval_overlaps",
           "period_changed",
           "period_not_required",
@@ -74354,8 +74310,7 @@
           "vendor_tiering_unavailable",
           "vercel_run_in_progress",
           "vulnerability_already_open",
-          "vulnerability_not_open",
-          "pagerduty_run_in_progress"
+          "vulnerability_not_open"
         ]
       },
       "EvidenceAcceptance": {
@@ -94469,6 +94424,1161 @@
           }
         }
       },
+      "PagerdutyAuditTrailAssessment": {
+        "type": "object",
+        "description": "Assessment of Rule 4 (`pagerduty-audit-trail-available`).",
+        "required": [
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "planGated",
+          "recordCount",
+          "latestExecutionTime",
+          "summary"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "latestExecutionTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/PagerdutyOutcome"
+          },
+          "planGated": {
+            "type": "boolean",
+            "description": "True when the PagerDuty Audit Records API is gated by the account's plan tier."
+          },
+          "recordCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PagerdutyAuthMode": {
+        "type": "string",
+        "description": "Which server-side credential mode authenticates PagerDuty API calls.",
+        "enum": [
+          "api_key",
+          "oauth_app"
+        ]
+      },
+      "PagerdutyConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "region",
+          "subdomain",
+          "authMode",
+          "targetId",
+          "credentialSource",
+          "health",
+          "healthReason",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "scopes",
+          "parameters",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "authMode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PagerdutyAuthMode"
+              }
+            ]
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a PagerDuty account connected in deployment settings."
+          },
+          "credentialSource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Static display hint describing where the server reads the credential; never a raw host\nfilesystem path or secret value."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "healthReason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorCoverageReason"
+              }
+            ]
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PagerdutyRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/PagerdutyParameters"
+          },
+          "region": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PagerdutyRegion"
+              }
+            ]
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run currently holds the schedule lease."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PagerdutySchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator enables\nit."
+              }
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PagerdutyScope"
+            }
+          },
+          "subdomain": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "targetId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PagerdutyIncidentOverviewRow": {
+        "type": "object",
+        "description": "Joined per-incident timing, post-incident review, and follow-up row surfaced on\n`GET /api/connectors/pagerduty` for the PagerDuty connection screen.",
+        "required": [
+          "incidentId",
+          "incidentNumber",
+          "title",
+          "status",
+          "urgency",
+          "priorityName",
+          "serviceName",
+          "majorIncident",
+          "createdAt",
+          "acknowledgedAt",
+          "resolvedAt",
+          "timeToAcknowledgeSeconds",
+          "timeToResolveSeconds",
+          "timingStatus",
+          "reviewStatus",
+          "reviewCompletedAt",
+          "actionItemsCompleted",
+          "actionItemsTotal",
+          "reason"
+        ],
+        "properties": {
+          "acknowledgedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "actionItemsCompleted": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "actionItemsTotal": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "incidentId": {
+            "type": "string"
+          },
+          "incidentNumber": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "majorIncident": {
+            "type": "boolean"
+          },
+          "priorityName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "resolvedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "reviewCompletedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "reviewStatus": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PagerdutyReviewCheckStatus"
+              }
+            ]
+          },
+          "serviceName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "timeToAcknowledgeSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "timeToResolveSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "timingStatus": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PagerdutyIncidentTimingStatus"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "urgency": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PagerdutyIncidentTimingRow": {
+        "type": "object",
+        "description": "Evaluation detail of one PagerDuty incident in Rule 2.",
+        "required": [
+          "incidentId",
+          "incidentNumber",
+          "title",
+          "status",
+          "urgency",
+          "priorityName",
+          "serviceName",
+          "createdAt",
+          "acknowledgedAt",
+          "resolvedAt",
+          "timeToAcknowledgeSeconds",
+          "timeToResolveSeconds",
+          "timingStatus",
+          "reason"
+        ],
+        "properties": {
+          "acknowledgedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "incidentId": {
+            "type": "string"
+          },
+          "incidentNumber": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "priorityName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "resolvedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "serviceName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "timeToAcknowledgeSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "timeToResolveSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "timingStatus": {
+            "$ref": "#/components/schemas/PagerdutyIncidentTimingStatus"
+          },
+          "title": {
+            "type": "string"
+          },
+          "urgency": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PagerdutyIncidentTimingStatus": {
+        "type": "string",
+        "description": "Lifecycle timestamp status of one PagerDuty incident in Rule 2.",
+        "enum": [
+          "recorded",
+          "open_acknowledged",
+          "open_unacknowledged",
+          "missing_lifecycle_timestamps"
+        ]
+      },
+      "PagerdutyIncidentTimingsAssessment": {
+        "type": "object",
+        "description": "Assessment of Rule 2 (`pagerduty-incident-acknowledgement-and-resolution`).",
+        "required": [
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "lookbackDays",
+          "windowFrom",
+          "totalIncidents",
+          "recordedResolved",
+          "openAcknowledged",
+          "openUnacknowledged",
+          "missingLifecycleTimestamps",
+          "integrityError",
+          "incidents"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "incidents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PagerdutyIncidentTimingRow"
+            }
+          },
+          "integrityError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lookbackDays": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingLifecycleTimestamps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "openAcknowledged": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "openUnacknowledged": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/PagerdutyOutcome"
+          },
+          "recordedResolved": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "totalIncidents": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "windowFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PagerdutyOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PagerdutyOutcome": {
+        "type": "string",
+        "description": "Check outcome stored on a PagerDuty assessment.",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "PagerdutyParameters": {
+        "type": "object",
+        "description": "Operator parameters resolved for PagerDuty rules (Rules 1 and 4 require none; Rules 2-3 use\n`incident_lookback_days` and optional `major_incident_priorities`).",
+        "required": [
+          "incidentLookbackDays",
+          "reviewLookbackDays",
+          "majorIncidentPriorities"
+        ],
+        "properties": {
+          "incidentLookbackDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Lookback window in days for Rule 2 incident acknowledgement and resolution (1-180, default 30).",
+            "minimum": 0
+          },
+          "majorIncidentPriorities": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional normalized major-incident priority names; null or empty uses PagerDuty's built-in\n`urgency == \"high\"`."
+          },
+          "reviewLookbackDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Lookback window in days for Rule 3 post-incident reviews (1-180, default 30).",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "PagerdutyPostIncidentReviewRow": {
+        "type": "object",
+        "description": "Evaluation detail of one resolved major PagerDuty incident in Rule 3.",
+        "required": [
+          "incidentId",
+          "incidentNumber",
+          "title",
+          "urgency",
+          "priorityName",
+          "createdAt",
+          "resolvedAt",
+          "reviewId",
+          "reviewStatus",
+          "reviewCompletedAt",
+          "actionItemsCompleted",
+          "actionItemsTotal",
+          "status",
+          "reason"
+        ],
+        "properties": {
+          "actionItemsCompleted": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "actionItemsTotal": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "incidentId": {
+            "type": "string"
+          },
+          "incidentNumber": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "priorityName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "resolvedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "reviewCompletedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "reviewId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reviewStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/PagerdutyReviewCheckStatus"
+          },
+          "title": {
+            "type": "string"
+          },
+          "urgency": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PagerdutyPostIncidentReviewsAssessment": {
+        "type": "object",
+        "description": "Assessment of Rule 3 (`pagerduty-post-incident-reviews-completed`).",
+        "required": [
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "lookbackDays",
+          "windowFrom",
+          "planGated",
+          "majorIncidents",
+          "completedReviews",
+          "missingReviews",
+          "incompleteReviews",
+          "incompleteFollowUps",
+          "integrityError",
+          "incidents"
+        ],
+        "properties": {
+          "completedReviews": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "incidents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PagerdutyPostIncidentReviewRow"
+            }
+          },
+          "incompleteFollowUps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "incompleteReviews": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "integrityError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lookbackDays": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "majorIncidents": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingReviews": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/PagerdutyOutcome"
+          },
+          "planGated": {
+            "type": "boolean",
+            "description": "True when Post-Incident Reviews are gated by the PagerDuty account's plan tier."
+          },
+          "windowFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PagerdutyRegion": {
+        "type": "string",
+        "description": "PagerDuty service region (`us` or `eu`).",
+        "enum": [
+          "us",
+          "eu"
+        ]
+      },
+      "PagerdutyReviewCheckStatus": {
+        "type": "string",
+        "description": "Review and follow-up compliance status of one resolved major PagerDuty incident in Rule 3.",
+        "enum": [
+          "completed",
+          "missing_review",
+          "review_incomplete",
+          "follow_ups_incomplete"
+        ]
+      },
+      "PagerdutyRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "complete",
+          "failure",
+          "serviceCoverageCheckId",
+          "incidentTimingsCheckId",
+          "postIncidentReviewsCheckId",
+          "auditTrailCheckId",
+          "tests",
+          "serviceCoverage",
+          "incidentTimings",
+          "postIncidentReviews",
+          "auditTrail",
+          "incidents"
+        ],
+        "properties": {
+          "auditTrail": {
+            "$ref": "#/components/schemas/PagerdutyAuditTrailAssessment"
+          },
+          "auditTrailCheckId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PagerdutyRunFailure",
+                "description": "Why no credential or OAuth token could be obtained; null when requests reached PagerDuty."
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "incidentTimings": {
+            "$ref": "#/components/schemas/PagerdutyIncidentTimingsAssessment"
+          },
+          "incidentTimingsCheckId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "incidents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PagerdutyIncidentOverviewRow"
+            }
+          },
+          "postIncidentReviews": {
+            "$ref": "#/components/schemas/PagerdutyPostIncidentReviewsAssessment"
+          },
+          "postIncidentReviewsCheckId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serviceCoverage": {
+            "$ref": "#/components/schemas/PagerdutyServiceCoverageAssessment"
+          },
+          "serviceCoverageCheckId": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PagerdutyTestSummary"
+            }
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/PagerdutyRunTrigger"
+          }
+        }
+      },
+      "PagerdutyRunFailure": {
+        "type": "string",
+        "description": "Why a run failed before reading PagerDuty resources.",
+        "enum": [
+          "secret_unreadable",
+          "token_refused",
+          "rate_limited",
+          "token_unavailable"
+        ]
+      },
+      "PagerdutyRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "PagerdutySchedule": {
+        "type": "object",
+        "description": "The workspace's PagerDuty schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "PagerdutyScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PagerdutyScope": {
+        "type": "object",
+        "required": [
+          "scope",
+          "purpose",
+          "granted",
+          "state",
+          "planGated"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run succeeded under this scope; null before the first run, when the\nendpoint is plan-gated, or when authentication failed before reading endpoints."
+          },
+          "planGated": {
+            "type": "boolean",
+            "description": "True when the underlying PagerDuty feature depends on the account's plan tier."
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PagerdutyScopeState"
+          }
+        }
+      },
+      "PagerdutyScopeState": {
+        "type": "string",
+        "description": "Live permission state of one PagerDuty scope observed during the latest run.",
+        "enum": [
+          "granted",
+          "missing",
+          "plan_gated",
+          "unchecked"
+        ]
+      },
+      "PagerdutyServiceCoverageAssessment": {
+        "type": "object",
+        "description": "Assessment of Rule 1 (`pagerduty-service-oncall-coverage`).",
+        "required": [
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "totalServices",
+          "enabledServices",
+          "disabledServices",
+          "coveredServices",
+          "missingEscalationPolicyServices",
+          "noScheduleServices",
+          "noActiveOncallServices",
+          "services"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "coveredServices": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "disabledServices": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "enabledServices": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingEscalationPolicyServices": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "noActiveOncallServices": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "noScheduleServices": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/PagerdutyOutcome"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PagerdutyServiceCoverageRow"
+            }
+          },
+          "totalServices": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "PagerdutyServiceCoverageRow": {
+        "type": "object",
+        "description": "Evaluation detail of one enabled PagerDuty service.",
+        "required": [
+          "serviceId",
+          "serviceName",
+          "serviceStatus",
+          "status",
+          "escalationPolicyId",
+          "escalationPolicyName",
+          "scheduleId",
+          "scheduleName",
+          "currentResponderId",
+          "currentResponderName",
+          "reason"
+        ],
+        "properties": {
+          "currentResponderId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "currentResponderName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "escalationPolicyId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "escalationPolicyName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "scheduleId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scheduleName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serviceId": {
+            "type": "string"
+          },
+          "serviceName": {
+            "type": "string"
+          },
+          "serviceStatus": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PagerdutyServiceCoverageStatus"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PagerdutyServiceCoverageStatus": {
+        "type": "string",
+        "description": "Coverage status of one enabled PagerDuty service.",
+        "enum": [
+          "covered",
+          "missing_escalation_policy",
+          "no_schedule",
+          "no_active_oncall"
+        ]
+      },
+      "PagerdutyTestSummary": {
+        "type": "object",
+        "required": [
+          "ruleId",
+          "title",
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "checkId"
+        ],
+        "properties": {
+          "checkId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/PagerdutyOutcome"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "ParticipantAcknowledgementState": {
         "type": "string",
         "enum": [
@@ -97919,12 +99029,12 @@
           "microsoft_defender_endpoint_workspace",
           "datadog_connection",
           "datadog_workspace",
+          "pagerduty_connection",
+          "pagerduty_workspace",
           "tls_certificate",
           "evidence_directory",
           "clock_skew",
-          "active_operator",
-          "pagerduty_connection",
-          "pagerduty_workspace"
+          "active_operator"
         ]
       },
       "ProblemCode": {
@@ -104871,7 +105981,7 @@
       },
       "RequesterDetails": {
         "type": "object",
-        "description": "Restricted identifying requester details \u2014 returned ONLY to members holding `privacy:workspace`\nand physically deleted when a closed request is anonymised.",
+        "description": "Restricted identifying requester details — returned ONLY to members holding `privacy:workspace`\nand physically deleted when a closed request is anonymised.",
         "required": [
           "fullName",
           "contactEmail",
@@ -116898,1161 +118008,6 @@
             "type": "string"
           },
           "workspaceId": {
-            "type": "string"
-          }
-        }
-      },
-      "PagerdutyAuditTrailAssessment": {
-        "type": "object",
-        "description": "Assessment of Rule 4 (`pagerduty-audit-trail-available`).",
-        "required": [
-          "outcome",
-          "coverage",
-          "coverageReasons",
-          "planGated",
-          "recordCount",
-          "latestExecutionTime",
-          "summary"
-        ],
-        "properties": {
-          "coverage": {
-            "$ref": "#/components/schemas/ConnectorCoverage"
-          },
-          "coverageReasons": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ConnectorCoverageReason"
-            }
-          },
-          "latestExecutionTime": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "outcome": {
-            "$ref": "#/components/schemas/PagerdutyOutcome"
-          },
-          "planGated": {
-            "type": "boolean",
-            "description": "True when the PagerDuty Audit Records API is gated by the account's plan tier."
-          },
-          "recordCount": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "summary": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "PagerdutyAuthMode": {
-        "type": "string",
-        "description": "Which server-side credential mode authenticates PagerDuty API calls.",
-        "enum": [
-          "api_key",
-          "oauth_app"
-        ]
-      },
-      "PagerdutyConnection": {
-        "type": "object",
-        "required": [
-          "access",
-          "configured",
-          "region",
-          "subdomain",
-          "authMode",
-          "targetId",
-          "credentialSource",
-          "health",
-          "healthReason",
-          "disconnected",
-          "schedule",
-          "nextRunAt",
-          "running",
-          "scopes",
-          "parameters",
-          "latestRun"
-        ],
-        "properties": {
-          "access": {
-            "$ref": "#/components/schemas/Member"
-          },
-          "authMode": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PagerdutyAuthMode"
-              }
-            ]
-          },
-          "configured": {
-            "type": "boolean",
-            "description": "Whether this workspace has a PagerDuty account connected in deployment settings."
-          },
-          "credentialSource": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Static display hint describing where the server reads the credential; never a raw host\nfilesystem path or secret value."
-          },
-          "disconnected": {
-            "type": "boolean",
-            "description": "True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused."
-          },
-          "health": {
-            "$ref": "#/components/schemas/ConnectorHealth"
-          },
-          "healthReason": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/ConnectorCoverageReason"
-              }
-            ]
-          },
-          "latestRun": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PagerdutyRun"
-              }
-            ]
-          },
-          "nextRunAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time",
-            "description": "Null while the schedule is off or the connector is disconnected."
-          },
-          "parameters": {
-            "$ref": "#/components/schemas/PagerdutyParameters"
-          },
-          "region": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PagerdutyRegion"
-              }
-            ]
-          },
-          "running": {
-            "type": "boolean",
-            "description": "Whether a run currently holds the schedule lease."
-          },
-          "schedule": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PagerdutySchedule",
-                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator enables\nit."
-              }
-            ]
-          },
-          "scopes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PagerdutyScope"
-            }
-          },
-          "subdomain": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "targetId": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        }
-      },
-      "PagerdutyIncidentOverviewRow": {
-        "type": "object",
-        "description": "Joined per-incident timing, post-incident review, and follow-up row surfaced on\n`GET /api/connectors/pagerduty` for the PagerDuty connection screen.",
-        "required": [
-          "incidentId",
-          "incidentNumber",
-          "title",
-          "status",
-          "urgency",
-          "priorityName",
-          "serviceName",
-          "majorIncident",
-          "createdAt",
-          "acknowledgedAt",
-          "resolvedAt",
-          "timeToAcknowledgeSeconds",
-          "timeToResolveSeconds",
-          "timingStatus",
-          "reviewStatus",
-          "reviewCompletedAt",
-          "actionItemsCompleted",
-          "actionItemsTotal",
-          "reason"
-        ],
-        "properties": {
-          "acknowledgedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "actionItemsCompleted": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "actionItemsTotal": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "incidentId": {
-            "type": "string"
-          },
-          "incidentNumber": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "minimum": 0
-          },
-          "majorIncident": {
-            "type": "boolean"
-          },
-          "priorityName": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "reason": {
-            "type": "string"
-          },
-          "resolvedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "reviewCompletedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "reviewStatus": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PagerdutyReviewCheckStatus"
-              }
-            ]
-          },
-          "serviceName": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "status": {
-            "type": "string"
-          },
-          "timeToAcknowledgeSeconds": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "minimum": 0
-          },
-          "timeToResolveSeconds": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "minimum": 0
-          },
-          "timingStatus": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PagerdutyIncidentTimingStatus"
-              }
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "urgency": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "PagerdutyIncidentTimingRow": {
-        "type": "object",
-        "description": "Evaluation detail of one PagerDuty incident in Rule 2.",
-        "required": [
-          "incidentId",
-          "incidentNumber",
-          "title",
-          "status",
-          "urgency",
-          "priorityName",
-          "serviceName",
-          "createdAt",
-          "acknowledgedAt",
-          "resolvedAt",
-          "timeToAcknowledgeSeconds",
-          "timeToResolveSeconds",
-          "timingStatus",
-          "reason"
-        ],
-        "properties": {
-          "acknowledgedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "incidentId": {
-            "type": "string"
-          },
-          "incidentNumber": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "minimum": 0
-          },
-          "priorityName": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "reason": {
-            "type": "string"
-          },
-          "resolvedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "serviceName": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "status": {
-            "type": "string"
-          },
-          "timeToAcknowledgeSeconds": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "minimum": 0
-          },
-          "timeToResolveSeconds": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "minimum": 0
-          },
-          "timingStatus": {
-            "$ref": "#/components/schemas/PagerdutyIncidentTimingStatus"
-          },
-          "title": {
-            "type": "string"
-          },
-          "urgency": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "PagerdutyIncidentTimingStatus": {
-        "type": "string",
-        "description": "Lifecycle timestamp status of one PagerDuty incident in Rule 2.",
-        "enum": [
-          "recorded",
-          "open_acknowledged",
-          "open_unacknowledged",
-          "missing_lifecycle_timestamps"
-        ]
-      },
-      "PagerdutyIncidentTimingsAssessment": {
-        "type": "object",
-        "description": "Assessment of Rule 2 (`pagerduty-incident-acknowledgement-and-resolution`).",
-        "required": [
-          "outcome",
-          "coverage",
-          "coverageReasons",
-          "lookbackDays",
-          "windowFrom",
-          "totalIncidents",
-          "recordedResolved",
-          "openAcknowledged",
-          "openUnacknowledged",
-          "missingLifecycleTimestamps",
-          "integrityError",
-          "incidents"
-        ],
-        "properties": {
-          "coverage": {
-            "$ref": "#/components/schemas/ConnectorCoverage"
-          },
-          "coverageReasons": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ConnectorCoverageReason"
-            }
-          },
-          "incidents": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PagerdutyIncidentTimingRow"
-            }
-          },
-          "integrityError": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "lookbackDays": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "missingLifecycleTimestamps": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "openAcknowledged": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "openUnacknowledged": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "outcome": {
-            "$ref": "#/components/schemas/PagerdutyOutcome"
-          },
-          "recordedResolved": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "totalIncidents": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "windowFrom": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          }
-        },
-        "additionalProperties": false
-      },
-      "PagerdutyOperatorRequest": {
-        "type": "object",
-        "required": [
-          "workspaceId",
-          "memberId"
-        ],
-        "properties": {
-          "memberId": {
-            "type": "string"
-          },
-          "workspaceId": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "PagerdutyOutcome": {
-        "type": "string",
-        "description": "Check outcome stored on a PagerDuty assessment.",
-        "enum": [
-          "passed",
-          "failed",
-          "insufficient_evidence"
-        ]
-      },
-      "PagerdutyParameters": {
-        "type": "object",
-        "description": "Operator parameters resolved for PagerDuty rules (Rules 1 and 4 require none; Rules 2-3 use\n`incident_lookback_days` and optional `major_incident_priorities`).",
-        "required": [
-          "incidentLookbackDays",
-          "reviewLookbackDays",
-          "majorIncidentPriorities"
-        ],
-        "properties": {
-          "incidentLookbackDays": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "Lookback window in days for Rule 2 incident acknowledgement and resolution (1-180, default 30).",
-            "minimum": 0
-          },
-          "majorIncidentPriorities": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string"
-            },
-            "description": "Optional normalized major-incident priority names; null or empty uses PagerDuty's built-in\n`urgency == \"high\"`."
-          },
-          "reviewLookbackDays": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "Lookback window in days for Rule 3 post-incident reviews (1-180, default 30).",
-            "minimum": 0
-          }
-        },
-        "additionalProperties": false
-      },
-      "PagerdutyPostIncidentReviewRow": {
-        "type": "object",
-        "description": "Evaluation detail of one resolved major PagerDuty incident in Rule 3.",
-        "required": [
-          "incidentId",
-          "incidentNumber",
-          "title",
-          "urgency",
-          "priorityName",
-          "createdAt",
-          "resolvedAt",
-          "reviewId",
-          "reviewStatus",
-          "reviewCompletedAt",
-          "actionItemsCompleted",
-          "actionItemsTotal",
-          "status",
-          "reason"
-        ],
-        "properties": {
-          "actionItemsCompleted": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "actionItemsTotal": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "incidentId": {
-            "type": "string"
-          },
-          "incidentNumber": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "minimum": 0
-          },
-          "priorityName": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "reason": {
-            "type": "string"
-          },
-          "resolvedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "reviewCompletedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "reviewId": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "reviewStatus": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "status": {
-            "$ref": "#/components/schemas/PagerdutyReviewCheckStatus"
-          },
-          "title": {
-            "type": "string"
-          },
-          "urgency": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "PagerdutyPostIncidentReviewsAssessment": {
-        "type": "object",
-        "description": "Assessment of Rule 3 (`pagerduty-post-incident-reviews-completed`).",
-        "required": [
-          "outcome",
-          "coverage",
-          "coverageReasons",
-          "lookbackDays",
-          "windowFrom",
-          "planGated",
-          "majorIncidents",
-          "completedReviews",
-          "missingReviews",
-          "incompleteReviews",
-          "incompleteFollowUps",
-          "integrityError",
-          "incidents"
-        ],
-        "properties": {
-          "completedReviews": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "coverage": {
-            "$ref": "#/components/schemas/ConnectorCoverage"
-          },
-          "coverageReasons": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ConnectorCoverageReason"
-            }
-          },
-          "incidents": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PagerdutyPostIncidentReviewRow"
-            }
-          },
-          "incompleteFollowUps": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "incompleteReviews": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "integrityError": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "lookbackDays": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "majorIncidents": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "missingReviews": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "outcome": {
-            "$ref": "#/components/schemas/PagerdutyOutcome"
-          },
-          "planGated": {
-            "type": "boolean",
-            "description": "True when Post-Incident Reviews are gated by the PagerDuty account's plan tier."
-          },
-          "windowFrom": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          }
-        },
-        "additionalProperties": false
-      },
-      "PagerdutyRegion": {
-        "type": "string",
-        "description": "PagerDuty service region (`us` or `eu`).",
-        "enum": [
-          "us",
-          "eu"
-        ]
-      },
-      "PagerdutyReviewCheckStatus": {
-        "type": "string",
-        "description": "Review and follow-up compliance status of one resolved major PagerDuty incident in Rule 3.",
-        "enum": [
-          "completed",
-          "missing_review",
-          "review_incomplete",
-          "follow_ups_incomplete"
-        ]
-      },
-      "PagerdutyRun": {
-        "type": "object",
-        "required": [
-          "trigger",
-          "startedAt",
-          "finishedAt",
-          "complete",
-          "failure",
-          "serviceCoverageCheckId",
-          "incidentTimingsCheckId",
-          "postIncidentReviewsCheckId",
-          "auditTrailCheckId",
-          "tests",
-          "serviceCoverage",
-          "incidentTimings",
-          "postIncidentReviews",
-          "auditTrail",
-          "incidents"
-        ],
-        "properties": {
-          "auditTrail": {
-            "$ref": "#/components/schemas/PagerdutyAuditTrailAssessment"
-          },
-          "auditTrailCheckId": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "complete": {
-            "type": "boolean"
-          },
-          "failure": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PagerdutyRunFailure",
-                "description": "Why no credential or OAuth token could be obtained; null when requests reached PagerDuty."
-              }
-            ]
-          },
-          "finishedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "incidentTimings": {
-            "$ref": "#/components/schemas/PagerdutyIncidentTimingsAssessment"
-          },
-          "incidentTimingsCheckId": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "incidents": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PagerdutyIncidentOverviewRow"
-            }
-          },
-          "postIncidentReviews": {
-            "$ref": "#/components/schemas/PagerdutyPostIncidentReviewsAssessment"
-          },
-          "postIncidentReviewsCheckId": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "serviceCoverage": {
-            "$ref": "#/components/schemas/PagerdutyServiceCoverageAssessment"
-          },
-          "serviceCoverageCheckId": {
-            "type": "string"
-          },
-          "startedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "tests": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PagerdutyTestSummary"
-            }
-          },
-          "trigger": {
-            "$ref": "#/components/schemas/PagerdutyRunTrigger"
-          }
-        }
-      },
-      "PagerdutyRunFailure": {
-        "type": "string",
-        "description": "Why a run failed before reading PagerDuty resources.",
-        "enum": [
-          "secret_unreadable",
-          "token_refused",
-          "rate_limited",
-          "token_unavailable"
-        ]
-      },
-      "PagerdutyRunTrigger": {
-        "type": "string",
-        "description": "Who started a run.",
-        "enum": [
-          "scheduled",
-          "manual"
-        ]
-      },
-      "PagerdutySchedule": {
-        "type": "object",
-        "description": "The workspace's PagerDuty schedule as an operator saved it.",
-        "required": [
-          "enabled",
-          "intervalHours"
-        ],
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "intervalHours": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Hours between scheduled runs."
-          }
-        }
-      },
-      "PagerdutyScheduleRequest": {
-        "type": "object",
-        "required": [
-          "workspaceId",
-          "memberId",
-          "intervalHours",
-          "enabled"
-        ],
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "intervalHours": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "memberId": {
-            "type": "string"
-          },
-          "workspaceId": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "PagerdutyScope": {
-        "type": "object",
-        "required": [
-          "scope",
-          "purpose",
-          "granted",
-          "state",
-          "planGated"
-        ],
-        "properties": {
-          "granted": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "Whether the latest run succeeded under this scope; null before the first run, when the\nendpoint is plan-gated, or when authentication failed before reading endpoints."
-          },
-          "planGated": {
-            "type": "boolean",
-            "description": "True when the underlying PagerDuty feature depends on the account's plan tier."
-          },
-          "purpose": {
-            "type": "string"
-          },
-          "scope": {
-            "type": "string"
-          },
-          "state": {
-            "$ref": "#/components/schemas/PagerdutyScopeState"
-          }
-        }
-      },
-      "PagerdutyScopeState": {
-        "type": "string",
-        "description": "Live permission state of one PagerDuty scope observed during the latest run.",
-        "enum": [
-          "granted",
-          "missing",
-          "plan_gated",
-          "unchecked"
-        ]
-      },
-      "PagerdutyServiceCoverageAssessment": {
-        "type": "object",
-        "description": "Assessment of Rule 1 (`pagerduty-service-oncall-coverage`).",
-        "required": [
-          "outcome",
-          "coverage",
-          "coverageReasons",
-          "totalServices",
-          "enabledServices",
-          "disabledServices",
-          "coveredServices",
-          "missingEscalationPolicyServices",
-          "noScheduleServices",
-          "noActiveOncallServices",
-          "services"
-        ],
-        "properties": {
-          "coverage": {
-            "$ref": "#/components/schemas/ConnectorCoverage"
-          },
-          "coverageReasons": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ConnectorCoverageReason"
-            }
-          },
-          "coveredServices": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "disabledServices": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "enabledServices": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "missingEscalationPolicyServices": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "noActiveOncallServices": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "noScheduleServices": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "outcome": {
-            "$ref": "#/components/schemas/PagerdutyOutcome"
-          },
-          "services": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PagerdutyServiceCoverageRow"
-            }
-          },
-          "totalServices": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          }
-        },
-        "additionalProperties": false
-      },
-      "PagerdutyServiceCoverageRow": {
-        "type": "object",
-        "description": "Evaluation detail of one enabled PagerDuty service.",
-        "required": [
-          "serviceId",
-          "serviceName",
-          "serviceStatus",
-          "status",
-          "escalationPolicyId",
-          "escalationPolicyName",
-          "scheduleId",
-          "scheduleName",
-          "currentResponderId",
-          "currentResponderName",
-          "reason"
-        ],
-        "properties": {
-          "currentResponderId": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "currentResponderName": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "escalationPolicyId": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "escalationPolicyName": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "reason": {
-            "type": "string"
-          },
-          "scheduleId": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "scheduleName": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "serviceId": {
-            "type": "string"
-          },
-          "serviceName": {
-            "type": "string"
-          },
-          "serviceStatus": {
-            "type": "string"
-          },
-          "status": {
-            "$ref": "#/components/schemas/PagerdutyServiceCoverageStatus"
-          }
-        },
-        "additionalProperties": false
-      },
-      "PagerdutyServiceCoverageStatus": {
-        "type": "string",
-        "description": "Coverage status of one enabled PagerDuty service.",
-        "enum": [
-          "covered",
-          "missing_escalation_policy",
-          "no_schedule",
-          "no_active_oncall"
-        ]
-      },
-      "PagerdutyTestSummary": {
-        "type": "object",
-        "required": [
-          "ruleId",
-          "title",
-          "outcome",
-          "coverage",
-          "coverageReasons",
-          "checkId"
-        ],
-        "properties": {
-          "checkId": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "coverage": {
-            "$ref": "#/components/schemas/ConnectorCoverage"
-          },
-          "coverageReasons": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ConnectorCoverageReason"
-            }
-          },
-          "outcome": {
-            "$ref": "#/components/schemas/PagerdutyOutcome"
-          },
-          "ruleId": {
-            "type": "string"
-          },
-          "title": {
             "type": "string"
           }
         }
