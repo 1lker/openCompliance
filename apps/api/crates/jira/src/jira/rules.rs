@@ -7,7 +7,10 @@
 //! settings and compact judged counts (`JudgedInputs`), so both [`Receipt::replay`] and
 //! `connector_contract::portable::verify_judged` reproduce the verdict offline.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    cmp::Reverse,
+    collections::{BTreeMap, BTreeSet},
+};
 
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
@@ -61,13 +64,13 @@ pub const RULE: RuleIdentity = RuleIdentity {
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "Implemented change and access request tickets in the operator-configured Jira Cloud projects within the audit period.",
-    how_to_fix: "Require a Jira Service Management approval step before tickets transition to an implemented status, and ensure someone other than the ticket requester approves the change before implementation. When evidence is insufficient, grant the read-only Jira scopes (read:jira-work, read:servicedesk-request, read:jira-user), confirm Browse projects and issue security level access, verify the projects use Jira Service Management approvals, configure this test's settings, and run the check again.",
+    how_to_fix: "For Jira Service Management (service_desk) projects, require every JSM approval gate to be independently approved before tickets transition to an implemented status. For other Jira project types (such as Jira Software or Business), configure approved_statuses and require an independent workflow transition into an approved status before implementation. When evidence is insufficient, grant the read-only Jira scopes needed for your project types (read:jira-work and read:jira-user, plus read:servicedesk-request for service_desk projects), confirm Browse projects and issue security level access, configure this test's settings, and run the check again.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
-        checks: "Lists issues in the configured Jira Cloud projects (GET /rest/api/3/search/jql), reads status transitions (GET /rest/api/3/issue/{key}/changelog), reads Jira Service Management approval records (GET /rest/servicedeskapi/request/{key}/approval), and reads linked pull requests (GET /rest/api/3/issue/{key}/remotelink). Verifies that each ticket implemented within the audit period has a completed approval by an account other than the requester before its implemented status.",
-        passes_when: "All required settings are configured, every listing, changelog, approval, and remote link read completed in full, at least one implemented ticket was sampled in the audit period, and every sampled ticket has an independent Jira Service Management approval completed at or before implementation.",
-        fails_when: "At least one sampled ticket was self-approved by its requester, implemented without a completed approval (no approval recorded, pending, or declined), or approved only after reaching an implemented status.",
-        insufficient_when: "Required test settings are unset or invalid, the token is unreadable or refused (HTTP 401), a read scope is missing (HTTP 403), Jira rate-limits requests (HTTP 429) or is unavailable, pagination is incomplete or inconsistent, a ticket returns HTTP 404 from the JSM approval endpoint, requester or approver identity is missing, or zero implemented tickets were sampled in the audit period.",
+        checks: "Verifies that each sampled Jira ticket implemented within the audit period received independent approval before implementation. Lists issues in configured Jira Cloud projects (GET /rest/api/3/search/jql), reads native status transitions (GET /rest/api/3/issue/{key}/changelog), reads Jira Service Management approval records for service_desk projects (GET /rest/servicedeskapi/request/{key}/approval), evaluates workflow status transitions against approved_statuses for other project types, and reads linked pull requests (GET /rest/api/3/issue/{key}/remotelink).",
+        passes_when: "All required settings are configured (with approved_statuses disjoint from implemented_statuses), every listing, changelog, required approval, and remote link read completed in full (or Jira Issue Linking is disabled on the site), at least one implemented ticket was sampled in the audit period, and every sampled ticket received independent pre-implementation approval under its project type's rule (every JSM approval gate independently approved for service_desk projects, or latest pre-implementation workflow transition into approved_statuses for other project types).",
+        fails_when: "At least one sampled ticket was self-approved by its requester, implemented without a completed independent approval (no approval recorded, pending, or unsuperseded declined gate on service_desk projects; no qualifying transition into approved_statuses on other projects), or approved only after reaching an implemented status.",
+        insufficient_when: "Required test settings are unset, invalid, or overlapping (including approved_statuses unset when sampling non-service_desk projects), the token is unreadable or refused (HTTP 401), a required read scope is missing (HTTP 403), Jira rate-limits requests (HTTP 429) or is unavailable (including HTTP 404 on remote links or missing projectTypeKey), pagination is incomplete or inconsistent, a service_desk ticket returns HTTP 404 from the JSM approval endpoint, requester or approver identity is missing, or zero implemented tickets were sampled in the audit period.",
     }],
 };
 
@@ -120,6 +123,19 @@ pub const ISSUE_TYPES: Parameter = Parameter {
     ignore_case: true,
 };
 
+/// Workflow statuses representing approval prior to implementation for non-Service Management
+/// projects. Starts unset and must be disjoint from `implemented_statuses`.
+pub const APPROVED_STATUSES: Parameter = Parameter {
+    key: "approved_statuses",
+    label: "Approved statuses",
+    description: "Jira workflow status names representing approval prior to implementation for non-Service Management projects; must not overlap with implemented_statuses.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_jira_name,
+    name_hint: "Jira workflow status name (for example Approved)",
+    ignore_case: true,
+};
+
 /// Workflow statuses representing implementation of a change or access request. Starts unset.
 pub const IMPLEMENTED_STATUSES: Parameter = Parameter {
     key: "implemented_statuses",
@@ -150,6 +166,7 @@ pub const PARAMETERS: RuleParameters = RuleParameters {
     parameters: &[
         PROJECT_KEYS,
         ISSUE_TYPES,
+        APPROVED_STATUSES,
         IMPLEMENTED_STATUSES,
         LOOKBACK_DAYS,
     ],
@@ -221,6 +238,11 @@ pub struct Parameters {
     /// Normalized lowercase issue type names (`None` while unset; `Some([])` includes all types).
     #[schema(required = true)]
     pub issue_types: Option<Vec<String>>,
+    /// Normalized lowercase approved workflow statuses for non-Service Management projects
+    /// (`None` while unset; must be disjoint from `implemented_statuses`).
+    #[serde(default)]
+    #[schema(required = true)]
+    pub approved_statuses: Option<Vec<String>>,
     /// Normalized lowercase implemented workflow statuses (`None` while unset).
     #[schema(required = true)]
     pub implemented_statuses: Option<Vec<String>>,
@@ -239,7 +261,7 @@ fn normalize_names(names: &[String]) -> Vec<String> {
         .collect()
 }
 
-fn normalize_token(value: &str) -> String {
+pub(crate) fn normalize_token(value: &str) -> String {
     value.trim().to_ascii_lowercase()
 }
 
@@ -251,6 +273,9 @@ impl Parameters {
         let issue_types = settings
             .names(ISSUE_TYPES.key)
             .map(|names| normalize_names(&names));
+        let approved_statuses = settings
+            .names(APPROVED_STATUSES.key)
+            .map(|names| normalize_names(&names));
         let implemented_statuses = settings
             .names(IMPLEMENTED_STATUSES.key)
             .map(|names| normalize_names(&names));
@@ -261,6 +286,7 @@ impl Parameters {
         Self {
             project_keys,
             issue_types,
+            approved_statuses,
             implemented_statuses,
             lookback_days,
         }
@@ -272,6 +298,7 @@ impl Parameters {
         Self {
             project_keys: self.project_keys.as_deref().map(normalize_names),
             issue_types: self.issue_types.as_deref().map(normalize_names),
+            approved_statuses: self.approved_statuses.as_deref().map(normalize_names),
             implemented_statuses: self.implemented_statuses.as_deref().map(normalize_names),
             lookback_days: self
                 .lookback_days
@@ -279,7 +306,39 @@ impl Parameters {
         }
     }
 
-    /// Parameter keys that are unset or invalid and block deciding.
+    /// Normalized status names present in both `approved_statuses` and `implemented_statuses`.
+    pub fn overlapping_statuses(&self) -> Vec<String> {
+        let approved: BTreeSet<String> = self
+            .approved_statuses
+            .as_deref()
+            .unwrap_or(&[])
+            .iter()
+            .map(|status| normalize_token(status))
+            .filter(|status| !status.is_empty())
+            .collect();
+        let implemented: BTreeSet<String> = self
+            .implemented_statuses
+            .as_deref()
+            .unwrap_or(&[])
+            .iter()
+            .map(|status| normalize_token(status))
+            .filter(|status| !status.is_empty())
+            .collect();
+        approved.intersection(&implemented).cloned().collect()
+    }
+
+    /// Whether `approved_statuses` contains at least one valid Jira status name.
+    pub fn has_approved_statuses(&self) -> bool {
+        self.approved_statuses
+            .as_deref()
+            .is_some_and(|statuses| {
+                !statuses.is_empty() && statuses.iter().all(|status| valid_jira_name(status))
+            })
+    }
+
+    /// Parameter keys that are unset or invalid and block deciding. Leaving `approved_statuses`
+    /// unset or empty does not block Service Management (`service_desk`) projects; instead it
+    /// produces `SettingNotSet` whenever a non-`service_desk` ticket is sampled.
     pub fn blocking_keys(&self) -> Vec<&'static str> {
         let mut missing = Vec::new();
         let project_keys_ok = self
@@ -295,6 +354,11 @@ impl Parameters {
             .is_some_and(|types| types.iter().all(|item| valid_jira_name(item)));
         if !issue_types_ok {
             missing.push(ISSUE_TYPES.key);
+        }
+        if let Some(statuses) = self.approved_statuses.as_deref()
+            && !statuses.iter().all(|status| valid_jira_name(status))
+        {
+            missing.push(APPROVED_STATUSES.key);
         }
         let statuses_ok = self
             .implemented_statuses
@@ -320,7 +384,11 @@ impl Parameters {
     pub fn covers(&self, requested: &Self) -> bool {
         let stored = self.normalized();
         let req = requested.normalized();
-        if !stored.blocking_keys().is_empty() || !req.blocking_keys().is_empty() {
+        if !stored.blocking_keys().is_empty()
+            || !req.blocking_keys().is_empty()
+            || !stored.overlapping_statuses().is_empty()
+            || !req.overlapping_statuses().is_empty()
+        {
             return false;
         }
         let stored_projects: BTreeSet<&str> = stored
@@ -457,12 +525,23 @@ pub enum ApprovalFetch {
     Error { error: SourceError },
 }
 
+/// Which approval rule evaluated a sampled Jira ticket, determined by its project's
+/// `projectTypeKey` (`service_desk` vs other Jira project types).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = JiraApprovalRule)]
+pub enum ApprovalRule {
+    JsmApprovalRecord,
+    WorkflowStatusTransition,
+}
+
 /// Result of reading one ticket's remote pull request links.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
 pub enum RemoteLinksFetch {
     NotRequested,
     Ok { links: Vec<LinkedPullRequest> },
+    IssueLinkingDisabled,
     Error { error: SourceError },
 }
 
@@ -473,6 +552,8 @@ pub struct ObservedTicket {
     pub issue_id: String,
     pub key: String,
     pub project_key: String,
+    #[serde(default)]
+    pub project_type_key: Option<String>,
     pub issue_type: String,
     pub title: String,
     pub current_status: String,
@@ -482,6 +563,23 @@ pub struct ObservedTicket {
     pub changelog: ChangelogFetch,
     pub approvals: ApprovalFetch,
     pub remote_links: RemoteLinksFetch,
+}
+
+impl ObservedTicket {
+    /// Determines which approval rule applies to this ticket from its Jira Cloud `projectTypeKey`.
+    /// Returns `None` when `projectTypeKey` is absent or blank so evaluation fails closed.
+    pub fn approval_rule(&self) -> Option<ApprovalRule> {
+        let normalized = self
+            .project_type_key
+            .as_deref()
+            .map(normalize_token)
+            .filter(|value| !value.is_empty())?;
+        if normalized == "service_desk" {
+            Some(ApprovalRule::JsmApprovalRecord)
+        } else {
+            Some(ApprovalRule::WorkflowStatusTransition)
+        }
+    }
 }
 
 /// Everything one run read from Jira Cloud and JSM. Stored in `jira_runs.receipt` for offline
@@ -554,8 +652,12 @@ pub enum TicketStanding {
     UnreadableApproval,
     /// Requester `accountId` is missing or empty, so separation of duties cannot be verified.
     MissingRequester,
-    /// An approved JSM record lacks a completion timestamp or approving `accountId`.
+    /// An approved JSM record or latest workflow approval transition lacks a completion timestamp
+    /// or approving `accountId`.
     ApproverIdentityMissing,
+    /// Non-Service Management ticket could not be judged because `approved_statuses` is unset or
+    /// empty.
+    SettingNotSet,
 }
 
 impl TicketStanding {
@@ -574,6 +676,7 @@ impl TicketStanding {
                 | Self::UnreadableApproval
                 | Self::MissingRequester
                 | Self::ApproverIdentityMissing
+                | Self::SettingNotSet
         )
     }
 }
@@ -589,6 +692,9 @@ pub struct TicketResult {
     pub issue_type: String,
     pub title: String,
     pub current_status: String,
+    #[serde(default)]
+    #[schema(required = true)]
+    pub approval_rule: Option<ApprovalRule>,
     #[schema(required = true)]
     pub requester: Option<Actor>,
     #[schema(required = true)]
@@ -619,6 +725,10 @@ pub struct Assessment {
     pub unapproved: u32,
     pub approved_after_implementation: u32,
     pub undecided: u32,
+    /// True when Jira Cloud returned HTTP 403 on `/remotelink` because global Issue Linking is
+    /// disabled on the site.
+    #[serde(default)]
+    pub issue_linking_disabled: bool,
     pub tickets: Vec<TicketResult>,
     /// Sorted keys of sampled tickets that failed approval checks.
     pub tickets_without_approval: Vec<String>,
@@ -636,6 +746,10 @@ pub struct JudgedInputs {
     pub unapproved: u32,
     pub approved_after_implementation: u32,
     pub undecided: u32,
+    #[serde(default)]
+    pub jsm_approval_tickets: u32,
+    #[serde(default)]
+    pub workflow_transition_tickets: u32,
 }
 
 impl JudgedInputs {
@@ -647,7 +761,9 @@ impl JudgedInputs {
                 && self.self_approved == 0
                 && self.unapproved == 0
                 && self.approved_after_implementation == 0
-                && self.undecided == 0;
+                && self.undecided == 0
+                && self.jsm_approval_tickets == 0
+                && self.workflow_transition_tickets == 0;
         }
         let Some(sum) = self
             .approved
@@ -658,7 +774,13 @@ impl JudgedInputs {
         else {
             return false;
         };
-        sum == self.sampled_tickets
+        let Some(rule_sum) = self
+            .jsm_approval_tickets
+            .checked_add(self.workflow_transition_tickets)
+        else {
+            return false;
+        };
+        sum == self.sampled_tickets && rule_sum <= self.sampled_tickets
     }
 
     /// Recomputes the contract outcome from the compact judged counts and normalized settings.
@@ -667,7 +789,7 @@ impl JudgedInputs {
             return None;
         }
         let normalized = parameters.normalized();
-        if !normalized.blocking_keys().is_empty() {
+        if !normalized.blocking_keys().is_empty() || !normalized.overlapping_statuses().is_empty() {
             return Some(ContractOutcome::InsufficientEvidence);
         }
         if !self.judged {
@@ -676,7 +798,10 @@ impl JudgedInputs {
         if self.self_approved > 0 || self.unapproved > 0 || self.approved_after_implementation > 0 {
             return Some(ContractOutcome::Failed);
         }
-        if self.undecided > 0 || self.sampled_tickets == 0 {
+        if (self.workflow_transition_tickets > 0 && !normalized.has_approved_statuses())
+            || self.undecided > 0
+            || self.sampled_tickets == 0
+        {
             return Some(ContractOutcome::InsufficientEvidence);
         }
         Some(ContractOutcome::Passed)
@@ -712,7 +837,11 @@ pub fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
         errors.push(error);
     }
     let mut has_not_service_desk = false;
+    let mut has_missing_project_type = false;
     for ticket in &inputs.tickets {
+        if ticket.approval_rule().is_none() {
+            has_missing_project_type = true;
+        }
         if let ChangelogFetch::Error { error } = ticket.changelog {
             errors.push(error);
         }
@@ -721,8 +850,11 @@ pub fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
             ApprovalFetch::NotServiceDeskRequest => has_not_service_desk = true,
             ApprovalFetch::NotRequested | ApprovalFetch::Ok { .. } => {}
         }
-        if let RemoteLinksFetch::Error { error } = ticket.remote_links {
-            errors.push(error);
+        match ticket.remote_links {
+            RemoteLinksFetch::Error { error } => errors.push(error),
+            RemoteLinksFetch::NotRequested
+            | RemoteLinksFetch::Ok { .. }
+            | RemoteLinksFetch::IssueLinkingDisabled => {}
         }
     }
 
@@ -750,7 +882,11 @@ pub fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
             reason: Some(CoverageReason::PaginationGap),
         };
     }
-    if failure == Some(Failure::Unavailable) || !errors.is_empty() || has_not_service_desk {
+    if failure == Some(Failure::Unavailable)
+        || !errors.is_empty()
+        || has_not_service_desk
+        || has_missing_project_type
+    {
         return HealthChange {
             state: HealthState::Degraded,
             reason: Some(CoverageReason::SourceUnavailable),
@@ -796,36 +932,57 @@ fn created_in_implemented_status(
     earliest_from_impl && !entered_from_non_impl
 }
 
-/// Finds when a ticket first entered one of `implemented_statuses` from its complete status
-/// transitions, returning `created_at` when the ticket was created directly in an implemented
-/// status (whether it stayed there or later moved out and back).
-pub(crate) fn determine_implemented_at(
+/// Returns all sorted, deduplicated timestamps at which a ticket entered one of
+/// `implemented_statuses` (including `created_at` when created directly in an implemented status
+/// or currently in an implemented status with no entering transitions). Returns `None` when the
+/// ticket was created or sits in an implemented status without a readable `created_at` timestamp.
+pub(crate) fn implementation_entries(
     transitions: &[StatusTransition],
     current_status: &str,
     created_at: Option<DateTime<Utc>>,
     implemented_statuses: &BTreeSet<String>,
-) -> Option<DateTime<Utc>> {
+) -> Option<Vec<DateTime<Utc>>> {
+    let mut entries = Vec::new();
     if created_in_implemented_status(transitions, implemented_statuses) {
-        return created_at;
+        entries.push(created_at?);
     }
-    let mut earliest: Option<DateTime<Utc>> = None;
     for transition in transitions {
         if let Some(to_status) = transition.to_status.as_deref()
             && implemented_statuses.contains(&normalize_token(to_status))
+            && transition
+                .from_status
+                .as_deref()
+                .is_none_or(|from| !implemented_statuses.contains(&normalize_token(from)))
         {
-            earliest = Some(match earliest {
-                Some(current) => current.min(transition.created_at),
-                None => transition.created_at,
-            });
+            entries.push(transition.created_at);
         }
     }
-    if earliest.is_some() {
-        return earliest;
+    if entries.is_empty() && implemented_statuses.contains(&normalize_token(current_status)) {
+        entries.push(created_at?);
     }
-    if implemented_statuses.contains(&normalize_token(current_status)) {
-        return created_at;
-    }
-    None
+    entries.sort();
+    entries.dedup();
+    Some(entries)
+}
+
+/// Returns true when the ticket has at least one implementation entry at or after
+/// `fetch_window_start` (or any entry if `fetch_window_start` is `None`). Used by `observe()` to
+/// decide whether to fetch JSM approvals and remote links.
+pub(crate) fn has_implementation_entry_since(
+    transitions: &[StatusTransition],
+    current_status: &str,
+    created_at: Option<DateTime<Utc>>,
+    implemented_statuses: &BTreeSet<String>,
+    fetch_window_start: Option<DateTime<Utc>>,
+) -> bool {
+    let Some(entries) =
+        implementation_entries(transitions, current_status, created_at, implemented_statuses)
+    else {
+        return false;
+    };
+    entries
+        .into_iter()
+        .any(|ts| fetch_window_start.is_none_or(|start| ts >= start))
 }
 
 fn has_implemented_status_or_transition(
@@ -868,139 +1025,452 @@ fn approved_actors(record: &ApprovalRecord) -> Vec<&Actor> {
         .collect()
 }
 
+enum JsmRecordEval<'a> {
+    Pending,
+    Declined {
+        completed_at: Option<DateTime<Utc>>,
+    },
+    IndependentPreImpl {
+        at: DateTime<Utc>,
+        actor: &'a Actor,
+    },
+    SelfApproved {
+        at: DateTime<Utc>,
+        actor: &'a Actor,
+    },
+    IndependentPostImpl {
+        at: DateTime<Utc>,
+        actor: &'a Actor,
+    },
+    MissingIdentity,
+}
+
+enum JsmGateVerdict<'a> {
+    SelfApproved {
+        at: DateTime<Utc>,
+        actor: &'a Actor,
+        reason: String,
+    },
+    Unapproved {
+        reason: String,
+    },
+    ApprovedAfterImplementation {
+        at: DateTime<Utc>,
+        actor: &'a Actor,
+        reason: String,
+    },
+    ApproverIdentityMissing {
+        reason: String,
+    },
+    Approved {
+        at: DateTime<Utc>,
+        actor: &'a Actor,
+    },
+}
+
+fn classify_jsm_record<'a>(
+    record: &'a ApprovalRecord,
+    requester_id: &str,
+    implemented_at: DateTime<Utc>,
+) -> JsmRecordEval<'a> {
+    match record.final_decision {
+        ApprovalDecision::Pending => JsmRecordEval::Pending,
+        ApprovalDecision::Declined => JsmRecordEval::Declined {
+            completed_at: record.completed_at,
+        },
+        ApprovalDecision::Approved => {
+            let Some(completed_at) = record.completed_at else {
+                return JsmRecordEval::MissingIdentity;
+            };
+            let actors = approved_actors(record);
+            if actors.is_empty() {
+                return JsmRecordEval::MissingIdentity;
+            }
+            let mut independent: Vec<&Actor> = actors
+                .iter()
+                .copied()
+                .filter(|actor| actor.account_id.trim() != requester_id)
+                .collect();
+            independent.sort_by(|a, b| a.account_id.cmp(&b.account_id));
+            let mut self_actors: Vec<&Actor> = actors
+                .iter()
+                .copied()
+                .filter(|actor| actor.account_id.trim() == requester_id)
+                .collect();
+            self_actors.sort_by(|a, b| a.account_id.cmp(&b.account_id));
+
+            if completed_at <= implemented_at {
+                if let Some(&actor) = independent.first() {
+                    JsmRecordEval::IndependentPreImpl {
+                        at: completed_at,
+                        actor,
+                    }
+                } else {
+                    JsmRecordEval::SelfApproved {
+                        at: completed_at,
+                        actor: self_actors[0],
+                    }
+                }
+            } else if independent.is_empty() {
+                JsmRecordEval::SelfApproved {
+                    at: completed_at,
+                    actor: self_actors[0],
+                }
+            } else {
+                JsmRecordEval::IndependentPostImpl {
+                    at: completed_at,
+                    actor: independent[0],
+                }
+            }
+        }
+    }
+}
+
+fn evaluate_jsm_gate<'a>(
+    records: &[&'a ApprovalRecord],
+    requester_id: &str,
+    implemented_at: DateTime<Utc>,
+) -> JsmGateVerdict<'a> {
+    let evals: Vec<JsmRecordEval<'a>> = records
+        .iter()
+        .map(|record| classify_jsm_record(record, requester_id, implemented_at))
+        .collect();
+
+    let latest_valid: Option<(DateTime<Utc>, &'a Actor)> = evals
+        .iter()
+        .filter_map(|eval| match *eval {
+            JsmRecordEval::IndependentPreImpl { at, actor } => Some((at, actor)),
+            _ => None,
+        })
+        .max_by_key(|(at, actor)| (*at, Reverse(actor.account_id.as_str())));
+
+    if let Some((at, actor)) = evals
+        .iter()
+        .filter_map(|eval| match *eval {
+            JsmRecordEval::SelfApproved { at, actor } => Some((at, actor)),
+            _ => None,
+        })
+        .min_by_key(|(at, actor)| (*at, actor.account_id.as_str()))
+    {
+        let reason = if at <= implemented_at {
+            "Self-approved by the ticket requester via a Jira Service Management approval record before implementation; an independent approver is required."
+                .to_owned()
+        } else {
+            "Self-approved by the ticket requester via a Jira Service Management approval record after implementation; independent pre-implementation approval is required."
+                .to_owned()
+        };
+        return JsmGateVerdict::SelfApproved { at, actor, reason };
+    }
+
+    if evals
+        .iter()
+        .any(|eval| matches!(eval, JsmRecordEval::Pending))
+    {
+        return JsmGateVerdict::Unapproved {
+            reason: "A Jira Service Management approval gate is still pending after implementation."
+                .to_owned(),
+        };
+    }
+
+    let has_unsuperseded_declined = evals.iter().any(|eval| match *eval {
+        JsmRecordEval::Declined { completed_at } => {
+            !matches!((completed_at, latest_valid), (Some(d_at), Some((v_at, _))) if v_at > d_at)
+        }
+        _ => false,
+    });
+    if has_unsuperseded_declined {
+        return JsmGateVerdict::Unapproved {
+            reason: "A Jira Service Management approval gate was declined and not superseded by a later independent approval."
+                .to_owned(),
+        };
+    }
+
+    if let Some((at, actor)) = evals
+        .iter()
+        .filter_map(|eval| match *eval {
+            JsmRecordEval::IndependentPostImpl { at, actor } => Some((at, actor)),
+            _ => None,
+        })
+        .max_by_key(|(at, actor)| (*at, Reverse(actor.account_id.as_str())))
+    {
+        return JsmGateVerdict::ApprovedAfterImplementation {
+            at,
+            actor,
+            reason: "Approved via Jira Service Management approval record only after the ticket reached an implemented status."
+                .to_owned(),
+        };
+    }
+
+    if evals
+        .iter()
+        .any(|eval| matches!(eval, JsmRecordEval::MissingIdentity))
+    {
+        return JsmGateVerdict::ApproverIdentityMissing {
+            reason: "A Jira Service Management approval record has finalDecision=approved but lacks a completion timestamp or approving accountId."
+                .to_owned(),
+        };
+    }
+
+    let (at, actor) = latest_valid.expect("non-empty JSM gate without failures must be approved");
+    JsmGateVerdict::Approved { at, actor }
+}
+
 fn evaluate_jsm_approvals(
     records: &[ApprovalRecord],
     requester_id: &str,
     implemented_at: DateTime<Utc>,
+    prior_impl_at: Option<DateTime<Utc>>,
 ) -> (TicketStanding, Option<Actor>, Option<DateTime<Utc>>, String) {
-    let approved_records: Vec<&ApprovalRecord> = records
-        .iter()
-        .filter(|record| record.final_decision == ApprovalDecision::Approved)
+    let active_records: Vec<&ApprovalRecord> = match prior_impl_at {
+        Some(prior_at) => records
+            .iter()
+            .filter(|record| {
+                record.final_decision == ApprovalDecision::Pending
+                    || record.completed_at.is_none_or(|c| c > prior_at)
+            })
+            .collect(),
+        None => records.iter().collect(),
+    };
+
+    if active_records.is_empty() {
+        let reason = if prior_impl_at.is_some() && !records.is_empty() {
+            "No Jira Service Management approval was recorded after the previous implementation before re-implementation."
+                .to_owned()
+        } else {
+            "No Jira Service Management approval was recorded before implementation.".to_owned()
+        };
+        return (TicketStanding::Unapproved, None, None, reason);
+    }
+
+    let mut gates: BTreeMap<Option<String>, Vec<&ApprovalRecord>> = BTreeMap::new();
+    for record in active_records {
+        let gate_key = record
+            .name
+            .as_deref()
+            .map(normalize_token)
+            .filter(|name| !name.is_empty());
+        gates.entry(gate_key).or_default().push(record);
+    }
+
+    let verdicts: Vec<JsmGateVerdict<'_>> = gates
+        .values()
+        .map(|gate_records| evaluate_jsm_gate(gate_records, requester_id, implemented_at))
         .collect();
 
-    // 1. Valid independent approval at or before implementation.
-    let mut independent_before: Vec<(DateTime<Utc>, &Actor)> = Vec::new();
-    for record in &approved_records {
-        if let Some(completed_at) = record.completed_at
-            && completed_at <= implemented_at
-        {
-            for actor in approved_actors(record) {
-                if actor.account_id.trim() != requester_id {
-                    independent_before.push((completed_at, actor));
-                }
-            }
-        }
-    }
-    independent_before.sort_by(|a, b| (a.0, &a.1.account_id).cmp(&(b.0, &b.1.account_id)));
-    if let Some((completed_at, actor)) = independent_before.first() {
-        return (
-            TicketStanding::Approved,
-            Some((*actor).clone()),
-            Some(*completed_at),
-            "Approved in Jira Service Management by someone other than the requester before implementation."
-                .to_owned(),
-        );
-    }
-
-    // 2. Pre-implementation self-approved.
-    let mut self_before: Vec<(DateTime<Utc>, &Actor)> = Vec::new();
-    for record in &approved_records {
-        if let Some(completed_at) = record.completed_at
-            && completed_at <= implemented_at
-        {
-            for actor in approved_actors(record) {
-                if actor.account_id.trim() == requester_id {
-                    self_before.push((completed_at, actor));
-                }
-            }
-        }
-    }
-    self_before.sort_by(|a, b| (a.0, &a.1.account_id).cmp(&(b.0, &b.1.account_id)));
-    if let Some((completed_at, actor)) = self_before.first() {
+    if let Some((at, actor, reason)) = verdicts
+        .iter()
+        .filter_map(|verdict| match verdict {
+            JsmGateVerdict::SelfApproved { at, actor, reason } => Some((*at, *actor, reason)),
+            _ => None,
+        })
+        .min_by_key(|(at, actor, _)| (*at, actor.account_id.as_str()))
+    {
         return (
             TicketStanding::SelfApproved,
-            Some((*actor).clone()),
-            Some(*completed_at),
-            "Self-approved by the ticket requester before implementation; an independent approver is required."
-                .to_owned(),
+            Some(actor.clone()),
+            Some(at),
+            reason.clone(),
         );
     }
 
-    // 3. Missing completion timestamp or approver identity on an approved record.
-    if approved_records
+    if let Some(reason) = verdicts.iter().find_map(|verdict| match verdict {
+        JsmGateVerdict::Unapproved { reason } => Some(reason),
+        _ => None,
+    }) {
+        return (TicketStanding::Unapproved, None, None, reason.clone());
+    }
+
+    if let Some((at, actor, reason)) = verdicts
         .iter()
-        .any(|record| record.completed_at.is_none() || approved_actors(record).is_empty())
+        .filter_map(|verdict| match verdict {
+            JsmGateVerdict::ApprovedAfterImplementation { at, actor, reason } => {
+                Some((*at, *actor, reason))
+            }
+            _ => None,
+        })
+        .max_by_key(|(at, actor, _)| (*at, Reverse(actor.account_id.as_str())))
     {
+        return (
+            TicketStanding::ApprovedAfterImplementation,
+            Some(actor.clone()),
+            Some(at),
+            reason.clone(),
+        );
+    }
+
+    if let Some(reason) = verdicts.iter().find_map(|verdict| match verdict {
+        JsmGateVerdict::ApproverIdentityMissing { reason } => Some(reason),
+        _ => None,
+    }) {
         return (
             TicketStanding::ApproverIdentityMissing,
             None,
             None,
-            "A Jira Service Management approval record has finalDecision=approved but lacks a completion timestamp or approving accountId."
-                .to_owned(),
+            reason.clone(),
         );
     }
 
-    // 4 & 5. Approved only after implementation (self-approved vs independent).
-    let mut post_impl_records: Vec<(DateTime<Utc>, Vec<&Actor>)> = Vec::new();
-    for record in &approved_records {
-        if let Some(completed_at) = record.completed_at
-            && completed_at > implemented_at
-        {
-            post_impl_records.push((completed_at, approved_actors(record)));
-        }
+    let (at, actor) = verdicts
+        .iter()
+        .filter_map(|verdict| match *verdict {
+            JsmGateVerdict::Approved { at, actor } => Some((at, actor)),
+            _ => None,
+        })
+        .max_by_key(|(at, actor)| (*at, Reverse(actor.account_id.as_str())))
+        .expect("non-empty JSM gates without failures must have an approval");
+
+    (
+        TicketStanding::Approved,
+        Some(actor.clone()),
+        Some(at),
+        "Approved via Jira Service Management approval record by someone other than the requester before implementation."
+            .to_owned(),
+    )
+}
+
+fn actor_id(actor: Option<&Actor>) -> Option<&str> {
+    actor
+        .map(|a| a.account_id.trim())
+        .filter(|id| !id.is_empty())
+}
+
+fn is_workflow_approval_transition(
+    transition: &StatusTransition,
+    approved_statuses: &BTreeSet<String>,
+) -> bool {
+    let Some(to_status) = transition.to_status.as_deref().map(normalize_token) else {
+        return false;
+    };
+    if !approved_statuses.contains(&to_status) {
+        return false;
     }
-    if !post_impl_records.is_empty() {
-        post_impl_records.sort_by_key(|(completed_at, _)| *completed_at);
-        let all_self = post_impl_records.iter().all(|(_, actors)| {
-            !actors.is_empty()
-                && actors
-                    .iter()
-                    .all(|actor| actor.account_id.trim() == requester_id)
-        });
-        if all_self {
-            let (completed_at, actors) = &post_impl_records[0];
+    let from_status = transition.from_status.as_deref().map(normalize_token);
+    from_status.as_deref() != Some(to_status.as_str())
+}
+
+fn evaluate_workflow_approvals(
+    transitions: &[StatusTransition],
+    approved_statuses: &BTreeSet<String>,
+    requester_id: &str,
+    implemented_at: DateTime<Utc>,
+    prior_impl_at: Option<DateTime<Utc>>,
+) -> (TicketStanding, Option<Actor>, Option<DateTime<Utc>>, String) {
+    let all_approval_transitions: Vec<&StatusTransition> = transitions
+        .iter()
+        .filter(|transition| is_workflow_approval_transition(transition, approved_statuses))
+        .collect();
+    let approval_transitions: Vec<&StatusTransition> = all_approval_transitions
+        .iter()
+        .copied()
+        .filter(|transition| prior_impl_at.is_none_or(|prior_at| transition.created_at > prior_at))
+        .collect();
+
+    let (pre_impl, mut post_impl): (Vec<&StatusTransition>, Vec<&StatusTransition>) =
+        approval_transitions
+            .into_iter()
+            .partition(|transition| transition.created_at <= implemented_at);
+
+    if !pre_impl.is_empty() {
+        let latest_at = pre_impl.iter().map(|t| t.created_at).max().unwrap();
+        let latest: Vec<&StatusTransition> = pre_impl
+            .into_iter()
+            .filter(|transition| transition.created_at == latest_at)
+            .collect();
+
+        let mut self_actors: Vec<&Actor> = latest
+            .iter()
+            .filter_map(|transition| transition.author.as_ref())
+            .filter(|actor| actor_id(Some(actor)) == Some(requester_id))
+            .collect();
+        self_actors.sort_by(|a, b| a.account_id.cmp(&b.account_id));
+        if let Some(&actor) = self_actors.first() {
             return (
                 TicketStanding::SelfApproved,
-                actors.first().map(|actor| (*actor).clone()),
-                Some(*completed_at),
-                "Self-approved by the ticket requester after implementation; independent pre-implementation approval is required."
+                Some(actor.clone()),
+                Some(latest_at),
+                "Self-approved by the ticket requester via Jira workflow status transition before implementation; an independent approver is required."
                     .to_owned(),
             );
         }
-        let mut independent_after: Vec<(DateTime<Utc>, &Actor)> = Vec::new();
-        for (completed_at, actors) in &post_impl_records {
-            for actor in actors {
-                if actor.account_id.trim() != requester_id {
-                    independent_after.push((*completed_at, *actor));
-                }
-            }
+
+        if latest
+            .iter()
+            .any(|transition| actor_id(transition.author.as_ref()).is_none())
+        {
+            return (
+                TicketStanding::ApproverIdentityMissing,
+                None,
+                None,
+                "The latest pre-implementation Jira workflow status transition into an approved status lacked an author accountId."
+                    .to_owned(),
+            );
         }
-        independent_after.sort_by(|a, b| (a.0, &a.1.account_id).cmp(&(b.0, &b.1.account_id)));
-        let (completed_at, actor) = independent_after[0];
+
+        let mut independent: Vec<&Actor> = latest
+            .iter()
+            .filter_map(|transition| transition.author.as_ref())
+            .filter(|actor| actor_id(Some(actor)).is_some_and(|id| id != requester_id))
+            .collect();
+        independent.sort_by(|a, b| a.account_id.cmp(&b.account_id));
+        let actor = independent[0];
         return (
-            TicketStanding::ApprovedAfterImplementation,
+            TicketStanding::Approved,
             Some(actor.clone()),
-            Some(completed_at),
-            "Approved by an independent approver only after the ticket reached an implemented status."
+            Some(latest_at),
+            "Approved via Jira workflow status transition by someone other than the requester before implementation."
                 .to_owned(),
         );
     }
 
-    // 6. Unapproved: empty list, pending, or declined.
-    let has_declined = records
-        .iter()
-        .any(|record| record.final_decision == ApprovalDecision::Declined);
-    let has_pending = records
-        .iter()
-        .any(|record| record.final_decision == ApprovalDecision::Pending);
-    let reason = if has_declined {
-        "The Jira Service Management approval for this ticket was declined before implementation."
-            .to_owned()
-    } else if has_pending {
-        "The Jira Service Management approval for this ticket is still pending after implementation."
+    if !post_impl.is_empty() {
+        post_impl.sort_by_key(|transition| transition.created_at);
+        let mut known_actors: Vec<(DateTime<Utc>, &Actor)> = post_impl
+            .iter()
+            .filter_map(|transition| {
+                transition
+                    .author
+                    .as_ref()
+                    .filter(|actor| actor_id(Some(actor)).is_some())
+                    .map(|actor| (transition.created_at, actor))
+            })
+            .collect();
+        known_actors.sort_by(|a, b| (a.0, &a.1.account_id).cmp(&(b.0, &b.1.account_id)));
+        let all_self = !known_actors.is_empty()
+            && known_actors
+                .iter()
+                .all(|(_, actor)| actor.account_id.trim() == requester_id);
+        if all_self {
+            let (created_at, actor) = known_actors[0];
+            return (
+                TicketStanding::SelfApproved,
+                Some(actor.clone()),
+                Some(created_at),
+                "Self-approved by the ticket requester via Jira workflow status transition after implementation; independent pre-implementation approval is required."
+                    .to_owned(),
+            );
+        }
+        let independent_after = known_actors
+            .into_iter()
+            .find(|(_, actor)| actor.account_id.trim() != requester_id);
+        let (created_at, actor) = match independent_after {
+            Some((at, actor)) => (at, Some(actor.clone())),
+            None => (post_impl[0].created_at, None),
+        };
+        return (
+            TicketStanding::ApprovedAfterImplementation,
+            actor,
+            Some(created_at),
+            "Approved via Jira workflow status transition only after the ticket reached an implemented status."
+                .to_owned(),
+        );
+    }
+
+    let reason = if prior_impl_at.is_some() && !all_approval_transitions.is_empty() {
+        "No Jira workflow status transition into an approved status was recorded after the previous implementation before re-implementation."
             .to_owned()
     } else {
-        "No Jira Service Management approval was recorded before implementation.".to_owned()
+        "No Jira workflow status transition into an approved status was recorded before implementation."
+            .to_owned()
     };
     (TicketStanding::Unapproved, None, None, reason)
 }
@@ -1027,7 +1497,7 @@ fn approval_error_reason(error: SourceError) -> String {
                 .to_owned()
         }
         SourceError::Unavailable => {
-            "Jira Service Management could not be reached while reading approval records."
+            "Jira Service Management could not be reached or could not access approval records for this ticket."
                 .to_owned()
         }
     }
@@ -1054,7 +1524,8 @@ fn changelog_error_reason(error: SourceError) -> String {
                 .to_owned()
         }
         SourceError::Unavailable => {
-            "Jira Cloud could not be reached while reading issue status history.".to_owned()
+            "Jira Cloud could not be reached or could not access status history for this issue."
+                .to_owned()
         }
     }
 }
@@ -1062,12 +1533,13 @@ fn changelog_error_reason(error: SourceError) -> String {
 fn apply_remote_links(
     remote_links: &RemoteLinksFetch,
     coverage: Coverage,
-) -> (Vec<LinkedPullRequest>, Coverage) {
+) -> (Vec<LinkedPullRequest>, Coverage, bool) {
     match remote_links {
-        RemoteLinksFetch::Ok { links } => (links.clone(), coverage),
-        RemoteLinksFetch::NotRequested => (Vec::new(), coverage),
+        RemoteLinksFetch::Ok { links } => (links.clone(), coverage, false),
+        RemoteLinksFetch::NotRequested => (Vec::new(), coverage, false),
+        RemoteLinksFetch::IssueLinkingDisabled => (Vec::new(), coverage, true),
         RemoteLinksFetch::Error { error } => {
-            (Vec::new(), coverage.and(true, coverage_reason(*error)))
+            (Vec::new(), coverage.and(true, coverage_reason(*error)), false)
         }
     }
 }
@@ -1075,6 +1547,19 @@ fn apply_remote_links(
 fn checked_inc(counter: &mut u32) -> Result<(), ReplayError> {
     *counter = counter.checked_add(1).ok_or(ReplayError::CountOverflow)?;
     Ok(())
+}
+
+fn record_approval_rule(
+    judged: &mut JudgedInputs,
+    rule: Option<ApprovalRule>,
+) -> Result<(), ReplayError> {
+    match rule {
+        Some(ApprovalRule::JsmApprovalRecord) => checked_inc(&mut judged.jsm_approval_tickets),
+        Some(ApprovalRule::WorkflowStatusTransition) => {
+            checked_inc(&mut judged.workflow_transition_tickets)
+        }
+        None => Ok(()),
+    }
 }
 
 fn evaluate_checked(
@@ -1107,6 +1592,34 @@ fn evaluate_checked(
                 unapproved: 0,
                 approved_after_implementation: 0,
                 undecided: 0,
+                issue_linking_disabled: false,
+                tickets: Vec::new(),
+                tickets_without_approval: Vec::new(),
+            },
+            JudgedInputs::default(),
+        ));
+    }
+
+    if !normalized.overlapping_statuses().is_empty() {
+        let observed_any = !inputs.tickets.is_empty();
+        let mut coverage = Coverage::complete();
+        if let Some(error) = inputs.listing_error {
+            coverage = coverage.and(observed_any, coverage_reason(error));
+        }
+        coverage = coverage.and(observed_any, CoverageReason::SettingNotSet);
+        return Ok((
+            Assessment {
+                outcome: Outcome::InsufficientEvidence,
+                coverage: coverage.state(),
+                coverage_reasons: coverage.reasons().to_vec(),
+                missing_parameters: Vec::new(),
+                sampled_tickets: 0,
+                approved: 0,
+                self_approved: 0,
+                unapproved: 0,
+                approved_after_implementation: 0,
+                undecided: 0,
+                issue_linking_disabled: false,
                 tickets: Vec::new(),
                 tickets_without_approval: Vec::new(),
             },
@@ -1130,6 +1643,7 @@ fn evaluate_checked(
                 unapproved: 0,
                 approved_after_implementation: 0,
                 undecided: 0,
+                issue_linking_disabled: false,
                 tickets: Vec::new(),
                 tickets_without_approval: Vec::new(),
             },
@@ -1158,6 +1672,13 @@ fn evaluate_checked(
         .iter()
         .cloned()
         .collect();
+    let approved_set: BTreeSet<String> = normalized
+        .approved_statuses
+        .as_deref()
+        .unwrap_or(&[])
+        .iter()
+        .cloned()
+        .collect();
     let implemented_set: BTreeSet<String> = normalized
         .implemented_statuses
         .as_deref()
@@ -1177,6 +1698,8 @@ fn evaluate_checked(
     };
     let mut ticket_results: Vec<TicketResult> = Vec::new();
     let mut tickets_without_approval: Vec<String> = Vec::new();
+    let mut runtime_missing_parameters: Vec<String> = Vec::new();
+    let mut issue_linking_disabled = false;
 
     for ticket in deduplicated_tickets(&inputs.tickets) {
         if !project_set.contains(&normalize_token(&ticket.project_key)) {
@@ -1185,6 +1708,8 @@ fn evaluate_checked(
         if !type_set.is_empty() && !type_set.contains(&normalize_token(&ticket.issue_type)) {
             continue;
         }
+
+        let approval_rule = ticket.approval_rule();
 
         let transitions = match &ticket.changelog {
             ChangelogFetch::Ok { transitions } => {
@@ -1199,11 +1724,13 @@ fn evaluate_checked(
                 sorted
             }
             ChangelogFetch::Error { error } => {
-                let (linked_pull_requests, next) =
+                let (linked_pull_requests, next, disabled) =
                     apply_remote_links(&ticket.remote_links, coverage);
+                issue_linking_disabled |= disabled;
                 coverage = next.and(true, coverage_reason(*error));
                 checked_inc(&mut judged.sampled_tickets)?;
                 checked_inc(&mut judged.undecided)?;
+                record_approval_rule(&mut judged, approval_rule)?;
                 ticket_results.push(TicketResult {
                     key: ticket.key.clone(),
                     issue_id: ticket.issue_id.clone(),
@@ -1211,6 +1738,7 @@ fn evaluate_checked(
                     issue_type: ticket.issue_type.clone(),
                     title: ticket.title.clone(),
                     current_status: ticket.current_status.clone(),
+                    approval_rule,
                     requester: ticket.requester.clone(),
                     approver: None,
                     approval_at: None,
@@ -1232,16 +1760,19 @@ fn evaluate_checked(
             continue;
         }
 
-        let Some(implemented_at) = determine_implemented_at(
+        let Some(entries) = implementation_entries(
             &transitions,
             &ticket.current_status,
             ticket.created_at,
             &implemented_set,
         ) else {
-            let (linked_pull_requests, next) = apply_remote_links(&ticket.remote_links, coverage);
+            let (linked_pull_requests, next, disabled) =
+                apply_remote_links(&ticket.remote_links, coverage);
+            issue_linking_disabled |= disabled;
             coverage = next.and(true, CoverageReason::SourceUnavailable);
             checked_inc(&mut judged.sampled_tickets)?;
             checked_inc(&mut judged.undecided)?;
+            record_approval_rule(&mut judged, approval_rule)?;
             ticket_results.push(TicketResult {
                 key: ticket.key.clone(),
                 issue_id: ticket.issue_id.clone(),
@@ -1249,6 +1780,7 @@ fn evaluate_checked(
                 issue_type: ticket.issue_type.clone(),
                 title: ticket.title.clone(),
                 current_status: ticket.current_status.clone(),
+                approval_rule,
                 requester: ticket.requester.clone(),
                 approver: None,
                 approval_at: None,
@@ -1262,15 +1794,14 @@ fn evaluate_checked(
             continue;
         };
 
-        if implemented_at < window_start {
-            continue;
-        }
-        let (linked_pull_requests, next) = apply_remote_links(&ticket.remote_links, coverage);
-        coverage = next;
-        if implemented_at > inputs.observed_at {
-            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+        if let Some(&future_ts) = entries.iter().find(|&&ts| ts > inputs.observed_at) {
+            let (linked_pull_requests, next, disabled) =
+                apply_remote_links(&ticket.remote_links, coverage);
+            issue_linking_disabled |= disabled;
+            coverage = next.and(true, CoverageReason::SourceUnavailable);
             checked_inc(&mut judged.sampled_tickets)?;
             checked_inc(&mut judged.undecided)?;
+            record_approval_rule(&mut judged, approval_rule)?;
             ticket_results.push(TicketResult {
                 key: ticket.key.clone(),
                 issue_id: ticket.issue_id.clone(),
@@ -1278,10 +1809,11 @@ fn evaluate_checked(
                 issue_type: ticket.issue_type.clone(),
                 title: ticket.title.clone(),
                 current_status: ticket.current_status.clone(),
+                approval_rule,
                 requester: ticket.requester.clone(),
                 approver: None,
                 approval_at: None,
-                implemented_at: Some(implemented_at),
+                implemented_at: Some(future_ts),
                 transitions,
                 linked_pull_requests,
                 standing: TicketStanding::UnreadableHistory,
@@ -1291,15 +1823,19 @@ fn evaluate_checked(
             continue;
         }
 
+        let Some(implemented_at) = entries.iter().copied().find(|&ts| ts >= window_start) else {
+            continue;
+        };
+        let prior_impl_at = entries.iter().copied().filter(|&ts| ts < window_start).max();
+        let (linked_pull_requests, next, disabled) =
+            apply_remote_links(&ticket.remote_links, coverage);
+        issue_linking_disabled |= disabled;
+        coverage = next;
+
         checked_inc(&mut judged.sampled_tickets)?;
+        record_approval_rule(&mut judged, approval_rule)?;
 
-        let requester_id = ticket
-            .requester
-            .as_ref()
-            .map(|actor| actor.account_id.trim())
-            .filter(|id| !id.is_empty());
-
-        let Some(requester_id) = requester_id else {
+        let Some(requester_id) = actor_id(ticket.requester.as_ref()) else {
             checked_inc(&mut judged.undecided)?;
             ticket_results.push(TicketResult {
                 key: ticket.key.clone(),
@@ -1308,6 +1844,7 @@ fn evaluate_checked(
                 issue_type: ticket.issue_type.clone(),
                 title: ticket.title.clone(),
                 current_status: ticket.current_status.clone(),
+                approval_rule,
                 requester: ticket.requester.clone(),
                 approver: None,
                 approval_at: None,
@@ -1321,36 +1858,74 @@ fn evaluate_checked(
             continue;
         };
 
-        let (standing, approver, approval_at, reason) = match &ticket.approvals {
-            ApprovalFetch::Ok { records } => {
-                evaluate_jsm_approvals(records, requester_id, implemented_at)
+        let (standing, approver, approval_at, reason) = match approval_rule {
+            Some(ApprovalRule::JsmApprovalRecord) => match &ticket.approvals {
+                ApprovalFetch::Ok { records } => {
+                    evaluate_jsm_approvals(records, requester_id, implemented_at, prior_impl_at)
+                }
+                ApprovalFetch::NotServiceDeskRequest => {
+                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    (
+                        TicketStanding::ApprovalRecordUnavailable,
+                        None,
+                        None,
+                        "Jira Service Management returned HTTP 404 for this ticket's approval record (not a JSM customer request or the site's JSM plan does not expose /approval)."
+                            .to_owned(),
+                    )
+                }
+                ApprovalFetch::Error { error } => {
+                    coverage = coverage.and(true, coverage_reason(*error));
+                    (
+                        TicketStanding::UnreadableApproval,
+                        None,
+                        None,
+                        approval_error_reason(*error),
+                    )
+                }
+                ApprovalFetch::NotRequested => {
+                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    (
+                        TicketStanding::UnreadableApproval,
+                        None,
+                        None,
+                        "Jira Service Management approval records were not collected for this ticket."
+                            .to_owned(),
+                    )
+                }
+            },
+            Some(ApprovalRule::WorkflowStatusTransition) => {
+                if !normalized.has_approved_statuses() {
+                    coverage = coverage.and(true, CoverageReason::SettingNotSet);
+                    if !runtime_missing_parameters
+                        .iter()
+                        .any(|key| key == APPROVED_STATUSES.key)
+                    {
+                        runtime_missing_parameters.push(APPROVED_STATUSES.key.to_owned());
+                    }
+                    (
+                        TicketStanding::SettingNotSet,
+                        None,
+                        None,
+                        "Approved statuses (approved_statuses) is not set; non-Service Management projects require approved_statuses to verify workflow-transition approvals."
+                            .to_owned(),
+                    )
+                } else {
+                    evaluate_workflow_approvals(
+                        &transitions,
+                        &approved_set,
+                        requester_id,
+                        implemented_at,
+                        prior_impl_at,
+                    )
+                }
             }
-            ApprovalFetch::NotServiceDeskRequest => {
+            None => {
                 coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-                (
-                    TicketStanding::ApprovalRecordUnavailable,
-                    None,
-                    None,
-                    "Jira Service Management returned HTTP 404 for this ticket's approval record (not a JSM customer request or the site's JSM plan does not expose /approval)."
-                        .to_owned(),
-                )
-            }
-            ApprovalFetch::Error { error } => {
-                coverage = coverage.and(true, coverage_reason(*error));
                 (
                     TicketStanding::UnreadableApproval,
                     None,
                     None,
-                    approval_error_reason(*error),
-                )
-            }
-            ApprovalFetch::NotRequested => {
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-                (
-                    TicketStanding::UnreadableApproval,
-                    None,
-                    None,
-                    "Jira Service Management approval records were not collected for this ticket."
+                    "Jira Cloud did not return projectTypeKey for this ticket, so the approval rule cannot be determined."
                         .to_owned(),
                 )
             }
@@ -1374,7 +1949,8 @@ fn evaluate_checked(
             | TicketStanding::UnreadableHistory
             | TicketStanding::UnreadableApproval
             | TicketStanding::MissingRequester
-            | TicketStanding::ApproverIdentityMissing => {
+            | TicketStanding::ApproverIdentityMissing
+            | TicketStanding::SettingNotSet => {
                 checked_inc(&mut judged.undecided)?;
             }
         }
@@ -1386,6 +1962,7 @@ fn evaluate_checked(
             issue_type: ticket.issue_type.clone(),
             title: ticket.title.clone(),
             current_status: ticket.current_status.clone(),
+            approval_rule,
             requester: ticket.requester.clone(),
             approver,
             approval_at,
@@ -1410,13 +1987,14 @@ fn evaluate_checked(
             outcome: Outcome::from_contract(settled),
             coverage: coverage.state(),
             coverage_reasons: coverage.reasons().to_vec(),
-            missing_parameters: Vec::new(),
+            missing_parameters: runtime_missing_parameters,
             sampled_tickets: judged.sampled_tickets,
             approved: judged.approved,
             self_approved: judged.self_approved,
             unapproved: judged.unapproved,
             approved_after_implementation: judged.approved_after_implementation,
             undecided: judged.undecided,
+            issue_linking_disabled,
             tickets: ticket_results,
             tickets_without_approval,
         },
@@ -1444,6 +2022,7 @@ pub(crate) fn assess_parameters(inputs: &Inputs, parameters: &Parameters) -> Ass
             unapproved: 0,
             approved_after_implementation: 0,
             undecided: 0,
+            issue_linking_disabled: false,
             tickets: Vec::new(),
             tickets_without_approval: Vec::new(),
         })
@@ -1501,16 +2080,27 @@ fn truncate_chars(text: &str, max_chars: usize) -> String {
     format!("{prefix}…")
 }
 
-fn ticket_observation(ticket: &TicketResult, observed_at: DateTime<Utc>) -> Observation {
-    let pr_text = if ticket.linked_pull_requests.is_empty() {
-        "none".to_owned()
-    } else {
+fn ticket_observation(
+    ticket: &TicketResult,
+    observed_at: DateTime<Utc>,
+    remote_links_disabled: bool,
+) -> Observation {
+    let rule_text = match ticket.approval_rule {
+        Some(ApprovalRule::JsmApprovalRecord) => "Rule: JSM approval record",
+        Some(ApprovalRule::WorkflowStatusTransition) => "Rule: workflow status transition",
+        None => "Rule: undetermined (missing projectTypeKey)",
+    };
+    let pr_text = if !ticket.linked_pull_requests.is_empty() {
         ticket
             .linked_pull_requests
             .iter()
             .map(|pr| pr.url.as_str())
             .collect::<Vec<_>>()
             .join(", ")
+    } else if remote_links_disabled {
+        "unavailable (Jira Issue Linking is disabled)".to_owned()
+    } else {
+        "none".to_owned()
     };
     let label_title = truncate_chars(&ticket.title, limits::TITLE_MAX);
     let label = if label_title.is_empty() {
@@ -1527,7 +2117,7 @@ fn ticket_observation(ticket: &TicketResult, observed_at: DateTime<Utc>) -> Obse
         key: obs_key,
         label,
         detail: format!(
-            "Requester {}; approver {}; approved {}; implemented {}; {} status transitions; linked PRs: {pr_text}. {}",
+            "{rule_text}; requester {}; approver {}; approved {}; implemented {}; {} status transitions; linked PRs: {pr_text}. {}",
             actor_text(ticket.requester.as_ref()),
             actor_text(ticket.approver.as_ref()),
             when(ticket.approval_at),
@@ -1577,6 +2167,7 @@ pub fn result(
 ) -> CheckResult {
     let finished_at = inputs.observed_at;
     let parameters = Parameters::from_settings(settings);
+    let overlapping = parameters.overlapping_statuses();
     let (_, judged_inputs) = evaluate_checked(inputs, &parameters)
         .unwrap_or_else(|_| (assessment.clone(), JudgedInputs::default()));
     let judged = serde_json::to_value(&judged_inputs).unwrap_or_default();
@@ -1586,9 +2177,16 @@ pub fn result(
         .and_then(|days| Duration::try_days(i64::from(days)))
         .and_then(|window| finished_at.checked_sub_signed(window));
 
-    let summary_detail = if !assessment.missing_parameters.is_empty() {
+    let summary_detail = if !assessment.missing_parameters.is_empty()
+        && assessment.sampled_tickets == 0
+    {
         "Required Jira approval test settings are unset or invalid, so tickets could not be judged."
             .to_owned()
+    } else if !overlapping.is_empty() {
+        format!(
+            "Approved statuses and implemented statuses overlap ({}), so pre-implementation approval cannot be established.",
+            overlapping.join(", ")
+        )
     } else if let Some(error) = inputs.listing_error
         && assessment.sampled_tickets == 0
     {
@@ -1598,9 +2196,11 @@ pub fn result(
             .to_owned()
     } else {
         format!(
-            "{} of {} sampled Jira tickets have independent pre-implementation JSM approval; {} self-approved, {} unapproved, {} approved after implementation, {} undecided.",
+            "{} of {} sampled Jira tickets have independent pre-implementation approval ({} JSM approval record, {} workflow status transition); {} self-approved, {} unapproved, {} approved after implementation, {} undecided.",
             assessment.approved,
             assessment.sampled_tickets,
+            judged_inputs.jsm_approval_tickets,
+            judged_inputs.workflow_transition_tickets,
             assessment.self_approved,
             assessment.unapproved,
             assessment.approved_after_implementation,
@@ -1627,6 +2227,30 @@ pub fn result(
         });
     }
 
+    if assessment.issue_linking_disabled {
+        facts.push(Observation {
+            key: "issue-linking-disabled".to_owned(),
+            label: "Issue linking disabled".to_owned(),
+            detail: "Jira Cloud returned HTTP 403 on GET /rest/api/3/issue/{key}/remotelink because Issue Linking is disabled on this site; linked pull requests were not collected while approval verification completed normally."
+                .to_owned(),
+            source: SOURCE.to_owned(),
+            observed_at: finished_at,
+        });
+    }
+
+    if !overlapping.is_empty() {
+        facts.push(Observation {
+            key: "parameter-status-overlap".to_owned(),
+            label: "Overlapping workflow statuses".to_owned(),
+            detail: format!(
+                "approved_statuses and implemented_statuses must be disjoint; remove overlapping status(es) on this test's Settings page: {}.",
+                overlapping.join(", ")
+            ),
+            source: "Open Compliance test settings".to_owned(),
+            observed_at: finished_at,
+        });
+    }
+
     for key in &assessment.missing_parameters {
         let detail = PARAMETERS
             .parameters
@@ -1643,6 +2267,31 @@ pub fn result(
         });
     }
 
+    let mut blocking_settings: Vec<String> = assessment.missing_parameters.clone();
+    if !overlapping.is_empty() {
+        for key in [APPROVED_STATUSES.key, IMPLEMENTED_STATUSES.key] {
+            if !blocking_settings.iter().any(|existing| existing == key) {
+                blocking_settings.push(key.to_owned());
+            }
+        }
+    }
+
+    let disabled_tickets: BTreeSet<(&str, &str)> = deduplicated_tickets(&inputs.tickets)
+        .into_iter()
+        .filter(|ticket| matches!(ticket.remote_links, RemoteLinksFetch::IssueLinkingDisabled))
+        .map(|ticket| (ticket.key.as_str(), ticket.issue_id.as_str()))
+        .collect();
+
+    let requested_jsm = inputs
+        .tickets
+        .iter()
+        .any(|ticket| !matches!(ticket.approvals, ApprovalFetch::NotRequested));
+    let mut requested_scope = vec!["issues".to_owned(), "changelog".to_owned()];
+    if requested_jsm {
+        requested_scope.push("jsm_approvals".to_owned());
+    }
+    requested_scope.push("remotelink".to_owned());
+
     let mut listed: Vec<&TicketResult> = assessment.tickets.iter().collect();
     listed.sort_by_key(|ticket| {
         let priority = if ticket.standing.is_failure() {
@@ -1655,25 +2304,29 @@ pub fn result(
         (priority, ticket.key.as_str(), ticket.issue_id.as_str())
     });
 
-    let description = if !assessment.missing_parameters.is_empty()
-        || (inputs.listing_error.is_some() && assessment.sampled_tickets == 0)
+    let description = if (!assessment.missing_parameters.is_empty()
+        || !overlapping.is_empty()
+        || inputs.listing_error.is_some())
+        && assessment.sampled_tickets == 0
     {
-        "Jira Cloud change and access approvals could not be judged because required settings were unset or the ticket listing was unreadable."
+        "Jira Cloud change and access approvals could not be judged because required settings were unset or overlapping, or the ticket listing was unreadable."
             .to_owned()
     } else {
         format!(
-            "Jira Cloud and JSM change and access approvals across {} sampled implemented tickets.",
-            assessment.sampled_tickets
+            "Jira Cloud and JSM change and access approvals across {} sampled implemented tickets ({} JSM approval record, {} workflow status transition).",
+            assessment.sampled_tickets,
+            judged_inputs.jsm_approval_tickets,
+            judged_inputs.workflow_transition_tickets,
         )
     };
 
     let keeping = |kept: usize| {
         let mut observations = facts.clone();
-        observations.extend(
-            listed[..kept]
-                .iter()
-                .map(|ticket| ticket_observation(ticket, finished_at)),
-        );
+        observations.extend(listed[..kept].iter().map(|ticket| {
+            let remote_links_disabled =
+                disabled_tickets.contains(&(ticket.key.as_str(), ticket.issue_id.as_str()));
+            ticket_observation(ticket, finished_at, remote_links_disabled)
+        }));
         if kept < listed.len() {
             observations.push(Observation {
                 key: "tickets-not-listed".to_owned(),
@@ -1694,12 +2347,7 @@ pub fn result(
                     name: target_name.to_owned(),
                 },
                 run: CollectionRun {
-                    requested_scope: vec![
-                        "issues".to_owned(),
-                        "changelog".to_owned(),
-                        "jsm_approvals".to_owned(),
-                        "remotelink".to_owned(),
-                    ],
+                    requested_scope: requested_scope.clone(),
                     window_from,
                     as_of: finished_at,
                     collector_version: COLLECTOR_VERSION,
@@ -1714,7 +2362,7 @@ pub fn result(
         )
         .with_judged(judged.clone())
         .with_settings(settings.clone())
-        .with_blocking_settings(assessment.missing_parameters.iter().cloned())
+        .with_blocking_settings(blocking_settings.iter().cloned())
     };
 
     let whole = keeping(listed.len());

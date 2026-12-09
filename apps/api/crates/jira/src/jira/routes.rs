@@ -15,7 +15,10 @@ use utoipa::ToSchema;
 
 use super::{
     AuthMode, Config, Failure, PROVIDER, RunTrigger,
-    rules::{self, ApprovalFetch, Assessment, Outcome, Parameters, Receipt, SourceError},
+    rules::{
+        self, ApprovalFetch, Assessment, ChangelogFetch, Outcome, Parameters, Receipt,
+        RemoteLinksFetch, SourceError,
+    },
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -36,7 +39,7 @@ pub const SCOPE_PURPOSES: [(&str, &str); 3] = [
     ),
     (
         rules::SERVICEDESK_SCOPE,
-        "Read Jira Service Management approval records (GET /rest/servicedeskapi/request/{key}/approval: finalDecision, approvers, createdDate, and completedDate).",
+        "Read Jira Service Management approval records for service_desk projects (GET /rest/servicedeskapi/request/{key}/approval: finalDecision, approvers, createdDate, and completedDate); not requested for other Jira project types.",
     ),
     (
         rules::USER_SCOPE,
@@ -176,37 +179,59 @@ fn scope_statuses(receipt: &Receipt, failure: Option<Failure>) -> Vec<Scope> {
 
     let missing = |name: &str| receipt.inputs.missing_scopes.iter().any(|s| s == name);
 
-    // 0: read:jira-work
-    scopes[0].granted = if missing(rules::WORK_SCOPE) {
-        Some(false)
-    } else if receipt.inputs.listing_error.is_none() || !receipt.inputs.tickets.is_empty() {
+    // 0: read:jira-work — check proven-before-missing so an already-proven scope is never
+    // reported ungranted.
+    let saw_changelog_ok = receipt
+        .inputs
+        .tickets
+        .iter()
+        .any(|ticket| matches!(ticket.changelog, ChangelogFetch::Ok { .. }));
+    let saw_remote_links_ok = receipt
+        .inputs
+        .tickets
+        .iter()
+        .any(|ticket| matches!(ticket.remote_links, RemoteLinksFetch::Ok { .. }));
+    let work_proven =
+        receipt.inputs.listing_error.is_none() || saw_changelog_ok || saw_remote_links_ok;
+    scopes[0].granted = if work_proven {
         Some(true)
-    } else if receipt.inputs.listing_error == Some(SourceError::ScopeDenied) {
+    } else if missing(rules::WORK_SCOPE)
+        || receipt.inputs.listing_error == Some(SourceError::ScopeDenied)
+    {
         Some(false)
     } else {
         None
     };
 
-    // 1: read:servicedesk-request
+    // 1: read:servicedesk-request — check proven-before-missing.
     let saw_jsm_ok = receipt
         .inputs
         .tickets
         .iter()
         .any(|ticket| matches!(ticket.approvals, ApprovalFetch::Ok { .. }));
-    scopes[1].granted = if missing(rules::SERVICEDESK_SCOPE) {
-        Some(false)
-    } else if saw_jsm_ok {
+    scopes[1].granted = if saw_jsm_ok {
         Some(true)
+    } else if missing(rules::SERVICEDESK_SCOPE) {
+        Some(false)
     } else {
         None
     };
 
-    // 2: read:jira-user
+    // 2: read:jira-user — include requester, changelog transition authors, and JSM approvers.
     let saw_user_identity = receipt.inputs.tickets.iter().any(|ticket| {
         ticket
             .requester
             .as_ref()
             .is_some_and(|actor| !actor.account_id.trim().is_empty())
+            || match &ticket.changelog {
+                ChangelogFetch::Ok { transitions } => transitions.iter().any(|transition| {
+                    transition
+                        .author
+                        .as_ref()
+                        .is_some_and(|actor| !actor.account_id.trim().is_empty())
+                }),
+                ChangelogFetch::Error { .. } => false,
+            }
             || match &ticket.approvals {
                 ApprovalFetch::Ok { records } => records.iter().any(|record| {
                     record.approvers.iter().any(|entry| {
@@ -219,10 +244,10 @@ fn scope_statuses(receipt: &Receipt, failure: Option<Failure>) -> Vec<Scope> {
                 _ => false,
             }
     });
-    scopes[2].granted = if missing(rules::USER_SCOPE) {
-        Some(false)
-    } else if saw_user_identity {
+    scopes[2].granted = if saw_user_identity {
         Some(true)
+    } else if missing(rules::USER_SCOPE) {
+        Some(false)
     } else {
         None
     };

@@ -21,7 +21,9 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use url::Url;
 
-use super::rules::{IMPLEMENTED_STATUSES, ISSUE_TYPES, LOOKBACK_DAYS, PARAMETERS, PROJECT_KEYS};
+use super::rules::{
+    APPROVED_STATUSES, IMPLEMENTED_STATUSES, ISSUE_TYPES, LOOKBACK_DAYS, PARAMETERS, PROJECT_KEYS,
+};
 use crate::test_settings::{Settings, Value as SettingValue};
 
 /// Synthetic Atlassian Cloud ID, site URL, account email, and API token for fixtures.
@@ -161,6 +163,32 @@ pub fn settings_with(
     settings
 }
 
+/// Builds normalized [`Settings`] conforming to [`PARAMETERS`], including optional
+/// `approved_statuses`.
+pub fn settings_with_approved(
+    project_keys: Option<Vec<&str>>,
+    issue_types: Option<Vec<&str>>,
+    approved_statuses: Option<Vec<&str>>,
+    implemented_statuses: Option<Vec<&str>>,
+    lookback_days: Option<u16>,
+) -> Settings {
+    let mut settings = settings_with(
+        project_keys,
+        issue_types,
+        implemented_statuses,
+        lookback_days,
+    );
+    if let Some(statuses) = approved_statuses {
+        let names = statuses.into_iter().map(str::to_owned).collect();
+        settings = settings.with_for(
+            PARAMETERS.parameters,
+            APPROVED_STATUSES.key,
+            SettingValue::Names { names },
+        );
+    }
+    settings
+}
+
 /// Default valid fixture settings (`CHG`, `Change` / `Access Request`, `Done` / `Implemented`,
 /// 30-day audit period).
 pub fn default_settings() -> Settings {
@@ -197,6 +225,40 @@ pub fn issue_json(
     created: DateTime<Utc>,
     updated: DateTime<Utc>,
 ) -> Value {
+    issue_json_with_project_type(
+        id,
+        key,
+        project_key,
+        Some("service_desk"),
+        issue_type,
+        summary,
+        status,
+        reporter,
+        creator,
+        created,
+        updated,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn issue_json_with_project_type(
+    id: &str,
+    key: &str,
+    project_key: &str,
+    project_type_key: Option<&str>,
+    issue_type: &str,
+    summary: &str,
+    status: &str,
+    reporter: Option<Value>,
+    creator: Option<Value>,
+    created: DateTime<Utc>,
+    updated: DateTime<Utc>,
+) -> Value {
+    let mut project = serde_json::Map::new();
+    project.insert("key".to_owned(), json!(project_key));
+    if let Some(project_type) = project_type_key {
+        project.insert("projectTypeKey".to_owned(), json!(project_type));
+    }
     json!({
         "id": id,
         "key": key,
@@ -204,7 +266,7 @@ pub fn issue_json(
             "summary": summary,
             "status": { "name": status },
             "issuetype": { "name": issue_type },
-            "project": { "key": project_key },
+            "project": Value::Object(project),
             "reporter": reporter,
             "creator": creator,
             "created": atlassian_ts(created),
@@ -240,6 +302,8 @@ pub fn status_change_entry(
         "author": author,
         "items": [{
             "field": "status",
+            "fieldId": "status",
+            "fieldtype": "jira",
             "fromString": from_status,
             "toString": to_status,
         }]
@@ -581,6 +645,64 @@ impl FakeJira {
             vec![Page::ok(approval_page(Vec::new(), 0, 0, Some(true)))],
         );
         self.set_remote_links("CHG-103", vec![Page::ok(json!([]))]);
+    }
+
+    /// Fixture for a Jira Software (`projectTypeKey: "software"`) ticket approved via workflow
+    /// status transition without calling JSM `/approval`.
+    pub fn serve_software_approved(&self, as_of: DateTime<Utc>) {
+        let created = as_of - Duration::hours(6);
+        let approved_at = as_of - Duration::hours(4);
+        let implemented_at = as_of - Duration::hours(2);
+        self.set_search(
+            "",
+            vec![Page::ok(search_page(
+                vec![issue_json_with_project_type(
+                    "20001",
+                    "ENG-101",
+                    "ENG",
+                    Some("software"),
+                    "Change",
+                    "Roll out rate limiter config",
+                    "Done",
+                    Some(user_json(REQUESTER_ID, "Alice Chen")),
+                    Some(user_json(REQUESTER_ID, "Alice Chen")),
+                    created,
+                    implemented_at,
+                )],
+                Some(true),
+                None,
+            ))],
+        );
+        self.set_changelog(
+            "ENG-101",
+            0,
+            vec![Page::ok(changelog_page(
+                vec![
+                    status_change_entry(
+                        approved_at,
+                        "In Review",
+                        "Approved",
+                        Some(user_json(APPROVER_ID, "Priya Shah")),
+                    ),
+                    status_change_entry(
+                        implemented_at,
+                        "Approved",
+                        "Done",
+                        Some(user_json(REQUESTER_ID, "Alice Chen")),
+                    ),
+                ],
+                0,
+                2,
+                Some(true),
+            ))],
+        );
+        self.set_remote_links(
+            "ENG-101",
+            vec![Page::ok(json!([remotelink_entry(
+                "https://github.com/northwind/api/pull/91",
+                "PR #91: Rate limiter config"
+            )]))],
+        );
     }
 
     /// Fixture A1-insufficient: unreadable ticket listing (HTTP 503).

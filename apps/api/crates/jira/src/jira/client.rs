@@ -280,6 +280,7 @@ pub struct ListedIssue {
     pub issue_id: String,
     pub key: String,
     pub project_key: String,
+    pub project_type_key: Option<String>,
     pub issue_type: String,
     pub title: String,
     pub current_status: String,
@@ -304,10 +305,19 @@ pub enum ApprovalFetchError {
     Source(SourceError),
 }
 
+/// Error from `GET /rest/api/3/issue/{key}/remotelink`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RemoteLinksFetchError {
+    /// HTTP 403 returned because global Jira Issue Linking is disabled on the site.
+    IssueLinkingDisabled,
+    /// Authentication, scope, rate-limit, 404/unavailable, or invalid-response failure.
+    Source(SourceError),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum FetchError {
     Authentication,
-    ScopeDenied,
+    ScopeDenied { body: Option<Vec<u8>> },
     NotFound,
     RateLimited,
     Unavailable,
@@ -363,9 +373,12 @@ struct RawNamed {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct RawProject {
     #[serde(default)]
     key: Option<String>,
+    #[serde(default)]
+    project_type_key: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -424,9 +437,68 @@ struct RawChangelogItem {
     #[serde(default)]
     field: Option<String>,
     #[serde(default)]
+    field_id: Option<String>,
+    #[serde(default, rename = "fieldtype")]
+    fieldtype: Option<String>,
+    #[serde(default)]
     from_string: Option<String>,
     #[serde(default)]
     to_string: Option<String>,
+}
+
+fn is_native_status_item(item: &RawChangelogItem) -> bool {
+    if let Some(ft) = item
+        .fieldtype
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        && !ft.eq_ignore_ascii_case("jira")
+    {
+        return false;
+    }
+    match item
+        .field_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(id) => id.eq_ignore_ascii_case("status"),
+        None => item
+            .field
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|field| field.eq_ignore_ascii_case("status")),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawJiraErrorBody {
+    #[serde(default)]
+    error_messages: Vec<String>,
+    #[serde(default)]
+    message: Option<String>,
+}
+
+fn contains_issue_linking_disabled(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    lower.contains("issue linking") && lower.contains("disabled")
+}
+
+fn is_issue_linking_disabled_403(bytes: &[u8]) -> bool {
+    if let Ok(parsed) = serde_json::from_slice::<RawJiraErrorBody>(bytes)
+        && (parsed
+            .error_messages
+            .iter()
+            .any(|msg| contains_issue_linking_disabled(msg))
+            || parsed
+                .message
+                .as_deref()
+                .is_some_and(contains_issue_linking_disabled))
+    {
+        return true;
+    }
+    std::str::from_utf8(bytes).is_ok_and(contains_issue_linking_disabled)
 }
 
 #[derive(Deserialize)]
@@ -674,7 +746,17 @@ impl JiraClient {
                     .await;
                 }
                 StatusCode::UNAUTHORIZED => return Err(FetchError::Authentication),
-                StatusCode::FORBIDDEN => return Err(FetchError::ScopeDenied),
+                StatusCode::FORBIDDEN => {
+                    let body = read_bounded_body(
+                        response,
+                        deadline,
+                        MAX_RESPONSE_BODY_BYTES,
+                        rate_limited,
+                    )
+                    .await
+                    .ok();
+                    return Err(FetchError::ScopeDenied { body });
+                }
                 StatusCode::NOT_FOUND => return Err(FetchError::NotFound),
                 StatusCode::TOO_MANY_REQUESTS => {
                     rate_limited = true;
@@ -751,7 +833,7 @@ impl JiraClient {
                         error: Some(SourceError::Authentication),
                     };
                 }
-                Err(FetchError::ScopeDenied) => {
+                Err(FetchError::ScopeDenied { .. }) => {
                     return Listing {
                         items: finish_items(by_id),
                         error: Some(SourceError::ScopeDenied),
@@ -843,12 +925,23 @@ impl JiraClient {
                         }),
                     };
                 };
-                let project_key = fields
-                    .project
-                    .and_then(|project| project.key)
-                    .map(|k| k.trim().to_owned())
-                    .filter(|k| !k.is_empty())
-                    .unwrap_or_else(|| key.split('-').next().unwrap_or_default().to_owned());
+                let (project_key, project_type_key) = match fields.project {
+                    Some(project) => {
+                        let proj_key = project
+                            .key
+                            .map(|k| k.trim().to_owned())
+                            .filter(|k| !k.is_empty())
+                            .unwrap_or_else(|| {
+                                key.split('-').next().unwrap_or_default().to_owned()
+                            });
+                        let proj_type = project
+                            .project_type_key
+                            .map(|k| k.trim().to_ascii_lowercase())
+                            .filter(|k| !k.is_empty());
+                        (proj_key, proj_type)
+                    }
+                    None => (key.split('-').next().unwrap_or_default().to_owned(), None),
+                };
                 let issue_type = fields
                     .issuetype
                     .and_then(|kind| kind.name)
@@ -882,6 +975,7 @@ impl JiraClient {
                         issue_id,
                         key,
                         project_key,
+                        project_type_key,
                         issue_type,
                         title,
                         current_status,
@@ -965,7 +1059,7 @@ impl JiraClient {
             let bytes = match self.fetch_get(url, auth, deadline).await {
                 Ok(bytes) => bytes,
                 Err(FetchError::Authentication) => return Err(SourceError::Authentication),
-                Err(FetchError::ScopeDenied) => return Err(SourceError::ScopeDenied),
+                Err(FetchError::ScopeDenied { .. }) => return Err(SourceError::ScopeDenied),
                 Err(FetchError::RateLimited) => return Err(SourceError::RateLimited),
                 Err(FetchError::InvalidResponse) => {
                     return Err(if first {
@@ -1017,11 +1111,7 @@ impl JiraClient {
                 let status_items: Vec<RawChangelogItem> = entry
                     .items
                     .into_iter()
-                    .filter(|item| {
-                        item.field
-                            .as_deref()
-                            .is_some_and(|field| field.eq_ignore_ascii_case("status"))
-                    })
+                    .filter(is_native_status_item)
                     .collect();
                 if status_items.is_empty() {
                     continue;
@@ -1115,7 +1205,7 @@ impl JiraClient {
                 Err(FetchError::Authentication) => {
                     return Err(ApprovalFetchError::Source(SourceError::Authentication));
                 }
-                Err(FetchError::ScopeDenied) => {
+                Err(FetchError::ScopeDenied { .. }) => {
                     return Err(ApprovalFetchError::Source(SourceError::ScopeDenied));
                 }
                 Err(FetchError::NotFound) if first => {
@@ -1217,29 +1307,47 @@ impl JiraClient {
     }
 
     /// Reads remote pull/merge request links via `GET /rest/api/3/issue/{issue_key}/remotelink`.
-    /// HTTP 404 returns an empty list; kept URLs are sanitized to `https` with no userinfo, query,
-    /// or fragment.
+    /// Fails closed on HTTP 404 (`SourceError::Unavailable`) and distinguishes Jira's HTTP 403
+    /// "issue linking is disabled" response from scope denial; kept URLs are sanitized to `https`
+    /// with no userinfo, query, or fragment.
     pub async fn issue_remote_links(
         &self,
         auth: &header::HeaderValue,
         issue_key: &str,
         deadline: Instant,
-    ) -> Result<Vec<LinkedPullRequest>, SourceError> {
+    ) -> Result<Vec<LinkedPullRequest>, RemoteLinksFetchError> {
         if !valid_issue_key(issue_key) {
-            return Err(SourceError::InvalidResponse);
+            return Err(RemoteLinksFetchError::Source(SourceError::InvalidResponse));
         }
-        let url = self.gateway_url(&["rest", "api", "3", "issue", issue_key, "remotelink"])?;
+        let url = self
+            .gateway_url(&["rest", "api", "3", "issue", issue_key, "remotelink"])
+            .map_err(RemoteLinksFetchError::Source)?;
         let bytes = match self.fetch_get(url, auth, deadline).await {
             Ok(bytes) => bytes,
-            Err(FetchError::NotFound) => return Ok(Vec::new()),
-            Err(FetchError::Authentication) => return Err(SourceError::Authentication),
-            Err(FetchError::ScopeDenied) => return Err(SourceError::ScopeDenied),
-            Err(FetchError::RateLimited) => return Err(SourceError::RateLimited),
-            Err(FetchError::InvalidResponse) => return Err(SourceError::InvalidResponse),
-            Err(FetchError::Unavailable) => return Err(SourceError::Unavailable),
+            Err(FetchError::NotFound) => {
+                return Err(RemoteLinksFetchError::Source(SourceError::Unavailable));
+            }
+            Err(FetchError::Authentication) => {
+                return Err(RemoteLinksFetchError::Source(SourceError::Authentication));
+            }
+            Err(FetchError::ScopeDenied { body }) => {
+                if body.as_deref().is_some_and(is_issue_linking_disabled_403) {
+                    return Err(RemoteLinksFetchError::IssueLinkingDisabled);
+                }
+                return Err(RemoteLinksFetchError::Source(SourceError::ScopeDenied));
+            }
+            Err(FetchError::RateLimited) => {
+                return Err(RemoteLinksFetchError::Source(SourceError::RateLimited));
+            }
+            Err(FetchError::InvalidResponse) => {
+                return Err(RemoteLinksFetchError::Source(SourceError::InvalidResponse));
+            }
+            Err(FetchError::Unavailable) => {
+                return Err(RemoteLinksFetchError::Source(SourceError::Unavailable));
+            }
         };
-        let raw_links: Vec<RawRemoteLink> =
-            serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)?;
+        let raw_links: Vec<RawRemoteLink> = serde_json::from_slice(&bytes)
+            .map_err(|_| RemoteLinksFetchError::Source(SourceError::InvalidResponse))?;
         let mut by_url: BTreeMap<String, Option<String>> = BTreeMap::new();
         for link in raw_links {
             let Some(object) = link.object else {

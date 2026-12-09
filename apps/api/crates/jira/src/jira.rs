@@ -19,7 +19,7 @@ use url::Url;
 use utoipa::ToSchema;
 
 use self::{
-    client::{API_ORIGIN, ApiToken, ApprovalFetchError, JiraClient},
+    client::{API_ORIGIN, ApiToken, ApprovalFetchError, JiraClient, RemoteLinksFetchError},
     rules::{
         ApprovalFetch, ChangelogFetch, Inputs, ObservedTicket, Outcome, Parameters, Receipt,
         RemoteLinksFetch, SourceError,
@@ -388,7 +388,9 @@ pub async fn observe(
             failure = Some(Failure::TokenUnreadable);
         }
         Some(token) => {
-            if parameters.blocking_keys().is_empty() {
+            if parameters.blocking_keys().is_empty()
+                && parameters.overlapping_statuses().is_empty()
+            {
                 match token.authorization_header(config.account_email()) {
                     Err(_) => {
                         inputs.listing_error = Some(SourceError::Authentication);
@@ -407,6 +409,7 @@ pub async fn observe(
                         inputs.listing_error = listing.error;
 
                         let mut auth_revoked = false;
+                        let mut issue_linking_disabled = false;
                         match listing.error {
                             Some(SourceError::Authentication) => {
                                 auth_revoked = true;
@@ -446,6 +449,7 @@ pub async fn observe(
                                     issue_id: listed.issue_id,
                                     key: listed.key,
                                     project_key: listed.project_key,
+                                    project_type_key: listed.project_type_key,
                                     issue_type: listed.issue_type,
                                     title: listed.title,
                                     current_status: listed.current_status,
@@ -482,55 +486,71 @@ pub async fn observe(
                             let mut remote_links = RemoteLinksFetch::NotRequested;
 
                             if let ChangelogFetch::Ok { transitions } = &changelog
-                                && let Some(implemented_at) = rules::determine_implemented_at(
+                                && rules::has_implementation_entry_since(
                                     transitions,
                                     &listed.current_status,
                                     listed.created_at,
                                     &implemented_set,
+                                    fetch_window_start,
                                 )
-                                && fetch_window_start.is_none_or(|start| implemented_at >= start)
                             {
-                                approvals = match config
-                                    .client
-                                    .issue_approvals(&auth, &listed.key, deadline)
-                                    .await
-                                {
-                                    Ok(records) => ApprovalFetch::Ok { records },
-                                    Err(ApprovalFetchError::NotServiceDeskRequest) => {
-                                        ApprovalFetch::NotServiceDeskRequest
-                                    }
-                                    Err(ApprovalFetchError::Source(error)) => {
-                                        if error == SourceError::ScopeDenied {
-                                            push_scope(
-                                                &mut inputs.missing_scopes,
-                                                rules::SERVICEDESK_SCOPE,
-                                            );
-                                        } else if error == SourceError::Authentication {
-                                            auth_revoked = true;
-                                            failure = Some(Failure::TokenRefused);
-                                        }
-                                        ApprovalFetch::Error { error }
-                                    }
-                                };
-
-                                if !auth_revoked {
-                                    remote_links = match config
+                                let is_service_desk = listed
+                                    .project_type_key
+                                    .as_deref()
+                                    .map(rules::normalize_token)
+                                    .as_deref()
+                                    == Some("service_desk");
+                                if is_service_desk {
+                                    approvals = match config
                                         .client
-                                        .issue_remote_links(&auth, &listed.key, deadline)
+                                        .issue_approvals(&auth, &listed.key, deadline)
                                         .await
                                     {
-                                        Ok(links) => RemoteLinksFetch::Ok { links },
-                                        Err(error) => {
+                                        Ok(records) => ApprovalFetch::Ok { records },
+                                        Err(ApprovalFetchError::NotServiceDeskRequest) => {
+                                            ApprovalFetch::NotServiceDeskRequest
+                                        }
+                                        Err(ApprovalFetchError::Source(error)) => {
                                             if error == SourceError::ScopeDenied {
                                                 push_scope(
                                                     &mut inputs.missing_scopes,
-                                                    rules::WORK_SCOPE,
+                                                    rules::SERVICEDESK_SCOPE,
                                                 );
                                             } else if error == SourceError::Authentication {
                                                 auth_revoked = true;
                                                 failure = Some(Failure::TokenRefused);
                                             }
-                                            RemoteLinksFetch::Error { error }
+                                            ApprovalFetch::Error { error }
+                                        }
+                                    };
+                                }
+
+                                if !auth_revoked {
+                                    remote_links = if issue_linking_disabled {
+                                        RemoteLinksFetch::IssueLinkingDisabled
+                                    } else {
+                                        match config
+                                            .client
+                                            .issue_remote_links(&auth, &listed.key, deadline)
+                                            .await
+                                        {
+                                            Ok(links) => RemoteLinksFetch::Ok { links },
+                                            Err(RemoteLinksFetchError::IssueLinkingDisabled) => {
+                                                issue_linking_disabled = true;
+                                                RemoteLinksFetch::IssueLinkingDisabled
+                                            }
+                                            Err(RemoteLinksFetchError::Source(error)) => {
+                                                if error == SourceError::ScopeDenied {
+                                                    push_scope(
+                                                        &mut inputs.missing_scopes,
+                                                        rules::WORK_SCOPE,
+                                                    );
+                                                } else if error == SourceError::Authentication {
+                                                    auth_revoked = true;
+                                                    failure = Some(Failure::TokenRefused);
+                                                }
+                                                RemoteLinksFetch::Error { error }
+                                            }
                                         }
                                     };
                                 }
@@ -540,6 +560,7 @@ pub async fn observe(
                                 issue_id: listed.issue_id,
                                 key: listed.key,
                                 project_key: listed.project_key,
+                                project_type_key: listed.project_type_key,
                                 issue_type: listed.issue_type,
                                 title: listed.title,
                                 current_status: listed.current_status,
@@ -550,6 +571,65 @@ pub async fn observe(
                                 approvals,
                                 remote_links,
                             });
+                        }
+
+                        // Order-independent proven-scope invariant: never report a scope as
+                        // missing when another call in the same run already proved it granted.
+                        let work_scope_proven = inputs.listing_error.is_none()
+                            || inputs.tickets.iter().any(|ticket| {
+                                matches!(ticket.changelog, ChangelogFetch::Ok { .. })
+                                    || matches!(ticket.remote_links, RemoteLinksFetch::Ok { .. })
+                            });
+                        let servicedesk_scope_proven = inputs
+                            .tickets
+                            .iter()
+                            .any(|ticket| matches!(ticket.approvals, ApprovalFetch::Ok { .. }));
+                        if work_scope_proven {
+                            inputs
+                                .missing_scopes
+                                .retain(|scope| scope != rules::WORK_SCOPE);
+                            if inputs.listing_error == Some(SourceError::ScopeDenied) {
+                                inputs.listing_error = Some(SourceError::Unavailable);
+                            }
+                            for ticket in &mut inputs.tickets {
+                                if matches!(
+                                    ticket.changelog,
+                                    ChangelogFetch::Error {
+                                        error: SourceError::ScopeDenied
+                                    }
+                                ) {
+                                    ticket.changelog = ChangelogFetch::Error {
+                                        error: SourceError::Unavailable,
+                                    };
+                                }
+                                if matches!(
+                                    ticket.remote_links,
+                                    RemoteLinksFetch::Error {
+                                        error: SourceError::ScopeDenied
+                                    }
+                                ) {
+                                    ticket.remote_links = RemoteLinksFetch::Error {
+                                        error: SourceError::Unavailable,
+                                    };
+                                }
+                            }
+                        }
+                        if servicedesk_scope_proven {
+                            inputs
+                                .missing_scopes
+                                .retain(|scope| scope != rules::SERVICEDESK_SCOPE);
+                            for ticket in &mut inputs.tickets {
+                                if matches!(
+                                    ticket.approvals,
+                                    ApprovalFetch::Error {
+                                        error: SourceError::ScopeDenied
+                                    }
+                                ) {
+                                    ticket.approvals = ApprovalFetch::Error {
+                                        error: SourceError::Unavailable,
+                                    };
+                                }
+                            }
                         }
                     }
                 }

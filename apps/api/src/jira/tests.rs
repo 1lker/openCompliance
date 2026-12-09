@@ -19,9 +19,10 @@ use tower::ServiceExt;
 use super::{
     Config, claim_due,
     rules::{
-        IMPLEMENTED_STATUSES, ISSUE_TYPES, LOOKBACK_DAYS, Outcome, PROJECT_KEYS, RULE, Receipt,
+        APPROVED_STATUSES, IMPLEMENTED_STATUSES, ISSUE_TYPES, LOOKBACK_DAYS, Outcome, PROJECT_KEYS,
+        RULE, Receipt,
     },
-    test_support::{ACCOUNT_EMAIL, API_TOKEN, CLOUD_ID, FakeJira, SITE_URL, token_file},
+    test_support::{ACCOUNT_EMAIL, API_TOKEN, CLOUD_ID, FakeJira, Page, SITE_URL, token_file},
 };
 use crate::{
     access::{self, Role},
@@ -232,8 +233,12 @@ fn setup_doc_documents_jira_scopes_permissions_plan_and_settings() {
         "OPEN_COMPLIANCE_JIRA_SITE_URL",
         "project_keys",
         "issue_types",
+        "approved_statuses",
         "implemented_statuses",
         "lookback_days",
+        "projectTypeKey",
+        "service_desk",
+        "Issue Linking",
         "change-approval",
         "separation-of-duties",
         "access-requests",
@@ -752,4 +757,158 @@ async fn restored_installation_pause_blocks_manual_and_scheduled_jira_runs() {
         assert_eq!(fake.search_queries().len(), 0);
     })
     .await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn software_project_workflow_and_remotelink_modes_work_end_to_end() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    let fake = FakeJira::start().await;
+    fake.serve_software_approved(Utc::now());
+
+    let (_dir, token_path) = token_file();
+    let config = Config::fixture(
+        &workspace,
+        fake.origin.clone(),
+        CLOUD_ID,
+        token_path,
+        None,
+        Some(SITE_URL),
+    );
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    for (key, value) in [
+        (
+            PROJECT_KEYS.key,
+            json!({ "state": "operator", "value": { "kind": "names", "names": ["ENG"] } }),
+        ),
+        (
+            ISSUE_TYPES.key,
+            json!({ "state": "operator", "value": { "kind": "names", "names": ["Change"] } }),
+        ),
+        (
+            APPROVED_STATUSES.key,
+            json!({ "state": "operator", "value": { "kind": "names", "names": ["Approved"] } }),
+        ),
+        (
+            IMPLEMENTED_STATUSES.key,
+            json!({ "state": "operator", "value": { "kind": "names", "names": ["Done"] } }),
+        ),
+        (
+            LOOKBACK_DAYS.key,
+            json!({ "state": "operator", "value": { "kind": "days", "days": 30 } }),
+        ),
+    ] {
+        let (status, saved) = put(
+            &deployment,
+            &format!("/api/test-catalog/{}/settings/{key}", RULE.id),
+            &operator,
+            value,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{key}: {saved}");
+    }
+
+    let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
+
+    // 1. Pure Jira Software passes without calling /approval, with read:servicedesk-request null.
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_jira_runs(&pool, &workspace, 1).await;
+    assert_eq!(fake.hits("approval:ENG-101:0"), 0);
+
+    let (status, conn) = get(&deployment, "/api/connectors/jira", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{conn}");
+    assert_eq!(conn["health"], "verified");
+    assert_eq!(conn["scopes"][0]["granted"], true);
+    assert_eq!(conn["scopes"][1]["granted"], Value::Null);
+    assert_eq!(conn["scopes"][2]["granted"], true);
+    assert_eq!(conn["latestRun"]["outcome"], "passed");
+    assert_eq!(
+        conn["latestRun"]["assessment"]["issueLinkingDisabled"],
+        false
+    );
+    assert_eq!(
+        conn["latestRun"]["assessment"]["tickets"][0]["approvalRule"],
+        "workflow_status_transition"
+    );
+    let check_id = conn["latestRun"]["checkId"].as_str().unwrap();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, check_id).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "passed");
+
+    // 2. Disabled Issue Linking 403 on /remotelink -> Passed, Verified, issueLinkingDisabled=true.
+    fake.set_remote_links(
+        "ENG-101",
+        vec![Page::json_status(
+            StatusCode::FORBIDDEN,
+            json!({
+                "errorMessages": ["Issue linking is currently disabled."],
+                "errors": {}
+            }),
+        )],
+    );
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_jira_runs(&pool, &workspace, 2).await;
+
+    let (status, conn_dis) = get(&deployment, "/api/connectors/jira", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(conn_dis["health"], "verified");
+    assert_eq!(conn_dis["scopes"][0]["granted"], true);
+    assert_eq!(conn_dis["latestRun"]["outcome"], "passed");
+    assert_eq!(
+        conn_dis["latestRun"]["assessment"]["issueLinkingDisabled"],
+        true
+    );
+
+    // 3. Generic 403 on /remotelink after proven read:jira-work -> InsufficientEvidence, scope true.
+    fake.set_remote_links("ENG-101", vec![Page::status(StatusCode::FORBIDDEN)]);
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_jira_runs(&pool, &workspace, 3).await;
+
+    let (status, conn_403) = get(&deployment, "/api/connectors/jira", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(conn_403["scopes"][0]["granted"], true);
+    assert_eq!(conn_403["latestRun"]["outcome"], "insufficient_evidence");
+
+    // 4. HTTP 404 on /remotelink -> InsufficientEvidence, Degraded.
+    fake.set_remote_links("ENG-101", vec![Page::status(StatusCode::NOT_FOUND)]);
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/jira/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_jira_runs(&pool, &workspace, 4).await;
+
+    let (status, conn_404) = get(&deployment, "/api/connectors/jira", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(conn_404["health"], "degraded");
+    assert_eq!(conn_404["latestRun"]["outcome"], "insufficient_evidence");
 }
