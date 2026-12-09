@@ -4471,7 +4471,11 @@ fn disk_encryption_offline_replay_catches_setting_tampering_and_trims_under_64ki
             .unwrap()
             .remove("sourceIncomplete");
     });
-    assert!(missing_source_incomplete.replay_judged(RULES, &JUDGES).is_err());
+    assert!(
+        missing_source_incomplete
+            .replay_judged(RULES, &JUDGES)
+            .is_err()
+    );
 
     // Large fleet (600 managed computers) trims cleanly under portable::MAX_BYTES (64 KiB)
     // and verifies offline via portable::verify_judged.
