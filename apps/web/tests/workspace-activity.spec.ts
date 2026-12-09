@@ -1034,6 +1034,49 @@ test("CrowdStrike Falcon and Microsoft Defender for Endpoint runs and schedule c
   await expect(rows.nth(3)).toContainText("Microsoft Defender for Endpoint schedule updated");
 });
 
+test("KnowBe4 runs and schedule changes read as their own events and link to the check or connectors", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const base = {
+    ...first,
+    memberId: operator.memberId,
+    member: person(operator.memberId, "Priya Shah"),
+    actor: null,
+    previousMember: null,
+  };
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
+    {
+      ...base,
+      id: "9007199254741022",
+      kind: "knowbe4_collected",
+      checkId: "chk-knowbe4-1",
+      checkTitle: "Every active person completed security awareness training in the window",
+    },
+    {
+      ...base,
+      id: "9007199254741021",
+      kind: "knowbe4_schedule_configured",
+    },
+  ], nextBefore: null } }));
+  await page.goto("/activity");
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
+  await expect(rows.nth(0)).toContainText("KnowBe4 check run");
+  await expect(rows.nth(1)).toContainText("KnowBe4 schedule updated");
+
+  await activityTable(page).getByRole("link", { name: "KnowBe4 check run" }).click();
+  const runPeek = page.getByRole("dialog", { name: "KnowBe4 check run" });
+  await expect(runPeek.getByRole("link", { name: "Open check", exact: true }))
+    .toHaveAttribute("href", "/evidence?check=chk-knowbe4-1");
+  await page.keyboard.press("Escape");
+  await expect(runPeek).toBeHidden();
+
+  await activityTable(page).getByRole("link", { name: "KnowBe4 schedule updated" }).click();
+  const schedulePeek = page.getByRole("dialog", { name: "KnowBe4 schedule updated" });
+  await expect(schedulePeek.getByRole("link", { name: "Open connectors", exact: true }))
+    .toHaveAttribute("href", "/connectors");
+});
+
 test("a due date change names the request, both due dates, the reason and who changed it", async ({ page }) => {
   await mockSession(page, () => operator);
   const changed = {

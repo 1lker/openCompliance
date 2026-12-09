@@ -21,8 +21,12 @@ import {
   type Knowbe4UnmatchedUser,
 } from "./transport";
 
-function personIdentifier(workEmail: string | null, rosterPersonId: string): string {
-  return workEmail?.trim() || rosterPersonId;
+function PersonIdentity({ workEmail, fallbackId }: { workEmail: string | null; fallbackId: string }) {
+  const email = workEmail?.trim();
+  if (email) {
+    return <Text weight="semibold"><BreakAtSeparators value={email} /></Text>;
+  }
+  return <MachineText><BreakAtSeparators value={fallbackId} /></MachineText>;
 }
 
 function trainingSummary(item: Knowbe4PersonResult): string {
@@ -37,11 +41,10 @@ function trainingSummary(item: Knowbe4PersonResult): string {
 
 function PeopleTable({ people }: { people: readonly Knowbe4PersonResult[] }) {
   const personCell = (item: Knowbe4PersonResult) => {
-    const label = personIdentifier(item.workEmail, item.rosterPersonId);
     const idSubtext = item.workEmail?.trim() ? null : "Missing work email";
     return (
       <TightStack>
-        <MachineText><BreakAtSeparators value={label} /></MachineText>
+        <PersonIdentity workEmail={item.workEmail} fallbackId={item.rosterPersonId} />
         <InlineFacts
           items={[
             item.department?.trim() || null,
@@ -53,16 +56,21 @@ function PeopleTable({ people }: { people: readonly Knowbe4PersonResult[] }) {
     );
   };
 
-  const trainingCell = (item: Knowbe4PersonResult) => (
-    <TightStack>
-      <Text color={item.moduleName || item.campaignName ? undefined : "secondary"}>
-        {trainingSummary(item)}
-      </Text>
-      {item.knowbe4Status && (
-        <Text type="supporting" color="secondary">{`KnowBe4: ${item.knowbe4Status}`}</Text>
-      )}
-    </TightStack>
-  );
+  const trainingCell = (item: Knowbe4PersonResult) => {
+    const hasEnrolmentSummary = Boolean(item.moduleName?.trim() || item.campaignName?.trim());
+    const summaryStatesUserStatus = !hasEnrolmentSummary
+      && (item.knowbe4Status?.toLowerCase() === "archived" || item.knowbe4UserId !== null);
+    return (
+      <TightStack>
+        <Text color={hasEnrolmentSummary ? undefined : "secondary"}>
+          {trainingSummary(item)}
+        </Text>
+        {item.knowbe4Status && !summaryStatesUserStatus && (
+          <Text type="supporting" color="secondary">{`KnowBe4: ${item.knowbe4Status}`}</Text>
+        )}
+      </TightStack>
+    );
+  };
 
   const completedCell = (item: Knowbe4PersonResult) => (
     item.latestCompletionAt
@@ -78,22 +86,19 @@ function PeopleTable({ people }: { people: readonly Knowbe4PersonResult[] }) {
     key: "person",
     header: "Person",
     width: proportional(1),
-    renderCell: (item) => {
-      const label = personIdentifier(item.workEmail, item.rosterPersonId);
-      return (
-        <TightStack>
-          <MachineText><BreakAtSeparators value={label} /></MachineText>
-          <InlineFacts
-            items={[
-              item.department?.trim() || null,
-              trainingSummary(item),
-              item.latestCompletionAt ? <>Completed <DateText value={item.latestCompletionAt} withTime /></> : null,
-            ]}
-          />
-          {standingCell(item)}
-        </TightStack>
-      );
-    },
+    renderCell: (item) => (
+      <TightStack>
+        <PersonIdentity workEmail={item.workEmail} fallbackId={item.rosterPersonId} />
+        <InlineFacts
+          items={[
+            item.department?.trim() || null,
+            trainingSummary(item),
+            item.latestCompletionAt ? <>Completed <DateText value={item.latestCompletionAt} withTime /></> : null,
+          ]}
+        />
+        {standingCell(item)}
+      </TightStack>
+    ),
   }];
 
   const columns: TableColumn<Knowbe4PersonResult>[] = [
@@ -120,22 +125,19 @@ function UnmatchedRosterPeopleTable({ people }: { people: readonly Knowbe4Unmatc
     key: "person",
     header: "HR roster person",
     width: proportional(1),
-    renderCell: (item) => {
-      const label = personIdentifier(item.workEmail, item.rosterPersonId);
-      return (
-        <TightStack>
-          <MachineText><BreakAtSeparators value={label} /></MachineText>
-          <InlineFacts
-            items={[
-              item.department?.trim() || null,
-              item.startDate ? <>Started <DateText value={item.startDate} /></> : "Start date not reported",
-              item.archivedKnowbe4UserId !== null ? "Archived KnowBe4 user found" : null,
-            ]}
-          />
-          <LifecycleText kind="knowbe4_person" state={item.standing} />
-        </TightStack>
-      );
-    },
+    renderCell: (item) => (
+      <TightStack>
+        <PersonIdentity workEmail={item.workEmail} fallbackId={item.rosterPersonId} />
+        <InlineFacts
+          items={[
+            item.department?.trim() || null,
+            item.startDate ? <>Started <DateText value={item.startDate} /></> : "Start date not reported",
+            item.archivedKnowbe4UserId !== null ? "Archived KnowBe4 user found" : null,
+          ]}
+        />
+        <LifecycleText kind="knowbe4_person" state={item.standing} />
+      </TightStack>
+    ),
   }];
 
   const columns: TableColumn<Knowbe4UnmatchedRosterPerson>[] = [
@@ -143,20 +145,17 @@ function UnmatchedRosterPeopleTable({ people }: { people: readonly Knowbe4Unmatc
       key: "person",
       header: "HR roster person",
       width: proportional(1.6, { minWidth: 0 }),
-      renderCell: (item) => {
-        const label = personIdentifier(item.workEmail, item.rosterPersonId);
-        return (
-          <TightStack>
-            <MachineText><BreakAtSeparators value={label} /></MachineText>
-            <InlineFacts
-              items={[
-                item.department?.trim() || null,
-                item.archivedKnowbe4UserId !== null ? "Archived KnowBe4 user only" : null,
-              ]}
-            />
-          </TightStack>
-        );
-      },
+      renderCell: (item) => (
+        <TightStack>
+          <PersonIdentity workEmail={item.workEmail} fallbackId={item.rosterPersonId} />
+          <InlineFacts
+            items={[
+              item.department?.trim() || null,
+              item.archivedKnowbe4UserId !== null ? "Archived KnowBe4 user only" : null,
+            ]}
+          />
+        </TightStack>
+      ),
     },
     {
       key: "startDate",
@@ -198,10 +197,12 @@ function UnmatchedKnowBe4UsersTable({ users }: { users: readonly Knowbe4Unmatche
     header: "KnowBe4 user",
     width: proportional(1),
     renderCell: (user) => {
-      const label = user.email?.trim() || `User ${user.userId}`;
+      const email = user.email?.trim();
       return (
         <TightStack>
-          <MachineText><BreakAtSeparators value={label} /></MachineText>
+          {email
+            ? <Text weight="semibold"><BreakAtSeparators value={email} /></Text>
+            : <MachineText>{`User ${user.userId}`}</MachineText>}
           <InlineFacts items={[user.department?.trim() || null, user.status || "Status unknown"]} />
           {hrStatusCell(user)}
         </TightStack>
@@ -215,10 +216,12 @@ function UnmatchedKnowBe4UsersTable({ users }: { users: readonly Knowbe4Unmatche
       header: "KnowBe4 user",
       width: proportional(1.6, { minWidth: 0 }),
       renderCell: (user) => {
-        const label = user.email?.trim() || `User ${user.userId}`;
+        const email = user.email?.trim();
         return (
           <TightStack>
-            <MachineText><BreakAtSeparators value={label} /></MachineText>
+            {email
+              ? <Text weight="semibold"><BreakAtSeparators value={email} /></Text>
+              : <MachineText>{`User ${user.userId}`}</MachineText>}
             {user.department?.trim() && <Text type="supporting" color="secondary">{user.department.trim()}</Text>}
           </TightStack>
         );
@@ -289,7 +292,12 @@ export default function KnowBe4PeopleRegion({
         </MetadataListItem>
         {completedAssessment && (
           <MetadataListItem label="Completed">
-            {`${completedAssessment.completed + completedAssessment.withinOnboardingGrace} of ${completedAssessment.inScope}`}
+            {`${completedAssessment.completed} of ${completedAssessment.inScope}`}
+          </MetadataListItem>
+        )}
+        {completedAssessment && (
+          <MetadataListItem label="Within onboarding grace">
+            {String(completedAssessment.withinOnboardingGrace)}
           </MetadataListItem>
         )}
       </Facts>

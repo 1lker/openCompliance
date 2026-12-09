@@ -247,14 +247,11 @@ export default function KnowBe4Connection({ access }: {
           capability="KnowBe4"
           labelledBy={headingId}
           access={access}
-          consequence="Security awareness training completion checks cannot run until the server administrator connects a KnowBe4 account (Platinum, Diamond, SAT Foundation, or SAT Advanced plan) with an operator-managed Reporting API Bearer token file."
+          consequence="Security awareness training completion checks cannot run until the server administrator connects a KnowBe4 account (Platinum, Diamond, SAT Foundation, or SAT Advanced plan) with a read-only Reporting API Bearer token file."
         />
         <KnowBe4AccessRegion
           scopes={connection.scopes}
-          baseUrl={connection.baseUrl}
-          regionLabel={connection.regionLabel}
-          configured={false}
-          description="KnowBe4's Reporting API is strictly read-only across all 24 GET endpoints and uses a Reporting API Bearer token on an eligible plan (Platinum, Diamond, SAT Foundation, or SAT Advanced). Never use a write-capable User Event API key."
+          description="Read-only GET endpoints called on the regional KnowBe4 Reporting API (never the write-capable User Event API)."
         />
       </Page>
     );
@@ -405,10 +402,7 @@ export default function KnowBe4Connection({ access }: {
 
       <KnowBe4AccessRegion
         scopes={connection.scopes}
-        baseUrl={connection.baseUrl}
-        regionLabel={connection.regionLabel}
-        configured
-        description="Each run reads the operator-managed Reporting API Bearer token file fresh on the server and calls only read-only GET endpoints on the official regional KnowBe4 Reporting API. Never use a write-capable User Event API key."
+        description="Each run reads the server-managed Reporting API Bearer token file fresh and calls only these read-only GET endpoints."
       />
     </Page>
   );

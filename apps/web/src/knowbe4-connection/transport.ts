@@ -1,11 +1,13 @@
 import { isCoverageReasons, type WorkspaceAccess } from "../api";
-import { requestControlPayload } from "../controls/transport";
+import { isControlDate, requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { isInterval } from "../github-schedule/ScheduleDrawer";
 import {
   isNonNegativeSafeInteger,
   isNullableBoolean,
   isNullableString,
   isNullableTimestamp,
+  isPositiveSafeInteger,
   isRecord,
   isStringArray,
   isTimestamp,
@@ -58,6 +60,10 @@ function isNullableCount(value: unknown): value is number | null {
   return value === null || isNonNegativeSafeInteger(value);
 }
 
+function isNullableDay(value: unknown): value is string | null {
+  return value === null || isControlDate(value);
+}
+
 function isNullableInteger(value: unknown): value is number | null {
   return value === null || (typeof value === "number" && Number.isSafeInteger(value));
 }
@@ -77,15 +83,13 @@ function isSchedule(value: unknown): value is Knowbe4Schedule | null {
   return value === null || (
     isRecord(value)
     && typeof value.enabled === "boolean"
-    && typeof value.intervalHours === "number"
-    && Number.isSafeInteger(value.intervalHours)
-    && value.intervalHours > 0
+    && isInterval(value.intervalHours)
   );
 }
 
 function isParameters(value: unknown): value is Knowbe4Parameters {
   return isRecord(value)
-    && isNullableCount(value.trainingWindowDays)
+    && (value.trainingWindowDays === null || isPositiveSafeInteger(value.trainingWindowDays))
     && isNullableCount(value.onboardingGraceDays)
     && (value.excludedEmails === null || isStringArray(value.excludedEmails));
 }
@@ -95,7 +99,7 @@ function isPersonResult(value: unknown): value is Knowbe4PersonResult {
     && typeof value.rosterPersonId === "string"
     && isNullableString(value.workEmail)
     && isNullableString(value.department)
-    && isNullableString(value.startDate)
+    && isNullableDay(value.startDate)
     && isNullableInteger(value.knowbe4UserId)
     && isNullableString(value.knowbe4Status)
     && isNullableString(value.campaignName)
@@ -112,7 +116,7 @@ function isUnmatchedRosterPerson(value: unknown): value is Knowbe4UnmatchedRoste
     && typeof value.rosterPersonId === "string"
     && isNullableString(value.workEmail)
     && isNullableString(value.department)
-    && isNullableString(value.startDate)
+    && isNullableDay(value.startDate)
     && isNullableInteger(value.archivedKnowbe4UserId)
     && typeof value.standing === "string" && standings.has(value.standing);
 }

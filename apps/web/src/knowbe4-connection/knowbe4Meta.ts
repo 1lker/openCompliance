@@ -186,7 +186,9 @@ export function buildKnowBe4TestRows(
       && run.failure === null
       && hasCompleteCollection(run.assessment)
       && run.assessment.inScope > 0
-      ? `${run.assessment.completed + run.assessment.withinOnboardingGrace} of ${run.assessment.inScope} completed`
+      ? run.assessment.withinOnboardingGrace > 0
+        ? `${run.assessment.completed} of ${run.assessment.inScope} completed · ${run.assessment.withinOnboardingGrace} within onboarding grace`
+        : `${run.assessment.completed} of ${run.assessment.inScope} completed`
       : null;
     const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 

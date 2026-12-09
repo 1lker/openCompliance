@@ -222,7 +222,7 @@ function pageMainStatuses(page: Page) {
   return page.getByRole("main").getByRole("status").filter({ hasText: /\S/ }).filter({ hasNotText: /^Loading / });
 }
 
-test("shows the unconfigured state with Reporting API requirements, eligible plans, and zero credential inputs", async ({ page }) => {
+test("shows the unconfigured state with NotSetUp, read-only endpoints, no env var names, and zero credential inputs", async ({ page }) => {
   await mockSession(page, operator);
   await mockCatalog(page);
   await page.route(connectionPath, (route) => route.fulfill({
@@ -232,18 +232,12 @@ test("shows the unconfigured state with Reporting API requirements, eligible pla
   await page.goto("/knowbe4");
   await expect(page.getByRole("heading", { name: "KnowBe4", level: 1 })).toBeVisible();
   await expectNotSetUp(page.getByRole("group", { name: "KnowBe4", exact: true }), { isOperator: true });
+  await expect(page.getByRole("main")).not.toContainText(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+){2,}\b/);
 
-  const accessRegion = page.getByRole("region", { name: "Access & permissions" });
-  await expect(accessRegion).toContainText("Reporting API");
-  await expect(accessRegion).toContainText("User Event API");
-  await expect(accessRegion).toContainText("Platinum");
-  await expect(accessRegion).toContainText("Diamond");
-  await expect(accessRegion).toContainText("SAT Foundation");
-  await expect(accessRegion).toContainText("SAT Advanced");
-  await expect(accessRegion).toContainText("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE");
-  await expect(accessRegion).toContainText("OPEN_COMPLIANCE_KNOWBE4_BASE_URL");
-  await expect(accessRegion).toContainText("OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE");
+  const accessRegion = page.getByRole("region", { name: "Access", exact: true });
   await expect(accessRegion).toContainText("GET /v1/account");
+  await expect(accessRegion).toContainText("GET /v1/users");
+  await expect(accessRegion).toContainText("GET /v1/training/campaigns");
   await expect(accessRegion).toContainText("GET /v1/training/enrollments");
 
   await expect(page.getByRole("textbox")).toHaveCount(0);
@@ -292,13 +286,20 @@ test("renders tests, people & enrolments, unmatched people on both sides, and gr
     .toHaveAttribute("href", `/tests?rule=${RULE_ID}`);
   await expect(testsTable.getByRole("link", { name: "Open check" }))
     .toHaveAttribute("href", "/evidence?check=chk-knowbe4-latest");
-  await expect(testsTable).toContainText("2 of 5 completed");
+  await expect(testsTable).toContainText("1 of 5 completed");
+  await expect(testsTable).toContainText("1 within onboarding grace");
+  await expect(testsTable).not.toContainText("2 of 5 completed");
   await expect(testsTable.locator('[data-status-form="badge"]')).toHaveCount(1);
 
-  // People & enrolments region links to Test settings tab and renders every standing + both unmatched tables.
+  // People & enrolments region links to Test settings tab, separates completed from grace, and renders every standing + both unmatched tables.
   const peopleRegion = page.getByRole("region", { name: "People & enrolments" });
   await expect(peopleRegion.getByRole("link", { name: "Test settings" }))
     .toHaveAttribute("href", `/tests?rule=${RULE_ID}&tab=settings`);
+  await expect(peopleRegion.locator("dl dt", { hasText: /^Completed$/ })).toHaveCount(1);
+  await expect(peopleRegion.locator("dl dt", { hasText: /^Within onboarding grace$/ })).toHaveCount(1);
+  const peopleFactLabels = (await peopleRegion.locator("dl dt").allInnerTexts()).map((label) => label.trim());
+  await expect(peopleRegion.locator("dl dd").nth(peopleFactLabels.indexOf("Completed"))).toHaveText("1 of 5");
+  await expect(peopleRegion.locator("dl dd").nth(peopleFactLabels.indexOf("Within onboarding grace"))).toHaveText("1");
   const peopleTable = page.getByRole("table", { name: "KnowBe4 people and training enrolments" });
   await expect(peopleTable).toContainText("alice@northwind.example");
   await expect(peopleTable).toContainText("bob@northwind.example");
@@ -306,13 +307,16 @@ test("renders tests, people & enrolments, unmatched people on both sides, and gr
   await expect(peopleTable).toContainText("dev@northwind.example");
   await expect(peopleTable).toContainText("hr-no-email");
   await expect(peopleTable).toContainText("elena@northwind.example");
+  await expect(peopleTable.getByRole("row").filter({ hasText: "clara@northwind.example" })).not.toContainText("KnowBe4: active");
 
   const unmatchedHrTable = page.getByRole("table", { name: "Unmatched HR roster people" });
   await expect(unmatchedHrTable).toContainText("dev@northwind.example");
   const unmatchedKb4Table = page.getByRole("table", { name: "Unmatched KnowBe4 users" });
   await expect(unmatchedKb4Table).toContainText("frank@northwind.example");
 
-  const accessRegion = page.getByRole("region", { name: "Access & permissions" });
+  const accessRegion = page.getByRole("region", { name: "Access", exact: true });
+  await expect(page.getByRole("main").getByText("US (us.api.knowbe4.com)")).toHaveCount(1);
+  await expect(accessRegion).not.toContainText("US (us.api.knowbe4.com)");
   await expect(accessRegion).toContainText("GET /v1/account");
   await expect(accessRegion).toContainText("GET /v1/users");
   await expect(accessRegion).toContainText("GET /v1/training/campaigns");
@@ -762,8 +766,7 @@ test("surfaces load error, unreadable key, refused scopes, rate limit, paginatio
     },
   });
   await page.reload();
-  await expect(page.getByRole("link", { name: "the test's Settings tab" }))
-    .toHaveAttribute("href", `/tests?rule=${RULE_ID}&tab=settings`);
+  await expect(pageMainStatuses(page).first().locator(`a[href="/tests?rule=${RULE_ID}&tab=settings"]`)).toBeVisible();
   const testsTable = page.getByRole("table", { name: "KnowBe4 tests" });
   await expect(testsTable).toContainText("Training completion window");
   await expect(testsTable).toContainText("New-hire onboarding grace days");
@@ -809,10 +812,10 @@ test("omits Completed count when collection is incomplete and reports HR roster 
 
   const peopleRegion = page.getByRole("region", { name: "People & enrolments" });
   await expect(peopleRegion.locator("dl dt", { hasText: /^Completed$/ })).toHaveCount(0);
+  await expect(peopleRegion.locator("dl dt", { hasText: /^Within onboarding grace$/ })).toHaveCount(0);
   await expect(peopleRegion).not.toContainText("0 of 0");
-  await expect(peopleRegion).toContainText(/evaluated/i);
 
-  // Completed run with zero active people DOES show Completed = 0 of 0.
+  // Completed run with zero active people DOES show Completed = 0 of 0 and Within onboarding grace = 0.
   state = completedConnection({
     health: "verified",
     latestRun: {
@@ -842,6 +845,7 @@ test("omits Completed count when collection is incomplete and reports HR roster 
   });
   await page.reload();
   await expect(peopleRegion.locator("dl dt", { hasText: /^Completed$/ })).toHaveCount(1);
+  await expect(peopleRegion.locator("dl dt", { hasText: /^Within onboarding grace$/ })).toHaveCount(1);
   await expect(peopleRegion).toContainText("0 of 0");
 });
 
@@ -882,7 +886,7 @@ test("enforces 401 session expiry, 403 refusal, and hides the page from non-oper
   }
 });
 
-test("rejects malformed connection payloads missing required assessment fields and recovers on Retry", async ({ page }) => {
+test("rejects malformed connection payloads and invalid dates, schedules, or parameters and recovers on Retry", async ({ page }) => {
   await mockSession(page, operator);
   await mockCatalog(page);
 
@@ -905,18 +909,64 @@ test("rejects malformed connection payloads missing required assessment fields a
       ),
     },
   };
+  const invalidPersonStartDate: Record<string, unknown> = {
+    ...valid,
+    latestRun: {
+      ...valid.latestRun!,
+      assessment: {
+        ...valid.latestRun!.assessment,
+        people: [
+          { ...valid.latestRun!.assessment.people[0]!, startDate: "not-a-date" },
+          ...valid.latestRun!.assessment.people.slice(1),
+        ],
+      },
+    },
+  };
+  const invalidUnmatchedStartDate: Record<string, unknown> = {
+    ...valid,
+    latestRun: {
+      ...valid.latestRun!,
+      assessment: {
+        ...valid.latestRun!.assessment,
+        unmatchedRosterPeople: [
+          { ...valid.latestRun!.assessment.unmatchedRosterPeople[0]!, startDate: "2026-02-30" },
+        ],
+      },
+    },
+  };
+  const outOfRangeSchedule: Record<string, unknown> = {
+    ...valid,
+    schedule: { enabled: true, intervalHours: 169 },
+  };
+  const zeroTrainingWindow: Record<string, unknown> = {
+    ...valid,
+    parameters: { trainingWindowDays: 0, onboardingGraceDays: 30, excludedEmails: [] },
+  };
 
-  let payload: unknown = missingAnonymized;
+  const malformedPayloads: unknown[] = [
+    missingAnonymized,
+    missingCampaigns,
+    invalidPersonStartDate,
+    invalidUnmatchedStartDate,
+    outOfRangeSchedule,
+    zeroTrainingWindow,
+  ];
+  let payload: unknown = malformedPayloads[0];
   await page.route(connectionPath, (route) => route.fulfill({ json: payload }));
 
-  await page.goto("/knowbe4");
-  await expect(page.getByRole("alert")).toBeVisible();
-  await expect(page.getByRole("table", { name: "KnowBe4 tests" })).toHaveCount(0);
-
-  payload = missingCampaigns;
-  await page.getByRole("button", { name: "Retry" }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
-  await expect(page.getByRole("table", { name: "KnowBe4 tests" })).toHaveCount(0);
+  for (const [index, malformed] of malformedPayloads.entries()) {
+    payload = malformed;
+    if (index === 0) {
+      await page.goto("/knowbe4");
+    } else {
+      const response = page.waitForResponse((res) => res.url().endsWith("/api/connectors/knowbe4"));
+      await page.getByRole("button", { name: "Retry" }).click();
+      expect((await response).status()).toBe(200);
+    }
+    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(page.getByRole("table", { name: "KnowBe4 tests" })).toHaveCount(0);
+    await expect(page.getByRole("main")).not.toContainText("Date unavailable");
+  }
 
   payload = valid;
   await page.getByRole("button", { name: "Retry" }).click();
