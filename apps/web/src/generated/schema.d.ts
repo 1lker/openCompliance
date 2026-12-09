@@ -3981,6 +3981,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, and `gitlab_retrospective_approval:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
         post: operations["executeDataSubjectRequestErasure"];
         delete?: never;
         options?: never;
@@ -6914,6 +6915,7 @@ export interface paths {
         };
         get: operations["listLegalHolds"];
         put?: never;
+        /** @description Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, and `gitlab_retrospective_approval:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
         post: operations["placeLegalHold"];
         delete?: never;
         options?: never;
@@ -9701,7 +9703,7 @@ export interface components {
          * @description Kind of active holder preventing retention or DSR erasure from deleting a record.
          * @enum {string}
          */
-        BlockerKind: "control_pin" | "open_engagement" | "trust_center_publication" | "legal_hold" | "active_member";
+        BlockerKind: "control_pin" | "open_engagement" | "trust_center_publication" | "legal_hold" | "active_member" | "open_remediation";
         BreachAssessment: {
             /** Format: int64 */
             approximateDataSubjects: number | null;
@@ -14115,6 +14117,16 @@ export interface components {
         /** @description One evidence record targeted by a DSR erasure execution. */
         ErasureTarget: {
             evidenceClass: components["schemas"]["EvidenceRetentionClass"];
+            /**
+             * @description Record identifier within `evidenceClass`: check ID (`connector_receipts`),
+             *     `<document_id>:v<version>` (`uploaded_documents`), `<event_id>` (`activity_log`), or under
+             *     `people_records`: `member:<member_id>`, `google_admin:<user_id>`, `hr_roster:<provider>`,
+             *     `azure_devops_identity:<identity_key>`, `azure_devops_pr_author:<repository_id>:<pr_id>`,
+             *     `bitbucket_identity:<user_uuid>`, `gitlab_identity:<project_id>:<username_lower>`,
+             *     `gitlab_mr_author:<project_id>:<mr_iid>`, or
+             *     `gitlab_retrospective_approval:<project_id>:<mr_iid>` (with deterministic `:sha256:<64-hex>`
+             *     compact form when a code-host key exceeds 256 characters or starts with `sha256:`).
+             */
             recordId: string;
         };
         /**
@@ -14672,6 +14684,19 @@ export interface components {
         };
         /**
          * @description Evidence classes governed by per-workspace retention rules and legal holds.
+         *
+         *     - `connector_receipts`: recorded connector checks (`checks`).
+         *     - `uploaded_documents`: uploaded evidence document versions (`<document_id>:v<version>`).
+         *     - `people_records`: deactivated workspace member profiles (`member:<member_id>`), Google
+         *       Workspace admin accounts (`google_admin:<user_id>`), HR rosters (`hr_roster:<provider>`), and
+         *       code-host identity records (`azure_devops_identity:<identity_key>`,
+         *       `azure_devops_pr_author:<repository_id>:<pull_request_id>`, `bitbucket_identity:<user_uuid>`,
+         *       `gitlab_identity:<project_id>:<username_lower>`,
+         *       `gitlab_mr_author:<project_id>:<merge_request_iid>`, and
+         *       `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`). When a code-host key
+         *       would push its plain record ID past `256` characters or begins with `sha256:`, the canonical
+         *       compact form replaces the text key segment with `sha256:<64-lowercase-hex>`.
+         *     - `activity_log`: workspace activity events (`<event_id>`).
          * @enum {string}
          */
         EvidenceRetentionClass: "connector_receipts" | "uploaded_documents" | "people_records" | "activity_log";
@@ -19946,6 +19971,16 @@ export interface components {
             evidenceClass: components["schemas"]["EvidenceRetentionClass"];
             memberId: string;
             reason: string;
+            /**
+             * @description Optional target record ID within `evidenceClass` (omit or `null` for a class-wide hold).
+             *     Formats: check ID (`connector_receipts`), `<document_id>:v<version>` (`uploaded_documents`),
+             *     `<event_id>` (`activity_log`), or for `people_records`: `member:<id>`, `google_admin:<uid>`,
+             *     `hr_roster:<provider>`, `azure_devops_identity:<key>`,
+             *     `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<user_uuid>`,
+             *     `gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,
+             *     `gitlab_retrospective_approval:<project_id>:<mr_iid>` (using `:sha256:<64-hex>` for long
+             *     code-host keys).
+             */
             recordId?: string | null;
             requestId: string;
             title: string;
@@ -63849,7 +63884,7 @@ export interface operations {
             path: {
                 /** @description Evidence retention class */
                 evidence_class: components["schemas"]["EvidenceRetentionClass"];
-                /** @description Record identifier within the evidence class */
+                /** @description Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, or `gitlab_retrospective_approval:<project_id>:<mr_iid>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log) */
                 record_id: string;
             };
             cookie?: never;

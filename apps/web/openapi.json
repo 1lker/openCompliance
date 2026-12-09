@@ -24020,6 +24020,7 @@
         "tags": [
           "data_subject_requests"
         ],
+        "description": "Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, and `gitlab_retrospective_approval:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
         "operationId": "executeDataSubjectRequestErasure",
         "parameters": [
           {
@@ -46587,6 +46588,7 @@
         "tags": [
           "evidence_retention::legal_holds"
         ],
+        "description": "Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, and `gitlab_retrospective_approval:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
         "operationId": "placeLegalHold",
         "requestBody": {
           "content": {
@@ -46938,7 +46940,7 @@
           {
             "name": "record_id",
             "in": "path",
-            "description": "Record identifier within the evidence class",
+            "description": "Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, or `gitlab_retrospective_approval:<project_id>:<mr_iid>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log)",
             "required": true,
             "schema": {
               "type": "string"
@@ -59769,7 +59771,8 @@
           "open_engagement",
           "trust_center_publication",
           "legal_hold",
-          "active_member"
+          "active_member",
+          "open_remediation"
         ]
       },
       "BreachAssessment": {
@@ -76033,6 +76036,7 @@
           },
           "recordId": {
             "type": "string",
+            "description": "Record identifier within `evidenceClass`: check ID (`connector_receipts`),\n`<document_id>:v<version>` (`uploaded_documents`), `<event_id>` (`activity_log`), or under\n`people_records`: `member:<member_id>`, `google_admin:<user_id>`, `hr_roster:<provider>`,\n`azure_devops_identity:<identity_key>`, `azure_devops_pr_author:<repository_id>:<pr_id>`,\n`bitbucket_identity:<user_uuid>`, `gitlab_identity:<project_id>:<username_lower>`,\n`gitlab_mr_author:<project_id>:<mr_iid>`, or\n`gitlab_retrospective_approval:<project_id>:<mr_iid>` (with deterministic `:sha256:<64-hex>`\ncompact form when a code-host key exceeds 256 characters or starts with `sha256:`).",
             "maxLength": 256,
             "minLength": 1
           }
@@ -78423,7 +78427,7 @@
       },
       "EvidenceRetentionClass": {
         "type": "string",
-        "description": "Evidence classes governed by per-workspace retention rules and legal holds.",
+        "description": "Evidence classes governed by per-workspace retention rules and legal holds.\n\n- `connector_receipts`: recorded connector checks (`checks`).\n- `uploaded_documents`: uploaded evidence document versions (`<document_id>:v<version>`).\n- `people_records`: deactivated workspace member profiles (`member:<member_id>`), Google\n  Workspace admin accounts (`google_admin:<user_id>`), HR rosters (`hr_roster:<provider>`), and\n  code-host identity records (`azure_devops_identity:<identity_key>`,\n  `azure_devops_pr_author:<repository_id>:<pull_request_id>`, `bitbucket_identity:<user_uuid>`,\n  `gitlab_identity:<project_id>:<username_lower>`,\n  `gitlab_mr_author:<project_id>:<merge_request_iid>`, and\n  `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`). When a code-host key\n  would push its plain record ID past `256` characters or begins with `sha256:`, the canonical\n  compact form replaces the text key segment with `sha256:<64-lowercase-hex>`.\n- `activity_log`: workspace activity events (`<event_id>`).",
         "enum": [
           "connector_receipts",
           "uploaded_documents",
@@ -97900,6 +97904,7 @@
               "string",
               "null"
             ],
+            "description": "Optional target record ID within `evidenceClass` (omit or `null` for a class-wide hold).\nFormats: check ID (`connector_receipts`), `<document_id>:v<version>` (`uploaded_documents`),\n`<event_id>` (`activity_log`), or for `people_records`: `member:<id>`, `google_admin:<uid>`,\n`hr_roster:<provider>`, `azure_devops_identity:<key>`,\n`azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<user_uuid>`,\n`gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,\n`gitlab_retrospective_approval:<project_id>:<mr_iid>` (using `:sha256:<64-hex>` for long\ncode-host keys).",
             "maxLength": 256,
             "minLength": 1
           },
