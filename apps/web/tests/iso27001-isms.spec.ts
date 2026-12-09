@@ -2932,7 +2932,22 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
   await page.getByRole("option", { name: "Evidence not defined", exact: true }).click();
   await expect(page).toHaveURL(/gapKind=annex_a_evidence_not_defined/);
   await flushFrames();
-  expect((await readTabGeometry(isoNav)).scrollLeft).toBe(0);
+  const beforeUserScrolledResize = await readTabGeometry(isoNav);
+  expect(beforeUserScrolledResize.scrollLeft).toBe(0);
+
+  // With focus outside the strip, an active tab resize leaves a user-scrolled strip alone.
+  gapCount = 9;
+  const userScrolledRefetch = page.waitForResponse(
+    (res) => res.request().method() === "GET" && /\/api\/iso-27001\/readiness(?:\?|$)/.test(res.url()) && res.status() === 200,
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await userScrolledRefetch;
+  await expect(isoNav.getByRole("button", { name: "Gaps (9)", exact: true })).toHaveAttribute("aria-current", "true");
+  await flushFrames();
+  const afterUserScrolledResize = await readTabGeometry(isoNav);
+  expect(afterUserScrolledResize.maxScroll).toBeGreaterThan(0);
+  expect(afterUserScrolledResize.maxScroll).toBeLessThan(beforeUserScrolledResize.maxScroll);
+  expect(afterUserScrolledResize.scrollLeft).toBe(0);
 
   // Switching active tab (click, programmatic link, Browser Back) aligns clear of arrows again.
   await clausesTab.click();
