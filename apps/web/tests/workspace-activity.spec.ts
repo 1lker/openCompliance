@@ -1012,13 +1012,17 @@ test("every Azure DevOps, Bitbucket Cloud and GitLab activity event reads as its
   expect(actionTexts).toContain("GitLab retrospective approval recorded");
 });
 
-test("CrowdStrike Falcon and Microsoft Defender for Endpoint runs and schedule changes read as their own events, not as unnamed activity", async ({ page }) => {
+test("CrowdStrike Falcon, Microsoft Defender for Endpoint, BambooHR, and Deel runs and schedule changes read as their own events with connector links", async ({ page }) => {
   await mockSession(page, () => operator);
   const event = (id: string, kind: string) => ({
     ...first, id, kind, memberId: operator.memberId,
     member: person(operator.memberId, "Priya Shah"), actor: null, previousMember: null,
   });
   await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
+    event("9007199254741018", "bamboohr_collected"),
+    event("9007199254741017", "bamboohr_schedule_configured"),
+    event("9007199254741016", "deel_collected"),
+    event("9007199254741015", "deel_schedule_configured"),
     event("9007199254741014", "crowdstrike_falcon_collected"),
     event("9007199254741013", "crowdstrike_falcon_schedule_configured"),
     event("9007199254741012", "microsoft_defender_endpoint_collected"),
@@ -1026,12 +1030,26 @@ test("CrowdStrike Falcon and Microsoft Defender for Endpoint runs and schedule c
   ], nextBefore: null } }));
   await page.goto("/activity");
   const rows = activityRows(page);
-  await expect(rows).toHaveCount(4);
+  await expect(rows).toHaveCount(8);
   await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
-  await expect(rows.nth(0)).toContainText("CrowdStrike Falcon check run");
-  await expect(rows.nth(1)).toContainText("CrowdStrike Falcon schedule updated");
-  await expect(rows.nth(2)).toContainText("Microsoft Defender for Endpoint check run");
-  await expect(rows.nth(3)).toContainText("Microsoft Defender for Endpoint schedule updated");
+  await expect(rows.nth(0)).toContainText("BambooHR check run");
+  await expect(rows.nth(1)).toContainText("BambooHR schedule updated");
+  await expect(rows.nth(2)).toContainText("Deel check run");
+  await expect(rows.nth(3)).toContainText("Deel schedule updated");
+  await expect(rows.nth(4)).toContainText("CrowdStrike Falcon check run");
+  await expect(rows.nth(5)).toContainText("CrowdStrike Falcon schedule updated");
+  await expect(rows.nth(6)).toContainText("Microsoft Defender for Endpoint check run");
+  await expect(rows.nth(7)).toContainText("Microsoft Defender for Endpoint schedule updated");
+
+  await activityTable(page).getByRole("link", { name: "BambooHR schedule updated" }).click();
+  const bambooPeek = page.getByRole("dialog", { name: "BambooHR schedule updated" });
+  await expect(bambooPeek.getByRole("button", { name: /Filter by connectors/i })).toBeVisible();
+  await expect(bambooPeek.getByRole("link", { name: "Open connectors" })).toHaveAttribute("href", "/connectors");
+
+  await activityTable(page).getByRole("link", { name: "Deel schedule updated" }).click();
+  const deelPeek = page.getByRole("dialog", { name: "Deel schedule updated" });
+  await expect(deelPeek.getByRole("button", { name: /Filter by connectors/i })).toBeVisible();
+  await expect(deelPeek.getByRole("link", { name: "Open connectors" })).toHaveAttribute("href", "/connectors");
 });
 
 test("a due date change names the request, both due dates, the reason and who changed it", async ({ page }) => {

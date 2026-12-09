@@ -604,9 +604,9 @@ test("lists Azure DevOps, Bitbucket Cloud and GitLab probes with their marks, co
   await expect(connectors.getByRole("listitem").filter({ hasText: "GitLab connector workspace" })).toBeVisible();
 });
 
-test("lists CrowdStrike Falcon and Microsoft Defender for Endpoint probes with their marks, connection states and setting names", async ({ page }) => {
+test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, BambooHR, and Deel probes with their marks, connection states and setting names", async ({ page }) => {
   await mockSession(page, operator);
-  const edrProbes: Probe[] = [
+  const connectorProbes: Probe[] = [
     ...working,
     { id: "crowdstrike_falcon_connection", status: "ok", code: "crowdstrike_falcon_configured" },
     { id: "crowdstrike_falcon_workspace", status: "ok", code: "workspace_exists" },
@@ -617,8 +617,17 @@ test("lists CrowdStrike Falcon and Microsoft Defender for Endpoint probes with t
       hint: "Set OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE before restarting.",
     },
     { id: "microsoft_defender_endpoint_workspace", status: "skipped", code: "not_configured" },
+    { id: "bamboohr_connection", status: "ok", code: "bamboohr_configured" },
+    { id: "bamboohr_workspace", status: "ok", code: "workspace_exists" },
+    {
+      id: "deel_connection",
+      status: "failed",
+      code: "missing_setting",
+      hint: "Set OPEN_COMPLIANCE_DEEL_TOKEN_FILE before restarting.",
+    },
+    { id: "deel_workspace", status: "skipped", code: "not_configured" },
   ];
-  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(edrProbes, "fix_failed_probes") }));
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(connectorProbes, "fix_failed_probes") }));
   await page.goto("/setup-check");
 
   const connectors = page.getByRole("list", { name: "Connectors items" });
@@ -638,26 +647,7 @@ test("lists CrowdStrike Falcon and Microsoft Defender for Endpoint probes with t
   const defenderWorkspace = connectors.getByRole("listitem").filter({ hasText: "Microsoft Defender for Endpoint connector workspace" });
   await expect(defenderWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
   await expect(defenderWorkspace.locator("[data-mark]")).toHaveCount(1);
-});
 
-test("lists BambooHR and Deel probes with their marks, connection states and setting names", async ({ page }) => {
-  await mockSession(page, operator);
-  const hrProbes: Probe[] = [
-    ...working,
-    { id: "bamboohr_connection", status: "ok", code: "bamboohr_configured" },
-    { id: "bamboohr_workspace", status: "ok", code: "workspace_exists" },
-    {
-      id: "deel_connection",
-      status: "failed",
-      code: "missing_setting",
-      hint: "Set OPEN_COMPLIANCE_DEEL_TOKEN_FILE before restarting.",
-    },
-    { id: "deel_workspace", status: "skipped", code: "not_configured" },
-  ];
-  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(hrProbes, "fix_failed_probes") }));
-  await page.goto("/setup-check");
-
-  const connectors = page.getByRole("list", { name: "Connectors items" });
   const bamboohr = connectors.getByRole("listitem").filter({ hasText: "BambooHR connection" });
   await expect(bamboohr.locator('[data-status-form="on"]')).toBeVisible();
   await expect(bamboohr.locator("[data-mark]")).toHaveCount(1);

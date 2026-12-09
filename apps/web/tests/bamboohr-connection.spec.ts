@@ -263,7 +263,7 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(content).toBeLessThanOrEqual(viewport);
 }
 
-test("shows the unconfigured state with all five scopes, read-only caveat, and no credential inputs", async ({ page }) => {
+test("shows the unconfigured state with scopes from the API and no credential inputs", async ({ page }) => {
   await mockSession(page, operator);
   await mockCatalog(page);
   await page.route(connectionPath, (route) => route.fulfill({
@@ -278,10 +278,6 @@ test("shows the unconfigured state with all five scopes, read-only caveat, and n
   for (const scope of ["employee", "offline_access", "training", "onboarding", "user"]) {
     await expect(accessRegion).toContainText(scope);
   }
-  await expect(accessRegion).toContainText("OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE");
-  await expect(accessRegion).toContainText("OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE");
-  await expect(accessRegion).toContainText(/View-only/i);
-  await expect(accessRegion).toContainText(/Core.*Pro.*Elite/i);
   await expect(page.getByRole("textbox")).toHaveCount(0);
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Run|Enable schedule/i })).toHaveCount(0);
@@ -342,6 +338,12 @@ test("renders facts, tests, people roster with missing fields and leavers, scope
   await expect(rosterRegion).toContainText(/start date/i);
   await expect(rosterRegion).toContainText("cleo@northwind.example");
   await expect(rosterRegion).toContainText("ana@northwind.example");
+  if ((page.viewportSize()?.width ?? 1440) >= 640) {
+    const missingRow = page.getByRole("table", { name: "BambooHR people roster" })
+      .getByRole("row")
+      .filter({ hasText: "ben@northwind.example" });
+    expect((await missingRow.innerText()).match(/Missing start date/g) ?? []).toHaveLength(1);
+  }
 
   const accessRegion = page.getByRole("region", { name: "Access" });
   await expect(accessRegion).toContainText("employee");
@@ -374,20 +376,22 @@ test("distinguishes non-credential listing failures from a complete zero-employe
   await expect(rosterRegion).not.toContainText(/did not read .* in full/i);
 });
 
-test("starts a manual run and handles 409 run_in_progress, 409 disconnected, and 500 retry", async ({ page }) => {
+test("starts a manual run and polls to completion, refreshing the test catalog", async ({ page }) => {
+  // The interval every connector screen revalidates at (REVALIDATE_INTERVAL_MS).
+  const revalidateIntervalMs = 15_000;
+  await page.clock.install();
   await mockSession(page, operator);
-  await mockCatalog(page);
+  let catalogReads = 0;
+  await page.route(catalogPath, (route) => {
+    catalogReads += 1;
+    return route.fulfill({ json: { access: operator, entries: [], unknown: [] } });
+  });
   let state = baseConnection();
   const requests: unknown[] = [];
-  let nextStatus = 202;
-  let nextError = "";
 
   await page.route(connectionPath, (route) => route.fulfill({ json: state }));
   await page.route(runPath, (route) => {
     requests.push(route.request().postDataJSON());
-    if (nextStatus !== 202) {
-      return route.fulfill({ status: nextStatus, json: { error: nextError } });
-    }
     state = baseConnection({ running: true });
     return route.fulfill({ status: 202, json: state });
   });
@@ -396,40 +400,60 @@ test("starts a manual run and handles 409 run_in_progress, 409 disconnected, and
   await page.getByRole("button", { name: "Run now" }).click();
   await expect.poll(() => requests).toEqual([{ workspaceId: "northwind", memberId: "priya-shah" }]);
   await expect(page.getByRole("button", { name: "Run now" })).toBeDisabled();
-  await dismissToasts(page);
 
-  state = baseConnection({ running: false });
-  await page.reload();
-  nextStatus = 409;
-  nextError = "bamboohr_run_in_progress";
-  await page.getByRole("button", { name: "Run now" }).click();
-  await expect(notifications(page)).toContainText(/already in progress/i);
-  await expect(notifications(page).getByRole("button", { name: /retry/i })).toHaveCount(0);
-  await dismissToasts(page);
+  const catalogBeforeComplete = catalogReads;
+  state = completedConnection({ running: false });
+  await page.clock.runFor(revalidateIntervalMs);
+  await expect(page.getByRole("button", { name: "Run again" })).toBeEnabled();
+  await expect.poll(() => catalogReads).toBeGreaterThan(catalogBeforeComplete);
+});
 
-  nextStatus = 409;
-  nextError = "connector_disconnected";
-  await page.getByRole("button", { name: "Run now" }).click();
-  await expect(notifications(page)).toContainText(/disconnected/i);
-  await expect(notifications(page).getByRole("button", { name: /retry/i })).toHaveCount(0);
-  await dismissToasts(page);
+test("handles 404, 409 conflicts, and 500 retry on manual runs", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockCatalog(page);
+  let nextStatus = 409;
+  let nextError = "bamboohr_run_in_progress";
+
+  await page.route(connectionPath, (route) => route.fulfill({ json: completedConnection() }));
+  await page.route(runPath, (route) =>
+    route.fulfill({ status: nextStatus, json: { error: nextError } }));
+
+  await page.goto("/bamboohr");
+  for (const [status, code] of [
+    [409, "bamboohr_run_in_progress"],
+    [409, "connector_disconnected"],
+    [409, "collection_paused"],
+    [404, "not_found"],
+  ] as const) {
+    nextStatus = status;
+    nextError = code;
+    await page.getByRole("button", { name: "Run again" }).click();
+    await expect(notifications(page)).toContainText(/\S/);
+    await expect(notifications(page).getByRole("button", { name: /retry/i })).toHaveCount(0);
+    await expect(notifications(page)).not.toContainText(code);
+    await dismissToasts(page);
+  }
 
   nextStatus = 500;
   nextError = "internal_error";
-  await page.getByRole("button", { name: "Run now" }).click();
+  await page.getByRole("button", { name: "Run again" }).click();
   await expect(notifications(page).getByRole("button", { name: /retry/i })).toBeVisible();
 });
 
-test("enables, edits, and disables the recurring schedule", async ({ page }) => {
+test("enables, edits with error handling, and disables the recurring schedule", async ({ page }) => {
   await mockSession(page, operator);
   await mockCatalog(page);
   let state = baseConnection();
   const posted: unknown[] = [];
+  let nextScheduleError: { status: number; error: string } | null = null;
 
   await page.route(connectionPath, (route) => route.fulfill({ json: state }));
   await page.route(schedulePath, (route) => {
     const body = route.request().postDataJSON() as { workspaceId: string; memberId: string; intervalHours: number; enabled: boolean };
     posted.push(body);
+    if (nextScheduleError) {
+      return route.fulfill({ status: nextScheduleError.status, json: { error: nextScheduleError.error } });
+    }
     state = baseConnection({
       schedule: { enabled: body.enabled, intervalHours: body.intervalHours },
       nextRunAt: body.enabled ? "2026-12-09T12:00:00Z" : null,
@@ -448,29 +472,60 @@ test("enables, edits, and disables the recurring schedule", async ({ page }) => 
   await dismissToasts(page);
 
   await page.getByRole("button", { name: "BambooHR connection actions" }).click();
+  await page.getByRole("menuitem", { name: "Edit schedule" }).click();
+  const editDialog = page.getByRole("dialog", { name: "Edit schedule" });
+  await expect(editDialog.getByLabel(/hours/i)).toHaveValue("12");
+  await editDialog.getByLabel(/hours/i).fill("6");
+
+  for (const failure of [
+    { status: 400, error: "invalid_schedule_interval" },
+    { status: 409, error: "connector_disconnected" },
+    { status: 404, error: "not_found" },
+    { status: 500, error: "internal_error" },
+  ]) {
+    nextScheduleError = failure;
+    await editDialog.getByRole("button", { name: "Save schedule" }).click();
+    await expect(editDialog).toBeVisible();
+    const alert = editDialog.getByRole("alert").filter({ hasText: /\S/ });
+    await expect(alert).toBeVisible();
+    await expect(alert).not.toContainText(failure.error);
+  }
+
+  nextScheduleError = null;
+  await editDialog.getByRole("button", { name: "Save schedule" }).click();
+  await expect(editDialog).toBeHidden();
+  expect(posted.at(-1)).toEqual({ workspaceId: "northwind", memberId: "priya-shah", intervalHours: 6, enabled: true });
+  await expect(page.getByRole("region", { name: "Connection" })).toContainText("Every 6 hours");
+  await dismissToasts(page);
+
+  await page.getByRole("button", { name: "BambooHR connection actions" }).click();
   await page.getByRole("menuitem", { name: "Disable schedule" }).click();
   await expect.poll(() => posted.at(-1)).toEqual({
     workspaceId: "northwind",
     memberId: "priya-shah",
-    intervalHours: 12,
+    intervalHours: 6,
     enabled: false,
   });
   await expect(page.getByRole("button", { name: "Enable schedule" })).toBeVisible();
 });
 
-test("queries joiners and leavers for a period and handles 200, 400, and 409 roster_incomplete", async ({ page }) => {
+test("queries joiners and leavers for a period and handles 200, 500 refetch, 400, and 409 roster_incomplete", async ({ page }) => {
   await mockSession(page, operator);
   await mockCatalog(page);
   let connectionReads = 0;
+  let connectionState = completedConnection();
   let periodStatus = 200;
   const queries: string[] = [];
 
   await page.route(connectionPath, (route) => {
     connectionReads += 1;
-    return route.fulfill({ json: completedConnection() });
+    return route.fulfill({ json: connectionState });
   });
   await page.route(periodPath, (route) => {
     queries.push(new URL(route.request().url()).search);
+    if (periodStatus === 500) {
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
     if (periodStatus === 409) {
       return route.fulfill({ status: 409, json: { error: "roster_incomplete" } });
     }
@@ -487,6 +542,7 @@ test("queries joiners and leavers for a period and handles 200, 400, and 409 ros
   });
 
   await page.goto("/bamboohr");
+  const main = page.getByRole("main");
   const region = page.getByRole("region", { name: "Joiners and leavers" });
 
   // Client validation rejects end date before start date.
@@ -502,19 +558,190 @@ test("queries joiners and leavers for a period and handles 200, 400, and 409 ros
   await expect(region.getByRole("table", { name: "Leavers" })).toContainText("cleo@northwind.example");
   expect(queries).toEqual(["?from=2026-01-01&to=2026-03-31"]);
 
-  // 400 invalid range shows an alert banner.
+  // 500 refetch keeps both tables visible, shows load time and a single page-level warning banner, and recovers on Retry.
+  periodStatus = 500;
+  await region.getByRole("button", { name: "Show" }).click();
+  await expect(region.getByRole("table", { name: "Joiners" })).toContainText("ana@northwind.example");
+  await expect(region.getByRole("table", { name: "Leavers" })).toContainText("cleo@northwind.example");
+  await expect(region.locator("time").first()).toBeVisible();
+  const refetchBanner = main.getByRole("status").filter({ hasText: /Joiners and leavers/i });
+  await expect(refetchBanner).toHaveCount(1);
+  await expect(refetchBanner.locator("time")).toHaveCount(1);
+  await expect(region.getByRole("status").filter({ hasText: /\S/ })).toHaveCount(0);
+  await expect(region.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
+  periodStatus = 200;
+  await refetchBanner.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(refetchBanner).toHaveCount(0);
+  await expect(region.getByRole("table", { name: "Joiners" })).toContainText("ana@northwind.example");
+
+  // 400 invalid range shows a single page-level alert banner without Retry.
   periodStatus = 400;
   await region.getByLabel("To").fill("2026-04-01");
   await region.getByRole("button", { name: "Show" }).click();
-  await expect(region.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  const invalidBanner = main.getByRole("alert").filter({ hasText: /\S/ });
+  await expect(invalidBanner).toHaveCount(1);
+  await expect(invalidBanner.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expect(region.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
 
-  // 409 roster_incomplete shows a conflict notice and revalidates connection state.
-  const readsBeforeConflict = connectionReads;
-  periodStatus = 409;
+  // 409 roster_incomplete replaces loaded tables with plain text without stacking a second Banner and revalidates connection state.
+  periodStatus = 200;
   await region.getByLabel("To").fill("2026-04-02");
   await region.getByRole("button", { name: "Show" }).click();
-  await expect(region.getByRole("status").filter({ hasText: /\S/ })).toContainText(/incomplete/i);
+  await expect(region.getByRole("table", { name: "Joiners" })).toContainText("ana@northwind.example");
+  connectionState = completedConnection({ health: "degraded" });
+  const readsBeforeConflict = connectionReads;
+  periodStatus = 409;
+  await region.getByRole("button", { name: "Show" }).click();
+  await expect(region).toContainText(/not read in full/i);
+  await expect(region.getByRole("table", { name: "Joiners" })).toHaveCount(0);
+  await expect(region.getByRole("status").filter({ hasText: /\S/ })).toHaveCount(0);
+  await expect(region.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
   await expect.poll(() => connectionReads).toBeGreaterThan(readsBeforeConflict);
+  await expect(main.getByRole("status").filter({ hasText: /\S/ })).toHaveCount(1);
+});
+
+test("recovers from initial load 500, catalog 500, and combined refresh failures via Retry while keeping loaded data", async ({ page }) => {
+  await mockSession(page, operator);
+  let connectionStatus = 500;
+  let catalogStatus = 500;
+  let connectionReads = 0;
+  let catalogReads = 0;
+
+  await page.route(connectionPath, (route) => {
+    connectionReads += 1;
+    if (connectionStatus !== 200) return route.fulfill({ status: connectionStatus, json: { error: "internal_error" } });
+    return route.fulfill({ json: completedConnection() });
+  });
+  await page.route(catalogPath, (route) => {
+    catalogReads += 1;
+    if (catalogStatus !== 200) return route.fulfill({ status: catalogStatus, json: { error: "internal_error" } });
+    return route.fulfill({
+      json: {
+        access: operator,
+        entries: [
+          catalogEntry(
+            "google-workspace.leavers-suspended",
+            "Accounts of people who left are suspended",
+            "google_workspace",
+            { targetId: "C01234", targetName: "northwind.example", result: "failed", checkId: "chk-google-leavers", checkedAt: "2026-12-08T08:00:00Z" },
+          ),
+        ],
+        unknown: [],
+      },
+    });
+  });
+  await page.route(runPath, (route) => route.fulfill({ status: 409, json: { error: "bamboohr_run_in_progress" } }));
+
+  await page.goto("/bamboohr");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Connection" })).toHaveCount(0);
+
+  connectionStatus = 200;
+  await main.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
+  const testsTable = page.getByRole("table", { name: "BambooHR tests" });
+  const googleRow = testsTable.getByRole("row").filter({ hasText: "Accounts of people who left are suspended" });
+  await expect(googleRow).toContainText("Not available");
+  await expect(googleRow).not.toContainText("Not run");
+  await expect(main.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(1);
+
+  catalogStatus = 200;
+  await main.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(main.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
+  await expect(googleRow).toContainText("Failed");
+
+  connectionStatus = 500;
+  catalogStatus = 500;
+  await page.getByRole("button", { name: "Run again" }).click();
+  const refreshBanner = main.getByRole("status").filter({ hasText: /\S/ });
+  await expect(refreshBanner).toHaveCount(1);
+  await expect(refreshBanner.locator("time")).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Connection" })).toContainText("northwind.bamboohr.com");
+  await expect(googleRow).toContainText("Failed");
+
+  const connBeforeRetry = connectionReads;
+  const catBeforeRetry = catalogReads;
+  connectionStatus = 200;
+  catalogStatus = 200;
+  await refreshBanner.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect.poll(() => connectionReads).toBeGreaterThan(connBeforeRetry);
+  await expect.poll(() => catalogReads).toBeGreaterThan(catBeforeRetry);
+  await expect(refreshBanner).toHaveCount(0);
+});
+
+test("withholds roster on credential failure and marks refused scopes missing in Access", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockCatalog(page);
+
+  let state = baseConnection({
+    health: "revoked",
+    latestRun: {
+      trigger: "manual",
+      startedAt: "2026-12-08T08:59:30Z",
+      finishedAt: "2026-12-08T09:00:00Z",
+      outcome: "insufficient_evidence",
+      failure: "credential_refused",
+      checkId: "chk-bamboohr-cred-fail",
+      assessment: {
+        outcome: "insufficient_evidence",
+        coverage: "unknown",
+        coverageReasons: ["source_unavailable"],
+        rosterComplete: false,
+        totalPeople: 0,
+        active: 0,
+        leavers: 0,
+        notStarted: 0,
+        other: 0,
+        peopleWithMissingFields: 0,
+        leaversWithoutEndDate: 0,
+        people: [],
+      },
+    },
+    roster: null,
+  });
+  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
+
+  await page.goto("/bamboohr");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(1);
+  await expect(page.getByRole("table", { name: "BambooHR people roster" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Joiners and leavers" })).toHaveCount(0);
+  await expect(main).not.toContainText("credential_refused");
+
+  state = baseConnection({
+    health: "degraded",
+    scopes: defaultScopes.map((item) => ({ ...item, granted: item.scope === "employee" ? false : null })),
+    latestRun: {
+      trigger: "manual",
+      startedAt: "2026-12-08T08:59:30Z",
+      finishedAt: "2026-12-08T09:00:00Z",
+      outcome: "insufficient_evidence",
+      failure: null,
+      checkId: "chk-bamboohr-scope-fail",
+      assessment: {
+        outcome: "insufficient_evidence",
+        coverage: "unknown",
+        coverageReasons: ["missing_permission"],
+        rosterComplete: false,
+        totalPeople: 0,
+        active: 0,
+        leavers: 0,
+        notStarted: 0,
+        other: 0,
+        peopleWithMissingFields: 0,
+        leaversWithoutEndDate: 0,
+        people: [],
+      },
+    },
+    roster: null,
+  });
+  await page.reload();
+  await expect(main.getByRole("alert").filter({ hasText: /employee/i })).toHaveCount(1);
+  const accessList = page.getByRole("list", { name: "BambooHR scopes" });
+  const employeeItem = accessList.getByRole("listitem").filter({ hasText: "employee" }).first();
+  await expect(employeeItem).toContainText("Missing");
+  await expect(employeeItem.locator('[data-status-form="attention"]')).toHaveCount(1);
 });
 
 test("disconnects and reconnects via the header menu and confirmation dialog", async ({ page }) => {
@@ -640,6 +867,8 @@ test("enforces 401 session expiry, 403 refusal, and hides the page from non-oper
   await mockCatalog(page);
   await page.route(connectionPath, (route) => route.fulfill({ status: 403, json: { error: "role_not_allowed" } }));
   await page.goto("/bamboohr");
+  await expect(page.getByRole("heading", { name: /unavailable/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Run|Enable schedule/i })).toHaveCount(0);
 
   let signedIn = true;

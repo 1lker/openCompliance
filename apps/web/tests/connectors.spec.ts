@@ -1334,7 +1334,7 @@ test("Heroku, Render, DigitalOcean and MongoDB Atlas are listed from the invento
   await expectAccessible(page);
 });
 
-test("CrowdStrike Falcon and Microsoft Defender for Endpoint are listed from the inventory with links, targets, secret references and disconnect/reconnect actions", async ({ page }) => {
+test("CrowdStrike Falcon, Microsoft Defender for Endpoint, BambooHR, and Deel are listed from the inventory with links, targets, secret references and disconnect/reconnect actions", async ({ page }) => {
   const falcon: Connector = {
     ...intune,
     provider: "crowdstrike_falcon",
@@ -1347,11 +1347,25 @@ test("CrowdStrike Falcon and Microsoft Defender for Endpoint are listed from the
     resources: ["bbbbbbbb-cccc-dddd-eeee-ffffffffffff"],
     secretReference: { source: "file", reference: "/run/secrets/defender_client_secret" },
   };
-  await openInventory(page, [github, falcon, defender]);
+  const bamboohr: Connector = {
+    ...intune,
+    provider: "bamboohr",
+    resources: ["northwind"],
+    secretReference: { source: "file", reference: "/run/secrets/bamboohr_api_key" },
+  };
+  const deel: Connector = {
+    ...intune,
+    provider: "deel",
+    resources: ["deel"],
+    secretReference: { source: "file", reference: "/run/secrets/deel_token" },
+  };
+  await openInventory(page, [github, falcon, defender, bamboohr, deel]);
 
   const cases = [
     { label: "CrowdStrike Falcon", href: "/crowdstrike-falcon", resourceText: "1 tenant", secretFile: "…/crowdstrike_falcon_client_secret" },
     { label: "Microsoft Defender for Endpoint", href: "/microsoft-defender-endpoint", resourceText: "1 tenant", secretFile: "…/defender_client_secret" },
+    { label: "BambooHR", href: "/bamboohr", resourceText: "1 company", secretFile: "…/bamboohr_api_key" },
+    { label: "Deel", href: "/deel", resourceText: "Organization", secretFile: "…/deel_token" },
   ] as const;
 
   for (const item of cases) {
@@ -1394,69 +1408,6 @@ test("CrowdStrike Falcon and Microsoft Defender for Endpoint are listed from the
     "/api/connectors/inventory/crowdstrike_falcon/reconnect",
   ]);
   await expect(statusOf(page, "CrowdStrike Falcon")).toHaveAttribute("data-status-form", "on");
-  await expectAccessible(page);
-});
-
-test("BambooHR and Deel are listed from the inventory with links, targets, secret references and disconnect/reconnect actions", async ({ page }) => {
-  const bamboohr: Connector = {
-    ...intune,
-    provider: "bamboohr",
-    resources: ["northwind"],
-    secretReference: { source: "file", reference: "/run/secrets/bamboohr_api_key" },
-  };
-  const deel: Connector = {
-    ...intune,
-    provider: "deel",
-    resources: ["deel"],
-    secretReference: { source: "file", reference: "/run/secrets/deel_token" },
-  };
-  await openInventory(page, [github, bamboohr, deel]);
-
-  const cases = [
-    { label: "BambooHR", href: "/bamboohr", resourceText: "1 company", secretFile: "…/bamboohr_api_key" },
-    { label: "Deel", href: "/deel", resourceText: "Organization", secretFile: "…/deel_token" },
-  ] as const;
-
-  for (const item of cases) {
-    const row = connectorRow(page, item.label);
-    await expect(row.getByRole("link", { name: item.label, exact: true })).toHaveAttribute("href", item.href);
-    await expect(row.getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
-    await expect(statusOf(page, item.label)).toHaveAttribute("data-status-form", "on");
-    await expect(row).toContainText(item.resourceText);
-    await expect(page.getByRole("button", { name: `Actions for ${item.label}` })).toBeVisible();
-    if (hasColumns(page, 640)) {
-      const cell = await secretCell(page, item.label);
-      await expect(cell).toHaveText(item.secretFile);
-      await expect(cell.getByRole("link")).toHaveCount(0);
-    }
-  }
-
-  const posted: string[] = [];
-  await page.route(/\/api\/connectors\/inventory\/bamboohr\/(disconnect|reconnect)$/, (route) => {
-    const path = new URL(route.request().url()).pathname;
-    posted.push(path);
-    const updated: Connector = path.endsWith("/disconnect")
-      ? {
-        ...bamboohr, collection: "disconnected", health: "disconnected", nextRunAt: null,
-        disconnected: { at: "2026-12-08T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
-      }
-      : bamboohr;
-    return route.fulfill({ json: { access: operator, connector: updated } });
-  });
-  await openMenu(page, "BambooHR");
-  await page.getByRole("menuitem", { name: "Disconnect" }).click();
-  const dialog = page.getByRole("alertdialog", { name: "Disconnect BambooHR?" });
-  await dialog.getByRole("button", { name: "Disconnect" }).click();
-  await expect(dialog).toBeHidden();
-  expect(posted).toEqual(["/api/connectors/inventory/bamboohr/disconnect"]);
-
-  await openMenu(page, "BambooHR");
-  await page.getByRole("menuitem", { name: "Reconnect" }).click();
-  await expect.poll(() => posted).toEqual([
-    "/api/connectors/inventory/bamboohr/disconnect",
-    "/api/connectors/inventory/bamboohr/reconnect",
-  ]);
-  await expect(statusOf(page, "BambooHR")).toHaveAttribute("data-status-form", "on");
   await expectAccessible(page);
 });
 
