@@ -573,6 +573,17 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     rule: "KnowBe4's own orange circular-arrow emblem, cut from its official website logo file on knowbe4.com, one colour file that reads on both light and dark.",
     checkedOn: "2026-12-09",
   },
+  onepassword: {
+    decision: "file",
+    tile: "directory",
+    researchId: "1password",
+    researchDecision: "use-official-mark",
+    owner: "AgileBits Inc. (d/b/a 1Password)",
+    sourceUrl: "https://1password.com/press",
+    guidelinesUrl: "https://1password.com/press",
+    rule: "1Password's own keyhole symbol from 1password.com's official light and dark icon files: #303136 on light, #FFFEFB on dark.",
+    checkedOn: "2026-12-08",
+  },
 };
 
 /**
@@ -677,6 +688,8 @@ export const markAssets: MarkAsset[] = [
   assetOf("connector", "datadog", connectorMarks.datadog, "datadog-light.svg", "light", 800.55, 856.85, "https://corp.dd-static.net/zip/Logo_Assets.zip"),
   assetOf("connector", "datadog", connectorMarks.datadog, "datadog-dark.svg", "dark", 800.5, 907.77, "https://corp.dd-static.net/zip/Logo_Assets.zip"),
   assetOf("connector", "knowbe4", connectorMarks.knowbe4, "knowbe4.svg", "any", 62.86, 60.49, "https://www.knowbe4.com/hubfs/knowbe4-logo-blk-orange-cropped-rgb_fixed.svg"),
+  assetOf("connector", "onepassword", connectorMarks.onepassword, "onepassword-light.svg", "light", 32, 32, "https://1password.com/favicon/icon-v2.svg"),
+  assetOf("connector", "onepassword", connectorMarks.onepassword, "onepassword-dark.svg", "dark", 32, 32, "https://1password.com/favicon/icon-v2-light.svg"),
   assetOf("framework", "aicpa-soc2-security", frameworkMarks["aicpa-soc2-security"]!, "aicpa-soc2.png", "any", 140, 140),
   assetOf("framework", "iso-iec-27001", frameworkMarks["iso-iec-27001"]!, "iso.png", "any", 152, 152),
   assetOf("framework", "iso-iec-27701", frameworkMarks["iso-iec-27701"]!, "iso.png", "any", 152, 152),

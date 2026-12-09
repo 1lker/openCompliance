@@ -31,7 +31,7 @@ use crate::{
     heroku_connector, intune, jamf_pro, jumpcloud_connector, knowbe4, microsoft_defender_endpoint,
     mongodb_atlas_connector,
     netlify::rules as netlify,
-    okta_connector, render_connector, rippling,
+    okta_connector, onepassword, render_connector, rippling,
     slack_connector::rules as slack,
     supabase::rules as supabase,
     test_settings::{Parameter, ParameterInput, RuleParameterInput, RuleParameters},
@@ -584,6 +584,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     microsoft_defender_endpoint::CATALOG,
     datadog::CATALOG,
     knowbe4::CATALOG,
+    onepassword::CATALOG,
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -627,6 +628,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::microsoft_defender_endpoint::RULE,
         crate::datadog::RULE,
         crate::knowbe4::RULE,
+        crate::onepassword::RULE,
     ])
     .chain([slack::LEAVERS_DEACTIVATED])
     .chain(crate::jumpcloud_connector::rules::RULES)
@@ -667,6 +669,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
             crate::microsoft_defender_endpoint::PARAMETERS,
             crate::datadog::PARAMETERS,
             crate::knowbe4::PARAMETERS,
+            crate::onepassword::PARAMETERS,
             slack::LEAVERS_PARAMETERS,
         ])
         .chain(google_directory::essential_eight::PARAMETERS)
@@ -729,6 +732,7 @@ pub fn replay_judges() -> Vec<Judge> {
             crate::microsoft_defender_endpoint::JUDGE,
             crate::datadog::JUDGE,
             crate::knowbe4::JUDGE,
+            crate::onepassword::JUDGE,
             slack::LEAVERS_JUDGE,
         ])
         .chain(google_directory::essential_eight::JUDGES)

@@ -55,6 +55,7 @@ pub enum Provider {
     MicrosoftDefenderEndpoint,
     Datadog,
     Knowbe4,
+    Onepassword,
 }
 
 impl Provider {
@@ -88,6 +89,7 @@ impl Provider {
             Self::MicrosoftDefenderEndpoint => "microsoft_defender_endpoint",
             Self::Datadog => "datadog",
             Self::Knowbe4 => "knowbe4",
+            Self::Onepassword => "onepassword",
         }
     }
 

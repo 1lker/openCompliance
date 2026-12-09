@@ -46,6 +46,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "microsoft-defender-endpoint": { route: "GET /api/connectors/microsoft-defender-endpoint", requires: "workspace_administration:workspace" },
   datadog: { route: "GET /api/connectors/datadog", requires: "workspace_administration:workspace" },
   knowbe4: { route: "GET /api/connectors/knowbe4", requires: "workspace_administration:workspace" },
+  onepassword: { route: "GET /api/connectors/onepassword", requires: "workspace_administration:workspace" },
   connectors: { route: "GET /api/connectors/inventory", requires: "workspace_administration:workspace" },
   "connector-coverage": {
     route: "GET /api/connector-coverage", requires: "workspace_administration:workspace | program_management:workspace",

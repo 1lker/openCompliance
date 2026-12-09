@@ -60,6 +60,7 @@ export type WorkspaceView =
   | "microsoft-defender-endpoint"
   | "datadog"
   | "knowbe4"
+  | "onepassword"
   | "setup-check"
   | "migrations"
   | "connectors"

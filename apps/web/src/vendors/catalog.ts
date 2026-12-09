@@ -64,6 +64,7 @@ const connectorMarkIds: Readonly<Record<string, string>> = {
   "microsoft-defender-for-endpoint": "microsoft_defender_endpoint",
   datadog: "datadog",
   knowbe4: "knowbe4",
+  "1password": "onepassword",
 };
 
 /**

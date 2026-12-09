@@ -61,6 +61,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   "microsoft-defender-endpoint": "Sign in to view Microsoft Defender for Endpoint",
   datadog: "Sign in to view the Datadog connection",
   knowbe4: "Sign in to view KnowBe4",
+  onepassword: "Sign in to view 1Password",
   "setup-check": "Sign in to run the setup check",
   migrations: "Sign in to run migrations",
   connectors: "Sign in to manage connectors",

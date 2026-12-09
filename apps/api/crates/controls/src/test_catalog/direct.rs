@@ -911,6 +911,7 @@ mod tests {
                 "heroku-leavers-removed",
                 "render-leavers-removed",
                 "mongodb-atlas-leavers-removed",
+                "onepassword-enrolment-and-leavers",
             ])
         );
         assert_eq!(
@@ -1228,6 +1229,7 @@ mod tests {
                 "heroku-leavers-removed",
                 "render-leavers-removed",
                 "mongodb-atlas-leavers-removed",
+                "onepassword-enrolment-and-leavers",
             ])
         );
         assert_eq!(
@@ -1550,6 +1552,7 @@ mod tests {
                 "heroku-leavers-removed",
                 "render-leavers-removed",
                 "mongodb-atlas-leavers-removed",
+                "onepassword-enrolment-and-leavers",
             ])
         );
         let access_control: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.2")

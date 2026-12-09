@@ -119,6 +119,8 @@ const labels = new Map<string, string>([
   ["datadog_schedule_configured", "Datadog schedule updated"],
   ["knowbe4_collected", "KnowBe4 check run"],
   ["knowbe4_schedule_configured", "KnowBe4 schedule updated"],
+  ["onepassword_collected", "1Password check run"],
+  ["onepassword_schedule_configured", "1Password schedule updated"],
   ["oidc_identity_linked", "Identity linked"],
   ["oidc_policy_invalidated", "Sign-in sessions ended by identity provider policy change"],
   ["sign_in_throttled", "Sign-in attempts throttled"],

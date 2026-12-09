@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 47,
+  "version": 48,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -1415,7 +1415,8 @@
         "mongodb-atlas-leavers-removed@1",
         "mongodb-atlas-inactive-users-and-stale-invites@1",
         "ado-users-linked-to-current-people@1",
-        "bitbucket-accounts-linked-to-current-people@1"
+        "bitbucket-accounts-linked-to-current-people@1",
+        "onepassword-enrolment-and-leavers@1"
       ],
       "mappings": [
         {

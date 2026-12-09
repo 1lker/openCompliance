@@ -382,6 +382,7 @@ fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
             Provider::MicrosoftDefenderEndpoint,
             Provider::Datadog,
             Provider::Knowbe4,
+            Provider::Onepassword,
         ]
     );
     let google_only = assembled(
@@ -795,6 +796,7 @@ async fn with_nothing_connected_every_connector_is_not_set_up_and_nothing_is_cov
             "microsoft_defender_endpoint",
             "datadog",
             "knowbe4",
+            "onepassword",
         ]
     );
     for provider in providers {

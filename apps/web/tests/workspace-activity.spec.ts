@@ -1012,23 +1012,33 @@ test("every Azure DevOps, Bitbucket Cloud and GitLab activity event reads as its
   expect(actionTexts).toContain("GitLab retrospective approval recorded");
 });
 
-test("CrowdStrike Falcon, Microsoft Defender for Endpoint, and Datadog runs and schedule changes read as their own events, not as unnamed activity", async ({ page }) => {
+test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, and 1Password runs and schedule changes read as their own events, not as unnamed activity", async ({ page }) => {
   await mockSession(page, () => operator);
   const event = (id: string, kind: string) => ({
     ...first, id, kind, memberId: operator.memberId,
     member: person(operator.memberId, "Priya Shah"), actor: null, previousMember: null,
   });
-  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
-    event("9007199254741014", "crowdstrike_falcon_collected"),
-    event("9007199254741013", "crowdstrike_falcon_schedule_configured"),
-    event("9007199254741012", "microsoft_defender_endpoint_collected"),
-    event("9007199254741011", "microsoft_defender_endpoint_schedule_configured"),
-    event("9007199254741010", "datadog_collected"),
-    event("9007199254741009", "datadog_schedule_configured"),
-  ], nextBefore: null } }));
+  const events = [
+    event("9007199254741018", "crowdstrike_falcon_collected"),
+    event("9007199254741017", "crowdstrike_falcon_schedule_configured"),
+    event("9007199254741016", "microsoft_defender_endpoint_collected"),
+    event("9007199254741015", "microsoft_defender_endpoint_schedule_configured"),
+    event("9007199254741014", "datadog_collected"),
+    event("9007199254741013", "datadog_schedule_configured"),
+    event("9007199254741012", "onepassword_collected"),
+    event("9007199254741011", "onepassword_schedule_configured"),
+  ];
+  const requestedKinds: Array<string | null> = [];
+  await page.route(activityPath, (route) => {
+    const kind = new URL(route.request().url()).searchParams.get("kind");
+    requestedKinds.push(kind);
+    const wanted = kind ? new Set(kind.split(",")) : null;
+    const matched = wanted ? events.filter((item) => wanted.has(item.kind)) : events;
+    return route.fulfill({ json: { access: operator, events: matched, nextBefore: null } });
+  });
   await page.goto("/activity");
   const rows = activityRows(page);
-  await expect(rows).toHaveCount(6);
+  await expect(rows).toHaveCount(8);
   await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
   await expect(rows.nth(0)).toContainText("CrowdStrike Falcon check run");
   await expect(rows.nth(1)).toContainText("CrowdStrike Falcon schedule updated");
@@ -1039,9 +1049,28 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, and Datadog runs and 
 
   // Datadog activity events link to Connectors in the peek drawer (CONNECTOR_KIND_PREFIXES).
   await rows.nth(4).getByRole("link", { name: "Datadog check run" }).click();
-  const peek = page.getByRole("dialog", { name: "Datadog check run" });
+  const datadogPeek = page.getByRole("dialog", { name: "Datadog check run" });
+  await expect(datadogPeek).toBeVisible();
+  await expect(datadogPeek.getByRole("link", { name: "Open connectors" })).toHaveAttribute("href", "/connectors");
+
+  await page.goto("/activity?kind=onepassword_collected,onepassword_schedule_configured");
+  await expect(rows).toHaveCount(2);
+  expect(requestedKinds).toContain("onepassword_collected,onepassword_schedule_configured");
+  await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
+  await expect(rows.filter({ hasText: /onepassword_/ })).toHaveCount(0);
+  const actionTexts = await rows.evaluateAll((items) =>
+    items.map((item) => item.querySelectorAll("td")[2]?.textContent?.trim() ?? ""),
+  );
+  expect(actionTexts).toHaveLength(2);
+  expect(actionTexts.every((text) => text.includes("1Password"))).toBe(true);
+  expect(new Set(actionTexts).size).toBe(2);
+
+  await rows.nth(1).locator("td").nth(2).getByRole("link").click();
+  await expect(page).toHaveURL(/peek=9007199254741011/);
+  const peek = page.getByRole("dialog", { name: /1Password/ });
   await expect(peek).toBeVisible();
-  await expect(peek.getByRole("link", { name: "Open connectors" })).toHaveAttribute("href", "/connectors");
+  await expect(peek.getByRole("link", { name: "Open connectors", exact: true })).toHaveAttribute("href", "/connectors");
+  await expect(peek.getByRole("button", { name: "Filter by connectors", exact: true })).toBeVisible();
 });
 
 test("KnowBe4 runs and schedule changes read as their own events and link to the check or connectors", async ({ page }) => {

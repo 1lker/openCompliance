@@ -687,6 +687,27 @@ async fn dedicated_loopback_listener_serves_live_db_pool_evidence_store_notifica
         ),
         0.0
     );
+    assert_eq!(
+        metric(
+            &baseline,
+            "open_compliance_scheduler_lag_seconds{connector=\"onepassword\"}"
+        ),
+        0.0
+    );
+    assert_eq!(
+        metric(
+            &baseline,
+            "open_compliance_connector_last_complete_collection_timestamp_seconds{connector=\"onepassword\"}"
+        ),
+        0.0
+    );
+    assert_eq!(
+        metric(
+            &baseline,
+            "open_compliance_connector_failed_runs_total{connector=\"onepassword\"}"
+        ),
+        0.0
+    );
 
     // 1. Evidence store writes move byte and object gauges; body text never appears in metrics.
     let secret_body = b"CONFIDENTIAL-EVIDENCE-BODY-SHOULD-NEVER-APPEAR-IN-METRICS".repeat(2);
@@ -784,6 +805,26 @@ async fn dedicated_loopback_listener_serves_live_db_pool_evidence_store_notifica
     .execute(&scratch.pool)
     .await
     .unwrap();
+    // Overdue enabled 1Password schedule with one complete run and one failed run.
+    sqlx::query(
+        "INSERT INTO onepassword_check_schedules (workspace_id, interval_hours, enabled, next_due_at, updated_by_member_id)
+         VALUES ($1, 1, true, statement_timestamp() - interval '15 minutes', 'ops')",
+    )
+    .bind(&workspace)
+    .execute(&scratch.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO onepassword_runs
+             (workspace_id, account_id, base_url, trigger, requested_by_member_id, started_at, finished_at, outcome, complete, failure, check_id, receipt)
+         VALUES
+             ($1, 'acct-1password', 'https://events.1password.com', 'scheduled', NULL, statement_timestamp() - interval '31 minutes', statement_timestamp() - interval '30 minutes', 'passed', true, NULL, 'onepassword-check-1', '{}'::jsonb),
+             ($1, 'acct-1password', 'https://events.1password.com', 'scheduled', NULL, statement_timestamp() - interval '5 minutes', statement_timestamp() - interval '4 minutes', 'insufficient_evidence', false, 'rate_limited', 'onepassword-check-2', '{}'::jsonb)",
+    )
+    .bind(&workspace)
+    .execute(&scratch.pool)
+    .await
+    .unwrap();
 
     // 3. Hold one pool connection open during scrape so db_pool active >= 1 is observed.
     let held_connection = scratch.pool.acquire().await.unwrap();
@@ -845,7 +886,7 @@ async fn dedicated_loopback_listener_serves_live_db_pool_evidence_store_notifica
             &updated,
             "open_compliance_due_work_queue{kind=\"connector_schedules\"}"
         ),
-        2.0
+        3.0
     );
     assert!(
         metric(
@@ -876,6 +917,25 @@ async fn dedicated_loopback_listener_serves_live_db_pool_evidence_store_notifica
         metric(
             &updated,
             "open_compliance_connector_failed_runs_total{connector=\"knowbe4\"}"
+        ),
+        1.0
+    );
+    assert!(
+        metric(
+            &updated,
+            "open_compliance_scheduler_lag_seconds{connector=\"onepassword\"}"
+        ) >= 800.0
+    );
+    assert!(
+        metric(
+            &updated,
+            "open_compliance_connector_last_complete_collection_timestamp_seconds{connector=\"onepassword\"}"
+        ) > 0.0
+    );
+    assert_eq!(
+        metric(
+            &updated,
+            "open_compliance_connector_failed_runs_total{connector=\"onepassword\"}"
         ),
         1.0
     );
@@ -929,7 +989,7 @@ async fn dedicated_loopback_listener_serves_live_db_pool_evidence_store_notifica
             &disconnected,
             "open_compliance_due_work_queue{kind=\"connector_schedules\"}"
         ),
-        1.0
+        2.0
     );
     let disconnected_last_complete = metric(
         &disconnected,

@@ -417,6 +417,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("knowbe4", () => import("./screens/KnowBe4Screen")),
   });
+  const onePasswordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.onepassword,
+    validateSearch: searchParams(),
+    ...screenOptions("onepassword", () => import("./screens/OnePasswordScreen")),
+  });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
@@ -620,6 +626,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       microsoftDefenderEndpointRoute,
       datadogRoute,
       knowBe4Route,
+      onePasswordRoute,
       setupCheckRoute,
       migrationsRoute,
       connectorsRoute,

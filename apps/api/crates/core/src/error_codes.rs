@@ -427,6 +427,7 @@ define_error_codes! {
     NoteRequired => "note_required",
     NotificationsNotConfigured => "notifications_not_configured",
     OktaRunInProgress => "okta_run_in_progress",
+    OnepasswordRunInProgress => "onepassword_run_in_progress",
     OperatorRequired => "operator_required",
     OriginNotAllowed => "origin_not_allowed",
     OriginalReportAlreadyRecorded => "original_report_already_recorded",
