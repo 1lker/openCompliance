@@ -83,30 +83,34 @@ const signInHeadings: Record<ProtectedView, string> = {
 
 export default function WorkspaceSignIn({
   view,
+  notFound = false,
   onSuccess,
   appearanceMenu,
 }: {
   view: ProtectedView;
+  notFound?: boolean;
   onSuccess: () => void;
   appearanceMenu: ReactNode;
 }) {
-  useDocumentTitle(signInHeadings[view]);
+  const heading = notFound ? signInHeadings.overview : signInHeadings[view];
+  useDocumentTitle(heading);
   const accessEnded = useAccessEndedNotice();
-  const { search, onNavigateSearch } = useWorkspaceRoute();
-  const sessionEnded = returnedSessionEnded(view, search);
+  const { search, locationHref, onNavigateSearch } = useWorkspaceRoute();
+  const sessionEnded = notFound ? undefined : returnedSessionEnded(view, search);
   const requested = sessionEnded ? withoutReturnedReason(search, sessionEnded) : search;
+  const unknownHref = notFound ? locationHref : undefined;
   const signedIn = () => {
     if (sessionEnded) onNavigateSearch(requested, { replace: true });
     onSuccess();
   };
   return (
     <SignInFrame appearanceMenu={appearanceMenu}>
-      <Heading level={1}>{signInHeadings[view]}</Heading>
+      <Heading level={1}>{heading}</Heading>
       {accessEnded
         ? <AccessEndedBanner accessEnded={accessEnded.accessEnded} />
         : sessionEnded && <Banner status="warning" role="alert" {...sessionEndedNotice(sessionEnded)} />}
-      <ExampleRoleChooser requested={requested} />
-      <EvidenceSignIn onSuccess={signedIn} showHeading={false} returnTo={oidcReturnTo(requested)} />
+      <ExampleRoleChooser requested={requested} unknownHref={unknownHref} />
+      <EvidenceSignIn onSuccess={signedIn} showHeading={false} returnTo={oidcReturnTo(requested, unknownHref)} />
     </SignInFrame>
   );
 }

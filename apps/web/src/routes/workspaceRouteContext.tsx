@@ -18,15 +18,15 @@ const ActivitySessionContext = createContext<ActivitySessionState | null>(null);
 export function WorkspaceSessionProvider({ children }: { children: ReactNode }) {
   const session = useWorkspaceSession();
   const [lastActivitySessionKey, setLastActivitySessionKey] = useState<string | null>(null);
-  if (session.view !== "activity" && lastActivitySessionKey !== null) {
+  if ((session.notFound || session.view !== "activity") && lastActivitySessionKey !== null) {
     setLastActivitySessionKey(null);
   }
   const activitySession = useMemo<ActivitySessionState>(
     () => ({
-      lastSessionKey: session.view === "activity" ? lastActivitySessionKey : null,
+      lastSessionKey: !session.notFound && session.view === "activity" ? lastActivitySessionKey : null,
       recordSessionKey: setLastActivitySessionKey,
     }),
-    [lastActivitySessionKey, session.view],
+    [lastActivitySessionKey, session.notFound, session.view],
   );
   return (
     <WorkspaceRouteContext.Provider value={session}>

@@ -99,7 +99,9 @@ const processingActivitiesPrefix = `${viewPaths["processing-activities"]}/`;
 /** True when `pathname` is a processing activity record route (`/processing-activities/<id>` or `$activityId`). */
 export function isProcessingActivityRecordPath(pathname: string): boolean {
   const path = trimTrailingSlash(pathname);
-  return path.startsWith(processingActivitiesPrefix) && path.length > processingActivitiesPrefix.length;
+  if (!path.startsWith(processingActivitiesPrefix)) return false;
+  const segment = path.slice(processingActivitiesPrefix.length);
+  return segment.length > 0 && !segment.includes("/");
 }
 
 /** Link to a single processing activity record page with optional search parameters. */
@@ -280,6 +282,24 @@ export function viewSearchForLocation(pathname: string, search: string): string 
 /** True when a home-path search still uses the legacy `?view=` form and must move to its path. */
 export function isLegacyViewSearch(search: string): boolean {
   return new URLSearchParams(search).has(viewSearchKey);
+}
+
+/** True when `search` carries a legacy `?view=` parameter naming a known workspace view. */
+export function isKnownLegacyViewSearch(search: string): boolean {
+  return isWorkspaceView(new URLSearchParams(search).get(viewSearchKey));
+}
+
+/** True when `search` carries a legacy `?view=` parameter that names no workspace view. */
+export function isUnknownLegacyViewSearch(search: string): boolean {
+  const params = new URLSearchParams(search);
+  return params.has(viewSearchKey) && !isWorkspaceView(params.get(viewSearchKey));
+}
+
+/** True when no workspace screen answers this location (an unknown path, or an unknown legacy `?view=` on `/`). */
+export function isUnknownWorkspaceLocation(pathname: string, search: string): boolean {
+  const path = trimTrailingSlash(pathname);
+  if (path === homePath) return isUnknownLegacyViewSearch(search);
+  return viewForPath(path) === undefined && !isKnownLegacyViewSearch(search);
 }
 
 /** Public anonymous Trust Center route pattern (`/trust/$slug`), mounted outside the workspace shell. */

@@ -22,7 +22,15 @@ import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { isRouteRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
-import { homePath, hrefForViewSearch, isLegacyViewSearch, publicTrustCenterPath, viewPaths, viewSearchForLocation } from "./paths";
+import {
+  homePath,
+  hrefForViewSearch,
+  isKnownLegacyViewSearch,
+  isUnknownLegacyViewSearch,
+  publicTrustCenterPath,
+  viewPaths,
+  viewSearchForLocation,
+} from "./paths";
 import { usePublicAppearanceMenu } from "./publicAppearance";
 import { parseUrlSearch, searchParams, stringifyUrlSearch } from "./search";
 import { ScreenLoadError, ViewRestrictedError, WorkspaceRouteError } from "./WorkspaceRouteOutlet";
@@ -98,12 +106,13 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const homeRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: homePath,
-    validateSearch: searchParams("signIn"),
+    validateSearch: searchParams("signIn", "view"),
     ...screenOptions("overview", loadOverview),
     beforeLoad: (options) => {
-      if (isLegacyViewSearch(options.location.searchStr)) {
+      if (isKnownLegacyViewSearch(options.location.searchStr)) {
         throw redirect({ href: hrefForViewSearch(options.location.searchStr), replace: true });
       }
+      if (isUnknownLegacyViewSearch(options.location.searchStr)) return;
       guardView("overview")(options);
     },
   });
@@ -611,8 +620,11 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     getParentRoute: () => rootRoute,
     path: "$",
     beforeLoad: ({ location }) => {
-      throw redirect({ href: hrefForViewSearch(location.searchStr), replace: true });
+      if (isKnownLegacyViewSearch(location.searchStr)) {
+        throw redirect({ href: hrefForViewSearch(location.searchStr), replace: true });
+      }
     },
+    component: () => null,
   });
 
   return createRouter({

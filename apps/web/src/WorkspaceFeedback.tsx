@@ -157,7 +157,8 @@ export function CheckDetailPending() {
   );
 }
 
-export function WorkspacePending({ view }: { view: WorkspaceView }) {
+export function WorkspacePending({ view }: { view?: WorkspaceView }) {
+  if (!view) return <PageSkeleton kind="record" label="Loading page" />;
   const { kind, rows } = skeletonKind[view];
   return <PageSkeleton kind={kind} label={labels[view]} rows={rows} />;
 }
