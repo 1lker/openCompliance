@@ -517,7 +517,7 @@ pub async fn run_now(
     let config = configured_for(&snyk, &member.workspace_id).ok_or_else(errors::not_found)?;
     let deadline = super::deadline();
     let ConnectedFence::Connected(inventory_fence) =
-        connector_inventory::connected_fence(&mut tx, &member.workspace_id, Provider::Snyk)
+        connector_inventory::lock_connected_fence(&mut tx, &member.workspace_id, Provider::Snyk)
             .await
             .map_err(errors::database_unavailable)?
     else {
@@ -577,6 +577,9 @@ pub async fn configure_schedule(
         return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }
     if payload.enabled {
+        connector_inventory::lock_provider(&mut tx, &member.workspace_id, Provider::Snyk)
+            .await
+            .map_err(errors::database_unavailable)?;
         connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Snyk)
             .await?;
     }

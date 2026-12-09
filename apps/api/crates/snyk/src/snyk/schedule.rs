@@ -66,7 +66,7 @@ pub async fn run(
             collect_with_settings(config, expected_repositories, &rule_settings, deadline).await;
 
         let mut tx = pool.begin().await?;
-        if !connector_inventory::connected_since(
+        if !connector_inventory::lock_connected_since(
             &mut tx,
             config.workspace(),
             Provider::Snyk,

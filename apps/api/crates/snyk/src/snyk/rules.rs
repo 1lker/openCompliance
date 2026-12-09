@@ -832,13 +832,15 @@ fn assess_monitored_with(
             } else {
                 summary.undecided = summary.undecided.saturating_add(1);
                 not_decided = not_decided.saturating_add(1);
-                (
-                    RepositoryStanding::NotDecided,
-                    "Undecided: organization or target listings were incomplete.".to_owned(),
-                )
+                let detail = if inputs.orgs.is_empty() && inputs.orgs_error.is_none() {
+                    "Undecided: Snyk returned zero accessible organizations.".to_owned()
+                } else {
+                    "Undecided: organization or target listings were incomplete.".to_owned()
+                };
+                (RepositoryStanding::NotDecided, detail)
             }
         } else if active_projects == 0 {
-            if all_target_orgs_projects_complete {
+            if targets_complete && all_target_orgs_projects_complete {
                 summary.never_scanned = summary.never_scanned.saturating_add(1);
                 never_scanned = never_scanned.saturating_add(1);
                 let detail = if inactive_projects > 0 {
@@ -853,11 +855,14 @@ fn assess_monitored_with(
             } else {
                 summary.undecided = summary.undecided.saturating_add(1);
                 not_decided = not_decided.saturating_add(1);
-                (
-                    RepositoryStanding::NotDecided,
+                let detail = if !all_target_orgs_projects_complete {
                     "Undecided: project listing for this target's organization did not complete."
-                        .to_owned(),
-                )
+                        .to_owned()
+                } else {
+                    "Undecided: organization or target listings were incomplete across accessible organizations."
+                        .to_owned()
+                };
+                (RepositoryStanding::NotDecided, detail)
             }
         } else {
             // At least one active project exists.
@@ -973,6 +978,12 @@ fn assess_monitored_with(
             } else {
                 "No repositories were found in scope for Snyk scan coverage.".to_owned()
             },
+        )
+    } else if inputs.orgs.is_empty() {
+        (
+            Outcome::InsufficientEvidence,
+            "Snyk returned zero accessible organizations, so in-scope repository scan coverage cannot be decided."
+                .to_owned(),
         )
     } else if scan_window_days.is_none() {
         missing_parameters.push(SCAN_WINDOW_DAYS.key.to_owned());
@@ -1294,6 +1305,12 @@ fn assess_sla_with_judged(inputs: &Inputs) -> (SlaAssessment, SlaJudged) {
                 Outcome::InsufficientEvidence,
                 "No in-scope repositories were found to evaluate Snyk findings.".to_owned(),
             )
+        } else if inputs.orgs.is_empty() {
+            (
+                Outcome::InsufficientEvidence,
+                "Snyk returned zero accessible organizations, so remediation deadlines cannot be decided."
+                    .to_owned(),
+            )
         } else {
             (
                 Outcome::InsufficientEvidence,
@@ -1452,11 +1469,51 @@ pub fn issues_permission_granted(inputs: &Inputs, failure: Option<Failure>) -> O
     }
 }
 
-/// Whether the run achieved full visibility across all accessible Snyk organizations, targets,
-/// projects, and open issues, allowing complete-scan vulnerability auto-closure when the workspace
-/// policy enables it.
+fn has_orphan_active_project_issues(inputs: &Inputs) -> bool {
+    let targets_by_id: BTreeSet<&str> = inputs
+        .targets
+        .iter()
+        .map(|target| target.id.as_str())
+        .collect();
+    let projects_by_id: BTreeMap<&str, &SnykProject> = inputs
+        .projects
+        .iter()
+        .map(|project| (project.id.as_str(), project))
+        .collect();
+
+    for issue in &inputs.issues {
+        if issue.status != "open"
+            || issue.scan_item_type != "project"
+            || issue.project_status.as_deref() == Some("inactive")
+        {
+            continue;
+        }
+        let Some(project) = projects_by_id.get(issue.scan_item_id.as_str()).copied() else {
+            return true;
+        };
+        if project.status != "active" {
+            continue;
+        }
+        let has_target = project
+            .target_id
+            .as_deref()
+            .is_some_and(|target_id| targets_by_id.contains(target_id));
+        if !has_target {
+            return true;
+        }
+    }
+    false
+}
+
+/// Whether the run achieved full, internally consistent visibility across all accessible Snyk
+/// organizations, targets, projects, and open issues, allowing complete-scan vulnerability
+/// auto-closure when the workspace policy enables it.
 pub fn scan_complete_for_feed(inputs: &Inputs, failure: Option<Failure>) -> bool {
-    failure.is_none() && inputs.all_listings_complete() && !inputs.orgs.is_empty()
+    failure.is_none()
+        && inputs.all_listings_complete()
+        && inputs.missing_permissions.is_empty()
+        && !inputs.orgs.is_empty()
+        && !has_orphan_active_project_issues(inputs)
 }
 
 fn best_cvss(issue: &SnykIssue) -> (Option<&'static str>, Option<i16>, Option<String>) {
@@ -1640,6 +1697,9 @@ impl MonitoredJudged {
                 .in_scope_repositories
                 .windows(2)
                 .all(|pair| pair[0] < pair[1])
+            && (self.in_scope_repositories.is_empty()
+                || usize::try_from(self.summary.in_scope).ok()
+                    == Some(self.in_scope_repositories.len()))
             && self.summary.consistent()
     }
 }
@@ -1663,6 +1723,9 @@ impl SlaJudged {
                 .in_scope_repositories
                 .windows(2)
                 .all(|pair| pair[0] < pair[1])
+            && (self.in_scope_repositories.is_empty()
+                || usize::try_from(self.monitored.in_scope).ok()
+                    == Some(self.in_scope_repositories.len()))
             && self.monitored.consistent()
             && (self.open_critical > 0) == self.oldest_open_critical_at.is_some()
             && (self.open_high > 0) == self.oldest_open_high_at.is_some()

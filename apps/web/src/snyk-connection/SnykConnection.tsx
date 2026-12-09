@@ -2,6 +2,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -12,7 +13,7 @@ import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Facts, MachineText, Page, PageHeaderMenu, Region } from "../ui/layout";
+import { ContentStack, Facts, MachineText, Page, PageHeaderMenu, Region, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -23,7 +24,10 @@ import { views } from "../workspace-nav";
 import { snykConnectionKeys, snykConnectionQuery } from "./queries";
 import SnykNotice, { parameterLabel, type RefreshFailure } from "./SnykNotice";
 import {
+  hasUnsetDeadlines,
+  hasUnsetScanWindow,
   isRepositoriesUnreadable,
+  isScanCoverageIncompleteForSla,
   SnykAccessRegion,
   SnykFindingsRegion,
   SnykRepositoriesRegion,
@@ -67,17 +71,15 @@ const COVERAGE_KINDS: Record<SnykTestSummary["coverage"], Coverage> = {
   unknown: "not_assessed",
 };
 
-function scopeLabel(connection: Connection): string {
-  const region = connection.region ?? "Not available";
+function orgScopeText(connection: Connection): string | null {
   const orgs = connection.latestRun?.orgs ?? [];
   if (connection.orgId) {
     const pinned = orgs.find((org) => org.id === connection.orgId);
-    if (pinned) return `${region} · ${pinned.name}`;
-    return `${region} · Pinned organization`;
+    return pinned ? pinned.name : "Pinned organization";
   }
-  if (orgs.length === 1) return `${region} · ${orgs[0]!.name}`;
-  if (orgs.length > 1) return `${region} · ${orgs.length} organizations`;
-  return region;
+  if (orgs.length === 1) return orgs[0]!.name;
+  if (orgs.length > 1) return `${orgs.length} organizations`;
+  return null;
 }
 
 function testSummaryText(ruleId: string, connection: Connection): string | null {
@@ -85,16 +87,39 @@ function testSummaryText(ruleId: string, connection: Connection): string | null 
   if (!run || run.failure) return null;
   if (ruleId === MONITORED_RULE_ID) {
     if (isRepositoriesUnreadable(run.monitored)) return null;
-    if (!hasCompleteCollection(run.monitored) && run.monitored.inScopeRepositories === 0) return null;
-    if (run.monitored.inScopeRepositories === 0) return null;
+    if (run.monitored.inScopeRepositories === 0) return "No repositories in scope";
+    if (hasUnsetScanWindow(run.monitored)) return "Scan window not set";
+    if (
+      !hasCompleteCollection(run.monitored)
+      && run.monitored.monitoredRecent === 0
+      && run.monitored.notDecided === run.monitored.inScopeRepositories
+    ) {
+      return null;
+    }
     return `${run.monitored.monitoredRecent} of ${run.monitored.inScopeRepositories} recent`;
   }
   if (ruleId === SLA_RULE_ID) {
     const overdue = run.sla.overdueCritical + run.sla.overdueHigh;
     if (overdue > 0) return overdue === 1 ? "1 finding past deadline" : `${overdue} findings past deadline`;
-    if (!hasCompleteCollection(run.sla) || run.sla.inScopeRepositories === 0) return null;
+    if (!hasCompleteCollection(run.sla)) return null;
+    if (run.sla.inScopeRepositories === 0) return "No repositories in scope";
     const open = run.sla.openCritical + run.sla.openHigh;
-    if (open > 0) return open === 1 ? "1 open within deadline" : `${open} open within deadline`;
+    if (open > 0) {
+      if (hasUnsetDeadlines(run.sla)) {
+        return open === 1 ? "1 open · deadline not set" : `${open} open · deadline not set`;
+      }
+      if (hasUnsetScanWindow(run.sla)) {
+        return open === 1 ? "1 open · scan window not set" : `${open} open · scan window not set`;
+      }
+      if (run.sla.outcome === "passed") {
+        return open === 1 ? "1 open within deadline" : `${open} open within deadline`;
+      }
+      return open === 1 ? "1 open · scan coverage incomplete" : `${open} open · scan coverage incomplete`;
+    }
+    if (hasUnsetScanWindow(run.sla)) return "Scan window not set";
+    if (isScanCoverageIncompleteForSla(run.sla) || run.sla.outcome !== "passed") {
+      return "Scan coverage incomplete";
+    }
     return "No open critical or high findings";
   }
   return null;
@@ -386,6 +411,8 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
   const run = connection.latestRun;
   const completedRun = run && !run.failure ? run : null;
   const vulnerabilitySync = completedRun?.vulnerabilitySync ?? null;
+  const findingsIncomplete = completedRun !== null && !hasCompleteCollection(completedRun.sla);
+  const orgScope = orgScopeText(connection);
 
   const refreshFailure: RefreshFailure | null = query.isRefetchError
     ? {
@@ -398,7 +425,12 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
     <ContentStack as="section" aria-label="Connection">
       <Facts placement="page">
         <MetadataListItem label="Region">
-          {connection.region ? <MachineText>{scopeLabel(connection)}</MachineText> : "Not available"}
+          {connection.region ? (
+            <TightStack>
+              <MachineText>{connection.region}</MachineText>
+              {orgScope && <Text type="supporting" color="secondary">{orgScope}</Text>}
+            </TightStack>
+          ) : "Not available"}
         </MetadataListItem>
         <MetadataListItem label="Schedule">
           {schedule?.enabled ? intervalText(schedule.intervalHours) : "Off"}
@@ -473,6 +505,7 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
       <SnykRepositoriesRegion
         parameters={connection.parameters}
         monitored={completedRun?.monitored ?? null}
+        findingsIncomplete={findingsIncomplete}
         hasRun={run !== null}
         disconnected={disconnected}
       />

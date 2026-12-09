@@ -9,28 +9,35 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
-use utoipa::ToSchema;
 
 use crate::connector_contract::Provider;
 
 /// One active in-scope code repository discovered from a connected SCM connector.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ScopedRepository {
     pub provider: Provider,
     pub canonical_slug: String,
     pub display_name: String,
-    #[schema(required = true)]
     pub web_url: Option<String>,
 }
 
 fn strip_scheme(raw: &str) -> Option<&str> {
-    let trimmed = raw
-        .strip_prefix("git+")
-        .or_else(|| raw.strip_prefix("GIT+"))
-        .unwrap_or(raw);
-    for scheme in ["https://", "http://", "ssh://", "git://"] {
-        if trimmed.len() >= scheme.len() && trimmed[..scheme.len()].eq_ignore_ascii_case(scheme) {
+    let trimmed = if raw
+        .as_bytes()
+        .get(..4)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"git+"))
+    {
+        &raw[4..]
+    } else {
+        raw
+    };
+    let bytes = trimmed.as_bytes();
+    for scheme in [b"https://".as_slice(), b"http://", b"ssh://", b"git://"] {
+        if bytes
+            .get(..scheme.len())
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(scheme))
+        {
             return Some(&trimmed[scheme.len()..]);
         }
     }
@@ -76,8 +83,9 @@ fn split_scp_url(raw: &str) -> Option<(String, &str)> {
 }
 
 fn strip_git_suffix(value: &str) -> &str {
-    if value.len() > 4 && value[value.len() - 4..].eq_ignore_ascii_case(".git") {
-        &value[..value.len() - 4]
+    let bytes = value.as_bytes();
+    if bytes.len() > 4 && bytes[bytes.len() - 4..].eq_ignore_ascii_case(b".git") {
+        &value[..bytes.len() - 4]
     } else {
         value
     }
@@ -473,6 +481,46 @@ mod tests {
         ] {
             assert_eq!(normalize_repo_key(bad), None, "expected None for {bad:?}");
         }
+    }
+
+    #[test]
+    fn normalize_repo_key_handles_multibyte_utf8_without_panicking() {
+        assert_eq!(
+            normalize_repo_key("société/payments"),
+            Some("société/payments".to_owned())
+        );
+        assert_eq!(
+            normalize_repo_key("org/a🔥/repo"),
+            Some("org/a🔥/repo".to_owned())
+        );
+        assert_eq!(
+            normalize_repo_key("northwind/société"),
+            Some("northwind/société".to_owned())
+        );
+        assert_eq!(
+            normalize_repo_key("https://github.com/northwind/société"),
+            Some("northwind/société".to_owned())
+        );
+        assert_eq!(
+            normalize_repo_key("https://github.com/northwind/société.git"),
+            Some("northwind/société".to_owned())
+        );
+        assert_eq!(
+            normalize_repo_key("Git+HTTPS://github.com/Northwind/Café12.GIT"),
+            Some("northwind/café12".to_owned())
+        );
+        assert_eq!(
+            normalize_repo_key("éééé/repo"),
+            Some("éééé/repo".to_owned())
+        );
+        assert_eq!(
+            normalize_repo_key("northwind/café123"),
+            Some("northwind/café123".to_owned())
+        );
+        assert_eq!(
+            normalize_repo_key("northwind/café123.git"),
+            Some("northwind/café123".to_owned())
+        );
     }
 
     #[tokio::test]

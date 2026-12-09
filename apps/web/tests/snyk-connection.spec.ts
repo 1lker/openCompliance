@@ -346,6 +346,8 @@ test("renders connected facts, test links, scanned repositories, overdue finding
   const findingsTable = findingsRegion.getByRole("table", { name: "Snyk findings and triage" });
   await expect(findingsTable.getByRole("row")).toHaveCount(4);
   await expect(findingsTable).toContainText("Signature verification bypass in fast-jwt");
+  await expect(findingsTable).toContainText("package.json");
+  await expect(findingsTable).not.toContainText("northwind/payments-api:package.json");
   await expect(findingsTable).toContainText("Past deadline");
   await expect(findingsTable).toContainText("Request smuggling in undici HTTP client");
   await expect(findingsTable).toContainText("Within deadline");
@@ -419,6 +421,38 @@ test("displays plain-English notices for token refusal, missing permission, rate
   });
   await page.goto("/snyk");
   await expect(page.getByRole("status").filter({ hasText: /rate-limited/i })).toBeVisible();
+
+  // Pagination gap.
+  state = makeConnection({
+    health: "degraded",
+    healthCoverageReason: "pagination_gap",
+    latestRun: makeRun({
+      outcome: "insufficient_evidence",
+      complete: false,
+      failure: null,
+      monitored: { ...makeRun().monitored, outcome: "insufficient_evidence", coverage: "partial", coverageReasons: ["pagination_gap"] },
+      sla: { ...makeRun().sla, outcome: "insufficient_evidence", coverage: "partial", coverageReasons: ["pagination_gap"] },
+    }),
+  });
+  await page.goto("/snyk");
+  await expect(page.getByRole("status").filter({ hasText: /before all pages/i })).toBeVisible();
+  await expect(page.getByText("pagination_gap")).toHaveCount(0);
+
+  // Source unavailable.
+  state = makeConnection({
+    health: "degraded",
+    healthCoverageReason: "source_unavailable",
+    latestRun: makeRun({
+      outcome: "insufficient_evidence",
+      complete: false,
+      failure: null,
+      monitored: { ...makeRun().monitored, outcome: "insufficient_evidence", coverage: "partial", coverageReasons: ["source_unavailable"] },
+      sla: { ...makeRun().sla, outcome: "insufficient_evidence", coverage: "partial", coverageReasons: ["source_unavailable"] },
+    }),
+  });
+  await page.goto("/snyk");
+  await expect(page.getByRole("status").filter({ hasText: /could not be read completely/i })).toBeVisible();
+  await expect(page.getByText("source_unavailable")).toHaveCount(0);
 
   // Unset operator parameters (`scan_window_days`, `critical_days`, `high_days`).
   state = makeConnection({
@@ -583,6 +617,477 @@ test("omits vacuous 0 of 0 and empty-scope copy when a run with failure null cou
   await expect(findingsRegion).not.toContainText("No open critical or high findings");
 });
 
+test("reports honest unsettled, unscanned, and partial-listing states without false clean or zero-of-N claims", async ({ page }) => {
+  await mockSession(page, operator);
+
+  const monitoredRepo: SnykRepositoryStatus = {
+    ...repositoriesFixture[0]!,
+    openCritical: 1,
+    openHigh: 0,
+    openMedium: 0,
+    openLow: 0,
+    ignoredCount: 0,
+  };
+
+  // 1. Open critical finding while critical_days is unset: never say "within deadline" or "Past deadline: None".
+  let state = makeConnection({
+    parameters: {
+      scanWindowDays: 7,
+      slaScanWindowDays: 7,
+      criticalDays: null,
+      highDays: 14,
+      inScopeRepositories: [],
+      slaInScopeRepositories: [],
+    },
+    latestRun: makeRun({
+      outcome: "insufficient_evidence",
+      complete: true,
+      failure: null,
+      tests: [
+        {
+          ruleId: "snyk.repositories-monitored",
+          title: "In-scope repositories actively scanned by Snyk",
+          outcome: "passed",
+          coverage: "complete",
+          coverageReasons: [],
+          missingParameters: [],
+          checkId: "snyk-monitored-ok",
+        },
+        {
+          ruleId: "snyk.critical-high-within-sla",
+          title: "Critical and high Snyk findings fixed within deadline",
+          outcome: "insufficient_evidence",
+          coverage: "partial",
+          coverageReasons: ["setting_not_set"],
+          missingParameters: ["critical_days"],
+          checkId: "snyk-sla-unset-crit",
+        },
+      ],
+      monitored: {
+        ...makeRun().monitored,
+        outcome: "passed",
+        coverage: "complete",
+        coverageReasons: [],
+        missingParameters: [],
+        inScopeRepositories: 1,
+        monitoredRecent: 1,
+        neverScanned: 0,
+        staleScan: 0,
+        notDecided: 0,
+        repositories: [monitoredRepo],
+      },
+      sla: {
+        ...makeRun().sla,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        missingParameters: ["critical_days"],
+        inScopeRepositories: 1,
+        monitoredRecentRepositories: 1,
+        openCritical: 1,
+        openHigh: 0,
+        overdueCritical: 0,
+        overdueHigh: 0,
+        ignoredCount: 0,
+        ignoredCritical: 0,
+        ignoredHigh: 0,
+        openFindings: [{
+          ...openFindingsFixture[0]!,
+          deadlineDays: null,
+          overdue: false,
+        }],
+        ignoredIssues: [],
+      },
+    }),
+  });
+  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
+
+  await page.goto("/snyk");
+  const testsRegion = page.getByRole("region", { name: "Tests" });
+  const reposRegion = page.getByRole("region", { name: "Scanned repositories" });
+  const findingsRegion = page.getByRole("region", { name: "Findings and triage" });
+
+  await expect(testsRegion).not.toContainText(/within deadline/i);
+  await expect(testsRegion).toContainText(/deadline not set/i);
+  await expect(findingsRegion.getByText("None", { exact: true })).toHaveCount(0);
+  await expect(findingsRegion).toContainText("Deadline not set");
+
+  // 2. Never-scanned repository with 0 open findings: never claim "No open critical or high findings" or "Past deadline: None".
+  state = makeConnection({
+    latestRun: makeRun({
+      outcome: "failed",
+      complete: true,
+      failure: null,
+      tests: [
+        {
+          ruleId: "snyk.repositories-monitored",
+          title: "In-scope repositories actively scanned by Snyk",
+          outcome: "failed",
+          coverage: "complete",
+          coverageReasons: [],
+          missingParameters: [],
+          checkId: "snyk-monitored-never",
+        },
+        {
+          ruleId: "snyk.critical-high-within-sla",
+          title: "Critical and high Snyk findings fixed within deadline",
+          outcome: "insufficient_evidence",
+          coverage: "complete",
+          coverageReasons: [],
+          missingParameters: [],
+          checkId: "snyk-sla-never",
+        },
+      ],
+      monitored: {
+        ...makeRun().monitored,
+        outcome: "failed",
+        coverage: "complete",
+        coverageReasons: [],
+        missingParameters: [],
+        inScopeRepositories: 1,
+        monitoredRecent: 0,
+        neverScanned: 1,
+        staleScan: 0,
+        notDecided: 0,
+        repositories: [repositoriesFixture[1]!],
+      },
+      sla: {
+        ...makeRun().sla,
+        outcome: "insufficient_evidence",
+        coverage: "complete",
+        coverageReasons: [],
+        missingParameters: [],
+        inScopeRepositories: 1,
+        monitoredRecentRepositories: 0,
+        openCritical: 0,
+        openHigh: 0,
+        overdueCritical: 0,
+        overdueHigh: 0,
+        ignoredCount: 0,
+        ignoredCritical: 0,
+        ignoredHigh: 0,
+        openFindings: [],
+        ignoredIssues: [],
+      },
+    }),
+  });
+  await page.goto("/snyk");
+  await expect(testsRegion).not.toContainText(/No open critical or high findings/i);
+  await expect(findingsRegion).not.toContainText(/No open critical or high findings/i);
+  await expect(findingsRegion.getByText("None", { exact: true })).toHaveCount(0);
+  await expect(findingsRegion).toContainText("Not evaluated");
+
+  // 3. Partial /issues 403 while targets/projects succeeded: RepositoriesTable shows "Not available" (never "None").
+  const cleanZeroCountsRepo: SnykRepositoryStatus = {
+    ...repositoriesFixture[0]!,
+    openCritical: 0,
+    openHigh: 0,
+    openMedium: 0,
+    openLow: 0,
+    ignoredCount: 0,
+  };
+  state = makeConnection({
+    health: "degraded",
+    healthCoverageReason: "missing_permission",
+    permissions: [
+      { ...defaultPermissions[0]!, granted: true },
+      { ...defaultPermissions[1]!, granted: true },
+      { ...defaultPermissions[2]!, granted: false },
+    ],
+    latestRun: makeRun({
+      outcome: "insufficient_evidence",
+      complete: false,
+      failure: null,
+      tests: [
+        {
+          ruleId: "snyk.repositories-monitored",
+          title: "In-scope repositories actively scanned by Snyk",
+          outcome: "passed",
+          coverage: "complete",
+          coverageReasons: [],
+          missingParameters: [],
+          checkId: "snyk-monitored-ok",
+        },
+        {
+          ruleId: "snyk.critical-high-within-sla",
+          title: "Critical and high Snyk findings fixed within deadline",
+          outcome: "insufficient_evidence",
+          coverage: "partial",
+          coverageReasons: ["missing_permission"],
+          missingParameters: [],
+          checkId: "snyk-sla-403",
+        },
+      ],
+      monitored: {
+        ...makeRun().monitored,
+        outcome: "passed",
+        coverage: "complete",
+        coverageReasons: [],
+        missingParameters: [],
+        inScopeRepositories: 1,
+        monitoredRecent: 1,
+        neverScanned: 0,
+        staleScan: 0,
+        notDecided: 0,
+        repositories: [cleanZeroCountsRepo],
+      },
+      sla: {
+        ...makeRun().sla,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["missing_permission"],
+        missingParameters: [],
+        inScopeRepositories: 1,
+        monitoredRecentRepositories: 1,
+        openCritical: 0,
+        openHigh: 0,
+        overdueCritical: 0,
+        overdueHigh: 0,
+        ignoredCount: 0,
+        openFindings: [],
+        ignoredIssues: [],
+      },
+    }),
+  });
+  await page.goto("/snyk");
+  const repoTable = reposRegion.getByRole("table", { name: "Snyk scanned repositories" });
+  await expect(repoTable).toContainText("Not available");
+  await expect(repoTable.getByText("None", { exact: true })).toHaveCount(0);
+  await expect(findingsRegion).not.toContainText(/No open critical or high findings/i);
+
+  // 4. Partial /targets or /projects failure with SCM-discovered expected repos: never show "0 of 2", "No active projects", or "Never".
+  const undecidedRepo = (name: string): SnykRepositoryStatus => ({
+    canonicalKey: name,
+    displayName: name,
+    webUrl: `https://github.com/${name}`,
+    scmProvider: "github",
+    orgIds: [],
+    targetIds: [],
+    activeProjects: 0,
+    inactiveProjects: 0,
+    lastScannedAt: null,
+    openCritical: 0,
+    openHigh: 0,
+    openMedium: 0,
+    openLow: 0,
+    ignoredCount: 0,
+    standing: "not_decided",
+    outcome: "insufficient_evidence",
+    reason: "Target listing failed.",
+  });
+  state = makeConnection({
+    health: "degraded",
+    healthCoverageReason: "missing_permission",
+    latestRun: makeRun({
+      outcome: "insufficient_evidence",
+      complete: false,
+      failure: null,
+      tests: [
+        {
+          ruleId: "snyk.repositories-monitored",
+          title: "In-scope repositories actively scanned by Snyk",
+          outcome: "insufficient_evidence",
+          coverage: "partial",
+          coverageReasons: ["missing_permission"],
+          missingParameters: [],
+          checkId: "snyk-monitored-partial",
+        },
+        {
+          ruleId: "snyk.critical-high-within-sla",
+          title: "Critical and high Snyk findings fixed within deadline",
+          outcome: "insufficient_evidence",
+          coverage: "partial",
+          coverageReasons: ["missing_permission"],
+          missingParameters: [],
+          checkId: "snyk-sla-partial",
+        },
+      ],
+      monitored: {
+        ...makeRun().monitored,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["missing_permission"],
+        missingParameters: [],
+        inScopeRepositories: 2,
+        monitoredRecent: 0,
+        neverScanned: 0,
+        staleScan: 0,
+        notDecided: 2,
+        repositories: [undecidedRepo("northwind/payments-api"), undecidedRepo("northwind/ledger-worker")],
+      },
+      sla: {
+        ...makeRun().sla,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["missing_permission"],
+        missingParameters: [],
+        inScopeRepositories: 2,
+        monitoredRecentRepositories: 0,
+        openCritical: 0,
+        openHigh: 0,
+        overdueCritical: 0,
+        overdueHigh: 0,
+        ignoredCount: 0,
+        openFindings: [],
+        ignoredIssues: [],
+      },
+    }),
+  });
+  await page.goto("/snyk");
+  await expect(testsRegion).not.toContainText("0 of 2");
+  await expect(reposRegion).not.toContainText("0 of 2");
+  await expect(reposRegion).toContainText("Not evaluated");
+  await expect(repoTable).not.toContainText("No active projects");
+  await expect(repoTable.getByText("Never", { exact: true })).toHaveCount(0);
+  await expect(repoTable.getByText("None", { exact: true })).toHaveCount(0);
+  await expect(repoTable).toContainText("Not available");
+
+  // 5. Unset scan_window_days with actively scanned repo + per-rule slaScanWindowDays difference: never show "0 of 1".
+  const undecidedScannedRepo: SnykRepositoryStatus = {
+    ...cleanZeroCountsRepo,
+    standing: "not_decided",
+    outcome: "insufficient_evidence",
+    reason: "Scan freshness window is not set.",
+  };
+  state = makeConnection({
+    health: "verified",
+    healthCoverageReason: null,
+    parameters: {
+      scanWindowDays: null,
+      slaScanWindowDays: 14,
+      criticalDays: 7,
+      highDays: 14,
+      inScopeRepositories: [],
+      slaInScopeRepositories: [],
+    },
+    latestRun: makeRun({
+      outcome: "insufficient_evidence",
+      complete: true,
+      failure: null,
+      tests: [
+        {
+          ruleId: "snyk.repositories-monitored",
+          title: "In-scope repositories actively scanned by Snyk",
+          outcome: "insufficient_evidence",
+          coverage: "partial",
+          coverageReasons: ["setting_not_set"],
+          missingParameters: ["scan_window_days"],
+          checkId: "snyk-monitored-unset-window",
+        },
+        {
+          ruleId: "snyk.critical-high-within-sla",
+          title: "Critical and high Snyk findings fixed within deadline",
+          outcome: "passed",
+          coverage: "complete",
+          coverageReasons: [],
+          missingParameters: [],
+          checkId: "snyk-sla-14d",
+        },
+      ],
+      monitored: {
+        ...makeRun().monitored,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        missingParameters: ["scan_window_days"],
+        inScopeRepositories: 1,
+        monitoredRecent: 0,
+        neverScanned: 0,
+        staleScan: 0,
+        notDecided: 1,
+        repositories: [undecidedScannedRepo],
+      },
+      sla: {
+        ...makeRun().sla,
+        outcome: "passed",
+        coverage: "complete",
+        coverageReasons: [],
+        missingParameters: [],
+        inScopeRepositories: 1,
+        monitoredRecentRepositories: 1,
+        openCritical: 0,
+        openHigh: 0,
+        overdueCritical: 0,
+        overdueHigh: 0,
+        ignoredCount: 0,
+        openFindings: [],
+        ignoredIssues: [],
+      },
+    }),
+  });
+  await page.goto("/snyk");
+  await expect(testsRegion).not.toContainText("0 of 1");
+  await expect(reposRegion).not.toContainText("0 of 1");
+  await expect(reposRegion).toContainText("Scan window not set");
+  await expect(findingsRegion).toContainText("14 days");
+
+  // 6. Zero repositories in scope (complete listing): never claim clean findings or 0 of 0.
+  state = makeConnection({
+    health: "verified",
+    healthCoverageReason: null,
+    latestRun: makeRun({
+      outcome: "insufficient_evidence",
+      complete: true,
+      failure: null,
+      tests: [
+        {
+          ruleId: "snyk.repositories-monitored",
+          title: "In-scope repositories actively scanned by Snyk",
+          outcome: "insufficient_evidence",
+          coverage: "complete",
+          coverageReasons: [],
+          missingParameters: [],
+          checkId: "snyk-monitored-empty",
+        },
+        {
+          ruleId: "snyk.critical-high-within-sla",
+          title: "Critical and high Snyk findings fixed within deadline",
+          outcome: "insufficient_evidence",
+          coverage: "complete",
+          coverageReasons: [],
+          missingParameters: [],
+          checkId: "snyk-sla-empty",
+        },
+      ],
+      monitored: {
+        ...makeRun().monitored,
+        outcome: "insufficient_evidence",
+        coverage: "complete",
+        coverageReasons: [],
+        missingParameters: [],
+        inScopeRepositories: 0,
+        monitoredRecent: 0,
+        neverScanned: 0,
+        staleScan: 0,
+        notDecided: 0,
+        repositories: [],
+      },
+      sla: {
+        ...makeRun().sla,
+        outcome: "insufficient_evidence",
+        coverage: "complete",
+        coverageReasons: [],
+        missingParameters: [],
+        inScopeRepositories: 0,
+        monitoredRecentRepositories: 0,
+        openCritical: 0,
+        openHigh: 0,
+        overdueCritical: 0,
+        overdueHigh: 0,
+        ignoredCount: 0,
+        openFindings: [],
+        ignoredIssues: [],
+      },
+    }),
+  });
+  await page.goto("/snyk");
+  await expect(testsRegion).not.toContainText("0 of 0");
+  await expect(reposRegion).not.toContainText("0 of 0");
+  await expect(findingsRegion).not.toContainText(/No open critical or high findings/i);
+  await expect(findingsRegion.getByText("None", { exact: true })).toHaveCount(0);
+  await expect(findingsRegion).toContainText("No repositories in scope");
+});
+
 test("Run now returns 202 while running, polls until complete, and transitions to Run again", async ({ page }) => {
   const interval = 15_000;
   await page.clock.install();
@@ -745,10 +1250,10 @@ test("handles 409 conflicts, schedule dialog error recovery, save and disable sc
   ]);
 });
 
-test("handles 500 with Retry, 403 unavailable with no actions, and 401 session expiry on reads and mutations", async ({ page }) => {
+test("handles 500 with Retry, refetch 500 retaining data, 403 unavailable with no actions, and 401 session expiry on reads and mutations", async ({ page }) => {
   await mockSession(page, operator);
   let status = 500;
-  let runReturns401 = false;
+  let runStatus: 202 | 401 | 409 = 202;
   await page.route(connectionPath, (route) => {
     if (status === 500) return route.fulfill({ status: 500, json: { error: "internal" } });
     if (status === 403) return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
@@ -756,7 +1261,8 @@ test("handles 500 with Retry, 403 unavailable with no actions, and 401 session e
     return route.fulfill({ json: makeConnection() });
   });
   await page.route("**/api/connectors/snyk/runs", (route) => {
-    if (runReturns401) return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    if (runStatus === 401) return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    if (runStatus === 409) return route.fulfill({ status: 409, json: { error: "snyk_run_in_progress" } });
     return route.fulfill({ status: 202, json: makeConnection({ running: true }) });
   });
 
@@ -768,13 +1274,29 @@ test("handles 500 with Retry, 403 unavailable with no actions, and 401 session e
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
 
+  // Background refetch failure (500) keeps already-loaded data visible under the warning refresh banner with Retry.
+  status = 500;
+  runStatus = 409;
+  await page.getByRole("button", { name: "Run again", exact: true }).click();
+  await expect(notifications(page).getByText(/already in progress/i)).toBeVisible();
+  await dismissToasts(page);
+  const refreshBanner = page.getByRole("status").filter({ hasText: /could not be refreshed/i });
+  await expect(refreshBanner).toBeVisible();
+  await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Scanned repositories" })).toContainText("northwind/payments-api");
+
+  status = 200;
+  await refreshBanner.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(refreshBanner).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
+
   // 401 on mutation routes cleanly to sign-in.
-  runReturns401 = true;
+  runStatus = 401;
   await page.getByRole("button", { name: "Run again", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: /^Sign in/ })).toBeVisible();
 
   // 403 unavailable: zero Retry and zero action buttons.
-  runReturns401 = false;
+  runStatus = 202;
   status = 403;
   await page.goto("/snyk");
   await expect(page.getByRole("heading", { name: /unavailable/i })).toBeVisible();

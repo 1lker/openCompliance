@@ -732,6 +732,17 @@ fn canonical_page_key(url: &Url) -> String {
     canonical.into()
 }
 
+fn has_unsafe_path_component(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    lower.contains("%2e")
+        || lower.contains("%2f")
+        || lower.contains("%5c")
+        || lower.contains("%00")
+        || path
+            .split('/')
+            .any(|segment| segment == "." || segment == "..")
+}
+
 #[cfg(any(test, feature = "test-support"))]
 fn is_loopback_test_origin(url: &Url) -> bool {
     if !matches!(url.scheme(), "http" | "https")
@@ -865,7 +876,9 @@ impl SnykClient {
     }
 
     /// Resolves a JSON:API `links.next` URL against the configured origin, enforcing strict
-    /// same-origin and `/rest/` path containment and re-attaching `version=2024-10-15` if absent.
+    /// same-origin, exact endpoint path identity (rejecting traversal and percent-encoded path
+    /// separators), and `version=2024-10-15` integrity (rejecting downgraded, blank, or duplicated
+    /// `version` parameters, and attaching `version=2024-10-15` once when omitted).
     pub(crate) fn resolve_next_link(
         &self,
         current_page_url: &Url,
@@ -878,6 +891,11 @@ impl SnykClient {
                 .bytes()
                 .any(|byte| byte < 0x20 || byte == 0x7f || byte == b'\\')
         {
+            return Err(SourceError::InvalidResponse);
+        }
+
+        let raw_path_part = raw.split(['?', '#']).next().unwrap_or("");
+        if has_unsafe_path_component(raw_path_part) {
             return Err(SourceError::InvalidResponse);
         }
 
@@ -939,14 +957,28 @@ impl SnykClient {
             }
         }
 
+        if has_unsafe_path_component(resolved.path())
+            || resolved.path() != current_page_url.path()
+        {
+            return Err(SourceError::InvalidResponse);
+        }
+
         resolved.set_fragment(None);
-        let has_valid_version = resolved
-            .query_pairs()
-            .any(|(key, value)| key == "version" && !value.trim().is_empty());
-        if !has_valid_version {
+        let mut version_count = 0usize;
+        for (key, value) in resolved.query_pairs() {
+            if key.eq_ignore_ascii_case("version") {
+                if key != "version" || value != API_VERSION {
+                    return Err(SourceError::InvalidResponse);
+                }
+                version_count += 1;
+                if version_count > 1 {
+                    return Err(SourceError::InvalidResponse);
+                }
+            }
+        }
+        if version_count == 0 {
             let kept_pairs: Vec<(String, String)> = resolved
                 .query_pairs()
-                .filter(|(key, _)| key != "version")
                 .map(|(key, value)| (key.into_owned(), value.into_owned()))
                 .collect();
             let mut query = resolved.query_pairs_mut();

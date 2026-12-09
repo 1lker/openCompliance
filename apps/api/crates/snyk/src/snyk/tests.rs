@@ -12,8 +12,8 @@ use tokio::time::Instant;
 use super::{
     Config, Failure, collect_with_settings,
     model::{
-        ExpectedRepository, Inputs, Region, SnykIssue, SnykOrg, SnykParameters, SnykProject,
-        SnykTarget,
+        ExpectedRepository, Inputs, OrgObservationError, Region, SnykIssue, SnykOrg,
+        SnykParameters, SnykProject, SnykTarget, SourceError,
     },
     routes::{CREDENTIAL_SOURCE_HINT, PERMISSION_PURPOSES},
     rules::{
@@ -26,8 +26,8 @@ use super::{
     },
     test_support::{
         API_TOKEN, FakeSnyk, IGNORE_TRAIL_ID, ISSUE_CRIT_IGNORED_ID, ISSUE_CRIT_OVERDUE_ID,
-        ISSUE_HIGH_OVERDUE_ID, ORG_NORTHWIND_ID, PROJECT_PAYMENTS_NPM_ID, TARGET_PAYMENTS_ID,
-        UNKNOWN_SECRET_SENTINEL, token_file,
+        ISSUE_HIGH_OVERDUE_ID, ORG_NORTHWIND_ID, ORG_PLATFORM_ID, PROJECT_PAYMENTS_NPM_ID,
+        TARGET_PAYMENTS_ID, UNKNOWN_SECRET_SENTINEL, token_file,
     },
 };
 use crate::{
@@ -703,7 +703,8 @@ fn edge_cases_future_clock_skew_orphan_project_and_scm_expected_repo_missing() {
     assert_eq!(sla.open_findings[0].age_days, 0);
     assert!(!sla.open_findings[0].overdue);
 
-    // Orphan project ID on an issue MUST record PaginationGap and never falsely pass SLA!
+    // Orphan project ID on an issue MUST record PaginationGap, disable feed auto-closure, and
+    // never falsely pass SLA!
     let mut orphan_inputs = future_inputs.clone();
     orphan_inputs.issues[0].scan_item_id = "99999999-2222-4333-8444-555555555599".to_owned();
     let orphan_sla = assess_sla(&orphan_inputs);
@@ -711,6 +712,19 @@ fn edge_cases_future_clock_skew_orphan_project_and_scm_expected_repo_missing() {
     assert_eq!(orphan_sla.orphan_issue_count, 1);
     assert_eq!(orphan_sla.coverage, CoverageState::Partial);
     assert_eq!(orphan_sla.coverage_reasons, vec![CoverageReason::PaginationGap]);
+    assert!(orphan_inputs.all_listings_complete());
+    assert!(
+        !scan_complete_for_feed(&orphan_inputs, None),
+        "orphan active-project issue must block complete-scan vulnerability auto-closure"
+    );
+
+    // Orphan target ID on an active project referenced by an open issue must also disable feed
+    // auto-closure.
+    let mut orphan_target_inputs = future_inputs.clone();
+    orphan_target_inputs.projects[0].target_id = None;
+    let orphan_target_sla = assess_sla(&orphan_target_inputs);
+    assert_eq!(orphan_target_sla.orphan_issue_count, 1);
+    assert!(!scan_complete_for_feed(&orphan_target_inputs, None));
 
     // Missing expected SCM repo fails Monitored as NeverScanned.
     let mut missing_scm = future_inputs;
@@ -975,4 +989,387 @@ async fn zero_secret_leakage_and_catalog_hygiene() {
     assert!(combined_purposes.contains("org.project.snapshot.read"));
     assert!(combined_purposes.contains("Group Viewer"));
     assert!(combined_purposes.contains("Organization Collaborator"));
+}
+
+#[tokio::test]
+async fn empty_orgs_with_scm_or_override_repos_stays_insufficient_evidence_and_replays() {
+    let fake = FakeSnyk::start().await;
+    fake.empty_orgs();
+    let (_dir, path) = token_file();
+    let config = Config::with_origin_for_test("northwind", Region::Us01, None, fake.origin, path);
+
+    let scm_repos = vec![ExpectedRepository {
+        provider: "github".to_owned(),
+        canonical_slug: "northwind/payments-api".to_owned(),
+        display_name: "Northwind/Payments-API".to_owned(),
+        web_url: Some("https://github.com/Northwind/Payments-API".to_owned()),
+    }];
+
+    for (label, expected, settings) in [
+        (
+            "scm_with_window",
+            scm_repos.clone(),
+            configured_settings(Some(7), Some(14), Some(30), None),
+        ),
+        (
+            "scm_without_window",
+            scm_repos,
+            configured_settings(None, None, None, None),
+        ),
+        (
+            "override_with_window",
+            Vec::new(),
+            configured_settings(Some(7), Some(14), Some(30), Some(vec!["northwind/payments-api"])),
+        ),
+    ] {
+        let collected =
+            collect_with_settings(&config, expected, &settings, default_test_deadline()).await;
+        assert_eq!(collected.failure, None, "{label}");
+        assert!(collected.receipt.inputs.orgs.is_empty(), "{label}");
+        assert!(!collected.receipt.inputs.targets_complete(), "{label}");
+        assert!(!collected.receipt.inputs.projects_complete(), "{label}");
+        assert!(!collected.receipt.inputs.issues_complete(), "{label}");
+        assert!(
+            !scan_complete_for_feed(&collected.receipt.inputs, collected.failure),
+            "{label}"
+        );
+        assert_eq!(
+            collected.receipt.monitored.outcome,
+            Outcome::InsufficientEvidence,
+            "{label}: zero accessible orgs must never fail as NeverScanned"
+        );
+        assert_eq!(collected.receipt.monitored.never_scanned, 0, "{label}");
+        assert_eq!(collected.receipt.monitored.not_decided, 1, "{label}");
+        assert_eq!(
+            collected.receipt.monitored.repositories[0].standing,
+            RepositoryStanding::NotDecided,
+            "{label}"
+        );
+        assert_eq!(
+            collected.receipt.sla.outcome,
+            Outcome::InsufficientEvidence,
+            "{label}"
+        );
+        assert_eq!(
+            collected.receipt.replay(),
+            Some((Outcome::InsufficientEvidence, Outcome::InsufficientEvidence)),
+            "{label}"
+        );
+
+        let mon_check = monitored_result(
+            "northwind",
+            &collected.receipt.inputs,
+            &collected.receipt.monitored,
+            &collected.monitored_settings,
+            collected.started_at,
+        );
+        let sla_check = sla_result(
+            "northwind",
+            &collected.receipt.inputs,
+            &collected.receipt.sla,
+            &collected.sla_settings,
+            collected.started_at,
+        );
+        verify_portable_round_trip("northwind", &mon_check, ContractOutcome::InsufficientEvidence);
+        verify_portable_round_trip("northwind", &sla_check, ContractOutcome::InsufficientEvidence);
+    }
+}
+
+#[test]
+fn multi_org_empty_target_stays_not_decided_when_another_org_targets_or_orgs_failed() {
+    let now = Utc::now();
+    let settings = configured_settings(Some(7), Some(14), Some(30), None);
+    let base_inputs = Inputs {
+        region: Region::Us01,
+        configured_org_id: None,
+        observed_at: now,
+        parameters: settings.parameters(),
+        expected_repositories: vec![ExpectedRepository {
+            provider: "github".to_owned(),
+            canonical_slug: "northwind/payments-api".to_owned(),
+            display_name: "Northwind/Payments-API".to_owned(),
+            web_url: Some("https://github.com/Northwind/Payments-API".to_owned()),
+        }],
+        missing_permissions: Vec::new(),
+        orgs_error: None,
+        orgs: vec![
+            SnykOrg {
+                id: ORG_NORTHWIND_ID.to_owned(),
+                name: "Northwind".to_owned(),
+                slug: Some("northwind".to_owned()),
+                group_id: None,
+                is_personal: false,
+            },
+            SnykOrg {
+                id: ORG_PLATFORM_ID.to_owned(),
+                name: "Platform".to_owned(),
+                slug: Some("platform".to_owned()),
+                group_id: None,
+                is_personal: false,
+            },
+        ],
+        targets: vec![SnykTarget {
+            id: TARGET_PAYMENTS_ID.to_owned(),
+            org_id: ORG_NORTHWIND_ID.to_owned(),
+            display_name: "Northwind/Payments-API".to_owned(),
+            url: Some("https://github.com/Northwind/Payments-API".to_owned()),
+            is_private: true,
+            integration_type: Some("github-cloud-app".to_owned()),
+            created_at: Some(now - ChronoDuration::days(30)),
+        }],
+        projects: Vec::new(),
+        issues: Vec::new(),
+        org_errors: vec![OrgObservationError {
+            org_id: ORG_PLATFORM_ID.to_owned(),
+            targets_error: Some(SourceError::RateLimited),
+            projects_error: None,
+            issues_error: None,
+        }],
+    };
+
+    // Case 1: Org A has empty target (projects_error: None), Org B has targets_error = RateLimited.
+    let receipt_targets_err = Receipt::new(base_inputs.clone());
+    assert_eq!(
+        receipt_targets_err.monitored.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(receipt_targets_err.monitored.never_scanned, 0);
+    assert_eq!(receipt_targets_err.monitored.not_decided, 1);
+    assert_eq!(
+        receipt_targets_err.monitored.repositories[0].standing,
+        RepositoryStanding::NotDecided
+    );
+    assert_eq!(receipt_targets_err.sla.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        receipt_targets_err.replay(),
+        Some((Outcome::InsufficientEvidence, Outcome::InsufficientEvidence))
+    );
+    let mon_check = monitored_result(
+        "northwind",
+        &receipt_targets_err.inputs,
+        &receipt_targets_err.monitored,
+        &settings.monitored,
+        now,
+    );
+    let sla_check = sla_result(
+        "northwind",
+        &receipt_targets_err.inputs,
+        &receipt_targets_err.sla,
+        &settings.sla,
+        now,
+    );
+    verify_portable_round_trip("northwind", &mon_check, ContractOutcome::InsufficientEvidence);
+    verify_portable_round_trip("northwind", &sla_check, ContractOutcome::InsufficientEvidence);
+
+    // Case 2: Page 2 of `/orgs` failed (`orgs_error = PaginationGap`), so another org may hold an
+    // active project for the same repository.
+    let mut orgs_gap = base_inputs;
+    orgs_gap.orgs_error = Some(SourceError::PaginationGap);
+    orgs_gap.org_errors.clear();
+    let receipt_orgs_gap = Receipt::new(orgs_gap);
+    assert_eq!(
+        receipt_orgs_gap.monitored.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(receipt_orgs_gap.monitored.never_scanned, 0);
+    assert_eq!(receipt_orgs_gap.monitored.not_decided, 1);
+    assert_eq!(
+        receipt_orgs_gap.monitored.repositories[0].standing,
+        RepositoryStanding::NotDecided
+    );
+    let mon_gap = monitored_result(
+        "northwind",
+        &receipt_orgs_gap.inputs,
+        &receipt_orgs_gap.monitored,
+        &settings.monitored,
+        now,
+    );
+    verify_portable_round_trip("northwind", &mon_gap, ContractOutcome::InsufficientEvidence);
+}
+
+#[tokio::test]
+async fn forged_portable_bundle_with_in_scope_override_count_mismatch_is_rejected() {
+    let fake = FakeSnyk::start().await;
+    fake.scanned_and_clean();
+    let (_dir, path) = token_file();
+    let config = Config::with_origin_for_test("northwind", Region::Us01, None, fake.origin, path);
+    let settings = configured_settings(
+        Some(7),
+        Some(14),
+        Some(30),
+        Some(vec!["northwind/payments-api", "northwind/web-app"]),
+    );
+    let collected =
+        collect_with_settings(&config, Vec::new(), &settings, default_test_deadline()).await;
+    assert_eq!(collected.receipt.monitored.outcome, Outcome::Passed);
+    assert_eq!(collected.receipt.monitored.in_scope_repositories, 2);
+    assert_eq!(collected.receipt.sla.outcome, Outcome::Passed);
+
+    let mon_check = monitored_result(
+        "northwind",
+        &collected.receipt.inputs,
+        &collected.receipt.monitored,
+        &collected.monitored_settings,
+        collected.started_at,
+    );
+    let sla_check = sla_result(
+        "northwind",
+        &collected.receipt.inputs,
+        &collected.receipt.sla,
+        &collected.sla_settings,
+        collected.started_at,
+    );
+    verify_portable_round_trip("northwind", &mon_check, ContractOutcome::Passed);
+    verify_portable_round_trip("northwind", &sla_check, ContractOutcome::Passed);
+
+    // Forge judged.inScope = 1 while settings.in_scope_repositories still declares 2 repositories.
+    let forged_mon = readdressed_bundle("northwind", &mon_check, |doc| {
+        doc["judged"]["inScope"] = json!(1);
+        doc["judged"]["activeWithScan"] = json!(1);
+    });
+    assert!(
+        forged_mon.replay_judged(RULES, &JUDGES).is_err(),
+        "forged monitored bundle dropping an operator in_scope_repositories entry must be rejected"
+    );
+
+    let forged_sla = readdressed_bundle("northwind", &sla_check, |doc| {
+        doc["judged"]["monitored"]["inScope"] = json!(1);
+        doc["judged"]["monitored"]["activeWithScan"] = json!(1);
+    });
+    assert!(
+        forged_sla.replay_judged(RULES, &JUDGES).is_err(),
+        "forged SLA bundle dropping an operator in_scope_repositories entry must be rejected"
+    );
+}
+
+#[test]
+fn exact_deadline_and_scan_window_boundaries() {
+    let now = Utc::now();
+    let settings = configured_settings(Some(7), Some(14), Some(30), None);
+    let make_inputs = |scan_age: ChronoDuration, critical_age: ChronoDuration| Inputs {
+        region: Region::Us01,
+        configured_org_id: None,
+        observed_at: now,
+        parameters: settings.parameters(),
+        expected_repositories: Vec::new(),
+        missing_permissions: Vec::new(),
+        orgs_error: None,
+        orgs: vec![SnykOrg {
+            id: ORG_NORTHWIND_ID.to_owned(),
+            name: "Northwind".to_owned(),
+            slug: Some("northwind".to_owned()),
+            group_id: None,
+            is_personal: false,
+        }],
+        targets: vec![SnykTarget {
+            id: TARGET_PAYMENTS_ID.to_owned(),
+            org_id: ORG_NORTHWIND_ID.to_owned(),
+            display_name: "Northwind/Payments-API".to_owned(),
+            url: Some("https://github.com/Northwind/Payments-API".to_owned()),
+            is_private: true,
+            integration_type: Some("github-cloud-app".to_owned()),
+            created_at: Some(now - ChronoDuration::days(60)),
+        }],
+        projects: vec![SnykProject {
+            id: PROJECT_PAYMENTS_NPM_ID.to_owned(),
+            org_id: ORG_NORTHWIND_ID.to_owned(),
+            target_id: Some(TARGET_PAYMENTS_ID.to_owned()),
+            name: "Northwind/Payments-API:package.json".to_owned(),
+            status: "active".to_owned(),
+            project_type: Some("npm".to_owned()),
+            origin: Some("github-cloud-app".to_owned()),
+            target_file: Some("package.json".to_owned()),
+            target_reference: Some("main".to_owned()),
+            recurring_test_frequency: Some("daily".to_owned()),
+            created_at: Some(now - ChronoDuration::days(60)),
+            last_scanned_at: Some(now - scan_age),
+            issue_counts_updated_at: Some(now - scan_age),
+            dependency_total_updated_at: None,
+            cli_monitored_at: None,
+        }],
+        issues: vec![SnykIssue {
+            id: ISSUE_CRIT_OVERDUE_ID.to_owned(),
+            org_id: ORG_NORTHWIND_ID.to_owned(),
+            key: "SNYK-JS-BOUNDARY-1".to_owned(),
+            title: "Boundary critical issue".to_owned(),
+            description: None,
+            issue_type: Some("package_vulnerability".to_owned()),
+            effective_severity_level: "critical".to_owned(),
+            status: "open".to_owned(),
+            ignored: false,
+            ignore_id: None,
+            created_at: now - critical_age,
+            updated_at: Some(now),
+            project_status: Some("active".to_owned()),
+            scan_item_id: PROJECT_PAYMENTS_NPM_ID.to_owned(),
+            scan_item_type: "project".to_owned(),
+            problems: Vec::new(),
+            severities: Vec::new(),
+            fix_available: true,
+        }],
+        org_errors: Vec::new(),
+    };
+
+    // Exact scan_window_days (7d) and exact critical_days (14d) MUST PASS.
+    let exact = Receipt::new(make_inputs(ChronoDuration::days(7), ChronoDuration::days(14)));
+    assert_eq!(exact.monitored.outcome, Outcome::Passed);
+    assert_eq!(exact.monitored.monitored_recent, 1);
+    assert_eq!(exact.monitored.stale_scan, 0);
+    assert_eq!(exact.sla.outcome, Outcome::Passed);
+    assert_eq!(exact.sla.overdue_critical, 0);
+    verify_portable_round_trip(
+        "northwind",
+        &monitored_result("northwind", &exact.inputs, &exact.monitored, &settings.monitored, now),
+        ContractOutcome::Passed,
+    );
+    verify_portable_round_trip(
+        "northwind",
+        &sla_result("northwind", &exact.inputs, &exact.sla, &settings.sla, now),
+        ContractOutcome::Passed,
+    );
+
+    // 1 second past scan_window_days -> StaleScan (InsufficientEvidence on both rules).
+    let stale_by_1s = Receipt::new(make_inputs(
+        ChronoDuration::days(7) + ChronoDuration::seconds(1),
+        ChronoDuration::days(14),
+    ));
+    assert_eq!(stale_by_1s.monitored.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(stale_by_1s.monitored.stale_scan, 1);
+    assert_eq!(stale_by_1s.sla.outcome, Outcome::InsufficientEvidence);
+    verify_portable_round_trip(
+        "northwind",
+        &monitored_result(
+            "northwind",
+            &stale_by_1s.inputs,
+            &stale_by_1s.monitored,
+            &settings.monitored,
+            now,
+        ),
+        ContractOutcome::InsufficientEvidence,
+    );
+    verify_portable_round_trip(
+        "northwind",
+        &sla_result("northwind", &stale_by_1s.inputs, &stale_by_1s.sla, &settings.sla, now),
+        ContractOutcome::InsufficientEvidence,
+    );
+
+    // 1 second past critical_days -> Failed on SLA, Passed on Monitored.
+    let overdue_by_1s = Receipt::new(make_inputs(
+        ChronoDuration::days(7),
+        ChronoDuration::days(14) + ChronoDuration::seconds(1),
+    ));
+    assert_eq!(overdue_by_1s.monitored.outcome, Outcome::Passed);
+    assert_eq!(overdue_by_1s.sla.outcome, Outcome::Failed);
+    assert_eq!(overdue_by_1s.sla.overdue_critical, 1);
+    verify_portable_round_trip(
+        "northwind",
+        &sla_result(
+            "northwind",
+            &overdue_by_1s.inputs,
+            &overdue_by_1s.sla,
+            &settings.sla,
+            now,
+        ),
+        ContractOutcome::Failed,
+    );
 }

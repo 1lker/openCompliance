@@ -18,7 +18,7 @@ use crate::{
     aws_connector, azure, azure_devops, bamboohr, bitbucket, cloudflare,
     connector_contract::{Provider, health},
     connector_inventory::{
-        Bootstrap, Connector, SecretProblem, SecretReference, describe,
+        Bootstrap, Connector, SecretProblem, SecretReference, describe, lock_provider,
         secret_reference::{self, ReferenceError},
         store,
     },
@@ -1495,6 +1495,11 @@ async fn set_connected(
     } else {
         if !connected && device_roster::is_provider(bootstrap.provider) {
             device_roster::lock(&mut tx, &member.workspace_id, bootstrap.provider)
+                .await
+                .map_err(errors::database_unavailable)?;
+        }
+        if !connected && bootstrap.provider == Provider::Snyk {
+            lock_provider(&mut tx, &member.workspace_id, bootstrap.provider)
                 .await
                 .map_err(errors::database_unavailable)?;
         }

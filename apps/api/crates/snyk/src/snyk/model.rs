@@ -144,9 +144,8 @@ pub fn parse_org_id(value: &str) -> Option<String> {
 }
 
 /// Why reading Snyk failed or stopped early. Never contains tokens or secret paths.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[schema(as = SnykSourceError)]
 pub enum SourceError {
     /// The API token file could not be read, is not a regular file, exceeds 64 KiB, or holds no
     /// usable token.
@@ -527,8 +526,11 @@ impl Inputs {
     }
 
     /// Whether every accessible organization's targets listing completed with zero errors.
+    /// Returns `false` when Snyk returned zero accessible organizations (`orgs.is_empty()`),
+    /// because no `/targets` listing was executed.
     pub fn targets_complete(&self) -> bool {
-        self.orgs_error.is_none()
+        !self.orgs.is_empty()
+            && self.orgs_error.is_none()
             && self
                 .org_errors
                 .iter()
@@ -537,15 +539,19 @@ impl Inputs {
 
     /// Whether the projects listing for `org_id` completed with zero errors.
     pub fn projects_complete_for_org(&self, org_id: &str) -> bool {
-        self.org_errors
-            .iter()
-            .find(|entry| entry.org_id == org_id)
-            .is_none_or(|entry| entry.projects_error.is_none())
+        self.orgs.iter().any(|org| org.id == org_id)
+            && self
+                .org_errors
+                .iter()
+                .find(|entry| entry.org_id == org_id)
+                .is_none_or(|entry| entry.projects_error.is_none())
     }
 
     /// Whether every accessible organization's projects listing completed with zero errors.
+    /// Returns `false` when Snyk returned zero accessible organizations (`orgs.is_empty()`).
     pub fn projects_complete(&self) -> bool {
-        self.orgs_error.is_none()
+        !self.orgs.is_empty()
+            && self.orgs_error.is_none()
             && self
                 .org_errors
                 .iter()
@@ -553,8 +559,10 @@ impl Inputs {
     }
 
     /// Whether every accessible organization's issues listing completed with zero errors.
+    /// Returns `false` when Snyk returned zero accessible organizations (`orgs.is_empty()`).
     pub fn issues_complete(&self) -> bool {
-        self.orgs_error.is_none()
+        !self.orgs.is_empty()
+            && self.orgs_error.is_none()
             && self
                 .org_errors
                 .iter()

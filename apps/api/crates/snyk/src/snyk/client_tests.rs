@@ -632,6 +632,105 @@ async fn cursor_pagination_rejects_cross_origin_scheme_downgrade_and_traversal_l
 }
 
 #[tokio::test]
+async fn resolve_next_link_rejects_encoded_traversal_endpoint_jump_and_version_tampering() {
+    let prod_client = SnykClient::new(Region::Us01.api_origin()).unwrap();
+    let current = Url::parse(&format!(
+        "https://api.snyk.io/rest/orgs/{ORG_NORTHWIND_ID}/issues?version={API_VERSION}&limit=100&status=open&scan_item.type=project"
+    ))
+    .unwrap();
+
+    for bad_link in [
+        // Percent-encoded traversal & path separators.
+        format!("/rest/%2e%2e/v1/user?version={API_VERSION}"),
+        format!("/rest/%2E%2E/v1/user?version={API_VERSION}"),
+        format!("/rest/.%2e/v1/user?version={API_VERSION}"),
+        format!("/rest/orgs/{ORG_NORTHWIND_ID}/issues/%2e?version={API_VERSION}"),
+        format!("/rest/orgs/{ORG_NORTHWIND_ID}/issues%2f..%2ftargets?version={API_VERSION}"),
+        format!("/rest/orgs/{ORG_NORTHWIND_ID}/issues%5cother?version={API_VERSION}"),
+        format!("/rest/../rest/orgs/{ORG_NORTHWIND_ID}/issues?version={API_VERSION}"),
+        // Cross-endpoint and cross-org path jumps.
+        format!("/rest/orgs/{ORG_PLATFORM_ID}/targets?version={API_VERSION}"),
+        format!("/rest/orgs/{ORG_PLATFORM_ID}/issues?version={API_VERSION}"),
+        format!("/rest/orgs/{ORG_NORTHWIND_ID}/targets?version={API_VERSION}"),
+        format!("/rest/?version={API_VERSION}"),
+        format!("/orgs/{ORG_NORTHWIND_ID}/projects?starting_after=c2"),
+        // Downgraded, blank, case-variant, or duplicated version query params.
+        format!("/rest/orgs/{ORG_NORTHWIND_ID}/issues?version=2023-01-01&starting_after=c2"),
+        format!("/rest/orgs/{ORG_NORTHWIND_ID}/issues?version={API_VERSION}~beta&starting_after=c2"),
+        format!("/rest/orgs/{ORG_NORTHWIND_ID}/issues?version=&starting_after=c2"),
+        format!("/rest/orgs/{ORG_NORTHWIND_ID}/issues?version=&version={API_VERSION}&starting_after=c2"),
+        format!("/rest/orgs/{ORG_NORTHWIND_ID}/issues?version={API_VERSION}&version={API_VERSION}&starting_after=c2"),
+        format!("/rest/orgs/{ORG_NORTHWIND_ID}/issues?VERSION={API_VERSION}&starting_after=c2"),
+        "?version=2023-01-01&starting_after=c2".to_owned(),
+    ] {
+        assert_eq!(
+            prod_client.resolve_next_link(&current, &bad_link),
+            Err(SourceError::InvalidResponse),
+            "hardened next-link validation must reject `{bad_link}`"
+        );
+    }
+
+    // Valid same-endpoint query-only and relative links still resolve and preserve API_VERSION.
+    let query_only = prod_client
+        .resolve_next_link(&current, "?starting_after=cursor-2")
+        .unwrap();
+    assert_eq!(query_only.path(), current.path());
+    let query_only_versions: Vec<_> = query_only
+        .query_pairs()
+        .filter(|(k, _)| k == "version")
+        .collect();
+    assert_eq!(query_only_versions.len(), 1);
+    assert_eq!(query_only_versions[0].1, API_VERSION);
+    assert!(
+        query_only
+            .query_pairs()
+            .any(|(k, v)| k == "starting_after" && v == "cursor-2")
+    );
+
+    let missing_rest_and_version = prod_client
+        .resolve_next_link(
+            &current,
+            &format!("/orgs/{ORG_NORTHWIND_ID}/issues?starting_after=cursor-3"),
+        )
+        .unwrap();
+    assert_eq!(missing_rest_and_version.path(), current.path());
+    assert!(
+        missing_rest_and_version
+            .query_pairs()
+            .any(|(k, v)| k == "version" && v == API_VERSION)
+    );
+
+    let exact_same = prod_client
+        .resolve_next_link(
+            &current,
+            &format!("/rest/orgs/{ORG_NORTHWIND_ID}/issues?version={API_VERSION}&starting_after=cursor-4"),
+        )
+        .unwrap();
+    assert_eq!(exact_same.path(), current.path());
+
+    // End-to-end check: server attempting an endpoint jump on `/issues` is refused immediately.
+    let fake = FakeSnyk::start().await;
+    fake.clear_routes();
+    fake.clear_requests();
+    fake.set_issues(
+        ORG_NORTHWIND_ID,
+        vec![Page::ok(json_api_list(
+            Vec::new(),
+            Some(json!(format!(
+                "/rest/orgs/{ORG_PLATFORM_ID}/targets?version={API_VERSION}"
+            ))),
+        ))],
+    );
+    let client = SnykClient::new_for_test(fake.origin.clone()).unwrap();
+    let token = ApiToken::new(API_TOKEN).unwrap();
+    let listing = client
+        .list_issues(ORG_NORTHWIND_ID, &token, long_deadline())
+        .await;
+    assert_eq!(listing.error, Some(SourceError::InvalidResponse));
+    assert_eq!(fake.requests().len(), 1);
+}
+
+#[tokio::test]
 async fn cursor_pagination_detects_cycles_empty_next_links_and_later_page_errors() {
     let fake = FakeSnyk::start().await;
     let client = SnykClient::new_for_test(fake.origin.clone())

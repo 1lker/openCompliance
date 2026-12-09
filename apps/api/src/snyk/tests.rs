@@ -6,18 +6,19 @@ use axum::{
     body::{Body, to_bytes},
     http::{Method, Request, StatusCode, header},
 };
-use chrono::{Duration as ChronoDuration, Utc};
+use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use open_compliance_core::scratch_database::ScratchDatabase;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    Config, Region, claim_due,
+    Config, Region, RunError, Trigger, claim_due, claim_now, deadline,
     rules::{
         CRITICAL_DAYS, HIGH_DAYS, IN_SCOPE_REPOSITORIES, MONITORED_RULE, Outcome, Receipt,
         SCAN_WINDOW_DAYS, SLA_RULE,
     },
+    run,
     test_support::{
         API_TOKEN, FakeSnyk, IGNORE_TRAIL_ID, ISSUE_CRIT_IGNORED_ID, ISSUE_CRIT_OVERDUE_ID,
         ISSUE_CRIT_RECENT_ID, ISSUE_HIGH_OVERDUE_ID, ISSUE_INFO_ID, IssueSpec, ORG_NORTHWIND_ID,
@@ -1372,4 +1373,215 @@ async fn restored_installation_pause_blocks_manual_and_scheduled_snyk_runs() {
         assert_eq!(fake.requests().len(), 0);
     })
     .await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn snyk_first_ever_disconnect_reconnect_supersession_and_request_id_namespace() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    let fake = FakeSnyk::start().await;
+    fake.critical_and_high_past_deadline();
+    let (_dir, token_path) = token_file();
+    let config = Config::with_origin_for_test(
+        &workspace,
+        Region::Us01,
+        Some(ORG_NORTHWIND_ID),
+        fake.origin.clone(),
+        token_path,
+    );
+    let deployment = app(&pool, None).layer(Extension(config.clone()));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    configure_snyk_settings(&deployment, &operator).await;
+
+    // 1. Confirm zero `connector_inventory` rows exist yet (first-ever disconnect scenario) and
+    //    take a pre-disconnect claim (`inventory_fence == None`).
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM connector_inventory WHERE workspace_id = $1 AND provider = 'snyk'",
+            &workspace
+        )
+        .await,
+        0
+    );
+    let pre_disconnect_claim = {
+        let mut conn = pool.acquire().await.unwrap();
+        claim_now(&mut conn, &workspace)
+            .await
+            .unwrap()
+            .expect("initial claim before first disconnect")
+    };
+
+    // Hold the transaction-scoped Snyk provider lock in an open transaction, proving a concurrent
+    // first-ever HTTP disconnect blocks until the in-flight commit transaction finishes.
+    let mut lock_tx = pool.begin().await.unwrap();
+    crate::connector_inventory::lock_provider(&mut lock_tx, &workspace, Provider::Snyk)
+        .await
+        .unwrap();
+    let disconnect_dep = deployment.clone();
+    let disconnect_op = operator.clone();
+    let disconnect_handle = tokio::spawn(async move {
+        post(
+            &disconnect_dep,
+            "/api/connectors/inventory/snyk/disconnect",
+            &disconnect_op,
+            json!({}),
+        )
+        .await
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    assert!(
+        !disconnect_handle.is_finished(),
+        "first-ever Snyk disconnect must serialize on the provider advisory lock"
+    );
+    lock_tx.rollback().await.unwrap();
+    let (status, disconnect_body) = disconnect_handle.await.unwrap();
+    assert_eq!(status, StatusCode::OK, "{disconnect_body}");
+
+    // Reconnect immediately so the connector is connected again with a new inventory fence.
+    let (status, reconnect_body) = post(
+        &deployment,
+        "/api/connectors/inventory/snyk/reconnect",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reconnect_body}");
+
+    // Executing the pre-disconnect claim MUST fail with RunError::Disconnected and write zero rows!
+    let fenced_result = run(
+        &pool,
+        &config,
+        &pre_disconnect_claim,
+        deadline(),
+        Trigger::Manual,
+        Some("priya"),
+    )
+    .await;
+    assert!(
+        matches!(fenced_result, Err(RunError::Disconnected)),
+        "pre-disconnect claim must be fenced out after disconnect+reconnect, got {fenced_result:?}"
+    );
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM snyk_runs WHERE workspace_id = $1", &workspace).await,
+        0
+    );
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM connector_check_records WHERE workspace_id = $1 AND provider = 'snyk'",
+            &workspace
+        )
+        .await,
+        0
+    );
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM vulnerabilities WHERE workspace_id = $1", &workspace).await,
+        0
+    );
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM vulnerability_import_batches WHERE workspace_id = $1",
+            &workspace
+        )
+        .await,
+        0
+    );
+
+    // 2. Expired lease supersession: Claim 1 expires, Claim 2 takes over, Claim 1 is refused with
+    //    RunError::Superseded and must NOT clear Claim 2's active lease.
+    let claim_1 = {
+        let mut conn = pool.acquire().await.unwrap();
+        claim_now(&mut conn, &workspace)
+            .await
+            .unwrap()
+            .expect("claim 1")
+    };
+    sqlx::query(
+        "UPDATE snyk_check_schedules
+         SET lease_until = statement_timestamp() - interval '1 minute'
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let claim_2 = {
+        let mut conn = pool.acquire().await.unwrap();
+        claim_now(&mut conn, &workspace)
+            .await
+            .unwrap()
+            .expect("claim 2 supersedes expired claim 1")
+    };
+    let claim_2_lease: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT lease_until FROM snyk_check_schedules WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(claim_2_lease.is_some());
+
+    let superseded = run(
+        &pool,
+        &config,
+        &claim_1,
+        deadline(),
+        Trigger::Manual,
+        Some("priya"),
+    )
+    .await;
+    assert!(
+        matches!(superseded, Err(RunError::Superseded)),
+        "superseded claim must return RunError::Superseded, got {superseded:?}"
+    );
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM snyk_runs WHERE workspace_id = $1", &workspace).await,
+        0
+    );
+    let lease_after_superseded: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT lease_until FROM snyk_check_schedules WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        lease_after_superseded, claim_2_lease,
+        "superseded claim cleanup must not release the newer claim's lease"
+    );
+
+    // 3. Valid Claim 2 commits cleanly and uses the `snyk:run:` request_id namespace outside
+    //    manual CSV import valid_id space (`[a-z0-9_-]`).
+    let summary = run(
+        &pool,
+        &config,
+        &claim_2,
+        deadline(),
+        Trigger::Manual,
+        Some("priya"),
+    )
+    .await
+    .expect("active claim 2 must commit cleanly");
+    let batch_id: i64 = summary
+        .vulnerability_sync
+        .batch_id
+        .as_deref()
+        .expect("vulnerability batch created")
+        .parse()
+        .unwrap();
+    let request_id: String = sqlx::query_scalar(
+        "SELECT request_id FROM vulnerability_import_batches
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(batch_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(request_id, format!("snyk:run:{}", summary.id));
+    assert!(request_id.contains(':'));
 }

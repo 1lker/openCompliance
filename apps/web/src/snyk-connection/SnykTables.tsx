@@ -57,7 +57,7 @@ type FindingRow = {
   title: string;
   severity: string;
   repository: string;
-  projectName: string;
+  projectLabel: string | null;
   createdAt: string;
   ageDays: number | null;
   deadlineDays: number | null;
@@ -97,7 +97,20 @@ function scopeSourceText(source: SnykScopeSource): string {
   }
 }
 
-function projectCountText(repo: SnykRepositoryStatus): string {
+function formatProjectLabel(repository: string, projectName: string): string | null {
+  const trimmed = projectName.trim();
+  if (!trimmed) return null;
+  const repo = repository.trim();
+  if (repo && trimmed.toLowerCase() === repo.toLowerCase()) return null;
+  const prefix = `${repo}:`;
+  if (repo && trimmed.toLowerCase().startsWith(prefix.toLowerCase())) {
+    const suffix = trimmed.slice(prefix.length).trim();
+    return suffix || null;
+  }
+  return trimmed;
+}
+
+function projectCountText(repo: SnykRepositoryStatus, listingUnavailable: boolean): string {
   if (repo.activeProjects > 0) {
     const active = repo.activeProjects === 1 ? "1 active project" : `${repo.activeProjects} active projects`;
     return repo.inactiveProjects > 0 ? `${active} · ${repo.inactiveProjects} inactive` : active;
@@ -105,17 +118,39 @@ function projectCountText(repo: SnykRepositoryStatus): string {
   if (repo.inactiveProjects > 0) {
     return repo.inactiveProjects === 1 ? "1 inactive project" : `${repo.inactiveProjects} inactive projects`;
   }
-  return "No active projects";
+  return listingUnavailable ? "Project status not available" : "No active projects";
 }
 
-function repositoryFindingsText(repo: SnykRepositoryStatus): string {
+function narrowProjectCountText(repo: SnykRepositoryStatus, listingUnavailable: boolean): string {
+  if (repo.activeProjects > 0) {
+    return repo.activeProjects === 1 ? "1 active project" : `${repo.activeProjects} active projects`;
+  }
+  if (repo.inactiveProjects > 0) {
+    return repo.inactiveProjects === 1 ? "1 inactive project" : `${repo.inactiveProjects} inactive projects`;
+  }
+  return listingUnavailable ? "Project status not available" : "No active projects";
+}
+
+function repositoryFindingsText(repo: SnykRepositoryStatus): string | null {
   const parts: string[] = [];
   if (repo.openCritical > 0) parts.push(`${repo.openCritical} critical`);
   if (repo.openHigh > 0) parts.push(`${repo.openHigh} high`);
   if (repo.openMedium > 0) parts.push(`${repo.openMedium} medium`);
   if (repo.openLow > 0) parts.push(`${repo.openLow} low`);
   if (repo.ignoredCount > 0) parts.push(`${repo.ignoredCount} ignored`);
-  return parts.length > 0 ? parts.join(" · ") : "None";
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+function narrowRepositoryFindingsText(repo: SnykRepositoryStatus, findingsUnavailable: boolean): string | null {
+  const highPriority = repo.openCritical + repo.openHigh;
+  if (highPriority > 0) {
+    if (repo.openCritical > 0 && repo.openHigh > 0) return `${highPriority} critical/high`;
+    return repo.openCritical > 0 ? `${repo.openCritical} critical` : `${repo.openHigh} high`;
+  }
+  const lower = repo.openMedium + repo.openLow;
+  if (lower > 0) return lower === 1 ? "1 medium/low" : `${lower} medium/low`;
+  if (repo.ignoredCount > 0) return `${repo.ignoredCount} ignored`;
+  return findingsUnavailable ? "Findings not available" : null;
 }
 
 export function syncSummaryText(sync: VulnerabilityFeedSyncSummary): string {
@@ -125,6 +160,26 @@ export function syncSummaryText(sync: VulnerabilityFeedSyncSummary): string {
   if (sync.closedAsFixedCount > 0) parts.push(`${sync.closedAsFixedCount} closed`);
   if (parts.length === 0) return sync.unchangedCount > 0 ? `${sync.unchangedCount} unchanged` : "Up to date";
   return parts.join(" · ");
+}
+
+/** Whether `scan_window_days` was unset during an assessment. */
+export function hasUnsetScanWindow(assessment: { missingParameters: readonly string[] }): boolean {
+  return assessment.missingParameters.includes("scan_window_days")
+    || assessment.missingParameters.includes("scanWindowDays");
+}
+
+/** Whether open critical/high findings could not be judged because a remediation deadline parameter is unset. */
+export function hasUnsetDeadlines(sla: SnykSlaAssessment): boolean {
+  return sla.missingParameters.includes("critical_days")
+    || sla.missingParameters.includes("high_days")
+    || sla.missingParameters.includes("criticalDays")
+    || sla.missingParameters.includes("highDays")
+    || sla.openFindings.some((finding) => finding.deadlineDays === null);
+}
+
+/** Whether at least one in-scope repository lacked a recent active Snyk scan during the SLA check. */
+export function isScanCoverageIncompleteForSla(sla: SnykSlaAssessment): boolean {
+  return sla.inScopeRepositories > 0 && sla.monitoredRecentRepositories < sla.inScopeRepositories;
 }
 
 /**
@@ -145,6 +200,11 @@ export function isFindingsUnreadable(sla: SnykSlaAssessment | null): boolean {
   if (sla === null) return false;
   if (sla.coverage === "unknown") return true;
   return !hasCompleteCollection(sla) && sla.openFindings.length === 0 && sla.ignoredIssues.length === 0;
+}
+
+function sameStringList(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((value, index) => value === b[index]);
 }
 
 /** The two shipped Snyk checks with results, coverage reasons, and check links. */
@@ -225,35 +285,56 @@ export function SnykTestsTable({ rows, running }: { rows: readonly SnykTestRow[]
   );
 }
 
-function RepositoriesTable({ repositories }: { repositories: readonly SnykRepositoryStatus[] }) {
+function RepositoriesTable({
+  repositories,
+  monitoredIncomplete,
+  findingsIncomplete,
+}: {
+  repositories: readonly SnykRepositoryStatus[];
+  monitoredIncomplete: boolean;
+  findingsIncomplete: boolean;
+}) {
+  const isRowUnreadable = (item: SnykRepositoryStatus) => monitoredIncomplete && item.standing === "not_decided";
   const standingCell = (item: SnykRepositoryStatus) => (
     <LifecycleText kind="snyk_repository" state={item.standing} />
   );
-  const lastScanCell = (item: SnykRepositoryStatus) => (
-    item.lastScannedAt ? <DateText value={item.lastScannedAt} withTime /> : <Text color="secondary">Never</Text>
-  );
+  const lastScanCell = (item: SnykRepositoryStatus) => {
+    if (item.lastScannedAt) return <DateText value={item.lastScannedAt} withTime />;
+    return <Text color="secondary">{isRowUnreadable(item) ? "Not available" : "Never"}</Text>;
+  };
   const findingsCell = (item: SnykRepositoryStatus) => {
     const summary = repositoryFindingsText(item);
-    return <Text color={summary === "None" ? "secondary" : undefined}>{summary}</Text>;
+    if (summary !== null) return <Text>{summary}</Text>;
+    const unavailable = findingsIncomplete || isRowUnreadable(item);
+    return <Text color="secondary">{unavailable ? "Not available" : "None"}</Text>;
   };
 
   const narrowColumns: TableColumn<SnykRepositoryStatus>[] = [{
     key: "canonicalKey",
     header: "Repository",
     width: proportional(1),
-    renderCell: (item) => (
-      <TightStack>
-        <MachineText><BreakAtSeparators value={item.displayName} /></MachineText>
-        <InlineFacts
-          items={[
-            projectCountText(item),
-            item.lastScannedAt ? <>Scanned <DateText value={item.lastScannedAt} withTime /></> : "Never scanned",
-            repositoryFindingsText(item) !== "None" ? repositoryFindingsText(item) : null,
-          ]}
-        />
-        {standingCell(item)}
-      </TightStack>
-    ),
+    renderCell: (item) => {
+      const rowUnreadable = isRowUnreadable(item);
+      const findingsUnavailable = findingsIncomplete || rowUnreadable;
+      const scanLabel = item.lastScannedAt
+        ? <>Scanned <DateText value={item.lastScannedAt} withTime /></>
+        : rowUnreadable
+          ? "Scan time not available"
+          : "Never scanned";
+      return (
+        <TightStack>
+          <MachineText><BreakAtSeparators value={item.displayName} /></MachineText>
+          <InlineFacts
+            items={[
+              narrowProjectCountText(item, rowUnreadable),
+              scanLabel,
+              narrowRepositoryFindingsText(item, findingsUnavailable),
+            ]}
+          />
+          {standingCell(item)}
+        </TightStack>
+      );
+    },
   }];
 
   const columns: TableColumn<SnykRepositoryStatus>[] = [
@@ -264,7 +345,7 @@ function RepositoriesTable({ repositories }: { repositories: readonly SnykReposi
       renderCell: (item) => (
         <TightStack>
           <MachineText><BreakAtSeparators value={item.displayName} /></MachineText>
-          <Text type="supporting" color="secondary">{projectCountText(item)}</Text>
+          <Text type="supporting" color="secondary">{projectCountText(item, isRowUnreadable(item))}</Text>
         </TightStack>
       ),
     },
@@ -289,16 +370,26 @@ function RepositoriesTable({ repositories }: { repositories: readonly SnykReposi
 export function SnykRepositoriesRegion({
   parameters,
   monitored,
+  findingsIncomplete,
   hasRun,
   disconnected,
 }: {
   parameters: SnykParametersView;
   monitored: SnykMonitoredAssessment | null;
+  findingsIncomplete: boolean;
   hasRun: boolean;
   disconnected: boolean;
 }) {
   const unreadable = isRepositoriesUnreadable(monitored);
+  const monitoredIncomplete = monitored !== null && !hasCompleteCollection(monitored);
   const overrideCount = parameters.inScopeRepositories.length;
+  const recentScansFact = monitored && !unreadable && monitored.inScopeRepositories > 0
+    ? hasUnsetScanWindow(monitored)
+      ? "Scan window not set"
+      : monitoredIncomplete && monitored.monitoredRecent === 0 && monitored.notDecided === monitored.inScopeRepositories
+        ? "Not evaluated"
+        : `${monitored.monitoredRecent} of ${monitored.inScopeRepositories}`
+    : null;
 
   return (
     <Region
@@ -325,9 +416,9 @@ export function SnykRepositoriesRegion({
               ? `${overrideCount} configured`
               : "Automatic"}
         </MetadataListItem>
-        {monitored && !unreadable && (
+        {recentScansFact !== null && (
           <MetadataListItem label="Recent scans">
-            {`${monitored.monitoredRecent} of ${monitored.inScopeRepositories}`}
+            {recentScansFact}
           </MetadataListItem>
         )}
         {monitored && !unreadable && monitored.neverScanned > 0 && (
@@ -348,7 +439,18 @@ export function SnykRepositoriesRegion({
             Repositories could not be read completely in the latest run.
           </Text>
         ) : monitored.repositories.length > 0 ? (
-          <RepositoriesTable repositories={monitored.repositories} />
+          <>
+            {monitoredIncomplete && (
+              <Text as="p" color="secondary">
+                Some Snyk target or project listings did not complete; repository statuses that could not be verified remain not decided.
+              </Text>
+            )}
+            <RepositoriesTable
+              repositories={monitored.repositories}
+              monitoredIncomplete={monitoredIncomplete}
+              findingsIncomplete={findingsIncomplete}
+            />
+          </>
         ) : (
           <Text as="p" color="secondary">No repositories in scope in the latest run.</Text>
         )
@@ -367,11 +469,11 @@ function buildFindingRows(openFindings: readonly SnykFindingSummary[], ignoredIs
       return a.title.localeCompare(b.title);
     })
     .map((item) => ({
-      rowKey: `open:${item.id}`,
+      rowKey: `open:${item.orgId}:${item.id}`,
       title: item.title,
       severity: item.severity,
       repository: item.repository,
-      projectName: item.projectName,
+      projectLabel: formatProjectLabel(item.repository, item.projectName),
       createdAt: item.createdAt,
       ageDays: item.ageDays,
       deadlineDays: item.deadlineDays,
@@ -388,11 +490,11 @@ function buildFindingRows(openFindings: readonly SnykFindingSummary[], ignoredIs
       return a.title.localeCompare(b.title);
     })
     .map((item) => ({
-      rowKey: `ignored:${item.id}`,
+      rowKey: `ignored:${item.orgId}:${item.id}`,
       title: item.title,
       severity: item.severity,
       repository: item.repository,
-      projectName: item.projectName,
+      projectLabel: formatProjectLabel(item.repository, item.projectName),
       createdAt: item.createdAt,
       ageDays: null,
       deadlineDays: null,
@@ -465,7 +567,7 @@ function FindingsTable({ rows }: { rows: readonly FindingRow[] }) {
           <InlineFacts
             items={[
               <MachineText type="supporting" color="secondary"><BreakAtSeparators value={row.repository} /></MachineText>,
-              row.projectName,
+              row.projectLabel,
             ]}
           />
         </TightStack>
@@ -517,19 +619,29 @@ export function SnykFindingsRegion({
 }) {
   const unreadable = isFindingsUnreadable(sla);
   const rows = sla && !unreadable ? buildFindingRows(sla.openFindings, sla.ignoredIssues) : [];
+  const overdueCount = sla ? sla.overdueCritical + sla.overdueHigh : 0;
   const overdueSummary = sla && !unreadable
-    ? (sla.overdueCritical === 0 && sla.overdueHigh === 0
-      ? "None"
-      : [
+    ? overdueCount > 0
+      ? [
         sla.overdueCritical > 0 ? `${sla.overdueCritical} critical` : null,
         sla.overdueHigh > 0 ? `${sla.overdueHigh} high` : null,
-      ].filter(Boolean).join(" · "))
+      ].filter(Boolean).join(" · ")
+      : sla.inScopeRepositories === 0
+        ? null
+        : hasUnsetDeadlines(sla)
+          ? "Deadline not set"
+          : (!hasCompleteCollection(sla) || isScanCoverageIncompleteForSla(sla) || hasUnsetScanWindow(sla) || sla.outcome !== "passed")
+            ? "Not evaluated"
+            : "None"
     : null;
+  const showSlaScanWindow = parameters.slaScanWindowDays !== parameters.scanWindowDays;
+  const hasDistinctSlaScope = parameters.slaInScopeRepositories.length > 0
+    && !sameStringList(parameters.slaInScopeRepositories, parameters.inScopeRepositories);
 
   return (
     <Region
       title="Findings and triage"
-      description="Open critical and high findings against remediation deadlines, ignored issues recorded for audit trail, and sync status with the vulnerabilities register."
+      description="Open critical and high findings against remediation deadlines, and ignored issues recorded in the triage trail."
       actions={(
         <>
           <Link href={testRecordHref(SLA_RULE_ID, "settings")} hasUnderline>Deadline settings</Link>
@@ -552,17 +664,28 @@ export function SnykFindingsRegion({
         <MetadataListItem label="High deadline">
           {daysText(parameters.highDays)}
         </MetadataListItem>
+        {showSlaScanWindow && (
+          <MetadataListItem label="Scan freshness window">
+            {daysText(parameters.slaScanWindowDays)}
+          </MetadataListItem>
+        )}
         {overdueSummary !== null && (
           <MetadataListItem label="Past deadline">
             {overdueSummary}
           </MetadataListItem>
         )}
-        {sla && !unreadable && (
+        {sla && !unreadable && (sla.inScopeRepositories > 0 || sla.ignoredCount > 0) && (
           <MetadataListItem label="Ignored in Snyk">
             {String(sla.ignoredCount)}
           </MetadataListItem>
         )}
       </Facts>
+
+      {hasDistinctSlaScope && (
+        <Text as="p" color="secondary">
+          {`Deadline settings override in-scope repositories (${parameters.slaInScopeRepositories.length} configured).`}
+        </Text>
+      )}
 
       {sla && (
         unreadable ? (
@@ -578,6 +701,16 @@ export function SnykFindingsRegion({
             )}
             <FindingsTable rows={rows} />
           </>
+        ) : sla.inScopeRepositories === 0 ? (
+          <Text as="p" color="secondary">No repositories in scope in the latest run.</Text>
+        ) : hasUnsetScanWindow(sla) ? (
+          <Text as="p" color="secondary">
+            Findings could not be confirmed clean because Scan freshness window is not set in Deadline settings.
+          </Text>
+        ) : isScanCoverageIncompleteForSla(sla) || sla.outcome !== "passed" ? (
+          <Text as="p" color="secondary">
+            Findings could not be confirmed clean because one or more in-scope repositories lack a recent active Snyk scan.
+          </Text>
         ) : (
           <Text as="p" color="secondary">No open critical or high findings or ignored issues in scope in the latest run.</Text>
         )

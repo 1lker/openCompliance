@@ -176,8 +176,9 @@ pub(crate) async fn write_run(
 
     let vulnerability_sync = if let Some(actor) = actor_member_id.as_deref() {
         let findings = rules::vulnerability_feed_findings(&receipt.inputs);
-        let scan_complete = rules::scan_complete_for_feed(&receipt.inputs, collected.failure);
-        let request_id = format!("snyk-run-{run_id}");
+        let scan_complete =
+            complete && rules::scan_complete_for_feed(&receipt.inputs, collected.failure);
+        let request_id = format!("snyk:run:{run_id}");
         let snapshot_digest = canonical_inputs_digest_hex(receipt);
         let summary = vulnerability_feed::sync_scanner_findings(
             connection,
@@ -234,8 +235,8 @@ pub(crate) async fn write_run(
     })
 }
 
-/// Stores a Snyk run in the caller's transaction. Refused when the connector is disconnected in
-/// `connector_inventory`.
+/// Stores a Snyk run in the caller's transaction. Serializes with concurrent first-ever
+/// disconnects and refuses the write when the connector is disconnected in `connector_inventory`.
 pub async fn store_run(
     connection: &mut PgConnection,
     config: &Config,
@@ -243,6 +244,8 @@ pub async fn store_run(
     member: Option<&str>,
     collected: Collected,
 ) -> Result<RunSummary, RunError> {
+    connector_inventory::lock_provider(&mut *connection, config.workspace(), Provider::Snyk)
+        .await?;
     if connector_inventory::disconnected_held(connection, config.workspace(), Provider::Snyk).await?
     {
         return Err(RunError::Disconnected);
@@ -332,7 +335,7 @@ pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, 
         return Ok(None);
     }
     let connector_inventory::ConnectedFence::Connected(inventory_fence) =
-        connector_inventory::connected_fence(&mut tx, workspace, Provider::Snyk).await?
+        connector_inventory::lock_connected_fence(&mut tx, workspace, Provider::Snyk).await?
     else {
         return Ok(None);
     };
@@ -386,6 +389,7 @@ pub async fn claim_now(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<Claim>, sqlx::Error> {
+    connector_inventory::lock_provider(&mut *connection, workspace, Provider::Snyk).await?;
     let inventory_fence =
         connector_inventory::changed_at(connection, workspace, Provider::Snyk).await?;
     claim_now_with_fence(connection, workspace, inventory_fence).await
