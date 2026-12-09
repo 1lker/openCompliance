@@ -39,6 +39,7 @@ export function useCheckRemediation({
   const [loadingOlderRuns, setLoadingOlderRuns] = useState(false);
   const [refreshingRuns, setRefreshingRuns] = useState(false);
   const [runsFetchError, setRunsFetchError] = useState<RunsFetchErrorKind>(null);
+  const [runsRetryMode, setRunsRetryMode] = useState<"reload" | "older" | "fresh">("fresh");
   const [feedback, setFeedback] = useState<ActionFeedback>();
 
   const stateKindRef = useRef<CheckLoadState["kind"]>(state.kind);
@@ -57,8 +58,7 @@ export function useCheckRemediation({
     setState((previous) => (previous.kind === "ready" ? previous : { kind: "denied" }));
     setFeedback({
       status: "warning",
-      title: "Operator access required",
-      description: "Only workspace operators can view or update GitHub remediation tasks.",
+      title: "Operator access required.",
     });
   }, []);
 
@@ -83,9 +83,9 @@ export function useCheckRemediation({
     handleAuthError,
     setFeedback,
     assignErrorTitle: "Could not save remediation ownership",
-    assignTimeoutDescription: "Saving remediation ownership timed out. Retry with the same owner to reuse the idempotent request.",
+    assignTimeoutDescription: "Saving remediation ownership timed out. Try again.",
     verifyErrorTitle: "Could not verify remediation",
-    verifyFallbackDescription: "The verification proof could not be recorded. Try again.",
+    verifyFallbackDescription: "Could not attach proof. Try again.",
   });
 
   const reload = useCallback(() => {
@@ -156,6 +156,7 @@ export function useCheckRemediation({
         }
         recordConfirmedSuccess(startedGen);
         setRunsFetchError(null);
+        setRunsRetryMode("fresh");
         if (remediationResult.status === "unavailable") {
           setState({ kind: "unavailable" });
           return;
@@ -207,12 +208,12 @@ export function useCheckRemediation({
         const timedOut = failure instanceof RemediationTimeoutError;
         if (stateKindRef.current === "ready") {
           setRunsFetchError(timedOut ? "timeout" : "error");
+          setRunsRetryMode("reload");
           setFeedback({
             status: "error",
-            title: timedOut ? "Remediation refresh timed out" : "Could not refresh remediation status",
-            description: timedOut
-              ? "GitHub remediation details did not respond before the timeout. Showing the last recorded state; use Refresh to try again."
-              : "Showing the last recorded remediation state. Try refreshing again.",
+            source: "runs",
+            title: timedOut ? "Remediation lookup timed out." : "Could not refresh remediation.",
+            retryAction: "reload",
           });
           return;
         }
@@ -343,10 +344,8 @@ export function useCheckRemediation({
         const timedOut = failure instanceof RemediationTimeoutError;
         setFeedback({
           status: "error",
-          title: timedOut ? "Remediation search timed out" : "Could not search older remediation pages",
-          description: timedOut
-            ? "Older remediation records did not respond before the timeout. Use Search older pages or Refresh to try again."
-            : "Older remediation records could not be retrieved. Try again.",
+          title: timedOut ? "Remediation lookup timed out." : "Could not load older remediations.",
+          retryAction: "older_remediations",
         });
       }
     } finally {
@@ -386,6 +385,7 @@ export function useCheckRemediation({
       }
       recordConfirmedSuccess(startedGen);
       setRunsFetchError(null);
+      setRunsRetryMode("fresh");
       if (result.status === "ready") {
         setState((current) => (current.kind === "ready"
           ? {
@@ -404,12 +404,12 @@ export function useCheckRemediation({
       } else {
         const timedOut = failure instanceof RemediationTimeoutError;
         setRunsFetchError(timedOut ? "timeout" : "error");
+        setRunsRetryMode(mode);
         setFeedback({
           status: "error",
-          title: timedOut ? "Scheduled run lookup timed out" : "Could not load scheduled runs",
-          description: timedOut
-            ? "Scheduled GitHub runs did not respond before the timeout. Use Refresh or try again."
-            : "Scheduled runs could not be retrieved. Try again.",
+          source: "runs",
+          title: timedOut ? "Scheduled run lookup timed out." : "Could not load scheduled runs.",
+          retryAction: mode === "older" ? "older_runs" : "fresh_runs",
         });
       }
     } finally {
@@ -455,6 +455,7 @@ export function useCheckRemediation({
     task,
     runsComplete,
     runsFetchError,
+    runsRetryMode,
     failureRun,
     failureRunId,
     observedAt,

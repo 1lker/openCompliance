@@ -107,7 +107,7 @@ export function useRemediationMutations({
           title: timedOut ? "Assignment request timed out" : assignErrorTitle,
           description: timedOut
             ? assignTimeoutDescription
-            : describeRemediationError(failure, "The assignment could not be stored. Try again."),
+            : describeRemediationError(failure, "Could not save owner. Try again."),
         });
       }
     } finally {
@@ -182,7 +182,7 @@ export function useRemediationMutations({
           status: "error",
           title: timedOut ? "Verification request timed out" : verifyErrorTitle,
           description: timedOut
-            ? "Recording verification proof timed out. Refresh to inspect the current task state or try again."
+            ? "Verification timed out. Try again."
             : describeRemediationError(failure, verifyFallbackDescription),
         });
       }

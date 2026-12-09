@@ -4,13 +4,13 @@ import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import type { ApiError, Check, WorkspaceAccess } from "../api";
-import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
+import { Actions, ContentStack, InlineRow } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CoverageText } from "../ui/status/CoverageText";
 import { RemediationOwnerPanel } from "./RemediationOwnerPanel";
 import { RemediationStatusText, RemediationTimeline } from "./RemediationPrimitives";
 import { RemediationProofPanel } from "./RemediationProofPanel";
-import type { RemediationCheckRef } from "./types";
+import type { CheckRemediationRetryAction, RemediationCheckRef } from "./types";
 import { useCheckRemediation } from "./useCheckRemediation";
 
 export interface EvidenceRemediationWorkflowProps {
@@ -33,6 +33,7 @@ export function EvidenceRemediationWorkflow({
     task,
     runsComplete,
     runsFetchError,
+    runsRetryMode,
     failureRun,
     failureRunId,
     observedAt,
@@ -59,49 +60,57 @@ export function EvidenceRemediationWorkflow({
     submitProof,
   } = useCheckRemediation({ check, checks, access, onAccessChange });
 
+  const proofPanelShowsRunsError = canRenderPanels && task !== null && !task.proof && runsFetchError !== null;
+  const showFeedback = Boolean(feedback)
+    && !(editing && task)
+    && !(feedback?.source === "runs" && (proofPanelShowsRunsError || isUnconfirmedNonScheduled));
+  const feedbackRetryAction = feedback?.retryAction;
+
+  function handleFeedbackRetry(action: CheckRemediationRetryAction) {
+    if (action === "reload") {
+      reload();
+    } else if (action === "older_remediations") {
+      void continueRemediationSearch();
+    } else if (action === "older_runs") {
+      void fetchCheckScheduleRuns("older");
+    } else {
+      void fetchCheckScheduleRuns("fresh");
+    }
+  }
+
   return (
     <ContentStack as="section" aria-labelledby="remediation-heading">
       <Divider />
 
-      <TightStack>
-        <InlineRow justify="between">
-          <Heading level={3} id="remediation-heading">Remediation</Heading>
-          <InlineRow>
-            {isOperator && isRemediationIncomplete && (
-              <CoverageText coverage="history_incomplete" />
-            )}
-            {isOperator && isFailureRunLookupIncomplete && (
-              <CoverageText coverage="lookup_incomplete" />
-            )}
-            {isOperator && canRenderPanels && (
-              <RemediationStatusText status={task ? (task.proof ? "verified" : "open") : "unassigned"} />
-            )}
-            {isOperator && state.kind !== "unavailable" && (
-              <Actions stretchBelow="narrow">
-                <Button
-                  label="Refresh"
-                  variant="secondary"
-                  isLoading={reloading}
-                  isDisabled={state.kind === "loading" || reloading || busyMutation !== undefined}
-                  onClick={reload}
-                />
-              </Actions>
-            )}
-            {!isOperator && <Text type="supporting" color="secondary">Read-only</Text>}
-          </InlineRow>
+      <InlineRow justify="between">
+        <Heading level={3} id="remediation-heading">Remediation</Heading>
+        <InlineRow>
+          {isOperator && isRemediationIncomplete && (
+            <CoverageText coverage="history_incomplete" />
+          )}
+          {isOperator && isFailureRunLookupIncomplete && (
+            <CoverageText coverage="lookup_incomplete" />
+          )}
+          {isOperator && canRenderPanels && (
+            <RemediationStatusText status={task ? (task.proof ? "verified" : "open") : "unassigned"} />
+          )}
+          {isOperator && state.kind !== "unavailable" && (
+            <Actions stretchBelow="narrow">
+              <Button
+                label="Refresh"
+                variant="secondary"
+                isLoading={reloading}
+                isDisabled={state.kind === "loading" || reloading || busyMutation !== undefined}
+                onClick={reload}
+              />
+            </Actions>
+          )}
+          {!isOperator && <Text type="supporting" color="secondary">Read-only</Text>}
         </InlineRow>
-        <Text as="p" color="secondary">
-          Track corrective ownership and later passing scheduled runs while preserving the recorded Failed outcome.
-        </Text>
-      </TightStack>
+      </InlineRow>
 
       {!isOperator ? (
-        <TightStack>
-          <Text type="label" weight="semibold">Operator-managed remediation</Text>
-          <Text as="p" color="secondary">
-            Remediation assignment and proof verification are managed by workspace operators. The recorded Failed outcome and observations above remain preserved for independent review.
-          </Text>
-        </TightStack>
+        <Text as="p" color="secondary">Managed by workspace operators.</Text>
       ) : (
         <>
           {state.kind === "loading" && (
@@ -109,24 +118,14 @@ export function EvidenceRemediationWorkflow({
           )}
 
           {state.kind === "unavailable" && (
-            <TightStack>
-              <Text type="label" weight="semibold">Remediation tracking unavailable</Text>
-              <Text as="p" color="secondary">
-                GitHub remediation tracking is unavailable in this workspace mode. The recorded check outcome and observations remain preserved above.
-              </Text>
-            </TightStack>
+            <Text as="p" color="secondary">GitHub remediation is not available in this workspace.</Text>
           )}
 
           {state.kind === "error" && (
             <Banner
               status="error"
               role="alert"
-              title={state.timedOut ? "Remediation lookup timed out" : "Could not load remediation workflow"}
-              description={
-                state.timedOut
-                  ? "Remediation details did not respond before the timeout. Refresh or retry to inspect current status."
-                  : "Remediation details could not be retrieved. Try again."
-              }
+              title={state.timedOut ? "Remediation lookup timed out." : "Could not load remediation."}
               endContent={
                 <Button
                   label="Retry"
@@ -137,20 +136,29 @@ export function EvidenceRemediationWorkflow({
             />
           )}
 
-          {feedback && !(editing && task) && (
+          {showFeedback && feedback && (
             <Banner
               status={feedback.status}
               role="alert"
               title={feedback.title}
               description={feedback.description}
+              endContent={
+                feedbackRetryAction ? (
+                  <Button
+                    label="Retry"
+                    variant="secondary"
+                    isDisabled={evidenceSubBusy}
+                    onClick={() => handleFeedbackRetry(feedbackRetryAction)}
+                  />
+                ) : undefined
+              }
             />
           )}
 
           {isRemediationIncomplete && (
             <Banner
               status="warning"
-              title="Remediation lookup incomplete"
-              description="Scanned the latest pages of GitHub remediations without reaching the end of workspace history. Search older pages to confirm whether a remediation task already exists before assigning ownership."
+              title="Older remediation tasks not loaded yet."
               endContent={
                 <Button
                   label="Search older pages"
@@ -166,8 +174,7 @@ export function EvidenceRemediationWorkflow({
           {isFailureRunLookupIncomplete && (
             <Banner
               status="warning"
-              title="Scheduled run lookup incomplete"
-              description="Older scheduled GitHub runs exist beyond the scanned pages, so the originating run for this check has not been confirmed yet."
+              title="Failed run not found in recent runs."
               endContent={
                 <Button
                   label="Load older runs"
@@ -181,21 +188,23 @@ export function EvidenceRemediationWorkflow({
           )}
 
           {isUnconfirmedNonScheduled && (
-            <TightStack>
-              <Text type="label" weight="semibold">Scheduled run status not confirmed</Text>
-              <Text as="p" color="secondary">
-                Latest scheduled GitHub runs could not be confirmed because the refresh failed. Previously loaded run results may be out of date; refresh to verify whether a scheduled run exists for this check.
-              </Text>
-            </TightStack>
+            <Banner
+              status="error"
+              role="alert"
+              title={runsFetchError === "timeout" ? "Scheduled run lookup timed out." : "Could not load scheduled runs."}
+              endContent={
+                <Button
+                  label="Retry"
+                  variant="secondary"
+                  isDisabled={evidenceSubBusy}
+                  onClick={reload}
+                />
+              }
+            />
           )}
 
           {isConfirmedNonScheduled && (
-            <TightStack>
-              <Text type="label" weight="semibold">Not linked to a scheduled GitHub run</Text>
-              <Text as="p" color="secondary">
-                Remediation tasks are linked to failed scheduled GitHub runs. Run a scheduled check to assign remediation ownership and attach later passing proof.
-              </Text>
-            </TightStack>
+            <Text as="p" color="secondary">Not from a scheduled GitHub run.</Text>
           )}
 
           {canRenderPanels && ready && (
@@ -224,12 +233,20 @@ export function EvidenceRemediationWorkflow({
                 eligibleCandidates={eligibleCandidates}
                 runsComplete={runsComplete}
                 runsFetchError={runsFetchError}
+                announceRunsError
                 loadingOlderRuns={loadingOlderRuns}
                 refreshingRuns={refreshingRuns}
                 busy={busyMutation === "verify"}
                 onAttachProof={(candidate) => void submitProof(candidate)}
                 onLoadOlderRuns={ready.runsNextBefore ? () => void fetchCheckScheduleRuns("older") : undefined}
                 onRefreshRuns={() => void fetchCheckScheduleRuns("fresh")}
+                onRetryRuns={
+                  runsRetryMode === "reload"
+                    ? reload
+                    : runsRetryMode === "older" && ready.runsNextBefore
+                      ? () => void fetchCheckScheduleRuns("older")
+                      : () => void fetchCheckScheduleRuns("fresh")
+                }
               />
 
               <RemediationTimeline
