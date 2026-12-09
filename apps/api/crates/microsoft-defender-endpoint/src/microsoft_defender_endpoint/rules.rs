@@ -1474,10 +1474,7 @@ pub const ALL_JUDGES: [Judge; 6] = [
     super::vuln_freshness::JUDGE,
 ];
 
-pub(crate) fn rebuilt_coverage_parts(
-    state: CoverageState,
-    reasons: &[CoverageReason],
-) -> Coverage {
+pub(crate) fn rebuilt_coverage_parts(state: CoverageState, reasons: &[CoverageReason]) -> Coverage {
     if state == CoverageState::Complete {
         return Coverage::complete();
     }

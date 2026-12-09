@@ -34,9 +34,7 @@ use crate::{
         catalog::{CatalogRule, RuleVersion},
         portable::{Judge, Judged},
     },
-    device_roster::{
-        Device, Platform, Recorded, normalize_entra_device_id, normalize_hostname,
-    },
+    device_roster::{Device, Platform, Recorded, normalize_entra_device_id, normalize_hostname},
     test_settings::{
         self, Bounds, Control, Kind, Parameter, ParameterInput, RuleParameterInput, RuleParameters,
         Settings as TestSettings, State as SettingState,
@@ -197,16 +195,14 @@ impl Settings {
         if !settings.conforms(PARAMETERS.parameters) {
             return None;
         }
-        let max_last_seen_staleness_hours = match &settings
-            .get(MAX_LAST_SEEN_STALENESS_HOURS.key)?
-            .state
-        {
-            SettingState::Unset => None,
-            _ => Some(test_settings::parse_hours_setting(
-                settings,
-                MAX_LAST_SEEN_STALENESS_HOURS.key,
-            )?),
-        };
+        let max_last_seen_staleness_hours =
+            match &settings.get(MAX_LAST_SEEN_STALENESS_HOURS.key)?.state {
+                SettingState::Unset => None,
+                _ => Some(test_settings::parse_hours_setting(
+                    settings,
+                    MAX_LAST_SEEN_STALENESS_HOURS.key,
+                )?),
+            };
         let confirm_edr_licensing = match &settings.get(CONFIRM_EDR_LICENSING.key)?.state {
             SettingState::Unset => None,
             _ => Some(test_settings::parse_bool_setting(
@@ -2012,12 +2008,7 @@ mod tests {
         Utc.with_ymd_and_hms(2026, 12, 9, 12, 0, 0).unwrap()
     }
 
-    fn active_machine(
-        id: &str,
-        dns: &str,
-        os_platform: &str,
-        hours_ago: i64,
-    ) -> Machine {
+    fn active_machine(id: &str, dns: &str, os_platform: &str, hours_ago: i64) -> Machine {
         Machine {
             id: id.to_owned(),
             computer_dns_name: Some(dns.to_owned()),
@@ -2129,7 +2120,12 @@ mod tests {
         let mut mac = active_machine("mde-mac-02", "mac-02.corp.example.", "macOS", 6);
         mac.version = Some("15.1".to_owned());
 
-        let mut web = active_machine("mde-srv-web-01", "web-01.corp.example", "WindowsServer2022", 2);
+        let mut web = active_machine(
+            "mde-srv-web-01",
+            "web-01.corp.example",
+            "WindowsServer2022",
+            2,
+        );
         web.version = Some("21H2".to_owned());
         web.exposure_level = Some("Medium".to_owned());
         web.device_value = Some("High".to_owned());
@@ -2278,21 +2274,31 @@ mod tests {
             .find(|obs| obs.key == "scope-and-caveats")
             .unwrap();
         assert!(caveat.detail.contains("No device connector has recorded"));
-        assert!(caveat.detail.contains("not intended to be a complete auditing"));
+        assert!(
+            caveat
+                .detail
+                .contains("not intended to be a complete auditing")
+        );
         assert_eq!(verify_portable(&check).outcome, ContractOutcome::Passed);
     }
 
     #[test]
     fn ac1b_fail_when_mdm_workstation_is_missing_from_mde() {
         let mut inputs = healthy_inputs_with_workstations_and_tagged_servers();
-        inputs.roster.as_mut().unwrap().roster.devices.push(roster_device(
-            "dev-missing-04",
-            Some("missing-laptop.corp.example"),
-            Some("SN-MISSING-04"),
-            Some("44444444-4444-4444-8444-444444444444"),
-            Platform::Windows,
-            Some("Windows11"),
-        ));
+        inputs
+            .roster
+            .as_mut()
+            .unwrap()
+            .roster
+            .devices
+            .push(roster_device(
+                "dev-missing-04",
+                Some("missing-laptop.corp.example"),
+                Some("SN-MISSING-04"),
+                Some("44444444-4444-4444-8444-444444444444"),
+                Platform::Windows,
+                Some("Windows11"),
+            ));
         let test_settings = configured_test_settings(
             Some(24),
             Some(true),
@@ -2455,7 +2461,10 @@ mod tests {
         let assessment = assess(&inputs, &settings);
         assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
         assert_eq!(assessment.coverage, CoverageState::Partial);
-        assert_eq!(assessment.coverage_reasons, vec![CoverageReason::SettingNotSet]);
+        assert_eq!(
+            assessment.coverage_reasons,
+            vec![CoverageReason::SettingNotSet]
+        );
         assert_eq!(
             assessment.missing_parameters,
             vec![
@@ -2463,7 +2472,14 @@ mod tests {
                 CONFIRM_EDR_LICENSING_PARAMETER_NAME
             ]
         );
-        let check = result(WORKSPACE, TENANT_ID, &inputs, &assessment, &unset_all, now());
+        let check = result(
+            WORKSPACE,
+            TENANT_ID,
+            &inputs,
+            &assessment,
+            &unset_all,
+            now(),
+        );
         assert_eq!(
             check.blocking_settings(),
             &[
@@ -2566,9 +2582,18 @@ mod tests {
         let settings = Settings::from_test_settings(&test_settings).unwrap();
 
         let error_cases = [
-            (SourceError::PermissionDenied, CoverageReason::MissingPermission),
-            (SourceError::ConsentMissing, CoverageReason::MissingPermission),
-            (SourceError::WrongAudience, CoverageReason::MissingPermission),
+            (
+                SourceError::PermissionDenied,
+                CoverageReason::MissingPermission,
+            ),
+            (
+                SourceError::ConsentMissing,
+                CoverageReason::MissingPermission,
+            ),
+            (
+                SourceError::WrongAudience,
+                CoverageReason::MissingPermission,
+            ),
             (SourceError::RateLimited, CoverageReason::RateLimit),
             (SourceError::PaginationGap, CoverageReason::PaginationGap),
             (
@@ -2576,9 +2601,15 @@ mod tests {
                 CoverageReason::SourceUnavailable,
             ),
             (SourceError::OutOfLicence, CoverageReason::OutOfLicence),
-            (SourceError::EndpointNotFound, CoverageReason::SourceUnavailable),
+            (
+                SourceError::EndpointNotFound,
+                CoverageReason::SourceUnavailable,
+            ),
             (SourceError::Unavailable, CoverageReason::SourceUnavailable),
-            (SourceError::InvalidResponse, CoverageReason::SourceUnavailable),
+            (
+                SourceError::InvalidResponse,
+                CoverageReason::SourceUnavailable,
+            ),
         ];
 
         for (source_error, expected_reason) in error_cases {
@@ -2754,8 +2785,8 @@ mod tests {
 
         // Unknown rule_version refuses versioned replay.
         let mut unknown_version = decoded;
-        unknown_version.rule_version = "microsoft-defender-endpoint-telemetry-and-edr-coverage@99"
-            .to_owned();
+        unknown_version.rule_version =
+            "microsoft-defender-endpoint-telemetry-and-edr-coverage@99".to_owned();
         assert!(unknown_version.replay_versioned(&pass_settings).is_none());
 
         // Checked arithmetic & consistency checks reject tampered JudgedInputs.
@@ -2849,11 +2880,13 @@ mod tests {
         let receipt = Receipt::new(inputs.clone(), settings);
         assert_eq!(receipt.assessment.outcome, Outcome::Passed);
         assert_eq!(receipt.assessment.servers_internet_facing.healthy, 400);
-        assert!(!receipt.assessment.machines[0]
-            .computer_dns_name
-            .as_deref()
-            .unwrap()
-            .contains('\n'));
+        assert!(
+            !receipt.assessment.machines[0]
+                .computer_dns_name
+                .as_deref()
+                .unwrap()
+                .contains('\n')
+        );
 
         let check = result(
             WORKSPACE,
@@ -2886,18 +2919,26 @@ mod tests {
     fn parameter_inputs_match_validators() {
         assert_eq!(PARAMETERS.parameters.len(), 4);
         assert!(PARAMETERS.parameters.iter().all(|p| p.default.is_none()));
-        assert!(MAX_LAST_SEEN_STALENESS_HOURS.accepts(&TestParameterValue::Label {
-            label: "1".to_owned(),
-        }));
-        assert!(MAX_LAST_SEEN_STALENESS_HOURS.accepts(&TestParameterValue::Label {
-            label: u32::MAX.to_string(),
-        }));
-        assert!(!MAX_LAST_SEEN_STALENESS_HOURS.accepts(&TestParameterValue::Label {
-            label: "0".to_owned(),
-        }));
-        assert!(!MAX_LAST_SEEN_STALENESS_HOURS.accepts(&TestParameterValue::Label {
-            label: "1.5".to_owned(),
-        }));
+        assert!(
+            MAX_LAST_SEEN_STALENESS_HOURS.accepts(&TestParameterValue::Label {
+                label: "1".to_owned(),
+            })
+        );
+        assert!(
+            MAX_LAST_SEEN_STALENESS_HOURS.accepts(&TestParameterValue::Label {
+                label: u32::MAX.to_string(),
+            })
+        );
+        assert!(
+            !MAX_LAST_SEEN_STALENESS_HOURS.accepts(&TestParameterValue::Label {
+                label: "0".to_owned(),
+            })
+        );
+        assert!(
+            !MAX_LAST_SEEN_STALENESS_HOURS.accepts(&TestParameterValue::Label {
+                label: "1.5".to_owned(),
+            })
+        );
         assert!(CONFIRM_EDR_LICENSING.accepts(&TestParameterValue::Label {
             label: "true".to_owned(),
         }));

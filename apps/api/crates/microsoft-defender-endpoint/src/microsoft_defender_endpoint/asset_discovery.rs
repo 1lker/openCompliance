@@ -54,15 +54,13 @@ use crate::{
 pub const PERMISSIONS: [&str; 1] = [MACHINE_READ_ALL_PERMISSION];
 
 /// Current rule version recorded on checks and receipts.
-pub const RULE_VERSION: &str =
-    "microsoft-defender-endpoint-asset-discovery-and-network-scanning@1";
+pub const RULE_VERSION: &str = "microsoft-defender-endpoint-asset-discovery-and-network-scanning@1";
 
 /// Australian Signals Directorate ISM `ISM-1807` fortnightly asset discovery cadence (14 days).
 pub const DEFAULT_MAX_DISCOVERY_AGE_DAYS: u16 = 14;
 pub const DEFAULT_MAX_DISCOVERY_AGE_SOURCE: &str =
     "Australian Signals Directorate Information Security Manual (ISM-1807)";
-pub const DEFAULT_MAX_DISCOVERY_AGE_URL: &str =
-    "https://raw.githubusercontent.com/AustralianCyberSecurityCentre/ism-oscal/v2026.09.4/ISM_catalog.json";
+pub const DEFAULT_MAX_DISCOVERY_AGE_URL: &str = "https://raw.githubusercontent.com/AustralianCyberSecurityCentre/ism-oscal/v2026.09.4/ISM_catalog.json";
 
 /// Calendar hours per day used with checked arithmetic to derive the maximum scan interval
 /// (`14 * 24 = 336` hours at the ISM-1807 fortnightly default).
@@ -442,20 +440,9 @@ fn classify_scan_status(raw: Option<&str>) -> ScanRunKind {
     let lower = trimmed.to_ascii_lowercase();
     match lower.as_str() {
         "completed" | "succeeded" | "success" => ScanRunKind::Completed,
-        "failed"
-        | "error"
-        | "cancelled"
-        | "canceled"
-        | "inprogress"
-        | "in_progress"
-        | "running"
-        | "pending"
-        | "queued"
-        | "scheduled"
-        | "timeout"
-        | "timedout"
-        | "partiallycompleted"
-        | "partial" => ScanRunKind::NotCompleted,
+        "failed" | "error" | "cancelled" | "canceled" | "inprogress" | "in_progress"
+        | "running" | "pending" | "queued" | "scheduled" | "timeout" | "timedout"
+        | "partiallycompleted" | "partial" => ScanRunKind::NotCompleted,
         _ => ScanRunKind::Unknown,
     }
 }
@@ -498,7 +485,10 @@ fn summarize_history(entries: &[AuthenticatedScanHistoryEntry]) -> HistorySummar
             .filter(|value| !value.is_empty());
         let kind = classify_scan_status(status_clean.as_deref());
 
-        if entry.last_scanned_unparseable || entry.last_scanned.is_none() || kind == ScanRunKind::Unknown {
+        if entry.last_scanned_unparseable
+            || entry.last_scanned.is_none()
+            || kind == ScanRunKind::Unknown
+        {
             has_ambiguous_entry = true;
         }
 
@@ -509,9 +499,8 @@ fn summarize_history(entries: &[AuthenticatedScanHistoryEntry]) -> HistorySummar
                 latest_scan_status = status_clean.clone();
             }
             if kind == ScanRunKind::Completed && !entry.last_scanned_unparseable {
-                newest_completed_at = Some(
-                    newest_completed_at.map_or(ts, |existing| existing.max(ts)),
-                );
+                newest_completed_at =
+                    Some(newest_completed_at.map_or(ts, |existing| existing.max(ts)));
             }
         } else if latest_last_scanned.is_none() && latest_scan_status.is_none() {
             latest_scan_status = status_clean;
@@ -890,7 +879,10 @@ fn evaluate_scan_definition(
     } else if let Some(err) = def.history_error {
         (
             ScanDefinitionStanding::HistoryError,
-            format!("Scan history could not be read ({}).", source_error_short(err)),
+            format!(
+                "Scan history could not be read ({}).",
+                source_error_short(err)
+            ),
         )
     } else if let Some(completed_at) = history.newest_completed_at
         && completed_at >= cutoff
@@ -924,10 +916,7 @@ fn evaluate_scan_definition(
             ),
             None => format!(
                 "No completed scan ran within {max_discovery_age_days} days (latest status: {}).",
-                history
-                    .latest_scan_status
-                    .as_deref()
-                    .unwrap_or("none")
+                history.latest_scan_status.as_deref().unwrap_or("none")
             ),
         };
         (ScanDefinitionStanding::StaleOrUncompleted, detail)
@@ -1068,8 +1057,7 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
     }
 
     let hunting_unmanaged_fresh = inputs.hunting_device_info.as_ref().is_some_and(|hunting| {
-        hunting.unmanaged_devices > 0
-            && hunting.newest_timestamp.is_some_and(|ts| ts >= cutoff)
+        hunting.unmanaged_devices > 0 && hunting.newest_timestamp.is_some_and(|ts| ts >= cutoff)
     });
     let unmanaged_discovery_confirmed = recent_unmanaged_machines > 0 || hunting_unmanaged_fresh;
 
@@ -1150,9 +1138,8 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
                     Outcome::InsufficientEvidence
                 } else if total_scan_definitions == 0 {
                     if settings.require_authenticated_network_scans.is_none() {
-                        missing_parameters.push(
-                            REQUIRE_AUTHENTICATED_NETWORK_SCANS_PARAMETER_NAME.to_owned(),
-                        );
+                        missing_parameters
+                            .push(REQUIRE_AUTHENTICATED_NETWORK_SCANS_PARAMETER_NAME.to_owned());
                         coverage = coverage.and(true, CoverageReason::SettingNotSet);
                     }
                     Outcome::InsufficientEvidence
@@ -1510,10 +1497,7 @@ pub fn result(
         facts.push(Observation {
             key: "onboarding-status-counts".to_owned(),
             label: "Machines by onboardingStatus".to_owned(),
-            detail: onboarding_counts_detail(
-                assessment,
-                effective_settings.max_discovery_age_days,
-            ),
+            detail: onboarding_counts_detail(assessment, effective_settings.max_discovery_age_days),
             source: SOURCE.to_owned(),
             observed_at: finished_at,
         });
@@ -1654,7 +1638,11 @@ mod tests {
         Utc.with_ymd_and_hms(2026, 12, 9, 12, 0, 0).unwrap()
     }
 
-    fn machine(id: &str, onboarding_status: Option<&str>, last_seen: Option<DateTime<Utc>>) -> Machine {
+    fn machine(
+        id: &str,
+        onboarding_status: Option<&str>,
+        last_seen: Option<DateTime<Utc>>,
+    ) -> Machine {
         Machine {
             id: id.to_owned(),
             computer_dns_name: Some(format!("{id}.corp.example")),
@@ -1719,9 +1707,21 @@ mod tests {
             observed_at: observed,
             machines: vec![
                 machine("m1", Some("Onboarded"), Some(observed - Duration::hours(6))),
-                machine("m2", Some("CanBeOnboarded"), Some(observed - Duration::days(3))),
-                machine("m3", Some("Unsupported"), Some(observed - Duration::days(10))),
-                machine("m4", Some("InsufficientInfo"), Some(observed - Duration::days(14))),
+                machine(
+                    "m2",
+                    Some("CanBeOnboarded"),
+                    Some(observed - Duration::days(3)),
+                ),
+                machine(
+                    "m3",
+                    Some("Unsupported"),
+                    Some(observed - Duration::days(10)),
+                ),
+                machine(
+                    "m4",
+                    Some("InsufficientInfo"),
+                    Some(observed - Duration::days(14)),
+                ),
             ],
             machines_error: None,
             scan_definitions: vec![scan_definition(
@@ -1764,13 +1764,9 @@ mod tests {
         let bytes = serde_json::to_vec(&bundle).expect("bundle serializes");
         assert!(bytes.len() <= portable::MAX_BYTES);
         let expected_digest = open_compliance_google_workspace::portable::digest(&bytes);
-        let verified = portable::verify_judged(
-            bytes.as_slice(),
-            &expected_digest,
-            [RULE],
-            &[JUDGE],
-        )
-        .expect("portable verify_judged succeeds");
+        let verified =
+            portable::verify_judged(bytes.as_slice(), &expected_digest, [RULE], &[JUDGE])
+                .expect("portable verify_judged succeeds");
         assert_eq!(verified.outcome, receipt.assessment.outcome.contract());
 
         let judged_value = serde_json::to_value(JudgedInputs::of(inputs)).unwrap();
@@ -1957,7 +1953,8 @@ mod tests {
     }
 
     #[test]
-    fn insufficient_evidence_on_missing_permission_preview_errors_rate_limit_and_truncated_paging() {
+    fn insufficient_evidence_on_missing_permission_preview_errors_rate_limit_and_truncated_paging()
+    {
         type ErrorCase = (&'static str, fn(&mut Inputs), CoverageReason);
         let cases: &[ErrorCase] = &[
             (
@@ -2043,11 +2040,7 @@ mod tests {
             mutate(&mut inputs);
             for test_settings in [default_test_settings(), settings_with_require(true)] {
                 let assessment = assert_replay_matches(&inputs, &test_settings);
-                assert_eq!(
-                    assessment.outcome,
-                    Outcome::InsufficientEvidence,
-                    "{name}"
-                );
+                assert_eq!(assessment.outcome, Outcome::InsufficientEvidence, "{name}");
                 assert!(
                     assessment.coverage_reasons.contains(expected_reason),
                     "{name}: expected {expected_reason:?}, got {:?}",

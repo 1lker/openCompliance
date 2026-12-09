@@ -2989,7 +2989,12 @@ async fn all_six_defender_rules_record_export_verify_cover_and_enforce_permissio
     assert_eq!(perms.len(), 5);
     let perm_map: std::collections::BTreeMap<&str, Value> = perms
         .iter()
-        .map(|entry| (entry["permission"].as_str().unwrap(), entry["granted"].clone()))
+        .map(|entry| {
+            (
+                entry["permission"].as_str().unwrap(),
+                entry["granted"].clone(),
+            )
+        })
         .collect();
     assert_eq!(perm_map[MACHINE_READ_ALL_PERMISSION], json!(true));
     assert_eq!(perm_map[VULNERABILITY_READ_ALL_PERMISSION], json!(true));
@@ -3007,7 +3012,11 @@ async fn all_six_defender_rules_record_export_verify_cover_and_enforce_permissio
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(check_rows.len(), 6, "expected 6 Defender check records: {check_rows:?}");
+    assert_eq!(
+        check_rows.len(),
+        6,
+        "expected 6 Defender check records: {check_rows:?}"
+    );
 
     let mut verified_outcomes = std::collections::BTreeMap::new();
     for (rule_id, check_id) in &check_rows {
@@ -3071,7 +3080,11 @@ async fn all_six_defender_rules_record_export_verify_cover_and_enforce_permissio
             .iter()
             .find(|item| item["ruleId"] == rule.id)
             .unwrap_or_else(|| panic!("missing coverage entry for {}", rule.id));
-        assert_eq!(entry["covers"], true, "expected covers=true for {}", rule.id);
+        assert_eq!(
+            entry["covers"], true,
+            "expected covers=true for {}",
+            rule.id
+        );
     }
 
     let (status, _) = put(

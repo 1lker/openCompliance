@@ -1011,7 +1011,12 @@ async fn handle(
         }
         let query = serde_json::from_slice::<Value>(&body)
             .ok()
-            .and_then(|value| value.get("Query").and_then(Value::as_str).map(str::to_owned))
+            .and_then(|value| {
+                value
+                    .get("Query")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+            })
             .unwrap_or_default();
         let recent = (Utc::now() - Duration::hours(6)).to_rfc3339();
         if query.contains("DeviceTvmSoftwareVulnerabilitiesKB") {

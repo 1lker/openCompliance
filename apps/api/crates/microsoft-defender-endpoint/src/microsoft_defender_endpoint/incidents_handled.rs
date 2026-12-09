@@ -602,12 +602,9 @@ impl SeverityScopeSummary {
             self.oldest_active_unassigned_created_at,
             self.newest_active_unassigned_created_at,
         ) {
-            (
-                Some(oldest_u),
-                Some(newest_u),
-                Some(oldest_a),
-                Some(newest_a),
-            ) => oldest_u <= oldest_a && newest_a <= newest_u,
+            (Some(oldest_u), Some(newest_u), Some(oldest_a), Some(newest_a)) => {
+                oldest_u <= oldest_a && newest_a <= newest_u
+            }
             (_, _, None, None) => true,
             _ => false,
         };
@@ -772,10 +769,9 @@ impl JudgedInputs {
         {
             return false;
         }
-        let strictly_sorted = self
-            .buckets
-            .windows(2)
-            .all(|pair| (pair[0].severity, pair[0].mde_scope) < (pair[1].severity, pair[1].mde_scope));
+        let strictly_sorted = self.buckets.windows(2).all(|pair| {
+            (pair[0].severity, pair[0].mde_scope) < (pair[1].severity, pair[1].mde_scope)
+        });
         if !strictly_sorted {
             return false;
         }
@@ -871,12 +867,9 @@ impl JudgedInputs {
             {
                 any_breach = true;
             }
-            if bucket
-                .oldest_unresolved_created_at
-                .is_some_and(|oldest| {
-                    age_exceeds_seconds(oldest, finished_at, resolution_limit_secs)
-                })
-            {
+            if bucket.oldest_unresolved_created_at.is_some_and(|oldest| {
+                age_exceeds_seconds(oldest, finished_at, resolution_limit_secs)
+            }) {
                 any_breach = true;
             }
             if bucket.unknown_status_count > 0 || bucket.corrupt_timestamp_count > 0 {
@@ -1017,10 +1010,7 @@ fn classify_raw_incident(
         return ClassifiedIncident::UnknownSeverity { mde_scope };
     };
 
-    let Some(status) = status_clean
-        .as_deref()
-        .and_then(IncidentStatus::parse)
-    else {
+    let Some(status) = status_clean.as_deref().and_then(IncidentStatus::parse) else {
         return ClassifiedIncident::KnownSeverity {
             severity,
             mde_scope,
@@ -1129,7 +1119,9 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
     let missing_parameters = settings.missing_required_keys();
     let (Some(min_severity), Some(initial_hours), Some(resolution_hours)) = (
         settings.min_incident_severity,
-        settings.max_initial_response_hours.filter(|&hours| hours >= 1),
+        settings
+            .max_initial_response_hours
+            .filter(|&hours| hours >= 1),
         settings.max_resolution_hours.filter(|&hours| hours >= 1),
     ) else {
         let coverage = Coverage::complete().and(true, CoverageReason::SettingNotSet);
@@ -1356,8 +1348,8 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
         Outcome::Passed
     };
 
-    let zero_in_scope_observation =
-        (outcome == Outcome::Passed && in_scope == 0).then(|| ZERO_INCIDENTS_OBSERVATION.to_owned());
+    let zero_in_scope_observation = (outcome == Outcome::Passed && in_scope == 0)
+        .then(|| ZERO_INCIDENTS_OBSERVATION.to_owned());
 
     let coverage = Coverage::complete();
     Assessment {
@@ -1860,7 +1852,10 @@ mod tests {
         let receipt = Receipt::new(inputs.clone(), typed.clone());
         assert_eq!(receipt.assessment.outcome, expected);
         assert_eq!(receipt.replay(&typed), receipt.assessment);
-        assert_eq!(receipt.replay_versioned(&typed), Some(receipt.assessment.clone()));
+        assert_eq!(
+            receipt.replay_versioned(&typed),
+            Some(receipt.assessment.clone())
+        );
 
         let check = result(
             WORKSPACE,
@@ -1904,7 +1899,10 @@ mod tests {
         assert_eq!(assessment.by_severity.high, 1);
         assert!(assessment.zero_in_scope_observation.is_none());
         assert_eq!(assessment.incidents.len(), 1);
-        assert_eq!(assessment.incidents[0].standing, IncidentStanding::OpenWithinSla);
+        assert_eq!(
+            assessment.incidents[0].standing,
+            IncidentStanding::OpenWithinSla
+        );
     }
 
     #[test]
@@ -1955,10 +1953,12 @@ mod tests {
             assessment.zero_in_scope_observation.as_deref(),
             Some(ZERO_INCIDENTS_OBSERVATION)
         );
-        assert!(check
-            .observations()
-            .iter()
-            .any(|fact| fact.detail == ZERO_INCIDENTS_OBSERVATION));
+        assert!(
+            check
+                .observations()
+                .iter()
+                .any(|fact| fact.detail == ZERO_INCIDENTS_OBSERVATION)
+        );
     }
 
     #[test]
@@ -1968,7 +1968,13 @@ mod tests {
         // Exact boundary (4h 0m 0s) passes.
         let at_boundary = Inputs {
             observed_at: now(),
-            incidents: vec![incident("inc-104a", Some("high"), Some("active"), None, Some(4))],
+            incidents: vec![incident(
+                "inc-104a",
+                Some("high"),
+                Some("active"),
+                None,
+                Some(4),
+            )],
             incidents_error: None,
             alerts_expanded: false,
             missing_permissions: Vec::new(),
@@ -2293,13 +2299,19 @@ mod tests {
         // 3. MDE-only, min medium, initial 4h -> mde_medium (6h) breaches -> Failed!
         let s_mde_medium_4h = configured_test_settings("medium", "4", "24", Some("true"));
         let typed_mde_medium_4h = Settings::from_test_settings(&s_mde_medium_4h).unwrap();
-        assert_eq!(receipt.replay(&typed_mde_medium_4h).outcome, Outcome::Failed);
+        assert_eq!(
+            receipt.replay(&typed_mde_medium_4h).outcome,
+            Outcome::Failed
+        );
         verify_replay(&inputs, &s_mde_medium_4h, Outcome::Failed);
 
         // 4. MDE-only, min medium, initial 8h -> mde_medium (6h) within 8h -> Passed!
         let s_mde_medium_8h = configured_test_settings("medium", "8", "24", Some("true"));
         let typed_mde_medium_8h = Settings::from_test_settings(&s_mde_medium_8h).unwrap();
-        assert_eq!(receipt.replay(&typed_mde_medium_8h).outcome, Outcome::Passed);
+        assert_eq!(
+            receipt.replay(&typed_mde_medium_8h).outcome,
+            Outcome::Passed
+        );
         verify_replay(&inputs, &s_mde_medium_8h, Outcome::Passed);
 
         // 5. Unknown rule_version refuses versioned replay.
@@ -2318,7 +2330,9 @@ mod tests {
     fn mde_only_filter_fails_closed_when_alerts_not_expanded_or_unknown_source() {
         let s_mde = configured_test_settings("high", "4", "24", Some("true"));
         assert!(expand_alerts(&s_mde));
-        assert!(!expand_alerts(&TestSettings::defaults(PARAMETERS.parameters)));
+        assert!(!expand_alerts(&TestSettings::defaults(
+            PARAMETERS.parameters
+        )));
 
         // Unexpanded capture -> insufficient_evidence even with 0 incidents.
         let unexpanded = Inputs {
@@ -2449,7 +2463,13 @@ mod tests {
             observed_at: now(),
             incidents: vec![
                 incident("inc-405a", Some("high"), Some("active"), None, Some(10)),
-                incident("inc-405b", Some("high"), Some("unknownFutureValue"), None, Some(1)),
+                incident(
+                    "inc-405b",
+                    Some("high"),
+                    Some("unknownFutureValue"),
+                    None,
+                    Some(1),
+                ),
             ],
             incidents_error: None,
             alerts_expanded: false,
@@ -2573,7 +2593,11 @@ mod tests {
 
         // Strictly read-only permission check.
         assert_eq!(RULE.permissions, &["SecurityIncident.Read.All"]);
-        assert!(RULE.permissions.iter().all(|perm| !perm.contains("ReadWrite")));
+        assert!(
+            RULE.permissions
+                .iter()
+                .all(|perm| !perm.contains("ReadWrite"))
+        );
     }
 
     #[test]
@@ -2663,10 +2687,12 @@ mod tests {
         let bundle = portable::export(WORKSPACE, &check).unwrap();
         let bytes = serde_json::to_vec(&bundle).unwrap();
         assert!(bytes.len() <= portable::MAX_BYTES);
-        assert!(check
-            .observations()
-            .iter()
-            .any(|fact| fact.key == "incidents-not-listed"));
+        assert!(
+            check
+                .observations()
+                .iter()
+                .any(|fact| fact.key == "incidents-not-listed")
+        );
 
         // Serialized receipt contains required evidence fields and no raw alert payload fields.
         let receipt_json = serde_json::to_string(&receipt).unwrap();

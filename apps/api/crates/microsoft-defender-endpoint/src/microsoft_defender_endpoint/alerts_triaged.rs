@@ -654,10 +654,7 @@ fn deduplicate_alerts(alerts: &[SecurityAlert]) -> Vec<&SecurityAlert> {
             latest_by_id.insert(key, index);
         }
     }
-    let mut kept_indices: Vec<usize> = latest_by_id
-        .into_values()
-        .chain(unnamed_indices)
-        .collect();
+    let mut kept_indices: Vec<usize> = latest_by_id.into_values().chain(unnamed_indices).collect();
     kept_indices.sort_unstable();
     kept_indices.into_iter().map(|idx| &alerts[idx]).collect()
 }
@@ -874,7 +871,8 @@ impl JudgedInputs {
                     }
                 }
                 AlertStatus::InProgress => {
-                    if let Some(max_ip_hours) = Settings::valid_hours(settings.max_in_progress_hours)
+                    if let Some(max_ip_hours) =
+                        Settings::valid_hours(settings.max_in_progress_hours)
                         && age_exceeds_hours(bucket.oldest_created_at, observed_at, max_ip_hours)?
                     {
                         return Some(ContractOutcome::Failed);
@@ -1050,8 +1048,7 @@ fn build_alert_evidence(
         last_update_date_time: alert.last_update_date_time,
         age_hours,
         observed_at,
-        correlated_incident_status: correlated
-            .and_then(|inc| sanitize_opt(inc.status.as_deref())),
+        correlated_incident_status: correlated.and_then(|inc| sanitize_opt(inc.status.as_deref())),
         correlated_incident_assigned_to: correlated
             .and_then(|inc| sanitize_opt(inc.assigned_to.as_deref())),
         standing,
@@ -1296,9 +1293,7 @@ fn summary_detail(inputs: &Inputs, assessment: &Assessment) -> String {
     }
 
     let correlation_note = if assessment.incident_correlation_available {
-        format!(
-            "Optional incident correlation ({SECURITY_INCIDENT_READ_ALL_PERMISSION}) active."
-        )
+        format!("Optional incident correlation ({SECURITY_INCIDENT_READ_ALL_PERMISSION}) active.")
     } else {
         format!(
             "Optional incident correlation ({SECURITY_INCIDENT_READ_ALL_PERMISSION}) not enabled."
@@ -1922,7 +1917,10 @@ mod tests {
             let (assessment, check) = run_and_verify(&inputs, &settings);
             assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
             assert_eq!(assessment.coverage, CoverageState::Partial);
-            assert_eq!(assessment.coverage_reasons, vec![CoverageReason::SettingNotSet]);
+            assert_eq!(
+                assessment.coverage_reasons,
+                vec![CoverageReason::SettingNotSet]
+            );
             assert_eq!(assessment.missing_parameters, expected_blocking);
             assert_eq!(check.blocking_settings(), expected_blocking.as_slice());
         }
@@ -1936,22 +1934,46 @@ mod tests {
         let settings = configured_test_settings(Some("low"), Some(4), Some(24), Some(72), Some(48));
 
         for (error, expected_reason) in [
-            (SourceError::PermissionDenied, CoverageReason::MissingPermission),
-            (SourceError::ConsentMissing, CoverageReason::MissingPermission),
-            (SourceError::WrongAudience, CoverageReason::MissingPermission),
+            (
+                SourceError::PermissionDenied,
+                CoverageReason::MissingPermission,
+            ),
+            (
+                SourceError::ConsentMissing,
+                CoverageReason::MissingPermission,
+            ),
+            (
+                SourceError::WrongAudience,
+                CoverageReason::MissingPermission,
+            ),
             (SourceError::RateLimited, CoverageReason::RateLimit),
             (SourceError::PaginationGap, CoverageReason::PaginationGap),
             (SourceError::OutOfLicence, CoverageReason::OutOfLicence),
-            (SourceError::EndpointNotFound, CoverageReason::SourceUnavailable),
+            (
+                SourceError::EndpointNotFound,
+                CoverageReason::SourceUnavailable,
+            ),
             (SourceError::Unauthorized, CoverageReason::SourceUnavailable),
-            (SourceError::Authentication, CoverageReason::SourceUnavailable),
+            (
+                SourceError::Authentication,
+                CoverageReason::SourceUnavailable,
+            ),
             (SourceError::Unavailable, CoverageReason::SourceUnavailable),
-            (SourceError::InvalidResponse, CoverageReason::SourceUnavailable),
+            (
+                SourceError::InvalidResponse,
+                CoverageReason::SourceUnavailable,
+            ),
         ] {
             let inputs = Inputs {
                 observed_at: observed,
                 alerts: if error == SourceError::PaginationGap {
-                    vec![mde_alert("page1-overdue", "high", "new", 50 * 3600, observed)]
+                    vec![mde_alert(
+                        "page1-overdue",
+                        "high",
+                        "new",
+                        50 * 3600,
+                        observed,
+                    )]
                 } else {
                     Vec::new()
                 },
@@ -2055,9 +2077,21 @@ mod tests {
     fn rule_requests_only_read_only_graph_alert_permission() {
         assert_eq!(RULE.permissions, &[SECURITY_ALERT_READ_ALL_PERMISSION]);
         assert!(!RULE.permissions.iter().any(|p| p.contains("ReadWrite")));
-        assert!(CATALOG.how_to_fix.contains(SECURITY_ALERT_READ_ALL_PERMISSION));
-        assert!(CATALOG.how_to_fix.contains(SECURITY_INCIDENT_READ_ALL_PERMISSION));
-        assert!(CATALOG.how_to_fix.contains("never legacy /api/alerts or Alert.ReadWrite.All"));
+        assert!(
+            CATALOG
+                .how_to_fix
+                .contains(SECURITY_ALERT_READ_ALL_PERMISSION)
+        );
+        assert!(
+            CATALOG
+                .how_to_fix
+                .contains(SECURITY_INCIDENT_READ_ALL_PERMISSION)
+        );
+        assert!(
+            CATALOG
+                .how_to_fix
+                .contains("never legacy /api/alerts or Alert.ReadWrite.All")
+        );
     }
 
     // Acceptance Criterion 4: offline receipt replay reflects setting changes deterministically.

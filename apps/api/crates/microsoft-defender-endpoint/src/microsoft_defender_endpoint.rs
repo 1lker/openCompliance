@@ -635,9 +635,8 @@ pub async fn observe_all(
         rules::Settings::from_test_settings(&settings.sensor_coverage).unwrap_or_default();
     let alerts_settings =
         alerts_triaged::Settings::from_test_settings(&settings.alerts_triaged).unwrap_or_default();
-    let asset_settings =
-        asset_discovery::Settings::from_test_settings(&settings.asset_discovery)
-            .unwrap_or_default();
+    let asset_settings = asset_discovery::Settings::from_test_settings(&settings.asset_discovery)
+        .unwrap_or_default();
     let incidents_settings =
         incidents_handled::Settings::from_test_settings(&settings.incidents_handled)
             .unwrap_or_default();
@@ -673,20 +672,20 @@ pub async fn observe_all(
                 .defender
                 .software_vulnerabilities_by_machine(&token, deadline)
                 .await;
-            let (queried_since, recent_vulns, recent_vulns_err) =
-                if let Some(days) = vuln_freshness::max_db_age_days(&settings.vuln_freshness)
-                    && days >= 1
-                    && let Some(window) = ChronoDuration::try_days(i64::from(days))
-                    && let Some(cutoff) = started_at.checked_sub_signed(window)
-                {
-                    let recent = config
-                        .defender
-                        .recent_vulnerabilities(&token, cutoff, deadline)
-                        .await;
-                    (Some(cutoff), recent.items, recent.error)
-                } else {
-                    (None, Vec::new(), None)
-                };
+            let (queried_since, recent_vulns, recent_vulns_err) = if let Some(days) =
+                vuln_freshness::max_db_age_days(&settings.vuln_freshness)
+                && days >= 1
+                && let Some(window) = ChronoDuration::try_days(i64::from(days))
+                && let Some(cutoff) = started_at.checked_sub_signed(window)
+            {
+                let recent = config
+                    .defender
+                    .recent_vulnerabilities(&token, cutoff, deadline)
+                    .await;
+                (Some(cutoff), recent.items, recent.error)
+            } else {
+                (None, Vec::new(), None)
+            };
             (
                 None,
                 None,
@@ -1201,7 +1200,10 @@ pub async fn rule_scope_decided(
         };
         return Ok(
             matches!(sub.assessment.outcome, Outcome::Passed | Outcome::Failed)
-                && matches!(sub.replay(&parsed).outcome, Outcome::Passed | Outcome::Failed),
+                && matches!(
+                    sub.replay(&parsed).outcome,
+                    Outcome::Passed | Outcome::Failed
+                ),
         );
     }
     if rule_id == asset_discovery::RULE.id {
@@ -1215,7 +1217,10 @@ pub async fn rule_scope_decided(
         };
         return Ok(
             matches!(sub.assessment.outcome, Outcome::Passed | Outcome::Failed)
-                && matches!(sub.replay(&parsed).outcome, Outcome::Passed | Outcome::Failed),
+                && matches!(
+                    sub.replay(&parsed).outcome,
+                    Outcome::Passed | Outcome::Failed
+                ),
         );
     }
     if rule_id == incidents_handled::RULE.id {
@@ -1229,7 +1234,10 @@ pub async fn rule_scope_decided(
         };
         return Ok(
             matches!(sub.assessment.outcome, Outcome::Passed | Outcome::Failed)
-                && matches!(sub.replay(&parsed).outcome, Outcome::Passed | Outcome::Failed),
+                && matches!(
+                    sub.replay(&parsed).outcome,
+                    Outcome::Passed | Outcome::Failed
+                ),
         );
     }
     if rule_id == edr_telemetry::RULE.id {
@@ -1243,7 +1251,10 @@ pub async fn rule_scope_decided(
         };
         return Ok(
             matches!(sub.assessment.outcome, Outcome::Passed | Outcome::Failed)
-                && matches!(sub.replay(&parsed).outcome, Outcome::Passed | Outcome::Failed),
+                && matches!(
+                    sub.replay(&parsed).outcome,
+                    Outcome::Passed | Outcome::Failed
+                ),
         );
     }
     if rule_id == vuln_freshness::RULE.id {
@@ -1257,7 +1268,10 @@ pub async fn rule_scope_decided(
         };
         return Ok(
             matches!(sub.assessment.outcome, Outcome::Passed | Outcome::Failed)
-                && matches!(sub.replay(&parsed).outcome, Outcome::Passed | Outcome::Failed),
+                && matches!(
+                    sub.replay(&parsed).outcome,
+                    Outcome::Passed | Outcome::Failed
+                ),
         );
     }
     Ok(false)

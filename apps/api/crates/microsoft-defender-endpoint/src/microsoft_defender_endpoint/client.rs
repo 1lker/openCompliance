@@ -559,24 +559,26 @@ impl DefenderClient {
                             };
                         }
                         let page_len = page.value.len();
-                        items.extend(page.value.into_iter().map(|raw| Machine {
-                            id: raw.id,
-                            computer_dns_name: raw.computer_dns_name,
-                            aad_device_id: raw.aad_device_id,
-                            os_platform: raw.os_platform,
-                            version: raw.version,
-                            onboarding_status: raw.onboarding_status,
-                            health_status: raw.health_status,
-                            last_seen: parse_timestamp(raw.last_seen),
-                            exposure_level: raw.exposure_level,
-                            device_value: raw.device_value,
-                            machine_tags: raw
-                                .machine_tags
-                                .unwrap_or_default()
-                                .into_iter()
-                                .map(|tag| sanitize_text(&tag))
-                                .filter(|tag| !tag.is_empty())
-                                .collect(),
+                        items.extend(page.value.into_iter().map(|raw| {
+                            Machine {
+                                id: raw.id,
+                                computer_dns_name: raw.computer_dns_name,
+                                aad_device_id: raw.aad_device_id,
+                                os_platform: raw.os_platform,
+                                version: raw.version,
+                                onboarding_status: raw.onboarding_status,
+                                health_status: raw.health_status,
+                                last_seen: parse_timestamp(raw.last_seen),
+                                exposure_level: raw.exposure_level,
+                                device_value: raw.device_value,
+                                machine_tags: raw
+                                    .machine_tags
+                                    .unwrap_or_default()
+                                    .into_iter()
+                                    .map(|tag| sanitize_text(&tag))
+                                    .filter(|tag| !tag.is_empty())
+                                    .collect(),
+                            }
                         }));
                         match page.next_link {
                             Some(Value::String(next)) => {
@@ -1024,9 +1026,8 @@ impl DefenderClient {
                                     .and_then(Value::as_str)
                                     .and_then(parse_timestamp_str)
                                 {
-                                    latest_seen_at = Some(
-                                        latest_seen_at.map_or(ts, |current| current.max(ts)),
-                                    );
+                                    latest_seen_at =
+                                        Some(latest_seen_at.map_or(ts, |current| current.max(ts)));
                                 }
                             }
                         }

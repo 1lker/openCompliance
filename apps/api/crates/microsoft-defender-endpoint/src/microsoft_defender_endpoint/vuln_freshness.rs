@@ -66,8 +66,7 @@ pub const RULE_VERSION: &str =
     "microsoft-defender-endpoint-vulnerability-scanner-and-db-freshness@1";
 
 /// Australian ISM OSCAL catalog reference cited for sourced scan cadence defaults.
-pub const ISM_CATALOG_URL: &str =
-    "https://raw.githubusercontent.com/AustralianCyberSecurityCentre/ism-oscal/v2026.09.4/ISM_catalog.json";
+pub const ISM_CATALOG_URL: &str = "https://raw.githubusercontent.com/AustralianCyberSecurityCentre/ism-oscal/v2026.09.4/ISM_catalog.json";
 /// Source label for the daily (24-hour) internet-facing vulnerability scanning cadence.
 pub const ISM_DAILY_SCAN_SOURCE: &str =
     "Australian Signals Directorate Information Security Manual (ISM-1698, ISM-1701)";
@@ -528,11 +527,9 @@ impl JudgedInputs {
             return Some(ContractOutcome::InsufficientEvidence);
         }
         let internet_facing_stale = match self.oldest_internet_facing_last_seen {
-            Some(oldest) => exceeds_hours(
-                observed_at,
-                oldest,
-                settings.internet_facing_max_scan_hours,
-            )?,
+            Some(oldest) => {
+                exceeds_hours(observed_at, oldest, settings.internet_facing_max_scan_hours)?
+            }
             None => false,
         };
         let internal_stale = match self.oldest_internal_last_seen {
@@ -947,9 +944,8 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
             continue;
         }
         if let Some(updated_on) = entry.updated_on {
-            newest_cve_updated_on = Some(
-                newest_cve_updated_on.map_or(updated_on, |current| current.max(updated_on)),
-            );
+            newest_cve_updated_on =
+                Some(newest_cve_updated_on.map_or(updated_on, |current| current.max(updated_on)));
         }
         let normalized_key = id.to_ascii_uppercase();
         deduped_cves.insert(
@@ -962,8 +958,7 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
         );
     }
 
-    let mut recent_vulnerabilities: Vec<VulnerabilityRecord> =
-        deduped_cves.into_values().collect();
+    let mut recent_vulnerabilities: Vec<VulnerabilityRecord> = deduped_cves.into_values().collect();
     recent_vulnerabilities.sort_by(|a, b| b.updated_on.cmp(&a.updated_on).then(a.id.cmp(&b.id)));
     recent_vulnerabilities.truncate(MAX_RECORDED_VULNERABILITIES);
 
@@ -1103,9 +1098,9 @@ fn describe_source_error(endpoint: &str, permission: &str, error: SourceError) -
         SourceError::OutOfLicence => format!(
             "Microsoft Defender for Endpoint reported missing licensing or provisioning while reading {endpoint} (requires MDE Plan 2 or Microsoft Defender Vulnerability Management)."
         ),
-        SourceError::EndpointNotFound => format!(
-            "Microsoft Defender for Endpoint returned HTTP 404 for {endpoint}."
-        ),
+        SourceError::EndpointNotFound => {
+            format!("Microsoft Defender for Endpoint returned HTTP 404 for {endpoint}.")
+        }
         SourceError::RateLimited => format!(
             "Microsoft Defender for Endpoint throttled requests (HTTP 429) on {endpoint} beyond the retry budget."
         ),

@@ -28,8 +28,8 @@ use super::{
         self, AccessToken, AuthError, CredentialSource, Credentials, DEFENDER_SCOPE, GRAPH_SCOPE,
     },
     client::{
-        API_ORIGIN, DefenderClient, PAGE_SIZE, VULNERABILITIES_EXPORT_PAGE_SIZE,
-        resolve_next_link, retry_after,
+        API_ORIGIN, DefenderClient, PAGE_SIZE, VULNERABILITIES_EXPORT_PAGE_SIZE, resolve_next_link,
+        retry_after,
     },
     deadline, edr_telemetry, incidents_handled, observe, observe_all,
     rules::{
@@ -3603,7 +3603,10 @@ async fn graph_token_errors_and_optional_hunting_403_and_preview_404_classify_he
             .missing_permissions,
         vec![VULNERABILITY_READ_ALL_PERMISSION.to_owned()]
     );
-    assert_eq!(SECURITY_INCIDENT_READ_ALL_PERMISSION, "SecurityIncident.Read.All");
+    assert_eq!(
+        SECURITY_INCIDENT_READ_ALL_PERMISSION,
+        "SecurityIncident.Read.All"
+    );
 
     // 7. Expanded incident with missing/null/blank alert serviceSource never fails open as NonMde.
     let now = Utc::now();
