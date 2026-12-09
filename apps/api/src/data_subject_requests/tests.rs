@@ -3163,7 +3163,7 @@ async fn accept_enforces_preconditions_permissions_and_cross_workspace_isolation
         &[Preset::Contributor],
     )
     .await;
-    let auditor = sign_in_as(&pool, &app, &workspace, "alex", Role::Auditor, &[]).await;
+    let reviewer = sign_in_as(&pool, &app, &workspace, "alex", Role::Reviewer, &[]).await;
     let outsider = sign_in_as(
         &pool,
         &app,
@@ -3378,7 +3378,7 @@ async fn accept_enforces_preconditions_permissions_and_cross_workspace_isolation
     assert_eq!(st, StatusCode::BAD_REQUEST);
 
     // 5. Role guards & cross-workspace isolation on /accept.
-    for (cookie, member_id) in [(&admin, "admin"), (&cara, "cara"), (&auditor, "alex")] {
+    for (cookie, member_id) in [(&admin, "admin"), (&cara, "cara"), (&reviewer, "alex")] {
         let (st, _) = send_json(
             &app,
             Method::POST,
