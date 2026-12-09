@@ -8,6 +8,7 @@ import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Facts, InlineFacts, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { StatusMark, type StatusForm } from "../ui/status/StatusMark";
 import { isMissingOrIncompleteRoster } from "./OnePasswordNotice";
 import {
   ONEPASSWORD_RULE_ID,
@@ -15,11 +16,10 @@ import {
   type OnepasswordPersonResult,
   type OnepasswordRun,
   type OnepasswordUnmatchedAccount,
+  type OnepasswordUnmatchedStanding,
   type OnepasswordUserEventMetadata,
   type OnepasswordVaultState,
 } from "./transport";
-
-const DEFAULT_LOOKBACK_DAYS = 120;
 
 const HR_STATUS_LABELS: Readonly<Record<OnepasswordPersonResult["hrStatus"], string>> = {
   active: "Active",
@@ -232,6 +232,34 @@ function PeopleTable({ people }: { people: readonly OnepasswordPersonResult[] })
   );
 }
 
+const UNMATCHED_STANDING_SPEC: Readonly<Record<OnepasswordUnmatchedStanding, { form: Exclude<StatusForm, "badge">; label: string }>> = {
+  approved: { form: "on", label: "Approved" },
+  unapproved_active: { form: "failure", label: "Unapproved active" },
+  approval_not_set: { form: "attention", label: "Approval not set" },
+  suspended: { form: "plain", label: "Suspended" },
+  vault_state_unknown: { form: "attention", label: "Vault state unknown" },
+  recorded_only: { form: "plain", label: "Recorded only" },
+};
+
+function unmatchedStandingCell(standing: OnepasswordUnmatchedStanding | undefined) {
+  const spec = UNMATCHED_STANDING_SPEC[standing ?? "recorded_only"];
+  return <StatusMark form={spec.form} label={spec.label} />;
+}
+
+function approvedFactText(approved: readonly string[] | null): string {
+  if (approved === null) return "Not set";
+  if (approved.length === 0) return "None";
+  return approved.length === 1 ? "1 account" : `${approved.length} accounts`;
+}
+
+function approvedSummaryText(approved: readonly string[] | null): string {
+  if (approved === null) return "Approved unmatched accounts is not set.";
+  if (approved.length === 0) return "Confirmed none approved; every active unmatched account fails.";
+  return approved.length === 1
+    ? "1 unmatched account approved in test settings."
+    : `${approved.length} unmatched accounts approved in test settings.`;
+}
+
 function UnmatchedAccountsTable({ accounts }: { accounts: readonly OnepasswordUnmatchedAccount[] }) {
   const titleOf = (account: OnepasswordUnmatchedAccount) => account.displayName?.trim() || account.email;
 
@@ -249,6 +277,7 @@ function UnmatchedAccountsTable({ accounts }: { accounts: readonly OnepasswordUn
             eventSummaryLine(account.events) ?? "No events in window",
           ]}
         />
+        {unmatchedStandingCell(account.standing)}
       </TightStack>
     ),
   }];
@@ -273,7 +302,7 @@ function UnmatchedAccountsTable({ accounts }: { accounts: readonly OnepasswordUn
     {
       key: "created",
       header: "Created",
-      width: proportional(0.9, { minWidth: 0 }),
+      width: proportional(0.85, { minWidth: 0 }),
       renderCell: (account) => (
         account.createTime ? <DateText value={account.createTime} /> : <Text color="secondary">Not reported</Text>
       ),
@@ -281,8 +310,14 @@ function UnmatchedAccountsTable({ accounts }: { accounts: readonly OnepasswordUn
     {
       key: "events",
       header: "MFA and sign-in events",
-      width: proportional(1.3, { minWidth: 0 }),
+      width: proportional(1.25, { minWidth: 0 }),
       renderCell: (account) => <EventMetadataCell events={account.events} />,
+    },
+    {
+      key: "standing",
+      header: "Status",
+      width: proportional(1.0, { minWidth: 0 }),
+      renderCell: (account) => unmatchedStandingCell(account.standing),
     },
   ];
 
@@ -313,19 +348,19 @@ export default function OnePasswordPeopleRegion({
     : null;
   const people = completedAssessment ? completedAssessment.people : [];
   const unmatchedAccounts = completedAssessment ? completedAssessment.unmatchedAccounts : [];
-  const accountMfaDisabledEvents = run && run.failure === null ? run.assessment.accountMfaDisabledEvents : 0;
-  const lookbackDays = run ? run.assessment.lookbackDays : DEFAULT_LOOKBACK_DAYS;
 
   return (
     <Region
       title="Workforce enrolment and leavers"
-      description="People from the workspace's latest HR people roster matched by work email against 1Password accounts, with 120-day MFA and sign-in audit event metadata. Unmatched accounts and MFA-disable events are shown for visibility only and do not change the result."
+      description="HR people matched by work email against 1Password accounts."
       actions={<Link href={testHref(ONEPASSWORD_RULE_ID)} hasUnderline>Test settings</Link>}
     >
       <Facts placement="page" aria-label="Enrolment and leaver parameters">
         <MetadataListItem label="HR people roster">{rosterFactText(run)}</MetadataListItem>
         <MetadataListItem label="Leaver grace period">{daysText(parameters.leaverGraceDays)}</MetadataListItem>
-        <MetadataListItem label="Audit lookback">{`${lookbackDays} days`}</MetadataListItem>
+        <MetadataListItem label="Approved unmatched">
+          {approvedFactText(parameters.approvedUnmatchedAccounts)}
+        </MetadataListItem>
         {completedAssessment && (
           <MetadataListItem label="Active enrolled">
             {`${completedAssessment.activeEnrolled} of ${completedAssessment.activePeople}`}
@@ -346,30 +381,12 @@ export default function OnePasswordPeopleRegion({
         <Text color="secondary">No active people or leavers in scope in the latest run.</Text>
       )}
 
-      {accountMfaDisabledEvents > 0 && (
-        <Region
-          level={3}
-          title="Account MFA-disable events"
-          meta={accountMfaDisabledEvents === 1 ? "1 event" : `${accountMfaDisabledEvents} events`}
-        >
-          <Text>
-            {accountMfaDisabledEvents === 1
-              ? "1 account-level MFA-disable event ("
-              : `${accountMfaDisabledEvents} account-level MFA-disable events (`}
-            <MachineText as="span"><BreakAtSeparators value="account.mfa.disable" /></MachineText>
-            {accountMfaDisabledEvents === 1
-              ? `) was recorded in the last ${lookbackDays} days.`
-              : `) were recorded in the last ${lookbackDays} days.`}
-          </Text>
-        </Region>
-      )}
-
       {unmatchedAccounts.length > 0 && (
         <Region
           level={3}
           title="Accounts with no HR roster match"
           meta={unmatchedAccounts.length === 1 ? "1 account" : `${unmatchedAccounts.length} accounts`}
-          description="1Password accounts whose email did not match any person on the latest HR people roster."
+          description={`Active accounts with no HR match fail unless approved. ${approvedSummaryText(parameters.approvedUnmatchedAccounts)}`}
         >
           <UnmatchedAccountsTable accounts={unmatchedAccounts} />
         </Region>
