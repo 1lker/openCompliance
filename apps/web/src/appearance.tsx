@@ -95,7 +95,22 @@ const badgeComponents = {
   },
 } as const;
 
-const appComponents = { ...progressBarComponents, ...badgeComponents };
+/** Loading skeletons render as static placeholders with no pulse or shimmer (DESIGN.md, IAN-251 G-010). */
+const skeletonComponents = {
+  skeleton: {
+    base: {
+      animation: "none",
+    },
+  },
+} as const;
+
+const appComponents = { ...progressBarComponents, ...badgeComponents, ...skeletonComponents };
+
+/** Astryx's documented "Extra rounded" radius scale (expandRadiusScale: inner 6px, element 12px, container 18px, page 42px). */
+const appRadius = { base: 4, multiplier: 1.5 } as const;
+
+/** Astryx's documented motion knobs: keeps Neutral's 125/300/700 ms duration scale at tempo 1 with crisp, non-overshooting entrances and moves. */
+const appMotion = { tempo: 1, character: "crisp" } as const;
 
 /**
  * A checkbox-selected table row takes the accent's muted fill in light mode (`var(--color-accent-muted)`). A peek-open
@@ -139,6 +154,8 @@ function accentColors(value: Accent): [string, string] {
 const monochromeTheme = defineTheme({
   name: "open-compliance-monochrome",
   extends: neutralTheme,
+  radius: appRadius,
+  motion: appMotion,
   tokens: {
     "--color-border-emphasized": emphasizedBorder,
     ...statusFills,
@@ -153,6 +170,8 @@ function accentTheme(value: Exclude<Accent, "monochrome">) {
   return defineTheme({
     name: `open-compliance-${value}`,
     extends: neutralTheme,
+    radius: appRadius,
+    motion: appMotion,
     tokens: {
       "--color-accent": accent,
       "--color-accent-muted": [palette.light["90"], palette.dark["25"]],
