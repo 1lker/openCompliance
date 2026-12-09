@@ -407,7 +407,7 @@ async fn kandji_routes_enforce_boundaries_schedule_run_replay_and_zero_secret_le
         &deployment,
         "/api/connectors/inventory/kandji/disconnect",
         &cookie,
-        json!({"workspaceId": workspace, "memberId": "priya"}),
+        json!({}),
     )
     .await;
     assert_eq!(disc_status, StatusCode::OK);

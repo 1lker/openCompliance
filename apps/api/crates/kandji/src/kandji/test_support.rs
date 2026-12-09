@@ -567,6 +567,7 @@ async fn handle(
         .find_map(|(k, v)| (k == "offset").then(|| v.parse::<usize>().ok()).flatten())
         .unwrap_or(0);
 
+    let inner = &mut *inner;
     let (pages, hits) = if path == DEVICE_INFORMATION_PATH {
         (&inner.device_pages, &mut inner.device_hits)
     } else if path == FILEVAULT_PATH {
