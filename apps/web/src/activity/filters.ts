@@ -2,6 +2,7 @@ import { isControlDate } from "../controls/transport";
 import { workspaceHref } from "../routes/paths";
 import { isValidId } from "../shared/decoders";
 import { CUSTOM_RULE_ID_MAX, TITLE_MAX } from "../shared/limits";
+import { SYSTEM_RETENTION_ACTOR } from "./eventLabels";
 
 export type ActivityReadFilter = "exclude" | "include" | "only";
 
@@ -334,7 +335,9 @@ function readSingle(params: URLSearchParams, key: string): string | null {
 export function parseActivitySearch(search: string, knownKinds: ReadonlySet<string>): ActivityFilters {
   const params = new URLSearchParams(search);
   const q = (params.get("q") ?? "").replace(/\0/g, "").slice(0, TITLE_MAX);
-  const actors = readCsvList(params, "actor").filter(isValidId);
+  const actors = readCsvList(params, "actor").filter(
+    (id) => isValidId(id) || id === SYSTEM_RETENTION_ACTOR,
+  );
   const rawType = readSingle(params, "recordType");
   const recordType = rawType && isActivityRecordType(rawType) ? rawType : null;
   const rawRecordId = readSingle(params, "recordId");

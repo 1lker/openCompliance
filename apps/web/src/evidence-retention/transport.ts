@@ -47,6 +47,7 @@ const VALID_TRIGGERS: ReadonlySet<string> = new Set<DeletionTrigger>(["schedule"
 const VALID_BLOCKER_KINDS: ReadonlySet<string> = new Set<BlockerKind>([
   "control_pin",
   "open_engagement",
+  "open_remediation",
   "trust_center_publication",
   "legal_hold",
   "active_member",

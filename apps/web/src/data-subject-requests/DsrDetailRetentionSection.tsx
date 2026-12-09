@@ -28,10 +28,10 @@ import {
   InlineFacts,
   InlineRow,
   ItemLines,
-  MachineText,
   Region,
   Rows,
   TightStack,
+  TruncatedMachineValue,
 } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person, personName } from "../ui/Person";
@@ -89,20 +89,6 @@ function eventTitle(kind: DsrEventKind): string {
 
 function formatEventDetail(detail: string): string {
   return detail.replace(ISO_DATE_IN_TEXT, (iso) => formatDate(iso));
-}
-
-function TruncatedMachineValue({ value }: { value: string }) {
-  const display = truncateMiddle(value);
-  return (
-    <MachineText
-      as="span"
-      type="supporting"
-      color="secondary"
-      title={display !== value ? value : undefined}
-    >
-      {display}
-    </MachineText>
-  );
 }
 
 function summarizeHolders(blockers: readonly { label: string; reason?: string | null }[]): string | null {
@@ -287,7 +273,7 @@ function DsrErasureDrawer({
           role="status"
           title="Held record — legal basis required to retain"
           description={blockedItems
-            .map((item) => `${EVIDENCE_CLASS_LABELS[item.evidenceClass]} (${item.recordId}) is held by: ${formatHolders(item.blockers)}.`)
+            .map((item) => `${EVIDENCE_CLASS_LABELS[item.evidenceClass]} (${truncateMiddle(item.recordId)}) is held by: ${formatHolders(item.blockers)}.`)
             .join(" ")}
         />
       )}
@@ -451,8 +437,8 @@ export function DsrDetailRetentionSection({
                           supporting={(
                             <InlineFacts
                               items={[
-                                <TruncatedMachineValue key="record" value={tombstone.recordId} />,
-                                <TruncatedMachineValue key="digest" value={tombstone.originalDigest} />,
+                                <TruncatedMachineValue key="record" value={tombstone.recordId} as="span" />,
+                                <TruncatedMachineValue key="digest" value={tombstone.originalDigest} as="span" />,
                                 tombstone.deletedBy ? personName(tombstone.deletedBy) : false,
                                 <DateText key="deleted" value={tombstone.deletedAt} withTime />,
                               ]}
@@ -493,8 +479,8 @@ export function DsrDetailRetentionSection({
                             supporting={(
                               <InlineFacts
                                 items={[
-                                  <TruncatedMachineValue key="record" value={item.recordId} />,
-                                  <TruncatedMachineValue key="digest" value={item.originalDigest} />,
+                                  <TruncatedMachineValue key="record" value={item.recordId} as="span" />,
+                                  <TruncatedMachineValue key="digest" value={item.originalDigest} as="span" />,
                                   holdersSummary ?? false,
                                   item.recordedBy ? personName(item.recordedBy) : false,
                                   <DateText key="recorded" value={item.recordedAt} withTime />,

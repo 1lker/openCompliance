@@ -43,6 +43,7 @@ import {
   eventActor,
   eventKindLabel,
   isSystemActor,
+  systemActorLabel,
 } from "./eventLabels";
 import {
   ACTIVITY_RECORD_TYPES,
@@ -325,7 +326,7 @@ export default function WorkspaceActivity({
     const matched = recordChoices.choices.find((choice) => choice.value === parsed.recordId)?.label;
     if (matched) return matched;
     if (parsed.recordType === "member") {
-      return parsed.recordId === "system" ? "System" : UNKNOWN_MEMBER_LABEL;
+      return systemActorLabel(parsed.recordId) ?? UNKNOWN_MEMBER_LABEL;
     }
     return parsed.recordId;
   }, [parsed.recordId, parsed.recordType, recordChoices.choices]);
@@ -722,7 +723,7 @@ export default function WorkspaceActivity({
   if (parsed.reads === "include") activeFilterSummaryParts.push("all events including views");
   if (parsed.actors.length > 0) {
     activeFilterSummaryParts.push(
-      `actor: ${parsed.actors.map((id) => actorLabelMap.get(id) ?? (id === "system" ? "System" : UNKNOWN_MEMBER_LABEL)).join(", ")}`,
+      `actor: ${parsed.actors.map((id) => actorLabelMap.get(id) ?? systemActorLabel(id) ?? UNKNOWN_MEMBER_LABEL).join(", ")}`,
     );
   }
   if (parsed.recordType) {

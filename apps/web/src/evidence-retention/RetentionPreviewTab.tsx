@@ -10,13 +10,11 @@ import {
   FilterBar,
   InlineFacts,
   ItemLines,
-  MachineText,
   Region,
   RegisterTable,
-  TightStack,
+  TruncatedMachineValue,
 } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { truncateMiddle } from "../ui/truncate";
 import {
   blockerKindLabel,
   EVIDENCE_CLASS_FILTER_OPTIONS,
@@ -28,55 +26,39 @@ import {
   type RetentionPreviewResponse,
 } from "./types";
 
-const VISIBLE_DESKTOP_BLOCKERS = 2;
-
-function TruncatedMachineValue({ value, as }: { value: string; as?: "span" }) {
-  const display = truncateMiddle(value);
-  return (
-    <MachineText
-      as={as}
-      type="supporting"
-      color="secondary"
-      title={display !== value ? value : undefined}
-    >
-      {display}
-    </MachineText>
-  );
-}
-
 function BlockerList({ blockers }: { blockers: readonly RetentionBlocker[] }) {
-  const visible = blockers.slice(0, VISIBLE_DESKTOP_BLOCKERS);
-  const remaining = blockers.length - visible.length;
+  const primary = blockers[0];
+  if (!primary) return null;
+  const remaining = blockers.length - 1;
   return (
-    <TightStack>
-      {visible.map((blocker) => (
+    <ItemLines
+      lead={<Text weight="semibold">{blockerKindLabel(primary.kind)}: {primary.label}</Text>}
+      supporting={(
         <InlineFacts
-          key={`${blocker.kind}:${blocker.id}`}
-          tone="body"
           items={[
-            <Text key="label" as="span" weight="semibold">{blockerKindLabel(blocker.kind)}: {blocker.label}</Text>,
-            blocker.reason ? <Text key="reason" as="span" color="secondary">{blocker.reason}</Text> : false,
+            primary.reason || false,
+            remaining > 0
+              ? `+${remaining.toLocaleString()} more ${remaining === 1 ? "holder" : "holders"}`
+              : false,
           ]}
         />
-      ))}
-      {remaining > 0 && (
-        <Text type="supporting" color="secondary">
-          +{remaining.toLocaleString()} more {remaining === 1 ? "holder" : "holders"}
-        </Text>
       )}
-    </TightStack>
+    />
   );
 }
 
 function NarrowBlockerSummary({ blockers }: { blockers: readonly RetentionBlocker[] }) {
+  const primary = blockers[0];
+  if (!primary) return null;
+  const remaining = blockers.length - 1;
   return (
     <InlineFacts
-      tone="body"
-      items={blockers.map((blocker) => (
-        blocker.reason
-          ? `${blockerKindLabel(blocker.kind)}: ${blocker.label} (${blocker.reason})`
-          : `${blockerKindLabel(blocker.kind)}: ${blocker.label}`
-      ))}
+      items={[
+        `${blockerKindLabel(primary.kind)}: ${primary.label}`,
+        remaining > 0
+          ? `+${remaining.toLocaleString()} more ${remaining === 1 ? "holder" : "holders"}`
+          : primary.reason || false,
+      ]}
     />
   );
 }
@@ -261,7 +243,7 @@ export function RetentionPreviewTab({
                 isCompact
                 headingLevel={3}
                 title="No records eligible for deletion"
-                description="Records appear here after their scheduled retention date passes with no control pin, open engagement, active Trust Center publication, or legal hold."
+                description="Records appear here after their scheduled retention date passes with no control pin, open engagement, open remediation task, active Trust Center publication, or legal hold."
               />
             ) : (
               <RegisterTable
@@ -287,7 +269,7 @@ export function RetentionPreviewTab({
                 isCompact
                 headingLevel={3}
                 title="No held records past retention"
-                description="Expired records held by a control pin, open audit engagement, active Trust Center publication, active workspace member, or legal hold appear here."
+                description="Expired records held by a control pin, open audit engagement, open remediation task, active Trust Center publication, active workspace member, or legal hold appear here."
               />
             ) : (
               <RegisterTable

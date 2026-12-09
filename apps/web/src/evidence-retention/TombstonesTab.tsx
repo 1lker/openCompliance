@@ -17,14 +17,13 @@ import {
   FilterBar,
   InlineFacts,
   ItemLines,
-  MachineText,
   Region,
   RegisterTable,
   TightStack,
+  TruncatedMachineValue,
 } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { truncateMiddle } from "../ui/truncate";
 import { retentionKeys, retentionScope, useRetentionScopeGuard } from "./queries";
 import { formatTombstonePeekParam, TombstonePeek } from "./TombstonePeek";
 import { isRetentionScopeFailure, readRetentionTombstones } from "./transport";
@@ -58,20 +57,6 @@ function tombstonePeekHref(evidenceClass: EvidenceRetentionClass | "all", tombst
     ...(evidenceClass !== "all" ? { evidenceClass } : {}),
     peek: formatTombstonePeekParam(tombstoneId),
   });
-}
-
-function TruncatedMachineValue({ value, as }: { value: string; as?: "span" }) {
-  const display = truncateMiddle(value);
-  return (
-    <MachineText
-      as={as}
-      type="supporting"
-      color="secondary"
-      title={display !== value ? value : undefined}
-    >
-      {display}
-    </MachineText>
-  );
 }
 
 export function TombstonesTab({
@@ -341,7 +326,7 @@ export function TombstonesTab({
       >
         {tombstonesQuery.isPending && tombstones.length === 0 ? (
           <RegionSkeleton label="Loading tombstones" rows={4} />
-        ) : tombstones.length === 0 && pageNumber > 1 ? (
+        ) : tombstonesQuery.isError && tombstones.length === 0 ? null : tombstones.length === 0 && pageNumber > 1 ? (
           <EmptyState
             isCompact
             headingLevel={3}

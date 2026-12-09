@@ -120,6 +120,7 @@ const DIGEST_DOC_REDACTED_1 = `sha256:${"77".repeat(32)}`;
 const DIGEST_DOC_REDACTED_2 = `sha256:${"88".repeat(32)}`;
 const DIGEST_OLD_CHECK = `sha256:${"bb".repeat(32)}`;
 const DIGEST_EXPORT_MANIFEST = `sha256:${"dd".repeat(32)}`;
+const UNKNOWN_LONG_CHECK_ID = "github-approval-69587087fbd79522110dc4d50bec35be440099d6dc1eb88fb975215fc4bcdd53";
 
 const DOCUMENT_LIMITS = {
   maxBytes: 8 * 1024 * 1024,
@@ -395,7 +396,8 @@ test("evidence retention page starts unset, saves rules, previews held vs eligib
   await expect(heldTable).toContainText("Access review register");
   await expect(heldTable).toContainText("Litigation hold 2026-Q4");
   await expect(heldTable).toContainText("Counsel preservation order");
-  await expect(heldTable).toContainText("Quarterly access review");
+  await expect(heldTable).toContainText("+1 more holder");
+  await expect(heldTable).not.toContainText("Quarterly access review");
 
   await page.getByRole("button", { name: "Run retention now" }).click();
   const runDialog = page.getByRole("dialog", { name: "Run retention now?" });
@@ -749,8 +751,13 @@ test("evidence retention refuses reviewer and participant with zero retention AP
   await page.route("**/api/retention/run", (route) =>
     route.fulfill({ status: 409, json: { error: "retention_run_in_progress" } }),
   );
-  await page.route(/\/api\/retention\/legal-holds(?:\?|$)/, (route) =>
-    route.fulfill({
+  let failHoldsLoad = true;
+  let failTombstonesLoad = true;
+  await page.route(/\/api\/retention\/legal-holds(?:\?|$)/, (route) => {
+    if (failHoldsLoad) {
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    return route.fulfill({
       json: {
         access: fullOperator,
         canManageLegalHolds: true,
@@ -770,8 +777,20 @@ test("evidence retention refuses reviewer and participant with zero retention AP
         ],
         nextBefore: null,
       } satisfies LegalHoldPage,
-    }),
-  );
+    });
+  });
+  await page.route(/\/api\/retention\/tombstones(?:\?|$)/, (route) => {
+    if (failTombstonesLoad) {
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    return route.fulfill({
+      json: {
+        access: fullOperator,
+        tombstones: [],
+        nextBefore: null,
+      } satisfies RetentionTombstonePage,
+    });
+  });
   await page.route("**/api/retention/legal-holds/hold-9/release", (route) =>
     route.fulfill({ status: 409, json: { error: "legal_hold_already_released" } }),
   );
@@ -791,8 +810,15 @@ test("evidence retention refuses reviewer and participant with zero retention AP
   await expect(runDialog.getByRole("alert")).toContainText(/already in progress/i);
   await runDialog.getByRole("button", { name: "Cancel" }).click();
 
-  // 409 legal_hold_already_released inside Release hold dialog
+  // Initial 500 on Legal holds suppresses false "No legal holds" empty state; Retry recovers cleanly.
   await page.getByRole("tab", { name: "Legal holds", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Could not load legal holds" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No legal holds" })).toHaveCount(0);
+  failHoldsLoad = false;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByRole("table", { name: "Legal holds" })).toContainText("Concurrent release hold");
+
+  // 409 legal_hold_already_released inside Release hold dialog
   await page.getByRole("button", { name: "More actions for Concurrent release hold" }).click();
   await page.getByRole("menuitem", { name: "Release hold" }).click();
   const releaseDialog = page.getByRole("dialog", { name: 'Release legal hold "Concurrent release hold"?' });
@@ -800,6 +826,12 @@ test("evidence retention refuses reviewer and participant with zero retention AP
   await releaseDialog.getByRole("button", { name: "Release hold" }).click();
   await expect(releaseDialog.getByRole("alert")).toContainText(/already been released/i);
   await releaseDialog.getByRole("button", { name: "Cancel" }).click();
+
+  // Initial 500 on Tombstones suppresses false "No tombstones recorded yet" empty state.
+  await page.getByRole("tab", { name: "Tombstones", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Could not load tombstones" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No tombstones recorded yet" })).toHaveCount(0);
+  failTombstonesLoad = false;
 
   // 403 on overview routes through the workspace refusal path
   overviewMode = "403";
@@ -813,6 +845,184 @@ test("evidence retention refuses reviewer and participant with zero retention AP
   await expect(page.getByRole("heading", { name: "Sign in to manage evidence retention" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Retention rules by evidence class" })).toHaveCount(0);
   expect(sessionReads).toBeGreaterThanOrEqual(readsBeforeMismatch + 2);
+
+  // useRecordRetentionStatus triggers session revalidation on RetentionScopeError in CheckDetail even without contribution:own_controls.
+  const legalHoldCheckReader: WorkspaceAccess = {
+    workspaceId: WORKSPACE_ID,
+    memberId: ada.id,
+    role: "operator",
+    presets: ["administrator"],
+    capabilities: [
+      { capability: "legal_hold", reach: "workspace" },
+      { capability: "contribution", reach: "assigned_work" },
+    ],
+  };
+  let activeSessionAccess: WorkspaceAccess = legalHoldCheckReader;
+  let checkStatusDrifted = false;
+  let docStatusDrifted = false;
+  sessionExpired = false;
+  await page.route("**/api/session", (route) => {
+    sessionReads += 1;
+    if (sessionExpired) {
+      return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    }
+    return route.fulfill({ json: activeSessionAccess });
+  });
+  await page.route("**/api/workspace/members*", (route) =>
+    route.fulfill({
+      json: memberPage(activeSessionAccess, [
+        [priya.id, priya.displayName],
+        [ada.id, ada.displayName],
+        [marco.id, marco.displayName],
+      ]),
+    }),
+  );
+  await page.route("**/api/check-summaries*", (route) =>
+    route.fulfill({
+      json: {
+        access: legalHoldCheckReader,
+        checks: [
+          {
+            id: sampleCheck.id,
+            title: sampleCheck.title,
+            repository: sampleCheck.repository,
+            checkedAt: sampleCheck.checkedAt,
+            status: sampleCheck.status,
+          },
+        ],
+        nextCursor: null,
+      },
+    }),
+  );
+  await page.route(/\/api\/checks\/check-1(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: legalHoldCheckReader, check: sampleCheck } }),
+  );
+  await page.route("**/api/checks/check-1/review", (route) =>
+    route.fulfill({
+      json: {
+        workspaceId: legalHoldCheckReader.workspaceId,
+        memberId: legalHoldCheckReader.memberId,
+        role: legalHoldCheckReader.role,
+        checkId: sampleCheck.id,
+        evidenceRevisionDigest: DIGEST_CHECK_ORIG,
+        disposition: "pending_review",
+        currentDisposition: null,
+        dispositionHistory: [],
+        followUps: [],
+        evidence: sampleCheck,
+      } satisfies ReviewResponse,
+    }),
+  );
+  await page.route("**/api/retention/records/connector_receipts/check-1/status", (route) => {
+    checkStatusDrifted = true;
+    sessionExpired = true;
+    return route.fulfill({
+      json: {
+        access: { ...legalHoldCheckReader, workspaceId: "other-workspace" },
+        evidenceClass: "connector_receipts",
+        recordId: "check-1",
+        retentionDueAt: null,
+        tombstonedAt: null,
+        blockers: [],
+      } satisfies RecordRetentionStatusResponse,
+    });
+  });
+
+  const readsBeforeCheckDrift = sessionReads;
+  await page.goto("/evidence?check=check-1");
+  await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
+  expect(checkStatusDrifted).toBe(true);
+  expect(sessionReads).toBeGreaterThanOrEqual(readsBeforeCheckDrift + 2);
+
+  // useRecordRetentionStatus triggers session revalidation on RetentionScopeError in DocumentPeek when only record status drifts.
+  const docRetentionOperator: WorkspaceAccess = {
+    workspaceId: WORKSPACE_ID,
+    memberId: ada.id,
+    role: "operator",
+    presets: ["administrator"],
+    capabilities: [
+      { capability: "legal_hold", reach: "workspace" },
+      { capability: "contribution", reach: "own_controls" },
+    ],
+  };
+  activeSessionAccess = docRetentionOperator;
+  sessionExpired = false;
+  const driftDocV1: DocumentVersion = {
+    version: 1,
+    digest: DIGEST_DOC_V1,
+    sizeBytes: 1024,
+    contentType: "text/csv",
+    fileName: "roster.csv",
+    uploadedByMemberId: priya.id,
+    uploadedBy: priya,
+    uploadedAt: "2026-11-01T09:00:00Z",
+    retentionDueAt: null,
+    tombstonedAt: null,
+  };
+  const driftDoc: EvidenceDocument = {
+    id: "7",
+    title: "Access review roster",
+    classification: "confidential",
+    ownerMemberId: priya.id,
+    owner: priya,
+    createdByMemberId: priya.id,
+    createdBy: priya,
+    createdAt: driftDocV1.uploadedAt,
+    versionCount: 1,
+    currentVersion: driftDocV1,
+  };
+  await page.route(/\/api\/documents(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: docRetentionOperator,
+        limits: DOCUMENT_LIMITS,
+        documents: [driftDoc],
+        total: 1,
+        nextBefore: null,
+      },
+    }),
+  );
+  await page.route(/\/api\/documents\/7(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: docRetentionOperator,
+        limits: DOCUMENT_LIMITS,
+        document: driftDoc,
+        versions: [driftDocV1],
+        nextBefore: null,
+      },
+    }),
+  );
+  await page.route("**/api/documents/7/versions/1/redactions*", (route) =>
+    route.fulfill({
+      json: {
+        access: docRetentionOperator,
+        originalDigest: DIGEST_DOC_V1,
+        redactions: [],
+        nextBefore: null,
+      } satisfies DocumentRedactionListResponse,
+    }),
+  );
+  await page.route("**/api/retention/records/uploaded_documents/7%3Av1/status", (route) => {
+    docStatusDrifted = true;
+    sessionExpired = true;
+    return route.fulfill({
+      json: {
+        access: { ...docRetentionOperator, workspaceId: "other-workspace" },
+        evidenceClass: "uploaded_documents",
+        recordId: "7:v1",
+        retentionDueAt: null,
+        tombstonedAt: null,
+        blockers: [],
+      } satisfies RecordRetentionStatusResponse,
+    });
+  });
+
+  const readsBeforeDocDrift = sessionReads;
+  await page.goto("/evidence?section=documents&document=7");
+  await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
+  expect(docStatusDrifted).toBe(true);
+  expect(sessionReads).toBeGreaterThanOrEqual(readsBeforeDocDrift + 2);
 });
 
 test("DocumentPeek shows retention due date, active holders, tombstoned state, existing redactions, and creates a text-term redacted derivative", async ({ page }) => {
@@ -1357,6 +1567,7 @@ test("operator configures restricted exports, handles 409 redacted_derivative_re
         missing: [
           { targetKind: "document_version", recordId: "7:v1" },
           { targetKind: "check_receipt", recordId: "check-1" },
+          { targetKind: "check_receipt", recordId: UNKNOWN_LONG_CHECK_ID },
         ],
       },
     }),
@@ -1453,9 +1664,12 @@ test("operator configures restricted exports, handles 409 redacted_derivative_re
       reason: "SOC 2 external auditor receives redacted copies only",
     },
   ]);
-  await expect(detail).toContainText("Redacted derivatives only for Uploaded documents, Connector check receipts");
+  const engagementDetailsRegion = detail.getByRole("region", { name: "Engagement details" });
+  await expect(engagementDetailsRegion).toContainText(
+    "Redacted derivatives only for Uploaded documents, Connector check receipts",
+  );
 
-  // 3. Handoff export 409 redacted_derivative_required shows actionable banner listing missing records.
+  // 3. Handoff export 409 redacted_derivative_required shows human titles with middle-truncated fallback.
   await detail.getByRole("button", { name: "Export handoff" }).click();
   const exportPanel = page.getByRole("dialog", { name: "Export handoff package" });
   await expect(exportPanel).toContainText("Uploaded documents, Connector check receipts");
@@ -1463,8 +1677,11 @@ test("operator configures restricted exports, handles 409 redacted_derivative_re
   await exportPanel.getByRole("button", { name: "Export package" }).click();
   const exportAlert = exportPanel.getByRole("alert");
   await expect(exportAlert).toBeVisible();
-  await expect(exportAlert).toContainText("Document 7:v1");
-  await expect(exportAlert).toContainText("Check check-1");
+  await expect(exportAlert).toContainText("Access review register v1");
+  await expect(exportAlert).toContainText(sampleCheck.title);
+  await expect(exportAlert).toContainText(`Check ${truncateMiddle(UNKNOWN_LONG_CHECK_ID)}`);
+  await expect(exportAlert).not.toContainText(UNKNOWN_LONG_CHECK_ID);
+  await expect(exportAlert).not.toContainText("Check check-1");
   await page.keyboard.press("Escape");
   await expect(exportPanel).toHaveCount(0);
 
@@ -1746,11 +1963,11 @@ test("reviewer sees redacted derivative digests, missing-redaction notices, and 
 
   const selectionsList = detail.getByRole("list", { name: "Pinned checks and reports" });
 
-  // Redacted check row shows middle-truncated digests without copy buttons; receipt details keep copyable Identifiers.
+  // Redacted check row shows only the redacted derivative digest; receipt details keep both copyable Identifiers.
   const redactedCheckRow = selectionsList.getByRole("listitem").filter({ hasText: "Production change approval" });
   await expect(redactedCheckRow).toContainText("Redacted derivative");
   await expect(redactedCheckRow).toContainText(truncateMiddle(DIGEST_CHECK_REDACTED));
-  await expect(redactedCheckRow).toContainText(truncateMiddle(DIGEST_CHECK_ORIG));
+  await expect(redactedCheckRow).not.toContainText(truncateMiddle(DIGEST_CHECK_ORIG));
   await expect(redactedCheckRow).not.toContainText(DIGEST_CHECK_REDACTED);
   await expect(redactedCheckRow).not.toContainText(DIGEST_CHECK_ORIG);
   await expect(redactedCheckRow.getByRole("button", { name: /Copy/ })).toHaveCount(0);
@@ -1781,12 +1998,12 @@ test("reviewer sees redacted derivative digests, missing-redaction notices, and 
   await expect(withdrawnReportRow).toContainText("Reason: Draft uploaded in error");
   await expect(withdrawnReportRow.getByRole("link")).toHaveCount(0);
 
-  // Document rows: redacted shows middle-truncated digests without copy buttons + engagement download link; unredacted & withdrawn hide download links.
+  // Document rows: redacted shows only the redacted derivative digest without copy buttons + engagement download link; unredacted & withdrawn hide download links.
   const docsList = detail.getByRole("list", { name: "Selected document versions" });
   const redactedDocRow = docsList.getByRole("listitem").filter({ hasText: "Redacted access roster" });
   await expect(redactedDocRow).toContainText("Redacted derivative");
   await expect(redactedDocRow).toContainText(truncateMiddle(DIGEST_DOC_REDACTED_1));
-  await expect(redactedDocRow).toContainText(truncateMiddle(DIGEST_DOC_V2));
+  await expect(redactedDocRow).not.toContainText(truncateMiddle(DIGEST_DOC_V2));
   await expect(redactedDocRow).not.toContainText(DIGEST_DOC_REDACTED_1);
   await expect(redactedDocRow).not.toContainText(DIGEST_DOC_V2);
   await expect(redactedDocRow.getByRole("button", { name: /Copy/ })).toHaveCount(0);
@@ -2298,6 +2515,114 @@ test("Activity decodes retention, legal hold, redaction, withdrawal, and erasure
   ]) {
     await expect(table).not.toContainText(rawKey);
   }
+});
+
+test("Activity filters by system:retention-scheduler (Retention scheduler) from ActivityEventPeek and Actor combobox", async ({ page }) => {
+  await routeBaseSession(page, fullOperator);
+
+  const baseEvent = {
+    recordedAt: "2026-12-08T14:00:00Z",
+    memberId: priya.id,
+    member: priya,
+    actor: null,
+    previousMember: null,
+    reviewer: null,
+    controlId: null,
+    controlRevision: null,
+    checkId: null,
+    externalFindingId: null,
+    auditEngagementId: null,
+    auditItemId: null,
+  };
+
+  const scheduledEvent: WireActivityEvent = {
+    ...baseEvent,
+    id: "601",
+    kind: "retention_run_completed",
+    recordedAt: "2026-12-08T14:08:00Z",
+    memberId: "system:retention-scheduler",
+    member: { id: "system:retention-scheduler", displayName: "system:retention-scheduler", active: false },
+    lifecycleEvent: {
+      evidenceClass: null,
+      targetKind: "retention_run",
+      targetRef: "run-12",
+      reason: "Scheduled nightly retention run",
+      metadata: { deletedCount: 3, heldCount: 2 },
+    },
+  };
+  const humanEvent: WireActivityEvent = {
+    ...baseEvent,
+    id: "602",
+    kind: "retention_rule_updated",
+    recordedAt: "2026-12-08T14:05:00Z",
+    lifecycleEvent: {
+      evidenceClass: "connector_receipts",
+      targetKind: "retention_rule",
+      targetRef: "connector_receipts",
+      reason: "Aligned with GDPR retention schedule",
+      metadata: { retentionDays: 30 },
+    },
+  };
+
+  let allEvents: WireActivityEvent[] = [scheduledEvent, humanEvent];
+  const requestedActors: Array<string | null> = [];
+
+  await page.route(/\/api\/workspace\/activity(?:\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    const actorParam = url.searchParams.get("actor");
+    const qParam = url.searchParams.get("q");
+    requestedActors.push(actorParam);
+    const filtered = allEvents.filter((event) => {
+      if (actorParam) {
+        const actors = actorParam.split(",").map((part) => part.trim()).filter(Boolean);
+        if (!actors.includes(event.memberId)) return false;
+      }
+      if (qParam === "no-match-retention") return false;
+      return true;
+    });
+    return route.fulfill({ json: { access: fullOperator, events: filtered, nextBefore: null } });
+  });
+
+  await page.goto("/activity");
+  const table = page.getByRole("table", { name: "Activity events", exact: true });
+  await expect(table).toContainText("Evidence retention run completed");
+  await expect(table).toContainText("Evidence retention rule updated");
+
+  // Open ActivityEventPeek for the scheduled run and click "Filter by this actor".
+  await table.getByRole("link", { name: "Evidence retention run completed" }).click();
+  const peek = page.getByRole("dialog", { name: "Evidence retention run completed" });
+  await expect(peek).toBeVisible();
+  await peek.getByRole("button", { name: "Filter by this actor" }).click();
+
+  await expect(page).toHaveURL(/actor=system%3Aretention-scheduler/);
+  await expect.poll(() => requestedActors.includes("system:retention-scheduler")).toBe(true);
+  await expect(table).toContainText("Evidence retention run completed");
+  await expect(table).toContainText("Retention scheduler");
+  await expect(table).not.toContainText("Evidence retention rule updated");
+  await expect(table).not.toContainText("Unknown member");
+  await expect(table).not.toContainText("system:retention-scheduler");
+
+  // Export dialog displays the human label "Retention scheduler" for the active actor filter.
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const exportDialog = page.getByRole("dialog", { name: "Export activity" });
+  await expect(exportDialog).toContainText("Retention scheduler");
+  await expect(exportDialog).not.toContainText("Unknown member");
+  await expect(exportDialog).not.toContainText("system:retention-scheduler");
+  await page.keyboard.press("Escape");
+  await expect(exportDialog).toHaveCount(0);
+
+  // Direct URL with actor=system%3Aretention-scheduler is preserved and renders "actor: Retention scheduler".
+  await page.goto("/activity?actor=system%3Aretention-scheduler&q=no-match-retention");
+  await expect(page).toHaveURL(/actor=system%3Aretention-scheduler/);
+  await expect(page.getByText(/actor: Retention scheduler/)).toBeVisible();
+  await expect(page.getByText("Unknown member")).toHaveCount(0);
+
+  // "Retention scheduler" stays selectable in the Actor dropdown even when page 1 has only human events.
+  allEvents = [humanEvent];
+  await page.goto("/activity");
+  await expect(table).toContainText("Evidence retention rule updated");
+  await page.getByRole("button", { name: /Actor|All actors/i }).click();
+  await expect(page.getByRole("option", { name: "Retention scheduler", exact: true })).toBeVisible();
 });
 
 function makeErasureDsrDetail(requesterRef: string, summary: string) {
@@ -2872,12 +3197,36 @@ test("file-copy redaction upload, non-latest version targeting, redaction error/
       },
     }),
   );
-  await page.route("**/api/data-subject-requests/201/erasure/execute", (route) =>
-    route.fulfill({
+  let dsrErasureAttempt = 0;
+  await page.route("**/api/data-subject-requests/201/erasure/execute", (route) => {
+    dsrErasureAttempt += 1;
+    if (dsrErasureAttempt === 1) {
+      return route.fulfill({
+        status: 409,
+        json: { error: "retention_legal_basis_required", blockedItems: [] },
+      });
+    }
+    return route.fulfill({
       status: 409,
-      json: { error: "retention_legal_basis_required", blockedItems: [] },
-    }),
-  );
+      json: {
+        error: "retention_legal_basis_required",
+        blockedItems: [
+          {
+            evidenceClass: "connector_receipts",
+            recordId: UNKNOWN_LONG_CHECK_ID,
+            blockers: [
+              {
+                id: "task-7",
+                kind: "open_remediation",
+                label: "Remediation task #7",
+                reason: "Referenced by an open remediation task",
+              },
+            ],
+          },
+        ],
+      },
+    });
+  });
 
   await page.goto("/data-subject-requests?request=201");
   await page.getByRole("region", { name: "Evidence erasure and legal basis" }).getByRole("button", { name: "Execute erasure" }).click();
@@ -2885,6 +3234,16 @@ test("file-copy redaction upload, non-latest version targeting, redaction error/
   await erasureDrawer.getByLabel("Record ID").fill("8:v1");
   await erasureDrawer.getByRole("button", { name: "Execute erasure" }).click();
   await expect(erasureDrawer.getByRole("alert")).toContainText("did not list the retained items");
+
+  // Long held record IDs in DSR 409 warning banners are middle-truncated and open_remediation blockers decode cleanly.
+  await erasureDrawer.getByRole("combobox", { name: "Evidence class" }).click();
+  await page.getByRole("option", { name: "Connector receipts", exact: true }).click();
+  await erasureDrawer.getByLabel("Record ID").fill(UNKNOWN_LONG_CHECK_ID);
+  await erasureDrawer.getByRole("button", { name: "Execute erasure" }).click();
+  const longHeldBanner = erasureDrawer.getByRole("status").filter({ hasText: /\S/ });
+  await expect(longHeldBanner).toContainText(truncateMiddle(UNKNOWN_LONG_CHECK_ID));
+  await expect(longHeldBanner).not.toContainText(UNKNOWN_LONG_CHECK_ID);
+  await expect(longHeldBanner).toContainText("Remediation task #7");
 });
 
 test("demo workspace refuses evidence-retention and suppresses retention, hold, and redaction controls with zero retention API calls", async ({ page }) => {

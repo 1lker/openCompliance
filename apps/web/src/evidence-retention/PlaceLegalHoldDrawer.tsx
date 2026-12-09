@@ -47,6 +47,9 @@ const CLASS_OPTIONS = EVIDENCE_RETENTION_CLASSES.map((value) => ({
   label: EVIDENCE_CLASS_LABELS[value],
 }));
 
+const PEOPLE_RECORD_PREFIXES_DESCRIPTION =
+  "Format: member:<memberId>, google_admin:<userId>, hr_roster:<provider>, azure_devops_identity:<key>, azure_devops_pr_author:<repo>:<pr>, bitbucket_identity:<uuid>, gitlab_identity:<project>:<user>, gitlab_mr_author:<project>:<mr>, or gitlab_retrospective_approval:<project>:<mr>.";
+
 function recordIdDescription(evidenceClass: EvidenceRetentionClass): string {
   switch (evidenceClass) {
     case "uploaded_documents":
@@ -54,7 +57,7 @@ function recordIdDescription(evidenceClass: EvidenceRetentionClass): string {
     case "connector_receipts":
       return "Check identifier, for example github-branch-protection.";
     case "people_records":
-      return "Format: member:<memberId>, google_admin:<userId>, or hr_roster:<provider>.";
+      return PEOPLE_RECORD_PREFIXES_DESCRIPTION;
     case "activity_log":
       return "Numeric activity event identifier.";
   }
@@ -72,9 +75,9 @@ async function listAllWorkspaceMembers(access: WorkspaceAccess, signal: AbortSig
 }
 
 /**
- * Shared Pattern 9 target selector for `people_records`: offers `<PersonPicker>` for workspace
- * members (encoding `member:<memberId>`) with a fallback text input for `google_admin:<id>`,
- * `hr_roster:<provider>`, or custom member IDs.
+ * Shared target selector for `people_records`: offers `<PersonPicker>` for workspace members
+ * (encoding `member:<memberId>`) with a fallback text input for directory, HR, and code-host
+ * identity record IDs.
  */
 export function PeopleRecordField({
   access,
@@ -174,7 +177,7 @@ export function PeopleRecordField({
           isDisabled={isDisabled}
         >
           <RadioListItem value="member" label="Workspace member" />
-          <RadioListItem value="other" label="Directory or HR record ID" />
+          <RadioListItem value="other" label="Directory, HR, or code-host identity ID" />
         </RadioList>
       )}
 
@@ -189,7 +192,7 @@ export function PeopleRecordField({
                 role="operator"
                 onAuthFailure={(failure) => onAccessChange?.(failure)}
                 label="Workspace member"
-                description="Encoded as member:<memberId>. Switch to Directory or HR record ID for deactivated members or external accounts."
+                description="Encoded as member:<memberId>. Switch to Directory, HR, or code-host identity ID for deactivated members or external accounts."
                 value={selectedMemberId}
                 onChange={(memberId) => onChange(memberId ? `${MEMBER_RECORD_PREFIX}${memberId}` : "")}
                 status={status}
@@ -200,7 +203,7 @@ export function PeopleRecordField({
                 status="error"
                 role="alert"
                 title="Workspace members could not be loaded"
-                description="Try loading members again, or switch to Directory or HR record ID to enter member:<memberId> manually."
+                description="Try loading members again, or switch to Directory, HR, or code-host identity ID to enter member:<memberId> manually."
                 endContent={(
                   <Button
                     label="Retry"
@@ -228,7 +231,7 @@ export function PeopleRecordField({
             role="operator"
             onAuthFailure={(failure) => onAccessChange?.(failure)}
             label="Workspace member"
-            description="Encoded as member:<memberId>. Switch to Directory or HR record ID for deactivated members or external accounts."
+            description="Encoded as member:<memberId>. Switch to Directory, HR, or code-host identity ID for deactivated members or external accounts."
             value={selectedMemberId}
             onChange={(memberId) => onChange(memberId ? `${MEMBER_RECORD_PREFIX}${memberId}` : "")}
             status={status}
@@ -238,7 +241,7 @@ export function PeopleRecordField({
       ) : (
         <TextInput
           label="Record ID"
-          description="Format: google_admin:<userId>, hr_roster:<provider>, or member:<memberId>."
+          description={PEOPLE_RECORD_PREFIXES_DESCRIPTION}
           placeholder="google_admin:user-1"
           value={value}
           onChange={onChange}

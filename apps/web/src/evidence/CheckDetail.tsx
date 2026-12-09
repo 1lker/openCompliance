@@ -23,11 +23,10 @@ import { EvidenceRemediationWorkflow } from "../remediation";
 import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineFacts, InlineRow, MachineText, Region, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, InlineRow, Region, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { truncateMiddle } from "../ui/truncate";
 import { WrittenText } from "../ui/WrittenText";
 import { meets, reachesSection } from "../workspace-session/capabilities";
 import { CheckSourceFacts } from "./CheckSourceFacts";
@@ -35,20 +34,6 @@ import { CreateCheckRedactionDrawer } from "./CreateCheckRedactionDrawer";
 import { observationDetail } from "./observationDetail";
 import { observationIdentifierItems } from "./observationIdentifiers";
 import { checkRedactionKeys, readCheckRevisionRedactions } from "./redactionTransport";
-
-function TruncatedMachineValue({ value, as }: { value: string; as?: "span" }) {
-  const display = truncateMiddle(value);
-  return (
-    <MachineText
-      as={as}
-      type="supporting"
-      color="secondary"
-      title={display !== value ? value : undefined}
-    >
-      {display}
-    </MachineText>
-  );
-}
 
 function CheckRedactionsRegion({
   access,
@@ -229,6 +214,7 @@ export function CheckDetail({
     canReadRetention && access ? access : null,
     "connector_receipts",
     canReadRetention ? check.id : null,
+    onAccessChange,
   );
 
   const effectiveRetentionDueAt =

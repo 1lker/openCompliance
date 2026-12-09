@@ -15,7 +15,7 @@ import { Facts, MachineText, TightStack } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { UNKNOWN_MEMBER_LABEL } from "../ui/Person";
-import { eventKindLabel, VIEWED_EVENT_KIND_SET } from "./eventLabels";
+import { eventKindLabel, systemActorLabel, VIEWED_EVENT_KIND_SET } from "./eventLabels";
 import {
   activityRecordTypeLabel,
   type ActivityQueryFilters,
@@ -145,14 +145,14 @@ export function ActivityExportDialog({
 
   const actorsText = filters.actors.length > 0
     ? filters.actors
-      .map((id) => actorLabels.get(id) ?? (id === "system" ? "System" : UNKNOWN_MEMBER_LABEL))
+      .map((id) => actorLabels.get(id) ?? systemActorLabel(id) ?? UNKNOWN_MEMBER_LABEL)
       .join(", ")
     : "All actors";
 
   const resolvedRecordLabel = filters.recordId
     ? (recordLabel
       ?? (filters.recordType === "member"
-        ? (actorLabels.get(filters.recordId) ?? (filters.recordId === "system" ? "System" : UNKNOWN_MEMBER_LABEL))
+        ? (actorLabels.get(filters.recordId) ?? systemActorLabel(filters.recordId) ?? UNKNOWN_MEMBER_LABEL)
         : filters.recordId))
     : null;
 

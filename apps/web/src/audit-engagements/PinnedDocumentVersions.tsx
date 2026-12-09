@@ -12,32 +12,17 @@ import { TEXT_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, InlineFacts, InlineRow, MachineText, Rows, TightStack } from "../ui/layout";
+import { ContentStack, InlineFacts, InlineRow, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
 import { ReasonDialog } from "../ui/overlay/Dialogs";
 import { personName, personStatus } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { truncateMiddle } from "../ui/truncate";
 import { meets } from "../workspace-session/capabilities";
 import { withdrawnByPerson } from "./helpers";
 import { auditDocumentDownloadHref, withdrawAuditDocumentVersion } from "./transport";
 import type { SelectedDocumentVersion } from "./types";
 
 const MAX_REASON_CHARS = TEXT_MAX;
-
-function TruncatedMachineValue({ value }: { value: string }) {
-  const display = truncateMiddle(value);
-  return (
-    <MachineText
-      as="span"
-      type="supporting"
-      color="secondary"
-      title={display !== value ? value : undefined}
-    >
-      {display}
-    </MachineText>
-  );
-}
 
 function SelectedVersionFacts({ item }: { item: SelectedDocumentVersion }) {
   const redaction = item.redacted ? item.redaction : null;
@@ -61,11 +46,13 @@ function SelectedVersionFacts({ item }: { item: SelectedDocumentVersion }) {
             Uploaded <DateText value={item.uploadedAt} withTime />
             <ThroughApiToken name={item.uploadedThrough} />
           </Fragment>,
-          redaction ? "Redacted derivative" : false,
+          redaction ? (
+            <Fragment key="redacted">
+              Redacted derivative <TruncatedMachineValue value={redaction.redactedDigest} as="span" />
+            </Fragment>
+          ) : false,
           redaction ? `Redacted fields: ${redaction.redactedFields.join(", ")}` : false,
-          redaction ? <TruncatedMachineValue key="redacted" value={redaction.redactedDigest} /> : false,
-          redaction ? <TruncatedMachineValue key="original" value={redaction.originalDigest} /> : false,
-          !redaction && item.digest !== null ? <TruncatedMachineValue key="digest" value={item.digest} /> : false,
+          !redaction && item.digest !== null ? <TruncatedMachineValue key="digest" value={item.digest} as="span" /> : false,
           item.tombstonedAt && !redaction ? (
             <Fragment key="tombstoned">Tombstoned <DateText value={item.tombstonedAt} withTime /></Fragment>
           ) : false,

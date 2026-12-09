@@ -130,6 +130,3 @@ export function ExportRestrictionsDialog({
     </FormDialog>
   );
 }
-
-/** Backwards-compatible export name for existing imports (`EngagementDetailSheet`). */
-export { ExportRestrictionsDialog as ExportRestrictionsDrawer };

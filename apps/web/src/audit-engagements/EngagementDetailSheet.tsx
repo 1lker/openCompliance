@@ -28,13 +28,12 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { clearToasts, useActionToast } from "../ui/feedback";
 import { isOpenEnded } from "../ui/format";
-import { ContentStack, Facts, InlineFacts, InlineRow, MachineText, Page, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, InlineRow, Page, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { ReasonDialog } from "../ui/overlay/Dialogs";
 import { PageHeaderMenu } from "../ui/PageHeader";
 import { Person, personName, personStatus, type PersonRecord } from "../ui/Person";
 import { Region } from "../ui/Region";
-import { truncateMiddle } from "../ui/truncate";
 import { meets } from "../workspace-session/capabilities";
 import OneTimeCodeDialog from "../members/OneTimeCodeDialog";
 import type { OneTimeCode } from "../members/transport";
@@ -768,15 +767,25 @@ export function EngagementDetailSheet({
           <Text>{engagement.auditorFirm}</Text>
         </MetadataListItem>
       )}
-      {restrictedClasses.length > 0 && (
-        <MetadataListItem label="Export restrictions">
-          <Text>
-            Redacted derivatives only for {restrictedClasses.map(restrictedExportClassLabel).join(", ")}
-          </Text>
-        </MetadataListItem>
-      )}
     </Facts>
   );
+
+  const handoffRecordTitles = new Map<string, string>();
+  for (const selection of selections) {
+    if (
+      selection.kind === "check"
+      && selection.title !== "[Withdrawn]"
+      && selection.title !== "[Redacted]"
+    ) {
+      handoffRecordTitles.set(`check_receipt:${selection.checkId}`, pinnedSelectionLabel(selection));
+    }
+  }
+  for (const doc of documentVersions) {
+    handoffRecordTitles.set(
+      `document_version:${doc.documentId}:v${doc.version}`,
+      `${doc.documentTitle} v${doc.version}`,
+    );
+  }
 
   const overlays = (
     <>
@@ -801,6 +810,7 @@ export function EngagementDetailSheet({
         access={access}
         engagementId={engagementId}
         restrictedExportClasses={restrictedClasses}
+        recordTitles={handoffRecordTitles}
         isOpen={exporting}
         onClose={() => setExporting(false)}
         onMissing={() => {
@@ -1149,30 +1159,12 @@ export function EngagementDetailSheet({
                     const showWithdrawMenu = canManageProgram && !locked && !isWithdrawn;
                     const supportingItems = [
                       selfReported ? SELF_REPORTED : false,
-                      redaction ? "Redacted derivative" : false,
+                      redaction ? (
+                        <Fragment key="redacted-digest">
+                          Redacted derivative <TruncatedMachineValue value={redaction.redactedDigest} as="span" />
+                        </Fragment>
+                      ) : false,
                       redaction ? `Redacted fields: ${redaction.redactedFields.join(", ")}` : false,
-                      redaction ? (
-                        <MachineText
-                          key="redacted-digest"
-                          as="span"
-                          type="supporting"
-                          color="secondary"
-                          title={redaction.redactedDigest}
-                        >
-                          {truncateMiddle(redaction.redactedDigest)}
-                        </MachineText>
-                      ) : false,
-                      redaction ? (
-                        <MachineText
-                          key="original-digest"
-                          as="span"
-                          type="supporting"
-                          color="secondary"
-                          title={redaction.originalDigest}
-                        >
-                          {truncateMiddle(redaction.originalDigest)}
-                        </MachineText>
-                      ) : false,
                       isTombstoned && selection.kind === "check" && selection.tombstonedAt ? (
                         <Fragment key="tombstoned">
                           Tombstoned <DateText value={selection.tombstonedAt} withTime />
@@ -1476,6 +1468,11 @@ export function EngagementDetailSheet({
             </MetadataListItem>
           )}
         </Facts>
+        {restrictedClasses.length > 0 && (
+          <Text color="secondary">
+            Export restrictions: Redacted derivatives only for {restrictedClasses.map(restrictedExportClassLabel).join(", ")}
+          </Text>
+        )}
       </Region>
     </Page>
   );

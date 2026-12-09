@@ -449,6 +449,7 @@ const EVIDENCE_CLASSES: readonly DsrEvidenceClass[] = [
 const BLOCKER_KINDS: readonly DsrRetentionBlocker["kind"][] = [
   "control_pin",
   "open_engagement",
+  "open_remediation",
   "trust_center_publication",
   "legal_hold",
   "active_member",

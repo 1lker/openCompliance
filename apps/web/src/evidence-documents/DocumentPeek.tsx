@@ -18,12 +18,11 @@ import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineFacts, InlineRow, MachineText, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, InlineRow, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { truncateMiddle } from "../ui/truncate";
 import { meets, reachesSection } from "../workspace-session/capabilities";
 import { CreateDocumentRedactionDrawer } from "./CreateDocumentRedactionDrawer";
 import { ThroughApiToken } from "./ThroughApiToken";
@@ -40,38 +39,27 @@ import {
 } from "./transport";
 import type { DetailState } from "./useEvidenceDocuments";
 
-function TruncatedMachineValue({ value, as }: { value: string; as?: "span" }) {
-  const display = truncateMiddle(value);
-  return (
-    <MachineText
-      as={as}
-      type="supporting"
-      color="secondary"
-      title={display !== value ? value : undefined}
-    >
-      {display}
-    </MachineText>
-  );
-}
-
 function DocumentVersionRow({
   access,
   documentId,
   version,
   isStorageSetUp,
   canReadRetention,
+  onAccessChange,
 }: {
   access?: WorkspaceAccess;
   documentId: string;
   version: DocumentVersion;
   isStorageSetUp: boolean;
   canReadRetention: boolean;
+  onAccessChange?: (error?: ApiError) => void;
 }) {
   const recordId = `${documentId}:v${version.version}`;
   const retentionStatus = useRecordRetentionStatus(
     canReadRetention && access ? access : null,
     "uploaded_documents",
     canReadRetention ? recordId : null,
+    onAccessChange,
   );
   const tombstonedAt = retentionStatus.data?.tombstonedAt ?? version.tombstonedAt ?? null;
   const retentionDueAt = retentionStatus.data?.retentionDueAt ?? version.retentionDueAt ?? null;
@@ -145,16 +133,19 @@ function DocumentVersionHoldersFact({
   documentId,
   version,
   canReadRetention,
+  onAccessChange,
 }: {
   access?: WorkspaceAccess;
   documentId: string;
   version: DocumentVersion;
   canReadRetention: boolean;
+  onAccessChange?: (error?: ApiError) => void;
 }) {
   const retentionStatus = useRecordRetentionStatus(
     canReadRetention && access ? access : null,
     "uploaded_documents",
     canReadRetention ? `${documentId}:v${version.version}` : null,
+    onAccessChange,
   );
   const blockers = retentionStatus.data?.blockers ?? [];
   if (blockers.length === 0) return null;
@@ -357,6 +348,7 @@ function DocumentPeekBody({
               version={version}
               isStorageSetUp={isStorageSetUp}
               canReadRetention={canReadRetention}
+              onAccessChange={onAccessChange}
             />
           ))}
         </Rows>
@@ -405,6 +397,7 @@ function DocumentPeekBody({
               documentId={document.id}
               version={version}
               canReadRetention={canReadRetention}
+              onAccessChange={onAccessChange}
             />
           ))}
           {detail.versions.map((version) => (

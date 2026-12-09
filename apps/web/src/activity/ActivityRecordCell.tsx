@@ -161,7 +161,7 @@ function ActivityNamedTarget({ target }: { target: NamedTarget }) {
   );
 }
 
-/** Compact 3-layer desktop layout for retention/redaction/withdrawal lifecycle events (`DESIGN-GATE` Check 5). */
+/** Three-layer desktop layout for retention, redaction, and withdrawal lifecycle events: primary target, supporting metadata, and reason. */
 function LifecycleNamedTargets({
   named,
   retentionDueAt,
@@ -471,7 +471,17 @@ export function ActivityRecordDetails({
     if (drillText !== null) {
       primaryFacts.push({ key: "drill", content: <bdi>{drillText}</bdi> });
     }
-    for (const [index, target] of named.entries()) {
+    const orderedNamed = event.lifecycleEvent !== null
+      ? [
+          ...named.filter((target) => !target.supporting),
+          ...named.filter((target) => target.supporting && target.label !== "Reason"),
+          ...named.filter((target) => target.supporting && target.label === "Reason"),
+        ]
+      : [
+          ...named.filter((target) => !target.supporting),
+          ...named.filter((target) => target.supporting),
+        ];
+    for (const [index, target] of orderedNamed.entries()) {
       const valueNode = renderNamedTargetValue(target);
       primaryFacts.push({
         key: `named-${index}`,

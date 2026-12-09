@@ -174,13 +174,15 @@ export const EVIDENCE_CLASS_LABELS: Record<EvidenceRetentionClass, string> = {
 export const EVIDENCE_CLASS_DESCRIPTIONS: Record<EvidenceRetentionClass, string> = {
   connector_receipts: "Automated check observations, connector records, GitHub captures and review receipts.",
   uploaded_documents: "Uploaded evidence document versions and stored file bytes.",
-  people_records: "Deactivated workspace member profiles, Google Workspace admin accounts and HR rosters.",
+  people_records:
+    "Deactivated workspace member profiles, Google Workspace admin accounts, HR rosters and code-host identities (Azure DevOps, Bitbucket and GitLab).",
   activity_log: "Recorded workspace activity events.",
 };
 
 export const BLOCKER_KIND_LABELS: Record<string, string> = {
   control_pin: "Control pin",
   open_engagement: "Open audit engagement",
+  open_remediation: "Open remediation task",
   trust_center_publication: "Trust Center publication",
   legal_hold: "Legal hold",
   active_member: "Active workspace member",

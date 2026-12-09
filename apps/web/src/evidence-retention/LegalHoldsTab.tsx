@@ -19,16 +19,15 @@ import {
   FilterBar,
   InlineFacts,
   ItemLines,
-  MachineText,
   Region,
   RegisterTable,
   TightStack,
+  TruncatedMachineValue,
 } from "../ui/layout";
 import { ReasonDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { truncateMiddle } from "../ui/truncate";
 import { captureExpandedMenuTrigger, restoreTriggerFocus } from "./formFocus";
 import { retentionKeys, retentionScope, useReleaseLegalHoldMutation, useRetentionScopeGuard } from "./queries";
 import { isRetentionScopeFailure, readLegalHolds, retentionErrorMessage } from "./transport";
@@ -41,20 +40,6 @@ import {
   type LegalHold,
   type LegalHoldStatusFilter,
 } from "./types";
-
-function TruncatedMachineValue({ value, as }: { value: string; as?: "span" }) {
-  const display = truncateMiddle(value);
-  return (
-    <MachineText
-      as={as}
-      type="supporting"
-      color="secondary"
-      title={display !== value ? value : undefined}
-    >
-      {display}
-    </MachineText>
-  );
-}
 
 function HoldStatusCell({ hold }: { hold: LegalHold }) {
   if (!hold.releasedAt) {
@@ -400,7 +385,7 @@ export function LegalHoldsTab({
       >
         {holdsQuery.isPending && holds.length === 0 ? (
           <RegionSkeleton label="Loading legal holds" rows={3} />
-        ) : holds.length === 0 && pageNumber > 1 ? (
+        ) : holdsQuery.isError && holds.length === 0 ? null : holds.length === 0 && pageNumber > 1 ? (
           <EmptyState
             isCompact
             headingLevel={3}

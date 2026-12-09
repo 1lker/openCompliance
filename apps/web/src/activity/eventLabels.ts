@@ -369,9 +369,21 @@ export function eventPerson(person: ActivityEvent["member"], memberId: string) {
   return person ?? memberId;
 }
 
+export { SYSTEM_RETENTION_ACTOR, SYSTEM_RETENTION_ACTOR_LABEL };
+
+/** Human-readable label for built-in non-member system actor IDs. */
+export function systemActorLabel(id: string): string | null {
+  if (id === "system") return "System";
+  if (id === SYSTEM_RETENTION_ACTOR) return SYSTEM_RETENTION_ACTOR_LABEL;
+  return null;
+}
+
 /** Who performed the event: the operator who changed a membership, otherwise the recorded member. */
 export function eventActor(event: ActivityEvent) {
   if (event.actorMemberId !== null) {
+    if (event.actorMemberId === SYSTEM_RETENTION_ACTOR) {
+      return { id: SYSTEM_RETENTION_ACTOR, displayName: SYSTEM_RETENTION_ACTOR_LABEL };
+    }
     return eventPerson(event.actor, event.actorMemberId);
   }
   if (event.memberId === SYSTEM_RETENTION_ACTOR) {
@@ -638,20 +650,26 @@ function lifecycleHumanTitle(
 function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
   const detail = event.lifecycleEvent;
   if (!detail) return [];
-  const items: NamedTarget[] = [];
+  const primary: NamedTarget[] = [];
+  const supporting: NamedTarget[] = [];
   const { metadata } = detail;
 
   if (detail.evidenceClass) {
-    items.push({
+    const classTarget: NamedTarget = {
       label: "Evidence class",
       value: evidenceClassLabel(detail.evidenceClass),
       supporting: event.kind !== "retention_rule_updated",
-    });
+    };
+    if (classTarget.supporting) {
+      supporting.push(classTarget);
+    } else {
+      primary.push(classTarget);
+    }
   }
 
   if (event.kind === "retention_rule_updated") {
     const days = metadata.retentionDays;
-    items.push({
+    supporting.push({
       label: "Retention period",
       value: isPositiveSafeInteger(days) ? formatRetentionDays(days) : "Not set",
       supporting: true,
@@ -660,7 +678,7 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
     const deleted = isNonNegativeSafeInteger(metadata.deletedCount) ? metadata.deletedCount : null;
     const held = isNonNegativeSafeInteger(metadata.heldCount) ? metadata.heldCount : null;
     if (deleted !== null && held !== null) {
-      items.push({
+      supporting.push({
         label: "Result",
         value: `${deleted.toLocaleString()} deleted to tombstones, ${held.toLocaleString()} held`,
         supporting: true,
@@ -669,22 +687,22 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
   } else if (event.kind === "legal_hold_placed" || event.kind === "legal_hold_released") {
     const holdTitle = nonEmptyMetadataText(metadata, "title");
     if (holdTitle) {
-      items.push({ label: "Hold", value: holdTitle });
+      primary.push({ label: "Hold", value: holdTitle });
     }
     const recordTitle = nonEmptyMetadataText(metadata, "recordTitle");
     const recordId = nonEmptyMetadataText(metadata, "recordId");
     if (recordTitle) {
-      items.push({ label: "Record", value: recordTitle, supporting: true });
+      supporting.push({ label: "Record", value: recordTitle, supporting: true });
     } else if (recordId) {
-      items.push({ label: "Record", value: recordId, supporting: true, machine: true });
+      supporting.push({ label: "Record", value: recordId, supporting: true, machine: true });
     } else if (metadata.scope === "class") {
-      items.push({ label: "Scope", value: "Entire evidence class", supporting: true });
+      supporting.push({ label: "Scope", value: "Entire evidence class", supporting: true });
     }
   } else if (event.kind === "evidence_redacted") {
     if (detail.targetRef) {
       const kindLabel = (detail.targetKind && LIFECYCLE_TARGET_KIND_LABELS[detail.targetKind]) ?? "Record";
       const humanTitle = lifecycleHumanTitle(event, metadata, detail.targetKind);
-      items.push(
+      primary.push(
         humanTitle
           ? { label: kindLabel, value: humanTitle }
           : { label: kindLabel, value: detail.targetRef, machine: true },
@@ -693,7 +711,7 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
     if (Array.isArray(metadata.redactedFields)) {
       const fields = metadata.redactedFields.filter((f): f is string => typeof f === "string" && f.trim().length > 0);
       if (fields.length > 0) {
-        items.push({ label: "Redacted fields", value: fields.join(", "), supporting: true });
+        supporting.push({ label: "Redacted fields", value: fields.join(", "), supporting: true });
       }
     }
   } else if (event.kind === "audit_export_restriction_updated") {
@@ -701,7 +719,7 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
       const classes = metadata.restrictedExportClasses
         .filter((entry): entry is string => typeof entry === "string")
         .map((entry) => (isRestrictedExportClass(entry) ? restrictedExportClassLabel(entry) : entry));
-      items.push({
+      supporting.push({
         label: "Restricted exports",
         value: classes.length > 0 ? classes.join(", ") : "None",
         supporting: true,
@@ -711,7 +729,7 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
     if (detail.targetRef) {
       const kindLabel = (detail.targetKind && LIFECYCLE_TARGET_KIND_LABELS[detail.targetKind]) ?? "Record";
       const humanTitle = lifecycleHumanTitle(event, metadata, detail.targetKind);
-      items.push(
+      primary.push(
         humanTitle
           ? { label: kindLabel, value: humanTitle }
           : { label: kindLabel, value: detail.targetRef, machine: true },
@@ -719,12 +737,12 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
     }
   } else if (event.kind === "dsr_erasure_executed") {
     if (detail.targetRef) {
-      items.push({ label: "DSR", value: `#${detail.targetRef}` });
+      primary.push({ label: "DSR", value: `#${detail.targetRef}` });
     }
     const tombstoned = isNonNegativeSafeInteger(metadata.tombstonedCount) ? metadata.tombstonedCount : null;
     const retained = isNonNegativeSafeInteger(metadata.retainedCount) ? metadata.retainedCount : null;
     if (tombstoned !== null && retained !== null) {
-      items.push({
+      supporting.push({
         label: "Result",
         value: `${tombstoned.toLocaleString()} deleted to tombstones, ${retained.toLocaleString()} retained with legal basis`,
         supporting: true,
@@ -736,10 +754,10 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
     const formattedReason = event.kind === "audit_record_access_denied"
       ? (DENIAL_REASON_LABELS[detail.reason] ?? detail.reason)
       : detail.reason;
-    items.push({ label: "Reason", value: formattedReason, supporting: true });
+    supporting.push({ label: "Reason", value: formattedReason, supporting: true });
   }
 
-  return items;
+  return [...primary, ...supporting];
 }
 
 export type IdTarget = {

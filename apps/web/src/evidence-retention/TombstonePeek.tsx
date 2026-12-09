@@ -32,9 +32,8 @@ export function parseTombstonePeekParam(value: string | null): string | null {
 }
 
 /**
- * Shared `#348` non-modal side peek for an immutable digest tombstone (`DESIGN.md` §1.2–1.3 & §2.5):
- * table rows stay chip-free with middle-truncated `<MachineText>`, while this peek's `Details`
- * block holds the copyable `<Identifier>` values alongside full lifecycle timestamps and reason.
+ * Non-modal side peek for an immutable digest tombstone, showing copyable identifiers in its
+ * Details block alongside full lifecycle timestamps and reason.
  */
 export function TombstonePeek({
   peekId,

@@ -17,15 +17,22 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { truncateMiddle } from "../ui/truncate";
 import type { EngagementStateAtExport, HandoffExport } from "./transport";
 import { useHandoffExports } from "./useHandoffExports";
 
 const TITLE = "Export handoff package";
 
-function formatMissingRedaction(item: MissingRedaction): string {
-  if (item.targetKind === "document_version") return `Document ${item.recordId}`;
-  if (item.targetKind === "check_receipt") return `Check ${item.recordId}`;
-  return `${item.targetKind} ${item.recordId}`;
+function formatMissingRedaction(
+  item: MissingRedaction,
+  recordTitles?: ReadonlyMap<string, string>,
+): string {
+  const title = recordTitles?.get(`${item.targetKind}:${item.recordId}`);
+  if (title) return title;
+  const shortId = truncateMiddle(item.recordId);
+  if (item.targetKind === "document_version") return `Document ${shortId}`;
+  if (item.targetKind === "check_receipt") return `Check ${shortId}`;
+  return `${item.targetKind} ${shortId}`;
 }
 
 function ExportRow({ item }: { item: HandoffExport }) {
@@ -59,6 +66,7 @@ export function HandoffExportPanel({
   access,
   engagementId,
   restrictedExportClasses,
+  recordTitles,
   isOpen,
   onClose,
   onMissing,
@@ -67,6 +75,7 @@ export function HandoffExportPanel({
   access: WorkspaceAccess;
   engagementId: string;
   restrictedExportClasses?: readonly RestrictedExportClass[];
+  recordTitles?: ReadonlyMap<string, string>;
   isOpen: boolean;
   onClose: () => void;
   onMissing: () => void;
@@ -111,7 +120,7 @@ export function HandoffExportPanel({
           role="alert"
           title={error}
           description={missingRedactions.length > 0
-            ? `Prepare redacted derivatives for these records before exporting: ${missingRedactions.map(formatMissingRedaction).join(", ")}.`
+            ? `Prepare redacted derivatives for these records before exporting: ${missingRedactions.map((item) => formatMissingRedaction(item, recordTitles)).join(", ")}.`
             : undefined}
           collapsible={false}
         />
@@ -125,12 +134,7 @@ export function HandoffExportPanel({
       )}
       {restricted.length > 0 && (
         <PeekBlock title="Restricted export">
-          <InlineRow>
-            <LifecycleText kind="retention" state="restricted_export" />
-            <Text type="supporting" color="secondary">
-              {restricted.map(restrictedExportClassLabel).join(", ")}
-            </Text>
-          </InlineRow>
+          <Text>{restricted.map(restrictedExportClassLabel).join(", ")}</Text>
           <Text color="secondary">
             Only redacted derivatives are included for restricted record types. Exporting is refused until every non-withdrawn selected record in those classes has a redacted copy.
           </Text>
