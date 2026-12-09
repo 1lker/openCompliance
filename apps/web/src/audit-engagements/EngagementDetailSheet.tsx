@@ -54,6 +54,7 @@ import ExceptionToNonconformityDrawer from "./ExceptionToNonconformityDrawer";
 import { ExportRestrictionsDialog } from "./ExportRestrictionsDrawer";
 import { FollowUpThreadPanel } from "./FollowUpThreadPanel";
 import {
+  buildHandoffRecordTitles,
   engagementHref,
   followUpsForTarget,
   formatSelectionLabel,
@@ -770,22 +771,7 @@ export function EngagementDetailSheet({
     </Facts>
   );
 
-  const handoffRecordTitles = new Map<string, string>();
-  for (const selection of selections) {
-    if (
-      selection.kind === "check"
-      && selection.title !== "[Withdrawn]"
-      && selection.title !== "[Redacted]"
-    ) {
-      handoffRecordTitles.set(`check_receipt:${selection.checkId}`, pinnedSelectionLabel(selection));
-    }
-  }
-  for (const doc of documentVersions) {
-    handoffRecordTitles.set(
-      `document_version:${doc.documentId}:v${doc.version}`,
-      `${doc.documentTitle} v${doc.version}`,
-    );
-  }
+  const handoffRecordTitles = buildHandoffRecordTitles(selections, documentVersions);
 
   const overlays = (
     <>

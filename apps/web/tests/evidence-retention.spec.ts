@@ -2627,6 +2627,16 @@ test("Activity filters by system:retention-scheduler (Retention scheduler) from 
   await schedulerOption.click();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/actor=system%3Aretention-scheduler/);
+
+  // Record type = Member & sign-in excludes "Retention scheduler" (valid actor filter, not a member record).
+  await page.getByRole("combobox", { name: /^Record type/ }).click();
+  await page.getByRole("option", { name: "Member & sign-in", exact: true }).click();
+  await expect(page).toHaveURL(/recordType=member/);
+  const recordCombobox = page.getByRole("combobox", { name: /^Record(?! type)/ });
+  await expect(recordCombobox).toBeVisible();
+  await recordCombobox.click();
+  await expect(page.getByRole("option", { name: "System", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Retention scheduler", exact: true })).toHaveCount(0);
 });
 
 function makeErasureDsrDetail(requesterRef: string, summary: string) {

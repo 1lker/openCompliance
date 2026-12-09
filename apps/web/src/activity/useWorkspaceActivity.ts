@@ -396,6 +396,7 @@ export function useActivityRecordChoices(
     const byId = new Map<string, string>();
     if (recordType === "member") {
       for (const choice of actorChoices) {
+        if (choice.value === SYSTEM_RETENTION_ACTOR) continue;
         byId.set(choice.value, choice.label);
       }
     } else if (!isScopeError) {
@@ -444,7 +445,7 @@ export function useActivityRecordChoices(
       byId.set(
         selectedRecordId,
         recordType === "member"
-          ? (systemActorLabel(selectedRecordId) ?? UNKNOWN_MEMBER_LABEL)
+          ? (selectedRecordId === "system" ? "System" : UNKNOWN_MEMBER_LABEL)
           : selectedRecordId,
       );
     }

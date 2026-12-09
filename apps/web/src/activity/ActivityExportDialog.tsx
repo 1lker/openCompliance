@@ -152,7 +152,7 @@ export function ActivityExportDialog({
   const resolvedRecordLabel = filters.recordId
     ? (recordLabel
       ?? (filters.recordType === "member"
-        ? (actorLabels.get(filters.recordId) ?? systemActorLabel(filters.recordId) ?? UNKNOWN_MEMBER_LABEL)
+        ? (actorLabels.get(filters.recordId) ?? (filters.recordId === "system" ? "System" : UNKNOWN_MEMBER_LABEL))
         : filters.recordId))
     : null;
 

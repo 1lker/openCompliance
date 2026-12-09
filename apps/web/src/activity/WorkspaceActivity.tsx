@@ -326,7 +326,7 @@ export default function WorkspaceActivity({
     const matched = recordChoices.choices.find((choice) => choice.value === parsed.recordId)?.label;
     if (matched) return matched;
     if (parsed.recordType === "member") {
-      return systemActorLabel(parsed.recordId) ?? UNKNOWN_MEMBER_LABEL;
+      return parsed.recordId === "system" ? "System" : UNKNOWN_MEMBER_LABEL;
     }
     return parsed.recordId;
   }, [parsed.recordId, parsed.recordType, recordChoices.choices]);

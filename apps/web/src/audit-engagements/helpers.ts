@@ -40,6 +40,7 @@ import {
   type RedactionSummary,
   type ReportOutcome,
   type RestrictedExportClass,
+  type SelectedDocumentVersion,
   type SelectedPolicy,
   type SelectedPolicyRosterSummary,
 } from "./types";
@@ -638,6 +639,30 @@ export function selectionTitles(
     ...policies.map((policy): [string, string] => [policyVersionSelectionKey(policy), pinnedPolicyLabel(policy)]),
     ...policyRosters.map((roster): [string, string] => [policyRosterTargetKey(roster.id), pinnedPolicyRosterLabel(roster)]),
   ]);
+}
+
+/** Human titles keyed by `<targetKind>:<recordId>` for handoff missing-redaction banners. */
+export function buildHandoffRecordTitles(
+  selections: readonly PinnedSelection[],
+  documentVersions: readonly SelectedDocumentVersion[] = [],
+): ReadonlyMap<string, string> {
+  const titles = new Map<string, string>();
+  for (const selection of selections) {
+    if (
+      selection.kind === "check"
+      && selection.title !== "[Withdrawn]"
+      && selection.title !== "[Redacted]"
+    ) {
+      titles.set(`check_receipt:${selection.checkId}`, pinnedSelectionLabel(selection));
+    }
+  }
+  for (const doc of documentVersions) {
+    titles.set(
+      `document_version:${doc.documentId}:v${doc.version}`,
+      `${doc.documentTitle} v${doc.version}`,
+    );
+  }
+  return titles;
 }
 
 /** Names a selected item in words; an item whose title is not known is named by its kind, never by its ID. */
