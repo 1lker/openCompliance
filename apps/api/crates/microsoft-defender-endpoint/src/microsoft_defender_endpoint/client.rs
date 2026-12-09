@@ -1328,9 +1328,9 @@ fn parse_security_incidents(
                         if !alert.is_object() {
                             return Err(SourceError::InvalidResponse);
                         }
-                        if let Some(source) = parse_optional_string(alert, &["serviceSource"])? {
-                            sources.insert(source);
-                        }
+                        let source = parse_optional_string(alert, &["serviceSource"])?
+                            .unwrap_or_else(|| "unknown".to_owned());
+                        sources.insert(source);
                     }
                     Some(sources.into_iter().collect())
                 }

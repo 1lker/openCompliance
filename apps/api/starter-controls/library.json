@@ -3586,8 +3586,7 @@
         "jamf-pro.filevault-enabled@1",
         "jamf-pro.antimalware-installed@1",
         "kandji.filevault-enabled@1",
-        "jumpcloud.disk-encryption@1",
-        "microsoft-defender-endpoint-telemetry-and-edr-coverage@1"
+        "jumpcloud.disk-encryption@1"
       ],
       "mappings": [
         {
@@ -3816,8 +3815,7 @@
         "microsoft-intune.defender-protection-state@2",
         "jamf-pro.antimalware-installed@1",
         "crowdstrike-falcon-sensor-coverage@1",
-        "microsoft-defender-endpoint-sensor-coverage@1",
-        "microsoft-defender-endpoint-telemetry-and-edr-coverage@1"
+        "microsoft-defender-endpoint-sensor-coverage@1"
       ],
       "mappings": [
         {
@@ -4722,8 +4720,7 @@
         "microsoft-intune.disk-encryption@1",
         "jamf-pro.filevault-enabled@1",
         "kandji.filevault-enabled@1",
-        "jumpcloud.disk-encryption@1",
-        "microsoft-defender-endpoint-telemetry-and-edr-coverage@1"
+        "jumpcloud.disk-encryption@1"
       ],
       "mappings": [
         {

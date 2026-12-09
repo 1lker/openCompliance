@@ -3163,7 +3163,7 @@ async fn graph_and_mde_companion_endpoints_honor_headers_pagination_wire_scrubbi
     fake.all_onboarded();
 
     // 1. Paginated Graph alerts_v2 with Prefer header on every page and free-text stripped.
-    let alerts_p1 = "/v1.0/security/alerts_v2?$filter=status%20ne%20%27resolved%27";
+    let alerts_p1 = "/v1.0/security/alerts_v2?$filter=serviceSource%20eq%20%27microsoftDefenderForEndpoint%27%20and%20status%20ne%20%27resolved%27";
     let alerts_p2 = "/v1.0/security/alerts_v2?$skiptoken=alerts-p2";
     fake.set(
         alerts_p1,
@@ -3459,7 +3459,7 @@ async fn graph_token_errors_and_optional_hunting_403_and_preview_404_classify_he
     let fake = FakeDefender::start().await;
     fake.all_onboarded();
     fake.set(
-        "/v1.0/security/alerts_v2?$filter=status%20ne%20%27resolved%27",
+        "/v1.0/security/alerts_v2?$filter=serviceSource%20eq%20%27microsoftDefenderForEndpoint%27%20and%20status%20ne%20%27resolved%27",
         vec![Page::status(StatusCode::FORBIDDEN)],
     );
     let graph_403 = observe_all(
@@ -3604,4 +3604,68 @@ async fn graph_token_errors_and_optional_hunting_403_and_preview_404_classify_he
         vec![VULNERABILITY_READ_ALL_PERMISSION.to_owned()]
     );
     assert_eq!(SECURITY_INCIDENT_READ_ALL_PERMISSION, "SecurityIncident.Read.All");
+
+    // 7. Expanded incident with missing/null/blank alert serviceSource never fails open as NonMde.
+    let now = Utc::now();
+    let recent = (now - ChronoDuration::hours(1)).to_rfc3339();
+    let fake = FakeDefender::start().await;
+    fake.all_onboarded();
+    fake.set(
+        "/v1.0/security/incidents?$filter=status%20ne%20%27redirected%27&$expand=alerts",
+        vec![Page::ok(json!({
+            "value": [{
+                "id": "inc-unknown-src",
+                "displayName": "Alert missing serviceSource",
+                "severity": "high",
+                "status": "active",
+                "assignedTo": "analyst@northwind.example",
+                "createdDateTime": recent,
+                "lastUpdateDateTime": recent,
+                "alerts": [{"serviceSource": null}, {"serviceSource": "   "}, {}]
+            }]
+        }))],
+    );
+    let mut mde_only = RuleSettings::defaults();
+    mde_only.incidents_handled = TestSettings::defaults(incidents_handled::PARAMETERS.parameters)
+        .with(
+            incidents_handled::MIN_INCIDENT_SEVERITY.key,
+            SettingValue::Label {
+                label: "high".to_owned(),
+            },
+        )
+        .with(
+            incidents_handled::MAX_INITIAL_RESPONSE_HOURS.key,
+            SettingValue::Label {
+                label: "4".to_owned(),
+            },
+        )
+        .with(
+            incidents_handled::MAX_RESOLUTION_HOURS.key,
+            SettingValue::Label {
+                label: "72".to_owned(),
+            },
+        )
+        .with(
+            incidents_handled::MDE_ONLY_INCIDENTS.key,
+            SettingValue::Label {
+                label: "true".to_owned(),
+            },
+        );
+    let (_dir2, secret2) = secret_file();
+    let unknown_src_run = observe_all(
+        &secret_config(&fake, secret2),
+        Some(healthy_roster()),
+        &mde_only,
+        deadline(),
+    )
+    .await;
+    let inc_receipt = unknown_src_run.receipt.incidents_handled.as_ref().unwrap();
+    assert_eq!(
+        inc_receipt.inputs.incidents[0].alert_service_sources,
+        Some(vec!["unknown".to_owned()])
+    );
+    assert_eq!(
+        inc_receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
 }
