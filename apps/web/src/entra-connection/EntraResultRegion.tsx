@@ -120,7 +120,7 @@ export default function EntraResultRegion({
 }) {
   const { result } = connection;
   const running = connection.lastRun?.running ?? false;
-  const rows = buildTestRows(connection, catalogEntries);
+  const rows = buildTestRows(connection, catalogState === "ready" ? catalogEntries : undefined);
 
   const resultCell = (row: TestRow) => (
     row.outcome ? (
@@ -191,7 +191,7 @@ export default function EntraResultRegion({
         title="Tests"
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
         actions={catalogState === "error" && onRetryCatalog
-          ? <Button label="Retry tests" variant="secondary" onClick={onRetryCatalog} />
+          ? <Button label="Retry" variant="secondary" onClick={onRetryCatalog} />
           : undefined}
         aria-busy={catalogState === "loading" || undefined}
         description={!anyOutcome

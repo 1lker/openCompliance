@@ -1215,14 +1215,161 @@ test("keeps Administrator MFA visible and retries when the test catalog cannot b
   await expect(rowOf(testsTable(page), "Administrator MFA")).toBeVisible();
   // Error state adds a heading-row Retry action and zero extra banners.
   await expect(banners(page)).toHaveCount(0);
-  const retryButton = tests.getByRole("button", { name: "Retry tests" });
+  const retryButton = tests.getByRole("button", { name: "Retry", exact: true });
   await expect(retryButton).toBeVisible();
   await retryButton.click();
 
   await expect(rowOf(testsTable(page), "SharePoint and OneDrive external sharing restricted")).toBeVisible();
-  await expect(tests.getByRole("button", { name: "Retry tests" })).toHaveCount(0);
+  await expect(tests.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
   expect(attempts).toBe(2);
   await expectAccessible(page);
+});
+
+test("shows Retry and hides stale Microsoft 365 rows when a refresh of the test catalog fails", async ({ page }) => {
+  const initialEntry = catalogEntry({
+    ruleId: "microsoft-entra-id-m365-sharepoint-external-sharing",
+    title: "SharePoint and OneDrive external sharing restricted",
+    state: "run",
+    scopes: [{
+      targetId: tenant,
+      targetName: tenant,
+      result: "failed",
+      coverage: "complete",
+      coverageReasons: [],
+      checkedAt: "2026-12-03T06:00:00Z",
+      lastCompleteRunAt: "2026-12-03T06:00:00Z",
+      checkId: "check-m365-sharepoint-old",
+      ruleVersion: "microsoft-entra-id-m365-sharepoint-external-sharing@1",
+      runReason: null,
+      versionKnown: true,
+    }],
+  });
+  const freshEntry = catalogEntry({
+    ruleId: "microsoft-entra-id-m365-sharepoint-external-sharing",
+    title: "SharePoint and OneDrive external sharing restricted",
+    state: "run",
+    scopes: [{
+      targetId: tenant,
+      targetName: tenant,
+      result: "passed",
+      coverage: "complete",
+      coverageReasons: [],
+      checkedAt: "2026-12-05T06:00:00Z",
+      lastCompleteRunAt: "2026-12-05T06:00:00Z",
+      checkId: "check-m365-sharepoint-fresh",
+      ruleVersion: "microsoft-entra-id-m365-sharepoint-external-sharing@1",
+      runReason: null,
+      versionKnown: true,
+    }],
+  });
+
+  let catalogMode: "initial" | "fail" | "fresh" = "initial";
+  const cleanConnection = withEvidence({ registrationDetails: "read" });
+  const { serve } = await openConnection(page, cleanConnection, {
+    catalog: (route) => {
+      if (catalogMode === "fail") return route.fulfill({ status: 500, json: { error: "internal_error" } });
+      const entry = catalogMode === "fresh" ? freshEntry : initialEntry;
+      return route.fulfill({ json: { access: operator, entries: [entry], unknown: [] } });
+    },
+  });
+
+  const table = testsTable(page);
+  const initialRow = rowOf(table, "SharePoint and OneDrive external sharing restricted");
+  await expect(initialRow).toContainText("Failed");
+  await expect(initialRow.getByRole("link", { name: "Open check" }))
+    .toHaveAttribute("href", /\/evidence\?.*check=check-m365-sharepoint-old/);
+
+  // Simulate a refreshed connection whose catalog reload fails with 500.
+  catalogMode = "fail";
+  serve({
+    ...cleanConnection,
+    result: { ...cleanConnection.result!, checkedAt: "2026-12-05T06:00:00Z" },
+  });
+  await page.route("**/api/connectors/entra/runs", (route) =>
+    route.fulfill({ status: 202, json: { access: operator, runId: "9" } }));
+  await pageHeader(page).getByRole("button", { name: "Run again" }).click();
+
+  const tests = section(page, "Tests");
+  await expect(rowOf(table, "Administrator MFA")).toBeVisible();
+  // Stale pre-refresh M365 rows are suppressed rather than shown as ready beside the fresh run.
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await expect(banners(page)).toHaveCount(0);
+  const retryButton = tests.getByRole("button", { name: "Retry", exact: true });
+  await expect(retryButton).toBeVisible();
+
+  catalogMode = "fresh";
+  await retryButton.click();
+
+  const freshRow = rowOf(table, "SharePoint and OneDrive external sharing restricted");
+  await expect(freshRow).toContainText("Passed");
+  await expect(freshRow.getByRole("link", { name: "Open check" }))
+    .toHaveAttribute("href", /\/evidence\?.*check=check-m365-sharepoint-fresh/);
+  await expect(tests.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+  await expectAccessible(page);
+});
+
+test("withdraws the connection screen when a refresh gets 500 on the connection and a scope failure on the test catalog", async ({ page }) => {
+  const sharepointEntry = catalogEntry({
+    ruleId: "microsoft-entra-id-m365-sharepoint-external-sharing",
+    title: "SharePoint and OneDrive external sharing restricted",
+    state: "never_run",
+  });
+
+  // Case 1: 500 on connection + 404 scope failure on test catalog (not handled by QueryCache 401/403 listener,
+  // so only useEntraConnection's rejectScope withdraws the screen and clears cached data).
+  let failConnection = false;
+  let catalogStatus: 200 | 404 | 401 = 200;
+  let markConnectionFailed!: () => void;
+  let connectionFailed = new Promise<void>((resolve) => {
+    markConnectionFailed = resolve;
+  });
+
+  await mockSession(page, operator);
+  await page.route(connectionPath, (route) => {
+    if (failConnection) {
+      markConnectionFailed();
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    return route.fulfill({ json: configured });
+  });
+  await page.route(catalogPath, async (route) => {
+    if (catalogStatus !== 200) {
+      await connectionFailed;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return route.fulfill({ status: catalogStatus, json: { error: catalogStatus === 404 ? "not_found" : "unauthorized" } });
+    }
+    return route.fulfill({ json: { access: operator, entries: [sharepointEntry], unknown: [] } });
+  });
+  await page.route("**/api/connectors/entra/runs", (route) =>
+    route.fulfill({ status: 202, json: { access: operator, runId: "10" } }));
+
+  await page.goto("/entra");
+  await expect(rowOf(testsTable(page), "SharePoint and OneDrive external sharing restricted")).toBeVisible();
+
+  failConnection = true;
+  catalogStatus = 404;
+  await pageHeader(page).getByRole("button", { name: "Run again" }).click();
+
+  await expect(testsTable(page)).toHaveCount(0);
+  await expect(accountsTable(page)).toHaveCount(0);
+  await expect(permissionList(page)).toHaveCount(0);
+  await expect(page.getByRole("main")).toContainText("The Microsoft Entra ID connection is not available");
+
+  // Case 2: 500 on connection + 401 on test catalog sends the session back to sign-in.
+  failConnection = false;
+  catalogStatus = 200;
+  connectionFailed = new Promise<void>((resolve) => {
+    markConnectionFailed = resolve;
+  });
+  await page.goto("/entra");
+  await expect(rowOf(testsTable(page), "SharePoint and OneDrive external sharing restricted")).toBeVisible();
+
+  failConnection = true;
+  catalogStatus = 401;
+  await pageHeader(page).getByRole("button", { name: "Run again" }).click();
+
+  await expect(page.getByRole("heading", { name: /Sign in/i, level: 1 })).toBeVisible();
+  await expect(testsTable(page)).toHaveCount(0);
 });
 
 test("withdraws the connection screen when the test catalog returns 403 or 401", async ({ page }) => {

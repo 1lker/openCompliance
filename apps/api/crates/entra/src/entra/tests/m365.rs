@@ -1400,6 +1400,21 @@ async fn security_alerts_unclassified_corrupt_unlicensed_unset_state_none_and_ta
     flipped.record["outcome"] = json!("failed");
     let flipped = readdress(flipped, M365_SECURITY_ALERTS_TRIAGE.check_prefix);
     assert!(flipped.replay_judged(M365_RULES, &M365_JUDGES).is_err());
+
+    // Single-alert bucket (`openCount == 1`) with distinct oldest != newest timestamps rejected.
+    let mut single_fetch = tenant();
+    single_fetch.set(
+        collect::security_alerts_v2_url(),
+        Ok(json!({ "value": [alert_json("alert-single", "high", "new", &fresh)] })),
+    );
+    let single_passed = run_security_alerts(&single_fetch, &settings).await;
+    assert_eq!(single_passed.outcome(), Outcome::Passed);
+    let mut split_single = portable::export("northwind", &single_passed).unwrap();
+    split_single.record["judged"]["activeBySeverity"][0]["oldestOpenCreatedAt"] =
+        json!((now - Duration::hours(48)).to_rfc3339());
+    split_single.record["outcome"] = json!("failed");
+    let split_single = readdress(split_single, M365_SECURITY_ALERTS_TRIAGE.check_prefix);
+    assert!(split_single.replay_judged(M365_RULES, &M365_JUDGES).is_err());
 }
 
 // ===========================================================================
@@ -1774,6 +1789,78 @@ async fn secure_score_unlicensed_state_none_trimming_and_tamper_rejection() {
         json!((now + Duration::days(1)).to_rfc3339());
     let future_snap = readdress(future_snap, M365_SECURE_SCORE_CONTROLS.check_prefix);
     assert!(future_snap.replay_judged(M365_RULES, &M365_JUDGES).is_err());
+
+    // Impossible cross-field Secure Score states rejected on replay:
+    // (a) scoreRead: false with inSnapshot: true
+    let mut no_score_with_snapshot = portable::export("northwind", &passed).unwrap();
+    no_score_with_snapshot.record["judged"]["scoreRead"] = json!(false);
+    no_score_with_snapshot.record["judged"]["snapshotCreatedAt"] = Value::Null;
+    no_score_with_snapshot.record["outcome"] = json!("insufficient_evidence");
+    let no_score_with_snapshot = readdress(
+        no_score_with_snapshot,
+        M365_SECURE_SCORE_CONTROLS.check_prefix,
+    );
+    assert!(
+        no_score_with_snapshot
+            .replay_judged(M365_RULES, &M365_JUDGES)
+            .is_err()
+    );
+
+    // (b) profilesListed: false with profilePresent: true
+    let mut no_profiles_with_profile = portable::export("northwind", &passed).unwrap();
+    no_profiles_with_profile.record["judged"]["profilesListed"] = json!(false);
+    no_profiles_with_profile.record["outcome"] = json!("insufficient_evidence");
+    let no_profiles_with_profile = readdress(
+        no_profiles_with_profile,
+        M365_SECURE_SCORE_CONTROLS.check_prefix,
+    );
+    assert!(
+        no_profiles_with_profile
+            .replay_judged(M365_RULES, &M365_JUDGES)
+            .is_err()
+    );
+
+    // (c) corruptSnapshotTimestamp: true with snapshotCreatedAt: Some(...)
+    let mut corrupt_ts_with_value = portable::export("northwind", &passed).unwrap();
+    corrupt_ts_with_value.record["judged"]["corruptSnapshotTimestamp"] = json!(true);
+    corrupt_ts_with_value.record["outcome"] = json!("insufficient_evidence");
+    let corrupt_ts_with_value = readdress(
+        corrupt_ts_with_value,
+        M365_SECURE_SCORE_CONTROLS.check_prefix,
+    );
+    assert!(
+        corrupt_ts_with_value
+            .replay_judged(M365_RULES, &M365_JUDGES)
+            .is_err()
+    );
+
+    // (d) corruptScore: true while both present score fields hold valid Some(...) values
+    let mut corrupt_score_with_values = portable::export("northwind", &passed).unwrap();
+    corrupt_score_with_values.record["judged"]["controls"][0]["corruptScore"] = json!(true);
+    corrupt_score_with_values.record["outcome"] = json!("insufficient_evidence");
+    let corrupt_score_with_values = readdress(
+        corrupt_score_with_values,
+        M365_SECURE_SCORE_CONTROLS.check_prefix,
+    );
+    assert!(
+        corrupt_score_with_values
+            .replay_judged(M365_RULES, &M365_JUDGES)
+            .is_err()
+    );
+
+    // (e) blank/whitespace controlName rejected
+    let mut blank_name = portable::export("northwind", &passed).unwrap();
+    blank_name.record["judged"]["controls"][0]["controlName"] = json!("   ");
+    blank_name.record["outcome"] = json!("insufficient_evidence");
+    let blank_name = readdress(blank_name, M365_SECURE_SCORE_CONTROLS.check_prefix);
+    assert!(blank_name.replay_judged(M365_RULES, &M365_JUDGES).is_err());
+
+    // (f) out-of-range scoreMillis / maxScoreMillis (u64::MAX > MAX_SECURE_SCORE_MILLIS) rejected
+    let mut huge_score = portable::export("northwind", &passed).unwrap();
+    huge_score.record["judged"]["controls"][0]["scoreMillis"] = json!(u64::MAX);
+    huge_score.record["judged"]["controls"][0]["maxScoreMillis"] = json!(u64::MAX);
+    let huge_score = readdress(huge_score, M365_SECURE_SCORE_CONTROLS.check_prefix);
+    assert!(huge_score.replay_judged(M365_RULES, &M365_JUDGES).is_err());
 }
 
 // ===========================================================================
@@ -2168,4 +2255,34 @@ async fn audit_log_honest_fail_closed_truncation_unlicensed_trimming_and_tamper_
     flipped.record["outcome"] = json!("failed");
     let flipped = readdress(flipped, M365_AUDIT_LOG_ACTIVITY.check_prefix);
     assert!(flipped.replay_judged(M365_RULES, &M365_JUDGES).is_err());
+
+    // Forged succeededQueryCount == 0 with populated workloads or corruptTimestampRecords rejected!
+    let mut zero_queries_with_workloads = portable::export("northwind", &trimmed).unwrap();
+    zero_queries_with_workloads.record["judged"]["succeededQueryCount"] = json!(0);
+    zero_queries_with_workloads.record["judged"]["recordsLimitExceededQueries"] = json!(0);
+    let zero_queries_with_workloads = readdress(
+        zero_queries_with_workloads,
+        M365_AUDIT_LOG_ACTIVITY.check_prefix,
+    );
+    assert!(
+        zero_queries_with_workloads
+            .replay_judged(M365_RULES, &M365_JUDGES)
+            .is_err()
+    );
+
+    let mut zero_queries_with_corrupt = portable::export("northwind", &trimmed).unwrap();
+    zero_queries_with_corrupt.record["judged"]["succeededQueryCount"] = json!(0);
+    zero_queries_with_corrupt.record["judged"]["recordsLimitExceededQueries"] = json!(0);
+    zero_queries_with_corrupt.record["judged"]["workloads"] = json!([]);
+    zero_queries_with_corrupt.record["judged"]["corruptTimestampRecords"] = json!(1);
+    zero_queries_with_corrupt.record["outcome"] = json!("insufficient_evidence");
+    let zero_queries_with_corrupt = readdress(
+        zero_queries_with_corrupt,
+        M365_AUDIT_LOG_ACTIVITY.check_prefix,
+    );
+    assert!(
+        zero_queries_with_corrupt
+            .replay_judged(M365_RULES, &M365_JUDGES)
+            .is_err()
+    );
 }

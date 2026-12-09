@@ -17,9 +17,9 @@ use sqlx::PgConnection;
 use super::{
     Config,
     collect::{
-        SecureScoreControlProfile, SecureScoreControlScore, SecurityAlert, SecurityAlertSeverity,
-        SecurityAlertStatus, SharePointDomainRestrictionMode, SharePointSharingCapability,
-        Snapshot,
+        MAX_SECURE_SCORE_MILLIS, SecureScoreControlProfile, SecureScoreControlScore,
+        SecurityAlert, SecurityAlertSeverity, SecurityAlertStatus,
+        SharePointDomainRestrictionMode, SharePointSharingCapability, Snapshot,
     },
     constants::{
         AUDIT_LOGS_QUERY_ENTRA, AUDIT_LOGS_QUERY_EXCHANGE, AUDIT_LOGS_QUERY_ONEDRIVE,
@@ -1390,6 +1390,8 @@ impl SecurityAlertsInputs {
             is_canonical_alert_severity(&entry.severity)
                 && entry.open_count > 0
                 && entry.oldest_open_created_at <= entry.newest_open_created_at
+                && (entry.open_count > 1
+                    || entry.oldest_open_created_at == entry.newest_open_created_at)
                 && entry.newest_open_created_at <= finished_at
         });
         let strictly_sorted = self
@@ -1827,15 +1829,26 @@ struct SecureScoreInputs {
 impl SecureScoreInputs {
     fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
         let names_valid = self.controls.iter().all(|control| {
-            !control.control_name.is_empty()
+            valid_secure_score_control_name(&control.control_name)
                 && !control
                     .control_name
                     .bytes()
                     .any(|byte| byte.is_ascii_uppercase())
                 && (control.in_snapshot || control.profile_present)
+                && (!control.in_snapshot || self.score_read)
+                && (!control.profile_present || self.profiles_listed)
                 && (control.in_snapshot || control.score_millis.is_none())
                 && (control.profile_present
                     || (!control.deprecated && control.max_score_millis.is_none()))
+                && control
+                    .score_millis
+                    .is_none_or(|value| value <= MAX_SECURE_SCORE_MILLIS)
+                && control
+                    .max_score_millis
+                    .is_none_or(|value| value <= MAX_SECURE_SCORE_MILLIS)
+                && (!control.corrupt_score
+                    || (control.in_snapshot && control.score_millis.is_none())
+                    || (control.profile_present && control.max_score_millis.is_none()))
         });
         let strictly_sorted = self
             .controls
@@ -1845,6 +1858,9 @@ impl SecureScoreInputs {
             return false;
         }
         if self.snapshot_created_at.is_some_and(|ts| ts > finished_at) {
+            return false;
+        }
+        if self.corrupt_snapshot_timestamp && self.snapshot_created_at.is_some() {
             return false;
         }
         if !self.score_read
@@ -1980,10 +1996,11 @@ fn evaluate_secure_score_controls(
     }
 
     let (snapshot_created_at, corrupt_snapshot_timestamp) = match score_snap {
+        Some(snap) if snap.created_at_unparseable => (None, true),
         Some(snap) => match snap.created_at {
-            Some(ts) if ts <= finished_at => (Some(ts), snap.created_at_unparseable),
+            Some(ts) if ts <= finished_at => (Some(ts), false),
             Some(_) => (None, true),
-            None => (None, snap.created_at_unparseable),
+            None => (None, false),
         },
         None => (None, false),
     };
@@ -2377,6 +2394,11 @@ impl AuditLogActivityInputs {
         if self.records_limit_exceeded_queries > self.succeeded_query_count {
             return false;
         }
+        if self.succeeded_query_count == 0
+            && (self.corrupt_timestamp_records != 0 || !self.workloads.is_empty())
+        {
+            return false;
+        }
         if !self.queries_listed
             && (self.succeeded_query_count != 0
                 || self.records_limit_exceeded_queries != 0
@@ -2400,7 +2422,10 @@ fn audit_log_activity_outcome(
     ) else {
         return Outcome::InsufficientEvidence;
     };
-    if !inputs.queries_listed || inputs.corrupt_timestamp_records > 0 {
+    if !inputs.queries_listed
+        || inputs.succeeded_query_count == 0
+        || inputs.corrupt_timestamp_records > 0
+    {
         return Outcome::InsufficientEvidence;
     }
     let window_secs = u128::from(window_days) * 86_400;

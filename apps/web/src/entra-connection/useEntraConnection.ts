@@ -94,8 +94,8 @@ export function useEntraConnection(access: WorkspaceAccess, onAccessChange: (err
   const failure = query.error;
   const testsFailure = testsQuery.error;
   useLayoutEffect(() => {
-    if (failure) rejectScope(failure);
-    else if (testsFailure) rejectScope(testsFailure);
+    if (failure && rejectScope(failure)) return;
+    if (testsFailure) rejectScope(testsFailure);
   }, [failure, testsFailure, rejectScope]);
 
   // Refresh the catalog when a polled run finishes so additional Entra ID and Microsoft 365 checks pick up fresh results.
@@ -125,14 +125,15 @@ export function useEntraConnection(access: WorkspaceAccess, onAccessChange: (err
       ? { kind: "ready", connection: data }
       : query.isError && !query.isFetching ? { kind: "error" } : { kind: "loading" };
 
-  const catalogEntries: TestCatalogEntry[] | undefined = unavailable ? undefined : testsQuery.data?.entries;
   const catalogState: EntraCatalogState = !configured
     ? "ready"
-    : testsQuery.data
-      ? "ready"
-      : testsQuery.isError && !testsQuery.isFetching
-        ? "error"
+    : testsQuery.isError
+      ? testsQuery.isFetching ? "loading" : "error"
+      : testsQuery.data
+        ? "ready"
         : "loading";
+  const catalogEntries: TestCatalogEntry[] | undefined =
+    unavailable || catalogState !== "ready" ? undefined : testsQuery.data?.entries;
 
   const retry = useCallback(() => {
     void query.refetch();

@@ -1115,6 +1115,9 @@ fn parse_strict_optional_timestamp(
     }
 }
 
+/// Maximum integer thousandths representable by [`float_to_score_millis`] (`1_000_000_000.0 * 1000`).
+pub(crate) const MAX_SECURE_SCORE_MILLIS: u64 = 1_000_000_000_000;
+
 /// Converts a finite non-negative Microsoft Secure Score float in `0.0..=1_000_000_000.0` to exact
 /// integer thousandths (`round()` avoids IEEE-754 truncation like `0.29 * 1000.0 -> 289`).
 pub(crate) fn float_to_score_millis(val: f64) -> Option<u64> {
