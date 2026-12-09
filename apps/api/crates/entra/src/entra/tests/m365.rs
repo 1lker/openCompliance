@@ -2335,7 +2335,10 @@ async fn secure_score_near_limit_required_control_names_fits_and_replays_offline
             .observations()
             .iter()
             .any(|item| item.key == "controls-not-listed");
-        assert!(trimmed, "{label}: expected per-control observations to trim");
+        assert!(
+            trimmed,
+            "{label}: expected per-control observations to trim"
+        );
     }
 
     // 2. Worst-case small-N maximum-length control names: each name is recorded in `settings`,

@@ -527,7 +527,11 @@ fn risk_detections_outcome(inputs: &RiskDetectionsInputs, settings: &Settings) -
         let Some(limit_secs) = u128::from(sla_hours).checked_mul(3_600) else {
             return false;
         };
-        age_exceeds_seconds(summary.oldest_at_risk_detected_at, inputs.read_at, limit_secs)
+        age_exceeds_seconds(
+            summary.oldest_at_risk_detected_at,
+            inputs.read_at,
+            limit_secs,
+        )
     });
     if any_overdue {
         Outcome::Failed
@@ -877,8 +881,10 @@ pub fn evaluate_risk_detections(
                     }
                 }
                 DetectionBucket::CorruptTimestamp => {
-                    unverified_entries
-                        .push((detection, "missing, unparseable, or future detectedDateTime"));
+                    unverified_entries.push((
+                        detection,
+                        "missing, unparseable, or future detectedDateTime",
+                    ));
                 }
                 DetectionBucket::Unclassified => {
                     unverified_entries.push((
@@ -931,8 +937,11 @@ pub fn evaluate_risk_detections(
     overdue_entries.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.id.cmp(&b.1.id)));
     unverified_entries.sort_by(|a, b| a.0.id.cmp(&b.0.id));
 
-    let mut item_facts: Vec<Observation> =
-        Vec::with_capacity(overdue_entries.len().saturating_add(unverified_entries.len()));
+    let mut item_facts: Vec<Observation> = Vec::with_capacity(
+        overdue_entries
+            .len()
+            .saturating_add(unverified_entries.len()),
+    );
 
     for (detected_at, detection, level, sla_hours) in overdue_entries {
         let id_key = detection.id.to_ascii_lowercase();
@@ -1010,7 +1019,9 @@ pub fn evaluate_risk_detections(
         Outcome::Failed => {
             "One or more in-scope Microsoft Entra ID Protection risk detections remain in atRisk state beyond the configured triage SLA."
         }
-        _ => "Microsoft Entra ID Protection risk detections triage compliance could not be verified in full.",
+        _ => {
+            "Microsoft Entra ID Protection risk detections triage compliance could not be verified in full."
+        }
     };
     let judged_value = serde_json::to_value(&inputs).unwrap_or_default();
 

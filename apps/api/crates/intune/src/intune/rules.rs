@@ -345,10 +345,7 @@ impl AllParameters {
                 .defender_tamper_protection
                 .included_owner_types
                 .clone(),
-            tamper_excluded_device_ids: self
-                .defender_tamper_protection
-                .excluded_device_ids
-                .clone(),
+            tamper_excluded_device_ids: self.defender_tamper_protection.excluded_device_ids.clone(),
         }
     }
 

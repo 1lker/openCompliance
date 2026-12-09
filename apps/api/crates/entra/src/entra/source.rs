@@ -389,19 +389,18 @@ impl Fetch for Graph {
                 });
             }
             let request = self.build_request(&url)?;
-            let response = match tokio::time::timeout_at(deadline, self.client.execute(request))
-                .await
-            {
-                Ok(Ok(response)) => response,
-                Ok(Err(_)) => return Err(SourceError::Unavailable),
-                Err(_) => {
-                    return Err(if rate_limited {
-                        SourceError::RateLimited
-                    } else {
-                        SourceError::Unavailable
-                    });
-                }
-            };
+            let response =
+                match tokio::time::timeout_at(deadline, self.client.execute(request)).await {
+                    Ok(Ok(response)) => response,
+                    Ok(Err(_)) => return Err(SourceError::Unavailable),
+                    Err(_) => {
+                        return Err(if rate_limited {
+                            SourceError::RateLimited
+                        } else {
+                            SourceError::Unavailable
+                        });
+                    }
+                };
             let status = response.status();
             if status == StatusCode::TOO_MANY_REQUESTS {
                 rate_limited = true;
@@ -680,7 +679,7 @@ mod tests {
 
     #[test]
     fn evolvable_enum_header_applies_only_to_backup_alerts_v2_audit_log_queries_and_risk_detections()
-    {
+     {
         for url in [
             format!("{GRAPH}/solutions/backupRestore"),
             format!("{GRAPH}/solutions/backupRestore/protectionPolicies?$skiptoken=next"),

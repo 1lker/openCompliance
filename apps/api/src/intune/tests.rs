@@ -238,9 +238,17 @@ async fn seed_settings(pool: &PgPool, workspace: &str, member: &str) {
             &EXCLUDED_DEVICE_IDS,
             excluded.clone(),
         ),
-        (DEFENDER_TAMPER_PROTECTION.id, &MAX_DAYS_SINCE_LAST_SYNC, sync),
+        (
+            DEFENDER_TAMPER_PROTECTION.id,
+            &MAX_DAYS_SINCE_LAST_SYNC,
+            sync,
+        ),
         (DEFENDER_TAMPER_PROTECTION.id, &INCLUDED_OWNER_TYPES, owners),
-        (DEFENDER_TAMPER_PROTECTION.id, &EXCLUDED_DEVICE_IDS, excluded),
+        (
+            DEFENDER_TAMPER_PROTECTION.id,
+            &EXCLUDED_DEVICE_IDS,
+            excluded,
+        ),
     ] {
         test_settings::change(&mut tx, workspace, rule_id, param, change, member)
             .await

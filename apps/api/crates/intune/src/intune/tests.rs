@@ -5531,7 +5531,11 @@ async fn defender_tamper_protection_standalone_pass_fail_and_independence_from_c
     assert_all_replay("acme", &failed);
 
     // 3. Partial-coverage caveat is explicit in rule statement and catalog metadata.
-    assert!(DEFENDER_TAMPER_PROTECTION.statement.contains("ChannelAccess"));
+    assert!(
+        DEFENDER_TAMPER_PROTECTION
+            .statement
+            .contains("ChannelAccess")
+    );
     assert!(DEFENDER_TAMPER_PROTECTION.statement.contains("wevtutil"));
     assert!(DEFENDER_TAMPER_PROTECTION.statement.contains("SIEM"));
     assert!(
@@ -5604,7 +5608,11 @@ async fn defender_tamper_protection_insufficient_evidence_cases_never_pass() {
             protection_state_json(Some(true), Some(true), None, Some(false), Some(recent)),
         );
     let res_null = observe_with_fetch(&graph_null_flag, TENANT_ID, &configured_settings()).await;
-    let tamper_null = res_null.receipt.defender_tamper_protection.as_ref().unwrap();
+    let tamper_null = res_null
+        .receipt
+        .defender_tamper_protection
+        .as_ref()
+        .unwrap();
     assert_eq!(tamper_null.outcome, Outcome::InsufficientEvidence);
     assert_eq!(
         tamper_null.devices[0].standing,
@@ -5731,7 +5739,12 @@ async fn defender_tamper_protection_insufficient_evidence_cases_never_pass() {
         vec![CoverageReason::MissingPermission]
     );
     assert!(tamper_403.reason.contains(MANAGED_DEVICES_READ));
-    let checks_403 = rules::results("acme", &res_403.receipt, &res_403.settings, res_403.started_at);
+    let checks_403 = rules::results(
+        "acme",
+        &res_403.receipt,
+        &res_403.settings,
+        res_403.started_at,
+    );
     assert!(
         checks_403
             .defender_tamper_protection
@@ -5778,7 +5791,10 @@ async fn defender_tamper_protection_insufficient_evidence_cases_never_pass() {
     let tamper_gap = res_gap.receipt.defender_tamper_protection.as_ref().unwrap();
     assert_eq!(tamper_gap.outcome, Outcome::InsufficientEvidence);
     assert_eq!(tamper_gap.coverage, CoverageState::Partial);
-    assert_eq!(tamper_gap.coverage_reasons, vec![CoverageReason::PaginationGap]);
+    assert_eq!(
+        tamper_gap.coverage_reasons,
+        vec![CoverageReason::PaginationGap]
+    );
     assert_all_replay("acme", &res_gap);
 
     // (h) HTTP 429 exhaustion on managedDevices or windowsProtectionState -> InsufficientEvidence
@@ -5809,7 +5825,7 @@ async fn defender_tamper_protection_insufficient_evidence_cases_never_pass() {
 
 #[tokio::test]
 async fn defender_tamper_protection_collects_independently_validates_judge_and_preserves_legacy_receipts()
-{
+ {
     let now = Utc::now();
     let recent = now - Duration::hours(1);
 
@@ -5835,7 +5851,10 @@ async fn defender_tamper_protection_collects_independently_validates_judge_and_p
     let collected_tamper_only =
         observe_with_fetch(&passing_graph(now), TENANT_ID, &tamper_only_settings).await;
     assert_eq!(
-        collected_tamper_only.receipt.defender_protection_state.outcome,
+        collected_tamper_only
+            .receipt
+            .defender_protection_state
+            .outcome,
         Outcome::InsufficientEvidence
     );
     let tamper_only = collected_tamper_only

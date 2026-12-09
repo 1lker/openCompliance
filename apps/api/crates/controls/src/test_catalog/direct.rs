@@ -1879,10 +1879,7 @@ mod tests {
                 "microsoft-entra-id-m365-backup-restore-sessions",
                 &["ISM-1515"],
             ),
-            (
-                "microsoft-entra-id-risk-detections-triaged",
-                &["ISM-1228"],
-            ),
+            ("microsoft-entra-id-risk-detections-triaged", &["ISM-1228"]),
             (
                 "google-workspace.chrome-browser-policies",
                 &["ISM-1412", "ISM-1485", "ISM-1486", "ISM-1585"],

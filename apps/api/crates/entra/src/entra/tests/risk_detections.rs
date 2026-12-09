@@ -137,7 +137,14 @@ fn constants_and_parameter_schema_have_no_invented_defaults_and_validate_strictl
         );
     }
     for invalid in [
-        "", "   ", "critical", "hidden", "none", "all", "high\n", "low\tmedium",
+        "",
+        "   ",
+        "critical",
+        "hidden",
+        "none",
+        "all",
+        "high\n",
+        "low\tmedium",
     ] {
         assert!(
             !MIN_RISK_LEVEL.accepts(&SettingValue::Label {
@@ -218,8 +225,12 @@ fn constants_and_parameter_schema_have_no_invented_defaults_and_validate_strictl
 #[tokio::test]
 async fn pass_when_zero_detections_or_triaged_within_sla_or_below_threshold_and_replays_offline() {
     let now = fixed_time();
-    let settings =
-        IdentityProtectionSettings::defaults().with_risk_detection_slas("medium", 4, Some(24), None);
+    let settings = IdentityProtectionSettings::defaults().with_risk_detection_slas(
+        "medium",
+        4,
+        Some(24),
+        None,
+    );
 
     // 1. Empty detections list passes.
     let mut fetch = tenant();
@@ -331,8 +342,12 @@ async fn fail_when_in_scope_at_risk_detection_exceeds_sla_and_records_all_eviden
     assert_eq!(replay_risk(&check).unwrap().outcome, Outcome::Failed);
 
     // Medium and low atRisk also fail when included by min_risk_level.
-    let low_settings = IdentityProtectionSettings::defaults()
-        .with_risk_detection_slas("low", 4, Some(24), Some(48));
+    let low_settings = IdentityProtectionSettings::defaults().with_risk_detection_slas(
+        "low",
+        4,
+        Some(24),
+        Some(48),
+    );
     let overdue_low = (now - Duration::hours(72)).to_rfc3339();
     fetch.set(
         collect::risk_detections_url(),
@@ -702,8 +717,12 @@ async fn unparseable_missing_future_detected_datetime_and_hidden_or_unknown_enum
     let now = fixed_time();
     let future = (now + Duration::hours(1)).to_rfc3339();
     let recent = (now - Duration::hours(1)).to_rfc3339();
-    let settings =
-        IdentityProtectionSettings::defaults().with_risk_detection_slas("low", 4, Some(24), Some(48));
+    let settings = IdentityProtectionSettings::defaults().with_risk_detection_slas(
+        "low",
+        4,
+        Some(24),
+        Some(48),
+    );
 
     let bad_items = [
         (
@@ -794,7 +813,10 @@ async fn unparseable_missing_future_detected_datetime_and_hidden_or_unknown_enum
 
     for (label, item) in bad_items {
         let mut fetch = tenant();
-        fetch.set(collect::risk_detections_url(), Ok(json!({ "value": [item] })));
+        fetch.set(
+            collect::risk_detections_url(),
+            Ok(json!({ "value": [item] })),
+        );
         let check = run_risk(&fetch, &settings).await;
         assert_eq!(check.outcome(), Outcome::InsufficientEvidence, "{label}");
         assert_eq!(

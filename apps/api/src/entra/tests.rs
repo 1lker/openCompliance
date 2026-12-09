@@ -2274,7 +2274,11 @@ async fn risk_detections_settings_enforce_rbac_validation_workspace_isolation_an
     }
 
     // 3. Valid operator settings normalize and persist strictly in workspace A.
-    for (path, label) in [(&min_path, " MEDIUM "), (&high_path, " 4 "), (&med_path, " 24 ")] {
+    for (path, label) in [
+        (&min_path, " MEDIUM "),
+        (&high_path, " 4 "),
+        (&med_path, " 24 "),
+    ] {
         let (code, body) = put_json(
             &deployment,
             path,
@@ -2389,10 +2393,7 @@ async fn risk_detections_settings_enforce_rbac_validation_workspace_isolation_an
     )
     .unwrap();
     assert_eq!(verified.check_id, risk_check_id);
-    assert_eq!(
-        verified.outcome,
-        crate::connector_contract::Outcome::Passed
-    );
+    assert_eq!(verified.outcome, crate::connector_contract::Outcome::Passed);
 }
 
 #[tokio::test]

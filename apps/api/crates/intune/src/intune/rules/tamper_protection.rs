@@ -220,11 +220,7 @@ fn format_affected_devices(devices: &[&DefenderTamperDeviceResult]) -> String {
         })
         .collect();
     if devices.len() > LIMIT {
-        format!(
-            "{}, and {} more",
-            sample.join(", "),
-            devices.len() - LIMIT
-        )
+        format!("{}, and {} more", sample.join(", "), devices.len() - LIMIT)
     } else {
         sample.join(", ")
     }
