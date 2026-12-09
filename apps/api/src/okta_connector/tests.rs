@@ -1453,12 +1453,6 @@ async fn every_okta_roster_decision_is_kept_with_details_and_linked_to_activity_
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn activity_shows_every_okta_roster_decision_after_change_and_removal() {
-    use axum::{
-        body::{Body, to_bytes},
-        http::Request,
-    };
-    use tower::ServiceExt;
-
     const UNOBSERVED_USER: &str = "00unora0kim000000008";
 
     let pool = pool().await;
