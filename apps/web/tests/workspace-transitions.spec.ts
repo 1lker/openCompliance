@@ -471,7 +471,7 @@ test("refreshes authorized checks when a new session for the same reviewer ident
   });
 
   await page.goto("/evidence");
-  await expect(page.getByRole("button", { name: `${revokedCheck.title} ${revokedCheck.repository}`, exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: `${revokedCheck.title} ${revokedCheck.repository}`, exact: true })).toBeVisible();
   const spaInstance = await markSpaInstance(page);
   const originalSidebar = compact ? undefined : await sidebar.elementHandle();
 
