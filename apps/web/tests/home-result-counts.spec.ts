@@ -181,7 +181,7 @@ test("each Home result count opens Evidence filtered to that result with matchin
   await expect(checkRows(page)).toHaveCount(checks.length);
 });
 
-test("zero-count link opens an empty filtered list that can be cleared, and paging keeps the active result filter", async ({ page }) => {
+test("zero-count link opens an empty filtered list that can be cleared", async ({ page }) => {
   const zeroCaseChecks: Check[] = [
     makeCheck({ id: "chk-z-1", title: "Branch protection check", status: "failed", checkedAt: "2026-12-03T09:03:00Z" }),
     makeCheck({ id: "chk-z-2", title: "Review approval check", status: "passed", checkedAt: "2026-12-03T09:02:00Z" }),

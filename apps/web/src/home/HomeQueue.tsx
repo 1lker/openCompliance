@@ -30,9 +30,9 @@ function queueRowsKey(access: WorkspaceAccess) {
 function rememberedQueueRows(access: WorkspaceAccess): number | undefined {
   try {
     const raw = window.localStorage.getItem(queueRowsKey(access));
-    if (raw === null) return undefined;
-    const parsed = Number.parseInt(raw, 10);
-    return Number.isInteger(parsed) && parsed >= 0 ? parsed : undefined;
+    if (raw === null || !/^\d+$/.test(raw)) return undefined;
+    const parsed = Number(raw);
+    return Number.isSafeInteger(parsed) ? parsed : undefined;
   } catch {
     return undefined;
   }

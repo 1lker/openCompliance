@@ -143,14 +143,20 @@ test("falls back cleanly when no open audit engagement milestone is returned", a
   await expect(header).not.toContainText("undefined");
 });
 
-test("keeps the demo workspace description without an audit milestone", async ({ page }) => {
+test("keeps the demo workspace description even when the read carries an audit milestone", async ({ page }) => {
   const demoOperator: WorkspaceAccess = { ...operator, workspaceId: "demo" };
-  await routeHome(page, demoOperator);
+  await routeHome(page, demoOperator, {
+    engagementId: "eng-demo",
+    engagementTitle: "Example SOC 2 Type 2",
+    kind: "period_ends",
+    date: "2026-12-31",
+  });
   await page.goto("/");
 
   const header = homeHeader(page);
   await expect(header).toBeVisible();
   await expect(header).toContainText(/coverage/i);
   await expect(header).not.toContainText(/next audit milestone/i);
-  await expect(header).not.toContainText("undefined");
+  await expect(header).not.toContainText("Example SOC 2 Type 2");
+  await expect(header).not.toContainText("31 Dec 2026");
 });

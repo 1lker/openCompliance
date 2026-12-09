@@ -32,7 +32,8 @@ import { UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { views } from "../workspace-nav";
-import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
+import { reachesSection, type Section } from "../workspace-session/capabilities";
+import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 import { LoadedAt, metaLine, useHomeRead } from "./homeReads";
 
@@ -65,10 +66,19 @@ const RECORD_TYPE_VIEW: Partial<Record<ActivityRecordType, WorkspaceView>> = {
   test: "tests",
 };
 
+/** Record types whose page lists them behind a narrower grant than the view's first read. */
+const RECORD_TYPE_SECTION: Partial<Record<ActivityRecordType, Section>> = {
+  internal_audit: "internalAuditsRegister",
+  management_review: "managementReviewsRegister",
+  custom_rule: "customRulesList",
+};
+
 function canOpenTarget(access: WorkspaceAccess, recordType: ActivityRecordType): boolean {
   if (recordType === "document") return reachesSection(access, "evidenceDocuments");
   const view = RECORD_TYPE_VIEW[recordType];
-  return view !== undefined && !lacksViewCapability(access, view);
+  if (view === undefined || isRoleRestricted(access, view)) return false;
+  const section = RECORD_TYPE_SECTION[recordType];
+  return section === undefined || reachesSection(access, section);
 }
 
 function activityRowsKey(access: WorkspaceAccess) {
@@ -78,9 +88,9 @@ function activityRowsKey(access: WorkspaceAccess) {
 function rememberedActivityRows(access: WorkspaceAccess): number | undefined {
   try {
     const raw = window.localStorage.getItem(activityRowsKey(access));
-    if (raw === null) return undefined;
-    const parsed = Number.parseInt(raw, 10);
-    return Number.isInteger(parsed) && parsed >= 0 && parsed <= RECENT_ACTIVITY_LIMIT ? parsed : undefined;
+    if (raw === null || !/^\d+$/.test(raw)) return undefined;
+    const parsed = Number(raw);
+    return parsed <= RECENT_ACTIVITY_LIMIT ? parsed : undefined;
   } catch {
     return undefined;
   }
@@ -318,7 +328,8 @@ function ActivitySentence({
   }
   const fallback = lowerLeadWord(label);
   if (primaryTarget) {
-    return <>{actorNode} recorded {fallback} for {renderTarget(primaryTarget, access)}</>;
+    const recorded = fallback.startsWith("recorded ") ? fallback : `recorded ${fallback}`;
+    return <>{actorNode} {recorded} for {renderTarget(primaryTarget, access)}</>;
   }
   return <>{actorNode} {fallback}</>;
 }
