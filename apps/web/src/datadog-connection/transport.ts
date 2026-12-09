@@ -14,6 +14,8 @@ import {
 
 export type DatadogConnection = components["schemas"]["DatadogConnection"];
 export type DatadogRun = components["schemas"]["DatadogRun"];
+export type DatadogEndpointReadStatus = components["schemas"]["DatadogEndpointReadStatus"];
+export type DatadogEndpointStatuses = components["schemas"]["DatadogEndpointStatuses"];
 export type DatadogSchedule = components["schemas"]["DatadogSchedule"];
 export type DatadogPermission = components["schemas"]["DatadogPermission"];
 export type DatadogParameters = components["schemas"]["DatadogParameters"];
@@ -37,6 +39,19 @@ const coverages = new Set(["complete", "partial", "unknown"]);
 const indexStandings = new Set(["meets_retention", "short_retention", "no_retention", "unset_threshold"]);
 const archiveStates = new Set(["working", "working_auth_legacy", "failing", "unknown"]);
 const detectionRuleSources = new Set(["security_monitoring", "monitor"]);
+const endpointReadStatuses = new Set(["readable", "not_licensed", "truncated", "unreadable"]);
+
+function isEndpointReadStatus(value: unknown): value is DatadogEndpointReadStatus {
+  return typeof value === "string" && endpointReadStatuses.has(value);
+}
+
+function isEndpointStatuses(value: unknown): value is DatadogEndpointStatuses {
+  return isRecord(value)
+    && isEndpointReadStatus(value.indexes)
+    && isEndpointReadStatus(value.archives)
+    && isEndpointReadStatus(value.securityRules)
+    && isEndpointReadStatus(value.monitors);
+}
 
 function isNullableCount(value: unknown): value is number | null {
   return value === null || isNonNegativeSafeInteger(value);
@@ -141,6 +156,7 @@ function isRun(value: unknown): value is DatadogRun {
     && isOutcome(value.outcome)
     && (value.failure === null || (typeof value.failure === "string" && failures.has(value.failure)))
     && typeof value.checkId === "string"
+    && isEndpointStatuses(value.endpointStatus)
     && isAssessment(value.assessment);
 }
 

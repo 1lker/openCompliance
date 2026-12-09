@@ -419,7 +419,7 @@ export const connections = {
         { permission: "logs_read_config", purpose: "Read log index names, filters, Standard and Flex Logs retention days, and daily rate-limit status without reading raw log contents.", granted: null },
         { permission: "logs_read_archives", purpose: "Read configured log archive destinations (S3, Azure Blob, GCS), queries, and archive delivery health state (WORKING, FAILING, UNKNOWN).", granted: null },
         { permission: "security_monitoring_rules_read", purpose: "List Cloud SIEM security detection rules, enabled states, rule types, and case severities.", granted: null },
-        { permission: "monitors_read", purpose: "List Datadog alerting monitors (including log, audit, and SIEM alert monitors), active/muted status, and overall alert state.", granted: null },
+        { permission: "monitors_read", purpose: "List Datadog alerting monitors (including log, audit, and event alert monitors), active/muted status, and overall alert state.", granted: null },
       ],
       parameters: { minLogRetentionDays: null },
       latestRun: null,
@@ -431,12 +431,13 @@ export const connections = {
         { permission: "logs_read_config", purpose: "Read log index names, filters, Standard and Flex Logs retention days, and daily rate-limit status without reading raw log contents.", granted: true },
         { permission: "logs_read_archives", purpose: "Read configured log archive destinations (S3, Azure Blob, GCS), queries, and archive delivery health state (WORKING, FAILING, UNKNOWN).", granted: true },
         { permission: "security_monitoring_rules_read", purpose: "List Cloud SIEM security detection rules, enabled states, rule types, and case severities.", granted: true },
-        { permission: "monitors_read", purpose: "List Datadog alerting monitors (including log, audit, and SIEM alert monitors), active/muted status, and overall alert state.", granted: true },
+        { permission: "monitors_read", purpose: "List Datadog alerting monitors (including log, audit, and event alert monitors), active/muted status, and overall alert state.", granted: true },
       ],
       parameters: { minLogRetentionDays: 90 },
       latestRun: {
         trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
         outcome: "passed", failure: null, checkId: "check-datadog-1",
+        endpointStatus: { indexes: "readable", archives: "readable", securityRules: "readable", monitors: "readable" },
         assessment: {
           outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
           requiredRetentionDays: 90,

@@ -3,7 +3,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
-import { Facts, MachineText, Region, Rows, SettingCode, TightStack } from "../ui/layout";
+import { Facts, MachineText, Region, Rows, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { DatadogPermission } from "./transport";
 
@@ -18,25 +18,6 @@ const OFFICIAL_DATADOG_SITES: Readonly<Record<string, string>> = {
   "ddog-gov.com": "US1-FED (ddog-gov.com)",
   "us2.ddog-gov.com": "US2-FED (us2.ddog-gov.com)",
 };
-
-export const DATADOG_SERVER_SETTINGS = [
-  {
-    name: "OPEN_COMPLIANCE_DATADOG_WORKSPACE",
-    purpose: "Workspace ID that owns this Datadog connection.",
-  },
-  {
-    name: "OPEN_COMPLIANCE_DATADOG_SITE",
-    purpose: "Official Datadog site parameter (datadoghq.com, us3.datadoghq.com, us5.datadoghq.com, datadoghq.eu, ap1.datadoghq.com, ap2.datadoghq.com, uk1.datadoghq.com, ddog-gov.com, or us2.ddog-gov.com).",
-  },
-  {
-    name: "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE",
-    purpose: "Server file path holding the Datadog organization API key (DD-API-KEY).",
-  },
-  {
-    name: "OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE",
-    purpose: "Server file path holding the service account Application key (DD-APPLICATION-KEY).",
-  },
-] as const;
 
 export const DEFAULT_DATADOG_PERMISSIONS: readonly DatadogPermission[] = [
   {
@@ -56,7 +37,7 @@ export const DEFAULT_DATADOG_PERMISSIONS: readonly DatadogPermission[] = [
   },
   {
     permission: "monitors_read",
-    purpose: "List Datadog alerting monitors (including log, audit, and SIEM alert monitors), active/muted status, and overall alert state.",
+    purpose: "List Datadog alerting monitors (including log, audit, and event alert monitors), active/muted status, and overall alert state.",
     granted: null,
   },
 ];
@@ -72,33 +53,9 @@ export function datadogSiteLabel(site: string | null): string {
 }
 
 /**
- * Server environment settings required to enable Datadog. Open Compliance never accepts API
- * or Application keys in browser forms; each run reads both key files fresh on the server.
- */
-export function DatadogServerSettingsRegion() {
-  return (
-    <Region
-      title="Server settings"
-      meta={`${DATADOG_SERVER_SETTINGS.length} settings`}
-      description="Configure these four environment variables on the server running Open Compliance. Keys are read fresh from disk on every run and are never entered or stored in the browser."
-    >
-      <Rows aria-label="Datadog server settings">
-        {DATADOG_SERVER_SETTINGS.map((setting) => (
-          <ListItem
-            key={setting.name}
-            label={<SettingCode value={setting.name} />}
-            description={<Text color="secondary">{setting.purpose}</Text>}
-          />
-        ))}
-      </Rows>
-    </Region>
-  );
-}
-
-/**
- * The Datadog read-only permissions and credential model. Uses the built-in Datadog Read Only Role
- * or a custom role scoped only to the four read permissions below (omitting logs_read_data and
- * logs_read_index_data so raw log contents are never read).
+ * The Datadog read-only permissions and credential model. Uses a custom role with only the four
+ * read permissions below, or an Application Key scoped to those four permissions (the built-in
+ * Datadog Read Only Role grants logs_read_data and logs_read_index_data by default).
  */
 export default function DatadogAccessRegion({ permissions, description, configured }: {
   permissions: readonly DatadogPermission[];
@@ -116,7 +73,7 @@ export default function DatadogAccessRegion({ permissions, description, configur
     >
       <Facts placement="page" aria-label="Credential model">
         <MetadataListItem label="Signs in with">API key and application key files on the server</MetadataListItem>
-        <MetadataListItem label="Role">Datadog Read Only Role or narrowest custom role</MetadataListItem>
+        <MetadataListItem label="Role">Custom role with four read permissions, or scoped application key</MetadataListItem>
         {configured && (
           <MetadataListItem label="Supported sites">
             US1, US3, US5, EU1, AP1, AP2, UK1, US1-FED, US2-FED

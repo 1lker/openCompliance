@@ -1333,7 +1333,12 @@ test("Heroku, Render, DigitalOcean and MongoDB Atlas are listed from the invento
   await expectAccessible(page);
 });
 
-test("CrowdStrike Falcon and Microsoft Defender for Endpoint are listed from the inventory with links, targets, secret references and disconnect/reconnect actions", async ({ page }) => {
+test("CrowdStrike Falcon, Microsoft Defender for Endpoint, and Datadog are listed from the inventory with links, targets, secret references and disconnect/reconnect actions", async ({ page }) => {
+  let datadogOwnReads = 0;
+  await page.route(/\/api\/connectors\/datadog$/, (route) => {
+    datadogOwnReads += 1;
+    return route.fulfill({ status: 500, json: { error: "internal" } });
+  });
   const falcon: Connector = {
     ...intune,
     provider: "crowdstrike_falcon",
@@ -1346,11 +1351,18 @@ test("CrowdStrike Falcon and Microsoft Defender for Endpoint are listed from the
     resources: ["bbbbbbbb-cccc-dddd-eeee-ffffffffffff"],
     secretReference: { source: "file", reference: "/run/secrets/defender_client_secret" },
   };
-  await openInventory(page, [github, falcon, defender]);
+  const datadog: Connector = {
+    ...intune,
+    provider: "datadog",
+    resources: ["datadoghq.com"],
+    secretReference: { source: "file", reference: "/run/secrets/datadog_app_key" },
+  };
+  await openInventory(page, [github, falcon, defender, datadog]);
 
   const cases = [
     { label: "CrowdStrike Falcon", href: "/crowdstrike-falcon", resourceText: "1 tenant", secretFile: "…/crowdstrike_falcon_client_secret" },
     { label: "Microsoft Defender for Endpoint", href: "/microsoft-defender-endpoint", resourceText: "1 tenant", secretFile: "…/defender_client_secret" },
+    { label: "Datadog", href: "/datadog", resourceText: "1 site", secretFile: "…/datadog_app_key" },
   ] as const;
 
   for (const item of cases) {
@@ -1366,6 +1378,7 @@ test("CrowdStrike Falcon and Microsoft Defender for Endpoint are listed from the
       await expect(cell.getByRole("link")).toHaveCount(0);
     }
   }
+  expect(datadogOwnReads).toBe(0);
 
   const posted: string[] = [];
   await page.route(/\/api\/connectors\/inventory\/crowdstrike_falcon\/(disconnect|reconnect)$/, (route) => {
@@ -1393,64 +1406,7 @@ test("CrowdStrike Falcon and Microsoft Defender for Endpoint are listed from the
     "/api/connectors/inventory/crowdstrike_falcon/reconnect",
   ]);
   await expect(statusOf(page, "CrowdStrike Falcon")).toHaveAttribute("data-status-form", "on");
-  await expectAccessible(page);
-});
-
-test("Datadog is listed from the inventory with link, site target, secret reference, and disconnect/reconnect actions", async ({ page }) => {
-  let ownReads = 0;
-  await page.route(/\/api\/connectors\/datadog$/, (route) => {
-    ownReads += 1;
-    return route.fulfill({ status: 500, json: { error: "internal" } });
-  });
-  const datadog: Connector = {
-    ...intune,
-    provider: "datadog",
-    resources: ["datadoghq.com"],
-    secretReference: { source: "file", reference: "/run/secrets/datadog_app_key" },
-  };
-  await openInventory(page, [github, datadog]);
-
-  const row = connectorRow(page, "Datadog");
-  await expect(row.getByRole("link", { name: "Datadog", exact: true })).toHaveAttribute("href", "/datadog");
-  await expect(row.getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
-  await expect(statusOf(page, "Datadog")).toHaveAttribute("data-status-form", "on");
-  await expect(row).toContainText("1 site");
-  await expect(page.getByRole("button", { name: "Actions for Datadog" })).toBeVisible();
-  if (hasColumns(page, 640)) {
-    const cell = await secretCell(page, "Datadog");
-    await expect(cell).toHaveText("…/datadog_app_key");
-    await expect(cell.getByRole("link")).toHaveCount(0);
-  }
-  expect(ownReads).toBe(0);
-
-  const posted: string[] = [];
-  await page.route(/\/api\/connectors\/inventory\/datadog\/(disconnect|reconnect)$/, (route) => {
-    const path = new URL(route.request().url()).pathname;
-    posted.push(path);
-    const updated: Connector = path.endsWith("/disconnect")
-      ? {
-        ...datadog, collection: "disconnected", health: "disconnected", nextRunAt: null,
-        disconnected: { at: "2026-12-05T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
-      }
-      : datadog;
-    return route.fulfill({ json: { access: operator, connector: updated } });
-  });
-
-  await openMenu(page, "Datadog");
-  await page.getByRole("menuitem", { name: "Disconnect" }).click();
-  const dialog = page.getByRole("alertdialog", { name: "Disconnect Datadog?" });
-  await dialog.getByRole("button", { name: "Disconnect" }).click();
-  await expect(dialog).toBeHidden();
-  expect(posted).toEqual(["/api/connectors/inventory/datadog/disconnect"]);
-
-  await openMenu(page, "Datadog");
-  await page.getByRole("menuitem", { name: "Reconnect" }).click();
-  await expect.poll(() => posted).toEqual([
-    "/api/connectors/inventory/datadog/disconnect",
-    "/api/connectors/inventory/datadog/reconnect",
-  ]);
-  await expect(statusOf(page, "Datadog")).toHaveAttribute("data-status-form", "on");
-  expect(ownReads).toBe(0);
+  expect(datadogOwnReads).toBe(0);
   await expectAccessible(page);
 });
 

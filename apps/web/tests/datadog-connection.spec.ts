@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
-import type { DatadogConnection } from "../src/datadog-connection/transport";
+import type { DatadogConnection, DatadogEndpointStatuses } from "../src/datadog-connection/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
 import { dismissToasts, notifications } from "./support/toast";
@@ -37,10 +37,17 @@ const defaultPermissions: DatadogConnection["permissions"] = [
   },
   {
     permission: "monitors_read",
-    purpose: "List Datadog alerting monitors (including log, audit, and SIEM alert monitors), active/muted status, and overall alert state.",
+    purpose: "List Datadog alerting monitors (including log, audit, and event alert monitors), active/muted status, and overall alert state.",
     granted: null,
   },
 ];
+
+const allReadable: DatadogEndpointStatuses = {
+  indexes: "readable",
+  archives: "readable",
+  securityRules: "readable",
+  monitors: "readable",
+};
 
 function grantedPermissions(
   denied: ReadonlySet<string> = new Set(),
@@ -91,6 +98,7 @@ function passingConnection(overrides: Partial<DatadogConnection> = {}): DatadogC
       outcome: "passed",
       failure: null,
       checkId: "chk-datadog-latest",
+      endpointStatus: allReadable,
       assessment: {
         outcome: "passed",
         coverage: "complete",
@@ -211,7 +219,7 @@ function pageMainStatuses(page: Page) {
   return page.getByRole("main").getByRole("status").filter({ hasText: /\S/ }).filter({ hasNotText: /^Loading / });
 }
 
-test("shows the unconfigured state with server env vars, read-only role, and four permissions without browser key inputs", async ({ page }) => {
+test("shows the unconfigured state without server env vars, with custom-role/scoped-key guidance and four permissions without browser key inputs", async ({ page }) => {
   await mockSession(page, operator);
   await mockCatalog(page);
   await page.route(connectionPath, (route) => route.fulfill({
@@ -227,18 +235,14 @@ test("shows the unconfigured state with server env vars, read-only role, and fou
   await expect(page.getByRole("heading", { name: "Datadog", level: 1 })).toBeVisible();
   await expectNotSetUp(page.getByRole("group", { name: "Datadog", exact: true }), { isOperator: true });
 
-  const settingsRegion = page.getByRole("region", { name: "Server settings" });
-  for (const envVar of [
-    "OPEN_COMPLIANCE_DATADOG_WORKSPACE",
-    "OPEN_COMPLIANCE_DATADOG_SITE",
-    "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE",
-    "OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE",
-  ]) {
-    await expect(settingsRegion).toContainText(envVar);
-  }
+  await expect(page.getByRole("region", { name: "Server settings" })).toHaveCount(0);
+  await expect(page.getByRole("main")).not.toContainText(/OPEN_COMPLIANCE_DATADOG_/);
 
   const accessRegion = page.getByRole("region", { name: "Access" });
-  await expect(accessRegion).toContainText("Datadog Read Only Role");
+  await expect(accessRegion).toContainText(/custom role/i);
+  await expect(accessRegion).toContainText(/scoped application key|scope the Application Key/i);
+  await expect(accessRegion).toContainText("logs_read_data");
+  await expect(accessRegion).toContainText("logs_read_index_data");
   for (const item of defaultPermissions) {
     const row = accessRegion.getByRole("listitem").filter({ hasText: item.permission });
     await expect(row).toBeVisible();
@@ -301,7 +305,6 @@ test("renders connected pass state with site, retention, tests, indexes, archive
   // Observed log posture: indexes (Standard, Flex Logs, effective), archives, detection rules & severity breakdown.
   const postureRegion = page.getByRole("region", { name: "Observed log posture" });
   await expect(postureRegion.getByRole("link", { name: "Test settings" })).toHaveAttribute("href", ruleHref);
-  await expect(postureRegion.locator("dt", { hasText: /^Required retention$/ })).toHaveCount(0);
 
   const indexesTable = page.getByRole("table", { name: "Datadog log indexes" });
   const mainIndexRow = indexesTable.getByRole("row").filter({ hasText: "main" });
@@ -322,8 +325,8 @@ test("renders connected pass state with site, retention, tests, indexes, archive
   await expect(gcsRow).toContainText("Working (legacy auth)");
 
   const breakdown = page.locator('[aria-label="Detection rule breakdown"]');
-  await expect(breakdown).toContainText("2 enabled");
-  await expect(breakdown).toContainText("1 active");
+  await expect(factValue(breakdown, "Cloud SIEM rules")).toHaveText("2 enabled");
+  await expect(factValue(breakdown, "Log, audit, and event monitors")).toHaveText("1 active");
   await expect(breakdown).toContainText("1 critical");
   await expect(breakdown).toContainText("1 high");
   await expect(breakdown).toContainText("1 medium");
@@ -342,13 +345,19 @@ test("renders connected pass state with site, retention, tests, indexes, archive
   await expectAccessible(page);
 });
 
-test("runs now with the signed-in member payload and handles 401, 404, 409 conflicts, and 500 without silent retries", async ({ page }) => {
+test("runs now, polls until completion, invalidates catalog, and handles 401, 404, 409 conflicts, and 500 without silent retries", async ({ page }) => {
+  await page.clock.install();
   let signedIn = true;
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/session", (route) =>
     signedIn ? route.fulfill({ json: operator }) : route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
   await page.route("**/api/example/roster", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
-  await mockCatalog(page);
+
+  let catalogReads = 0;
+  await page.route(catalogPath, (route) => {
+    catalogReads += 1;
+    return route.fulfill({ json: { access: operator, entries: [], unknown: [] } });
+  });
 
   let state = baseConnection();
   let connectionReads = 0;
@@ -374,10 +383,22 @@ test("runs now with the signed-in member payload and handles 401, 404, 409 confl
   });
 
   await page.goto("/datadog");
+  await expect.poll(() => catalogReads).toBeGreaterThanOrEqual(1);
   await page.getByRole("button", { name: "Run now" }).click();
   await expect.poll(() => runRequests).toEqual([{ workspaceId: "northwind", memberId: "priya-shah" }]);
   await expect(page.getByRole("button", { name: "Run now" })).toBeDisabled();
   await dismissToasts(page);
+
+  // Polls while running: once running transitions true -> false, Run again is enabled,
+  // updated results render without a page reload, and /api/test-catalog is invalidated.
+  const catalogReadsBeforePoll = catalogReads;
+  state = passingConnection({ running: false });
+  await page.clock.runFor(15_000);
+  await expect(page.getByRole("button", { name: "Run again" })).toBeEnabled();
+  await expect(page.getByRole("table", { name: "Datadog tests" }).getByRole("link", { name: "Open check" }))
+    .toHaveAttribute("href", "/evidence?check=chk-datadog-latest");
+  await expect(page.getByRole("table", { name: "Datadog log indexes" })).toBeVisible();
+  await expect.poll(() => catalogReads).toBeGreaterThan(catalogReadsBeforePoll);
 
   // 409 datadog_run_in_progress: single POST, refreshes connection, no Retry, no raw code leak.
   state = baseConnection({ running: false });
@@ -604,10 +625,11 @@ test("surfaces unset retention setting link, missing permission, out_of_licence,
 
   await page.route(connectionPath, (route) => route.fulfill({ json: state }));
 
-  // 1. Unset required retention period (SettingNotSet) links to the Datadog test record.
+  // 1. Unset required retention period (SettingNotSet) links to the Datadog test record and avoids compliance verdict wording.
   await page.goto("/datadog");
   const unsetBanner = pageMainStatuses(page).first();
   await expect(unsetBanner).toContainText("Required log retention period");
+  await expect(unsetBanner).not.toContainText(/deciding compliance/i);
   await expect(unsetBanner.getByRole("link")).toHaveAttribute("href", ruleHref);
   await expect(page.locator('section[aria-label="Connection"]').getByRole("link", { name: "Not set" }))
     .toHaveAttribute("href", ruleHref);
@@ -621,6 +643,7 @@ test("surfaces unset retention setting link, missing permission, out_of_licence,
     latestRun: {
       ...passingConnection().latestRun!,
       outcome: "insufficient_evidence",
+      endpointStatus: { ...allReadable, archives: "unreadable" },
       assessment: {
         ...passingConnection().latestRun!.assessment,
         outcome: "insufficient_evidence",
@@ -637,54 +660,105 @@ test("surfaces unset retention setting link, missing permission, out_of_licence,
   await expect(missingPermissionAlert).toContainText("logs_read_archives");
   await expect(page.getByRole("region", { name: "Access" }).locator('[data-status-form="attention"]')).toHaveCount(1);
 
-  // 3. Out-of-licence banner surfaces unlicensed Datadog product cleanly (e.g. Cloud SIEM 404 while monitors succeeded).
+  // 3. Unlicensed Cloud SIEM with an active alert monitor passes cleanly with no out_of_licence banner,
+  // no "Not read", and no "(partial)" qualifier.
   state = passingConnection({
-    health: "degraded",
+    health: "verified",
     permissions: grantedPermissions(new Set(), new Set(["security_monitoring_rules_read"])),
     latestRun: {
       ...passingConnection().latestRun!,
-      outcome: "insufficient_evidence",
+      outcome: "passed",
+      endpointStatus: { ...allReadable, securityRules: "not_licensed" },
       assessment: {
         ...passingConnection().latestRun!.assessment,
-        outcome: "insufficient_evidence",
-        coverage: "partial",
-        coverageReasons: ["out_of_licence"],
+        outcome: "passed",
+        coverage: "complete",
+        coverageReasons: [],
         enabledSecurityRules: 0,
         activeLogMonitors: 1,
+        activeMonitorsTotal: 3,
         enabledDetectionRulesTotal: 1,
+        severityCounts: {
+          critical: 0,
+          high: 1,
+          medium: 0,
+          low: 0,
+          info: 0,
+          other: 0,
+        },
         detectionRules: [
           {
-            id: "mon-9001",
-            name: "Authentication failure spike",
-            ruleType: "log alert",
+            id: "mon-9002",
+            name: "Critical auth event alert",
+            ruleType: "event alert",
             source: "monitor",
-            highestSeverity: "medium",
-            severities: ["medium"],
+            highestSeverity: "high",
+            severities: ["high"],
           },
         ],
       },
     },
   });
   await page.reload();
-  const licenceBanner = pageMainStatuses(page).first();
-  await expect(licenceBanner).toContainText(/Cloud SIEM|Log Management/i);
-  const licenceBreakdown = page.locator('[aria-label="Detection rule breakdown"]');
-  await expect(factValue(licenceBreakdown, "Cloud SIEM rules")).toHaveText("Not read");
-  await expect(factValue(licenceBreakdown, "Log alert monitors")).toHaveText("1 active");
+  await expect(pageMainStatuses(page)).toHaveCount(0);
+  const unlicensedTests = page.getByRole("table", { name: "Datadog tests" });
+  await expect(unlicensedTests.locator('[data-status-form="done"]').filter({ hasText: "Passed" })).toHaveCount(1);
+  await expect(unlicensedTests.locator('[data-status-form="done"]').filter({ hasText: "Covered" })).toHaveCount(1);
+  const unlicensedSummary = page.locator('[aria-label="Observed log posture summary"]');
+  await expect(factValue(unlicensedSummary, "Active detection rules")).toHaveText("1 rule");
+  const unlicensedBreakdown = page.locator('[aria-label="Detection rule breakdown"]');
+  await expect(factValue(unlicensedBreakdown, "Cloud SIEM rules")).toHaveText("Not enabled on plan");
+  await expect(factValue(unlicensedBreakdown, "Log, audit, and event monitors")).toHaveText("1 active");
+  await expect(factValue(unlicensedBreakdown, "All active monitors")).toHaveText("3");
+  await expect(page.getByRole("table", { name: "Datadog detection rules" })).toContainText("Critical auth event alert");
 
-  // 3b. Per-endpoint readability on partial runs: unreadable indexes/monitors show "could not be read" / "Not read"
-  // while readable archives (empty) and readable Cloud SIEM rules keep their true observed counts.
+  // 3a. Out-of-licence banner remains for unlicensed Log Management indexes or archives (not Cloud SIEM).
+  state = passingConnection({
+    health: "degraded",
+    permissions: grantedPermissions(new Set(), new Set(["logs_read_config"])),
+    latestRun: {
+      ...passingConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      endpointStatus: { ...allReadable, indexes: "not_licensed" },
+      assessment: {
+        ...passingConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["out_of_licence"],
+        indexesTotal: 0,
+        indexesMeetingRetention: 0,
+        indexesShortRetention: 0,
+        indexesWithoutRetention: 0,
+        indexes: [],
+      },
+    },
+  });
+  await page.reload();
+  const licenceBanner = pageMainStatuses(page).first();
+  await expect(licenceBanner).toContainText(/Log Management/i);
+  await expect(licenceBanner).not.toContainText(/Cloud SIEM/i);
+  await expect(factValue(page.locator('[aria-label="Observed log posture summary"]'), "Log indexes"))
+    .toHaveText("Not read");
+
+  // 3b. Per-endpoint readability on partial runs: unreadable indexes/monitors show "Not read"
+  // while readable empty archives and readable Cloud SIEM rules keep their true observed counts.
   state = passingConnection({
     health: "degraded",
     permissions: grantedPermissions(new Set(), new Set(["logs_read_config", "monitors_read"])),
     latestRun: {
       ...passingConnection().latestRun!,
       outcome: "insufficient_evidence",
+      endpointStatus: {
+        indexes: "unreadable",
+        archives: "readable",
+        securityRules: "readable",
+        monitors: "unreadable",
+      },
       assessment: {
         ...passingConnection().latestRun!.assessment,
         outcome: "insufficient_evidence",
         coverage: "partial",
-        coverageReasons: ["out_of_licence", "source_unavailable"],
+        coverageReasons: ["source_unavailable"],
         indexesTotal: 0,
         indexesMeetingRetention: 0,
         indexesShortRetention: 0,
@@ -722,15 +796,79 @@ test("surfaces unset retention setting link, missing permission, out_of_licence,
     },
   });
   await page.reload();
+  const partialSummary = page.locator('[aria-label="Observed log posture summary"]');
+  await expect(factValue(partialSummary, "Log indexes")).toHaveText("Not read");
+  await expect(factValue(partialSummary, "Working archives")).not.toHaveText("Not read");
   const partialIndexes = page.getByRole("region", { name: "Log indexes" });
-  await expect(partialIndexes).toContainText("could not be read");
+  await expect(partialIndexes.getByRole("table", { name: "Datadog log indexes" })).toHaveCount(0);
+  await expect(partialIndexes).toContainText(/could not be read/i);
   const partialArchives = page.getByRole("region", { name: "Log archives" });
-  await expect(partialArchives).toContainText("No Datadog log archives are configured.");
-  await expect(partialArchives).not.toContainText("could not be read");
+  await expect(partialArchives.getByRole("table", { name: "Datadog log archives" })).toHaveCount(0);
+  await expect(partialArchives).not.toContainText(/could not be read/i);
   const partialBreakdown = page.locator('[aria-label="Detection rule breakdown"]');
   await expect(factValue(partialBreakdown, "Cloud SIEM rules")).toHaveText("1 enabled");
-  await expect(factValue(partialBreakdown, "Log alert monitors")).toHaveText("Not read");
+  await expect(factValue(partialBreakdown, "Log, audit, and event monitors")).toHaveText("Not read");
   await expect(factValue(partialBreakdown, "All active monitors")).toHaveText("Not read");
+
+  // 3c. Explicit endpointStatus prevents pagination_gap on one detection endpoint from mislabeling
+  // a cleanly read zero-count sibling endpoint as "Not read" (both directions).
+  state = passingConnection({
+    health: "degraded",
+    permissions: grantedPermissions(),
+    latestRun: {
+      ...passingConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      endpointStatus: { ...allReadable, securityRules: "readable", monitors: "truncated" },
+      assessment: {
+        ...passingConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["pagination_gap"],
+        enabledSecurityRules: 0,
+        activeLogMonitors: 0,
+        activeMonitorsTotal: 0,
+        enabledDetectionRulesTotal: 0,
+        severityCounts: { critical: 0, high: 0, medium: 0, low: 0, info: 0, other: 0 },
+        detectionRules: [],
+      },
+    },
+  });
+  await page.reload();
+  await expect(factValue(page.locator('[aria-label="Observed log posture summary"]'), "Active detection rules"))
+    .toHaveText("0 rules (partial)");
+  const truncatedMonitorsBreakdown = page.locator('[aria-label="Detection rule breakdown"]');
+  await expect(factValue(truncatedMonitorsBreakdown, "Cloud SIEM rules")).toHaveText("0 enabled");
+  await expect(factValue(truncatedMonitorsBreakdown, "Log, audit, and event monitors")).toHaveText("Not read");
+  await expect(factValue(truncatedMonitorsBreakdown, "All active monitors")).toHaveText("Not read");
+
+  state = passingConnection({
+    health: "degraded",
+    permissions: grantedPermissions(),
+    latestRun: {
+      ...passingConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      endpointStatus: { ...allReadable, securityRules: "truncated", monitors: "readable" },
+      assessment: {
+        ...passingConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["pagination_gap"],
+        enabledSecurityRules: 0,
+        activeLogMonitors: 0,
+        activeMonitorsTotal: 0,
+        enabledDetectionRulesTotal: 0,
+        severityCounts: { critical: 0, high: 0, medium: 0, low: 0, info: 0, other: 0 },
+        detectionRules: [],
+      },
+    },
+  });
+  await page.reload();
+  await expect(factValue(page.locator('[aria-label="Observed log posture summary"]'), "Active detection rules"))
+    .toHaveText("0 rules (partial)");
+  const truncatedRulesBreakdown = page.locator('[aria-label="Detection rule breakdown"]');
+  await expect(factValue(truncatedRulesBreakdown, "Cloud SIEM rules")).toHaveText("Not read");
+  await expect(factValue(truncatedRulesBreakdown, "Log, audit, and event monitors")).toHaveText("0 active");
+  await expect(factValue(truncatedRulesBreakdown, "All active monitors")).toHaveText("0");
 
   // 4. Credentials refused banner names both server key file settings.
   state = passingConnection({
@@ -740,6 +878,12 @@ test("surfaces unset retention setting link, missing permission, out_of_licence,
       ...passingConnection().latestRun!,
       outcome: "insufficient_evidence",
       failure: "credentials_refused",
+      endpointStatus: {
+        indexes: "unreadable",
+        archives: "unreadable",
+        securityRules: "unreadable",
+        monitors: "unreadable",
+      },
       assessment: {
         ...passingConnection().latestRun!.assessment,
         outcome: "insufficient_evidence",
@@ -802,12 +946,79 @@ test("surfaces unset retention setting link, missing permission, out_of_licence,
   await expect(missingSources).toContainText("unretained-idx");
 });
 
-test("enforces 401 session expiry, 403 refusal without silent retries, and denies /datadog to non-operator roles", async ({ page }) => {
-  // 403 on GET /api/connectors/datadog: single request (no silent retry), hides action controls.
+test("recovers from initial 500, background refetch, and catalog errors, enforces 401/403 without silent retries, and denies /datadog to non-operator roles", async ({ page }) => {
   await page.clock.install();
   await mockSession(page, operator);
-  await mockCatalog(page);
+
+  let connectionStatus = 500;
+  let connectionReads = 0;
+  let catalogStatus = 200;
+  let catalogReads = 0;
+
+  await page.route(catalogPath, (route) => {
+    catalogReads += 1;
+    return catalogStatus === 200
+      ? route.fulfill({ json: { access: operator, entries: [], unknown: [] } })
+      : route.fulfill({ status: catalogStatus, json: { error: "internal" } });
+  });
+  await page.route(connectionPath, (route) => {
+    connectionReads += 1;
+    return connectionStatus === 200
+      ? route.fulfill({ json: passingConnection() })
+      : route.fulfill({ status: connectionStatus, json: { error: "internal" } });
+  });
+
+  // Initial HTTP 500 load: single request (no silent retry), alert banner with Retry recovers cleanly.
+  await page.goto("/datadog");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("alert")).toBeVisible();
+  const loadRetry = main.getByRole("button", { name: "Retry", exact: true });
+  await expect(loadRetry).toBeVisible();
+  await expect(page.getByRole("table", { name: "Datadog log indexes" })).toHaveCount(0);
+  await page.clock.fastForward(2_500);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(connectionReads).toBe(1);
+
+  connectionStatus = 200;
+  await loadRetry.click();
+  await expect(page.getByRole("table", { name: "Datadog log indexes" })).toBeVisible();
+  await expect(main.getByRole("alert")).toHaveCount(0);
+
+  // Background refetch failure preserves previously loaded posture with a timestamped warning and Retry.
+  connectionStatus = 500;
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  const refetchWarning = main.getByRole("status").filter({
+    has: page.getByRole("button", { name: "Retry", exact: true }),
+  });
+  await expect(refetchWarning).toBeVisible();
+  await expect(refetchWarning.locator("time[datetime]")).toHaveCount(1);
+  await expect(page.getByRole("table", { name: "Datadog log indexes" })).toBeVisible();
+
+  connectionStatus = 200;
+  const readsBeforeRetry = connectionReads;
+  await refetchWarning.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect.poll(() => connectionReads).toBeGreaterThan(readsBeforeRetry);
+  await expect(refetchWarning).toHaveCount(0);
+  await expect(page.getByRole("table", { name: "Datadog log indexes" })).toBeVisible();
+
+  // Catalog HTTP 500 load failure preserves loaded Datadog posture and recovers via Retry.
+  catalogStatus = 500;
+  await page.reload();
+  await expect(main.getByRole("alert")).toBeVisible();
+  const catalogRetry = main.getByRole("button", { name: "Retry", exact: true });
+  await expect(catalogRetry).toBeVisible();
+  await expect(page.getByRole("table", { name: "Datadog log indexes" })).toBeVisible();
+
+  catalogStatus = 200;
+  const catalogReadsBeforeRetry = catalogReads;
+  await catalogRetry.click();
+  await expect.poll(() => catalogReads).toBeGreaterThan(catalogReadsBeforeRetry);
+  await expect(main.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("table", { name: "Datadog log indexes" })).toBeVisible();
+
+  // 403 on GET /api/connectors/datadog: single request (no silent retry), hides action controls.
   let forbiddenReads = 0;
+  await page.unroute(connectionPath);
   await page.route(connectionPath, (route) => {
     forbiddenReads += 1;
     return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });

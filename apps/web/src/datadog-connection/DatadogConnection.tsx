@@ -39,10 +39,7 @@ import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
-import DatadogAccessRegion, {
-  DatadogServerSettingsRegion,
-  datadogSiteLabel,
-} from "./DatadogAccessRegion";
+import DatadogAccessRegion, { datadogSiteLabel } from "./DatadogAccessRegion";
 import DatadogNotice, {
   PARAMETER_LABELS,
   type DataFailure,
@@ -507,11 +504,10 @@ export default function DatadogConnection({ access }: {
           access={access}
           consequence="Log retention, archive, and detection rule checks cannot run until the server administrator connects a Datadog site with operator-managed API and application key files."
         />
-        <DatadogServerSettingsRegion />
         <DatadogAccessRegion
           permissions={connection.permissions}
           configured={false}
-          description="Assign the built-in Datadog Read Only Role or a custom role with only the four read permissions below (logs_read_data and logs_read_index_data are never requested so raw log payloads stay unreadable)."
+          description="Use a custom role with only the four read permissions below, or scope the Application Key to them. The built-in Datadog Read Only Role includes logs_read_data and logs_read_index_data by default, so never pair it with an unscoped Application Key."
         />
       </Page>
     );
@@ -665,7 +661,7 @@ export default function DatadogConnection({ access }: {
       <DatadogAccessRegion
         permissions={connection.permissions}
         configured
-        description="The four read-only permissions required on the Datadog service account role and application key. Each run reads both key files fresh on the server and never requests logs_read_data or logs_read_index_data."
+        description="Use a custom role with only the four read permissions below, or scope the Application Key to them (the built-in Datadog Read Only Role includes logs_read_data and logs_read_index_data by default). Each run reads both key files fresh on the server and never requests raw log data."
       />
     </Page>
   );

@@ -74,7 +74,7 @@ function notEvaluatedReason(connection: DatadogConnection): string {
   if (!run) {
     return connection.disconnected
       ? "No run yet. Reconnect Datadog to inspect log indexes, archives, and detection rules."
-      : "No run yet. Choose Run now to read log indexes, archives, security detection rules, and log monitors from Datadog.";
+      : "No run yet. Choose Run now to read log indexes, archives, Cloud SIEM detection rules, and alert monitors from Datadog.";
   }
   if (run.failure !== null) {
     return "The latest run could not read Datadog configuration, so no log posture findings were recorded.";
@@ -86,7 +86,7 @@ function notEvaluatedReason(connection: DatadogConnection): string {
     return "Datadog refused the API or application key, so no log posture findings were recorded.";
   }
   if (run.assessment.coverageReasons.includes("out_of_licence")) {
-    return "A required Datadog product is not enabled on this organization, so log posture could not be evaluated completely.";
+    return "Log Management indexes or archives are not enabled on this organization, so log posture could not be evaluated completely.";
   }
   if (run.assessment.coverageReasons.includes("rate_limit")) {
     return "Datadog rate-limited the latest run, so log posture could not be evaluated completely.";
@@ -313,8 +313,8 @@ function DetectionRulesTable({ rules }: { rules: readonly DatadogDetectionRuleSu
 }
 
 /**
- * Observed Datadog log indexes, archives, enabled Cloud SIEM detection rules and log alert
- * monitors, and any sources lacking retention or archive coverage from the latest run.
+ * Observed Datadog log indexes, archives, enabled Cloud SIEM detection rules and log, audit, or
+ * event alert monitors, and any sources lacking retention or archive coverage from the latest run.
  */
 export default function DatadogPostureRegion({ connection }: {
   connection: DatadogConnection;
@@ -322,18 +322,13 @@ export default function DatadogPostureRegion({ connection }: {
   const { latestRun: run } = connection;
   const assessment = run && run.failure === null ? run.assessment : null;
   const completeRead = assessment !== null && hasCompleteCollection(assessment);
-  const grantedByPermission = new Map(
-    connection.permissions.map((item) => [item.permission, item.granted] as const),
-  );
-  const hasPaginationGap = assessment !== null && assessment.coverageReasons.includes("pagination_gap");
-  const indexesReadable = assessment !== null && grantedByPermission.get("logs_read_config") === true;
-  const archivesReadable = assessment !== null && grantedByPermission.get("logs_read_archives") === true;
-  const securityRulesReadable = assessment !== null
-    && grantedByPermission.get("security_monitoring_rules_read") === true
-    && (!hasPaginationGap || assessment.enabledSecurityRules > 0);
-  const monitorsReadable = assessment !== null
-    && grantedByPermission.get("monitors_read") === true
-    && (!hasPaginationGap || assessment.activeMonitorsTotal > 0);
+  const status = assessment && run ? run.endpointStatus : null;
+  const indexesReadable = status?.indexes === "readable";
+  const archivesReadable = status?.archives === "readable";
+  const securityRulesReadable = status?.securityRules === "readable";
+  const securityRulesNotLicensed = status?.securityRules === "not_licensed";
+  const securityRulesDecided = securityRulesReadable || securityRulesNotLicensed;
+  const monitorsReadable = status?.monitors === "readable";
   const anyEndpointReadable = indexesReadable || archivesReadable || securityRulesReadable || monitorsReadable;
   const hasPartialObservations = assessment !== null && (
     assessment.indexes.length > 0
@@ -362,7 +357,7 @@ export default function DatadogPostureRegion({ connection }: {
 
   const detectionSummary = !assessment || (!securityRulesReadable && !monitorsReadable)
     ? "Not read"
-    : securityRulesReadable && monitorsReadable
+    : securityRulesDecided && monitorsReadable
       ? countLabel(assessment.enabledDetectionRulesTotal, "rule", "rules")
       : `${countLabel(assessment.enabledDetectionRulesTotal, "rule", "rules")} (partial)`;
 
@@ -420,18 +415,22 @@ export default function DatadogPostureRegion({ connection }: {
 
           <Region
             level={3}
-            title="Detection rules and log monitors"
-            meta={securityRulesReadable && monitorsReadable
+            title="Detection rules and alert monitors"
+            meta={securityRulesDecided && monitorsReadable
               ? countLabel(assessment.enabledDetectionRulesTotal, "active rule", "active rules")
               : undefined}
-            description="Enabled Cloud SIEM security detection rules and active log, audit, or SIEM alert monitors."
+            description="Enabled Cloud SIEM security detection rules and active log, audit, or event alert monitors."
           >
-            {(securityRulesReadable || monitorsReadable || assessment.detectionRules.length > 0) && (
+            {(securityRulesDecided || monitorsReadable || assessment.detectionRules.length > 0) && (
               <Facts placement="page" aria-label="Detection rule breakdown">
                 <MetadataListItem label="Cloud SIEM rules">
-                  {securityRulesReadable ? `${assessment.enabledSecurityRules} enabled` : "Not read"}
+                  {securityRulesNotLicensed
+                    ? "Not enabled on plan"
+                    : securityRulesReadable
+                      ? `${assessment.enabledSecurityRules} enabled`
+                      : "Not read"}
                 </MetadataListItem>
-                <MetadataListItem label="Log alert monitors">
+                <MetadataListItem label="Log, audit, and event monitors">
                   {monitorsReadable ? `${assessment.activeLogMonitors} active` : "Not read"}
                 </MetadataListItem>
                 <MetadataListItem label="All active monitors">
@@ -444,15 +443,26 @@ export default function DatadogPostureRegion({ connection }: {
             )}
             {assessment.detectionRules.length > 0 ? (
               <DetectionRulesTable rules={assessment.detectionRules} />
-            ) : !securityRulesReadable && !monitorsReadable ? (
+            ) : !securityRulesDecided && !monitorsReadable ? (
               <Text color="secondary">Detection rules and monitors could not be read in the latest run.</Text>
-            ) : !securityRulesReadable || !monitorsReadable ? (
+            ) : securityRulesNotLicensed && !monitorsReadable ? (
               <Text color="secondary">
-                No enabled detection rules were read from the available endpoint; another detection endpoint could not
+                Cloud SIEM is not enabled on this Datadog plan, and monitors could not be read in the latest run.
+              </Text>
+            ) : !securityRulesDecided || !monitorsReadable ? (
+              <Text color="secondary">
+                No enabled detection rules were read from the available endpoint; the other detection endpoint could not
                 be read in the latest run.
               </Text>
+            ) : securityRulesNotLicensed ? (
+              <Text color="secondary">
+                Cloud SIEM is not enabled on this Datadog plan, and no active log, audit, or event alert monitors were
+                found.
+              </Text>
             ) : (
-              <Text color="secondary">No enabled Cloud SIEM detection rules or active log monitors were found.</Text>
+              <Text color="secondary">
+                No enabled Cloud SIEM detection rules or active log, audit, or event alert monitors were found.
+              </Text>
             )}
           </Region>
 

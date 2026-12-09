@@ -212,7 +212,7 @@ export default function DatadogNotice({ connection, dataFailure }: {
           status="warning"
           role="status"
           title="A Datadog product is not enabled on this organization"
-          description="Datadog reported that Cloud SIEM or Log Management is not provisioned on this organization, so the check recorded insufficient evidence."
+          description="Datadog reported that Log Management indexes or archives are not enabled on this organization, so the check recorded insufficient evidence."
         />
       );
     }
@@ -256,7 +256,7 @@ export default function DatadogNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title={`Set ${names} before deciding compliance`}
+        title={`Set ${names} to evaluate log retention`}
         description={(
           <>
             Open Compliance sets no default log retention period. Configure this setting on{" "}
