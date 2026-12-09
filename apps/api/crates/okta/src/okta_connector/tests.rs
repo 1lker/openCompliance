@@ -10,18 +10,23 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 
 use super::{
-    Config, Failure, deadline, observe,
+    Config, Failure, deadline, log_streams, observe, observe_with_settings,
     roster::Decisions,
     rules::{
         DifferenceKind, Enforcement, Engine, Enrollment, Exclusion, Outcome, POLICIES_SCOPE,
-        Receipt, SourceError, Standing,
+        Receipt, SCOPES, SourceError, Standing,
     },
     test_support::{
         AIKO, ENGINE_PATH, FakeOkta, LENA, MARCUS, PRIYA, Page, ROSTER, SAM, SUPPORT_ADMINS,
         lena_excluded, private_key,
     },
 };
-use crate::connector_contract::{CoverageReason, health::HealthState};
+use crate::{
+    connector_contract::{
+        CoverageReason, CoverageState, Outcome as ContractOutcome, health::HealthState, portable,
+    },
+    test_settings::{Settings, Value as SettingValue},
+};
 
 fn config(fake: &FakeOkta, key: std::path::PathBuf) -> Arc<Config> {
     Config::fixture("northwind", fake.origin.clone(), key)
@@ -944,4 +949,443 @@ async fn each_account_observation_names_its_factors_rule_and_exclusion() {
     let lena = detail(LENA);
     assert!(lena.contains(&lena_excluded().reason), "{lena}");
     assert!(lena.contains("2999"), "{lena}");
+}
+
+const LOG_STREAMS_PAGE_1: &str = "/api/v1/logStreams?limit=200";
+const LOG_STREAMS_PAGE_2: &str = "/api/v1/logStreams?limit=200&after=cursor2";
+
+fn aws_eventbridge_stream_json(id: &str, name: &str, status: &str) -> Value {
+    json!({
+        "id": id,
+        "name": name,
+        "type": log_streams::TYPE_AWS_EVENTBRIDGE,
+        "status": status,
+        "created": "2026-01-10T09:00:00.000Z",
+        "lastUpdated": "2026-06-15T14:30:00.000Z",
+        "settings": {
+            "accountId": "123456789012",
+            "region": "us-east-1",
+            "eventSourceName": "aws.partner/okta.com/northwind"
+        }
+    })
+}
+
+fn splunk_stream_json(id: &str, name: &str, status: &str, hec_token: &str) -> Value {
+    json!({
+        "id": id,
+        "name": name,
+        "type": log_streams::TYPE_SPLUNK_CLOUD,
+        "status": status,
+        "created": "2026-02-01T11:00:00.000Z",
+        "lastUpdated": "2026-07-20T08:15:00.000Z",
+        "settings": {
+            "host": "northwind.splunkcloud.com",
+            "edition": "aws",
+            "token": hec_token
+        }
+    })
+}
+
+/// Active AWS EventBridge and Splunk Cloud log streams pass, record non-secret destination
+/// metadata, replay offline to the exact same outcome, and never leak Splunk HEC tokens or Okta
+/// credentials into exports or logs.
+#[tokio::test]
+async fn log_streaming_passes_with_active_stream_replays_offline_and_redacts_secrets() {
+    const SPLUNK_HEC_TOKEN: &str = "splunk-hec-live-secret-token-xyz987654";
+    let captured = Captured::default();
+    let writer = captured.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::TRACE)
+        .with_writer(move || writer.clone())
+        .finish();
+    let _guard = tracing::subscriber::set_default(subscriber);
+
+    let fake = FakeOkta::start().await;
+    fake.grant_scope(log_streams::SCOPE);
+    fake.set(
+        LOG_STREAMS_PAGE_1,
+        Page::ok(json!([
+            aws_eventbridge_stream_json("lstaws1", "AWS EventBridge SIEM", "ACTIVE"),
+            splunk_stream_json("lstsplunk1", "Splunk Cloud SIEM", "ACTIVE", SPLUNK_HEC_TOKEN),
+        ])),
+    );
+    let (_dir, key, pem) = private_key();
+    let collected = observe(&config(&fake, key), &northwind_roster(), deadline()).await;
+    let check = &collected.log_streams_check;
+    assert_eq!(check.outcome(), ContractOutcome::Passed);
+    assert_eq!(check.collection().coverage.state(), CoverageState::Complete);
+
+    let bundle = portable::export("northwind", check).unwrap();
+    let verified = bundle
+        .replay_judged([log_streams::RULE], &[log_streams::JUDGE])
+        .unwrap();
+    assert_eq!(verified.outcome, ContractOutcome::Passed);
+
+    let exported = serde_json::to_string(&bundle).unwrap();
+    let logs = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
+    assert!(exported.contains("accountId=123456789012"));
+    assert!(exported.contains("region=us-east-1"));
+    assert!(exported.contains("host=northwind.splunkcloud.com"));
+    assert!(exported.contains("edition=aws"));
+    assert!(!exported.contains(SPLUNK_HEC_TOKEN));
+    assert!(!logs.contains(SPLUNK_HEC_TOKEN));
+    let key_lines: Vec<&str> = pem
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with("-----"))
+        .collect();
+    for secret in fake.secrets() {
+        assert!(!exported.contains(&secret));
+        assert!(!logs.contains(&secret));
+    }
+    for line in key_lines {
+        assert!(!exported.contains(line));
+        assert!(!logs.contains(line));
+    }
+}
+
+/// Zero log streams or only INACTIVE log streams fail with complete coverage and replay cleanly.
+#[tokio::test]
+async fn log_streaming_fails_when_empty_or_all_inactive() {
+    let (_dir, key, _) = private_key();
+    for (case, body) in [
+        ("empty", json!([])),
+        (
+            "all inactive",
+            json!([
+                aws_eventbridge_stream_json("lstaws1", "AWS EventBridge", "INACTIVE"),
+                splunk_stream_json("lstsplunk1", "Splunk Cloud", "INACTIVE", "secret-token"),
+            ]),
+        ),
+    ] {
+        let fake = FakeOkta::start().await;
+        fake.grant_scope(log_streams::SCOPE);
+        fake.set(LOG_STREAMS_PAGE_1, Page::ok(body));
+        let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
+        let check = &collected.log_streams_check;
+        assert_eq!(check.outcome(), ContractOutcome::Failed, "{case}");
+        assert_eq!(
+            check.collection().coverage.state(),
+            CoverageState::Complete,
+            "{case}"
+        );
+        let bundle = portable::export("northwind", check).unwrap();
+        let verified = bundle
+            .replay_judged([log_streams::RULE], &[log_streams::JUDGE])
+            .unwrap();
+        assert_eq!(verified.outcome, ContractOutcome::Failed, "{case}");
+    }
+}
+
+/// Optional `required_stream_type` and `allowed_stream_names` filters are normalized and enforced
+/// on live runs and offline replay.
+#[tokio::test]
+async fn log_streaming_applies_optional_type_and_name_filters() {
+    let fake = FakeOkta::start().await;
+    fake.grant_scope(log_streams::SCOPE);
+    fake.set(
+        LOG_STREAMS_PAGE_1,
+        Page::ok(json!([
+            aws_eventbridge_stream_json("lstaws1", "Primary EventBridge", "ACTIVE"),
+            splunk_stream_json("lstsplunk1", "Paused Splunk", "INACTIVE", "secret"),
+        ])),
+    );
+    let (_dir, key, _) = private_key();
+
+    let matching = Settings::defaults(log_streams::PARAMETERS.parameters)
+        .with_for(
+            log_streams::PARAMETERS.parameters,
+            log_streams::REQUIRED_STREAM_TYPE.key,
+            SettingValue::Label {
+                label: "  AWS_EventBridge ".to_owned(),
+            },
+        )
+        .with_for(
+            log_streams::PARAMETERS.parameters,
+            log_streams::ALLOWED_STREAM_NAMES.key,
+            SettingValue::Names {
+                names: vec!["  primary eventbridge ".to_owned()],
+            },
+        );
+    let passed = observe_with_settings(
+        &config(&fake, key.clone()),
+        &northwind_roster(),
+        &matching,
+        deadline(),
+    )
+    .await;
+    assert_eq!(passed.log_streams_check.outcome(), ContractOutcome::Passed);
+    let bundle = portable::export("northwind", &passed.log_streams_check).unwrap();
+    assert_eq!(
+        bundle
+            .replay_judged([log_streams::RULE], &[log_streams::JUDGE])
+            .unwrap()
+            .outcome,
+        ContractOutcome::Passed
+    );
+
+    let unmatched = Settings::defaults(log_streams::PARAMETERS.parameters).with_for(
+        log_streams::PARAMETERS.parameters,
+        log_streams::REQUIRED_STREAM_TYPE.key,
+        SettingValue::Label {
+            label: log_streams::TYPE_SPLUNK_CLOUD.to_owned(),
+        },
+    );
+    let failed = observe_with_settings(
+        &config(&fake, key),
+        &northwind_roster(),
+        &unmatched,
+        deadline(),
+    )
+    .await;
+    assert_eq!(failed.log_streams_check.outcome(), ContractOutcome::Failed);
+    let bundle = portable::export("northwind", &failed.log_streams_check).unwrap();
+    assert_eq!(
+        bundle
+            .replay_judged([log_streams::RULE], &[log_streams::JUDGE])
+            .unwrap()
+            .outcome,
+        ContractOutcome::Failed
+    );
+}
+
+/// Omitting `okta.logStreams.read` (token `invalid_scope`) or receiving HTTP 403 on
+/// `/api/v1/logStreams` degrades ONLY `okta.log-streaming-enabled` to `insufficient_evidence`
+/// without affecting `okta.admin-mfa`, `missing_scopes`, or connector health.
+#[tokio::test]
+async fn missing_log_streams_scope_or_403_degrades_only_log_streaming_not_admin_mfa() {
+    let (_dir, key, _) = private_key();
+    for case in ["scope omitted at token endpoint", "HTTP 403 on logStreams"] {
+        let fake = FakeOkta::start().await;
+        if case == "HTTP 403 on logStreams" {
+            fake.grant_scope(log_streams::SCOPE);
+            fake.set(LOG_STREAMS_PAGE_1, Page::status(StatusCode::FORBIDDEN));
+        }
+        // Make the admin-mfa roster pass cleanly so any leak into admin-mfa is obvious.
+        fake.set(
+            &format!("/api/v1/users/{MARCUS}"),
+            Page::ok(json!({"id": MARCUS, "status": "SUSPENDED", "profile": {"login": "marcus.lee@northwind.example"}})),
+        );
+        fake.set(
+            &format!("/api/v1/users/{AIKO}/factors"),
+            Page::ok(json!([{"factorType": "webauthn", "status": "ACTIVE"}])),
+        );
+        let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
+
+        assert_eq!(collected.failure, None, "{case}");
+        assert!(collected.receipt.inputs.missing_scopes.is_empty(), "{case}");
+        assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed, "{case}");
+        assert_eq!(
+            collected.receipt.assessment.coverage,
+            CoverageState::Complete,
+            "{case}"
+        );
+        assert_eq!(collected.health.state, HealthState::Verified, "{case}");
+
+        let ls = &collected.log_streams_check;
+        assert_eq!(ls.outcome(), ContractOutcome::InsufficientEvidence, "{case}");
+        assert_eq!(
+            ls.collection().coverage.reasons(),
+            &[CoverageReason::MissingPermission],
+            "{case}"
+        );
+        let bundle = portable::export("northwind", ls).unwrap();
+        assert_eq!(
+            bundle
+                .replay_judged([log_streams::RULE], &[log_streams::JUDGE])
+                .unwrap()
+                .outcome,
+            ContractOutcome::InsufficientEvidence,
+            "{case}"
+        );
+    }
+
+    // Conversely, an org that grants ONLY `okta.logStreams.read` (none of the 4 admin-mfa scopes)
+    // still evaluates `okta.log-streaming-enabled` cleanly.
+    let fake = FakeOkta::start().await;
+    for scope in SCOPES {
+        fake.revoke_scope(scope);
+    }
+    fake.grant_scope(log_streams::SCOPE);
+    fake.set(
+        LOG_STREAMS_PAGE_1,
+        Page::ok(json!([aws_eventbridge_stream_json(
+            "lstaws1",
+            "AWS SIEM",
+            "ACTIVE"
+        )])),
+    );
+    let collected = observe(&config(&fake, key), &northwind_roster(), deadline()).await;
+    assert_eq!(collected.failure, Some(Failure::NoScope));
+    assert_eq!(
+        collected.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        collected.log_streams_check.outcome(),
+        ContractOutcome::Passed
+    );
+}
+
+/// RFC 5988 `Link rel="next"` pagination reads every page; a truncated/failing page or unparseable
+/// Link header yields `insufficient_evidence` (`PaginationGap`) and never passes even if page 1
+/// returned an active stream. Duplicate stream IDs fail closed as `SourceUnavailable`.
+#[tokio::test]
+async fn log_streaming_follows_link_pagination_and_fails_closed_on_truncation_or_duplicates() {
+    let (_dir, key, _) = private_key();
+
+    // Multi-page listing: inactive on page 1, active on page 2 -> passes.
+    let fake = FakeOkta::start().await;
+    fake.grant_scope(log_streams::SCOPE);
+    fake.set(
+        LOG_STREAMS_PAGE_1,
+        Page::ok(json!([aws_eventbridge_stream_json(
+            "lst1", "Old AWS", "INACTIVE"
+        )]))
+        .then(LOG_STREAMS_PAGE_2),
+    );
+    fake.set(
+        LOG_STREAMS_PAGE_2,
+        Page::ok(json!([splunk_stream_json(
+            "lst2",
+            "Active Splunk",
+            "ACTIVE",
+            "secret-2"
+        )])),
+    );
+    let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
+    assert_eq!(collected.log_streams_check.outcome(), ContractOutcome::Passed);
+    assert_eq!(fake.hits(LOG_STREAMS_PAGE_1), 1);
+    assert_eq!(fake.hits(LOG_STREAMS_PAGE_2), 1);
+
+    // Truncated pagination: active on page 1, HTTP 500 on page 2 -> insufficient_evidence.
+    let fake = FakeOkta::start().await;
+    fake.grant_scope(log_streams::SCOPE);
+    fake.set(
+        LOG_STREAMS_PAGE_1,
+        Page::ok(json!([aws_eventbridge_stream_json(
+            "lst1", "Active AWS", "ACTIVE"
+        )]))
+        .then(LOG_STREAMS_PAGE_2),
+    );
+    fake.set(
+        LOG_STREAMS_PAGE_2,
+        Page::status(StatusCode::INTERNAL_SERVER_ERROR),
+    );
+    let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
+    assert_eq!(
+        collected.log_streams_check.outcome(),
+        ContractOutcome::InsufficientEvidence
+    );
+    assert_eq!(
+        collected.log_streams_check.collection().coverage.reasons(),
+        &[CoverageReason::PaginationGap]
+    );
+
+    // Malformed Link rel="next" header -> PaginationGap, never passes.
+    let fake = FakeOkta::start().await;
+    fake.grant_scope(log_streams::SCOPE);
+    fake.set(
+        LOG_STREAMS_PAGE_1,
+        Page::ok(json!([aws_eventbridge_stream_json(
+            "lst1", "Active AWS", "ACTIVE"
+        )]))
+        .header("link", "<http://[::1>; rel=\"next\""),
+    );
+    let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
+    assert_eq!(
+        collected.log_streams_check.outcome(),
+        ContractOutcome::InsufficientEvidence
+    );
+    assert_eq!(
+        collected.log_streams_check.collection().coverage.reasons(),
+        &[CoverageReason::PaginationGap]
+    );
+
+    // Duplicate stream ID across pages -> InvalidResponse -> SourceUnavailable.
+    let fake = FakeOkta::start().await;
+    fake.grant_scope(log_streams::SCOPE);
+    fake.set(
+        LOG_STREAMS_PAGE_1,
+        Page::ok(json!([aws_eventbridge_stream_json(
+            "lstdup", "AWS 1", "ACTIVE"
+        )]))
+        .then(LOG_STREAMS_PAGE_2),
+    );
+    fake.set(
+        LOG_STREAMS_PAGE_2,
+        Page::ok(json!([aws_eventbridge_stream_json(
+            "lstdup", "AWS 2", "ACTIVE"
+        )])),
+    );
+    let collected = observe(&config(&fake, key), &northwind_roster(), deadline()).await;
+    assert_eq!(
+        collected.log_streams_check.outcome(),
+        ContractOutcome::InsufficientEvidence
+    );
+    assert_eq!(
+        collected.log_streams_check.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
+}
+
+/// HTTP 429 honouring `X-Rate-Limit-Reset` retries when within deadline and succeeds; when the
+/// reset exceeds the deadline (or is invalid/past), it stops as `RateLimit` (`insufficient_evidence`)
+/// without affecting `okta.admin-mfa`.
+#[tokio::test]
+async fn log_streaming_honours_rate_limit_reset_and_degrades_only_itself_beyond_budget() {
+    let (_dir, key, _) = private_key();
+
+    // 429 with reset beyond deadline -> RateLimit (`insufficient_evidence`), admin-mfa unaffected.
+    let fake = FakeOkta::start().await;
+    fake.grant_scope(log_streams::SCOPE);
+    fake.set(
+        &format!("/api/v1/users/{MARCUS}"),
+        Page::ok(json!({"id": MARCUS, "status": "SUSPENDED", "profile": {"login": "marcus.lee@northwind.example"}})),
+    );
+    fake.set(
+        &format!("/api/v1/users/{AIKO}/factors"),
+        Page::ok(json!([{"factorType": "webauthn", "status": "ACTIVE"}])),
+    );
+    let far_reset = chrono::Utc::now().timestamp() + 3600;
+    fake.set(
+        LOG_STREAMS_PAGE_1,
+        Page::status(StatusCode::TOO_MANY_REQUESTS)
+            .header("x-rate-limit-reset", &far_reset.to_string()),
+    );
+    let short_deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    let collected = observe(&config(&fake, key.clone()), &northwind_roster(), short_deadline).await;
+    assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(collected.health.state, HealthState::Verified);
+    assert_eq!(
+        collected.log_streams_check.outcome(),
+        ContractOutcome::InsufficientEvidence
+    );
+    assert_eq!(
+        collected.log_streams_check.collection().coverage.reasons(),
+        &[CoverageReason::RateLimit]
+    );
+    assert_eq!(fake.hits(LOG_STREAMS_PAGE_1), 1);
+
+    // 429 with reset at current UTC second (wait <= 1s within deadline), then 200 OK -> passes.
+    let fake = FakeOkta::start().await;
+    fake.grant_scope(log_streams::SCOPE);
+    let now_reset = chrono::Utc::now().timestamp();
+    fake.queue(
+        LOG_STREAMS_PAGE_1,
+        vec![
+            Page::status(StatusCode::TOO_MANY_REQUESTS)
+                .header("x-rate-limit-reset", &now_reset.to_string()),
+            Page::ok(json!([aws_eventbridge_stream_json(
+                "lstaws1",
+                "Recovered AWS Stream",
+                "ACTIVE"
+            )])),
+        ],
+    );
+    let collected = observe(&config(&fake, key), &northwind_roster(), deadline()).await;
+    assert_eq!(
+        collected.log_streams_check.outcome(),
+        ContractOutcome::Passed
+    );
+    assert_eq!(fake.hits(LOG_STREAMS_PAGE_1), 2);
 }

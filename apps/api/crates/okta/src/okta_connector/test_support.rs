@@ -3,7 +3,7 @@
 //! links. No test calls a real Okta org.
 
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeSet, HashMap, VecDeque},
     path::PathBuf,
     sync::{Arc, Mutex},
 };
@@ -70,6 +70,8 @@ struct Inner {
     /// The status every token request is answered with instead of a token.
     token_status: Option<StatusCode>,
     pages: HashMap<String, Page>,
+    /// Queued per-request responses popped before falling back to `pages` (for retry tests).
+    queued: HashMap<String, VecDeque<Page>>,
     /// How many times each path and query was requested.
     hits: HashMap<String, usize>,
     /// Every client assertion and access token the org saw, so tests can look for them.
@@ -110,6 +112,15 @@ impl FakeOkta {
             .insert(path.to_owned(), page);
     }
 
+    /// Serves `pages` in order on successive requests to `path`, then falls back to `set`.
+    pub fn queue(&self, path: &str, pages: Vec<Page>) {
+        self.inner
+            .lock()
+            .unwrap()
+            .queued
+            .insert(path.to_owned(), VecDeque::from(pages));
+    }
+
     /// Takes a page away: the org answers 404 for it.
     pub fn remove(&self, path: &str) {
         self.inner.lock().unwrap().pages.remove(path);
@@ -126,6 +137,10 @@ impl FakeOkta {
             ENGINE_PATH.to_owned(),
             Page::ok(json!({"id": "00onorthwind", "pipeline": "v1"})),
         );
+    }
+
+    pub fn grant_scope(&self, scope: &str) {
+        self.inner.lock().unwrap().granted.insert(scope.to_owned());
     }
 
     pub fn revoke_scope(&self, scope: &str) {
@@ -424,7 +439,8 @@ async fn handle(
         .map(|path| path.as_str().to_owned())
         .unwrap_or_default();
     *inner.hits.entry(key.clone()).or_default() += 1;
-    let Some(page) = inner.pages.get(&key).cloned() else {
+    let queued = inner.queued.get_mut(&key).and_then(VecDeque::pop_front);
+    let Some(page) = queued.or_else(|| inner.pages.get(&key).cloned()) else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let mut response = (page.status, axum::Json(page.body)).into_response();

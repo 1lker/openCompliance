@@ -698,7 +698,7 @@ A super administrator does these steps once. Okta allows only a super administra
 
 1. In the Okta Admin Console, go to **Applications** > **Create App Integration** and choose **API Services**. Name it, for example, `Open Compliance`.
 2. On the app's **General** tab, set **Client authentication** to **Public key / Private key** and add a key. Either let Okta generate the key pair and download the private key in PEM format, or create your own RSA or P-256 key pair and paste the public key. Note the key's **KID**. If **Require Demonstrating Proof of Possession (DPoP) header in token requests** is selected, clear it: the connector does not send DPoP proofs.
-3. On the **Okta API Scopes** tab, grant exactly these four read-only scopes and nothing broader:
+3. On the **Okta API Scopes** tab, grant the four read-only administrator scopes below (and optionally `okta.logStreams.read` for the Log Streaming check) and nothing broader:
 
    | Scope | What it lets the check read |
    | --- | --- |
@@ -706,10 +706,11 @@ A super administrator does these steps once. Okta allows only a super administra
    | `okta.roles.read` | Who holds an admin role, and the roles each user and group holds (`/api/v1/iam/assignees/users`, `/api/v1/users/{id}/roles`, `/api/v1/groups/{id}/roles`). |
    | `okta.groups.read` | Every group and its members, to find roles held through a group (`/api/v1/groups`, `/api/v1/groups/{id}/users`). |
    | `okta.policies.read` | The Okta Admin Console authentication policy and its rules (`/api/v1/policies?type=ACCESS_POLICY`, `/api/v1/policies/{id}/app`, `/api/v1/policies/{id}/rules`). |
+   | `okta.logStreams.read` | Optional: lists configured Okta Log Streams (`GET /api/v1/logStreams`) for `okta.log-streaming-enabled` (AWS EventBridge or Splunk Cloud). Non-secret destination metadata only; Splunk HEC tokens are never read, stored, or logged. Omitting this scope degrades only `okta.log-streaming-enabled` without affecting `okta.admin-mfa`. |
 
 4. On the **Admin roles** tab, assign the app the **Read-only Administrator** role. Okta's role comparison does not list viewing administrators for that role, so also assign a custom admin role with the permission **View roles, resources, and admin assignments** (`okta.iam.read`). A service app is limited to the admin roles assigned to it, whatever its scopes allow.
 
-A run asks Okta for a token with all four scopes. When the app lacks one, Okta refuses the whole request, so the connector asks for each scope on its own, reads every part the granted scopes allow, and names each missing scope on the Okta screen and in the run's receipt. A run that misses a scope never passes.
+A run asks Okta for a token with all four administrator scopes. When the app lacks one, Okta refuses the whole request, so the connector asks for each scope on its own, reads every part the granted scopes allow, and names each missing scope on the Okta screen and in the run's receipt. A run that misses an administrator scope never passes `okta.admin-mfa`. The optional `okta.logStreams.read` scope is requested in a separate token call so omitting it affects only `okta.log-streaming-enabled` and leaves `okta.admin-mfa` and connection health unaffected.
 
 ### Connect the server
 
@@ -769,6 +770,8 @@ For each active roster account:
 The run passes when every active roster account is enrolled and enforced, every listing was read in full, every scope was granted and the roster has no open difference. It fails when any active roster account is not enrolled or not enforced, even if another part was incomplete. Otherwise it is insufficient evidence; an empty roster is insufficient evidence too. Deactivated and suspended roster accounts are listed on their own and left out of the pass condition.
 
 Each run is recorded as an Evidence check through the shared connector contract (rule `okta.admin-mfa`), with health recorded on its own. The check is mapped to the starter controls **Administrator two-step verification** and **Privileged access restricted**.
+
+Each run also records the optional **Okta Log Streaming** check (`okta.log-streaming-enabled@1`) by reading `GET /api/v1/logStreams` (paginated with `limit=200` and RFC 5988 `Link` `next` cursors). It passes when at least one log stream has `status == "ACTIVE"` and matches any optional operator Settings configured on the test's page (`required_stream_type`: `aws_eventbridge` or `splunk_cloud_logstreaming`; `allowed_stream_names`: case-insensitive allowlist of stream names). It fails when zero log streams exist, every stream is `INACTIVE`, or no active stream matches the configured filters. It records insufficient evidence (without affecting `okta.admin-mfa`) when `okta.logStreams.read` is not granted (HTTP 403 / `invalid_scope`), HTTP 429 rate-limit retries exceed the run deadline, or `Link` pagination truncates or returns malformed data. Only non-secret destination metadata (`accountId`/`region`/`eventSourceName` for AWS EventBridge; `host`/`edition` for Splunk Cloud) is recorded; Splunk HEC tokens are never stored, logged, or exported. This check provides partial automated evidence for Essential Eight `ISM-1815` (exports events before Okta's 90-day System Log expiry; destination-side immutability is verified separately) and `ISM-1228` (exports identity events; downstream SIEM analysis is verified separately), and is mapped to the starter controls **Logging and monitoring** and **Records protection and retention**.
 
 ### Replay a run
 

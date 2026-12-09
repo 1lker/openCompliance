@@ -6,6 +6,7 @@
 
 pub mod client;
 pub mod collect;
+pub mod log_streams;
 pub mod roster;
 pub mod routes;
 pub mod rules;
@@ -28,12 +29,13 @@ use crate::{
     access,
     config::setting,
     connector_contract::{
-        CoverageReason, Provider,
+        CheckResult, CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
         schedule::{LEASE_SECONDS, POLL_INTERVAL},
         store,
     },
     connector_inventory,
+    test_settings::{self, Settings},
 };
 
 const WORKSPACE: &str = "OPEN_COMPLIANCE_OKTA_WORKSPACE";
@@ -220,6 +222,7 @@ impl Failure {
 pub struct Collected {
     started_at: DateTime<Utc>,
     pub receipt: Receipt,
+    pub log_streams_check: CheckResult,
     pub failure: Option<Failure>,
     pub health: HealthChange,
 }
@@ -268,24 +271,43 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     }
 }
 
-/// Reads the org for one run: the token, then every part the granted scopes allow. The roster
-/// and exclusions are read first, with no transaction held across the network calls.
+/// Reads the org for one run: the token, then every part the granted scopes allow. The roster,
+/// exclusions, and rule settings are read first, with no transaction held across the network calls.
 pub async fn collect(
     pool: &PgPool,
     config: &Config,
     deadline: tokio::time::Instant,
 ) -> Result<Collected, sqlx::Error> {
-    let decisions = {
+    let (decisions, log_streams_settings) = {
         let mut connection = pool.acquire().await?;
-        roster::read(&mut connection, &config.workspace).await?
+        let decisions = roster::read(&mut connection, &config.workspace).await?;
+        let log_streams_settings = test_settings::resolve(
+            &mut connection,
+            &config.workspace,
+            &log_streams::PARAMETERS,
+        )
+        .await?;
+        (decisions, log_streams_settings)
     };
-    Ok(observe(config, &decisions, deadline).await)
+    Ok(observe_with_settings(config, &decisions, &log_streams_settings, deadline).await)
 }
 
-/// Reads the org for one run against `decisions`, with no database.
+/// Reads the org for one run against `decisions` with default rule settings, with no database.
 pub async fn observe(
     config: &Config,
     decisions: &roster::Decisions,
+    deadline: tokio::time::Instant,
+) -> Collected {
+    let settings = Settings::defaults(log_streams::PARAMETERS.parameters);
+    observe_with_settings(config, decisions, &settings, deadline).await
+}
+
+/// Reads the org for one run against `decisions` and resolved `log_streams_settings`, with no
+/// database.
+pub async fn observe_with_settings(
+    config: &Config,
+    decisions: &roster::Decisions,
+    log_streams_settings: &Settings,
     deadline: tokio::time::Instant,
 ) -> Collected {
     let started_at = Utc::now();
@@ -313,12 +335,12 @@ pub async fn observe(
         .await
         .ok()
         .map(PrivateKey::new);
-    let token = match key {
+    let token = match key.as_ref() {
         None => Err(TokenFailure::Key),
         Some(key) => {
             config
                 .okta
-                .token(&key, &config.client_id, config.key_id.as_deref())
+                .token(key, &config.client_id, config.key_id.as_deref())
                 .await
         }
     };
@@ -358,11 +380,55 @@ pub async fn observe(
             Some(failure)
         }
     };
-    inputs.observed_at = Utc::now();
+    // Optional `okta.logStreams.read` check acquires its own scoped token so omitting it degrades
+    // only `okta.log-streaming-enabled` and never affects `okta.admin-mfa` or connector health.
+    let (streams, streams_error) = match (key.as_ref(), failure) {
+        (None, _) | (_, Some(Failure::KeyUnreadable | Failure::KeyRefused)) => {
+            (Vec::new(), Some(SourceError::Authentication))
+        }
+        (_, Some(Failure::Unavailable)) => (Vec::new(), Some(SourceError::Unavailable)),
+        (Some(key), None | Some(Failure::NoScope)) => {
+            match config
+                .okta
+                .token_for_scope(
+                    key,
+                    &config.client_id,
+                    config.key_id.as_deref(),
+                    log_streams::SCOPE,
+                )
+                .await
+            {
+                Ok(ls_token) => match config.okta.list_log_streams(&ls_token, deadline).await {
+                    Ok(streams) => (streams, None),
+                    Err(error) => (Vec::new(), Some(error)),
+                },
+                Err(TokenFailure::Scope) => (Vec::new(), Some(SourceError::ScopeDenied)),
+                Err(TokenFailure::Key | TokenFailure::Refused) => {
+                    (Vec::new(), Some(SourceError::Authentication))
+                }
+                Err(TokenFailure::Unavailable) => (Vec::new(), Some(SourceError::Unavailable)),
+            }
+        }
+    };
+    let observed_at = Utc::now();
+    inputs.observed_at = observed_at;
+    let log_streams_inputs = log_streams::Inputs {
+        org: config.org.clone(),
+        observed_at,
+        streams,
+        error: streams_error,
+    };
+    let log_streams_check = log_streams::result(
+        &config.workspace,
+        &log_streams_inputs,
+        log_streams_settings,
+        started_at,
+    );
     let health = run_health(&inputs, failure);
     Collected {
         started_at,
         receipt: Receipt::new(inputs),
+        log_streams_check,
         failure,
         health,
     }
@@ -416,6 +482,7 @@ pub async fn store_run(
     let receipt = &collected.receipt;
     let result = rules::result(&receipt.inputs, &receipt.assessment, collected.started_at);
     let check_id = store::record(connection, &config.workspace, &result).await?;
+    store::record(connection, &config.workspace, &collected.log_streams_check).await?;
     health::record_change(
         connection,
         &config.workspace,

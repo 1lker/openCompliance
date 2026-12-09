@@ -771,7 +771,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 182);
+        assert_eq!(count, 183);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub and Supabase Security Advisor carry uk-gdpr ART-32, and all
         // twenty AWS, Google Cloud, Azure and Microsoft Entra ID backup checks meet the ART-32
@@ -1090,6 +1090,7 @@ mod tests {
                 "digitalocean-database-logsink-and-audit-logging",
                 "mongodb-atlas-control-plane-events-no-unremediated-weakening",
                 "datadog-log-retention-archives-and-detection-rules",
+                "okta.log-streaming-enabled",
             ])
         );
         assert_eq!(

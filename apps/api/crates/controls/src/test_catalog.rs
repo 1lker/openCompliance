@@ -387,6 +387,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     entra::M365_CATALOG[2],
     entra::M365_CATALOG[3],
     okta_connector::rules::CATALOG,
+    okta_connector::log_streams::CATALOG,
     rippling::rules::CATALOG,
     rippling::leavers::END_DATE_CATALOG,
     jumpcloud_connector::rules::CATALOG[0],
@@ -625,7 +626,10 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(aws::ESSENTIAL_EIGHT_V1)
     .chain(crate::entra::rules::RULES)
     .chain(entra::HISTORICAL_RULES)
-    .chain([crate::okta_connector::rules::RULE])
+    .chain([
+        crate::okta_connector::rules::RULE,
+        crate::okta_connector::log_streams::RULE,
+    ])
     .chain([
         crate::rippling::rules::RULE,
         crate::rippling::rules::RULE_V1,
@@ -689,6 +693,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
             crate::onepassword::PARAMETERS,
             crate::jira::PARAMETERS,
             crate::linear::PARAMETERS,
+            crate::okta_connector::log_streams::PARAMETERS,
             slack::LEAVERS_PARAMETERS,
         ])
         .chain(google_directory::essential_eight::PARAMETERS)
@@ -732,6 +737,7 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .chain(pagerduty_connector::PARAMETER_INPUTS)
         .chain(crate::jira::PARAMETER_INPUTS)
         .chain(crate::linear::PARAMETER_INPUTS)
+        .chain(okta_connector::log_streams::PARAMETER_INPUTS)
         .copied()
 }
 
@@ -759,6 +765,7 @@ pub fn replay_judges() -> Vec<Judge> {
             crate::onepassword::JUDGE,
             crate::jira::JUDGE,
             crate::linear::JUDGE,
+            crate::okta_connector::log_streams::JUDGE,
             slack::LEAVERS_JUDGE,
         ])
         .chain(google_directory::essential_eight::JUDGES)

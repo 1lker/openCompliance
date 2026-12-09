@@ -252,6 +252,19 @@ impl Okta {
         self.request_token(key, client_id, key_id, &granted).await
     }
 
+    /// A token for one optional scope (such as `okta.logStreams.read`) requested on its own so
+    /// an org that has not granted it never fails or slows down the core `okta.admin-mfa` token
+    /// request.
+    pub async fn token_for_scope(
+        &self,
+        key: &PrivateKey,
+        client_id: &str,
+        key_id: Option<&str>,
+        scope: &str,
+    ) -> Result<AccessToken, TokenFailure> {
+        self.request_token(key, client_id, key_id, &[scope]).await
+    }
+
     fn url(&self, path: &str, query: &[(&str, &str)]) -> Url {
         let mut url = self.origin.clone();
         url.set_path(path);
