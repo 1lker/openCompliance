@@ -2847,7 +2847,8 @@ async fn all_six_defender_rules_record_export_verify_cover_and_enforce_permissio
 
     let operator = sign_in(&pool, &deployment, &owner_ws, "priya", Role::Operator).await;
     let reviewer = sign_in(&pool, &deployment, &owner_ws, "ravi", Role::Reviewer).await;
-    let auditor = sign_in(&pool, &deployment, &owner_ws, "ana", Role::Auditor).await;
+    let tester = sign_in(&pool, &deployment, &owner_ws, "tomas", Role::Tester).await;
+    let participant = sign_in(&pool, &deployment, &owner_ws, "ines", Role::Participant).await;
     let other_operator = sign_in(&pool, &deployment, &other_ws, "omar", Role::Operator).await;
 
     // 1. All 6 rules are served by the test catalog.
@@ -2864,7 +2865,8 @@ async fn all_six_defender_rules_record_export_verify_cover_and_enforce_permissio
     // 2. Non-operator roles receive 403 on run trigger and settings mutations.
     for (role_name, cookie, member_id) in [
         ("reviewer", &reviewer, "ravi"),
-        ("auditor", &auditor, "ana"),
+        ("tester", &tester, "tomas"),
+        ("participant", &participant, "ines"),
     ] {
         let (status, body) = post(
             &deployment,
