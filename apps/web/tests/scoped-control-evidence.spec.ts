@@ -132,6 +132,8 @@ function readinessPayload(
 }
 
 async function mockOverviewShell(page: Page, getAccess: () => WorkspaceAccess | undefined = () => actor) {
+  // Every read the test does not name is withdrawn, so only the section under test can fail the page.
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/session", (route) => {
     const access = getAccess();
     return access ? route.fulfill({ json: access }) : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
@@ -167,6 +169,11 @@ function panel(page: Page): Locator {
 
 function titledAlert(page: Page, section: Locator, title: RegExp): Locator {
   return section.getByRole("alert").filter({ has: page.getByRole("heading", { level: 3, name: title }) });
+}
+
+/** Home's one failure banner: an alert while a part has nothing to show, a status while each failed part keeps its earlier result. */
+function pageBanner(page: Page, role: "alert" | "status", title: string): Locator {
+  return page.getByRole(role).filter({ hasText: title });
 }
 
 function deferred() {
@@ -647,8 +654,9 @@ test("paginates scoped controls, resets on snapshot changes, and preserves keybo
 
   await page.goto("/");
   const section = panel(page);
-  await expect(titledAlert(page, section, /could not load scoped control evidence/i)).toBeVisible();
-  await section.getByRole("button", { name: "Retry", exact: true }).press("Enter");
+  await expect(pageBanner(page, "alert", "Could not load the control evidence by program scope")).toBeVisible();
+  await expect(section.getByText("Not available", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Retry", exact: true }).press("Enter");
 
   const scopedLinks = section.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("link");
   await expect(scopedLinks).toHaveText([controlCurrent.title, controlEarlierOnly.title]);
@@ -999,7 +1007,7 @@ test("shows a busy skeleton status on first load instead of a spinner and caps t
   await expect(row).toContainText("Checks passed");
 });
 
-test("keeps the last readiness on a failed manual refresh with a titled banner and recovers on Retry", async ({ page }) => {
+test("keeps the last readiness on a failed manual refresh under Home's one banner and recovers on Retry", async ({ page }) => {
   await mockOverviewShell(page);
   let scopeReads = 0;
   let readinessReads = 0;
@@ -1035,28 +1043,24 @@ test("keeps the last readiness on a failed manual refresh with a titled banner a
 
   await page.goto("/");
   const section = panel(page);
-  const scopeError = titledAlert(page, section, /could not load program scope/i);
+  const scopeError = pageBanner(page, "alert", "Could not load the control evidence by program scope");
   await expect(scopeError).toBeVisible();
-  await section
-    .locator(".astryx-banner")
-    .filter({ has: page.getByRole("heading", { level: 3, name: /could not load program scope/i }) })
-    .getByRole("button", { name: "Retry", exact: true })
-    .click();
+  await expect(section.getByRole("alert")).toHaveCount(0);
+  await expect(section.getByText("Not available", { exact: true })).toBeVisible();
+  await scopeError.getByRole("button", { name: "Retry", exact: true }).click();
 
   await expect(section.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
   await expect(section.locator(`time[datetime="${asOf}"]`)).toBeVisible();
 
   await section.getByRole("button", { name: "Refresh scoped evidence", exact: true }).click();
-  const refreshAlert = titledAlert(page, section, /could not refresh scoped control evidence/i);
-  await expect(refreshAlert).toBeVisible();
+  const refreshBanner = pageBanner(page, "status", "The control evidence by program scope could not be refreshed");
+  await expect(refreshBanner).toBeVisible();
+  await expect(section.getByRole("alert")).toHaveCount(0);
   await expect(section.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
   await expect(section.locator(`time[datetime="${asOf}"]`)).toBeVisible();
+  await expect(section.locator(".oc-region-title-row")).toContainText(/Loaded .*20\d\d/);
 
-  await section
-    .locator(".astryx-banner")
-    .filter({ has: page.getByRole("heading", { level: 3, name: /could not refresh scoped control evidence/i }) })
-    .getByRole("button", { name: "Retry", exact: true })
-    .click();
+  await refreshBanner.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(section.getByRole("alert")).toHaveCount(0);
   await expect(section.getByRole("link", { name: controlFourth.title, exact: true })).toBeVisible();
   await expect(section.locator(`time[datetime="${refreshedAsOf}"]`)).toBeVisible();
