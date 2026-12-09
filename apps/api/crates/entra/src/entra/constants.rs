@@ -99,9 +99,12 @@ pub const AUDIT_LOGS_QUERY_SHAREPOINT: &str = "AuditLogsQuery-SharePoint.Read.Al
 pub const AUDIT_LOGS_QUERY_ONEDRIVE: &str = "AuditLogsQuery-OneDrive.Read.All";
 pub const AUDIT_LOGS_QUERY_ENTRA: &str = "AuditLogsQuery-Entra.Read.All";
 
-/// Licence and cloud requirement for Microsoft Graph Purview Unified Audit Log query APIs.
+/// Licence and cloud requirement for Microsoft Graph Purview Unified Audit Log query APIs
+/// (Standard: 180-day default, off by default on Business plans; Premium: 1-year default on
+/// E5/Purview Suite; global cloud only).
 /// Source: <https://learn.microsoft.com/en-us/purview/audit-solutions-overview>
-pub const PURVIEW_AUDIT_LICENCE: &str = "Microsoft Purview Audit (Standard: 180-day default, off by default on Business plans; Premium: 1-year default on E5/Purview Suite); global cloud only";
+pub const PURVIEW_AUDIT_LICENCE: &str =
+    "Microsoft Purview Audit (Standard or Premium, global cloud)";
 
 /// Microsoft Graph v1.0 endpoint listing Microsoft Purview Unified Audit Log queries visible to
 /// the current app registration authentication context (`GET` only, paged via `@odata.nextLink`;
