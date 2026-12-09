@@ -1,14 +1,12 @@
 import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { Observation, WorkspaceAccess } from "../api";
 import { TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
-import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Region } from "../ui/layout";
 import { buildObservationOptions, countActiveFollowUps, nextAttempt, wholeCheckScope } from "./selectors";
 import type { RequestTracker, ReviewFollowUp, WriteOutcome } from "./types";
 
@@ -20,6 +18,7 @@ export function FollowUpComposer({
   reloadGeneration,
   resetGeneration,
   onSubmitFollowUp,
+  children,
 }: {
   followUps: ReviewFollowUp[];
   observations: Observation[];
@@ -33,6 +32,7 @@ export function FollowUpComposer({
     tracker: RequestTracker,
     onCommitted: () => void,
   ) => Promise<WriteOutcome>;
+  children?: ReactNode;
 }) {
   const [formOpen, setFormOpen] = useState(false);
   const [scope, setScope] = useState<string>(wholeCheckScope);
@@ -75,35 +75,25 @@ export function FollowUpComposer({
   }
 
   return (
-    <>
-      <InlineRow justify="between">
-        <TightStack>
-          <Heading level={4} id="follow-ups-heading">Follow-up requests</Heading>
-          {followUps.length === 0 ? (
-            <Text as="p" color="secondary">
-              No follow-up requests open for this check.
-            </Text>
-          ) : (
-            <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-              {`${activeCount} active · ${followUps.length} total`}
-            </Text>
-          )}
-        </TightStack>
-        {isReviewer && !formOpen && (
-          <Button
-            ref={triggerRef}
-            label="Request follow-up"
-            variant="secondary"
-            size="sm"
-            isDisabled={busy}
-            onClick={() => {
-              requestRef.current = { id: createRequestId(), attempts: 0 };
-              setFormOpen(true);
-            }}
-          />
-        )}
-      </InlineRow>
-
+    <Region
+      title="Follow-up requests"
+      level={3}
+      headingId="follow-ups-heading"
+      description={followUps.length === 0 ? "No follow-up requests yet." : undefined}
+      meta={followUps.length > 0 ? `${activeCount} active · ${followUps.length} total` : undefined}
+      actions={isReviewer && !formOpen ? (
+        <Button
+          ref={triggerRef}
+          label="Request follow-up"
+          variant="secondary"
+          isDisabled={busy}
+          onClick={() => {
+            requestRef.current = { id: createRequestId(), attempts: 0 };
+            setFormOpen(true);
+          }}
+        />
+      ) : undefined}
+    >
       {isReviewer && formOpen && (
         <form onSubmit={(event) => void handleSubmit(event)}>
           <ContentStack>
@@ -118,7 +108,6 @@ export function FollowUpComposer({
               />
               <TextArea
                 label="Requested clarification or artifact"
-                description="Workspace operators can reply with source-linked notes without modifying recorded observations."
                 value={prompt}
                 onChange={setPrompt}
                 rows={3}
@@ -128,18 +117,16 @@ export function FollowUpComposer({
                 hasAutoFocus
               />
             </FormLayout>
-            <Actions>
+            <Actions stretchBelow="narrow">
               <Button
                 type="submit"
                 label="Send follow-up request"
-                size="sm"
                 isLoading={busy}
                 isDisabled={!prompt.trim() || busy}
               />
               <Button
                 label="Cancel"
                 variant="ghost"
-                size="sm"
                 isDisabled={busy}
                 onClick={() => {
                   requestRef.current = undefined;
@@ -151,6 +138,7 @@ export function FollowUpComposer({
           </ContentStack>
         </form>
       )}
-    </>
+      {children}
+    </Region>
   );
 }

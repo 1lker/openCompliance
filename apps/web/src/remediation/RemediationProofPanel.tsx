@@ -2,12 +2,11 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import type { MemberViewer } from "../people/useMemberPeople";
 import { formatDateTime } from "../ui/format";
 import { Actions, ContentStack, Facts, InlineRow, TightStack, TileGrid } from "../ui/layout";
@@ -60,6 +59,7 @@ export function RemediationProofPanel({
   onLoadOlderRuns,
   onRefreshRuns,
 }: RemediationProofPanelProps) {
+  const headingId = useId();
   const attachedProof = task?.proof ?? null;
   const controlsDisabled = busy || loadingOlderRuns || refreshingRuns;
   const [selectedKey, setSelectedKey] = useState("");
@@ -89,18 +89,19 @@ export function RemediationProofPanel({
   }
 
   return (
-    <ContentStack>
+    <ContentStack as="section" aria-labelledby={headingId}>
       <InlineRow justify="between">
-        <Heading level={4}>Verification proof</Heading>
+        <Text type="label" id={headingId}>Verification proof</Text>
         {!attachedProof && onRefreshRuns && (
-          <Button
-            label="Check for new runs"
-            variant="ghost"
-            size="sm"
-            isLoading={refreshingRuns}
-            isDisabled={controlsDisabled}
-            onClick={onRefreshRuns}
-          />
+          <Actions stretchBelow="narrow">
+            <Button
+              label="Check for new runs"
+              variant="secondary"
+              isLoading={refreshingRuns}
+              isDisabled={controlsDisabled}
+              onClick={onRefreshRuns}
+            />
+          </Actions>
         )}
       </InlineRow>
 
