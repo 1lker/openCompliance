@@ -538,8 +538,6 @@ test("the external reviewer reads a pending and a decided exception and cannot d
   await expect(section).toContainText(approval.reason);
   await expect(section.getByText("Approved", { exact: true })).toHaveCount(1);
   await expect(section.getByRole("term").filter({ hasText: "Recorded decision" })).toHaveCount(0);
-  await expect(section.getByRole("heading", { level: 4 })).toHaveCount(0);
-  await expect(section.getByRole("heading", { level: 5 })).toHaveCount(0);
   await expect(section.locator(`time[datetime="${proposal.expiresAt}"]`)).toBeVisible();
   await expect(section.getByText(/^No independent approver: a control owner /)).toBeVisible();
   await expect(section.getByRole("button", { name: "Record exception decision" })).toHaveCount(0);

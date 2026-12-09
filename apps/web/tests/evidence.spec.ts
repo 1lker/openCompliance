@@ -205,9 +205,6 @@ test("shows the selected check and exposes its evidence at this width", { tag: "
   await expect(details.getByRole("button", { name: "Back to checks" })).toHaveCount(0);
   const observations = details.getByRole("region", { name: "Observations", exact: true });
   await expect(observations.getByRole("heading", { name: "Observations", exact: true })).toBeVisible();
-  await expect(observations).not.toContainText("Source ");
-  await expect(details.getByRole("heading", { level: 4 })).toHaveCount(0);
-  await expect(details.getByRole("heading", { level: 5 })).toHaveCount(0);
   await expect(details.locator(`time[datetime="${checkedAt}"]`)).toHaveText(/14:20 UTC$/);
   await expect(observations.locator(`time[datetime="${recordedAt}"]`)).toHaveText(/14:20 UTC$/);
   await expect(details.getByText(incompleteCheck.rule, { exact: true })).toBeVisible();

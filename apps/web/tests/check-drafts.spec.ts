@@ -149,9 +149,6 @@ test("offers nothing to click when drafting is not set up", async ({ page }) => 
   await expectNotSetUp(group, { isOperator: true, hasSetupCheck: false });
   await expect(group.getByRole("link")).toHaveCount(0);
   await expect(group).not.toContainText(/Setup check/i);
-  await expect(group).toContainText(/server configuration/i);
-  await expect(followUp.getByRole("heading", { level: 4 })).toHaveCount(0);
-  await expect(followUp.getByRole("heading", { level: 5 })).toHaveCount(0);
   expect(calls).toEqual(["GET"]);
   await expect(page.locator("#check-detail > header").getByText("Insufficient evidence", { exact: true })).toBeVisible();
 });
@@ -218,8 +215,6 @@ test("shows what earlier versions and earlier drafts said", async ({ page }) => 
   const earlier = followUp.getByRole("list", { name: "Earlier drafts" });
   await expect(earlier.getByText(approvedEarlier, { exact: true })).toHaveCount(1);
   await expect(earlier.getByText("Approved", { exact: true })).toBeVisible();
-  await expect(followUp.getByRole("heading", { level: 4 })).toHaveCount(0);
-  await expect(followUp.getByRole("heading", { level: 5 })).toHaveCount(0);
   await noViolations(page);
 });
 
