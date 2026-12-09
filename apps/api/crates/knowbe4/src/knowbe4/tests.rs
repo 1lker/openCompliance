@@ -2177,7 +2177,9 @@ async fn request_pacer_and_client_enforce_pacing_and_deadline() {
         .with_backoff_unit(Duration::from_millis(1))
         .with_pacing_windows(Duration::from_millis(20), Duration::from_millis(200));
     let start = tokio::time::Instant::now();
-    let listing = paced_client.users(&key, start + Duration::from_secs(5)).await;
+    let listing = paced_client
+        .users(&key, start + Duration::from_secs(5))
+        .await;
     let elapsed = start.elapsed();
     assert_eq!(listing.error, None);
     assert_eq!(listing.items.len(), 5);
@@ -2205,19 +2207,23 @@ fn email_fallback_does_not_attribute_conflicting_user_id_enrollments() {
             None,
         )],
     );
-    let make_user = |id: i64, email: &str, aliases: &[&str]| KnowBe4User {
-        id,
-        email: Some(email.to_owned()),
-        aliases: aliases.iter().map(|s| (*s).to_owned()).collect(),
-        first_name: None,
-        last_name: None,
-        employee_number: None,
-        status: Some("active".to_owned()),
-        department: Some("Security".to_owned()),
-        joined_on: None,
-        employee_start_date: None,
-        archived_at: None,
-        last_sign_in: None,
+    let make_user_with_status =
+        |id: i64, email: &str, status: &str, aliases: &[&str]| KnowBe4User {
+            id,
+            email: Some(email.to_owned()),
+            aliases: aliases.iter().map(|s| (*s).to_owned()).collect(),
+            first_name: None,
+            last_name: None,
+            employee_number: None,
+            status: Some(status.to_owned()),
+            department: Some("Security".to_owned()),
+            joined_on: None,
+            employee_start_date: None,
+            archived_at: None,
+            last_sign_in: None,
+        };
+    let make_user = |id: i64, email: &str, aliases: &[&str]| {
+        make_user_with_status(id, email, "active", aliases)
     };
     let make_enr =
         |id: i64, user_id: Option<i64>, email: &str, status: &str, completed| TrainingEnrollment {
@@ -2237,9 +2243,11 @@ fn email_fallback_does_not_attribute_conflicting_user_id_enrollments() {
             time_spent: Some(600),
             policy_acknowledged: None,
         };
-    let make_inputs = |enrollments: Vec<TrainingEnrollment>| Inputs {
+    let build_inputs = |roster: Recorded,
+                        users: Vec<KnowBe4User>,
+                        enrollments: Vec<TrainingEnrollment>| Inputs {
         observed_at,
-        roster: Some(RecordedRoster::from(roster.clone())),
+        roster: Some(RecordedRoster::from(roster)),
         account: Some(Account {
             name: Some("Northwind".to_owned()),
             account_type: Some("paid".to_owned()),
@@ -2247,15 +2255,22 @@ fn email_fallback_does_not_attribute_conflicting_user_id_enrollments() {
             number_of_seats: Some(25),
             domains: vec!["northwind.example".to_owned()],
         }),
-        users: vec![
-            make_user(42, alice_email, &[alias]),
-            make_user(99, "bob@northwind.example", &[]),
-        ],
+        users,
         campaigns: vec![],
         enrollments,
         source_error: None,
         failed_endpoint: None,
         observed_any: true,
+    };
+    let make_inputs = |enrollments: Vec<TrainingEnrollment>| {
+        build_inputs(
+            roster.clone(),
+            vec![
+                make_user(42, alice_email, &[alias]),
+                make_user(99, "bob@northwind.example", &[]),
+            ],
+            enrollments,
+        )
     };
     let recent = Some(observed_at - ChronoDuration::days(10));
 
@@ -2287,4 +2302,58 @@ fn email_fallback_does_not_attribute_conflicting_user_id_enrollments() {
     assert_eq!(res.outcome, Outcome::Passed);
     assert_eq!(res.people[0].standing, Standing::Completed);
     assert_eq!(res.people[0].enrollment_count, 1);
+
+    // 4. When active_user is None (absent from /v1/users OR matching only an archived KnowBe4
+    //    user), an enrolment owned by another known user (id 99) carrying Alice's email must NOT
+    //    be attributed to Alice.
+    let absent_users = vec![make_user(99, "bob@northwind.example", &[])];
+    let archived_only_users = vec![
+        make_user_with_status(77, alice_email, "archived", &[]),
+        make_user(99, "bob@northwind.example", &[]),
+    ];
+    for (users, expected_archived_id) in [
+        (absent_users.clone(), None),
+        (archived_only_users.clone(), Some(77)),
+    ] {
+        let inputs = build_inputs(
+            roster.clone(),
+            users,
+            vec![make_enr(400, Some(99), alice_email, "Completed", recent)],
+        );
+        let res = assess(&inputs, &full_settings);
+        assert_eq!(res.outcome, Outcome::Failed);
+        assert_eq!(res.people[0].standing, Standing::NotEnrolled);
+        assert_eq!(res.people[0].enrollment_count, 0);
+        assert_eq!(res.unmatched_roster_people.len(), 1);
+        assert_eq!(res.unmatched_roster_people[0].roster_person_id, ALICE);
+        assert_eq!(
+            res.unmatched_roster_people[0].archived_knowbe4_user_id,
+            expected_archived_id
+        );
+    }
+
+    // 5. Reverse grace case when active_user is None: a new hire within onboarding grace must NOT
+    //    inherit a conflicting user's (id 99) Past Due enrolment carrying the new hire's email.
+    let grace_roster = complete_roster(
+        Provider::Rippling,
+        observed_at,
+        vec![hr_person(
+            ALICE,
+            HrStatus::Active,
+            Some(alice_email),
+            Some(today - ChronoDuration::days(5)),
+            None,
+        )],
+    );
+    for users in [absent_users, archived_only_users] {
+        let inputs = build_inputs(
+            grace_roster.clone(),
+            users,
+            vec![make_enr(401, Some(99), alice_email, "Past Due", None)],
+        );
+        let res = assess(&inputs, &full_settings);
+        assert_eq!(res.outcome, Outcome::Passed);
+        assert_eq!(res.people[0].standing, Standing::WithinOnboardingGrace);
+        assert_eq!(res.people[0].enrollment_count, 0);
+    }
 }

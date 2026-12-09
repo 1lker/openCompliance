@@ -934,7 +934,11 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
 fn evaluate_detailed(
     inputs: &Inputs,
     parameters: &Parameters,
-) -> (Assessment, JudgedInputs, BTreeMap<String, RepresentativeEnrollment>) {
+) -> (
+    Assessment,
+    JudgedInputs,
+    BTreeMap<String, RepresentativeEnrollment>,
+) {
     let roster_source = inputs
         .roster
         .as_ref()
@@ -1018,6 +1022,7 @@ fn evaluate_detailed(
 
     // Deduplicate users and non-cancelled enrollments.
     let users = latest_by_key(&inputs.users, |user| user.id);
+    let known_user_ids: BTreeSet<i64> = users.iter().map(|user| user.id).collect();
     let mut active_users: Vec<&KnowBe4User> = Vec::new();
     let mut archived_users: Vec<&KnowBe4User> = Vec::new();
     let mut unknown_status_user = false;
@@ -1266,9 +1271,10 @@ fn evaluate_detailed(
                 "Multiple active HR roster people resolve to the same active KnowBe4 user, so matching is ambiguous."
                     .to_owned()
             };
-            let has_email_enrollment = enrollments_by_email
-                .get(&email)
-                .is_some_and(|list| !list.is_empty());
+            let has_email_enrollment = enrollments_by_email.get(&email).is_some_and(|list| {
+                list.iter()
+                    .any(|e| e.user_id.is_none_or(|uid| !known_user_ids.contains(&uid)))
+            });
             if active_matches.is_empty() && !has_email_enrollment {
                 unmatched_roster_people.push(UnmatchedRosterPerson {
                     roster_person_id: person.id.clone(),
@@ -1299,10 +1305,11 @@ fn evaluate_detailed(
 
         let active_user = active_matches.first().copied();
         let mut matched_enrollments_map: BTreeMap<i64, &TrainingEnrollment> = BTreeMap::new();
-        let belongs_to_active_user = |enrollment: &TrainingEnrollment| {
-            active_user.is_none_or(|user| {
-                enrollment.user_id.is_none() || enrollment.user_id == Some(user.id)
-            })
+        let belongs_to_active_user = |enrollment: &TrainingEnrollment| match active_user {
+            Some(user) => enrollment.user_id.is_none() || enrollment.user_id == Some(user.id),
+            None => enrollment
+                .user_id
+                .is_none_or(|uid| !known_user_ids.contains(&uid)),
         };
         if let Some(user) = active_user {
             if let Some(list) = enrollments_by_user_id.get(&user.id) {
@@ -2011,14 +2018,18 @@ pub fn result(
 
     let keeping = |kept: usize| {
         let mut observations = facts.clone();
-        observations.extend(listed[..kept].iter().map(|item| match item {
-            ListedItem::Person(person) => person_observation(
-                person,
-                representative_by_person.get(&person.roster_person_id).copied(),
-                finished_at,
-            ),
-            ListedItem::UnmatchedKnowBe4User(user) => {
-                unmatched_knowbe4_user_observation(user, finished_at)
+        observations.extend(listed[..kept].iter().map(|item| {
+            match item {
+                ListedItem::Person(person) => person_observation(
+                    person,
+                    representative_by_person
+                        .get(&person.roster_person_id)
+                        .copied(),
+                    finished_at,
+                ),
+                ListedItem::UnmatchedKnowBe4User(user) => {
+                    unmatched_knowbe4_user_observation(user, finished_at)
+                }
             }
         }));
         if kept < listed.len() {

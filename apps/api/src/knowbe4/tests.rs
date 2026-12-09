@@ -1463,7 +1463,11 @@ async fn undecided_knowbe4_runs_preserve_partial_reasons_unread_scopes_and_last_
     assert_eq!(conn2["state"], "healthy", "{conn2}");
     assert_eq!(test2["covers"], false, "{test2}");
     assert_eq!(test2["lastCompleteRunAt"], t1, "{test2}");
-    assert_eq!(test2["partialReasons"], json!(["setting_not_set"]), "{test2}");
+    assert_eq!(
+        test2["partialReasons"],
+        json!(["setting_not_set"]),
+        "{test2}"
+    );
     assert_eq!(
         test2["unreadScopes"],
         json!([{
