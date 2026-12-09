@@ -1829,7 +1829,9 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
   await inspectSnap1Btn.click();
   const opSnap1Drawer = page.getByRole("dialog", { name: "Q4 2026 ISO Risk Freeze" });
   await expect(opSnap1Drawer).toBeVisible();
-  await inspectSnap2Btn.click();
+  // Activate Snapshot 2's Inspect button via keyboard behind the non-modal end-docked InfoDrawer.
+  await inspectSnap2Btn.focus();
+  await page.keyboard.press("Enter");
   const opSnap2Drawer = page.getByRole("dialog", { name: "Q3 2026 Baseline Freeze" });
   await expect(opSnap2Drawer).toBeVisible();
   await expect(opSnap1Drawer).toHaveCount(0);
@@ -2243,7 +2245,9 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
 
   await inspectTraceBtn.click();
   await expect(traceDrawer).toBeVisible();
-  await inspectTraceRow2Btn.click();
+  // Activate Row 2's Inspect button via keyboard behind the non-modal end-docked InfoDrawer.
+  await inspectTraceRow2Btn.focus();
+  await page.keyboard.press("Enter");
   const traceRow2Drawer = page.getByRole("dialog", { name: "Stale privileged access keys" });
   await expect(traceRow2Drawer).toBeVisible();
   await expect(traceDrawer).toHaveCount(0);
