@@ -1469,3 +1469,135 @@ test("rejects invalid targets on policy distribution and audit policy activity e
     await expect(table).not.toContainText("invalid-policy-event-member");
   }
 });
+
+test("shows a check exception's reason code beside its free text in Activity rows and peek", { tag: "@narrow" }, async ({ page }) => {
+  await mockSession(page, () => operator);
+  const checkBase = {
+    ...first,
+    checkId: "check-exception-reason-1",
+    checkTitle: "Production change approval",
+    memberId: proposer.id,
+    member: proposer,
+    actor: null,
+    previousMember: null,
+    reviewer: null,
+  };
+  const decisionDetail = { proposedBy: proposer, decidedAs: "operator", singleOperator: false };
+  const events = [
+    {
+      ...checkBase,
+      id: "9007199254741024",
+      kind: "check_exception_approved",
+      memberId: approver.id,
+      member: approver,
+      auditItemId: "42",
+      exceptionDecision: decisionDetail,
+      exceptionReasonCode: "PROPORTIONALITY_COST_VS_IMPACT",
+      exceptionReason: "Compensating weekly review documented.",
+    },
+    {
+      ...checkBase,
+      id: "9007199254741023",
+      kind: "check_exception_rejected",
+      memberId: approver.id,
+      member: approver,
+      auditItemId: "41",
+      exceptionDecision: decisionDetail,
+      exceptionReasonCode: "SHARED_CLOUD_PLATFORM_LIMITATION",
+      exceptionReason: "Confirm compensating control before renewal.",
+    },
+    {
+      ...checkBase,
+      id: "9007199254741022",
+      kind: "check_exception_proposed",
+      exceptionReasonCode: "PROPORTIONALITY_COST_VS_IMPACT",
+      exceptionReason: "Hardware rollout costs outweigh single-account impact.",
+    },
+    {
+      ...checkBase,
+      id: "9007199254741021",
+      kind: "check_exception_proposed",
+      checkId: "check-exception-reason-legacy",
+      checkTitle: "Legacy branch check",
+      exceptionReasonCode: null,
+      exceptionReason: "Legacy proposal written before reason codes.",
+    },
+  ];
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
+
+  await page.goto("/activity");
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(4);
+
+  const approvedRow = rows.filter({ hasText: "Check exception approved" });
+  await expect(approvedRow).toContainText(riskAcceptanceReasons.PROPORTIONALITY_COST_VS_IMPACT.label);
+  await expect(approvedRow).toContainText("Compensating weekly review documented.");
+
+  const rejectedRow = rows.filter({ hasText: "Check exception rejected" });
+  await expect(rejectedRow).toContainText(riskAcceptanceReasons.SHARED_CLOUD_PLATFORM_LIMITATION.label);
+  await expect(rejectedRow).toContainText("Confirm compensating control before renewal.");
+
+  const proposedRow = rows.filter({ hasText: "Check exception proposed" }).filter({ hasText: "Production change approval" });
+  await expect(proposedRow).toContainText(riskAcceptanceReasons.PROPORTIONALITY_COST_VS_IMPACT.label);
+  await expect(proposedRow).toContainText("Hardware rollout costs outweigh single-account impact.");
+
+  const legacyRow = rows.filter({ hasText: "Legacy branch check" });
+  await expect(legacyRow).toContainText("Legacy proposal written before reason codes.");
+  await expect(activityAlert(page)).toHaveCount(0);
+
+  // Event peek also displays the reason code beside the free text for proposed and decided events.
+  await proposedRow.getByRole("link", { name: "Check exception proposed", exact: true }).click();
+  const proposedPeek = page.getByRole("dialog", { name: "Check exception proposed" });
+  await expect(proposedPeek).toBeVisible();
+  await expect(proposedPeek).toContainText(riskAcceptanceReasons.PROPORTIONALITY_COST_VS_IMPACT.label);
+  await expect(proposedPeek).toContainText("Hardware rollout costs outweigh single-account impact.");
+  await page.keyboard.press("Escape");
+  await expect(proposedPeek).toHaveCount(0);
+
+  await approvedRow.getByRole("link", { name: "Check exception approved", exact: true }).click();
+  const approvedPeek = page.getByRole("dialog", { name: "Check exception approved" });
+  await expect(approvedPeek).toBeVisible();
+  await expect(approvedPeek).toContainText(riskAcceptanceReasons.PROPORTIONALITY_COST_VS_IMPACT.label);
+  await expect(approvedPeek).toContainText("Compensating weekly review documented.");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("rejects check exception activity events with an unknown or misplaced reason code", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const base = {
+    ...first,
+    id: "9007199254741020",
+    kind: "check_exception_proposed",
+    memberId: "invalid-exception-reason-member",
+    checkId: "check-invalid-reason",
+  };
+  const invalidEvents: readonly Record<string, unknown>[] = [
+    { exceptionReasonCode: "NOT_A_REASON" },
+    { exceptionReason: "   " },
+    { kind: "signed_in", checkId: null, exceptionReasonCode: "RESIDUAL_RISK_WITHIN_APPETITE" },
+    { kind: "signed_in", checkId: null, exceptionReason: "Unexpected reason on sign-in" },
+  ];
+  let target: Record<string, unknown> = invalidEvents[0]!;
+  await page.route(activityPath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    return route.fulfill({
+      json: before === first.id
+        ? { access: operator, events: [{ ...base, ...target }], nextBefore: null }
+        : { access: operator, events: [first], nextBefore: first.id },
+    });
+  });
+
+  await page.goto("/activity");
+  const table = activityTable(page);
+  const rows = activityRows(page);
+  await expect(table).toContainText("Access revoked");
+  for (const [index, invalidEvent] of invalidEvents.entries()) {
+    target = invalidEvent;
+    const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
+    await (index === 0 ? nextActivityPage(page) : page.getByRole("button", { name: "Retry", exact: true })).click();
+    expect((await response).status()).toBe(200);
+    await expect(activityAlert(page), JSON.stringify(invalidEvent)).toBeVisible();
+    await expect(rows).toHaveCount(1);
+    await expect(table).not.toContainText("invalid-exception-reason-member");
+  }
+});

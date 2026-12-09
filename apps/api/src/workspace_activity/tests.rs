@@ -2657,3 +2657,353 @@ async fn bamboohr_and_deel_activity_kinds_filter_search_and_export_cleanly() {
         assert_eq!(row[3], label, "{kind}");
     }
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn activity_reports_check_exception_reason_code_and_rationale() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator, None).await;
+    let _owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+    let approver = sign_in(&pool, &app, &workspace, "approver", Role::Operator, None).await;
+    let other_operator =
+        sign_in(&pool, &app, &other_workspace, "operator", Role::Operator, None).await;
+    let _other_owner = sign_in(&pool, &app, &other_workspace, "owner", Role::Operator, None).await;
+
+    let post_json = |path: String, cookie: String, body: Value| {
+        let app = app.clone();
+        async move {
+            let response = app
+                .oneshot(
+                    Request::post(&path)
+                        .header(header::ORIGIN, ORIGIN)
+                        .header(header::COOKIE, cookie)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(body.to_string()))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let status = response.status();
+            let bytes = to_bytes(response.into_body(), 128 * 1024).await.unwrap();
+            (status, serde_json::from_slice::<Value>(&bytes).unwrap())
+        }
+    };
+
+    let check_id = crate::remediation_tasks::tests::record_google_run(
+        &pool,
+        &workspace,
+        "C09act456a",
+        chrono::Utc::now() - chrono::Duration::hours(2),
+        &[true, false],
+        None,
+    )
+    .await;
+    let (status, review) = get(&app, &format!("/api/checks/{check_id}/review"), Some(&operator)).await;
+    assert_eq!(status, StatusCode::OK, "{review}");
+    let digest = review["evidenceRevisionDigest"].as_str().unwrap().to_owned();
+    let expires = (chrono::Utc::now() + chrono::Duration::days(20)).to_rfc3339();
+    let route = format!("/api/checks/{check_id}/exceptions");
+
+    // 1. Propose first exception, then reject it.
+    let (status, first_prop) = post_json(
+        route.clone(),
+        operator.clone(),
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "act456-prop-1",
+            "evidenceRevisionDigest": digest,
+            "ownerMemberId": "owner",
+            "reasonCode": "PROPORTIONALITY_COST_VS_IMPACT",
+            "reason": "Hardware token rollout outweighs single-account impact.",
+            "expiresAt": expires
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{first_prop}");
+    let first_id = first_prop["exception"]["id"].as_str().unwrap().to_owned();
+
+    let (status, rejected) = post_json(
+        format!("{route}/{first_id}/decision"),
+        approver.clone(),
+        json!({
+            "workspaceId": workspace,
+            "memberId": "approver",
+            "requestId": "act456-dec-1",
+            "evidenceRevisionDigest": digest,
+            "decision": "rejected",
+            "reason": "Confirm compensating review cadence before approval.",
+            "singleOperator": false
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{rejected}");
+
+    // 2. Renew on the same check with a different reason code and rationale, then approve it.
+    let (status, second_prop) = post_json(
+        route.clone(),
+        operator.clone(),
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "act456-prop-2",
+            "evidenceRevisionDigest": digest,
+            "ownerMemberId": "owner",
+            "reasonCode": "SHARED_CLOUD_PLATFORM_LIMITATION",
+            "reason": "Provider admin tier enforces a fixed MFA boundary.",
+            "renewsExceptionId": first_id,
+            "expiresAt": expires
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{second_prop}");
+    let second_id = second_prop["exception"]["id"].as_str().unwrap().to_owned();
+
+    let (status, approved) = post_json(
+        format!("{route}/{second_id}/decision"),
+        approver.clone(),
+        json!({
+            "workspaceId": workspace,
+            "memberId": "approver",
+            "requestId": "act456-dec-2",
+            "evidenceRevisionDigest": digest,
+            "decision": "approved",
+            "reason": "Compensating weekly review documented.",
+            "singleOperator": false
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+
+    // 3. Pre-migration proposal with NULL reason_code still exposes free text cleanly.
+    let legacy_check = crate::remediation_tasks::tests::record_google_run(
+        &pool,
+        &workspace,
+        "C09act456b",
+        chrono::Utc::now() - chrono::Duration::hours(1),
+        &[true, false],
+        None,
+    )
+    .await;
+    let (status, legacy_review) = get(
+        &app,
+        &format!("/api/checks/{legacy_check}/review"),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{legacy_review}");
+    let legacy_digest = legacy_review["evidenceRevisionDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, legacy_prop) = post_json(
+        format!("/api/checks/{legacy_check}/exceptions"),
+        operator.clone(),
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "act456-legacy",
+            "evidenceRevisionDigest": legacy_digest,
+            "ownerMemberId": "owner",
+            "reasonCode": "RESIDUAL_RISK_WITHIN_APPETITE",
+            "reason": "Legacy proposal recorded before reason codes existed.",
+            "expiresAt": expires
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{legacy_prop}");
+    let legacy_pk: i64 = legacy_prop["exception"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    sqlx::query(
+        "UPDATE check_exception_proposals SET reason_code = NULL WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(legacy_pk)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // 4. Another workspace records an exception with secret text that must never leak.
+    let other_check = crate::remediation_tasks::tests::record_google_run(
+        &pool,
+        &other_workspace,
+        "C09act456a",
+        chrono::Utc::now() - chrono::Duration::hours(1),
+        &[true, false],
+        None,
+    )
+    .await;
+    let (status, other_review) = get(
+        &app,
+        &format!("/api/checks/{other_check}/review"),
+        Some(&other_operator),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{other_review}");
+    let other_digest = other_review["evidenceRevisionDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, other_prop) = post_json(
+        format!("/api/checks/{other_check}/exceptions"),
+        other_operator,
+        json!({
+            "workspaceId": other_workspace,
+            "memberId": "operator",
+            "requestId": "act456-other",
+            "evidenceRevisionDigest": other_digest,
+            "ownerMemberId": "owner",
+            "reasonCode": "INSURED_OR_CONTRACTUALLY_CAPPED",
+            "reason": "Other workspace confidential rationale.",
+            "expiresAt": expires
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{other_prop}");
+
+    // Read workspace activity for check exception events (newest first).
+    let (status, body) = get(
+        &app,
+        &format!(
+            "{ACTIVITY}?kind=check_exception_proposed,check_exception_approved,check_exception_rejected"
+        ),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let events = body["events"].as_array().unwrap();
+    assert_eq!(events.len(), 5, "{body}");
+
+    let proposed_for_check: Vec<&Value> = events
+        .iter()
+        .filter(|e| e["kind"] == "check_exception_proposed" && e["checkId"] == check_id)
+        .collect();
+    assert_eq!(proposed_for_check.len(), 2, "{body}");
+    // Newest first: renewal, then original proposal.
+    assert_eq!(
+        proposed_for_check[0]["exceptionReasonCode"],
+        "SHARED_CLOUD_PLATFORM_LIMITATION"
+    );
+    assert_eq!(
+        proposed_for_check[0]["exceptionReason"],
+        "Provider admin tier enforces a fixed MFA boundary."
+    );
+    assert_eq!(
+        proposed_for_check[1]["exceptionReasonCode"],
+        "PROPORTIONALITY_COST_VS_IMPACT"
+    );
+    assert_eq!(
+        proposed_for_check[1]["exceptionReason"],
+        "Hardware token rollout outweighs single-account impact."
+    );
+
+    let rejected_event = events
+        .iter()
+        .find(|e| e["kind"] == "check_exception_rejected" && e["auditItemId"] == first_id)
+        .expect("check_exception_rejected event");
+    assert_eq!(
+        rejected_event["exceptionReasonCode"],
+        "PROPORTIONALITY_COST_VS_IMPACT"
+    );
+    assert_eq!(
+        rejected_event["exceptionReason"],
+        "Confirm compensating review cadence before approval."
+    );
+
+    let approved_event = events
+        .iter()
+        .find(|e| e["kind"] == "check_exception_approved" && e["auditItemId"] == second_id)
+        .expect("check_exception_approved event");
+    assert_eq!(
+        approved_event["exceptionReasonCode"],
+        "SHARED_CLOUD_PLATFORM_LIMITATION"
+    );
+    assert_eq!(
+        approved_event["exceptionReason"],
+        "Compensating weekly review documented."
+    );
+
+    let legacy_event = events
+        .iter()
+        .find(|e| e["kind"] == "check_exception_proposed" && e["checkId"] == legacy_check)
+        .expect("legacy check_exception_proposed event");
+    assert!(
+        legacy_event.get("exceptionReasonCode").is_none(),
+        "NULL reason_code must be omitted: {legacy_event}"
+    );
+    assert_eq!(
+        legacy_event["exceptionReason"],
+        "Legacy proposal recorded before reason codes existed."
+    );
+
+    assert!(
+        !body.to_string().contains("Other workspace confidential rationale"),
+        "foreign workspace rationale leaked: {body}"
+    );
+
+    // Search matches both the plain-English reason label and the free text.
+    let (status, by_label) = get(
+        &app,
+        &format!("{ACTIVITY}?q=grossly%20disproportionate"),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_label}");
+    let by_label_kinds: Vec<&str> = by_label["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["kind"].as_str().unwrap())
+        .collect();
+    assert!(
+        by_label_kinds.contains(&"check_exception_proposed")
+            && by_label_kinds.contains(&"check_exception_rejected"),
+        "expected label search to match proposed and rejected events: {by_label}"
+    );
+
+    let (status, by_free_text) = get(
+        &app,
+        &format!("{ACTIVITY}?q=Compensating%20weekly%20review"),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_free_text}");
+    assert_eq!(by_free_text["events"].as_array().unwrap().len(), 1);
+    assert_eq!(by_free_text["events"][0]["kind"], "check_exception_approved");
+
+    // CSV export summary carries the plain-English reason label and free text.
+    let (status, _, csv_bytes) = get_raw(
+        &app,
+        "/api/workspace/activity/export?format=csv&kind=check_exception_proposed,check_exception_approved",
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let csv = String::from_utf8(csv_bytes).unwrap();
+    assert!(
+        csv.contains("Mitigation cost grossly disproportionate to low impact")
+            && csv.contains("Hardware token rollout outweighs single-account impact."),
+        "missing proposal reason in CSV: {csv}"
+    );
+    assert!(
+        csv.contains("Inherent third-party cloud/SaaS platform architecture limit")
+            && csv.contains("Compensating weekly review documented."),
+        "missing approval reason in CSV: {csv}"
+    );
+}
