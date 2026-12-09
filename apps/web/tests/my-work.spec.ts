@@ -53,6 +53,7 @@ const actions: Record<WorkKind, WorkAction> = {
   connector_attention: "open_connection",
   risk_acceptance_decision: "decide_risk_acceptance",
   risk_acceptance_review: "review_risk_acceptance",
+  risk_owner_acceptance: "accept_residual_risk",
   management_review: "open_management_review",
   internal_audit: "open_internal_audit",
   corrective_action: "open_corrective_action",
@@ -615,6 +616,30 @@ test("lists a risk acceptance waiting on an approver and one due for review, eac
   await expect(review.getByText("Risk acceptance review", { exact: true })).toBeVisible();
   await expect(review.getByText(/^Overdue · due 30 Nov 2026/)).toBeVisible();
   await expect(review.getByRole("link", { name: "Review risk", exact: true })).toHaveAttribute("href", "/risk-register");
+});
+
+test("lists a residual risk waiting for its owner's acceptance and opens the risk's Acceptance tab directly", async ({ page }) => {
+  await routeSession(page, operator, async () => ({
+    status: 200,
+    json: {
+      ...queue(operator, {
+        waiting: group([item({
+          kind: "risk_owner_acceptance", id: "29", revision: 2, title: "Legacy settlement batch cannot be signed",
+          waitingSince: "2026-12-01",
+        })]),
+      }),
+      asked: [...askedOf.operator, "risk_owner_acceptance"],
+    },
+  }));
+  await page.goto("/?view=my-work");
+
+  const row = page.getByRole("region", { name: "Waiting for you" }).getByRole("row").filter({ hasText: "Legacy settlement batch" });
+  await expect(row.getByText("Residual risk acceptance", { exact: true })).toBeVisible();
+  await expect(row.getByText("Waiting since 1 Dec 2026")).toBeVisible();
+  await expect(row.getByRole("link", { name: "Accept residual risk", exact: true })).toHaveAttribute(
+    "href",
+    "/risk-register?risk=29&tab=acceptance",
+  );
 });
 
 test("an open auditor follow-up opens its check at that follow-up and leaves My work once answered", { tag: "@matrix" }, async ({ page }) => {

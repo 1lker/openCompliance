@@ -160,6 +160,15 @@ pub enum Role {
     Participant,
 }
 
+/// Which risks an internal member may read from the risk register.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RiskReadScope<'a> {
+    /// Program management reaches every risk in the workspace.
+    Workspace,
+    /// Any other internal member reads only risks whose latest revision names them as owner.
+    Owned(&'a str),
+}
+
 /// A member of a workspace. An internal member (role `operator`) holds one or more presets of the
 /// permission matrix; an external member holds none.
 #[derive(Clone, Debug, sqlx::FromRow)]
@@ -307,6 +316,19 @@ impl Member {
     pub fn task_scope(&self) -> Option<&str> {
         (!self.is_operator() && self.reach(Capability::Contribution) == Some(Reach::AssignedWork))
             .then_some(self.member_id.as_str())
+    }
+
+    /// Which risks this member may read from the risk register. Refuses external roles with
+    /// `route_guard::WRONG_ROLE`.
+    pub fn risk_read_scope(&self) -> Result<RiskReadScope<'_>, AppError> {
+        if self.role != Role::Operator {
+            return Err(route_guard::wrong_role_error());
+        }
+        if self.reach(Capability::ProgramManagement) == Some(Reach::Workspace) {
+            Ok(RiskReadScope::Workspace)
+        } else {
+            Ok(RiskReadScope::Owned(self.member_id.as_str()))
+        }
     }
 
     /// Reads restricted identifying requester details and manages data subject requests.
@@ -1154,5 +1176,28 @@ mod tests {
         assert!(AccessPolicy::new("https://evidence.example", true, true).is_err());
         assert!(AccessPolicy::new("http://127.0.0.1:3000", false, true).is_err());
         assert!(AccessPolicy::new("http://127.0.0.1:3000", true, true).is_ok());
+    }
+
+    #[test]
+    fn risk_read_scope_limits_non_managers_to_owned_risks_and_refuses_external_roles() {
+        let manager = Member::new("ws", "mgr", Role::Operator, &[Preset::ComplianceManager]);
+        assert_eq!(manager.risk_read_scope().unwrap(), RiskReadScope::Workspace);
+
+        for (member_id, preset) in [
+            ("owner", Preset::ControlOwner),
+            ("contrib", Preset::Contributor),
+            ("admin", Preset::Administrator),
+        ] {
+            let member = Member::new("ws", member_id, Role::Operator, &[preset]);
+            assert_eq!(
+                member.risk_read_scope().unwrap(),
+                RiskReadScope::Owned(member_id)
+            );
+        }
+
+        for role in [Role::Reviewer, Role::Tester, Role::Participant] {
+            let external = Member::new("ws", "ext", role, &[]);
+            assert!(external.risk_read_scope().is_err());
+        }
     }
 }

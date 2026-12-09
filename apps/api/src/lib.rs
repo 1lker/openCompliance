@@ -791,6 +791,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         control_register::program_scope::periods::coverage,
         control_register::program_scope::periods::open_work,
         control_register::program_risks::list,
+        control_register::program_risks::read,
         control_register::program_risks::create,
         control_register::program_risks::revisions::list,
         control_register::program_risks::revisions::append,
@@ -3701,7 +3702,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/program/risks",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(ANY_INTERNAL_MEMBER),
                 control_register::program_risks::list,
             )
             .post(
@@ -3709,6 +3710,13 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 control_register::program_risks::create,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
+        )
+        .route(
+            "/program/risks/{id}",
+            route_guard::get(
+                Members(ANY_INTERNAL_MEMBER),
+                control_register::program_risks::read,
+            ),
         )
         .route(
             "/program/risks/{id}/revisions",
@@ -3749,7 +3757,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/program/risks/{id}/treatment-controls",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(ANY_INTERNAL_MEMBER),
                 control_register::program_risks::treatment_controls::list,
             )
             .post(
@@ -5758,7 +5766,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/program/risks/{id}/treatment-items",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(ANY_INTERNAL_MEMBER),
                 control_register::program_risks::treatment_items::list,
             )
             .post(

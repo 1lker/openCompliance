@@ -158,6 +158,7 @@ fn a_control_owner_is_asked_only_for_their_reviews_and_the_work_assigned_to_them
             "control_review",
             "evidence_request",
             "remediation_task",
+            "risk_owner_acceptance",
             "corrective_action",
             "setup_evidence",
         ]
@@ -202,6 +203,11 @@ fn a_check_waiting_for_follow_up_asks_only_members_whose_follow_up_the_api_admit
             WorkKind::SetupPolicy,
             "POST",
             "/program/policies/{id}/controls",
+        ),
+        (
+            WorkKind::RiskOwnerAcceptance,
+            "POST",
+            "/program/risks/{id}/owner-acceptance",
         ),
     ] {
         let source = SOURCES
@@ -285,7 +291,17 @@ fn a_contributor_is_asked_only_for_the_requests_and_tasks_assigned_to_them() {
     let contributor = access::Member::new("w", "m", Role::Operator, &[Preset::Contributor]);
     assert_eq!(
         offered_kinds(&contributor),
-        ["evidence_request", "remediation_task", "corrective_action"]
+        [
+            "evidence_request",
+            "remediation_task",
+            "risk_owner_acceptance",
+            "corrective_action",
+        ]
+    );
+    let administrator = access::Member::new("w", "m", Role::Operator, &[Preset::Administrator]);
+    assert_eq!(
+        offered_kinds(&administrator),
+        ["risk_owner_acceptance", "connector_attention", "setup_step"]
     );
     let unchanged = access::Member::new("w", "m", Role::Operator, &UNCHANGED_INTERNAL_MEMBER);
     assert_eq!(

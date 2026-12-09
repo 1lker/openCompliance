@@ -16,7 +16,7 @@ use super::{
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
-    access::Member,
+    access::{Member, RiskReadScope},
     control_register::{ControlQuery, PAGE_SIZE, invalid, not_found, positive_id},
     errors,
 };
@@ -286,6 +286,35 @@ pub(super) async fn require_risk(
     ))
     .bind(&member.workspace_id)
     .bind(id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+    Ok(())
+}
+
+pub(super) async fn require_readable_risk(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<(), AppError> {
+    let owner_scope = match member.risk_read_scope()? {
+        RiskReadScope::Workspace => None,
+        RiskReadScope::Owned(owner) => Some(owner),
+    };
+    sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM program_risks risk
+         JOIN LATERAL (
+             SELECT owner_member_id FROM program_risk_snapshots
+             WHERE (workspace_id, risk_id) = (risk.workspace_id, risk.id)
+             ORDER BY revision DESC LIMIT 1
+         ) snapshot ON TRUE
+         WHERE risk.workspace_id = $1 AND risk.id = $2
+           AND ($3::text IS NULL OR snapshot.owner_member_id = $3)",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(owner_scope)
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)?

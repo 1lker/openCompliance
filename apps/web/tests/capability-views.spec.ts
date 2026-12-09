@@ -356,6 +356,7 @@ test("a control owner changes only their own controls and sees no workspace admi
 
   const navigation = await workspaceNavigation(page);
   await expect(navigation.getByRole("link", { name: "Controls" })).toBeVisible();
+  await expect(navigation.getByRole("link", { name: "Risk register", exact: true })).toBeVisible();
   for (const hidden of ["Members", "Connectors", "GitHub connection", "Audit engagements"]) {
     await expect(navigation.getByRole("link", { name: hidden, exact: true }), hidden).toHaveCount(0);
   }
@@ -397,12 +398,12 @@ const refusal = { status: 403, json: { error: "role_not_allowed" } };
 
 /** The kinds of work the API asks each of these members for, by their presets. */
 const askedOf: Record<string, string[]> = {
-  cara: ["evidence_request", "remediation_task"],
-  ada: ["connector_attention"],
-  omar: ["control_review", "evidence_request", "remediation_task"],
+  cara: ["evidence_request", "remediation_task", "risk_owner_acceptance"],
+  ada: ["risk_owner_acceptance", "connector_attention"],
+  omar: ["control_review", "evidence_request", "remediation_task", "risk_owner_acceptance"],
   mia: [
     "control_review", "evidence_request", "remediation_task", "expired_exception", "vendor_review", "vendor_certificate",
-    "failed_check", "insufficient_evidence", "policy_approval", "control_owner", "risk_owner",
+    "failed_check", "insufficient_evidence", "policy_approval", "control_owner", "risk_owner", "risk_owner_acceptance",
   ],
 };
 

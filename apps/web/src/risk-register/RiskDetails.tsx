@@ -3,12 +3,14 @@ import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
+import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { scopeKinds } from "../program-scope/transport";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { Facts, InlineFacts, MachineText, Region, Rows, TightStack } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
+import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import { formatRatingPair } from "./riskStatus";
 import { treatmentStrategies, type Risk } from "./transport";
 
@@ -16,7 +18,9 @@ import { treatmentStrategies, type Risk } from "./transport";
  * The Details tab of a risk record page: full risk statement, treatment plan rationale,
  * linked scope entries by name (no raw IDs), and record authorship metadata.
  */
-export default function RiskDetails({ risk }: { risk: Risk }) {
+export default function RiskDetails({ access, risk }: { access: WorkspaceAccess; risk: Risk }) {
+  const canManage = reachesSection(access, "manageRisks");
+  const canOpenSoa = !lacksViewCapability(access, "iso27001-isms");
   const inherentRating = formatRatingPair(risk.likelihood, risk.impact);
   const residualRating = formatRatingPair(risk.residualLikelihood, risk.residualImpact);
   const annexACodes = risk.annexACodes ?? [];
@@ -40,7 +44,7 @@ export default function RiskDetails({ risk }: { risk: Risk }) {
         title="ISO 27001 Annex A references"
         mark={{ kind: "framework", id: "iso-iec-27001" }}
         meta={annexACodes.length > 0 ? String(annexACodes.length) : undefined}
-        actions={annexACodes.length > 0 ? (
+        actions={annexACodes.length > 0 && canOpenSoa ? (
           <Link href={workspaceHref("iso27001-isms", { section: "soa" })} hasUnderline>
             Open Statement of Applicability
           </Link>
@@ -56,7 +60,9 @@ export default function RiskDetails({ risk }: { risk: Risk }) {
             isCompact
             headingLevel={3}
             title="No Annex A references linked"
-            description="Reassess this risk to associate ISO/IEC 27001:2022 Annex A control identifiers."
+            description={canManage
+              ? "Reassess this risk to associate ISO/IEC 27001:2022 Annex A control identifiers."
+              : "No ISO/IEC 27001:2022 Annex A control identifiers are linked to this risk."}
           />
         )}
       </Region>
@@ -64,8 +70,14 @@ export default function RiskDetails({ risk }: { risk: Risk }) {
         {risk.treatment ? (
           <WrittenText as="p">{risk.treatment.rationale}</WrittenText>
         ) : (
-          <EmptyState isCompact headingLevel={3} title="No treatment plan yet"
-            description="Reassess this risk to record a treatment strategy and rationale." />
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title="No treatment plan yet"
+            description={canManage
+              ? "Reassess this risk to record a treatment strategy and rationale."
+              : "No treatment strategy or rationale has been recorded for this risk."}
+          />
         )}
       </Region>
       <Region title="Scope entries" meta={risk.scopeEntries.length > 0 ? String(risk.scopeEntries.length) : undefined}>
@@ -76,8 +88,14 @@ export default function RiskDetails({ risk }: { risk: Risk }) {
             ))}
           </Rows>
         ) : (
-          <EmptyState isCompact headingLevel={3} title="No scope entries linked"
-            description="Reassess this risk to link systems, entities or environments in scope." />
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title="No scope entries linked"
+            description={canManage
+              ? "Reassess this risk to link systems, entities or environments in scope."
+              : "No systems, entities or environments are linked to this risk."}
+          />
         )}
       </Region>
       <Region title="Record details">

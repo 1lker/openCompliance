@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { myWorkKeys } from "../my-work/queries";
 import { ApiError } from "../shared/apiError";
 import { TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
@@ -29,6 +30,7 @@ export type AcceptanceHost = {
   mutationSignal: () => AbortSignal | undefined;
   rejectScope: (failure: unknown) => boolean;
   remember: (risk: Risk) => void;
+  forget: (riskId: string) => void;
   reloadRisk: (reference: Risk, signal: AbortSignal, minimum?: number) => Promise<void>;
 };
 
@@ -53,6 +55,7 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
   const syncSaved = (saved: Risk) => {
     host.remember(saved);
     void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.revisions(access, saved.id), exact: true });
+    void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
   };
   const write = useMutation({
     mutationFn: ({ current, write: next, requestId, signal }: { current: Risk; write: Write; requestId: string; signal: AbortSignal }) =>
@@ -183,7 +186,15 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
       await host.reloadRisk(risk, withRequestTimeout(signal), conflict.minimum);
       if (!signal.aborted) setConflict(undefined);
     } catch (failure) {
-      if (!signal.aborted && !host.rejectScope(failure)) setError("Could not load the current risk revision. Try again.");
+      if (signal.aborted) return;
+      if (failure instanceof ApiError && failure.status === 404) {
+        host.forget(risk.id);
+        setConflict(undefined);
+        setError("");
+        setDrawer(undefined);
+        return;
+      }
+      if (!host.rejectScope(failure)) setError("Could not load the current risk revision. Try again.");
     } finally {
       if (!signal.aborted) {
         pending.current = false;
@@ -248,7 +259,15 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
       await host.reloadRisk(risk, withRequestTimeout(signal), ownerConflict.minimum);
       if (!signal.aborted) setOwnerConflict(undefined);
     } catch (failure) {
-      if (!signal.aborted && !host.rejectScope(failure)) setOwnerError("Could not load the current risk revision. Try again.");
+      if (signal.aborted) return;
+      if (failure instanceof ApiError && failure.status === 404) {
+        host.forget(risk.id);
+        setOwnerConflict(undefined);
+        setOwnerError("");
+        setOwnerConfirmOpen(false);
+        return;
+      }
+      if (!host.rejectScope(failure)) setOwnerError("Could not load the current risk revision. Try again.");
     } finally {
       if (!signal.aborted) {
         ownerPending.current = false;

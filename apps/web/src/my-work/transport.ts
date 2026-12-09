@@ -13,6 +13,7 @@ import {
 } from "../internal-audits/route";
 import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { riskRecordHref } from "../risk-register/route";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
 import { scopedControlHref } from "../scoped-control-evidence/transport";
 import { sameMemberScope } from "../shared/access";
@@ -48,6 +49,7 @@ const workActions: readonly WorkAction[] = [
   "verify_fix",
   "decide_risk_acceptance",
   "review_risk_acceptance",
+  "accept_residual_risk",
   "open_management_review",
   "open_internal_audit",
   "open_corrective_action",
@@ -91,6 +93,7 @@ const workKinds: readonly WorkKind[] = [
   "connector_attention",
   "risk_acceptance_decision",
   "risk_acceptance_review",
+  "risk_owner_acceptance",
   "management_review",
   "internal_audit",
   "corrective_action",
@@ -358,6 +361,8 @@ export function workItemHref(item: WorkItem): string {
     case "risk_acceptance_decision":
     case "risk_acceptance_review":
       return views["risk-register"].href;
+    case "risk_owner_acceptance":
+      return riskRecordHref(item.id, "acceptance");
     case "connector_attention": {
       const view = Object.hasOwn(connectionViews, item.id)
         ? connectionViews[item.id as ConnectorProvider]

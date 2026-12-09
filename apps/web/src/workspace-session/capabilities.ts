@@ -71,7 +71,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "internal-audits": { route: "GET /api/nonconformities", requires: "contribution:assigned_work | reviewer" },
   controls: { route: "GET /api/controls", requires: "contribution:own_controls" },
   "program-scope": { route: "GET /api/program/scope", requires: "program_management:workspace" },
-  "risk-register": { route: "GET /api/program/risks", requires: "program_management:workspace" },
+  "risk-register": { route: "GET /api/program/risks", requires: "any_internal_member" },
   incidents: { route: "GET /api/incidents", requires: "program_management:workspace | reviewer" },
   vendors: { route: "GET /api/vendors", requires: "program_management:workspace | reviewer" },
   changes: { route: "GET /api/changes", requires: "program_management:workspace | participant | reviewer" },
@@ -157,6 +157,8 @@ export const sectionRequirements = {
   decideRiskAcceptance: {
     route: "POST /api/program/risks/{id}/acceptances/{acceptance_id}/decision", requires: "approval:workspace",
   },
+  manageRisks: { route: "POST /api/program/risks", requires: "program_management:workspace" },
+  riskHistory: { route: "GET /api/program/risks/{id}/revisions", requires: "program_management:workspace" },
   decideVulnerabilityAcceptance: {
     route: "POST /api/vulnerabilities/{id}/acceptances/{acceptance_id}/decision", requires: "approval:workspace",
   },
