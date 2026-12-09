@@ -290,7 +290,7 @@ fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
     if year > now.year().saturating_add(50) {
         year = year.checked_sub(100)?;
     }
-    at.with_year(year).map(NaiveDateTime::and_utc)
+    at.with_year(year).map(|dt| dt.and_utc())
 }
 
 /// Validates that `url` targets `prod_origin` (enforcing exact host isolation in production),
