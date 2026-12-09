@@ -56452,6 +56452,24 @@
               }
             ]
           },
+          "exceptionReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Free-text rationale recorded on a check exception proposal or decision."
+          },
+          "exceptionReasonCode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskAcceptanceReason",
+                "description": "Structured reason code of a check exception proposal or decision, when recorded."
+              }
+            ]
+          },
           "externalFindingId": {
             "type": [
               "string",

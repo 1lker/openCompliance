@@ -380,6 +380,8 @@ export function ActivityRecordDetails({
     || hasReviewer
     || event.githubRepositoryName !== null
     || event.exceptionDecision !== null
+    || event.exceptionReasonCode !== null
+    || event.exceptionReason !== null
     || event.riskAcceptance !== null
     || event.accessEndsOn !== null
     || event.accessChangeReason !== null;
@@ -461,6 +463,22 @@ export function ActivityRecordDetails({
       primaryFacts.push({
         key: "exc-rule",
         content: exceptionDecisionRule(event.exceptionDecision),
+        supporting: true,
+      });
+    }
+    if (event.exceptionReasonCode !== null) {
+      primaryFacts.push({
+        key: "exc-reason-code",
+        content: <>Reason: <bdi>{riskAcceptanceReasons[event.exceptionReasonCode].label}</bdi></>,
+        supporting: true,
+      });
+    }
+    if (event.exceptionReason !== null) {
+      primaryFacts.push({
+        key: "exc-reason",
+        content: event.exceptionReasonCode !== null
+          ? <bdi>{event.exceptionReason}</bdi>
+          : <>Reason: <bdi>{event.exceptionReason}</bdi></>,
         supporting: true,
       });
     }
@@ -591,6 +609,17 @@ export function ActivityRecordDetails({
             exceptionDecisionRule(event.exceptionDecision),
           ]}
         />
+      )}
+      {event.exceptionReasonCode !== null && (
+        <WrittenText type="supporting" color="secondary">
+          Reason: <bdi>{riskAcceptanceReasons[event.exceptionReasonCode].label}</bdi>
+          {event.exceptionReason !== null && (
+            <>{" · "}<bdi>{event.exceptionReason}</bdi></>
+          )}
+        </WrittenText>
+      )}
+      {event.exceptionReasonCode === null && event.exceptionReason !== null && (
+        <ActivityText label="Reason" value={event.exceptionReason} supporting />
       )}
       {event.riskAcceptance !== null && (
         <InlineFacts

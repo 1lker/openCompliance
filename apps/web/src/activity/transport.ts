@@ -63,6 +63,8 @@ export type ActivityEvent = Omit<
   | "previousMember"
   | "reviewer"
   | "exceptionDecision"
+  | "exceptionReasonCode"
+  | "exceptionReason"
   | "riskId"
   | "riskTitle"
   | "riskAcceptance"
@@ -137,6 +139,10 @@ export type ActivityEvent = Omit<
   dueChangeReason: string | null;
   /** Who proposed the check exception a decision event decided, and the rule that let the decider decide it. */
   exceptionDecision: ExceptionDecisionDetail | null;
+  /** Structured reason code of a check exception proposal or decision, when recorded. */
+  exceptionReasonCode: RiskAcceptanceReason | null;
+  /** Free-text rationale recorded on a check exception proposal or decision. */
+  exceptionReason: string | null;
   /** The risk a risk acceptance event is about, by title, and what the acceptance says. */
   riskId: string | null;
   riskTitle: string | null;
@@ -486,6 +492,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     throw new Error("Invalid activity exception target");
   }
   const exceptionDecision = decodeExceptionDecision(kind, value);
+  const exceptionReason = decodeExceptionReason(kind, value);
   const risk = decodeRiskAcceptanceEvent(kind, memberId, value);
   // A risk acceptance event is about its risk alone.
   if (risk.riskId !== null && (checkId !== null || externalFindingId !== null || auditEngagementId !== null
@@ -522,6 +529,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     ...decodeTestSetting(value),
     ...decodeDueDateChange(value),
     exceptionDecision,
+    ...exceptionReason,
     ...risk,
     signInThrottle: decodeSignInThrottle(kind, value),
     restoreDrill: decodeRestoreDrill(value),
@@ -570,6 +578,35 @@ function decodeApiToken({ apiTokenName, apiTokenRefusal, customRuleId, customRul
 
 /** Exception events whose item is the decided exception's ID, on events recorded since decisions name it. */
 const exceptionDecisionKinds: ReadonlySet<string> = new Set(["check_exception_approved", "check_exception_rejected"]);
+/** Exception events that may carry a structured reason code and free-text rationale. */
+const exceptionReasonKinds: ReadonlySet<string> = new Set([
+  "check_exception_proposed",
+  "check_exception_approved",
+  "check_exception_rejected",
+]);
+
+function decodeExceptionReason(
+  kind: string,
+  { exceptionReasonCode, exceptionReason }: Record<string, unknown>,
+): Pick<ActivityEvent, "exceptionReasonCode" | "exceptionReason"> {
+  const hasCode = exceptionReasonCode !== undefined && exceptionReasonCode !== null;
+  const hasReason = exceptionReason !== undefined && exceptionReason !== null;
+  if (!exceptionReasonKinds.has(kind)) {
+    if (!hasCode && !hasReason) return { exceptionReasonCode: null, exceptionReason: null };
+    throw new Error("Invalid activity exception reason");
+  }
+  let code: RiskAcceptanceReason | null = null;
+  if (hasCode) {
+    if (typeof exceptionReasonCode !== "string" || !Object.hasOwn(riskAcceptanceReasons, exceptionReasonCode)) {
+      throw new Error("Invalid activity exception reason");
+    }
+    code = exceptionReasonCode as RiskAcceptanceReason;
+  }
+  return {
+    exceptionReasonCode: code,
+    exceptionReason: optionalText(exceptionReason),
+  };
+}
 
 function decodeExceptionDecision(kind: string, { exceptionDecision, auditItemId }: Record<string, unknown>): ExceptionDecisionDetail | null {
   if (exceptionDecision === undefined || exceptionDecision === null) return null;

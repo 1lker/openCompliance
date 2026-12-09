@@ -1566,7 +1566,7 @@ test("rejects check exception activity events with an unknown or misplaced reaso
   await mockSession(page, () => operator);
   const base = {
     ...first,
-    id: "9007199254741020",
+    id: "9007199254740994",
     kind: "check_exception_proposed",
     memberId: "invalid-exception-reason-member",
     checkId: "check-invalid-reason",

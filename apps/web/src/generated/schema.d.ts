@@ -8456,6 +8456,9 @@ export interface components {
             /** @description What the evidence request a due date change is about asks for. */
             evidenceRequestPrompt?: string | null;
             exceptionDecision?: null | components["schemas"]["ActivityExceptionDecision"];
+            /** @description Free-text rationale recorded on a check exception proposal or decision. */
+            exceptionReason?: string | null;
+            exceptionReasonCode?: null | components["schemas"]["RiskAcceptanceReason"];
             externalFindingId: string | null;
             /** @description Title of the external finding the event is about. */
             externalFindingTitle?: string | null;
