@@ -71,7 +71,7 @@ async function expectUnavailableException(page: Page, reasonPattern: RegExp) {
   await expect(page.getByRole("link", { name: "Checks", exact: true })).toHaveAttribute("aria-current", "true");
   await expect(page.getByRole("link", { name: "Documents", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Exception evidence unavailable", level: 2, exact: true })).toBeVisible();
-  await expect(page.getByText(reasonPattern)).toBeVisible();
+  await expect(page.getByRole("main").getByText(reasonPattern)).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to checks", exact: true })).toHaveAttribute("href", "/evidence");
   await expect(page.getByRole("link", { name: "Back to overview", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
