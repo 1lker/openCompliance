@@ -690,7 +690,7 @@ mod tests {
         let library = parse(SHIPPED).unwrap();
         for (framework, edition, covered, total, links) in [
             ("tr-kvkk", "6698-2024", 58, 61, 83),
-            ("tr-big-rehberi", "1.1-2026-03", 650, 661, 805),
+            ("tr-big-rehberi", "1.1-2026-03", 646, 661, 799),
             ("au-essential-eight", "2023-11-ism-2026.09.4", 126, 126, 145),
         ] {
             let pack = catalogue::find(framework, edition).unwrap();
@@ -739,6 +739,7 @@ mod tests {
         assert_eq!(
             tr_big_unmapped,
             [
+                "3.1.2.7",
                 "3.2.11.10",
                 "3.2.6.3",
                 "3.3.1.10",
@@ -746,10 +747,13 @@ mod tests {
                 "3.5.2.3",
                 "3.6.1.4",
                 "3.6.2.2",
+                "4.1.1.2",
                 "4.1.1.3",
                 "4.1.1.5",
                 "4.1.4.3",
+                "4.1.5.4",
                 "4.5.1.1",
+                "5.1.3.9",
             ],
             "tr-big-rehberi unmapped requirements"
         );
@@ -766,11 +770,85 @@ mod tests {
             ("information-transfer", "4.2.1.1"),
             ("cloud-services", "4.3.1.1"),
             ("access-control-rules", "3.1.7.9"),
+            ("privileged-access", "5.1.3.9"),
+            ("configuration-management", "3.1.2.7"),
+            ("information-classification", "4.1.1.9"),
+            ("deletion-and-disposal", "4.1.1.2"),
+            ("records-protection", "4.1.1.2"),
+            ("privacy-by-design", "4.1.5.4"),
         ] {
             let found = library.entries.iter().find(|item| item.id == entry);
             let codes = found.unwrap().codes("tr-big-rehberi", "1.1-2026-03");
             assert!(!codes.iter().any(|c| c == code), "{entry}: {code}");
         }
+        let encryption_codes = library
+            .entry("encryption")
+            .unwrap()
+            .codes("tr-big-rehberi", "1.1-2026-03");
+        assert!(
+            encryption_codes.iter().any(|c| c == "4.1.1.9"),
+            "encryption must keep tr-big-rehberi 4.1.1.9"
+        );
+    }
+
+    #[test]
+    fn ai_law_enforcement_biometric_safeguards_matches_statutory_duties() {
+        use crate::control_register::evidence_items::shipped;
+
+        let library = parse(SHIPPED).unwrap();
+        assert!(
+            library.version >= 44,
+            "expected starter library version >= 44, got {}",
+            library.version
+        );
+        let evidence = shipped::require_valid().unwrap();
+        assert!(
+            evidence.version >= 5,
+            "expected evidence item set version >= 5, got {}",
+            evidence.version
+        );
+
+        let entry = library
+            .entry("ai-law-enforcement-biometric-safeguards")
+            .unwrap();
+        let objective = entry.objective.as_str();
+        let citations = [
+            "Article 5(2)",
+            "Article 5(3)",
+            "Article 26(10)",
+            "Article 27",
+        ];
+        for citation in citations {
+            assert!(objective.contains(citation), "missing {citation}");
+        }
+        for term in ["granted beforehand", "request", "24 hours", "48 hours"] {
+            assert!(objective.contains(term), "objective missing {term}");
+        }
+        assert!(
+            !objective.contains("authorisation within statutory deadlines"),
+            "objective must state 24h/48h clocks govern requesting authorisation"
+        );
+
+        let item_id = "ai-law-enforcement-biometric-safeguards/authorisation-records";
+        let auth = evidence
+            .of_entry("ai-law-enforcement-biometric-safeguards")
+            .find(|item| item.id == item_id)
+            .unwrap()
+            .definition();
+        let description = auth.description.as_str();
+        for citation in citations {
+            assert!(description.contains(citation), "missing {citation}");
+        }
+        for term in ["granted beforehand", "requested", "24 hours", "48 hours"] {
+            assert!(
+                description.contains(term),
+                "authorisation-records missing {term}"
+            );
+        }
+        assert!(
+            !description.contains("Pre-use FRIA and EU database registration checks"),
+            "authorisation-records must not defer FRIA in urgency"
+        );
     }
 
     #[test]
@@ -1070,8 +1148,9 @@ mod tests {
         }
 
         // Fixed digests of all 136 starter controls and their shipped evidence items from library
-        // v37 on main. Any edit to a v37 control's title, objective, scope, review interval,
-        // automated rule, non-A7 evidence type, or shipped evidence items fails this check.
+        // v37 on main (with ai-law-enforcement-biometric-safeguards updated for IAN-539). Any
+        // edit to a v37 control's title, objective, scope, review interval, automated rule,
+        // non-A7 evidence type, or shipped evidence items fails this check.
         const V37_TEXT_PINS: [(&str, &str, &str); 136] = [
             (
                 "program-scope-and-context",
@@ -1525,8 +1604,8 @@ mod tests {
             ),
             (
                 "ai-law-enforcement-biometric-safeguards",
-                "f9ad35d0dd57e27b91cbe6e8d8b9fe1bab24ba6cc82939bec61f3dbeaf2a910d",
-                "4f69753303dcae180effc81e15f0ad24e4c9ee261b75fd3871a88d583c7ba3c1",
+                "51558b352fedf2b111cbbe92046ef10d1fc3170f8316406d143170c1910beff6",
+                "5159b84e1701fdb1cee6eaa6a18e20075ce17030299638101312e5c7cb576bc1",
             ),
             (
                 "ai-risk-classification",
