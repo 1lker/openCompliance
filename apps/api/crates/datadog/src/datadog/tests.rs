@@ -1196,7 +1196,7 @@ fn portable_export_caps_large_scoped_archive_queries_and_long_index_names_within
 
     // (c) Defensive compact-facts fallback guarantees `portable::fits` even when `keeping(0)`
     // exceeds 64 KiB, preserving judged inputs and offline replay.
-    let wide_target = "t".repeat(29_500);
+    let wide_target = "t".repeat(60_000);
     let compact_check = result(
         WORKSPACE,
         "datadoghq.com",
@@ -1655,8 +1655,8 @@ async fn partial_401_and_ratelimit_reset_header_edge_cases() {
     let config = Config::fixture_with_backoff(
         WORKSPACE,
         server.origin.clone(),
-        api_file,
-        app_file,
+        api_file.clone(),
+        app_file.clone(),
         Duration::from_millis(20),
     );
     let settings = settings_with(Some(90));
@@ -1675,7 +1675,13 @@ async fn partial_401_and_ratelimit_reset_header_edge_cases() {
     assert_eq!(partial_401.failure, None);
     assert_eq!(partial_401.health.state, HealthState::Revoked);
     assert_eq!(partial_401.health.reason, None);
-    assert!(partial_401.receipt.assessment.missing_permissions.is_empty());
+    assert!(
+        partial_401
+            .receipt
+            .assessment
+            .missing_permissions
+            .is_empty()
+    );
     assert_eq!(
         partial_401.receipt.inputs.archives_error,
         Some(SourceError::Authentication)
@@ -1686,8 +1692,16 @@ async fn partial_401_and_ratelimit_reset_header_edge_cases() {
     );
 
     // `X-RateLimit-Reset: 0` falls back to exponential backoff (does not spin at 0ms) and recovers.
-    server.serve_passing();
-    server.set(
+    let zero_reset_server = FakeDatadog::start().await;
+    let zero_reset_config = Config::fixture_with_backoff(
+        WORKSPACE,
+        zero_reset_server.origin.clone(),
+        api_file.clone(),
+        app_file.clone(),
+        Duration::from_millis(20),
+    );
+    zero_reset_server.serve_passing();
+    zero_reset_server.set(
         INDEXES_PATH,
         vec![
             Page::json_status(
@@ -1701,7 +1715,13 @@ async fn partial_401_and_ratelimit_reset_header_edge_cases() {
         ],
     );
     let backoff_start = Instant::now();
-    let zero_reset = observe(&config, &settings, Instant::now() + Duration::from_secs(5)).await;
+    let zero_reset = observe(
+        &zero_reset_config,
+        &settings,
+        Instant::now() + Duration::from_secs(5),
+    )
+    .await;
+    assert_eq!(zero_reset_server.hits(INDEXES_PATH), 2);
     assert_eq!(zero_reset.receipt.assessment.outcome, Outcome::Passed);
     assert!(
         backoff_start.elapsed() >= Duration::from_millis(15),
@@ -1709,15 +1729,29 @@ async fn partial_401_and_ratelimit_reset_header_edge_cases() {
     );
 
     // `X-RateLimit-Reset: 999999` exceeds the run deadline and returns RateLimited immediately.
-    server.serve_passing();
+    let huge_reset_server = FakeDatadog::start().await;
+    let huge_reset_config = Config::fixture_with_backoff(
+        WORKSPACE,
+        huge_reset_server.origin.clone(),
+        api_file,
+        app_file,
+        Duration::from_millis(20),
+    );
+    huge_reset_server.serve_passing();
     let huge_reset_page = Page::json_status(
         StatusCode::TOO_MANY_REQUESTS,
         json!({ "errors": ["Rate limit exceeded"] }),
     )
     .header("X-RateLimit-Reset", "999999");
-    server.set(INDEXES_PATH, vec![huge_reset_page]);
+    huge_reset_server.set(INDEXES_PATH, vec![huge_reset_page]);
     let huge_start = Instant::now();
-    let huge_reset = observe(&config, &settings, Instant::now() + Duration::from_secs(10)).await;
+    let huge_reset = observe(
+        &huge_reset_config,
+        &settings,
+        Instant::now() + Duration::from_secs(10),
+    )
+    .await;
+    assert_eq!(huge_reset_server.hits(INDEXES_PATH), 1);
     assert!(
         huge_start.elapsed() < Duration::from_secs(2),
         "must not sleep past deadline on X-RateLimit-Reset: 999999"
