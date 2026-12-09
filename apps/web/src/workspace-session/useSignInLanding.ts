@@ -42,8 +42,8 @@ export function oidcReturnTo(requested: string, unknownHref?: string): string | 
 /**
  * Where a person lands when the first session read shows who they are: their role's start screen
  * (`roleStartView`) instead of an Overview that is not about their work. It applies right after a sign-in
- * on the Overview, and on the bare home path to a role that cannot see the Overview; a link to a specific
- * view keeps that view.
+ * on the Overview, and when a role that cannot see the Overview opens `/` or `/overview`; a link to a
+ * specific view keeps that view.
  *
  * The landing is decided from that first session read, before any Overview is read, and the start view
  * takes that read as its own instead of asking for the session again.
@@ -82,7 +82,7 @@ export function useSignInLanding({
     const requested = searchRef.current;
     const landing = afterSignIn
       ? signInOpensStart(requested)
-      : requested === "" && isRoleRestricted(admitted, "overview");
+      : signInOpensStart(requested) && isRoleRestricted(admitted, "overview");
     const start = roleStartView(admitted);
     if (!landing || start === "overview") return false;
     landedAttemptRef.current = attempt;

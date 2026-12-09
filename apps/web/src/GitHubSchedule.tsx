@@ -12,8 +12,10 @@ import { CollectionCoverageText } from "./collection-coverage/CollectionCoverage
 import { isCoverageLag, RUN_REASONS } from "./collection-coverage/coverageText";
 import { decodeRollUp } from "./github-connection/repositories";
 import GitHubWindow from "./GitHubWindow";
+import { useHomeRead } from "./home/homeReads";
 import ScheduleDrawer, { DEFAULT_INTERVAL_HOURS, isInterval } from "./github-schedule/ScheduleDrawer";
 import { DateText } from "./ui/DateText";
+import { useActionToast } from "./ui/feedback";
 import { Actions, ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, Region, RowWithAction } from "./ui/layout";
 import { ConnectionSkeletonBody, PendingBox } from "./ui/states/PageSkeleton";
 import "./ui/icons";
@@ -178,6 +180,7 @@ export default function GitHubSchedule({
   const [busy, setBusy] = useState<Action>();
   const [initialError, setInitialError] = useState(false);
   const [error, setError] = useState("");
+  const toast = useActionToast();
   const [attempt, setAttempt] = useState(0);
   const [older, setOlder] = useState(false);
   const [backfill, setBackfill] = useState<Run>();
@@ -293,12 +296,22 @@ export default function GitHubSchedule({
       if (isAuthError(failure)) {
         if ((await revalidateAccess(failure, signal, "action")) || signal.aborted) return;
       }
-      setError(update ? "Could not update the schedule. Try again." : "Could not load runs. Try again.");
+      const message = update ? "Could not update the schedule. Try again." : "Could not load runs. Try again.";
+      // The drawer shows a failed save beside its field; a failed disable or run page has no form open, so it is a toast.
+      if (action === "save") setError(message);
+      else toast.failed(message, { retry: () => void run(action) });
     } finally {
       pending.current = false;
       if (!signal.aborted) setBusy(undefined);
     }
   }
+
+  // A failed first read is the page's one banner; its Retry reads the schedule again.
+  const retryInitial = useCallback(() => {
+    setInitialError(false);
+    setAttempt((current) => current + 1);
+  }, []);
+  useHomeRead("githubSchedule", { failed: !summary && initialError, hasResult: false, retry: retryInitial });
 
   // Without a GitHub connection there is nothing to schedule yet; the GitHub connection page says how to set it up.
   if (summary && !summary.configured && !summary.schedule) return null;
@@ -366,21 +379,7 @@ export default function GitHubSchedule({
     >
       {!summary ? (
         initialError ? (
-          <Banner
-            status="error"
-            title={<Heading level={3}>Could not load the GitHub schedule</Heading>}
-            role="alert"
-            endContent={
-              <Button
-                label="Retry"
-                variant="secondary"
-                onClick={() => {
-                  setInitialError(false);
-                  setAttempt((current) => current + 1);
-                }}
-              />
-            }
-          />
+          <Text color="secondary">Not available</Text>
         ) : (
           <PendingBox label="Loading GitHub schedule">
             <ConnectionSkeletonBody />
@@ -425,9 +424,6 @@ export default function GitHubSchedule({
                 </MetadataListItem>
               )}
             </Facts>
-          )}
-          {error && !editing && (
-            <Banner status="error" role="alert" title={<Heading level={3}>{error}</Heading>} />
           )}
           {canBackfill && backfill && backfillSignal && (
             <ContentStack>

@@ -347,22 +347,16 @@ test("the Evidence list and Home recent checks say a check was self-reported", a
   await expect(table.getByRole("row").filter({ has: connectorLinkSpec })).not.toContainText("Self-reported");
 });
 
-test("operator Home Recent checks puts Self-reported in a pushed custom-rule link's accessible name, and not on a connector check", async ({ page }) => {
+test("demo operator Home Recent checks puts Self-reported in a pushed custom-rule link's accessible name, and not on a connector check", async ({ page }) => {
+  const demoOperator: WorkspaceAccess = { ...operator, workspaceId: "demo" };
   const passed = { ...scripted, status: "passed" } satisfies Check;
   const checks = [summaryOf(passed), summaryOf(connector)];
-  const none = { total: 0, items: [], nextCursor: null };
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
-  await signIn(page, operator);
+  await signIn(page, demoOperator);
   await page.route("**/api/overview", (route) => route.fulfill({
     json: {
-      access: operator, total: 2, passed: 2, failed: 0, insufficientEvidence: 0, repositoryCount: 1, tenantCount: 0,
+      access: demoOperator, total: 2, passed: 2, failed: 0, insufficientEvidence: 0, repositoryCount: 1, tenantCount: 0,
       latestCheckedAt: passed.checkedAt, recentChecks: checks,
-    },
-  }));
-  await page.route("**/api/my-work", (route) => route.fulfill({
-    json: {
-      access: operator, asOf: "2026-12-06T09:00:00Z", dueSoonDays: 7, asked: ["failed_check"],
-      groups: { overdue: none, dueSoon: none, upcoming: none, waiting: none, noDate: none },
     },
   }));
 
