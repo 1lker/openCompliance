@@ -1008,11 +1008,25 @@ async fn overview_returns_nearest_open_audit_milestone_and_ignores_closed_or_rev
     .await
     .unwrap();
     let invited_reviewer = sign_in(&app, &pool, &workspace, "auditor", Role::Reviewer, None).await;
-    let uninvited_reviewer =
-        sign_in(&app, &pool, &workspace, "other-auditor", Role::Reviewer, None).await;
+    let uninvited_reviewer = sign_in(
+        &app,
+        &pool,
+        &workspace,
+        "other-auditor",
+        Role::Reviewer,
+        None,
+    )
+    .await;
     let tester = sign_in(&app, &pool, &workspace, "tester", Role::Tester, None).await;
-    let _foreign_operator =
-        sign_in(&app, &pool, &other_workspace, "operator", Role::Operator, None).await;
+    let _foreign_operator = sign_in(
+        &app,
+        &pool,
+        &other_workspace,
+        "operator",
+        Role::Operator,
+        None,
+    )
+    .await;
 
     let today: chrono::NaiveDate = sqlx::query_scalar("SELECT (now() AT TIME ZONE 'UTC')::date")
         .fetch_one(&pool)
@@ -1198,7 +1212,10 @@ async fn overview_returns_nearest_open_audit_milestone_and_ignores_closed_or_rev
         })
     );
     let (_, rev_still_fieldwork) = get(&app, "/api/overview", Some(&invited_reviewer)).await;
-    assert_eq!(rev_still_fieldwork["nextAuditMilestone"], expected_fieldwork);
+    assert_eq!(
+        rev_still_fieldwork["nextAuditMilestone"],
+        expected_fieldwork
+    );
 
     // 6. Completing pit_id shifts operator to an in-progress operating period's period_ends, then
     // to access_starts, and finally back to absent once all open engagements are closed/revoked.
@@ -1297,5 +1314,8 @@ async fn overview_returns_nearest_open_audit_milestone_and_ignores_closed_or_rev
     );
     let (status, demo_overview) = get(&demo, "/api/overview", None).await;
     assert_eq!(status, StatusCode::OK, "{demo_overview}");
-    assert!(demo_overview.get("nextAuditMilestone").is_none(), "{demo_overview}");
+    assert!(
+        demo_overview.get("nextAuditMilestone").is_none(),
+        "{demo_overview}"
+    );
 }
