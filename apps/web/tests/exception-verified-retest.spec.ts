@@ -185,9 +185,11 @@ test("the action of an incomplete retest lookup shows its whole label on a narro
   const clipped = await action.evaluate((button) => [button, ...button.querySelectorAll("*")]
     .filter((node) => node.scrollWidth > node.clientWidth).length);
   expect(clipped).toBe(0);
-  const box = (await action.boundingBox())!;
-  expect(box.x).toBeGreaterThanOrEqual(0);
-  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  // The drawer slides in, so the action settles inside the window once the slide ends.
+  await expect.poll(async () => {
+    const box = (await action.boundingBox())!;
+    return box.x >= 0 && box.x + box.width <= page.viewportSize()!.width;
+  }).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
