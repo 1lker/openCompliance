@@ -1531,6 +1531,8 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   const addRecipientsPayloads: Schemas["AddPolicyRoundRecipients"][] = [];
   let failCreateGroupConflictOnce = true;
   let failEndExclusionConflictOnce = true;
+  let failDirPeopleSearchOnce = false;
+  let failAssignPeopleSearchOnce = false;
   let holdAssignSubmit = false;
   let holdSettingsSubmit = false;
   let assignReleaseResolve: () => void = () => {};
@@ -1577,6 +1579,14 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
     const before = url.searchParams.get("before");
     const active = url.searchParams.get("active");
     peopleQueries.push({ q, before, active });
+    if (q === "Omar" && active === null && failDirPeopleSearchOnce) {
+      failDirPeopleSearchOnce = false;
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    if (q === "Omar" && active === "true" && failAssignPeopleSearchOnce) {
+      failAssignPeopleSearchOnce = false;
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
     if (q) {
       const needle = q.toLowerCase();
       const matched = allPeople.filter(
@@ -1762,12 +1772,18 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   await expect(dirDrawer).toContainText("Omar Farooq");
   expect(peopleQueries.some((entry) => entry.before === "502")).toBe(true);
 
+  peopleQueries.length = 0;
+  failDirPeopleSearchOnce = true;
   const dirPeopleSearch = dirDrawer.getByRole("searchbox", { name: "Search people", exact: true });
   await dirPeopleSearch.fill("Omar");
+  await expect(dirDrawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(dirPeopleSearch).toBeFocused();
+  await dirDrawer.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(dirDrawer).toContainText("Omar Farooq");
   await expect(dirDrawer).not.toContainText("Marco Alvarez");
-  await expect(dirPeopleSearch).toBeFocused();
-  expect(peopleQueries.some((entry) => entry.q === "Omar")).toBe(true);
+  const dirOmarQueries = peopleQueries.filter((entry) => entry.active === null && entry.q === "Omar");
+  expect(dirOmarQueries).toHaveLength(2);
+  expect(dirOmarQueries.every((entry) => entry.before === null)).toBe(true);
 
   // Exclusions tab pages via cursor and rotates requestId on 409 request_id_reused for End exclusion.
   await dirDrawer.getByRole("button", { name: "Exclusions", exact: true }).click();
@@ -1811,10 +1827,21 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   await page.getByRole("option", { name: /Marco Alvarez/ }).click();
   await page.keyboard.press("Escape");
 
+  await expect(assignDrawer.getByRole("button", { name: "Load more people", exact: true })).toBeVisible();
+  peopleQueries.length = 0;
+  failAssignPeopleSearchOnce = true;
   const assignPeopleSearch = assignDrawer.getByRole("searchbox", { name: /^Search directory people/ });
   await assignPeopleSearch.fill("Omar");
-  await expect.poll(() => peopleQueries.some((entry) => entry.active === "true" && entry.q === "Omar")).toBe(true);
+  await expect(assignDrawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(assignDrawer.getByRole("button", { name: "Load more people", exact: true })).toHaveCount(0);
   await expect(assignPeopleSearch).toBeFocused();
+  await assignDrawer.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect.poll(
+    () => peopleQueries.filter((entry) => entry.active === "true" && entry.q === "Omar").length,
+  ).toBe(2);
+  const assignOmarQueries = peopleQueries.filter((entry) => entry.active === "true" && entry.q === "Omar");
+  expect(assignOmarQueries.every((entry) => entry.before === null)).toBe(true);
+  await expect(assignDrawer.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
 
   await assignDrawer.getByRole("button", { name: /^People/ }).click();
   await page.getByRole("option", { name: /Omar Farooq/ }).click();

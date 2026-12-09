@@ -102,6 +102,7 @@ export function useAudiencePeoplePicker({
       setSearchQuery("");
       setHasLoaded(false);
       setHasMultiplePages(false);
+      setLoadedById(new Map());
       setPeople([]);
       setNextBefore(null);
       return undefined;
@@ -112,6 +113,8 @@ export function useAudiencePeoplePicker({
     moreAbortRef.current = null;
     const controller = new AbortController();
     fetchAbortRef.current = controller;
+    setPeople([]);
+    setNextBefore(null);
     setLoading(true);
     setLoadingMore(false);
     setError("");

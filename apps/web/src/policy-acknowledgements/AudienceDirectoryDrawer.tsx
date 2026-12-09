@@ -147,6 +147,22 @@ export default function AudienceDirectoryDrawer({
   const groupsAbortRef = useRef<AbortController | null>(null);
   const peopleAbortRef = useRef<AbortController | null>(null);
   const exclusionsAbortRef = useRef<AbortController | null>(null);
+  const lastGroupsRequestRef = useRef<{
+    before: string | null;
+    targetPage: number;
+    nextCursors: Array<string | null>;
+  }>({ before: null, targetPage: 1, nextCursors: [null] });
+  const lastPeopleRequestRef = useRef<{
+    query: string;
+    before: string | null;
+    targetPage: number;
+    nextCursors: Array<string | null>;
+  }>({ query: "", before: null, targetPage: 1, nextCursors: [null] });
+  const lastExclusionsRequestRef = useRef<{
+    before: string | null;
+    targetPage: number;
+    nextCursors: Array<string | null>;
+  }>({ before: null, targetPage: 1, nextCursors: [null] });
   const mutationAbortRef = useRef<AbortController | null>(null);
   const syncRequestIdRef = useRef<string | undefined>(undefined);
   const endExclusionRequestRef = useRef<{ key: string; id: string } | undefined>(undefined);
@@ -187,6 +203,7 @@ export default function AudienceDirectoryDrawer({
 
   const loadGroupsPage = useCallback(
     (before: string | null = null, targetPage = 1, nextCursors: Array<string | null> = [null]) => {
+      lastGroupsRequestRef.current = { before, targetPage, nextCursors: [...nextCursors] };
       groupsAbortRef.current?.abort();
       const controller = new AbortController();
       groupsAbortRef.current = controller;
@@ -220,6 +237,7 @@ export default function AudienceDirectoryDrawer({
 
   const loadPeoplePage = useCallback(
     (query: string, before: string | null = null, targetPage = 1, nextCursors: Array<string | null> = [null]) => {
+      lastPeopleRequestRef.current = { query, before, targetPage, nextCursors: [...nextCursors] };
       peopleAbortRef.current?.abort();
       const controller = new AbortController();
       peopleAbortRef.current = controller;
@@ -257,6 +275,7 @@ export default function AudienceDirectoryDrawer({
 
   const loadExclusionsPage = useCallback(
     (before: string | null = null, targetPage = 1, nextCursors: Array<string | null> = [null]) => {
+      lastExclusionsRequestRef.current = { before, targetPage, nextCursors: [...nextCursors] };
       exclusionsAbortRef.current?.abort();
       const controller = new AbortController();
       exclusionsAbortRef.current = controller;
@@ -359,6 +378,9 @@ export default function AudienceDirectoryDrawer({
       setExclusionsCursors([null]);
       setExclusionsNextBefore(null);
       setExclusionsError("");
+      lastGroupsRequestRef.current = { before: null, targetPage: 1, nextCursors: [null] };
+      lastPeopleRequestRef.current = { query: "", before: null, targetPage: 1, nextCursors: [null] };
+      lastExclusionsRequestRef.current = { before: null, targetPage: 1, nextCursors: [null] };
       return undefined;
     }
     setGroupsHasLoaded(false);
@@ -373,6 +395,9 @@ export default function AudienceDirectoryDrawer({
 
   useEffect(() => {
     if (!isOpen) return undefined;
+    setPeoplePage(1);
+    setPeopleCursors([null]);
+    setPeopleNextBefore(null);
     loadPeoplePage(trimmedPeopleQuery, null, 1, [null]);
     return () => peopleAbortRef.current?.abort();
   }, [isOpen, loadPeoplePage, trimmedPeopleQuery]);
@@ -857,7 +882,10 @@ export default function AudienceDirectoryDrawer({
                     <Button
                       label="Retry"
                       variant="secondary"
-                      onClick={() => loadGroupsPage(groupsCursors[groupsPage - 1] ?? null, groupsPage, groupsCursors)}
+                      onClick={() => {
+                        const last = lastGroupsRequestRef.current;
+                        loadGroupsPage(last.before, last.targetPage, last.nextCursors);
+                      }}
                     />
                   }
                 />
@@ -1007,14 +1035,10 @@ export default function AudienceDirectoryDrawer({
                     <Button
                       label="Retry"
                       variant="secondary"
-                      onClick={() =>
-                        loadPeoplePage(
-                          trimmedPeopleQuery,
-                          peopleCursors[peoplePage - 1] ?? null,
-                          peoplePage,
-                          peopleCursors,
-                        )
-                      }
+                      onClick={() => {
+                        const last = lastPeopleRequestRef.current;
+                        loadPeoplePage(last.query, last.before, last.targetPage, last.nextCursors);
+                      }}
                     />
                   }
                 />
@@ -1122,13 +1146,10 @@ export default function AudienceDirectoryDrawer({
                     <Button
                       label="Retry"
                       variant="secondary"
-                      onClick={() =>
-                        loadExclusionsPage(
-                          exclusionsCursors[exclusionsPage - 1] ?? null,
-                          exclusionsPage,
-                          exclusionsCursors,
-                        )
-                      }
+                      onClick={() => {
+                        const last = lastExclusionsRequestRef.current;
+                        loadExclusionsPage(last.before, last.targetPage, last.nextCursors);
+                      }}
                     />
                   }
                 />

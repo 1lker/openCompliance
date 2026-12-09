@@ -209,7 +209,7 @@ export default function AudiencePicker({
     onPeopleSearchChange && (peopleHasMultiplePages || peopleHasMore || peopleSearchQuery.length > 0),
   );
   const peopleBusy = isLoading || peopleLoading;
-  const allowSelectAllPeople = !peopleBusy && !peopleHasMore && peopleSearchQuery.trim() === "";
+  const allowSelectAllPeople = !peopleBusy && !peopleError && !peopleHasMore && peopleSearchQuery.trim() === "";
 
   return (
     <ContentStack>

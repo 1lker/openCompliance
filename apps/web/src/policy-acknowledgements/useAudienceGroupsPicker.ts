@@ -87,6 +87,7 @@ export function useAudienceGroupsPicker({
       setError("");
       setFailedAction(null);
       setHasLoaded(false);
+      setLoadedById(new Map());
       setGroups([]);
       setNextBefore(null);
       return undefined;
@@ -97,6 +98,8 @@ export function useAudienceGroupsPicker({
     moreAbortRef.current = null;
     const controller = new AbortController();
     fetchAbortRef.current = controller;
+    setGroups([]);
+    setNextBefore(null);
     setLoading(true);
     setLoadingMore(false);
     setError("");
