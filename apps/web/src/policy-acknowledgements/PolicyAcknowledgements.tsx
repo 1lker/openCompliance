@@ -1628,8 +1628,13 @@ export default function PolicyAcknowledgements({
                     value: (
                       <TightStack>
                         <Text as="span" hasTabularNumbers>
-                          Round {activeRound.roundNumber} · Revision {activeRound.revision} · Due{" "}
-                          <DateText value={activeRound.dueOn} />
+                          Round {activeRound.roundNumber} · Revision {activeRound.revision}
+                          {!(roundDueInPast && counts.overdue > 0) && (
+                            <>
+                              {" · Due "}
+                              <DateText value={activeRound.dueOn} />
+                            </>
+                          )}
                         </Text>
                         {activeRound.nextRenewalOn && (
                           <Text type="supporting" color="secondary">

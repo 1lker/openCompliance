@@ -27,7 +27,6 @@ import {
   ContentStack,
   FilterBar,
   InlineFacts,
-  InlineRow,
   ItemLines,
   Rows,
   TightStack,
@@ -37,7 +36,7 @@ import { FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
-import { Person } from "../ui/Person";
+import { INACTIVE_PERSON_LABEL, Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
@@ -888,18 +887,23 @@ export default function AudienceDirectoryDrawer({
                     />
                   ) : (
                     <Rows aria-label="Audience groups">
-                      {groups.map((group) => (
-                        <ListItem
-                          key={group.id}
-                          label={
-                            <InlineRow justify="between">
+                      {groups.map((group) => {
+                        const activeMembers = group.members.filter((member) => member.active);
+                        const inactiveMembers = group.members.filter((member) => !member.active);
+                        return (
+                          <ListItem
+                            key={group.id}
+                            align="start"
+                            label={
                               <TightStack>
                                 <Text weight="semibold">{group.name}</Text>
                                 <Text type="supporting" color="secondary" hasTabularNumbers>
-                                  {group.memberCount} {group.memberCount === 1 ? "member" : "members"}
+                                  {group.memberCount} active {group.memberCount === 1 ? "member" : "members"}
                                   {group.description ? ` · ${group.description}` : ""}
                                 </Text>
                               </TightStack>
+                            }
+                            endContent={
                               <Button
                                 ref={(element) => {
                                   if (element) groupAddBtnsRef.current.set(group.id, element);
@@ -910,28 +914,44 @@ export default function AudienceDirectoryDrawer({
                                 isDisabled={actionBusy}
                                 onClick={() => openAddMembers(group)}
                               />
-                            </InlineRow>
-                          }
-                          description={
-                            group.members.length > 0 ? (
-                              <TokenList aria-label={`Members of ${group.name}`}>
-                                {group.members.map((member) => (
-                                  <Token
-                                    key={member.personId}
-                                    label={member.displayName}
-                                    isDisabled={actionBusy}
-                                    onRemove={() =>
-                                      void handleRemoveGroupMember(group, member.personId, member.displayName)
-                                    }
-                                  />
-                                ))}
-                              </TokenList>
-                            ) : (
-                              <Text color="secondary">No active members in this group.</Text>
-                            )
-                          }
-                        />
-                      ))}
+                            }
+                            description={
+                              <TightStack>
+                                {activeMembers.length > 0 ? (
+                                  <TokenList aria-label={`Active members of ${group.name}`}>
+                                    {activeMembers.map((member) => (
+                                      <Token
+                                        key={member.personId}
+                                        label={member.displayName}
+                                        isDisabled={actionBusy}
+                                        onRemove={() =>
+                                          void handleRemoveGroupMember(group, member.personId, member.displayName)
+                                        }
+                                      />
+                                    ))}
+                                  </TokenList>
+                                ) : (
+                                  <Text color="secondary">No active members in this group.</Text>
+                                )}
+                                {inactiveMembers.length > 0 && (
+                                  <TokenList aria-label={`Former members of ${group.name}`}>
+                                    {inactiveMembers.map((member) => (
+                                      <Token
+                                        key={member.personId}
+                                        label={`${member.displayName} · ${INACTIVE_PERSON_LABEL}`}
+                                        isDisabled={actionBusy}
+                                        onRemove={() =>
+                                          void handleRemoveGroupMember(group, member.personId, member.displayName)
+                                        }
+                                      />
+                                    ))}
+                                  </TokenList>
+                                )}
+                              </TightStack>
+                            }
+                          />
+                        );
+                      })}
                     </Rows>
                   )}
                   {(groupsPage > 1 || groupsNextBefore !== null) && (
@@ -1016,31 +1036,32 @@ export default function AudienceDirectoryDrawer({
                       {people.map((person) => (
                         <ListItem
                           key={person.id}
+                          align="start"
                           label={
-                            <InlineRow justify="between">
-                              <Person
-                                person={{ id: person.memberId ?? person.id, displayName: person.displayName, active: person.active }}
-                                secondary={[person.email, person.department].filter(Boolean).join(" · ") || undefined}
+                            <Person
+                              person={{ id: person.memberId ?? person.id, displayName: person.displayName, active: person.active }}
+                              secondary={[person.email, person.department].filter(Boolean).join(" · ") || undefined}
+                            />
+                          }
+                          endContent={
+                            person.active ? (
+                              <MoreMenu
+                                ref={(element) => {
+                                  if (element) personMenuBtnsRef.current.set(person.id, element);
+                                  else personMenuBtnsRef.current.delete(person.id);
+                                }}
+                                label={`Actions for ${person.displayName}`}
+                                alignment="end"
+                                isDisabled={actionBusy}
+                                items={[
+                                  {
+                                    label: "Mark left",
+                                    variant: "destructive",
+                                    onClick: () => openMarkLeft(person),
+                                  },
+                                ]}
                               />
-                              {person.active && (
-                                <MoreMenu
-                                  ref={(element) => {
-                                    if (element) personMenuBtnsRef.current.set(person.id, element);
-                                    else personMenuBtnsRef.current.delete(person.id);
-                                  }}
-                                  label={`Actions for ${person.displayName}`}
-                                  alignment="end"
-                                  isDisabled={actionBusy}
-                                  items={[
-                                    {
-                                      label: "Mark left",
-                                      variant: "destructive",
-                                      onClick: () => openMarkLeft(person),
-                                    },
-                                  ]}
-                                />
-                              )}
-                            </InlineRow>
+                            ) : undefined
                           }
                           description={
                             <ItemLines>
@@ -1140,21 +1161,22 @@ export default function AudienceDirectoryDrawer({
                       {exclusions.map((exclusion) => (
                         <ListItem
                           key={exclusion.id}
+                          align="start"
                           label={
-                            <InlineRow justify="between">
-                              <Person
-                                person={{ id: exclusion.memberId ?? exclusion.personId, displayName: exclusion.personDisplayName }}
-                                secondary={exclusion.policyTitle ? `Policy: ${exclusion.policyTitle}` : "All policies"}
+                            <Person
+                              person={{ id: exclusion.memberId ?? exclusion.personId, displayName: exclusion.personDisplayName }}
+                              secondary={exclusion.policyTitle ? `Policy: ${exclusion.policyTitle}` : "All policies"}
+                            />
+                          }
+                          endContent={
+                            exclusion.active ? (
+                              <Button
+                                label="End exclusion"
+                                variant="ghost"
+                                isDisabled={actionBusy}
+                                onClick={() => void handleEndExclusion(exclusion)}
                               />
-                              {exclusion.active && (
-                                <Button
-                                  label="End exclusion"
-                                  variant="ghost"
-                                  isDisabled={actionBusy}
-                                  onClick={() => void handleEndExclusion(exclusion)}
-                                />
-                              )}
-                            </InlineRow>
+                            ) : undefined
                           }
                           description={
                             <ItemLines
