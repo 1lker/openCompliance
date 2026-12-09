@@ -1660,7 +1660,7 @@ fn ado_users_linked_covers_every_account_user_status_and_empty_principal() {
     );
 
     // Legacy JudgedUsersLinked JSON without `hrConflictingProviders` still deserializes and replays.
-    let mut legacy_json = serde_json::to_value(&judged_no_hr).unwrap();
+    let legacy_json = serde_json::to_value(&judged_no_hr).unwrap();
     assert!(legacy_json.get("hrConflictingProviders").is_none());
     let restored_legacy: rules::JudgedUsersLinked =
         serde_json::from_value(legacy_json.clone()).unwrap();
@@ -1710,8 +1710,6 @@ fn ado_users_linked_covers_every_account_user_status_and_empty_principal() {
             .iter()
             .any(|o| o.detail.contains("BambooHR and Deel") && o.detail.contains("Disconnect"))
     );
-    // Avoid unused mut warning when inspecting legacy_json.
-    let _ = &mut legacy_json;
 }
 
 #[test]

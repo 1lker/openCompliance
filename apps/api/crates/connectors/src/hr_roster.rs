@@ -150,9 +150,6 @@ impl Roster {
     }
 }
 
-/// All HR connectors that can publish a workspace people roster.
-pub const HR_PROVIDERS: [Provider; 3] = [Provider::Rippling, Provider::Bamboohr, Provider::Deel];
-
 /// Human-readable display name for an HR roster provider.
 pub fn source_name(provider: Provider) -> &'static str {
     match provider {
@@ -244,11 +241,6 @@ impl Latest {
             Self::One(recorded) => (Some(recorded), Vec::new()),
             Self::Multiple(providers) => (None, providers),
         }
-    }
-
-    /// Borrows this result as a [`LatestRef`].
-    pub fn as_latest_ref(&self) -> LatestRef<'_> {
-        LatestRef::from(self)
     }
 }
 

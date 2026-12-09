@@ -48,7 +48,7 @@ pub fn hr_workspace_conflicts<'a>(
 
 /// Refuses configuring two or more HR connectors for the same workspace. Different workspaces in
 /// the same deployment may each configure one HR connector.
-pub fn validate_single_hr_source(
+fn validate_single_hr_source(
     rippling_ws: Option<&str>,
     bamboohr_ws: Option<&str>,
     deel_ws: Option<&str>,
@@ -77,7 +77,7 @@ pub fn validate_single_hr_source(
 
 /// Loads Rippling, BambooHR, and Deel configurations using `read` and refuses startup whenever
 /// two or more HR connectors target the same workspace.
-pub fn load_hr_connectors_with(
+fn load_hr_connectors_with(
     policy: &access::AccessPolicy,
     oidc_configured: bool,
     read: impl Fn(&str) -> Option<String>,
