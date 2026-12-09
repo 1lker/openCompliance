@@ -78,7 +78,7 @@ mod tests {
             Some(Duration::ZERO)
         );
         assert_eq!(
-            retry_after("Thursday, 01-Jan-99 00:00:00 GMT", now),
+            retry_after("Friday, 01-Jan-99 00:00:00 GMT", now),
             Some(Duration::ZERO)
         );
         for unreadable in ["", "   ", "-5", "not-a-date", "99999999999999999999999"] {
