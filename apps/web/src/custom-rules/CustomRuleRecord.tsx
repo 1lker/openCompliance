@@ -2,6 +2,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
@@ -89,12 +90,25 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
     </Breadcrumbs>
   );
 
-  // Out of scope (the rule is gone or hidden, or the session changed): nothing read before stays shown.
+  // Out of scope (the rule is gone or hidden, or the reply was unreadable or mismatched): nothing read before stays shown.
   if (detail.unavailable) {
+    if (detail.notFound) {
+      return (
+        <Page type="record" title="Custom rule" breadcrumbs={crumbs("Custom rule")}>
+          <EmptyState title="Custom rule unavailable" description="This rule is not in the catalog for your workspace." headingLevel={2}
+            actions={<Link href={testHref()} hasUnderline>Back to tests</Link>} />
+        </Page>
+      );
+    }
     return (
       <Page type="record" title="Custom rule" breadcrumbs={crumbs("Custom rule")}>
-        <EmptyState title="Custom rule unavailable" description="This rule is not in the catalog for your workspace." headingLevel={2}
-          actions={<Link href={testHref()} hasUnderline>Back to tests</Link>} />
+        <Banner
+          status="warning"
+          role="alert"
+          title={<Heading level={2}>Custom rule unavailable</Heading>}
+          description="Could not confirm access to this custom rule in this workspace."
+          endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+        />
       </Page>
     );
   }

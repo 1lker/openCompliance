@@ -52,7 +52,7 @@ function catalog(access: WorkspaceAccess): Catalog {
   return { access, entries: [], unknown: [] };
 }
 
-type Answer = { status: number; json: unknown };
+type Answer = { status?: number; json?: unknown; contentType?: string; body?: string };
 
 /**
  * The catalog's custom rules (`pageSize` a page, by identifier, filtered by `search`), the definitions the token
@@ -427,18 +427,20 @@ test("a search that is loading or failed counts the rules still shown, never as 
   await expect(count).toHaveText("3 rules");
 });
 
-test("custom rules read for another session are not shown, and the session is read again", async ({ page }) => {
+test("custom rules read for another session withdraw what was shown and wait for manual access recheck", async ({ page }) => {
+  await page.clock.install();
   let sessionReads = 0;
+  let catalogAttempts = 0;
+  let foreign = false;
   await page.route("**/api/session", (route) => {
     sessionReads += 1;
     return route.fulfill({ json: operator });
   });
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await mockCatalog(page, operator, [reported, stale, reviewed], { pageSize: 2 });
-  let foreign = 0;
   await page.route(/\/api\/test-catalog\/custom-rules(?:\?|$)/, (route) => {
-    if (foreign !== 1) return route.fallback();
-    foreign += 1;
+    catalogAttempts += 1;
+    if (!foreign) return route.fallback();
     return route.fulfill({ json: { access: { ...operator, memberId: "someone-else" }, rules: [reported], nextAfter: null, total: 1 } });
   });
   await page.goto("/?view=tests");
@@ -447,13 +449,101 @@ test("custom rules read for another session are not shown, and the session is re
   await expect(titles).toHaveText([restore.title, rotation.title]);
   await region.getByRole("button", { name: "Go to next page" }).click();
   await expect(titles).toHaveText([firewall.title]);
-  const before = sessionReads;
-  foreign = 1;
+  const beforeSession = sessionReads;
+  const beforeCatalog = catalogAttempts;
+  foreign = true;
   // Page 1 is read again on the way back, and answers for another member.
   await region.getByRole("button", { name: "Go to previous page" }).click();
-  await expect.poll(() => sessionReads).toBeGreaterThan(before);
-  await expect(page.getByText("Could not refresh custom rules.")).toHaveCount(0);
+  const alert = region.getByRole("alert").filter({ hasText: /\S/ });
+  const recheck = region.getByRole("button", { name: "Recheck access", exact: true });
+  await expect(alert).toBeVisible();
+  await expect(recheck).toBeVisible();
+  await expect(region.getByRole("table")).toHaveCount(0);
+  await expect(region.getByRole("button", { name: "Retry" })).toHaveCount(0);
+
+  await page.clock.fastForward(300);
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  expect(sessionReads).toBe(beforeSession);
+  expect(catalogAttempts).toBe(beforeCatalog + 1);
+
+  foreign = false;
+  await recheck.click();
+  await expect(titles).toHaveText([restore.title, rotation.title]);
+  expect(sessionReads).toBe(beforeSession + 1);
+  expect(catalogAttempts).toBe(beforeCatalog + 2);
 });
+
+const outOfScopeCustomCatalogReplies: ReadonlyArray<{ kind: string; reply: Answer }> = [
+  {
+    kind: "an unreadable non-JSON body",
+    reply: { status: 200, contentType: "text/html", body: "<html><body>proxy error</body></html>" },
+  },
+  {
+    kind: "mismatched workspace access",
+    reply: {
+      json: {
+        access: { ...operator, workspaceId: "other-workspace" },
+        rules: [reported],
+        nextAfter: null,
+        total: 1,
+      },
+    },
+  },
+];
+
+for (const { kind, reply } of outOfScopeCustomCatalogReplies) {
+  test(`a custom rules catalog reply with ${kind} settles as unavailable without repeating requests and recovers on manual recheck`, async ({ page }) => {
+    await page.clock.install();
+    let sessionReads = 0;
+    let catalogReadCount = 0;
+    let replyValid = false;
+    await page.route("**/api/session", (route) => {
+      sessionReads += 1;
+      return route.fulfill({ json: operator });
+    });
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await mockCatalog(page, operator, [reported]);
+    await page.route(/\/api\/test-catalog\/custom-rules(?:\?|$)/, (route) => {
+      catalogReadCount += 1;
+      return replyValid ? route.fallback() : route.fulfill(reply);
+    });
+
+    await page.goto("/?view=tests");
+    const region = page.getByRole("region", { name: "Custom rules" });
+    const alert = region.getByRole("alert").filter({ hasText: /\S/ });
+    const recheck = region.getByRole("button", { name: "Recheck access", exact: true });
+    await expect(alert).toBeVisible();
+    await expect(recheck).toBeVisible();
+    await expect(region.getByRole("table")).toHaveCount(0);
+    await expect(region.getByRole("button", { name: "Define custom rule" })).toHaveCount(0);
+    await expect(region.getByRole("button", { name: "Retry" })).toHaveCount(0);
+
+    await page.clock.fastForward(300);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    expect(sessionReads).toBe(1);
+    expect(catalogReadCount).toBe(1);
+    await expect(alert).toBeVisible();
+
+    replyValid = true;
+    await recheck.click();
+    await expect(region.getByRole("link", { name: restore.title })).toBeVisible();
+    await expect(alert).toHaveCount(0);
+    expect(sessionReads).toBe(2);
+    expect(catalogReadCount).toBe(2);
+  });
+}
+
+for (const [status, heading] of [[401, /^Sign in/], [403, /^View unavailable$/]] as const) {
+  test(`a custom rules catalog reply that answers ${status} goes through the shared session handler`, async ({ page }) => {
+    await signIn(page, operator);
+    await mockCatalog(page, operator, [reported]);
+    await page.route(/\/api\/test-catalog\/custom-rules(?:\?|$)/, (route) =>
+      route.fulfill({ status, json: { error: status === 401 ? "session_required" : "role_not_allowed" } }));
+    await page.goto("/?view=tests");
+    await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible();
+    await expect(page.getByRole("region", { name: "Custom rules" })).toHaveCount(0);
+  });
+}
 
 test("a failed read of a rule's next results keeps the record and its first results, and Retry reads them", async ({ page }) => {
   await signIn(page, operator);
@@ -564,6 +654,66 @@ for (const [status, heading] of [[401, /^Sign in/], [403, /^View unavailable$/],
     await page.goto(`/?view=tests&custom=${restore.id}`);
     await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible();
     await expect(page.getByRole("region", { name: "Results" })).toHaveCount(0);
+  });
+}
+
+const outOfScopeCustomRecordReplies: ReadonlyArray<{ kind: string; reply: Answer }> = [
+  {
+    kind: "an unreadable non-JSON body",
+    reply: { status: 200, contentType: "text/html", body: "<html><body>proxy error</body></html>" },
+  },
+  {
+    kind: "mismatched workspace access",
+    reply: {
+      json: {
+        access: { ...operator, workspaceId: "other-workspace" },
+        entry: reported,
+        results: restoreResults,
+        nextAfter: null,
+        controls: [],
+      },
+    },
+  },
+];
+
+for (const { kind, reply } of outOfScopeCustomRecordReplies) {
+  test(`a custom rule record reply with ${kind} settles as unavailable without repeating requests and recovers on manual recheck`, async ({ page }) => {
+    await page.clock.install();
+    let sessionReads = 0;
+    let recordReads = 0;
+    let replyValid = false;
+    await page.route("**/api/session", (route) => {
+      sessionReads += 1;
+      return route.fulfill({ json: operator });
+    });
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await mockCatalog(page, operator, [reported], {
+      record: () => {
+        recordReads += 1;
+        return replyValid ? undefined : reply;
+      },
+    });
+
+    await page.goto(`/?view=tests&custom=${restore.id}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    const alert = page.getByRole("alert").filter({ hasText: /\S/ });
+    const recheck = page.getByRole("button", { name: "Recheck access", exact: true });
+    await expect(alert).toBeVisible();
+    await expect(recheck).toBeVisible();
+    await expect(page.getByRole("region", { name: "Results" })).toHaveCount(0);
+
+    await page.clock.fastForward(300);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    expect(sessionReads).toBe(1);
+    expect(recordReads).toBe(1);
+    await expect(alert).toBeVisible();
+
+    replyValid = true;
+    await recheck.click();
+    await expect(page.getByRole("heading", { name: restore.title, level: 1 })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Results" }).getByRole("row").filter({ hasText: "orders-db" })).toBeVisible();
+    expect(sessionReads).toBe(2);
+    expect(recordReads).toBe(2);
   });
 }
 
