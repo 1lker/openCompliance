@@ -33,6 +33,11 @@ use crate::{
 const MAIN_DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const ORIGIN: &str = "http://127.0.0.1:3000";
 
+/// Serializes global `job::run_once` calls (which scan every workspace with a retention rule
+/// across the shared test database) against all other shared-DB retention tests. Non-job tests
+/// take a shared read guard so they still run concurrently with each other.
+static JOB_RUN_ONCE_GUARD: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
+
 const PDF_ORIGINAL: &[u8] =
     b"%PDF-1.7 synthetic evidence original payload SENTINEL_DOC_CONTENT_XYZ";
 const PDF_REDACTED: &[u8] = b"%PDF-1.7 synthetic evidence redacted copy without personal data";
@@ -512,6 +517,7 @@ impl IsolatedDb {
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn ac1_rules_start_unset_populate_existing_and_new_records_preview_and_preserve_check_digest()
 {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -1587,6 +1593,7 @@ async fn ac2_retention_run_deletes_eligible_removes_blobs_skips_held_and_verifie
     .await
     .unwrap();
 
+    let _job_guard = JOB_RUN_ONCE_GUARD.write().await;
     let scheduled_deleted = job::run_once(&pool, Some(&store)).await.unwrap();
     assert!(
         scheduled_deleted >= 2,
@@ -1597,6 +1604,7 @@ async fn ac2_retention_run_deletes_eligible_removes_blobs_skips_held_and_verifie
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn ac3_and_ac4_redacted_derivatives_and_offline_handoff_verification_survive_deletion() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -2189,6 +2197,7 @@ async fn ac3_and_ac4_redacted_derivatives_and_offline_handoff_verification_survi
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn ac5_restricted_export_enforces_fail_closed_across_all_reviewer_and_bypass_routes() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -2541,6 +2550,7 @@ async fn ac5_restricted_export_enforces_fail_closed_across_all_reviewer_and_bypa
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn ac6_legal_hold_capability_separation_of_duties_and_retention_override() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -2815,6 +2825,7 @@ async fn ac6_legal_hold_capability_separation_of_duties_and_retention_override()
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn ac7_per_record_auditor_withdrawal_blocks_reviewer_and_preserves_handoff_history() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -3235,6 +3246,7 @@ async fn ac7_per_record_auditor_withdrawal_blocks_reviewer_and_preserves_handoff
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn dsr_erasure_uses_shared_tombstone_path_enforces_legal_basis_and_idempotency() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -3503,6 +3515,7 @@ async fn dsr_erasure_uses_shared_tombstone_path_enforces_legal_basis_and_idempot
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn dsr_erasure_retains_active_member_without_profile_row_with_legal_basis() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -3653,6 +3666,7 @@ async fn dsr_erasure_retains_active_member_without_profile_row_with_legal_basis(
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn activity_hygiene_all_9_kinds_no_leaks_and_cross_workspace_404s() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let ws_a = access::random_token().unwrap();
@@ -4137,6 +4151,7 @@ async fn paused_installation_skips_scheduled_retention_job_without_deleting_anyt
         assert!(installation_identity::is_paused(&pool).await.unwrap());
 
         // Scheduled retention job must skip completely and delete 0 records!
+        let _job_guard = JOB_RUN_ONCE_GUARD.write().await;
         let deleted = job::run_once(&pool, Some(&store)).await.unwrap();
         assert_eq!(deleted, 0);
         assert!(store.read(&sha256_hex_bytes(doc_bytes)).await.is_ok());
@@ -4250,6 +4265,7 @@ async fn insert_custom_rule_with_result(
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn challenger_p0_1_text_redaction_single_pass_and_max_bytes_guard() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, _store, app) =
         build_signed_app_with_limits(pool.clone(), DocumentLimits::default().with_max_bytes(128));
@@ -4379,6 +4395,7 @@ async fn challenger_p0_1_text_redaction_single_pass_and_max_bytes_guard() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn challenger_p0_2_draft_and_expired_engagements_never_bypass_guard_or_leak_drafts() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -4620,6 +4637,7 @@ async fn challenger_p0_2_draft_and_expired_engagements_never_bypass_guard_or_lea
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn challenger_p1_1_reviewer_metadata_and_withdrawn_report_feedback_guards() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -5143,6 +5161,7 @@ async fn challenger_p1_1_reviewer_metadata_and_withdrawn_report_feedback_guards(
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn challenger_p1_2_restricted_redacted_then_withdrawn_doc_verifies_offline() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -5294,6 +5313,7 @@ async fn challenger_p1_2_restricted_redacted_then_withdrawn_doc_verifies_offline
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn challenger_p1_3_tombstoned_custom_rule_hidden_and_doc_rejected_on_publish_and_pin() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -5484,6 +5504,7 @@ async fn challenger_p1_3_tombstoned_custom_rule_hidden_and_doc_rejected_on_publi
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn challenger_p2_1_tombstoned_legal_holds_and_dsr_erasure_validation() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -5799,6 +5820,7 @@ fn deterministic_github_capture() -> crate::github_transport::Capture {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn retention_vs_concurrent_legal_hold_and_pin_never_destroys_held_record() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -6100,6 +6122,7 @@ async fn retention_vs_concurrent_legal_hold_and_pin_never_destroys_held_record()
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn retention_run_vs_concurrent_rule_clear_never_deletes_unexpired_record() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -6273,6 +6296,7 @@ async fn retention_run_vs_concurrent_rule_clear_never_deletes_unexpired_record()
 async fn cleanup_unreferenced_blobs_waits_for_uncommitted_github_store_write() {
     use std::num::NonZeroU64;
 
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let dir = TempDir::new().unwrap();
     let store = EvidenceStore::create(dir.path().join("evidence")).unwrap();
@@ -6405,6 +6429,7 @@ async fn cleanup_unreferenced_blobs_waits_for_uncommitted_github_store_write() {
 async fn tombstoned_checks_keep_readiness_needs_attention_and_my_work_healthy() {
     use std::num::NonZeroU64;
 
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -6655,6 +6680,7 @@ async fn tombstoned_checks_keep_readiness_needs_attention_and_my_work_healthy() 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -6865,6 +6891,7 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn text_redaction_two_phase_validates_mime_tombstone_and_unchanged() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -7025,6 +7052,7 @@ async fn text_redaction_two_phase_validates_mime_tombstone_and_unchanged() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn ended_or_removed_engagement_never_fails_open_via_review_grants() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -7365,6 +7393,7 @@ async fn ended_or_removed_engagement_never_fails_open_via_review_grants() {
 async fn recapturing_tombstoned_github_pr_succeeds_without_resurrecting_payload() {
     use std::num::NonZeroU64;
 
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -7486,6 +7515,7 @@ async fn recapturing_tombstoned_github_pr_succeeds_without_resurrecting_payload(
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn scheduled_noop_run_preserves_last_run_and_delete_tombstoned_doc_returns_409_tombstoned() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -7693,6 +7723,7 @@ async fn scheduled_noop_run_preserves_last_run_and_delete_tombstoned_doc_returns
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn w2_356_8_and_9_holders_current_revision_submissions_indirect_engagements_and_tombstone_submit()
  {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -8307,6 +8338,7 @@ async fn w2_356_8_and_9_holders_current_revision_submissions_indirect_engagement
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn w2_356_11_18_25_37_38_limits_body_size_pagination_csv_nested_id_and_download_audit() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -8589,6 +8621,7 @@ async fn w2_356_11_18_25_37_38_limits_body_size_pagination_csv_nested_id_and_dow
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn w2_356_12_code_host_identities_and_prowler_shared_scan_retention_erasure() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -9141,6 +9174,7 @@ async fn w2_356_12_code_host_identities_and_prowler_shared_scan_retention_erasur
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn w2_356_14_and_16_cross_references_and_full_request_id_replay_matrix() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -10203,6 +10237,7 @@ async fn w2_356_14_and_16_cross_references_and_full_request_id_replay_matrix() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn indirect_engagement_writers_reject_tombstoned_records_and_lock_for_share() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -10659,6 +10694,7 @@ async fn b75c_356_43_remediation_tasks_survive_tombstoning_and_open_tasks_hold_c
         slack_connector::rules::ADMINS_TWO_FACTOR,
     };
 
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -11093,6 +11129,7 @@ async fn b75c_356_43_remediation_tasks_survive_tombstoning_and_open_tasks_hold_c
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn b75c_356_44_check_redaction_locks_against_retention_and_dsr_erasure() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -11371,6 +11408,7 @@ async fn b75c_356_44_check_redaction_locks_against_retention_and_dsr_erasure() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn b75c_356_45a_lock_order_cycle_a_rules_engagement_and_retest_no_deadlock() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -11554,6 +11592,7 @@ async fn b75c_356_45c_platform_migration_three_way_fifo_no_deadlock() {
     const FIXTURE_ARCHIVE: &[u8] =
         include_bytes!("../../../web/tests/fixtures/ciso-assistant-backup-full.tar.gz");
 
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -11701,6 +11740,7 @@ async fn b75c_356_45c_platform_migration_three_way_fifo_no_deadlock() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn b75c_356_46_platform_migration_creates_live_version_when_tombstoned_and_locks_for_share() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -12040,6 +12080,7 @@ async fn b75c_356_46_platform_migration_creates_live_version_when_tombstoned_and
 async fn b75c_356_55_tombstone_race_returns_409_in_text_redaction_and_github_window_sample() {
     use std::num::NonZeroU64;
 
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -12346,6 +12387,7 @@ async fn b75c_356_55_tombstone_race_returns_409_in_text_redaction_and_github_win
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn b75c_356_56_compact_0162_record_ids_handle_max_ado_email_and_canonicality() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -12750,6 +12792,7 @@ async fn b75c_356_56_compact_0162_record_ids_handle_max_ado_email_and_canonicali
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn b75c_356_48_activity_filter_accepts_retention_scheduler_actor() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -12875,6 +12918,7 @@ async fn b75c_356_48_activity_filter_accepts_retention_scheduler_actor() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn b75c_356_45b_retention_vs_0162_code_host_writers_no_deadlock() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -13461,6 +13505,7 @@ async fn b75c_356_45b_retention_vs_0162_code_host_writers_no_deadlock() {
 async fn b75c_356_45_github_window_store_record_canonical_lock_order_no_deadlock() {
     use std::num::NonZeroU64;
 
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
