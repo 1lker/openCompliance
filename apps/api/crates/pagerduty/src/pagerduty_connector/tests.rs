@@ -4916,7 +4916,7 @@ async fn observe_drops_unused_fields_accepts_missing_ones_and_replays_legacy_rec
     let omitted = observe(&config, &settings, deadline_in(10)).await;
     assert_eq!(omitted.failure, None);
     assert_eq!(omitted.health.state, HealthState::Verified);
-    assert!(run_complete(&omitted.receipt.inputs));
+    assert!(omitted.receipt.inputs.source_errors().is_empty());
     assert_eq!(omitted.receipt.inputs.incidents_error, None);
     assert_eq!(omitted.receipt.inputs.reviews_error, None);
     assert_eq!(omitted.receipt.inputs.action_items_error, None);
@@ -5018,7 +5018,8 @@ async fn observe_drops_unused_fields_accepts_missing_ones_and_replays_legacy_rec
     );
 
     let populated = observe(&config, &settings, deadline_in(10)).await;
-    assert!(run_complete(&populated.receipt.inputs));
+    assert_eq!(populated.failure, None);
+    assert!(populated.receipt.inputs.source_errors().is_empty());
     let receipt_json = serde_json::to_string(&populated.receipt).unwrap();
     let receipt_val = serde_json::to_value(&populated.receipt).unwrap();
     assert!(
