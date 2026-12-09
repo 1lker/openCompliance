@@ -2976,10 +2976,13 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
   await scrollTabsToStart(controlNav);
   await flushFrames();
   expect((await readTabGeometry(controlNav)).scrollLeft).toBe(0);
+  const controlArrows = controlNav.locator('button:not([role="tab"]):not([data-tab-value]):not([data-tab-menu])');
+  await expect(controlArrows).toHaveCount(1);
 
   try {
     await page.setViewportSize({ width: 1440, height: 800 });
     await expect.poll(async () => (await readTabGeometry(controlNav)).maxScroll).toBe(0);
+    await expect(controlArrows).toHaveCount(0);
   } finally {
     await page.setViewportSize({ width: 360, height: 800 });
   }
