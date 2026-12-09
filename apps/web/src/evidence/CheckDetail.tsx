@@ -53,19 +53,18 @@ function TruncatedMachineValue({ value, as }: { value: string; as?: "span" }) {
 function CheckRedactionsRegion({
   access,
   checkId,
-  checkTitle,
   revisionDigest,
   canCreate,
+  onOpenCreate,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   checkId: string;
-  checkTitle: string;
   revisionDigest: string;
   canCreate: boolean;
+  onOpenCreate: () => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
-  const [creating, setCreating] = useState(false);
   const query = useInfiniteQuery({
     queryKey: checkRedactionKeys.revision(access, checkId, revisionDigest),
     queryFn: ({ pageParam, signal }) =>
@@ -95,7 +94,7 @@ function CheckRedactionsRegion({
             variant="secondary"
             onClick={(event) => {
               event.currentTarget.focus();
-              setCreating(true);
+              onOpenCreate();
             }}
           />
         ) : undefined}
@@ -166,18 +165,6 @@ function CheckRedactionsRegion({
           </Text>
         )}
       </Region>
-      {canCreate && (
-        <CreateCheckRedactionDrawer
-          isOpen={creating}
-          access={access}
-          checkId={checkId}
-          checkTitle={checkTitle}
-          revisionDigest={revisionDigest}
-          onClose={() => setCreating(false)}
-          onCreated={() => setCreating(false)}
-          onAccessChange={onAccessChange}
-        />
-      )}
     </>
   );
 }
@@ -216,11 +203,13 @@ export function CheckDetail({
   const canCreateRedactions = notDemo && meets(access, "program_management:workspace");
   const [shownRevision, setShownRevision] = useState<{ checkId: string; digest: string }>();
   const [placingHold, setPlacingHold] = useState(false);
+  const [creatingRedaction, setCreatingRedaction] = useState(false);
   const holdMenuRef = useRef<HTMLButtonElement | null>(null);
   const holdTriggerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     setPlacingHold(false);
+    setCreatingRedaction(false);
     holdTriggerRef.current = null;
   }, [check.id]);
 
@@ -256,7 +245,8 @@ export function CheckDetail({
   }, [onEvidenceSynced]);
 
   return (
-    <ContentStack as="article" id="check-detail" aria-labelledby="selected-check">
+    <>
+      <ContentStack as="article" id="check-detail" aria-labelledby="selected-check">
       <TightStack as="header">
         {access && canPlaceLegalHold ? (
           <InlineRow justify="between" vAlign="start" wrap="nowrap" fill="start">
@@ -383,21 +373,9 @@ export function CheckDetail({
         <CheckRedactionsRegion
           access={access}
           checkId={check.id}
-          checkTitle={check.title}
           revisionDigest={shownRevision.digest}
           canCreate={canCreateRedactions}
-          onAccessChange={onAccessChange}
-        />
-      )}
-
-      {access && canPlaceLegalHold && (
-        <PlaceLegalHoldDrawer
-          open={placingHold}
-          onClose={closePlaceHold}
-          access={access}
-          defaultEvidenceClass="connector_receipts"
-          defaultRecordId={check.id}
-          onPlaced={closePlaceHold}
+          onOpenCreate={() => setCreatingRedaction(true)}
           onAccessChange={onAccessChange}
         />
       )}
@@ -454,6 +432,32 @@ export function CheckDetail({
           />
         </>
       )}
-    </ContentStack>
+      </ContentStack>
+
+      {access && canPlaceLegalHold && (
+        <PlaceLegalHoldDrawer
+          open={placingHold}
+          onClose={closePlaceHold}
+          access={access}
+          defaultEvidenceClass="connector_receipts"
+          defaultRecordId={check.id}
+          onPlaced={closePlaceHold}
+          onAccessChange={onAccessChange}
+        />
+      )}
+
+      {access && canReadRedactions && canCreateRedactions && shownRevision?.checkId === check.id && (
+        <CreateCheckRedactionDrawer
+          isOpen={creatingRedaction}
+          access={access}
+          checkId={check.id}
+          checkTitle={check.title}
+          revisionDigest={shownRevision.digest}
+          onClose={() => setCreatingRedaction(false)}
+          onCreated={() => setCreatingRedaction(false)}
+          onAccessChange={onAccessChange}
+        />
+      )}
+    </>
   );
 }
