@@ -4,14 +4,13 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useRef, useState } from "react";
 import type { Check, WorkspaceAccess } from "../api";
 import ExceptionGovernance from "../check-exceptions/ExceptionGovernance";
 import { sessionScopeKey } from "../shared/access";
 import type { ApiError } from "../shared/apiError";
 import { useIsNarrow } from "../ui/breakpoints";
-import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
+import { Actions, ContentStack, InlineRow } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -83,9 +82,16 @@ export default function AuditorReview({
     onResetDrafts: handleResetDrafts,
   });
 
+  // The disposition form belongs to a ready review: when the review is reloading, unavailable or failed, it closes,
+  // so a review that comes back does not return with the form already open.
+  if (state.kind !== "ready" && dispositionFormOpen) setDispositionFormOpen(false);
+
   const reviewedObservations = state.kind === "ready" ? state.review.evidence.observations : [];
   const isReviewer = access.role === "reviewer";
   const hasCurrentRevisionDisposition = state.kind === "ready" && state.review.disposition !== "pending_review";
+  // Someone who cannot request a follow-up and has none to read has no section for them.
+  const showFollowUps = state.kind === "ready" && (isReviewer || state.review.followUps.length > 0);
+  const showException = state.kind === "ready" && state.review.evidence.status === "failed" && access.workspaceId !== "demo";
   const dispositionAction = state.kind === "ready" && isReviewer && !dispositionFormOpen ? (
     <Button
       ref={dispositionTriggerRef}
@@ -102,20 +108,15 @@ export default function AuditorReview({
 
   return (
     <ContentStack as="section" aria-labelledby="independent-review-heading">
-      <TightStack>
-        <InlineRow justify="between" vAlign="center">
-          <InlineRow>
-            <Heading level={3} id="independent-review-heading">Independent review</Heading>
-            {state.kind === "ready" && (
-              <DispositionText disposition={state.review.disposition} />
-            )}
-          </InlineRow>
-          {!narrow && dispositionAction}
+      <InlineRow justify="between" vAlign="center">
+        <InlineRow>
+          <Heading level={3} id="independent-review-heading">Independent review</Heading>
+          {state.kind === "ready" && (
+            <DispositionText disposition={state.review.disposition} />
+          )}
         </InlineRow>
-        <Text as="p" color="secondary">
-          Tracked separately from the automated check outcome and bound to this evidence revision.
-        </Text>
-      </TightStack>
+        {!narrow && dispositionAction}
+      </InlineRow>
       {narrow && dispositionAction && (
         <Actions stretchBelow="narrow">{dispositionAction}</Actions>
       )}
@@ -252,9 +253,9 @@ export default function AuditorReview({
               onRetrySnapshot={retrySnapshot}
             />
 
-            <Divider />
+            {(showException || showFollowUps) && <Divider />}
 
-            {state.review.evidence.status === "failed" && access.workspaceId !== "demo" && (
+            {showException && (
               <>
                 <ExceptionGovernance
                   key={JSON.stringify([...sessionScopeKey(access), checkId, state.review.evidenceRevisionDigest])}
@@ -265,36 +266,38 @@ export default function AuditorReview({
                   onCheckUnavailable={onAccessChange}
                   reloadEvidence={() => reloadReview(false)}
                 />
-                <Divider />
+                {showFollowUps && <Divider />}
               </>
             )}
 
-            <FollowUpComposer
-              followUps={state.review.followUps}
-              observations={reviewedObservations}
-              role={access.role}
-              busy={busy}
-              reloadGeneration={reloadGeneration}
-              resetGeneration={resetGeneration}
-              onSubmitFollowUp={submitFollowUp}
-            >
-              <FollowUpThreadList
-                checkId={checkId}
-                viewer={access}
+            {showFollowUps && (
+              <FollowUpComposer
                 followUps={state.review.followUps}
-                currentDigest={state.review.evidenceRevisionDigest}
                 observations={reviewedObservations}
-                loadedReceipts={loadedReceipts}
                 role={access.role}
-                responds={reachesSection(access, "respondToFollowUp")}
                 busy={busy}
-                inspectedDigest={inspectedDigest}
-                requestedFollowUpId={followUpId}
-                onInspectSnapshot={toggleSnapshot}
-                onRespond={respondToFollowUp}
-                onResolve={resolveFollowUp}
-              />
-            </FollowUpComposer>
+                reloadGeneration={reloadGeneration}
+                resetGeneration={resetGeneration}
+                onSubmitFollowUp={submitFollowUp}
+              >
+                <FollowUpThreadList
+                  checkId={checkId}
+                  viewer={access}
+                  followUps={state.review.followUps}
+                  currentDigest={state.review.evidenceRevisionDigest}
+                  observations={reviewedObservations}
+                  loadedReceipts={loadedReceipts}
+                  role={access.role}
+                  responds={reachesSection(access, "respondToFollowUp")}
+                  busy={busy}
+                  inspectedDigest={inspectedDigest}
+                  requestedFollowUpId={followUpId}
+                  onInspectSnapshot={toggleSnapshot}
+                  onRespond={respondToFollowUp}
+                  onResolve={resolveFollowUp}
+                />
+              </FollowUpComposer>
+            )}
           </>
         )}
       </ContentStack>

@@ -79,7 +79,7 @@ export function FollowUpComposer({
       title="Follow-up requests"
       level={3}
       headingId="follow-ups-heading"
-      description={followUps.length === 0 ? "No follow-up requests open for this check." : undefined}
+      description={followUps.length === 0 ? "No follow-up requests yet." : undefined}
       meta={followUps.length > 0 ? `${activeCount} active · ${followUps.length} total` : undefined}
       actions={isReviewer && !formOpen ? (
         <Button
@@ -108,7 +108,6 @@ export function FollowUpComposer({
               />
               <TextArea
                 label="Requested clarification or artifact"
-                description="Workspace operators can reply with source-linked notes without modifying recorded observations."
                 value={prompt}
                 onChange={setPrompt}
                 rows={3}

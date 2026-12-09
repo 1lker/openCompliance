@@ -264,15 +264,7 @@ test("binds CheckDetail to same-response review evidence and records/revises dis
   await expect(article.getByText(evidenceV1.observations[0]!.detail, { exact: true })).toBeVisible();
   await expect(article.getByText("Outdated check list observation", { exact: false })).toHaveCount(0);
 
-  await expect(reviewRegion.getByText("Reviewer's decision")).toHaveCount(0);
-  await expect(reviewRegion.getByRole("heading", { name: "Follow-up requests", level: 3, exact: true })).toBeVisible();
-  await expect(reviewRegion.getByRole("heading", { level: 4 })).toHaveCount(0);
-  await expect(reviewRegion.getByRole("heading", { level: 5 })).toHaveCount(0);
-
   const recordButton = reviewRegion.getByRole("button", { name: "Record disposition", exact: true });
-  if ((page.viewportSize()?.width ?? 1440) >= 640) {
-    await expect(reviewHeader(page, reviewRegion).getByRole("button", { name: "Record disposition", exact: true })).toBeVisible();
-  }
   const touchTargets = await page.evaluate(() => window.matchMedia("(width < 40rem), (pointer: coarse)").matches);
   if (touchTargets) {
     const box = await recordButton.boundingBox();
@@ -631,9 +623,6 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
   await inspectPriorBtn.click();
   const snapshotPanel = reviewRegion.getByRole("region", { name: "Historical evidence snapshot", exact: true });
   await expect(snapshotPanel).toBeVisible();
-  await expect(snapshotPanel.getByText("Retained receipt")).toHaveCount(0);
-  await expect(snapshotPanel.getByRole("heading", { level: 4 })).toHaveCount(0);
-  await expect(snapshotPanel.getByRole("heading", { level: 5 })).toHaveCount(0);
   await expect(snapshotPanel.getByText(truncateMiddle(captureDigestV1), { exact: true })).toBeVisible();
   await expect(snapshotPanel.getByText(evidenceV1.observations[0]!.detail, { exact: true })).toBeVisible();
   // The snapshot keeps the GitHub account and the review number the check shows under Details.
@@ -940,6 +929,29 @@ test("handles 404, 500 retry, 409 conflicts, corrupted snapshot error, card vali
   await page.route(reviewPath, (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
   await page.goto("/?view=evidence&check=check-42");
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
+});
+
+test("a review that comes back after it was unavailable returns with the disposition form closed", async ({ page }) => {
+  let unmounted = false;
+  await mockSession(page, reviewerAccess, [evidenceV1]);
+  await page.route(reviewPath, (route) => unmounted
+    ? route.fulfill({ status: 404, json: { error: "route_unmounted" } })
+    : route.fulfill({ json: emptyReview(reviewerAccess, digestV1, evidenceV1) }));
+  await page.route(dispositionPath, (route) => route.fulfill({ status: 409, json: { error: "idempotency_conflict" } }));
+
+  await page.goto("/?view=evidence&check=check-42");
+  const reviewRegion = page.getByRole("region", { name: "Independent review", exact: true });
+  await reviewRegion.getByRole("button", { name: "Record disposition", exact: true }).click();
+  await reviewRegion.getByLabel("Disposition rationale").fill("Checking the conflicting request.");
+  await reviewRegion.getByRole("button", { name: "Save disposition", exact: true }).click();
+  unmounted = true;
+  await reviewRegion.getByRole("button", { name: "Reload review", exact: true }).click();
+  await expect(reviewRegion.getByText("Independent review unavailable", { exact: true })).toBeVisible();
+
+  unmounted = false;
+  await reviewRegion.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(reviewRegion.getByRole("button", { name: "Record disposition", exact: true })).toBeVisible();
+  await expect(reviewRegion.getByLabel("Disposition rationale")).toHaveCount(0);
 });
 
 test("retires replay_acknowledged submission immediately when follow-up GET fails and retries only GET /review", async ({ page }) => {

@@ -144,12 +144,8 @@ export function DispositionSection({
             {review.currentDisposition.rationale}
           </WrittenText>
         </TightStack>
-      ) : (
-        <Text as="p" color="secondary">
-          {isReviewer
-            ? "No independent disposition has been recorded for this evidence revision yet."
-            : "No independent disposition has been recorded for this evidence revision yet. Awaiting review by an external auditor."}
-        </Text>
+      ) : !isReviewer && (
+        <Text as="p" color="secondary">Awaiting review by an external auditor.</Text>
       )}
 
       {isReviewer ? (
@@ -159,7 +155,6 @@ export function DispositionSection({
               <FormLayout defaultOptionality="required">
                 <RadioList
                   label="Independent disposition"
-                  description="Recorded for the evidence as it stands now."
                   value={selectedDisposition}
                   onChange={(value) => setSelectedDisposition(value as RecordedDisposition)}
                   isRequired
@@ -177,7 +172,6 @@ export function DispositionSection({
                 </RadioList>
                 <TextArea
                   label="Disposition rationale"
-                  description="Document what you inspected. Saving creates a new revision and preserves prior history."
                   value={rationale}
                   onChange={setRationale}
                   rows={3}
@@ -208,9 +202,7 @@ export function DispositionSection({
           </form>
         ) : null
       ) : (
-        <Text as="p" color="secondary">
-          Read-only for operators. Independent dispositions can only be recorded or revised by an assigned reviewer.
-        </Text>
+        <Text as="p" color="secondary">Read-only for operators.</Text>
       )}
     </>
   );
