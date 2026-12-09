@@ -108,6 +108,14 @@ pub(crate) struct MemberRow {
     pub(crate) code_expires_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
     pub(crate) last_signed_in_at: Option<DateTime<Utc>>,
+    /// Scheduled deletion date under the `people_records` retention rule for a deactivated member.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) retention_due_at: Option<DateTime<Utc>>,
+    /// When personal profile fields were scrubbed to a retention tombstone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) tombstoned_at: Option<DateTime<Utc>>,
     /// A member of the example roster: role, sign-in code and membership cannot be changed.
     #[sqlx(skip)]
     pub(crate) example_roster: bool,

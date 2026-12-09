@@ -2,6 +2,7 @@
 //! and filtered CSV/JSON exports.
 
 use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Utc};
+use open_compliance_audit::evidence_retention::SYSTEM_RETENTION_ACTOR;
 use open_compliance_controls::custom_rules::valid_rule_id;
 use open_compliance_core::{
     AppError, errors::invalid, limits::TITLE_MAX, valid_id, validation::positive_id,
@@ -291,7 +292,7 @@ impl ParsedActivityFilters {
             q,
         } = raw;
         let actors = parse_csv_tokens(actor, |token| {
-            if valid_id(token) {
+            if is_valid_activity_actor(token) {
                 Ok(token.to_owned())
             } else {
                 Err(invalid())
@@ -460,6 +461,8 @@ impl ParsedActivityFilters {
                 }
             }
             let matches_system = "system".contains(&search_lower);
+            let matches_retention_scheduler = "retention scheduler".contains(&search_lower)
+                || SYSTEM_RETENTION_ACTOR.contains(&search_lower);
 
             qb.push(" AND EXISTS (SELECT 1 FROM (SELECT ");
             qb.push_bind(search_lower);
@@ -481,6 +484,10 @@ impl ParsedActivityFilters {
             }
             if matches_system {
                 qb.push(" OR COALESCE(a.actor_member_id, a.member_id) = 'system'");
+            }
+            if matches_retention_scheduler {
+                qb.push(" OR COALESCE(a.actor_member_id, a.member_id) = ");
+                qb.push_bind(SYSTEM_RETENTION_ACTOR);
             }
             for &expr in SEARCH_TEXT_EXPRESSIONS {
                 push_search_contains(qb, expr);
@@ -700,6 +707,10 @@ fn parse_record_id(record_type: ActivityRecordType, raw: &str) -> Result<RecordI
         | ActivityRecordType::Processing
         | ActivityRecordType::Connector => Err(invalid()),
     }
+}
+
+fn is_valid_activity_actor(token: &str) -> bool {
+    valid_id(token) || token == SYSTEM_RETENTION_ACTOR
 }
 
 fn parse_csv_tokens<T: Ord>(
@@ -944,5 +955,57 @@ mod tests {
                 .type_sql()
                 .contains("a.kind LIKE 'datadog_%'")
         );
+    }
+
+    #[test]
+    fn accepts_retention_scheduler_actor_and_rejects_unknown_system_actors() {
+        let single = ParsedActivityFilters::parse(RawActivityFilterParams {
+            actor: Some(SYSTEM_RETENTION_ACTOR),
+            ..Default::default()
+        })
+        .expect("retention scheduler actor must be accepted");
+        assert_eq!(single.actors, vec![SYSTEM_RETENTION_ACTOR]);
+
+        let combined = ParsedActivityFilters::parse(RawActivityFilterParams {
+            actor: Some("system:retention-scheduler,priya,system"),
+            ..Default::default()
+        })
+        .expect("combined actors including retention scheduler");
+        assert_eq!(
+            combined.actors,
+            vec!["priya", "system", SYSTEM_RETENTION_ACTOR]
+        );
+
+        for bad_actor in [
+            "system:bogus",
+            "system:",
+            "other:retention-scheduler",
+            "system:retention-scheduler:extra",
+        ] {
+            let err = match ParsedActivityFilters::parse(RawActivityFilterParams {
+                actor: Some(bad_actor),
+                ..Default::default()
+            }) {
+                Ok(_) => panic!("unknown colon actor {bad_actor} must be rejected"),
+                Err(err) => err,
+            };
+            assert_eq!(err.status(), axum::http::StatusCode::BAD_REQUEST);
+        }
+
+        for query in ["Retention scheduler", SYSTEM_RETENTION_ACTOR] {
+            let parsed = ParsedActivityFilters::parse(RawActivityFilterParams {
+                q: Some(query),
+                ..Default::default()
+            })
+            .expect("valid retention scheduler text search");
+            let mut qb: QueryBuilder<'_, Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
+            qb.push_bind("ws-1");
+            parsed.push_where(&mut qb);
+            let sql = qb.sql();
+            assert!(
+                sql.contains("OR COALESCE(a.actor_member_id, a.member_id) = $"),
+                "expected retention scheduler actor match in search SQL for {query:?}: {sql}"
+            );
+        }
     }
 }

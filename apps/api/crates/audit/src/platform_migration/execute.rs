@@ -430,40 +430,104 @@ pub(crate) async fn execute_import(
         return Ok((StatusCode::OK, report));
     }
 
-    // 4. Acquire transaction-scoped shared advisory locks in deterministic digest order, then
-    //    write any newly needed evidence blobs to EvidenceStore before committing Postgres.
-    //    If DB execution or commit fails, roll back before discarding unreferenced blobs.
-    let needs_blob_write = plan.evidence_documents.iter().any(|doc| {
-        doc.versions
-            .iter()
-            .any(|ver| ver.existing_version.is_none())
-    });
+    // 4. Whenever this import touches evidence documents, acquire L2(S, UD) -> L3(S, UD) before
+    //    any `access_events` insert in `persist_plan_tx` (canonical lock order in
+    //    `evidence_retention::engine`), pre-lock all candidate live reusable versions in UD.0
+    //    `(document_id ASC, version ASC)` order (`FOR SHARE`), and write any non-reusable blobs
+    //    under L5(S) in ascending digest order before committing Postgres. If DB execution or
+    //    commit fails, roll back before discarding unreferenced blobs.
     let mut written_digests: Vec<String> = Vec::new();
-    let store_opt = if needs_blob_write {
-        let store = evidence_documents::storage(state)?;
+    let store_opt = if !plan.evidence_documents.is_empty() {
+        crate::evidence_retention::engine::lock_lifecycle_shared(
+            &mut tx,
+            &member.workspace_id,
+            crate::evidence_retention::EvidenceRetentionClass::UploadedDocuments,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+        crate::evidence_retention::engine::lock_rule_shared(
+            &mut tx,
+            &member.workspace_id,
+            &[crate::evidence_retention::EvidenceRetentionClass::UploadedDocuments],
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+
+        let mut candidate_doc_ids: Vec<i64> = Vec::new();
+        let mut candidate_digests: Vec<String> = Vec::new();
+        for doc in &plan.evidence_documents {
+            if let Some(doc_id) = doc.existing_document_id {
+                for ver in &doc.versions {
+                    candidate_doc_ids.push(doc_id);
+                    candidate_digests.push(ver.content_digest.clone());
+                }
+            }
+        }
+        let mut live_reusable: HashMap<(i64, String), i32> = HashMap::new();
+        if !candidate_doc_ids.is_empty() {
+            let rows = sqlx::query_as::<_, (i64, String, i32)>(
+                "SELECT document_id, content_digest, version
+                 FROM evidence_document_versions
+                 WHERE workspace_id = $1
+                   AND (document_id, content_digest)
+                       IN (SELECT * FROM unnest($2::bigint[], $3::text[]))
+                   AND tombstoned_at IS NULL
+                 ORDER BY document_id ASC, version ASC
+                 FOR SHARE",
+            )
+            .bind(&member.workspace_id)
+            .bind(&candidate_doc_ids)
+            .bind(&candidate_digests)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+            for (doc_id, digest, version) in rows {
+                live_reusable.entry((doc_id, digest)).or_insert(version);
+            }
+        }
+
         let mut blobs_to_write: BTreeMap<String, &[u8]> = BTreeMap::new();
         for doc in &plan.evidence_documents {
             for ver in &doc.versions {
-                if ver.existing_version.is_none() {
+                let reusable = doc.existing_document_id.is_some_and(|doc_id| {
+                    live_reusable.contains_key(&(doc_id, ver.content_digest.clone()))
+                });
+                if !reusable {
                     blobs_to_write
                         .entry(ver.content_digest.clone())
                         .or_insert(ver.bytes.as_slice());
                 }
             }
         }
-        for digest in blobs_to_write.keys() {
-            if let Err(failure) =
-                evidence_documents::lock_evidence_object_shared(&mut tx, digest).await
-            {
-                let _ = tx.rollback().await;
-                return Err(failure);
+
+        if !blobs_to_write.is_empty() {
+            let store = evidence_documents::storage(state)?;
+            for digest in blobs_to_write.keys() {
+                if let Err(failure) =
+                    evidence_documents::lock_evidence_object_shared(&mut tx, digest).await
+                {
+                    let _ = tx.rollback().await;
+                    return Err(failure);
+                }
             }
-        }
-        for (expected_digest, bytes) in blobs_to_write {
-            let stored = match store.write(bytes.to_vec()).await {
-                Ok(stored) => stored,
-                Err(_) => {
-                    tracing::error!("Migrated evidence document bytes could not be stored");
+            for (expected_digest, bytes) in blobs_to_write {
+                let stored = match store.write(bytes.to_vec()).await {
+                    Ok(stored) => stored,
+                    Err(_) => {
+                        tracing::error!("Migrated evidence document bytes could not be stored");
+                        let _ = tx.rollback().await;
+                        for digest in &written_digests {
+                            evidence_documents::discard_unreferenced_object(
+                                &state.pool,
+                                store,
+                                digest,
+                            )
+                            .await;
+                        }
+                        return Err(AppError::internal(ErrorCode::DocumentUnavailable));
+                    }
+                };
+                if stored != expected_digest {
                     let _ = tx.rollback().await;
                     for digest in &written_digests {
                         evidence_documents::discard_unreferenced_object(&state.pool, store, digest)
@@ -471,18 +535,12 @@ pub(crate) async fn execute_import(
                     }
                     return Err(AppError::internal(ErrorCode::DocumentUnavailable));
                 }
-            };
-            if stored != expected_digest {
-                let _ = tx.rollback().await;
-                for digest in &written_digests {
-                    evidence_documents::discard_unreferenced_object(&state.pool, store, digest)
-                        .await;
-                }
-                return Err(AppError::internal(ErrorCode::DocumentUnavailable));
+                written_digests.push(expected_digest);
             }
-            written_digests.push(expected_digest);
+            Some(store)
+        } else {
+            None
         }
-        Some(store)
     } else {
         None
     };
@@ -734,11 +792,14 @@ async fn persist_plan_tx(
         .await?;
 
         for (ver_idx, ver) in doc.versions.iter().enumerate() {
-            // Content-digest deduplication: reuse any existing version with the same SHA-256 on this document.
+            // Content-digest deduplication: reuse only a live (non-tombstoned) version matching
+            // this SHA-256 on this document, locked FOR SHARE (already pre-locked in UD.0 order).
             let existing_ver = sqlx::query_scalar::<_, i32>(
                 "SELECT version FROM evidence_document_versions
                  WHERE workspace_id = $1 AND document_id = $2 AND content_digest = $3
-                 ORDER BY version ASC LIMIT 1",
+                   AND tombstoned_at IS NULL
+                 ORDER BY version ASC LIMIT 1
+                 FOR SHARE",
             )
             .bind(&member.workspace_id)
             .bind(doc_id)
@@ -843,10 +904,14 @@ async fn persist_plan_tx(
         };
 
         let existing_pin = sqlx::query_scalar::<_, i64>(
-            "SELECT id FROM control_document_pins
-             WHERE workspace_id = $1 AND control_id = $2 AND document_id = $3
-               AND content_digest = $4 AND evidence_on = $5
-             ORDER BY id ASC LIMIT 1",
+            "SELECT p.id FROM control_document_pins p
+             JOIN evidence_document_versions v
+               ON (v.workspace_id, v.document_id, v.version)
+                = (p.workspace_id, p.document_id, p.document_version)
+             WHERE p.workspace_id = $1 AND p.control_id = $2 AND p.document_id = $3
+               AND p.content_digest = $4 AND p.evidence_on = $5
+               AND v.tombstoned_at IS NULL
+             ORDER BY p.id ASC LIMIT 1",
         )
         .bind(&member.workspace_id)
         .bind(control_id)

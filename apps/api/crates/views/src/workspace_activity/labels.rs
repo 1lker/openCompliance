@@ -623,6 +623,21 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("jira_schedule_configured", "Jira Cloud schedule updated"),
     ("linear_collected", "Linear check run"),
     ("linear_schedule_configured", "Linear schedule updated"),
+    ("retention_rule_updated", "Evidence retention rule updated"),
+    (
+        "retention_run_completed",
+        "Evidence retention run completed",
+    ),
+    ("legal_hold_placed", "Legal hold placed"),
+    ("legal_hold_released", "Legal hold released"),
+    ("evidence_redacted", "Redacted derivative created"),
+    (
+        "audit_export_restriction_updated",
+        "Audit export restrictions updated",
+    ),
+    ("audit_record_withdrawn", "Shared audit record withdrawn"),
+    ("audit_record_access_denied", "Audit record access refused"),
+    ("dsr_erasure_executed", "DSR erasure executed"),
     ("snyk_collected", "Snyk check run"),
     ("snyk_schedule_configured", "Snyk schedule updated"),
 ];

@@ -591,7 +591,7 @@ async fn a_contributor_sees_only_the_requests_and_tasks_assigned_to_them() {
 }
 
 /// One route of each capability group, for the boundary between presets.
-const BOUNDARY: [(&str, &str); 13] = [
+const BOUNDARY: [(&str, &str); 14] = [
     ("GET", "/members"),
     ("POST", "/members/{member_id}/role"),
     ("GET", "/connectors/inventory"),
@@ -608,6 +608,7 @@ const BOUNDARY: [(&str, &str); 13] = [
     ("POST", "/controls/{id}/manual-evidence"),
     ("POST", "/controls/{id}/reviews"),
     ("PUT", "/controls/{id}/review-interval"),
+    ("POST", "/retention/legal-holds/{id}/release"),
 ];
 
 #[tokio::test]
@@ -945,11 +946,15 @@ const VERIFY_FIX: &str = "/api/remediations/1/verify";
 const SEND_BACK_FIX: &str = "/api/remediations/1/send-back";
 const CHECK_SUMMARIES: &str = "/api/check-summaries";
 const CHECK_REVIEW: &str = "/api/checks/absent/review";
+const RETENTION_OVERVIEW: &str = "/api/retention/overview";
+const RETENTION_RULE: &str = "/api/retention/rules/uploaded_documents";
+const LEGAL_HOLDS: &str = "/api/retention/legal-holds";
+const RELEASE_LEGAL_HOLD: &str = "/api/retention/legal-holds/1/release";
 
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 125] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 141] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1308,6 +1313,81 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 125] = [
     ),
     (Preset::Administrator, "GET", CHECK_REVIEW, Pinned::Refused),
     (Preset::Contributor, "GET", CHECK_REVIEW, Pinned::Admitted),
+    // Evidence retention overview is readable by administrators and compliance managers (not
+    // control owners or contributors). Configuring rules requires `privacy:workspace`
+    // (ComplianceManager), while placing or releasing legal holds requires `legal_hold:workspace`
+    // (Administrator), enforcing separation of duties.
+    (
+        Preset::Administrator,
+        "GET",
+        RETENTION_OVERVIEW,
+        Pinned::Admitted,
+    ),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        RETENTION_OVERVIEW,
+        Pinned::Admitted,
+    ),
+    (
+        Preset::ControlOwner,
+        "GET",
+        RETENTION_OVERVIEW,
+        Pinned::Refused,
+    ),
+    (
+        Preset::Contributor,
+        "GET",
+        RETENTION_OVERVIEW,
+        Pinned::Refused,
+    ),
+    (
+        Preset::Administrator,
+        "PUT",
+        RETENTION_RULE,
+        Pinned::Refused,
+    ),
+    (
+        Preset::ComplianceManager,
+        "PUT",
+        RETENTION_RULE,
+        Pinned::Admitted,
+    ),
+    (Preset::ControlOwner, "PUT", RETENTION_RULE, Pinned::Refused),
+    (Preset::Contributor, "PUT", RETENTION_RULE, Pinned::Refused),
+    (Preset::Administrator, "POST", LEGAL_HOLDS, Pinned::Admitted),
+    (
+        Preset::ComplianceManager,
+        "POST",
+        LEGAL_HOLDS,
+        Pinned::Refused,
+    ),
+    (Preset::ControlOwner, "POST", LEGAL_HOLDS, Pinned::Refused),
+    (Preset::Contributor, "POST", LEGAL_HOLDS, Pinned::Refused),
+    (
+        Preset::Administrator,
+        "POST",
+        RELEASE_LEGAL_HOLD,
+        Pinned::Admitted,
+    ),
+    (
+        Preset::ComplianceManager,
+        "POST",
+        RELEASE_LEGAL_HOLD,
+        Pinned::Refused,
+    ),
+    (
+        Preset::ControlOwner,
+        "POST",
+        RELEASE_LEGAL_HOLD,
+        Pinned::Refused,
+    ),
+    (
+        Preset::Contributor,
+        "POST",
+        RELEASE_LEGAL_HOLD,
+        Pinned::Refused,
+    ),
 ];
 
 #[tokio::test]

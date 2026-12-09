@@ -3,6 +3,7 @@
 //! different request is refused. Callers hold the workspace lock, so a lookup and the insert
 //! that follows it cannot interleave with another write.
 
+use open_compliance_core::canonical_json::canonical_sha256_prefixed;
 use serde::Serialize;
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -57,8 +58,22 @@ pub async fn is_replay(
     .await?;
     match saved {
         None => Ok(false),
-        Some(saved) if saved == request_value(request)? => Ok(true),
-        Some(_) => Err(MemberError::RequestReused),
+        Some(saved) => {
+            let incoming = request_value(request)?;
+            let matched = if saved.get("redacted") == Some(&Value::Bool(true)) {
+                saved
+                    .get("request_digest")
+                    .and_then(Value::as_str)
+                    .is_some_and(|digest| digest == canonical_sha256_prefixed(&incoming))
+            } else {
+                saved == incoming
+            };
+            if matched {
+                Ok(true)
+            } else {
+                Err(MemberError::RequestReused)
+            }
+        }
     }
 }
 

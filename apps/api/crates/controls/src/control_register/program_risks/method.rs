@@ -208,7 +208,9 @@ pub async fn upsert(
     let acceptance_criteria = text(&input.acceptance_criteria, limits::TEXT_MAX)?;
     let review_cadence_note = text(&input.review_cadence_note, limits::TEXT_MAX)?;
 
-    sqlx::query("SELECT id FROM workspaces WHERE id = $1 FOR UPDATE")
+    // Serialize risk method updates within one workspace without blocking FK `FOR KEY SHARE` locks
+    // on `workspaces` acquired by retention rule/run writes under `L2`/`L3`.
+    sqlx::query("SELECT id FROM workspaces WHERE id = $1 FOR NO KEY UPDATE")
         .bind(&member.workspace_id)
         .fetch_optional(&mut *tx)
         .await

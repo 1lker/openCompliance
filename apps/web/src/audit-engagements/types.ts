@@ -168,6 +168,12 @@ export type ParsedEngagementParams = {
 /** Most selections one engagement can pin; the API refuses more. */
 export { SELECTION_LIST_MAX as MAX_ENGAGEMENT_SELECTIONS } from "../shared/limits";
 
+export type RestrictedExportClass = components["schemas"]["RestrictedExportClass"];
+export type RedactionSummary = components["schemas"]["RedactionSummary"];
+export type EngagementExportRestrictionsResponse = components["schemas"]["EngagementExportRestrictionsResponse"];
+export type WithdrawnCheckResponse = components["schemas"]["WithdrawnCheckResponse"];
+export type WithdrawnReportResponse = components["schemas"]["WithdrawnReportResponse"];
+export type MissingRedaction = { targetKind: string; recordId: string };
 /** API failure preserving HTTP status and optional server error code. */
 export class EngagementApiError extends ApiError {
   constructor(
@@ -175,6 +181,7 @@ export class EngagementApiError extends ApiError {
     code?: string,
     readonly refused: readonly RecordPeriod[] = [],
     readonly refusedScopeEntries: readonly components["schemas"]["ScopeEntryRef"][] = [],
+    readonly missingRedactions: readonly MissingRedaction[] = [],
   ) {
     super(status, code);
     this.name = "EngagementApiError";

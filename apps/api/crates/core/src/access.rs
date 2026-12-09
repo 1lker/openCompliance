@@ -314,6 +314,11 @@ impl Member {
         self.reach(Capability::Privacy) == Some(Reach::Workspace)
     }
 
+    /// Places and releases legal holds overriding evidence retention rules.
+    pub fn has_legal_hold(&self) -> bool {
+        self.reach(Capability::LegalHold) == Some(Reach::Workspace)
+    }
+
     /// Reads workspace-wide data subject request counts and pseudonymised status records.
     pub fn is_dsr_operator(&self) -> bool {
         self.role == Role::Operator

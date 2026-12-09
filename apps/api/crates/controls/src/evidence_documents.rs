@@ -50,7 +50,8 @@ const VERSION_FIELDS: &str = concat!(
     v.content_type, v.file_name, v.uploaded_by_member_id, v.uploaded_at, ",
     person_sql!("v.workspace_id", "v.uploaded_by_member_id"),
     " AS uploaded_by, (SELECT token.name FROM api_tokens token
-        WHERE (token.workspace_id, token.id) = (v.workspace_id, v.api_token_id)) AS uploaded_through"
+        WHERE (token.workspace_id, token.id) = (v.workspace_id, v.api_token_id)) AS uploaded_through,
+    v.retention_due_at, v.tombstoned_at"
 );
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
@@ -83,6 +84,13 @@ pub struct DocumentVersion {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub uploaded_through: Option<String>,
+    /// Scheduled retention deletion date computed from the workspace retention rule, or `null`
+    /// when no rule is configured for uploaded documents.
+    #[schema(required = true)]
+    pub retention_due_at: Option<DateTime<Utc>>,
+    /// Timestamp when retention or DSR erasure deleted the stored bytes to a digest tombstone.
+    #[schema(required = true)]
+    pub tombstoned_at: Option<DateTime<Utc>>,
 }
 
 #[derive(FromRow, Serialize, ToSchema)]
@@ -708,6 +716,7 @@ async fn new_version_scope(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "This role cannot download the document; the attempt is recorded", body = ApiError),
         (status = 404, description = "Document version not found in this workspace", body = ApiError),
+        (status = 409, description = "Stored bytes were deleted under retention or DSR erasure; the digest tombstone remains", body = ApiError),
         (status = 500, description = "Stored bytes are missing or no longer match their hash", body = ApiError),
         (status = 503, description = "Private document storage is not configured", body = ApiError)
     )
@@ -731,8 +740,22 @@ pub async fn download(
     .await
     .map_err(database_unavailable)?
     .ok_or_else(not_found)?;
+    if stored.tombstoned_at.is_some() {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
     let store = storage(&state)?;
-    let bytes = read_stored(store, stored.digest.trim_start_matches(DIGEST_PREFIX)).await?;
+    let bytes = read_stored_or_tombstoned(
+        &mut *tx,
+        store,
+        StoredBlobRow::DocumentVersion {
+            workspace_id: &member.workspace_id,
+            document_id: id,
+            version,
+        },
+        stored.digest.trim_start_matches(DIGEST_PREFIX),
+        ErrorCode::DocumentUnavailable,
+    )
+    .await?;
     record(
         &mut tx,
         &member,
@@ -745,8 +768,103 @@ pub async fn download(
     Ok(attachment(&stored.content_type, &stored.file_name, bytes))
 }
 
+/// Target metadata row whose `tombstoned_at` column is re-checked if `EvidenceStore::read` fails,
+/// distinguishing concurrent retention/DSR tombstoning from genuine storage loss.
+#[derive(Clone, Copy, Debug)]
+pub enum StoredBlobRow<'a> {
+    DocumentVersion {
+        workspace_id: &'a str,
+        document_id: i64,
+        version: i32,
+    },
+    DocumentRedaction {
+        workspace_id: &'a str,
+        redaction_id: i64,
+    },
+    ProwlerScanImport {
+        workspace_id: &'a str,
+        scan_id: i64,
+    },
+}
+
+/// Reads stored bytes from `EvidenceStore` without holding a database row lock across disk I/O.
+/// If the read fails, re-checks `tombstoned_at` on the owning row and maps a tombstoned row to
+/// `409 evidence_tombstoned`, while preserving `500` (`unavailable_code`) when the row is still
+/// live, missing, or the fallback lookup fails.
+pub async fn read_stored_or_tombstoned<'e, E>(
+    executor: E,
+    store: &EvidenceStore,
+    row: StoredBlobRow<'_>,
+    digest: &str,
+    unavailable_code: ErrorCode,
+) -> Result<Vec<u8>, AppError>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    if let Ok(bytes) = store.read(digest).await {
+        return Ok(bytes);
+    }
+    let tombstoned: bool = match row {
+        StoredBlobRow::DocumentVersion {
+            workspace_id,
+            document_id,
+            version,
+        } => {
+            sqlx::query_scalar::<_, bool>(
+                "SELECT tombstoned_at IS NOT NULL
+             FROM evidence_document_versions
+             WHERE workspace_id = $1 AND document_id = $2 AND version = $3",
+            )
+            .bind(workspace_id)
+            .bind(document_id)
+            .bind(version)
+            .fetch_optional(executor)
+            .await
+        }
+        StoredBlobRow::DocumentRedaction {
+            workspace_id,
+            redaction_id,
+        } => {
+            sqlx::query_scalar::<_, bool>(
+                "SELECT tombstoned_at IS NOT NULL
+             FROM evidence_redactions
+             WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(workspace_id)
+            .bind(redaction_id)
+            .fetch_optional(executor)
+            .await
+        }
+        StoredBlobRow::ProwlerScanImport {
+            workspace_id,
+            scan_id,
+        } => {
+            sqlx::query_scalar::<_, bool>(
+                "SELECT tombstoned_at IS NOT NULL
+             FROM prowler_scan_imports
+             WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(workspace_id)
+            .bind(scan_id)
+            .fetch_optional(executor)
+            .await
+        }
+    }
+    .ok()
+    .flatten()
+    .unwrap_or(false);
+    if tombstoned {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
+    tracing::error!(
+        code = unavailable_code.as_str(),
+        "Stored evidence bytes are missing or changed"
+    );
+    Err(AppError::internal(unavailable_code))
+}
+
 /// The stored bytes for a digest, checked against it on read.
-pub(crate) async fn read_stored(store: &EvidenceStore, digest: &str) -> Result<Vec<u8>, AppError> {
+pub async fn read_stored(store: &EvidenceStore, digest: &str) -> Result<Vec<u8>, AppError> {
     store.read(digest).await.map_err(|_| {
         tracing::error!("Stored evidence document bytes are missing or changed");
         AppError::internal(ErrorCode::DocumentUnavailable)
@@ -864,7 +982,7 @@ pub(crate) fn offered(
 /// Signed-in operator outside the demo workspace. Any other role is refused with 403 and
 /// the attempt is recorded, before the document ID is read; a target document outside the
 /// member's workspace stays a 404.
-async fn documents_operator(
+pub async fn documents_operator(
     state: &AppState,
     headers: &HeaderMap,
     document: Option<&str>,
@@ -915,6 +1033,23 @@ pub(crate) async fn record(
     version: Option<i32>,
 ) -> Result<(), AppError> {
     insert_event(connection, member, kind, None, document, version).await
+}
+
+/// Records an operator download of a document version (or its redacted derivative) in Activity.
+pub async fn record_download(
+    connection: &mut PgConnection,
+    member: &Member,
+    document: i64,
+    version: i32,
+) -> Result<(), AppError> {
+    record(
+        connection,
+        member,
+        "document_downloaded",
+        Some(document),
+        Some(version),
+    )
+    .await
 }
 
 /// Records a version read through an audit engagement, naming the engagement it was read for.
@@ -1037,7 +1172,7 @@ pub async fn receive(
 }
 
 /// Reads the request body, refusing it as soon as it exceeds the configured size limit.
-async fn read_limited(mut body: Body, max_bytes: usize) -> Result<Bytes, AppError> {
+pub async fn read_limited(mut body: Body, max_bytes: usize) -> Result<Bytes, AppError> {
     let mut bytes = Vec::new();
     while let Some(frame) = poll_fn(|context| Pin::new(&mut body).poll_frame(context)).await {
         let Ok(data) = frame.map_err(|_| invalid())?.into_data() else {
@@ -1235,10 +1370,26 @@ pub(crate) async fn discard_unreferenced(pool: &PgPool, store: &EvidenceStore, d
         return;
     }
     let referenced = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (SELECT 1 FROM evidence_document_versions WHERE content_digest = $1)
-             OR EXISTS (SELECT 1 FROM external_finding_report_files WHERE content_digest = $1)
-             OR EXISTS (SELECT 1 FROM github_change_captures WHERE artifact_digest = $1)
-             OR EXISTS (SELECT 1 FROM prowler_scan_imports WHERE source_sha256 = $1)",
+        "SELECT EXISTS (
+             SELECT 1 FROM evidence_document_versions
+             WHERE content_digest = $1 AND tombstoned_at IS NULL
+         )
+         OR EXISTS (
+             SELECT 1 FROM evidence_redactions
+             WHERE redacted_content_digest = $1 AND tombstoned_at IS NULL
+         )
+         OR EXISTS (
+             SELECT 1 FROM external_finding_report_files
+             WHERE content_digest = $1
+         )
+         OR EXISTS (
+             SELECT 1 FROM github_change_captures
+             WHERE artifact_digest = $1 AND tombstoned_at IS NULL
+         )
+         OR EXISTS (
+             SELECT 1 FROM prowler_scan_imports
+             WHERE source_sha256 = $1 AND tombstoned_at IS NULL
+         )",
     )
     .bind(digest)
     .fetch_one(&mut *tx)

@@ -210,5 +210,10 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'jira_collected', 'jira_schedule_configured',
     'linear_collected', 'linear_schedule_configured',
     'kandji_collected', 'kandji_schedule_configured',
+    'retention_rule_updated', 'retention_run_completed',
+    'legal_hold_placed', 'legal_hold_released',
+    'evidence_redacted', 'audit_export_restriction_updated',
+    'audit_record_withdrawn', 'audit_record_access_denied',
+    'dsr_erasure_executed',
     'snyk_collected', 'snyk_schedule_configured'
 ));

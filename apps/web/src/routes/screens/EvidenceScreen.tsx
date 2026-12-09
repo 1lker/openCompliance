@@ -37,7 +37,7 @@ export default function EvidenceScreen() {
   if (session.focusedException && access?.role === "operator") {
     return verifyingNavigation ? <WorkspacePending view="evidence" /> : (
       <FocusedCheckException key={`${sessionKey}:${search}`} access={access} target={parseExceptionTarget(search)}
-        onAccessChange={onAccessChange} />
+        tabs={checksTabs} onAccessChange={onAccessChange} />
     );
   }
   if (session.unavailable) {
@@ -60,6 +60,7 @@ export default function EvidenceScreen() {
         cursor={evidenceRoute.cursor}
         nextCursor={session.nextCursor}
         check={session.selected}
+        retentionDueAt={session.selectedRetentionDueAt}
         openingId={session.openingId ?? undefined}
         followUpId={evidenceRoute.followUpId}
         access={access}

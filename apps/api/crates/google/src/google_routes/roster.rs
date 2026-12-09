@@ -229,16 +229,19 @@ pub(crate) async fn record_discovery(
 }
 
 /// Keeps the primary email and name each account read returned. Call it under [`lock`].
+/// Deduplicates and sorts by `user_id` (`COLLATE "C"` / Rust `Ord`) before upserting so row locks
+/// follow canonical `PR.2` order (`open_compliance_audit::evidence_retention::engine`).
 pub(crate) async fn record_accounts(
     connection: &mut PgConnection,
     workspace: &str,
     accounts: &[AccountObservation],
 ) -> Result<(), sqlx::Error> {
-    let (ids, emails, names): (Vec<_>, Vec<_>, Vec<_>) = accounts
-        .iter()
-        .map(|account| {
+    let mut sorted: std::collections::BTreeMap<String, (Option<String>, Option<String>)> =
+        std::collections::BTreeMap::new();
+    for account in accounts {
+        sorted.insert(
+            account.user_id.clone(),
             (
-                account.user_id.clone(),
                 account
                     .primary_email
                     .clone()
@@ -248,17 +251,17 @@ pub(crate) async fn record_accounts(
                     .as_ref()
                     .and_then(|name| name.full_name.clone())
                     .filter(|name| !name.is_empty()),
-            )
-        })
-        .fold(
-            (Vec::new(), Vec::new(), Vec::new()),
-            |(mut ids, mut emails, mut names), (id, email, name)| {
-                ids.push(id);
-                emails.push(email);
-                names.push(name);
-                (ids, emails, names)
-            },
+            ),
         );
+    }
+    let mut ids = Vec::with_capacity(sorted.len());
+    let mut emails = Vec::with_capacity(sorted.len());
+    let mut names = Vec::with_capacity(sorted.len());
+    for (id, (email, name)) in sorted {
+        ids.push(id);
+        emails.push(email);
+        names.push(name);
+    }
     sqlx::query(
         "INSERT INTO google_admin_accounts (workspace_id, user_id, primary_email, full_name)
          SELECT $1, read.id, read.email, read.name

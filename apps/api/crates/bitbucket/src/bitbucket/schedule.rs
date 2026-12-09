@@ -963,8 +963,24 @@ async fn execute_claimed_run(
     )
     .await?;
 
-    // Persist workspace identities and observed PR authors read in this run for retrospective
-    // approver verification (325-48).
+    let mut recorded = Vec::with_capacity(collected.evaluated.results.len());
+    for result in &collected.evaluated.results {
+        let check_id = contract_store::record(&mut tx, workspace_id, result)
+            .await
+            .map_err(|_| RunError::Database)?;
+        recorded.push(TestResult {
+            rule_id: result.collection().rule.id.to_owned(),
+            check_id,
+            target_id: result.collection().target.id.clone(),
+            target_name: result.collection().target.name.clone(),
+            outcome: result.outcome(),
+            description: result.description().to_owned(),
+        });
+    }
+
+    // Canonical evidence-retention lock order (`audit::evidence_retention::engine`): persist
+    // `bitbucket_workspace_identities` (`PR.6`, `L3(S, PR)`) and observed PR authors AFTER all
+    // `checks` (`L3(S, CR)`) writes and BEFORE `access_events` (`L3(S, AL)`).
     {
         let inputs = &collected.evaluated.receipt.inputs;
         let mut identities: BTreeMap<String, (Option<String>, Option<String>)> = BTreeMap::new();
@@ -1023,21 +1039,6 @@ async fn execute_claimed_run(
             }
         }
         store::upsert_pr_authors(&mut tx, workspace_id, &pr_authors).await?;
-    }
-
-    let mut recorded = Vec::with_capacity(collected.evaluated.results.len());
-    for result in &collected.evaluated.results {
-        let check_id = contract_store::record(&mut tx, workspace_id, result)
-            .await
-            .map_err(|_| RunError::Database)?;
-        recorded.push(TestResult {
-            rule_id: result.collection().rule.id.to_owned(),
-            check_id,
-            target_id: result.collection().target.id.clone(),
-            target_name: result.collection().target.name.clone(),
-            outcome: result.outcome(),
-            description: result.description().to_owned(),
-        });
     }
 
     health::record_change(&mut tx, workspace_id, Provider::Bitbucket, collected.health).await?;
