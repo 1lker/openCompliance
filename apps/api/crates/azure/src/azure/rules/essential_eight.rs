@@ -1348,7 +1348,10 @@ impl EssentialEightSettings {
             super::server_log_alerts::PARAMETERS.parameters,
             super::server_log_alerts::REQUIRED_SCHEDULED_QUERY_RULES.key,
             SettingValue::Names {
-                names: patterns.iter().map(|pattern| (*pattern).to_owned()).collect(),
+                names: patterns
+                    .iter()
+                    .map(|pattern| (*pattern).to_owned())
+                    .collect(),
             },
         );
         self

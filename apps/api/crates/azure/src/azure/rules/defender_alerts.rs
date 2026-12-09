@@ -364,10 +364,9 @@ impl DefenderAlertsInputs {
                     || entry.oldest_time_generated_utc == entry.newest_time_generated_utc)
                 && entry.newest_time_generated_utc <= finished_at
         });
-        let strictly_sorted = self
-            .open_buckets
-            .windows(2)
-            .all(|pair| (&pair[0].severity, &pair[0].status) < (&pair[1].severity, &pair[1].status));
+        let strictly_sorted = self.open_buckets.windows(2).all(|pair| {
+            (&pair[0].severity, &pair[0].status) < (&pair[1].severity, &pair[1].status)
+        });
         if !entries_valid || !strictly_sorted {
             return false;
         }
@@ -1180,13 +1179,9 @@ mod tests {
                 .any(|j| j.rule_id == RULE.id && j.rule_version == RULE.version),
             "azure::rules::JUDGES must register defender_alerts::JUDGE"
         );
-        let verified = portable::verify_judged(
-            bytes.as_slice(),
-            &expected_digest,
-            rules::RULES,
-            &judges,
-        )
-        .expect("offline replay must succeed");
+        let verified =
+            portable::verify_judged(bytes.as_slice(), &expected_digest, rules::RULES, &judges)
+                .expect("offline replay must succeed");
         assert_eq!(verified.outcome, result.outcome());
     }
 
@@ -1263,7 +1258,10 @@ mod tests {
 
         let result = run_check(&snapshot, settings, now);
         assert_eq!(result.outcome(), Outcome::Passed);
-        assert_eq!(result.collection().coverage.state(), CoverageState::Complete);
+        assert_eq!(
+            result.collection().coverage.state(),
+            CoverageState::Complete
+        );
         assert!(result.blocking_settings().is_empty());
         assert_replays(&result);
     }
@@ -1289,7 +1287,10 @@ mod tests {
 
         let result = run_check(&snapshot, settings, now);
         assert_eq!(result.outcome(), Outcome::Failed);
-        assert_eq!(result.collection().coverage.state(), CoverageState::Complete);
+        assert_eq!(
+            result.collection().coverage.state(),
+            CoverageState::Complete
+        );
 
         let overdue_obs = result
             .observations()
@@ -1319,7 +1320,7 @@ mod tests {
 
     #[test]
     fn acceptance_1c_in_progress_alert_exceeding_optional_investigation_sla_fails_and_passes_when_unset()
-    {
+     {
         let now = fixed_now();
         let generated_at = now - ChronoDuration::hours(50);
         let mut inprog = alert_json(
@@ -1355,10 +1356,9 @@ mod tests {
             .expect("overdue InProgress observation");
         assert!(obs.detail.contains("status=InProgress"));
         assert!(obs.detail.contains("ageHours=50h (InProgress SLA 48h)"));
-        assert!(
-            obs.detail
-                .contains("resourceIdentifiers=LogAnalytics:ws-11111111-2222-3333-4444-555555555555/agent-42")
-        );
+        assert!(obs.detail.contains(
+            "resourceIdentifiers=LogAnalytics:ws-11111111-2222-3333-4444-555555555555/agent-42"
+        ));
         assert_replays(&failed);
 
         // With max_in_progress_hours unset -> Passes (alert is already triaged into InProgress).
@@ -1377,7 +1377,10 @@ mod tests {
         let free_snap = snapshot_with(free_pricings(), Listing::default());
         let free_res = run_check(&free_snap, settings.clone(), now);
         assert_eq!(free_res.outcome(), Outcome::InsufficientEvidence);
-        assert_eq!(free_res.collection().coverage.state(), CoverageState::Complete);
+        assert_eq!(
+            free_res.collection().coverage.state(),
+            CoverageState::Complete
+        );
         assert_replays(&free_res);
 
         // Only CloudPosture (CSPM) on Standard, workload plans Free -> still InsufficientEvidence.
@@ -1555,7 +1558,10 @@ mod tests {
         );
         let res_trunc = run_check(&truncated, settings.clone(), now);
         assert_eq!(res_trunc.outcome(), Outcome::InsufficientEvidence);
-        assert_eq!(res_trunc.collection().coverage.state(), CoverageState::Partial);
+        assert_eq!(
+            res_trunc.collection().coverage.state(),
+            CoverageState::Partial
+        );
         assert_eq!(
             res_trunc.collection().coverage.reasons(),
             &[CoverageReason::PaginationGap]
@@ -1953,7 +1959,10 @@ mod tests {
             now,
         )
         .await;
-        assert_eq!(loop_snap.security_alerts.gap, Some(SourceError::PaginationGap));
+        assert_eq!(
+            loop_snap.security_alerts.gap,
+            Some(SourceError::PaginationGap)
+        );
         let loop_res = run_check(
             &loop_snap,
             settings_with(Some("High"), Some("4"), None, None, None),
@@ -1969,7 +1978,7 @@ mod tests {
 
     #[tokio::test]
     async fn arm_429_beyond_retry_budget_on_alerts_endpoint_records_rate_limit_insufficient_evidence()
-    {
+     {
         let now = fixed_now();
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
         let addr = listener.local_addr().expect("local addr");
@@ -2001,10 +2010,13 @@ mod tests {
             }
         });
 
-        let arm = Arm::new(reqwest::Client::new(), "test-bearer-token-redacted".to_owned())
-            .with_arm_origin(&format!("http://{addr}"))
-            .with_backoff_unit(Duration::from_millis(1))
-            .with_deadline(Instant::now() + Duration::from_secs(10));
+        let arm = Arm::new(
+            reqwest::Client::new(),
+            "test-bearer-token-redacted".to_owned(),
+        )
+        .with_arm_origin(&format!("http://{addr}"))
+        .with_backoff_unit(Duration::from_millis(1))
+        .with_deadline(Instant::now() + Duration::from_secs(10));
 
         let url = format!(
             "{RESOURCE_MANAGER}/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Security/alerts?api-version={SECURITY_ALERTS_API}"

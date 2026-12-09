@@ -283,8 +283,8 @@ impl Snapshot {
             data_collection_rules: Listing::default(),
             referenced_dcrs: HashMap::new(),
             scheduled_query_rules: Listing::default(),
-            event_log_immutability:
-                super::collect_immutability::EventLogImmutabilityData::default(),
+            event_log_immutability: super::collect_immutability::EventLogImmutabilityData::default(
+            ),
             role_definitions: Listing::default(),
             recovery_vaults: RecoveryVaults::default(),
             backup_vaults: BackupVaults::default(),

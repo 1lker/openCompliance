@@ -292,8 +292,10 @@ fn judge_event_log_immutability(judged: &Judged<'_>) -> Option<Outcome> {
 
     match judged.settings.names(APPROVED_LOG_ADMIN_PRINCIPALS.key) {
         Some(approved) => {
-            let approved_set: HashSet<String> =
-                approved.into_iter().map(|id| normalize_lower(&id)).collect();
+            let approved_set: HashSet<String> = approved
+                .into_iter()
+                .map(|id| normalize_lower(&id))
+                .collect();
             if inputs.has_unidentified_direct_principal
                 || inputs
                     .privileged_principals
@@ -350,7 +352,8 @@ fn parse_protective_locks(locks: &[Value]) -> Vec<ProtectiveLock> {
             continue;
         };
         let id_norm = normalize_arm_id(id_raw);
-        let Some((scope_prefix, _)) = id_norm.split_once("/providers/microsoft.authorization/locks/")
+        let Some((scope_prefix, _)) =
+            id_norm.split_once("/providers/microsoft.authorization/locks/")
         else {
             continue;
         };
@@ -370,7 +373,10 @@ fn parse_protective_locks(locks: &[Value]) -> Vec<ProtectiveLock> {
     out
 }
 
-fn locks_covering<'a>(locks: &'a [ProtectiveLock], resource_id_norm: &str) -> Vec<&'a ProtectiveLock> {
+fn locks_covering<'a>(
+    locks: &'a [ProtectiveLock],
+    resource_id_norm: &str,
+) -> Vec<&'a ProtectiveLock> {
     locks
         .iter()
         .filter(|lock| {
@@ -398,7 +404,9 @@ fn describe_account_versioned_immutability(account: &Value) -> String {
                 let days = policy["immutabilityPeriodSinceCreationInDays"]
                     .as_i64()
                     .map_or_else(|| "not reported".to_owned(), |d| format!("{d}d"));
-                format!("immutableStorageWithVersioning=enabled (account policy state={state}, period={days})")
+                format!(
+                    "immutableStorageWithVersioning=enabled (account policy state={state}, period={days})"
+                )
             } else {
                 "immutableStorageWithVersioning=enabled".to_owned()
             }
@@ -890,9 +898,8 @@ pub(super) fn evaluate(
                 continue;
             }
 
-            let account_iswv_enabled =
-                properties(account)["immutableStorageWithVersioning"]["enabled"]
-                    == Value::Bool(true);
+            let account_iswv_enabled = properties(account)["immutableStorageWithVersioning"]["enabled"]
+                == Value::Bool(true);
             let account_iswv_policy =
                 &properties(account)["immutableStorageWithVersioning"]["immutabilityPolicy"];
 
@@ -903,20 +910,20 @@ pub(super) fn evaluate(
                 let container_versioning_enabled =
                     c_props["immutableStorageWithVersioning"]["enabled"] == Value::Bool(true);
 
-                let (cid_display, cid_key) = match container_arm_id(&sc.storage_account_id, container)
-                {
-                    Some(cid) => {
-                        let norm = normalize_arm_id(&cid);
-                        (cid, norm)
-                    }
-                    None => (
-                        format!("{sa_display}/blobServices/default/containers/{cname}"),
-                        format!(
-                            "{sa_norm}/blobservices/default/containers/{}",
-                            cname.to_ascii_lowercase()
+                let (cid_display, cid_key) =
+                    match container_arm_id(&sc.storage_account_id, container) {
+                        Some(cid) => {
+                            let norm = normalize_arm_id(&cid);
+                            (cid, norm)
+                        }
+                        None => (
+                            format!("{sa_display}/blobServices/default/containers/{cname}"),
+                            format!(
+                                "{sa_norm}/blobservices/default/containers/{}",
+                                cname.to_ascii_lowercase()
+                            ),
                         ),
-                    ),
-                };
+                    };
                 let obs_key = format!(
                     "container-{sa_idx}-{c_idx}-{}-{}",
                     safe_key_fragment(&sa_name),
@@ -1306,7 +1313,8 @@ pub(super) fn evaluate(
                                         has_unresolved_rbac = true;
                                         eval.note_gap(true, err.reason());
                                         eval.undecided();
-                                        if let Some(kind) = TenantGroupReadError::from_source(*err) {
+                                        if let Some(kind) = TenantGroupReadError::from_source(*err)
+                                        {
                                             tenant_entra_gaps
                                                 .entry(kind)
                                                 .and_modify(|gap| {
@@ -1456,7 +1464,11 @@ pub(super) fn evaluate(
                 gap.count.saturating_sub(1)
             )
         };
-        eval.fact(kind.key().to_owned(), "Unexpanded group role assignment", detail);
+        eval.fact(
+            kind.key().to_owned(),
+            "Unexpanded group role assignment",
+            detail,
+        );
     }
 
     // 6. Report unset required workspace settings after structural/RBAC evaluation so confirmed
@@ -1665,7 +1677,13 @@ mod tests {
             )
     }
 
-    fn role_assignment(name: &str, principal_id: &str, principal_type: &str, role_guid: &str, scope: &str) -> Value {
+    fn role_assignment(
+        name: &str,
+        principal_id: &str,
+        principal_type: &str,
+        role_guid: &str,
+        scope: &str,
+    ) -> Value {
         json!({
             "id": format!("{scope}/providers/Microsoft.Authorization/roleAssignments/{name}"),
             "name": name,
@@ -1822,7 +1840,8 @@ mod tests {
     ) -> CheckResult {
         let mut e8 = EssentialEightSettings::defaults();
         e8.event_log_immutability = settings;
-        let snap = collect::snapshot_with_groups(fetch, SUB, TENANT, &e8, fixed_now(), groups).await;
+        let snap =
+            collect::snapshot_with_groups(fetch, SUB, TENANT, &e8, fixed_now(), groups).await;
         let results = rules::results(
             "northwind",
             &snap,
@@ -1847,8 +1866,8 @@ mod tests {
                 obs.key
             );
         }
-        let exported = portable::export("northwind", check)
-            .expect("recorded check must export cleanly");
+        let exported =
+            portable::export("northwind", check).expect("recorded check must export cleanly");
         let replayed = exported
             .replay_judged([RULE], &[JUDGE])
             .expect("recorded check must replay offline cleanly");
@@ -2024,7 +2043,8 @@ mod tests {
                 }]
             })),
         );
-        let check_purge = run_check(&fetch, compliant_settings(), GroupContext::NotConfigured).await;
+        let check_purge =
+            run_check(&fetch, compliant_settings(), GroupContext::NotConfigured).await;
         assert_eq!(check_purge.outcome(), Outcome::Failed);
         assert_replays(&check_purge);
 
@@ -2077,14 +2097,22 @@ mod tests {
                 LOG_ANALYTICS_CONTRIB_GUID,
                 WS_ID,
             ),
-            ("Contributor", CONTRIBUTOR_GUID, &format!("/subscriptions/{SUB}")),
+            (
+                "Contributor",
+                CONTRIBUTOR_GUID,
+                &format!("/subscriptions/{SUB}"),
+            ),
             ("Owner", OWNER_GUID, mg_scope),
             (
                 "Monitoring Contributor",
                 MONITORING_CONTRIB_GUID,
                 &format!("/subscriptions/{SUB}"),
             ),
-            ("Storage Blob Data Contributor", STORAGE_BLOB_CONTRIB_GUID, SA_ID),
+            (
+                "Storage Blob Data Contributor",
+                STORAGE_BLOB_CONTRIB_GUID,
+                SA_ID,
+            ),
             ("Custom Log Purger", CUSTOM_PURGE_GUID, WS_ID),
         ] {
             let mut fetch = compliant_fetch();
@@ -2134,7 +2162,7 @@ mod tests {
 
     #[tokio::test]
     async fn cross_sub_unexpanded_group_no_log_resources_and_unset_settings_are_insufficient_evidence()
-    {
+     {
         // 1. Cross-subscription destination -> InsufficientEvidence.
         let mut fetch = compliant_fetch();
         fetch.list(
@@ -2149,7 +2177,8 @@ mod tests {
                 }
             }]),
         );
-        let check_cross = run_check(&fetch, compliant_settings(), GroupContext::NotConfigured).await;
+        let check_cross =
+            run_check(&fetch, compliant_settings(), GroupContext::NotConfigured).await;
         assert_eq!(check_cross.outcome(), Outcome::InsufficientEvidence);
         assert_replays(&check_cross);
 
@@ -2161,8 +2190,12 @@ mod tests {
                 "value": [role_assignment("a-grp", GROUP_1, "Group", DATA_PURGER_GUID, WS_ID)]
             })),
         );
-        let check_grp =
-            run_check(&fetch_grp, compliant_settings(), GroupContext::NotConfigured).await;
+        let check_grp = run_check(
+            &fetch_grp,
+            compliant_settings(),
+            GroupContext::NotConfigured,
+        )
+        .await;
         assert_eq!(check_grp.outcome(), Outcome::InsufficientEvidence);
         assert_replays(&check_grp);
 
@@ -2174,8 +2207,12 @@ mod tests {
                 "value": [role_assignment("a-unk", ADMIN_1, "User", UNKNOWN_ROLE_GUID, WS_ID)]
             })),
         );
-        let check_unk =
-            run_check(&fetch_unk, compliant_settings(), GroupContext::NotConfigured).await;
+        let check_unk = run_check(
+            &fetch_unk,
+            compliant_settings(),
+            GroupContext::NotConfigured,
+        )
+        .await;
         assert_eq!(check_unk.outcome(), Outcome::InsufficientEvidence);
         assert_replays(&check_unk);
 
@@ -2186,8 +2223,12 @@ mod tests {
             collect::DIAGNOSTIC_SETTINGS_API,
             json!([]),
         );
-        let check_empty =
-            run_check(&fetch_empty, compliant_settings(), GroupContext::NotConfigured).await;
+        let check_empty = run_check(
+            &fetch_empty,
+            compliant_settings(),
+            GroupContext::NotConfigured,
+        )
+        .await;
         assert_eq!(check_empty.outcome(), Outcome::InsufficientEvidence);
         assert_replays(&check_empty);
 
@@ -2233,9 +2274,15 @@ mod tests {
     #[tokio::test]
     async fn arm_403_429_401_and_truncated_next_link_always_yield_insufficient_evidence() {
         for (err, expected_reason) in [
-            (SourceError::PermissionDenied, CoverageReason::MissingPermission),
+            (
+                SourceError::PermissionDenied,
+                CoverageReason::MissingPermission,
+            ),
             (SourceError::RateLimited, CoverageReason::RateLimit),
-            (SourceError::CredentialExpired, CoverageReason::SourceUnavailable),
+            (
+                SourceError::CredentialExpired,
+                CoverageReason::SourceUnavailable,
+            ),
         ] {
             for target_url in [
                 workspaces_url(SUB),
@@ -2243,7 +2290,10 @@ mod tests {
                 blob_containers_url(SA_ID),
                 container_immutability_policy_url(CONTAINER_ID),
                 collect::subscription_all_role_assignments_url(SUB),
-                sub_provider_url("Microsoft.Authorization/roleDefinitions", collect::PERMISSIONS_API),
+                sub_provider_url(
+                    "Microsoft.Authorization/roleDefinitions",
+                    collect::PERMISSIONS_API,
+                ),
             ] {
                 let mut fetch = compliant_fetch();
                 fetch.set(target_url.clone(), Err(err));
@@ -2406,8 +2456,12 @@ mod tests {
         // Valid and invalid additional_log_resource_ids.
         assert!(valid_log_resource_id(SA_ID));
         assert!(valid_log_resource_id(WS_ID));
-        assert!(!valid_log_resource_id("/subscriptions/not-a-guid/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/sa"));
-        assert!(!valid_log_resource_id("/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm1"));
+        assert!(!valid_log_resource_id(
+            "/subscriptions/not-a-guid/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/sa"
+        ));
+        assert!(!valid_log_resource_id(
+            "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm1"
+        ));
         assert!(!valid_log_resource_id(&format!("{SA_ID}?api-version=1")));
         assert!(!valid_log_resource_id(&format!("{SA_ID}#frag")));
         assert!(!valid_log_resource_id(&format!("{SA_ID}/")));
@@ -2511,8 +2565,12 @@ mod tests {
                 APPROVED_LOG_ADMIN_PRINCIPALS.key,
                 SettingValue::Names { names: Vec::new() },
             );
-        let check_none_fail =
-            run_check(&compliant_fetch(), none_admins.clone(), GroupContext::NotConfigured).await;
+        let check_none_fail = run_check(
+            &compliant_fetch(),
+            none_admins.clone(),
+            GroupContext::NotConfigured,
+        )
+        .await;
         assert_eq!(check_none_fail.outcome(), Outcome::Failed);
         assert_replays(&check_none_fail);
 

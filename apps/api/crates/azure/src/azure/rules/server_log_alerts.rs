@@ -139,7 +139,9 @@ pub(crate) fn valid_log_analytics_workspace_id(value: &str) -> bool {
         || trimmed.contains('#')
         || trimmed.contains("..")
         || trimmed.contains('\\')
-        || trimmed.chars().any(|ch| ch.is_control() || ch.is_whitespace())
+        || trimmed
+            .chars()
+            .any(|ch| ch.is_control() || ch.is_whitespace())
     {
         return false;
     }
@@ -349,9 +351,7 @@ impl RecordedAlertRule {
                 .all(|name| name == name.trim() && is_non_empty_lowercase(name))
             && strictly_sorted_unique(&self.scopes)
             && self.scopes.iter().all(|scope| {
-                scope == scope.trim()
-                    && is_non_empty_lowercase(scope)
-                    && !scope.ends_with('/')
+                scope == scope.trim() && is_non_empty_lowercase(scope) && !scope.ends_with('/')
             })
     }
 
@@ -1207,15 +1207,16 @@ pub(super) fn evaluate(
             let matching: Vec<usize> = parsed_rules
                 .iter()
                 .enumerate()
-                .filter(|(_, pr)| pr.recorded.names.iter().any(|name| action_matches(pat, name)))
+                .filter(|(_, pr)| {
+                    pr.recorded
+                        .names
+                        .iter()
+                        .any(|name| action_matches(pat, name))
+                })
                 .map(|(idx, _)| idx)
                 .collect();
             if matching.is_empty() {
-                let key = unique_key(
-                    &mut seen_keys,
-                    format!("missing-alert-rule-{p_idx}"),
-                    p_idx,
-                );
+                let key = unique_key(&mut seen_keys, format!("missing-alert-rule-{p_idx}"), p_idx);
                 if has_alert_rules_gap {
                     eval.undecided();
                     undecided_facts.push((
@@ -1497,7 +1498,10 @@ pub(super) fn evaluate(
                 RecordedVmOs::Windows => (
                     "windowsEventLogs",
                     logs.routed_windows_streams.iter().cloned().collect(),
-                    windows_logs.iter().map(|w| w.workspace_id.clone()).collect(),
+                    windows_logs
+                        .iter()
+                        .map(|w| w.workspace_id.clone())
+                        .collect(),
                 ),
                 RecordedVmOs::Linux => (
                     "syslog",
@@ -2014,12 +2018,7 @@ mod tests {
         })
     }
 
-    fn alert_rule(
-        name: &str,
-        enabled: bool,
-        scopes: &[&str],
-        action_groups: &[&str],
-    ) -> Value {
+    fn alert_rule(name: &str, enabled: bool, scopes: &[&str], action_groups: &[&str]) -> Value {
         json!({
             "id": format!("/subscriptions/{SUB}/resourceGroups/nw-ops/providers/Microsoft.Insights/scheduledQueryRules/{name}"),
             "name": name,
@@ -2136,7 +2135,12 @@ mod tests {
         snap.data_collection_rules = Listing {
             items: vec![
                 win_dcr(DCR_WIN, "dcr-win-sec", &["Security!*"], LAW_WIN),
-                lin_dcr(DCR_LIN, "dcr-lin-sec", &["auth", "authpriv", "syslog"], LAW_LIN),
+                lin_dcr(
+                    DCR_LIN,
+                    "dcr-lin-sec",
+                    &["auth", "authpriv", "syslog"],
+                    LAW_LIN,
+                ),
             ],
             gap: None,
         };
@@ -2227,7 +2231,8 @@ mod tests {
         assert!(text.contains("nw-lin-off"));
         assert!(text.contains("stopped or deallocated; skipped"));
         // No KQL query content or secret leaked anywhere in the exported record
-        let exported_json = serde_json::to_string(&portable::export("northwind", &check).unwrap()).unwrap();
+        let exported_json =
+            serde_json::to_string(&portable::export("northwind", &check).unwrap()).unwrap();
         assert!(!exported_json.contains("SENSITIVE_KQL_CANARY_NEVER_LEAK"));
     }
 
@@ -2239,7 +2244,10 @@ mod tests {
         let settings = settings_with_rules(&["sec-*"]);
         let check = run_check(&snap, &settings);
         assert_replays(&check, Outcome::Failed);
-        assert!(all_details(&check).contains("no Azure Monitor Data Collection Rule associated for Linux"));
+        assert!(
+            all_details(&check)
+                .contains("no Azure Monitor Data Collection Rule associated for Linux")
+        );
 
         // 2. Linux VM associated with DCR missing authpriv facility -> Failed
         let mut snap2 = compliant_snapshot();
@@ -2282,7 +2290,10 @@ mod tests {
             alert_rule("sec-lin-alert", true, &[LAW_WIN], &[AG_SEC]);
         let check = run_check(&snap_unscoped, &settings);
         assert_replays(&check, Outcome::Failed);
-        assert!(all_details(&check).contains("neither covered by an active matching Scheduled Query Rule"));
+        assert!(
+            all_details(&check)
+                .contains("neither covered by an active matching Scheduled Query Rule")
+        );
 
         // 4. Required rule name absent -> Failed
         let settings_missing = settings_with_rules(&["sec-win-alert", "does-not-exist"]);
@@ -2298,12 +2309,16 @@ mod tests {
         // Unreadable cross-subscription DCR (403) -> InsufficientEvidence
         let mut snap_403 = compliant_snapshot();
         snap_403.virtual_machines.dcr_associations[2] = dcr_assoc(DCR_REMOTE);
-        snap_403
-            .referenced_dcrs
-            .insert(normalize_arm_id(DCR_REMOTE), Err(SourceError::PermissionDenied));
+        snap_403.referenced_dcrs.insert(
+            normalize_arm_id(DCR_REMOTE),
+            Err(SourceError::PermissionDenied),
+        );
         let check_403 = run_check(&snap_403, &settings);
         assert_replays(&check_403, Outcome::InsufficientEvidence);
-        assert_eq!(check_403.collection().coverage.state(), CoverageState::Partial);
+        assert_eq!(
+            check_403.collection().coverage.state(),
+            CoverageState::Partial
+        );
         assert!(
             check_403
                 .collection()
@@ -2334,7 +2349,12 @@ mod tests {
         let mut snap = compliant_snapshot();
         snap.data_collection_rules.items = vec![
             win_dcr(DCR_WIN, "dcr-win-siem", &["Security!*"], LAW_SIEM),
-            lin_dcr(DCR_LIN, "dcr-lin-siem", &["auth", "authpriv", "syslog"], LAW_SIEM),
+            lin_dcr(
+                DCR_LIN,
+                "dcr-lin-siem",
+                &["auth", "authpriv", "syslog"],
+                LAW_SIEM,
+            ),
         ];
         snap.scheduled_query_rules.items = vec![alert_rule("old-rule", false, &[LAW_SIEM], &[])];
         let settings = settings_with_siem(&[LAW_SIEM]);
@@ -2575,37 +2595,52 @@ mod tests {
     fn parameter_validation_normalization_and_replay_tampering_refusal() {
         // Validation accepts valid values and rejects malformed ones
         assert!(REQUIRED_WINDOWS_EVENT_XPATHS.accepts(&SettingValue::Names {
-            names: vec!["Security!*".to_owned(), "System!*[System[(Level=1)]]".to_owned()],
+            names: vec![
+                "Security!*".to_owned(),
+                "System!*[System[(Level=1)]]".to_owned()
+            ],
         }));
-        assert!(!REQUIRED_WINDOWS_EVENT_XPATHS.accepts(&SettingValue::Names {
-            names: vec!["Security".to_owned()],
-        }));
-        assert!(!REQUIRED_WINDOWS_EVENT_XPATHS.accepts(&SettingValue::Names {
-            names: vec!["Security!".to_owned()],
-        }));
-        assert!(REQUIRED_LINUX_SYSLOG_FACILITIES.accepts(&SettingValue::Names {
-            names: vec!["AUTH".to_owned(), "authpriv".to_owned(), "syslog".to_owned()],
-        }));
-        assert!(!REQUIRED_LINUX_SYSLOG_FACILITIES.accepts(&SettingValue::Names {
-            names: vec!["not-a-facility".to_owned()],
-        }));
-        assert!(SIEM_LOG_ANALYTICS_WORKSPACE_IDS.accepts(&SettingValue::Names {
-            names: vec![LAW_SIEM.to_owned()],
-        }));
+        assert!(
+            !REQUIRED_WINDOWS_EVENT_XPATHS.accepts(&SettingValue::Names {
+                names: vec!["Security".to_owned()],
+            })
+        );
+        assert!(
+            !REQUIRED_WINDOWS_EVENT_XPATHS.accepts(&SettingValue::Names {
+                names: vec!["Security!".to_owned()],
+            })
+        );
+        assert!(
+            REQUIRED_LINUX_SYSLOG_FACILITIES.accepts(&SettingValue::Names {
+                names: vec![
+                    "AUTH".to_owned(),
+                    "authpriv".to_owned(),
+                    "syslog".to_owned()
+                ],
+            })
+        );
+        assert!(
+            !REQUIRED_LINUX_SYSLOG_FACILITIES.accepts(&SettingValue::Names {
+                names: vec!["not-a-facility".to_owned()],
+            })
+        );
+        assert!(
+            SIEM_LOG_ANALYTICS_WORKSPACE_IDS.accepts(&SettingValue::Names {
+                names: vec![LAW_SIEM.to_owned()],
+            })
+        );
         assert!(!SIEM_LOG_ANALYTICS_WORKSPACE_IDS.accepts(&SettingValue::Names {
             names: vec!["/subscriptions/not-a-guid/resourceGroups/rg/providers/Microsoft.OperationalInsights/workspaces/ws".to_owned()],
         }));
-        assert!(!SIEM_LOG_ANALYTICS_WORKSPACE_IDS.accepts(&SettingValue::Names {
-            names: vec![format!("{LAW_SIEM}/")],
-        }));
+        assert!(
+            !SIEM_LOG_ANALYTICS_WORKSPACE_IDS.accepts(&SettingValue::Names {
+                names: vec![format!("{LAW_SIEM}/")],
+            })
+        );
 
         // Normalization trims, lowercases, sorts, and deduplicates
         let norm = REQUIRED_LINUX_SYSLOG_FACILITIES.normalized(SettingValue::Names {
-            names: vec![
-                " Syslog ".to_owned(),
-                "AUTH".to_owned(),
-                "auth".to_owned(),
-            ],
+            names: vec![" Syslog ".to_owned(), "AUTH".to_owned(), "auth".to_owned()],
         });
         assert_eq!(
             norm,
@@ -2770,7 +2805,10 @@ mod tests {
         );
         let loop_fetch = PaginatedMockFetch { gets: loop_gets };
         let loop_snap = collect::snapshot(&loop_fetch, SUB, TENANT, &e8, now).await;
-        assert_eq!(loop_snap.scheduled_query_rules.gap, Some(SourceError::PaginationGap));
+        assert_eq!(
+            loop_snap.scheduled_query_rules.gap,
+            Some(SourceError::PaginationGap)
+        );
         let loop_check = run_check(&loop_snap, &settings);
         assert_replays(&loop_check, Outcome::InsufficientEvidence);
     }
@@ -2785,7 +2823,10 @@ mod tests {
             .as_object_mut()
             .unwrap()
             .remove("enabled");
-        assert_replays(&run_check(&snap_no_enabled, &settings), Outcome::InsufficientEvidence);
+        assert_replays(
+            &run_check(&snap_no_enabled, &settings),
+            Outcome::InsufficientEvidence,
+        );
 
         // 2. Running VM omits OS type -> InsufficientEvidence (never pass)
         let mut snap_unknown_os = compliant_snapshot();
@@ -2793,7 +2834,10 @@ mod tests {
             .as_object_mut()
             .unwrap()
             .remove("osType");
-        assert_replays(&run_check(&snap_unknown_os, &settings), Outcome::InsufficientEvidence);
+        assert_replays(
+            &run_check(&snap_unknown_os, &settings),
+            Outcome::InsufficientEvidence,
+        );
 
         // 3. VM instanceView returns 403 -> InsufficientEvidence (never silently skipped)
         let mut snap_iv_403 = compliant_snapshot();

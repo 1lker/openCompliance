@@ -342,7 +342,10 @@ pub(crate) fn assignment_scope_targets(
     if norm_scope.is_empty() {
         return ScopeTargets::default();
     }
-    let sub_scope = format!("/subscriptions/{}", subscription_id.trim().to_ascii_lowercase());
+    let sub_scope = format!(
+        "/subscriptions/{}",
+        subscription_id.trim().to_ascii_lowercase()
+    );
     let diagnostic_settings =
         data.has_in_sub_log_resources() && rbac_scope_covers(&norm_scope, &sub_scope);
     let dcrs = data
@@ -504,7 +507,9 @@ pub(crate) fn classify_log_role(
             .filter_map(Value::as_str)
             .collect();
         for target in &control_targets {
-            if actions.iter().any(|pattern| action_matches(pattern, target))
+            if actions
+                .iter()
+                .any(|pattern| action_matches(pattern, target))
                 && !not_actions
                     .iter()
                     .any(|excluded| action_matches(excluded, target))
