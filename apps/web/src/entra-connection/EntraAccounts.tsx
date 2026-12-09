@@ -300,7 +300,7 @@ export function EntraAccounts({ accounts, lagHours, summary }: {
           isCompact
           headingLevel={3}
           title="No selected account was read"
-          description="The server's Microsoft Entra ID settings name the accounts this test evaluates. The administrator of the server selects them."
+          description="The server's Microsoft Entra ID settings name the accounts evaluated for Administrator MFA. The administrator of the server selects them."
         />
       ) : (
         <>

@@ -81,6 +81,52 @@ pub struct Requirement {
     title: String,
 }
 
+/// The kind of scope a connector test reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = ConnectorCoverageViewScopeKind)]
+pub enum ScopeKind {
+    Subscription,
+    Project,
+    Repository,
+    Domain,
+    Organization,
+    Workspace,
+    Account,
+    Tenant,
+    Org,
+    Company,
+    Team,
+    Server,
+}
+
+/// One configured scope of a test whose latest run did not read it whole, or that no run has read
+/// yet while another configured scope of the test has.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = ConnectorCoverageViewUnreadScope)]
+pub struct UnreadScope {
+    /// The scope's stable identifier, as the connector records it.
+    pub target_id: String,
+    /// The scope's display name (such as a repository full name, subscription name, project name
+    /// or domain).
+    pub target_name: String,
+    /// What kind of scope this is.
+    pub kind: ScopeKind,
+    /// Whether the connector has recorded any run for this scope. False when the scope is
+    /// configured now and no run has read it yet.
+    pub has_run: bool,
+    /// Why the latest run of this scope read only part of it. Empty when no run has read it yet,
+    /// or when no reason was recorded.
+    pub reasons: Vec<CoverageReason>,
+    /// Labels of test settings recorded as not set when `setting_not_set` is among `reasons`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unset_settings: Vec<String>,
+    /// The GitHub schedule's own reason for a partial run of this scope, when it recorded one.
+    #[schema(required = true)]
+    pub run_reason: Option<String>,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = ConnectorCoverageViewTest)]
@@ -102,6 +148,10 @@ pub struct Test {
     /// The GitHub schedule's own reason for a partial run, when it recorded one.
     #[schema(required = true)]
     partial_run_reason: Option<String>,
+    /// The configured scopes of this test that were not read whole in their latest run, or that
+    /// no run has read yet while another configured scope has. Empty when every configured scope
+    /// was read whole, or when the connector is not set up or has not run the test yet.
+    pub unread_scopes: Vec<UnreadScope>,
     /// The requirements of the active frameworks the test provides evidence for.
     pub requirements: Vec<Requirement>,
     /// The workspace's controls whose current revision names the test.
@@ -170,6 +220,9 @@ pub struct Progress {
     pub partial_reasons: Vec<CoverageReason>,
     /// The first reason the GitHub schedule recorded for a repository that was not read whole.
     pub partial_run_reason: Option<String>,
+    /// The configured scopes whose latest result did not read them whole, or that have no result
+    /// yet while another configured scope of the test has.
+    pub unread_scopes: Vec<UnreadScope>,
 }
 
 /// An active framework of the workspace and the shipped requirement codes its counts read.
@@ -327,6 +380,13 @@ pub fn assemble(
             connector_supports.extend(requirements.iter().cloned());
             let RuleControls { intended, starter } =
                 controls.remove(rule.rule.id).unwrap_or_default();
+            let unread_scopes = if state == ConnectorState::NotSetUp || covers {
+                Vec::new()
+            } else {
+                progress_of(rule.rule.id)
+                    .map(|item| item.unread_scopes.clone())
+                    .unwrap_or_default()
+            };
             tests.push(Test {
                 rule_id: rule.rule.id,
                 title: rule.rule.title,
@@ -338,6 +398,7 @@ pub fn assemble(
                     .unwrap_or_default(),
                 partial_run_reason: progress_of(rule.rule.id)
                     .and_then(|item| item.partial_run_reason.clone()),
+                unread_scopes,
                 requirements,
                 intended_controls: intended,
                 starter_controls: starter,

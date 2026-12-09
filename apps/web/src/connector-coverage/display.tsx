@@ -6,7 +6,14 @@ import { MachineText, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { workspaceHref } from "../routes/paths";
-import type { CoverageConnector, CoverageConnectorState, CoverageRequirement, CoverageTest } from "./transport";
+import type {
+  CoverageConnector,
+  CoverageConnectorState,
+  CoverageRequirement,
+  CoverageScopeKind,
+  CoverageTest,
+  CoverageUnreadScope,
+} from "./transport";
 
 /** The connector setup guide in the repository: the steps to connect each connector, step by step. */
 export const CONNECTOR_SETUP_GUIDE_URL = "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md";
@@ -99,11 +106,41 @@ export function notCountedReason(connector: CoverageConnector, test: CoverageTes
   if (test.covers) return undefined;
   const state = CONNECTOR_STATES[connector.state];
   if (state.notCounted) return state.notCounted;
+  if (test.unreadScopes.length > 0) {
+    return "Its latest run did not read its whole scope.";
+  }
   const reason = partialReadReason(test.partialRunReason, test.partialReasons);
   if (reason || test.lastCompleteRunAt) {
     return `Its latest run did not read its whole scope${reason ? `: ${reason}` : "."}`;
   }
   return state.notRun ?? "This test has not completed a run yet.";
+}
+
+function isMachineScopeName(kind: CoverageScopeKind) {
+  return kind === "repository" || kind === "domain";
+}
+
+/** Why one configured scope did not read whole, in the product's words. */
+export function unreadScopeReason(scope: CoverageUnreadScope): string {
+  if (!scope.hasRun) return "Not run yet";
+  const reason = partialReadReason(scope.runReason, scope.reasons, scope.unsetSettings);
+  return reason ?? "Coverage incomplete";
+}
+
+/** Configured scopes a test did not read whole, each named beside its reason. */
+export function UnreadScopes({ scopes }: { scopes: readonly CoverageUnreadScope[] }) {
+  return (
+    <TightStack>
+      {scopes.map((scope) => (
+        <Text key={scope.targetId} type="supporting">
+          {isMachineScopeName(scope.kind)
+            ? <MachineText as="span" type="supporting">{scope.targetName}</MachineText>
+            : scope.targetName}
+          <Text as="span" type="supporting" color="secondary">{`: ${unreadScopeReason(scope)}`}</Text>
+        </Text>
+      ))}
+    </TightStack>
+  );
 }
 
 /** Requirement codes grouped under the framework that defines them, the codes in monospace. */

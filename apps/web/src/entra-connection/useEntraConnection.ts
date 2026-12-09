@@ -100,7 +100,7 @@ export function useEntraConnection(access: WorkspaceAccess, onAccessChange: (err
       if (failure instanceof ApiError && failure.status === 409) {
         toast.failed(failure.code === "entra_run_in_progress"
           ? "A run is already in progress."
-          : "Microsoft Entra ID is disconnected. Reconnect it on Connectors to run the test.");
+          : "Microsoft Entra ID is disconnected. Reconnect it on Connectors to run the tests.");
         await refresh();
       } else {
         toast.failed("The run could not start. Try again.", { retry: () => void runNow() });
