@@ -21,8 +21,8 @@ use super::{
         self, Account, EXCLUDED_EMAILS, EXCLUDED_EMAILS_PARAMETER, Inputs, JudgedInputs,
         KnowBe4User, ONBOARDING_GRACE_DAYS, ONBOARDING_GRACE_DAYS_PARAMETER, Outcome,
         PARAMETER_INPUTS, PARAMETERS, Receipt, RecordedRoster, SourceError, Standing,
-        TRAINING_WINDOW_DAYS, TRAINING_WINDOW_DAYS_PARAMETER, TrainingCampaign,
-        TrainingEnrollment, assess, valid_work_email,
+        TRAINING_WINDOW_DAYS, TRAINING_WINDOW_DAYS_PARAMETER, TrainingCampaign, TrainingEnrollment,
+        assess, valid_work_email,
     },
     test_support::{
         ACCOUNT_PATH, ALICE, BOB, CAMPAIGNS_FIRST_PAGE, CLARA, DEV, ELENA, ENROLLMENTS_FIRST_PAGE,
@@ -50,8 +50,7 @@ async fn run_fixture(
     settings: &Settings,
 ) -> super::Collected {
     let (_dir, file) = secret_file();
-    let config =
-        Config::fixture_with_backoff(WORKSPACE, fake.origin.clone(), file, FAST_BACKOFF);
+    let config = Config::fixture_with_backoff(WORKSPACE, fake.origin.clone(), file, FAST_BACKOFF);
     observe(&config, roster, settings, super::deadline()).await
 }
 
@@ -208,7 +207,9 @@ fn config_accepts_all_five_regional_origins_and_refuses_unsafe_or_incomplete_set
 #[test]
 fn work_email_and_parameter_input_validators_match_spec() {
     assert!(valid_work_email("alice@northwind.example"));
-    assert!(valid_work_email("  Alice.Smith+sec@sub.northwind.example  "));
+    assert!(valid_work_email(
+        "  Alice.Smith+sec@sub.northwind.example  "
+    ));
     assert!(!valid_work_email("not-an-email"));
     assert!(!valid_work_email("@northwind.example"));
     assert!(!valid_work_email("alice@localhost"));
@@ -239,8 +240,7 @@ async fn all_completed_and_within_grace_passes_and_uses_read_only_cursor_queries
     let settings = settings_with(Some(365), Some(30), Some(vec!["elena@northwind.example"]));
 
     let (_dir, file) = secret_file();
-    let config =
-        Config::fixture_with_backoff(WORKSPACE, fake.origin.clone(), file, FAST_BACKOFF);
+    let config = Config::fixture_with_backoff(WORKSPACE, fake.origin.clone(), file, FAST_BACKOFF);
     let collected = observe(&config, Some(roster), &settings, super::deadline()).await;
     let receipt = &collected.receipt;
 
@@ -289,8 +289,7 @@ async fn overdue_not_enrolled_cancelled_campaign_and_unmatched_sides() {
     let settings = settings_with(Some(365), Some(30), Some(vec!["elena@northwind.example"]));
 
     let (_dir, file) = secret_file();
-    let config =
-        Config::fixture_with_backoff(WORKSPACE, fake.origin.clone(), file, FAST_BACKOFF);
+    let config = Config::fixture_with_backoff(WORKSPACE, fake.origin.clone(), file, FAST_BACKOFF);
     let collected = observe(&config, Some(roster), &settings, super::deadline()).await;
     let assessment = &collected.receipt.assessment;
 
@@ -449,7 +448,10 @@ async fn pagination_supports_headers_link_and_envelopes_and_fails_closed_on_gaps
 
     // 2. Repeated cursor ("0" or loop) -> PaginationGap.
     let loop_fake = FakeKnowBe4::start().await;
-    loop_fake.set(ACCOUNT_PATH, vec![Page::ok(account_json("N", "Diamond", 10))]);
+    loop_fake.set(
+        ACCOUNT_PATH,
+        vec![Page::ok(account_json("N", "Diamond", 10))],
+    );
     loop_fake.set(
         USERS_FIRST_PAGE,
         vec![Page::ok(json!([])).header("x-next-cursor", "0")],
@@ -470,7 +472,10 @@ async fn pagination_supports_headers_link_and_envelopes_and_fails_closed_on_gaps
 
     // 3. Cross-origin Link rel="next" -> PaginationGap (SSRF / token leak prevention).
     let evil_link = FakeKnowBe4::start().await;
-    evil_link.set(ACCOUNT_PATH, vec![Page::ok(account_json("N", "Diamond", 10))]);
+    evil_link.set(
+        ACCOUNT_PATH,
+        vec![Page::ok(account_json("N", "Diamond", 10))],
+    );
     evil_link.set(
         USERS_FIRST_PAGE,
         vec![
@@ -494,7 +499,10 @@ async fn pagination_supports_headers_link_and_envelopes_and_fails_closed_on_gaps
 
     // 4. Link rel="next" without cursor query param -> PaginationGap.
     let no_cursor_link = FakeKnowBe4::start().await;
-    no_cursor_link.set(ACCOUNT_PATH, vec![Page::ok(account_json("N", "Diamond", 10))]);
+    no_cursor_link.set(
+        ACCOUNT_PATH,
+        vec![Page::ok(account_json("N", "Diamond", 10))],
+    );
     no_cursor_link.set(
         USERS_FIRST_PAGE,
         vec![Page::ok(json!([])).header(
@@ -513,9 +521,19 @@ async fn pagination_supports_headers_link_and_envelopes_and_fails_closed_on_gaps
 
     // 5. Full page (500 items) with NO next cursor -> fail closed PaginationGap!
     let full_page = FakeKnowBe4::start().await;
-    full_page.set(ACCOUNT_PATH, vec![Page::ok(account_json("N", "Diamond", 500))]);
+    full_page.set(
+        ACCOUNT_PATH,
+        vec![Page::ok(account_json("N", "Diamond", 500))],
+    );
     let five_hundred: Vec<serde_json::Value> = (1..=PAGE_LIMIT as i64)
-        .map(|id| user_json(id, Some(&format!("u{id}@northwind.example")), Some("active"), &[]))
+        .map(|id| {
+            user_json(
+                id,
+                Some(&format!("u{id}@northwind.example")),
+                Some("active"),
+                &[],
+            )
+        })
         .collect();
     full_page.set(USERS_FIRST_PAGE, vec![Page::ok(json!(five_hundred))]);
     let collected = run_fixture(&full_page, Some(roster.clone()), &settings).await;
@@ -523,7 +541,10 @@ async fn pagination_supports_headers_link_and_envelopes_and_fails_closed_on_gaps
         collected.receipt.assessment.source_error,
         Some(SourceError::PaginationGap)
     );
-    assert_eq!(collected.receipt.assessment.coverage, CoverageState::Partial);
+    assert_eq!(
+        collected.receipt.assessment.coverage,
+        CoverageState::Partial
+    );
 
     // 6. Full page (500 items) WITH next cursor -> page 2 returns 0 items -> complete!
     let full_then_empty = FakeKnowBe4::start().await;
@@ -547,7 +568,10 @@ async fn pagination_supports_headers_link_and_envelopes_and_fails_closed_on_gaps
 
     // 7. Page 2 HTTP 500 -> PaginationGap with Partial coverage.
     let page2_err = FakeKnowBe4::start().await;
-    page2_err.set(ACCOUNT_PATH, vec![Page::ok(account_json("N", "Diamond", 10))]);
+    page2_err.set(
+        ACCOUNT_PATH,
+        vec![Page::ok(account_json("N", "Diamond", 10))],
+    );
     page2_err.set(
         USERS_FIRST_PAGE,
         vec![
@@ -569,7 +593,10 @@ async fn pagination_supports_headers_link_and_envelopes_and_fails_closed_on_gaps
         collected.receipt.assessment.source_error,
         Some(SourceError::PaginationGap)
     );
-    assert_eq!(collected.receipt.assessment.coverage, CoverageState::Partial);
+    assert_eq!(
+        collected.receipt.assessment.coverage,
+        CoverageState::Partial
+    );
     assert_eq!(collected.health.state, HealthState::Degraded);
 }
 
@@ -583,17 +610,16 @@ async fn http_error_classification_retries_and_unreadable_key() {
     let fake = FakeKnowBe4::start().await;
     fake.serve_all_completed(now);
     let missing_path = tempfile::tempdir().unwrap().path().join("does-not-exist");
-    let config = Config::fixture_with_backoff(
-        WORKSPACE,
-        fake.origin.clone(),
-        missing_path,
-        FAST_BACKOFF,
-    );
+    let config =
+        Config::fixture_with_backoff(WORKSPACE, fake.origin.clone(), missing_path, FAST_BACKOFF);
     let collected = observe(&config, Some(roster.clone()), &settings, super::deadline()).await;
     assert_eq!(collected.failure, Some(Failure::SecretUnreadable));
     assert_eq!(collected.health.state, HealthState::Revoked);
     assert_eq!(collected.health.reason, None);
-    assert_eq!(collected.receipt.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        collected.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
     assert_eq!(fake.hits(ACCOUNT_PATH), 0);
 
     // 2. 401 Unauthorized -> Authentication + Revoked (never MissingPermission).
@@ -678,7 +704,10 @@ async fn http_error_classification_retries_and_unreadable_key() {
     assert_eq!(recovered.hits(ACCOUNT_PATH), 2);
 
     let exhausted = FakeKnowBe4::start().await;
-    exhausted.set(ACCOUNT_PATH, vec![Page::status(StatusCode::TOO_MANY_REQUESTS)]);
+    exhausted.set(
+        ACCOUNT_PATH,
+        vec![Page::status(StatusCode::TOO_MANY_REQUESTS)],
+    );
     let collected = run_fixture(&exhausted, Some(roster.clone()), &settings).await;
     assert_eq!(
         collected.receipt.assessment.source_error,
@@ -755,8 +784,8 @@ fn rule_edge_cases_anonymization_collisions_grace_and_undated_completions() {
         observed_any: true,
     };
 
-    let kb4_user = |id: i64, email: Option<&str>, status: Option<&str>, aliases: &[&str]| {
-        KnowBe4User {
+    let kb4_user =
+        |id: i64, email: Option<&str>, status: Option<&str>, aliases: &[&str]| KnowBe4User {
             id,
             email: email.map(str::to_owned),
             aliases: aliases.iter().map(|s| (*s).to_owned()).collect(),
@@ -769,35 +798,38 @@ fn rule_edge_cases_anonymization_collisions_grace_and_undated_completions() {
             employee_start_date: None,
             archived_at: None,
             last_sign_in: None,
-        }
-    };
+        };
 
-    let enrollment = |id: i64,
-                      uid: Option<i64>,
-                      email: Option<&str>,
-                      status: Option<&str>,
-                      completed: Option<chrono::DateTime<Utc>>| TrainingEnrollment {
-        enrollment_id: id,
-        campaign_id: Some(1),
-        campaign_name: Some("Annual".to_owned()),
-        store_purchase_id: Some(1),
-        content_type: Some("Store Purchase".to_owned()),
-        module_name: Some("SAT".to_owned()),
-        user_id: uid,
-        user_email: email.map(str::to_owned),
-        user_employee_number: None,
-        enrollment_date: Some(observed_at - ChronoDuration::days(10)),
-        start_date: None,
-        completion_date: completed,
-        status: status.map(str::to_owned),
-        time_spent: Some(600),
-        policy_acknowledged: None,
-    };
+    let enrollment =
+        |id: i64,
+         uid: Option<i64>,
+         email: Option<&str>,
+         status: Option<&str>,
+         completed: Option<chrono::DateTime<Utc>>| TrainingEnrollment {
+            enrollment_id: id,
+            campaign_id: Some(1),
+            campaign_name: Some("Annual".to_owned()),
+            store_purchase_id: Some(1),
+            content_type: Some("Store Purchase".to_owned()),
+            module_name: Some("SAT".to_owned()),
+            user_id: uid,
+            user_email: email.map(str::to_owned),
+            user_employee_number: None,
+            enrollment_date: Some(observed_at - ChronoDuration::days(10)),
+            start_date: None,
+            completion_date: completed,
+            status: status.map(str::to_owned),
+            time_spent: Some(600),
+            policy_acknowledged: None,
+        };
 
     // 1. Missing & incomplete HR rosters -> InsufficientEvidence (health stays Verified).
     let missing = assess(&base_inputs(None, vec![], vec![], vec![]), &full_settings);
     assert_eq!(missing.outcome, Outcome::InsufficientEvidence);
-    assert_eq!(missing.coverage_reasons, vec![CoverageReason::SourceUnavailable]);
+    assert_eq!(
+        missing.coverage_reasons,
+        vec![CoverageReason::SourceUnavailable]
+    );
     assert_eq!(
         rules::run_health(&base_inputs(None, vec![], vec![], vec![]), None).state,
         HealthState::Verified
@@ -862,9 +894,20 @@ fn rule_edge_cases_anonymization_collisions_grace_and_undated_completions() {
     let anon_enrollment = assess(
         &base_inputs(
             Some(one_person_roster.clone()),
-            vec![kb4_user(1, Some("alice@northwind.example"), Some("active"), &[])],
+            vec![kb4_user(
+                1,
+                Some("alice@northwind.example"),
+                Some("active"),
+                &[],
+            )],
             vec![],
-            vec![enrollment(1, None, Some("  "), Some("Completed"), Some(observed_at))],
+            vec![enrollment(
+                1,
+                None,
+                Some("  "),
+                Some("Completed"),
+                Some(observed_at),
+            )],
         ),
         &full_settings,
     );
@@ -874,7 +917,12 @@ fn rule_edge_cases_anonymization_collisions_grace_and_undated_completions() {
     let bad_user_status = assess(
         &base_inputs(
             Some(one_person_roster.clone()),
-            vec![kb4_user(1, Some("alice@northwind.example"), Some("pending"), &[])],
+            vec![kb4_user(
+                1,
+                Some("alice@northwind.example"),
+                Some("pending"),
+                &[],
+            )],
             vec![],
             vec![],
         ),
@@ -910,7 +958,12 @@ fn rule_edge_cases_anonymization_collisions_grace_and_undated_completions() {
     let archived_only = assess(
         &base_inputs(
             Some(one_person_roster.clone()),
-            vec![kb4_user(99, Some("alice@northwind.example"), Some("archived"), &[])],
+            vec![kb4_user(
+                99,
+                Some("alice@northwind.example"),
+                Some("archived"),
+                &[],
+            )],
             vec![],
             vec![],
         ),
@@ -931,7 +984,12 @@ fn rule_edge_cases_anonymization_collisions_grace_and_undated_completions() {
     let expired_plus_undated = assess(
         &base_inputs(
             Some(one_person_roster.clone()),
-            vec![kb4_user(2, Some("alice@northwind.example"), Some("active"), &[])],
+            vec![kb4_user(
+                2,
+                Some("alice@northwind.example"),
+                Some("active"),
+                &[],
+            )],
             vec![],
             vec![
                 enrollment(
@@ -962,7 +1020,12 @@ fn rule_edge_cases_anonymization_collisions_grace_and_undated_completions() {
     let unknown_enr = assess(
         &base_inputs(
             Some(one_person_roster.clone()),
-            vec![kb4_user(2, Some("alice@northwind.example"), Some("active"), &[])],
+            vec![kb4_user(
+                2,
+                Some("alice@northwind.example"),
+                Some("active"),
+                &[],
+            )],
             vec![],
             vec![enrollment(
                 10,
@@ -983,10 +1046,20 @@ fn rule_edge_cases_anonymization_collisions_grace_and_undated_completions() {
     let started_today = complete_roster(
         Provider::Rippling,
         observed_at,
-        vec![hr_person(ALICE, HrStatus::Active, Some("a@n.example"), Some(today), None)],
+        vec![hr_person(
+            ALICE,
+            HrStatus::Active,
+            Some("a@n.example"),
+            Some(today),
+            None,
+        )],
     );
     assert_eq!(
-        assess(&base_inputs(Some(started_today), vec![], vec![], vec![]), &grace_zero).outcome,
+        assess(
+            &base_inputs(Some(started_today), vec![], vec![], vec![]),
+            &grace_zero
+        )
+        .outcome,
         Outcome::Passed
     );
     let started_yesterday = complete_roster(
@@ -1001,7 +1074,11 @@ fn rule_edge_cases_anonymization_collisions_grace_and_undated_completions() {
         )],
     );
     assert_eq!(
-        assess(&base_inputs(Some(started_yesterday), vec![], vec![], vec![]), &grace_zero).outcome,
+        assess(
+            &base_inputs(Some(started_yesterday), vec![], vec![], vec![]),
+            &grace_zero
+        )
+        .outcome,
         Outcome::Failed
     );
     let max_date_roster = complete_roster(
@@ -1017,7 +1094,11 @@ fn rule_edge_cases_anonymization_collisions_grace_and_undated_completions() {
     );
     let max_grace = settings_with(Some(365), Some(u16::MAX), Some(vec![]));
     assert_eq!(
-        assess(&base_inputs(Some(max_date_roster), vec![], vec![], vec![]), &max_grace).outcome,
+        assess(
+            &base_inputs(Some(max_date_roster), vec![], vec![], vec![]),
+            &max_grace
+        )
+        .outcome,
         Outcome::Passed
     );
     // New hire started today who already has an expired completion -> fails (grace does NOT excuse!).
@@ -1035,7 +1116,12 @@ fn rule_edge_cases_anonymization_collisions_grace_and_undated_completions() {
     let expired_new_hire = assess(
         &base_inputs(
             Some(new_hire_expired),
-            vec![kb4_user(2, Some("alice@northwind.example"), Some("active"), &[])],
+            vec![kb4_user(
+                2,
+                Some("alice@northwind.example"),
+                Some("active"),
+                &[],
+            )],
             vec![],
             vec![enrollment(
                 10,
@@ -1275,7 +1361,10 @@ fn unset_settings_blocking_settings_offline_replay_and_tamper_refusal() {
         Some(vec!["alice@northwind.example", "bob@northwind.example"]),
     );
     let all_excluded_assessment = receipt.replay(&all_excluded);
-    assert_eq!(all_excluded_assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        all_excluded_assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
     assert_eq!(all_excluded_assessment.in_scope, 0);
     assert_eq!(all_excluded_assessment.excluded, 2);
 
@@ -1365,7 +1454,14 @@ fn large_workforce_export_trims_within_64_kib_putting_failures_first() {
             enrollment_date: Some(observed_at - ChronoDuration::days(30)),
             start_date: None,
             completion_date: (idx != 1_500).then_some(observed_at - ChronoDuration::days(10)),
-            status: Some(if idx == 1_500 { "Past Due" } else { "Completed" }.to_owned()),
+            status: Some(
+                if idx == 1_500 {
+                    "Past Due"
+                } else {
+                    "Completed"
+                }
+                .to_owned(),
+            ),
             time_spent: Some(1200),
             policy_acknowledged: None,
         });
@@ -1452,8 +1548,7 @@ async fn secrets_never_appear_in_receipts_exports_debug_or_logs() {
     fake.serve_all_completed(now);
 
     let (_dir, file) = secret_file_with(&format!("{unique_secret}\n"));
-    let config =
-        Config::fixture_with_backoff(WORKSPACE, fake.origin.clone(), file, FAST_BACKOFF);
+    let config = Config::fixture_with_backoff(WORKSPACE, fake.origin.clone(), file, FAST_BACKOFF);
     let settings = settings_with(Some(365), Some(30), Some(vec!["elena@northwind.example"]));
 
     let sink = LogSink::default();

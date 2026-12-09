@@ -400,9 +400,11 @@ impl FakeKnowBe4 {
         );
         self.set(
             CAMPAIGNS_FIRST_PAGE,
-            vec![Page::ok(json!([
-                campaign_json(500, "Annual Security Awareness", "In Progress"),
-            ]))],
+            vec![Page::ok(json!([campaign_json(
+                500,
+                "Annual Security Awareness",
+                "In Progress"
+            ),]))],
         );
         let recent = as_of - Duration::days(15);
         self.set(

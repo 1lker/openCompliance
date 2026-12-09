@@ -15,6 +15,7 @@ use std::{fmt, io, path::PathBuf, sync::Arc, time::Duration};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, types::Json};
+#[cfg(any(test, feature = "test-support"))]
 use url::Url;
 use utoipa::ToSchema;
 
@@ -201,7 +202,9 @@ impl Config {
             base_url,
             region_label,
             api_key_file,
-            knowbe4: KnowBe4::new(origin).unwrap().with_backoff_unit(backoff_unit),
+            knowbe4: KnowBe4::new(origin)
+                .unwrap()
+                .with_backoff_unit(backoff_unit),
         })
     }
 }

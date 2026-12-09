@@ -144,7 +144,7 @@ pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[RuleParameterInput {
         control: Control::Days,
         bounds: Some(Bounds {
             min: 1,
-            max: Some(u32::from(test_settings::MAX_DAYS)),
+            max: Some(test_settings::MAX_DAYS as u32),
         }),
         options: &[],
     },
@@ -760,7 +760,7 @@ impl JudgedInputs {
     }
 }
 
-fn latest_by_key<T, K: Ord>(items: &[T], key: impl Fn(&T) -> K) -> Vec<&T> {
+fn latest_by_key<'a, T, K: Ord>(items: &'a [T], key: impl Fn(&'a T) -> K) -> Vec<&'a T> {
     let mut latest = BTreeMap::new();
     for item in items {
         latest.insert(key(item), item);
@@ -817,17 +817,18 @@ fn pick_newest_enrollment<'a>(
     enrollments: &[&'a TrainingEnrollment],
     by_completion: bool,
 ) -> Option<&'a TrainingEnrollment> {
-    enrollments
-        .iter()
-        .copied()
-        .max_by_key(|enrollment| {
-            let primary = if by_completion {
-                enrollment.completion_date
-            } else {
-                enrollment.enrollment_date
-            };
-            (primary, enrollment.enrollment_date, enrollment.enrollment_id)
-        })
+    enrollments.iter().copied().max_by_key(|enrollment| {
+        let primary = if by_completion {
+            enrollment.completion_date
+        } else {
+            enrollment.enrollment_date
+        };
+        (
+            primary,
+            enrollment.enrollment_date,
+            enrollment.enrollment_id,
+        )
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -1473,11 +1474,16 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
     }
 
     people_results.sort_by(|a, b| {
-        (a.standing.observation_order(), &a.work_email, &a.roster_person_id).cmp(&(
-            b.standing.observation_order(),
-            &b.work_email,
-            &b.roster_person_id,
-        ))
+        (
+            a.standing.observation_order(),
+            &a.work_email,
+            &a.roster_person_id,
+        )
+            .cmp(&(
+                b.standing.observation_order(),
+                &b.work_email,
+                &b.roster_person_id,
+            ))
     });
     unmatched_roster_people.sort_by(|a, b| {
         (&a.work_email, &a.roster_person_id).cmp(&(&b.work_email, &b.roster_person_id))
@@ -1705,9 +1711,7 @@ fn source_error_detail(error: SourceError) -> &'static str {
         SourceError::Unavailable => {
             "KnowBe4 could not be reached or returned an error status, so training records could not be read."
         }
-        SourceError::InvalidResponse => {
-            "KnowBe4 returned an unreadable JSON response."
-        }
+        SourceError::InvalidResponse => "KnowBe4 returned an unreadable JSON response.",
     }
 }
 

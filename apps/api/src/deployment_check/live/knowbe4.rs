@@ -107,9 +107,8 @@ pub(crate) async fn api_key_readable(path: &Path) -> bool {
 async fn check(config: &Config) -> Probe {
     let id = ProbeId::Knowbe4Connection;
     if api_key_readable(Path::new(&config.api_key_file())).await {
-        Probe::ok(id, "configured").with_hint(
-            "Reads the Reporting API key from OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE.",
-        )
+        Probe::ok(id, "configured")
+            .with_hint("Reads the Reporting API key from OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE.")
     } else {
         Probe::failed(
             id,

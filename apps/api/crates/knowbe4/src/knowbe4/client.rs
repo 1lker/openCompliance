@@ -524,7 +524,9 @@ fn extract_link_cursor(
         let raw = value.to_str().map_err(|_| SourceError::PaginationGap)?;
         for target in parse_link_next_urls(raw)? {
             let parsed = if target.starts_with('/') {
-                origin.join(&target).map_err(|_| SourceError::PaginationGap)?
+                origin
+                    .join(&target)
+                    .map_err(|_| SourceError::PaginationGap)?
             } else {
                 Url::parse(&target).map_err(|_| SourceError::PaginationGap)?
             };
@@ -715,8 +717,7 @@ impl KnowBe4 {
         Raw: for<'de> Deserialize<'de>,
     {
         let mut cursor = "0".to_owned();
-        let mut seen_cursors: HashSet<String> =
-            HashSet::from(["0".to_owned(), "true".to_owned()]);
+        let mut seen_cursors: HashSet<String> = HashSet::from(["0".to_owned(), "true".to_owned()]);
         let mut items = Vec::new();
         let mut page_number = 0usize;
         let per_page = PAGE_LIMIT.to_string();
@@ -792,10 +793,11 @@ impl KnowBe4 {
                     let envelope_cursor = match extract_envelope_cursor(&obj) {
                         Ok(cursor) => cursor,
                         Err(error) => {
+                            let observed_any = !items.is_empty() || !first;
                             return Listing {
                                 items,
                                 error: Some(error),
-                                observed_any: !items.is_empty() || !first,
+                                observed_any,
                             };
                         }
                     };
@@ -837,10 +839,11 @@ impl KnowBe4 {
                 None => match extract_header_cursor(&headers, &self.origin, path) {
                     Ok(next) => next,
                     Err(error) => {
+                        let observed_any = !items.is_empty() || !first;
                         return Listing {
                             items,
                             error: Some(error),
-                            observed_any: !items.is_empty() || !first,
+                            observed_any,
                         };
                     }
                 },
@@ -849,10 +852,11 @@ impl KnowBe4 {
             match next_cursor {
                 Some(next) => {
                     if !seen_cursors.insert(next.clone()) {
+                        let observed_any = !items.is_empty() || !first;
                         return Listing {
                             items,
                             error: Some(SourceError::PaginationGap),
-                            observed_any: !items.is_empty() || !first,
+                            observed_any,
                         };
                     }
                     cursor = next;
@@ -865,10 +869,11 @@ impl KnowBe4 {
                             observed_any: true,
                         };
                     }
+                    let observed_any = !items.is_empty() || !first;
                     return Listing {
                         items,
                         error: None,
-                        observed_any: !items.is_empty() || !first,
+                        observed_any,
                     };
                 }
             }
