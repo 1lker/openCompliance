@@ -160,7 +160,7 @@ pub(super) async fn validate(
         population.push(PopulationCapture {
             check_id: row.check_id,
             pull_request: record.pull_request,
-            capture_digest: sha256_prefixed(bytes),
+            capture_digest: sha256_prefixed(&bytes),
             outcome: evaluation.outcome,
         });
     }
