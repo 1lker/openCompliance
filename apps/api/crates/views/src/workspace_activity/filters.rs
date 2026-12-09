@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, QueryBuilder};
 use utoipa::{IntoParams, ToSchema};
 
-use super::labels::{EVENT_LABELS, VIEWED_EVENT_KINDS, is_known_kind};
+use super::labels::{EVENT_LABELS, EXCEPTION_REASON_LABELS, VIEWED_EVENT_KINDS, is_known_kind};
 
 /// Whether read/"viewed" events are excluded (default), included, or shown exclusively.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -460,6 +460,11 @@ impl ParsedActivityFilters {
                     }
                 }
             }
+            let matching_exception_reason_codes: Vec<String> = EXCEPTION_REASON_LABELS
+                .iter()
+                .filter(|(_, label)| label.to_lowercase().contains(&search_lower))
+                .map(|(code, _)| (*code).to_owned())
+                .collect();
             let matches_system = "system".contains(&search_lower);
             let matches_retention_scheduler = "retention scheduler".contains(&search_lower)
                 || SYSTEM_RETENTION_ACTOR.contains(&search_lower);
@@ -480,6 +485,13 @@ impl ParsedActivityFilters {
             if !matching_test_settings.is_empty() {
                 qb.push(" OR (a.test_rule_id || ':' || a.test_setting) = ANY(");
                 qb.push_bind(matching_test_settings);
+                qb.push(")");
+            }
+            if !matching_exception_reason_codes.is_empty() {
+                qb.push(
+                    " OR COALESCE(exception_proposal.reason_code, proposed_exception.reason_code) = ANY(",
+                );
+                qb.push_bind(matching_exception_reason_codes);
                 qb.push(")");
             }
             if matches_system {
@@ -552,8 +564,13 @@ const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "a.sign_in_throttle_source",
     "COALESCE(change.reason, assurance_change.reason)",
     "due_change.reason",
+    "COALESCE(exception_decision.reason, proposed_exception.reason)",
+    "COALESCE(exception_proposal.reason_code, proposed_exception.reason_code)",
     "COALESCE(google_account.primary_email, roster_decision.user_id)",
     "roster_decision.reason",
+    "COALESCE(okta_account.login, okta_decision.user_id)",
+    "okta_decision.user_id",
+    "okta_decision.reason",
     "restore_drill.notes",
 ];
 

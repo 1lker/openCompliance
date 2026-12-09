@@ -227,6 +227,17 @@ test("policy history lists revisions as expandable views without a row button", 
   await expect(history.getByText("Access is reviewed yearly.")).toBeHidden();
 });
 
+test("a published revision's links to acknowledgements and the timeline carry the policy's own address", async ({ page }) => {
+  await fixture(page, { history: [draft, inForce] });
+  await open(page);
+  await page.getByRole("button", { name: "History", exact: true }).click();
+  const history = page.getByRole("region", { name: "Revision history" });
+  await history.getByRole("button", { name: /^Revision 1\b/ }).press("Enter");
+  const revision = history.getByRole("region", { name: "Policy revision 1", exact: true });
+  await expect(revision.getByRole("link", { name: "View acknowledgements" })).toHaveAttribute("href", "/policies/49?tab=acknowledgements");
+  await expect(revision.getByRole("link", { name: /^View timeline/ })).toHaveAttribute("href", "/policies/49?tab=timeline");
+});
+
 test("policy controls and earlier links use the shared heading levels under the record H1", async ({ page }) => {
   const standing = {
     policyId: summary.id, title: summary.title, state: summary.currentState, currentRevision: summary.currentRevision,
@@ -249,6 +260,19 @@ test("policy controls and earlier links use the shared heading levels under the 
   await expect(page.getByRole("heading", { name: "Controls this policy supports", level: 2 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Earlier links", level: 3 })).toBeVisible();
   await expect(page.getByRole("main").locator("h4, h5, h6")).toHaveCount(0);
+});
+
+test("the register and a record leave no closed drawer in the page", async ({ page }) => {
+  await fixture(page);
+  await expect(page.getByRole("table", { name: "Policies" })).toBeVisible();
+  for (const name of ["Link policy", "Start from a template"]) {
+    await expect(page.getByRole("dialog", { name, includeHidden: true })).toHaveCount(0);
+  }
+  await open(page);
+  await expect(page.getByRole("dialog", { name: "Assign policy", includeHidden: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Controls", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Controls this policy supports", level: 2 })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Link policy", includeHidden: true })).toHaveCount(0);
 });
 
 test("approving your own revision explains why Record review is disabled and confirms in an AlertDialog", async ({ page }) => {

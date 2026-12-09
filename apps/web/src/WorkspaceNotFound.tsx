@@ -15,7 +15,7 @@ export default function WorkspaceNotFound({ access }: { access?: WorkspaceAccess
       <EmptyState
         headingLevel={1}
         title="Page not found"
-        description={`No screen in Open Compliance answers this address. Choose a screen from the navigation, or go to ${startLabel}.`}
+        description="Choose a screen from the navigation."
         actions={<Link href={startHref} hasUnderline>Go to {startLabel}</Link>}
       />
     </Page>

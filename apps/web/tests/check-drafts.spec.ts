@@ -145,7 +145,10 @@ test("offers nothing to click when drafting is not set up", async ({ page }) => 
   const followUp = section(page);
   await expect(followUp).toHaveAttribute("aria-busy", "false");
   await expect(followUp.getByRole("button")).toHaveCount(0);
-  await expectNotSetUp(followUp.getByRole("group", { name: "Follow-up drafting" }), { isOperator: true });
+  const group = followUp.getByRole("group", { name: "Follow-up drafting" });
+  await expectNotSetUp(group, { isOperator: true, hasSetupCheck: false });
+  await expect(group.getByRole("link")).toHaveCount(0);
+  await expect(group).not.toContainText(/Setup check/i);
   expect(calls).toEqual(["GET"]);
   await expect(page.locator("#check-detail > header").getByText("Insufficient evidence", { exact: true })).toBeVisible();
 });

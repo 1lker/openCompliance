@@ -4,7 +4,7 @@ import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import type { ApiError, Check, WorkspaceAccess } from "../api";
-import { ContentStack, InlineRow, TightStack } from "../ui/layout";
+import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CoverageText } from "../ui/status/CoverageText";
 import { RemediationOwnerPanel } from "./RemediationOwnerPanel";
@@ -77,14 +77,15 @@ export function EvidenceRemediationWorkflow({
               <RemediationStatusText status={task ? (task.proof ? "verified" : "open") : "unassigned"} />
             )}
             {isOperator && state.kind !== "unavailable" && (
-              <Button
-                label="Refresh"
-                variant="ghost"
-                size="sm"
-                isLoading={reloading}
-                isDisabled={state.kind === "loading" || reloading || busyMutation !== undefined}
-                onClick={reload}
-              />
+              <Actions stretchBelow="narrow">
+                <Button
+                  label="Refresh"
+                  variant="secondary"
+                  isLoading={reloading}
+                  isDisabled={state.kind === "loading" || reloading || busyMutation !== undefined}
+                  onClick={reload}
+                />
+              </Actions>
             )}
             {!isOperator && <Text type="supporting" color="secondary">Read-only</Text>}
           </InlineRow>

@@ -160,7 +160,7 @@ export default function PolicyRecordPage({
         );
       }}
       notice={templateDraft && startsFrom(templateDraft, state.detail)
-        ? <TemplateDraftNotice draft={templateDraft} />
+        ? <TemplateDraftNotice draft={templateDraft} onDismiss={() => setTemplateDraft(undefined)} />
         : undefined}
     />
   );
@@ -175,7 +175,7 @@ function startsFrom(draft: TemplateDraft, { policy, currentRevision }: PolicyDet
  * What follows a draft started from a template: the placeholders it holds to fill in, and the controls the template
  * names that the draft is not linked to because the workspace has not added them.
  */
-function TemplateDraftNotice({ draft }: { draft: TemplateDraft }) {
+function TemplateDraftNotice({ draft, onDismiss }: { draft: TemplateDraft; onDismiss: () => void }) {
   const { template, notLinked } = draft;
   const count = template.placeholders.length;
   if (count === 0 && notLinked.length === 0) return null;
@@ -184,6 +184,7 @@ function TemplateDraftNotice({ draft }: { draft: TemplateDraft }) {
       status="info"
       collapsible={false}
       isDismissable
+      onDismiss={onDismiss}
       title={count > 0
         ? `${count} ${count === 1 ? "placeholder" : "placeholders"} to fill in before you submit this draft.`
         : `This draft is not linked to ${notLinked.length === 1 ? "a control its template names" : "every control its template names"}.`}

@@ -335,12 +335,12 @@ export default function PolicyRecord({
   const overlays = (
     <>
       <PolicyFormDrawers access={access} detail={detail} vm={vm} />
-      {inForceRevision && !retired && (
+      {inForceRevision && !retired && assignOpen && (
         <PolicyAssignDrawer
           access={access}
           policy={policy}
           inForceRevision={inForceRevision}
-          isOpen={assignOpen}
+          isOpen
           onClose={() => setAssignOpen(false)}
           onAssigned={(roundId) => {
             setAssignOpen(false);

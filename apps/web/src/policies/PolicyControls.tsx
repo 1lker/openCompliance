@@ -153,13 +153,15 @@ export default function PolicyControls({ access, policy, canWrite }: {
           </Region>
         )}
       </ContentStack>
-      <LinkControlsDrawer access={access} isOpen={linking}
-        start={{ policyId: policy.id, controls: [], linked: new Set(current.map((link) => link.controlId)) }}
-        onClose={() => setLinking(false)} onScopeFailure={links.rejectScope}
-        onLinked={(created) => {
-          setLinking(false);
-          toast.done(created.length === 1 ? `Linked to ${created[0]?.controlTitle ?? "the control"}.` : `Linked to ${created.length} controls.`);
-        }} />
+      {linking && (
+        <LinkControlsDrawer access={access} isOpen
+          start={{ policyId: policy.id, controls: [], linked: new Set(current.map((link) => link.controlId)) }}
+          onClose={() => setLinking(false)} onScopeFailure={links.rejectScope}
+          onLinked={(created) => {
+            setLinking(false);
+            toast.done(created.length === 1 ? `Linked to ${created[0]?.controlTitle ?? "the control"}.` : `Linked to ${created.length} controls.`);
+          }} />
+      )}
     </Region>
   );
 }

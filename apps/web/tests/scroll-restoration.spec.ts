@@ -443,6 +443,9 @@ test("surfaceKey and readHistoryEntryKey separate screens and records while keep
   expect(surfaceKey("/frameworks", "?pack=soc2&requirement=CC6.1")).toBe(surfaceKey("/frameworks", "?pack=soc2"));
   expect(surfaceKey("/evidence", "?check=chk-1")).toBe(surfaceKey("/evidence", "?check=chk-2"));
   expect(surfaceKey("/evidence", "?section=documents")).not.toBe(surfaceKey("/evidence", ""));
+  expect(surfaceKey("/migrations", "?import=42")).not.toBe(surfaceKey("/migrations", ""));
+  expect(surfaceKey("/migrations", "?new=1")).not.toBe(surfaceKey("/migrations", ""));
+  expect(surfaceKey("/migrations", "?import=42")).not.toBe(surfaceKey("/migrations", "?new=1"));
 
   expect(readHistoryEntryKey({ pathname: "/tests", search: "", state: { __TSR_key: "abc", key: "k1", __TSR_index: 1 } }))
     .toBe("tsr:abc");
