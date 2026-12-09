@@ -604,15 +604,44 @@ pub(crate) async fn count_records(
     .map_err(errors::database_unavailable)?;
     let (acknowledged, assigned) = pair(
         connection,
-        "SELECT count(ack.assignment_id), count(*)
-         FROM policy_acknowledgement_grants live
-         JOIN program_policy_revision_lifecycle lifecycle
-           ON (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
-            = (live.workspace_id, live.policy_id, live.revision)
-          AND lifecycle.state = 'in_force'
-         LEFT JOIN policy_acknowledgements ack
-           ON (ack.workspace_id, ack.assignment_id) = (live.workspace_id, live.assignment_id)
-         WHERE live.workspace_id = $1",
+        "WITH in_force AS (
+             SELECT lifecycle.policy_id, lifecycle.revision
+             FROM program_policy_revision_lifecycle lifecycle
+             WHERE lifecycle.workspace_id = $1
+               AND lifecycle.state = 'in_force'
+         ),
+         open_rounds AS (
+             SELECT DISTINCT ON (a.policy_id)
+                    a.round_id, a.policy_id, a.active_revision AS revision
+             FROM policy_distribution_active_rounds a
+             WHERE a.workspace_id = $1
+             ORDER BY a.policy_id, a.round_number DESC
+         ),
+         round_counts AS (
+             SELECT count(rec.id) FILTER (
+                        WHERE rec.closed_state IS NULL AND rec.acknowledged_at IS NOT NULL
+                    )::bigint AS acknowledged,
+                    count(rec.id) FILTER (WHERE rec.closed_state IS NULL)::bigint AS assigned
+             FROM open_rounds o
+             JOIN policy_distribution_recipients rec
+               ON (rec.workspace_id, rec.round_id) = ($1, o.round_id)
+         ),
+         legacy_counts AS (
+             SELECT count(ack.assignment_id)::bigint AS acknowledged,
+                    count(*)::bigint AS assigned
+             FROM policy_acknowledgement_grants live
+             JOIN in_force f ON (f.policy_id, f.revision) = (live.policy_id, live.revision)
+             LEFT JOIN policy_acknowledgements ack
+               ON (ack.workspace_id, ack.assignment_id) = (live.workspace_id, live.assignment_id)
+             WHERE live.workspace_id = $1
+               AND live.round_id IS NULL
+               AND NOT EXISTS (
+                   SELECT 1 FROM open_rounds o
+                   WHERE o.policy_id = live.policy_id
+               )
+         )
+         SELECT (SELECT acknowledged FROM round_counts) + (SELECT acknowledged FROM legacy_counts),
+                (SELECT assigned FROM round_counts) + (SELECT assigned FROM legacy_counts)",
         workspace,
     )
     .await?;

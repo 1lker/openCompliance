@@ -1,13 +1,15 @@
 use super::super::{Source, WorkAction, WorkKind};
 use crate::{
     access::Role,
-    control_register::policies::acknowledgements::{ASSIGNMENT_SELECT, IN_FORCE},
+    control_register::{
+        TODAY_UTC,
+        policies::acknowledgements::{ASSIGNMENT_SELECT, IN_FORCE},
+    },
     route_guard::Admits,
 };
 
-/// Policy revisions in force that are assigned to the participant and that they have not
-/// acknowledged: the same assignments the participant can open and acknowledge. They have no due
-/// date.
+/// Policy revisions in force that are assigned to the participant in an open round (or legacy
+/// assignment) and have not been acknowledged or closed.
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::PolicyAcknowledgement,
     action: WorkAction::AcknowledgePolicy,
@@ -20,9 +22,19 @@ fn items() -> String {
     format!(
         "SELECT assignment.id AS id,NULL::text AS parent_id,assignment.revision AS revision,
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,
-                assignment.title AS title,NULL::text AS detail,NULL::date AS due_on,
+                assignment.title AS title,NULL::text AS detail,assignment.due_on AS due_on,
                 NULL::date AS waiting_since
-         FROM ({ASSIGNMENT_SELECT} AND grant_row.recipient_member_id=$2 AND {IN_FORCE}) assignment
+         FROM ({ASSIGNMENT_SELECT}
+               AND grant_row.recipient_member_id=$2
+               AND (round.id IS NULL OR round.closed_at IS NULL)
+               AND publication.effective_from<={TODAY_UTC}
+               AND NOT EXISTS (
+                   SELECT 1 FROM policy_distribution_recipients recipient
+                   WHERE (recipient.workspace_id,recipient.assignment_id)
+                         =(assignment.workspace_id,assignment.id)
+                     AND recipient.closed_state IS NOT NULL
+               )
+               AND {IN_FORCE}) assignment
          WHERE assignment.acknowledged_at IS NULL"
     )
 }

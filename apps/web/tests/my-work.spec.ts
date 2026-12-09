@@ -459,7 +459,7 @@ test("lets a participant move between My work and Assigned policies", async ({ p
   await page.goto("/?view=my-work");
   await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
   const row = rowLink(page, page.getByRole("row").filter({ hasText: "Acceptable use policy" }), /Acceptable use policy/, "Acknowledge");
-  await expect(row).toHaveAttribute("href", "/assigned-policies");
+  await expect(row).toHaveAttribute("href", "/assigned-policies?assignment=37");
   await expect(page.getByRole("link", { name: "Program overview" })).toHaveCount(0);
   await expect(page.getByRole("main").getByText("northwind", { exact: true })).toHaveCount(0);
 

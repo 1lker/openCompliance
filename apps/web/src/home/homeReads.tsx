@@ -19,6 +19,7 @@ const homeParts = {
   checklist: "the setup checklist",
   counts: "the framework counts",
   overdue: "the overdue evidence requests",
+  overduePolicies: "the overdue policy acknowledgements",
 } as const;
 
 export type HomePart = keyof typeof homeParts;

@@ -3,9 +3,18 @@ import { isValidMemberId } from "../assignment-members/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
 import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
-import { peopleOf, type OptionalPeople } from "../people/personRecord";
+import { peopleOf, personOf, type OptionalPeople } from "../people/personRecord";
 import { isProgramRecordId, listProgramRecords } from "../program-scope/transport";
-import { codePointLength, isRecord, isTimestamp, isValidText, trimProgramText } from "../shared/decoders";
+import { readApiError } from "../shared/apiError";
+import {
+  codePointLength,
+  isNonNegativeSafeInteger,
+  isNullableString,
+  isRecord,
+  isTimestamp,
+  isValidText,
+  trimProgramText,
+} from "../shared/decoders";
 import { LONG_CONTENT_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 
 type Schemas = components["schemas"];
@@ -33,6 +42,16 @@ export type PolicyChange = Pick<Append, "changeClass" | "changeReason">;
 export type PolicyReview = Pick<Review, "decision" | "reason" | "singleOperator" | "effectiveFrom" | "nextReviewOn">;
 export type PolicyState = Policy["currentState"];
 export type PolicyComparison = Schemas["PolicyComparison"];
+export type PolicyApprovalRecord = Schemas["PolicyApprovalRecord"];
+export type PolicyTimelineQueryEcho = Schemas["PolicyTimelineQueryEcho"];
+export type PolicyTimelineVersion = Schemas["PolicyTimelineVersion"];
+export type PolicyTimelineResponse = Schemas["PolicyTimelineResponse"];
+export type PolicyRosterCounts = Schemas["PolicyRosterCounts"];
+export type PolicyRosterRow = Schemas["PolicyRosterRow"];
+export type PolicyRosterResponse = Schemas["PolicyRosterResponse"];
+export type PolicyRosterSourceKind = Schemas["PolicyRosterSourceKind"];
+export type PolicyRecipientState = Schemas["PolicyRecipientState"];
+export type DownloadedExport = { blob: Blob; filename: string };
 export type KnownPublication = { revision: number; publishedAt: string; exact?: PolicyRevision };
 export type PolicyWrite = { kind: "create"; draft: PolicyDraft }
   | { kind: "revise"; base: PolicyRevision; draft: PolicyDraft; change: PolicyChange }
@@ -284,4 +303,324 @@ export async function comparePolicyRevisions(access: WorkspaceAccess, id: string
 
 export function policyExportPath(revision: PolicyRevision) {
   return `${policiesPath}/${encodeURIComponent(revision.policyId)}/revisions/${revision.revision}/export`;
+}
+
+const SHA256_PATTERN = /^sha256:[0-9a-f]{64}$/;
+const RECIPIENT_STATES: ReadonlySet<string> = new Set<PolicyRecipientState>([
+  "pending",
+  "acknowledged",
+  "overdue",
+  "excluded",
+  "not_required",
+]);
+
+function isDigest(value: unknown): value is string {
+  return typeof value === "string" && SHA256_PATTERN.test(value);
+}
+
+function isSourceKind(value: unknown): value is PolicyRosterSourceKind {
+  return value === "group" || value === "direct";
+}
+
+function isRosterPersonId(value: unknown): value is string {
+  return (
+    isProgramRecordId(value) ||
+    (typeof value === "string" &&
+      value.startsWith("member:") &&
+      isValidMemberId(value.slice("member:".length)))
+  );
+}
+
+export function isPolicyRecipientState(value: unknown): value is PolicyRecipientState {
+  return typeof value === "string" && RECIPIENT_STATES.has(value);
+}
+
+export function decodeRosterCounts(value: unknown): PolicyRosterCounts {
+  const raw = record(value);
+  const { acknowledged, excluded, notRequired, overdue, pending, requiredTotal, total } = raw;
+  if (
+    !isNonNegativeSafeInteger(acknowledged) ||
+    !isNonNegativeSafeInteger(excluded) ||
+    !isNonNegativeSafeInteger(notRequired) ||
+    !isNonNegativeSafeInteger(overdue) ||
+    !isNonNegativeSafeInteger(pending) ||
+    !isNonNegativeSafeInteger(requiredTotal) ||
+    !isNonNegativeSafeInteger(total)
+  ) {
+    throw new ControlScopeError();
+  }
+  return { acknowledged, excluded, notRequired, overdue, pending, requiredTotal, total };
+}
+
+function decodeApprovalRecord(value: unknown): PolicyApprovalRecord {
+  const raw = record(value);
+  const {
+    decision,
+    reason,
+    reviewedAt,
+    reviewedByMemberId,
+    reviewedBy,
+    singleOperator,
+    publishedAt,
+    publishedByMemberId,
+    publishedBy,
+    approvalRecorded,
+  } = raw;
+  if (
+    (decision !== "approved" && decision !== "changes_requested") ||
+    typeof reason !== "string" ||
+    !isTimestamp(reviewedAt) ||
+    !isValidMemberId(reviewedByMemberId) ||
+    typeof singleOperator !== "boolean" ||
+    (publishedAt !== null && !isTimestamp(publishedAt)) ||
+    (publishedByMemberId !== null && !isValidMemberId(publishedByMemberId)) ||
+    typeof approvalRecorded !== "boolean"
+  ) {
+    throw new ControlScopeError();
+  }
+  const decodedReviewer = personOf(reviewedBy, reviewedByMemberId);
+  if (!decodedReviewer) throw new ControlScopeError();
+  const decodedPublisher =
+    publishedByMemberId === null
+      ? (publishedBy === null || publishedBy === undefined ? null : undefined)
+      : personOf(publishedBy, publishedByMemberId);
+  if (decodedPublisher === undefined) throw new ControlScopeError();
+  return {
+    decision,
+    reason,
+    reviewedAt,
+    reviewedByMemberId,
+    reviewedBy: decodedReviewer,
+    singleOperator,
+    publishedAt,
+    publishedByMemberId,
+    publishedBy: decodedPublisher,
+    approvalRecorded,
+  };
+}
+
+function decodeTimelineVersion(value: unknown): PolicyTimelineVersion {
+  const raw = record(value);
+  const {
+    revision,
+    title,
+    state,
+    change,
+    revisionDigest,
+    effectiveFrom,
+    supersededOn,
+    inForceForQuery,
+    approval,
+  } = raw;
+  if (
+    !isRevisionNumber(revision) ||
+    !validTitle(title) ||
+    !knownState(state) ||
+    !isDigest(revisionDigest) ||
+    !optionalDate(effectiveFrom) ||
+    !optionalDate(supersededOn) ||
+    typeof inForceForQuery !== "boolean"
+  ) {
+    throw new ControlScopeError();
+  }
+  let decodedChange: PolicyTimelineVersion["change"] = null;
+  if (change !== null) {
+    const changeRaw = record(change);
+    if ((changeRaw.class !== "material" && changeRaw.class !== "minor") || !isNullableString(changeRaw.reason)) {
+      throw new ControlScopeError();
+    }
+    decodedChange = { class: changeRaw.class, reason: changeRaw.reason };
+  }
+  return {
+    revision,
+    title,
+    state,
+    change: decodedChange,
+    revisionDigest,
+    effectiveFrom,
+    supersededOn,
+    inForceForQuery,
+    approval: approval === null ? null : decodeApprovalRecord(approval),
+  };
+}
+
+export async function readPolicyTimeline(
+  access: WorkspaceAccess,
+  policyId: string,
+  query: { asOf?: string; from?: string; to?: string },
+  signal: AbortSignal,
+): Promise<PolicyTimelineResponse> {
+  const params = new URLSearchParams();
+  if (query.asOf) params.set("asOf", query.asOf);
+  if (query.from) params.set("from", query.from);
+  if (query.to) params.set("to", query.to);
+  const suffix = params.toString() ? `?${params}` : "";
+  const { payload, status } = await requestControlResponse(
+    `${policiesPath}/${encodeURIComponent(policyId)}/timeline${suffix}`,
+    access,
+    { signal },
+  );
+  if (status !== 200 || payload.policyId !== policyId || !Array.isArray(payload.versions) || !Array.isArray(payload.inForceRevisions)) {
+    throw new ControlScopeError();
+  }
+  const queryEcho = record(payload.query);
+  if (!optionalDate(queryEcho.asOf) || !optionalDate(queryEcho.from) || !optionalDate(queryEcho.to)) {
+    throw new ControlScopeError();
+  }
+  const inForceRevisions = payload.inForceRevisions.map((item) => {
+    if (!isRevisionNumber(item)) throw new ControlScopeError();
+    return item;
+  });
+  return {
+    access,
+    policyId,
+    query: { asOf: queryEcho.asOf, from: queryEcho.from, to: queryEcho.to },
+    inForceRevisions,
+    versions: payload.versions.map(decodeTimelineVersion),
+  };
+}
+
+function decodeRosterRow(value: unknown): PolicyRosterRow {
+  const raw = record(value);
+  const {
+    personId,
+    memberId,
+    displayName,
+    email,
+    sourceKind,
+    sourceGroupName,
+    addedAt,
+    dueOn,
+    state,
+    acknowledgedAt,
+    revisionDigest,
+    reason,
+  } = raw;
+  if (
+    !isRosterPersonId(personId) ||
+    (memberId !== null && !isValidMemberId(memberId)) ||
+    typeof displayName !== "string" ||
+    !displayName.trim() ||
+    !isNullableString(email) ||
+    !isSourceKind(sourceKind) ||
+    !isNullableString(sourceGroupName) ||
+    !isTimestamp(addedAt) ||
+    !optionalDate(dueOn) ||
+    !isPolicyRecipientState(state) ||
+    (acknowledgedAt !== null && !isTimestamp(acknowledgedAt)) ||
+    (revisionDigest !== null && !isDigest(revisionDigest)) ||
+    !isNullableString(reason)
+  ) {
+    throw new ControlScopeError();
+  }
+  return {
+    personId,
+    memberId,
+    displayName,
+    email,
+    sourceKind,
+    sourceGroupName,
+    addedAt,
+    dueOn,
+    state,
+    acknowledgedAt,
+    revisionDigest,
+    reason,
+  };
+}
+
+export async function readPolicyRevisionRoster(
+  access: WorkspaceAccess,
+  policyId: string,
+  revision: number,
+  options: { asOf?: string; roundId?: string },
+  signal: AbortSignal,
+): Promise<PolicyRosterResponse> {
+  const params = new URLSearchParams();
+  if (options.asOf) params.set("asOf", options.asOf);
+  if (options.roundId) params.set("roundId", options.roundId);
+  const suffix = params.toString() ? `?${params}` : "";
+  const { payload, status } = await requestControlResponse(
+    `${policiesPath}/${encodeURIComponent(policyId)}/revisions/${revision}/roster${suffix}`,
+    access,
+    { signal },
+  );
+  if (
+    status !== 200 ||
+    payload.policyId !== policyId ||
+    payload.revision !== revision ||
+    !validTitle(payload.policyTitle) ||
+    !isDigest(payload.revisionDigest) ||
+    !isDigest(payload.rosterDigest) ||
+    !isControlDate(payload.effectiveFrom) ||
+    !optionalDate(payload.supersededOn) ||
+    !isControlDate(payload.asOfOn) ||
+    (payload.roundId !== null && !isProgramRecordId(payload.roundId)) ||
+    !optionalRevision(payload.roundNumber) ||
+    !Array.isArray(payload.rows)
+  ) {
+    throw new ControlScopeError();
+  }
+  return {
+    access,
+    policyId,
+    policyTitle: payload.policyTitle,
+    revision,
+    revisionDigest: payload.revisionDigest,
+    rosterDigest: payload.rosterDigest,
+    effectiveFrom: payload.effectiveFrom,
+    supersededOn: payload.supersededOn,
+    asOfOn: payload.asOfOn,
+    roundId: payload.roundId,
+    roundNumber: payload.roundNumber,
+    counts: decodeRosterCounts(payload.counts),
+    rows: payload.rows.map(decodeRosterRow),
+  };
+}
+
+export function parseContentDispositionFilename(header: string | null, fallback: string): string {
+  if (!header) return fallback;
+  const quoted = /filename="([^"]+)"/.exec(header);
+  if (quoted?.[1]) return quoted[1];
+  const bare = /filename=([^;\s]+)/.exec(header);
+  if (bare?.[1]) return bare[1];
+  return fallback;
+}
+
+export function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  try {
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+  } finally {
+    window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  }
+}
+
+export async function exportPolicyRevisionRoster(
+  access: WorkspaceAccess,
+  policyId: string,
+  revision: number,
+  options: { format: "csv" | "json"; asOf?: string; roundId?: string },
+  signal: AbortSignal,
+): Promise<DownloadedExport> {
+  if (access.role !== "operator") throw new ControlScopeError();
+  const params = new URLSearchParams({ format: options.format });
+  if (options.asOf) params.set("asOf", options.asOf);
+  if (options.roundId) params.set("roundId", options.roundId);
+  const response = await fetch(
+    `${policiesPath}/${encodeURIComponent(policyId)}/revisions/${revision}/roster/export?${params}`,
+    { method: "GET", cache: "no-store", signal },
+  );
+  if (!response.ok) {
+    throw await readApiError(response, { includePayload: true });
+  }
+  const blob = await response.blob();
+  const fallback = `policy-${policyId}-r${revision}-roster-${options.asOf ?? "latest"}.${options.format}`;
+  return {
+    blob,
+    filename: parseContentDispositionFilename(response.headers.get("content-disposition"), fallback),
+  };
 }

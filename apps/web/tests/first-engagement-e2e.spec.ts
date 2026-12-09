@@ -491,11 +491,27 @@ test(
       await page.getByRole("button", { name: policyTitle, exact: true }).click();
       await expect(page.getByRole("heading", { level: 1, name: policyTitle, exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Acknowledgements", exact: true }).click();
-      await page.getByRole("button", { name: "View acknowledgements", exact: true }).click();
-      await page.getByRole("button", { name: "Assign acknowledgement", exact: true }).click();
-      await selectPerson(page, page, "Participant");
-      await page.getByRole("button", { name: "Send assignment", exact: true }).click();
-      await expect(page.getByRole("list", { name: "Acknowledgement assignments" }).getByRole("listitem")).toHaveCount(1);
+      const peopleRead = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/api/program/policy-audience/people"
+          && response.request().method() === "GET"
+          && response.status() === 200,
+      );
+      await page.getByRole("button", { name: "Assign", exact: true }).click();
+      await peopleRead;
+      const assignDrawer = page.getByRole("dialog", { name: "Assign policy", exact: true });
+      await expect(assignDrawer).toBeVisible();
+      await assignDrawer.getByRole("button", { name: /^People/ }).click();
+      const participantOption = page.getByRole("option", { name: /setup-participant/ });
+      await expect(participantOption).toBeVisible();
+      await participantOption.click();
+      await page.keyboard.press("Escape");
+      await assignDrawer.getByRole("textbox", { name: /^Due window \(days\)/ }).fill("14");
+      await assignDrawer.getByRole("button", { name: "Assign policy", exact: true }).click();
+      await expect(assignDrawer).toBeHidden();
+      await expect(
+        page.getByRole("table", { name: "Policy acknowledgement recipients" }),
+      ).toContainText("setup-participant");
 
       const afterAssign = await goHomeAndReadChecklist(page);
       expect(stepOf(afterAssign, "policies_acknowledged").state).toBe("to_do");
@@ -508,7 +524,6 @@ test(
       await expect(participantPage.getByRole("heading", { level: 1, name: "Assigned policies", exact: true })).toBeVisible();
       await participantPage.getByRole("button", { name: policyTitle, exact: true }).click();
       await participantPage.getByRole("button", { name: "Acknowledge revision", exact: true }).click();
-      await participantPage.getByRole("button", { name: "Confirm acknowledgement", exact: true }).click();
       await expect(participantPage.getByRole("button", { name: "Acknowledge revision", exact: true })).toHaveCount(0);
       // Role boundary against the real server: participants cannot read or see the setup checklist.
       await expect(checklistRegion(participantPage)).toHaveCount(0);
