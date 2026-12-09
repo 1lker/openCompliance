@@ -120,7 +120,6 @@ export function ProwlerFindingsRegion({
     after,
     true,
     onAfterChange,
-    onAccessChange,
   );
 
   // Retain observed check/region/service values for this scan so options remain selectable while filtered.

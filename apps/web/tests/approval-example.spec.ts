@@ -59,14 +59,14 @@ test("reads the bundled synthetic approval outcomes and exact evidence", { tag: 
     { number: 103, outcome: "Insufficient evidence", reviewedSha: headSha, dismissals: "incomplete" },
   ];
 
-  await expect(table.getByRole("button")).toHaveCount(scenarios.length);
+  await expect(table.getByRole("link")).toHaveCount(scenarios.length);
   for (const { number, outcome, reviewedSha, dismissals } of scenarios) {
     const title = `Synthetic change approval #${number}`;
     const row = table.getByRole("row").filter({
-      has: page.getByRole("button", { name: `${title} ${repository}`, exact: true }),
+      has: page.getByRole("link", { name: `${title} ${repository}`, exact: true }),
     });
-    await expect(row.getByRole("cell", { name: outcome, exact: true })).toBeVisible();
-    await row.getByRole("button").click();
+    await expect(row.getByText(outcome, { exact: true })).toBeVisible();
+    await row.getByRole("link").click();
 
     const detail = page.getByRole("article", { name: title, exact: true });
     await expect(detail.getByText(outcome, { exact: true })).toBeVisible();
@@ -92,8 +92,9 @@ test("reads the bundled synthetic approval outcomes and exact evidence", { tag: 
     expect(pageWidth.rendered).toBeLessThanOrEqual(pageWidth.available);
   }
 
+  await page.getByRole("button", { name: "More evidence actions", exact: true }).click();
   const pendingDownload = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download verification bundle" }).click();
+  await page.getByRole("menuitem", { name: "Download verification bundle", exact: true }).click();
   const download = await pendingDownload;
   expect(download.suggestedFilename()).toBe("evidence-bundle.tar");
   const archive = await readFile(await download.path());

@@ -891,7 +891,7 @@ test("a self-reported check names its token and coverage instead of a connector"
   } as const satisfies Check;
   await routeChecks(page, (route) => route.fulfill({ json: { checks: [check] } }));
   await page.goto("/evidence");
-  await page.getByRole("button", { name: `${check.title} ${check.repository} Self-reported`, exact: true }).click();
+  await page.getByRole("link", { name: `${check.title} ${check.repository} Self-reported`, exact: true }).click();
   const details = page.getByRole("article", { name: check.title, exact: true });
   await expect(details.getByText(/Self-reported/).first()).toBeVisible();
   await expect(details.getByText("Backup script").first()).toBeVisible();

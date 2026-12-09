@@ -295,8 +295,12 @@ test("shows every count with its total, each link named for what it counts", asy
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
   const results = coverage.getByLabel("Check results");
   await expect(results.getByText(/^\d+ of 3 checks$/)).toHaveText(["1 of 3 checks", "0 of 3 checks", "2 of 3 checks"]);
-  // No list filters checks by result yet, so a count links nowhere rather than to every check.
-  await expect(results.getByRole("link")).toHaveCount(0);
+  await expect(results.getByRole("link", { name: "Failed: 1 of 3 checks", exact: true }))
+    .toHaveAttribute("href", "/evidence?result=failed");
+  await expect(results.getByRole("link", { name: "Insufficient evidence: 0 of 3 checks", exact: true }))
+    .toHaveAttribute("href", "/evidence?result=insufficient_evidence");
+  await expect(results.getByRole("link", { name: "Passed: 2 of 3 checks", exact: true }))
+    .toHaveAttribute("href", "/evidence?result=passed");
   const frameworks = coverage.getByLabel("Active frameworks");
   const soc2Row = frameworks.getByRole("listitem");
   await expect(soc2Row.locator("[data-mark]")).toHaveAttribute("data-mark", manifestForm("framework", "aicpa-soc2-security"));
@@ -523,20 +527,21 @@ test("keeps the overdue requests when their refresh fails, and Retry reads the f
   expect(retried[0]!.has("afterId")).toBe(false);
 });
 
-test("keeps a reviewer's landing as it was, without the operator queue", async ({ page }) => {
+test("sends a reviewer opening the home path to My work, without operator Home", async ({ page }) => {
   await routeWorkspace(page, reviewer);
   await page.goto("/");
-  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Overview", exact: true }) });
+  await expect(page).toHaveURL("/my-work");
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "My work", exact: true }) });
   await expect(header).toBeVisible();
   await expect(queue(page)).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Coverage", exact: true })).toHaveCount(0);
 });
 
-test("shows the Overview header description and empty state for a reviewer when no checks are recorded", async ({ page }) => {
-  await routeWorkspace(page, reviewer);
+test("shows the Overview header description and empty state in public demo when no checks are recorded", async ({ page }) => {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/overview", (route) => route.fulfill({
     json: {
-      access: reviewer,
       total: 0,
       passed: 0,
       failed: 0,

@@ -9,7 +9,8 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError, changeSession, downloadVerificationBundle, exportCheck, loadAuthentication, type WorkspaceAccess } from "./api";
 import { BODY_LIMIT_1K } from "./shared/limits";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
-import { Actions, ContentStack, Region, TightStack } from "./ui/layout";
+import { useActionToast } from "./ui/feedback";
+import { Actions, ContentStack, PageHeaderMenu, Region, TightStack } from "./ui/layout";
 import { signInErrorNotice, type SignInErrorNotice } from "./workspace-session/signInError";
 
 export function EvidenceSignIn({
@@ -193,7 +194,7 @@ export function EvidenceExportAction({
   onEnd: () => void;
 }) {
   const [busy, setBusy] = useState<ExportAction>();
-  const [error, setError] = useState("");
+  const toast = useActionToast();
   const pending = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => pending.current?.abort(), []);
 
@@ -202,7 +203,6 @@ export function EvidenceExportAction({
     const controller = new AbortController();
     pending.current = controller;
     setBusy(action);
-    setError("");
     try {
       const bundle = action === "bundle";
       const fetchArtifact = bundle ? downloadVerificationBundle : exportCheck;
@@ -219,7 +219,7 @@ export function EvidenceExportAction({
       if (failure instanceof ApiError && failure.status === 401) {
         onEnd();
       } else {
-        setError(exportErrors[action]);
+        toast.failed(exportErrors[action]);
       }
     } finally {
       pending.current = undefined;
@@ -228,27 +228,28 @@ export function EvidenceExportAction({
   }
 
   return (
-    <TightStack>
-      <Actions stretchBelow="narrow">
-        <Button
-          label="Download evidence"
-          variant="secondary"
-          isLoading={busy === "export"}
+    <Actions stretchBelow="narrow">
+      <Button
+        label="Download evidence"
+        variant="secondary"
+        isLoading={busy === "export"}
+        isDisabled={busy !== undefined}
+        onClick={() => void download("export")}
+      />
+      {bundleAvailable && (
+        <PageHeaderMenu
+          label="More evidence actions"
           isDisabled={busy !== undefined}
-          onClick={() => void download("export")}
+          items={[
+            {
+              label: "Download verification bundle",
+              isDisabled: busy !== undefined,
+              onClick: () => void download("bundle"),
+            },
+          ]}
         />
-        {bundleAvailable && (
-          <Button
-            label="Download verification bundle"
-            variant="secondary"
-            isLoading={busy === "bundle"}
-            isDisabled={busy !== undefined}
-            onClick={() => void download("bundle")}
-          />
-        )}
-      </Actions>
-      {error && <Banner status="error" role="alert" title={error} />}
-    </TightStack>
+      )}
+    </Actions>
   );
 }
 

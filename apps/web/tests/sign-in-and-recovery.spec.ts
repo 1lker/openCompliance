@@ -116,11 +116,13 @@ test.describe("every protected route signs in the same way", () => {
     }
   });
 
-  test("an unknown address and an unknown view both settle on the one home address", async ({ page }) => {
+  test("an unknown address and an unknown view both show Page not found at their own address", async ({ page }) => {
     await routeWorkspace(page, operator);
     for (const path of ["/does-not-exist", "/?view=unknown-view"]) {
       await page.goto(path);
-      await expect(page).toHaveURL(/\/$/);
+      await expect(page.getByRole("heading", { level: 1, name: "Page not found", exact: true })).toBeVisible();
+      expect(`${new URL(page.url()).pathname}${new URL(page.url()).search}`).toBe(path);
+      await expect(page).toHaveTitle(/^Page not found · /);
     }
   });
 

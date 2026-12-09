@@ -114,7 +114,7 @@ test("redirects a legacy view link to its path with every parameter and no extra
   await expect(signInHeading(page, "Sign in to view the risk register")).toBeVisible();
 });
 
-test("sends /roadmap, which has no page any more, the way it sends any unknown path", async ({ page }) => {
+test("handles /roadmap, which has no page any more, the way it handles any unknown path", async ({ page }) => {
   let access: WorkspaceAccess | undefined;
   await mockSession(page, () => access);
   await mockChecks(page, operator);
@@ -125,7 +125,11 @@ test("sends /roadmap, which has no page any more, the way it sends any unknown p
     for (const path of ["/missing-page", "/roadmap"]) {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-      expect(new URL(page.url()).pathname, `${path}, signed ${signedIn ? "in" : "out"}`).toBe(homePath);
+      expect(new URL(page.url()).pathname, `${path}, signed ${signedIn ? "in" : "out"}`).toBe(path);
+      if (signedIn) {
+        await expect(page.getByRole("heading", { level: 1, name: "Page not found", exact: true })).toBeVisible();
+        await expect(page).toHaveTitle(/^Page not found · /);
+      }
       await expect(page.getByRole("heading", { name: "Roadmap" })).toHaveCount(0);
       await expect(page.getByRole("link", { name: "Roadmap" })).toHaveCount(0);
       landed.push((await page.getByRole("heading", { level: 1 }).first().textContent()) ?? "");
@@ -158,12 +162,28 @@ test("leaves a screen whose code is still loading for the address the user opens
 test("moves back and forward across routes without reloading the workspace", { tag: "@webkit" }, async ({ page }) => {
   await mockSession(page, () => reviewer);
   await mockChecks(page, reviewer);
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: {
+      access: reviewer,
+      asOf: "2026-12-03T09:15:00Z",
+      dueSoonDays: 7,
+      asked: ["engagement"],
+      groups: {
+        overdue: { total: 0, items: [], nextCursor: null },
+        dueSoon: { total: 0, items: [], nextCursor: null },
+        upcoming: { total: 0, items: [], nextCursor: null },
+        waiting: { total: 0, items: [], nextCursor: null },
+        noDate: { total: 0, items: [], nextCursor: null },
+      },
+    },
+  }));
   let documentLoads = 0;
   page.on("load", () => {
     documentLoads += 1;
   });
   await page.goto("/");
-  await expect(pageHeading(page, "Overview")).toBeVisible();
+  await expect(page).toHaveURL("/my-work");
+  await expect(pageHeading(page, "My work")).toBeVisible();
 
   await (await openNavigation(page)).getByRole("link", { name: "Evidence", exact: true }).click();
   await expect(page).toHaveURL("/evidence");
@@ -176,8 +196,8 @@ test("moves back and forward across routes without reloading the workspace", { t
   await expect(page).toHaveURL("/evidence");
   await expect(pageHeading(page, "Evidence")).toBeVisible();
   await page.goBack();
-  await expect(page).toHaveURL("/");
-  await expect(pageHeading(page, "Overview")).toBeVisible();
+  await expect(page).toHaveURL("/my-work");
+  await expect(pageHeading(page, "My work")).toBeVisible();
   await page.goForward();
   await expect(page).toHaveURL("/evidence");
   await expect(pageHeading(page, "Evidence")).toBeVisible();

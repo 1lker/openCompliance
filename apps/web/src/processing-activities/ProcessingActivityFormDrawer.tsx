@@ -320,8 +320,8 @@ export function ProcessingActivityFormDrawer({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const toast = useActionToast();
-  const createMutation = useCreateProcessingActivityMutation(access, onAccessChange);
-  const reviseMutation = useReviseProcessingActivityMutation(access, onAccessChange);
+  const createMutation = useCreateProcessingActivityMutation(access);
+  const reviseMutation = useReviseProcessingActivityMutation(access);
 
   const [opened, setOpened] = useState<ActivityDraft>(() => initialDraft(access, activity));
   const [draft, setDraft] = useState<ActivityDraft>(opened);

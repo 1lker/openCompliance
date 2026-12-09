@@ -107,10 +107,6 @@ export default function InternalAuditsView({
   // Only program managers read GET /api/governance/cadence; reviewers and assigned-only contributors never call it.
   const isListView = !route.auditId && !route.reviewId && !route.nonconformityId;
   const cadence = useQuery(cadenceQuery(access, canReadCadence && isListView));
-  useEffect(() => {
-    const err = cadence.error;
-    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onAccessChange(err);
-  }, [cadence.error, onAccessChange]);
 
   // Honor `?new=audit|review|nonconformity` links on arrival, then remove the parameter.
   useEffect(() => {
@@ -134,8 +130,8 @@ export default function InternalAuditsView({
       });
       setDrawer({ kind: "revise-audit", detail });
     } catch (failure: unknown) {
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
-      else toast.failed("Could not load the internal audit to edit.");
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) return;
+      toast.failed("Could not load the internal audit to edit.");
     }
   }
 
@@ -147,8 +143,8 @@ export default function InternalAuditsView({
       });
       setDrawer({ kind: "edit-review", detail });
     } catch (failure: unknown) {
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
-      else toast.failed("Could not load the management review to edit.");
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) return;
+      toast.failed("Could not load the management review to edit.");
     }
   }
 
@@ -160,8 +156,8 @@ export default function InternalAuditsView({
       });
       setDrawer({ kind: "effectiveness", detail });
     } catch (failure: unknown) {
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
-      else toast.failed("Could not load the corrective action.");
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) return;
+      toast.failed("Could not load the corrective action.");
     }
   }
 
@@ -390,7 +386,6 @@ export default function InternalAuditsView({
         onAddFinding={(detail) => setDrawer({ kind: "add-finding", detail })}
         onRaiseNonconformity={(detail, finding) =>
           setDrawer({ kind: "create-nc", seed: seedFromAuditFinding(detail, finding) })}
-        onAccessChange={onAccessChange}
       />
     );
   }
@@ -461,7 +456,6 @@ export default function InternalAuditsView({
         onTab={(tab) => navigate({ tab }, true)}
         onEdit={(detail) => setDrawer({ kind: "edit-nc", detail })}
         onReviewEffectiveness={(detail) => setDrawer({ kind: "effectiveness", detail })}
-        onAccessChange={onAccessChange}
       />
     );
   }
@@ -529,7 +523,6 @@ export default function InternalAuditsView({
           onNavigate={navigate}
           onPlanAudit={() => setDrawer({ kind: "plan-audit" })}
           onReviseAudit={(id) => void openReviseAuditById(id)}
-          onAccessChange={onAccessChange}
         />
       )}
 
@@ -542,7 +535,6 @@ export default function InternalAuditsView({
           onNavigate={navigate}
           onCreateReview={() => setDrawer({ kind: "create-review" })}
           onEditReview={(id) => void openEditReviewById(id)}
-          onAccessChange={onAccessChange}
         />
       )}
 
@@ -556,7 +548,6 @@ export default function InternalAuditsView({
           onNavigate={navigate}
           onRecordNonconformity={() => setDrawer({ kind: "create-nc", seed: null })}
           onReviewEffectiveness={(id) => void openEffectivenessById(id)}
-          onAccessChange={onAccessChange}
         />
       )}
     </Page>
