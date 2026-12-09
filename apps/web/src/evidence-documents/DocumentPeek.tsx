@@ -6,20 +6,22 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import type { WorkspaceAccess } from "../api";
 import { PlaceLegalHoldDrawer } from "../evidence-retention/PlaceLegalHoldDrawer";
 import { useRecordRetentionStatus } from "../evidence-retention/queries";
-import type { RetentionBlocker } from "../evidence-retention/types";
+import { RetentionScopeError } from "../evidence-retention/transport";
+import { formatHolders } from "../evidence-retention/types";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
+import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
 import { Actions, ContentStack, Facts, InlineRow, Rows, TightStack } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
-import { PeekSkeleton } from "../ui/states/PageSkeleton";
+import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { meets, reachesSection } from "../workspace-session/capabilities";
 import { CreateDocumentRedactionDrawer } from "./CreateDocumentRedactionDrawer";
@@ -36,12 +38,6 @@ import {
   type DocumentVersion,
 } from "./transport";
 import type { DetailState } from "./useEvidenceDocuments";
-
-function formatHolders(blockers: readonly RetentionBlocker[]): string {
-  return blockers
-    .map((blocker) => (blocker.reason ? `${blocker.label} (${blocker.reason})` : blocker.label))
-    .join(", ");
-}
 
 function DocumentVersionRow({
   access,
@@ -127,17 +123,40 @@ function DocumentVersionRedactions({
   documentId,
   version,
   isStorageSetUp,
+  onAccessChange,
 }: {
   access: WorkspaceAccess;
   documentId: string;
   version: DocumentVersion;
   isStorageSetUp: boolean;
+  onAccessChange?: (error?: ApiError) => void;
 }) {
   const query = useQuery({
     queryKey: documentRedactionKeys.version(access, documentId, version.version),
-    queryFn: ({ signal }) => readDocumentVersionRedactions(documentId, version.version, signal),
-    retry: false,
+    queryFn: ({ signal }) => readDocumentVersionRedactions(access, documentId, version.version, signal),
   });
+
+  useEffect(() => {
+    if (query.error instanceof RetentionScopeError) {
+      onAccessChange?.();
+    }
+  }, [query.error, onAccessChange]);
+
+  if (query.isPending) {
+    return <RegionSkeleton label={`Loading redacted derivatives for version ${version.version}`} rows={2} />;
+  }
+
+  if (query.isError) {
+    return (
+      <Banner
+        status="error"
+        role="alert"
+        title={`Could not load redacted derivatives for version ${version.version}`}
+        description="Try loading redacted derivatives again."
+        endContent={<Button label="Retry" variant="secondary" onClick={() => void query.refetch()} />}
+      />
+    );
+  }
 
   const redactions = query.data?.redactions ?? [];
   if (redactions.length === 0) return null;
@@ -203,6 +222,9 @@ function DocumentPeekBody({
   onLoadMoreVersions,
   onPlaceHold,
   onCreateRedaction,
+  createRedactionButtonRef,
+  placeHoldButtonRef,
+  onAccessChange,
 }: {
   access?: WorkspaceAccess;
   detail: DocumentDetail;
@@ -215,6 +237,9 @@ function DocumentPeekBody({
   onLoadMoreVersions: () => void;
   onPlaceHold: (recordId: string) => void;
   onCreateRedaction: (version: DocumentVersion) => void;
+  createRedactionButtonRef: RefObject<HTMLButtonElement | null>;
+  placeHoldButtonRef: RefObject<HTMLButtonElement | null>;
+  onAccessChange?: (error?: ApiError) => void;
 }) {
   const { document } = detail;
   const notDemo = access !== undefined && access.workspaceId !== "demo";
@@ -222,7 +247,8 @@ function DocumentPeekBody({
   const canPlaceLegalHold = notDemo && reachesSection(access, "manageLegalHolds");
   const canReadRedactions = notDemo && meets(access, "contribution:own_controls");
   const canCreateRedaction = notDemo && meets(access, "program_management:workspace");
-  const latestRedactionTarget = detail.versions.find((version) => !version.tombstonedAt) ?? null;
+  const nonTombstonedVersions = detail.versions.filter((version) => !version.tombstonedAt);
+  const defaultTargetVersion = nonTombstonedVersions[0] ?? null;
 
   return (
     <>
@@ -274,11 +300,15 @@ function DocumentPeekBody({
       {access && canReadRedactions && (
         <PeekBlock
           title="Redacted derivatives"
-          actions={canCreateRedaction && isStorageSetUp && latestRedactionTarget ? (
+          actions={canCreateRedaction && isStorageSetUp && defaultTargetVersion ? (
             <Button
+              ref={createRedactionButtonRef}
               label="Create redacted copy"
               variant="secondary"
-              onClick={() => onCreateRedaction(latestRedactionTarget)}
+              onClick={(event) => {
+                event.currentTarget.focus();
+                onCreateRedaction(defaultTargetVersion);
+              }}
             />
           ) : undefined}
         >
@@ -290,6 +320,7 @@ function DocumentPeekBody({
                 documentId={document.id}
                 version={version}
                 isStorageSetUp={isStorageSetUp}
+                onAccessChange={onAccessChange}
               />
             ))}
             <Text color="secondary">
@@ -300,11 +331,15 @@ function DocumentPeekBody({
       )}
       <PeekBlock
         title="Details"
-        actions={canPlaceLegalHold && latestRedactionTarget ? (
+        actions={canPlaceLegalHold && defaultTargetVersion ? (
           <Button
+            ref={placeHoldButtonRef}
             label="Place legal hold"
             variant="secondary"
-            onClick={() => onPlaceHold(`${document.id}:v${latestRedactionTarget.version}`)}
+            onClick={(event) => {
+              event.currentTarget.focus();
+              onPlaceHold(`${document.id}:v${defaultTargetVersion.version}`);
+            }}
           />
         ) : undefined}
       >
@@ -362,6 +397,10 @@ export function DocumentPeek({
   onAccessChange?: (error?: ApiError) => void;
 }) {
   const lastTitle = useRef("Document");
+  const lastChildActionRef = useRef<"redaction" | "hold" | null>(null);
+  const createRedactionButtonRef = useRef<HTMLButtonElement | null>(null);
+  const placeHoldButtonRef = useRef<HTMLButtonElement | null>(null);
+  const hadChildOpenRef = useRef(false);
   const [redactingVersion, setRedactingVersion] = useState<DocumentVersion | null>(null);
   const [holdingRecordId, setHoldingRecordId] = useState<string | null>(null);
 
@@ -370,18 +409,50 @@ export function DocumentPeek({
 
   const readyDetail = detail.kind === "ready" ? detail.value : null;
   const readyDocumentId = readyDetail?.document.id ?? null;
+  const nonTombstonedVersions = readyDetail
+    ? readyDetail.versions.filter((version) => !version.tombstonedAt)
+    : [];
+  const holdVersionOptions = readyDetail
+    ? nonTombstonedVersions.map((version) => ({
+        value: `${readyDetail.document.id}:v${version.version}`,
+        label: `Version ${version.version} (${readyDetail.document.id}:v${version.version}) — ${version.fileName}`,
+      }))
+    : undefined;
+  const hasChildOpen = redactingVersion !== null || holdingRecordId !== null;
 
   useEffect(() => {
     if (!isOpen) {
       setRedactingVersion(null);
       setHoldingRecordId(null);
+      lastChildActionRef.current = null;
     }
   }, [isOpen]);
 
   useEffect(() => {
     setRedactingVersion(null);
     setHoldingRecordId(null);
+    lastChildActionRef.current = null;
   }, [readyDocumentId]);
+
+  useEffect(() => {
+    const returnedFromChild = hadChildOpenRef.current && !hasChildOpen && isOpen;
+    hadChildOpenRef.current = hasChildOpen;
+    if (!returnedFromChild) return;
+    const action = lastChildActionRef.current;
+    lastChildActionRef.current = null;
+    const frame = requestAnimationFrame(() => {
+      if (document.querySelector('dialog[aria-modal="true"][open]')) return;
+      const target = action === "redaction"
+        ? createRedactionButtonRef.current
+        : action === "hold"
+          ? placeHoldButtonRef.current
+          : null;
+      if (target?.isConnected) {
+        target.focus({ preventScroll: true });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [hasChildOpen, isOpen]);
 
   const title = readyDetail ? readyDetail.document.title : isOpen ? "Document" : lastTitle.current;
   const subtitle = readyDetail ? "Document" : undefined;
@@ -389,11 +460,14 @@ export function DocumentPeek({
     <Button
       label="Upload new version"
       variant="primary"
-      onClick={() => onNewVersion(readyDetail.document.id, readyDetail.document.title)}
+      onClick={(event) => {
+        event.currentTarget.focus();
+        onNewVersion(readyDetail.document.id, readyDetail.document.title);
+      }}
     />
   ) : undefined;
 
-  const peekVisible = isOpen && redactingVersion === null && holdingRecordId === null;
+  const peekVisible = isOpen && !hasChildOpen;
 
   return (
     <>
@@ -429,8 +503,17 @@ export function DocumentPeek({
             isLoadingMoreVersions={isLoadingMoreVersions}
             onRetry={onRetry}
             onLoadMoreVersions={onLoadMoreVersions}
-            onPlaceHold={(recordId) => setHoldingRecordId(recordId)}
-            onCreateRedaction={(version) => setRedactingVersion(version)}
+            onPlaceHold={(recordId) => {
+              lastChildActionRef.current = "hold";
+              setHoldingRecordId(recordId);
+            }}
+            onCreateRedaction={(version) => {
+              lastChildActionRef.current = "redaction";
+              setRedactingVersion(version);
+            }}
+            createRedactionButtonRef={createRedactionButtonRef}
+            placeHoldButtonRef={placeHoldButtonRef}
+            onAccessChange={onAccessChange}
           />
         )}
       </PeekPanel>
@@ -441,20 +524,23 @@ export function DocumentPeek({
           documentId={readyDetail.document.id}
           documentTitle={readyDetail.document.title}
           version={redactingVersion}
+          versions={nonTombstonedVersions}
           limits={limits}
           onClose={() => setRedactingVersion(null)}
           onCreated={() => setRedactingVersion(null)}
           onAccessChange={onAccessChange}
         />
       )}
-      {access && isOpen && holdingRecordId !== null && (
+      {access && readyDetail && (
         <PlaceLegalHoldDrawer
           open={isOpen && holdingRecordId !== null}
           onClose={() => setHoldingRecordId(null)}
           access={access}
           defaultEvidenceClass="uploaded_documents"
-          defaultRecordId={holdingRecordId}
+          defaultRecordId={holdingRecordId ?? undefined}
+          recordOptions={holdVersionOptions}
           onPlaced={() => setHoldingRecordId(null)}
+          onAccessChange={onAccessChange}
         />
       )}
     </>

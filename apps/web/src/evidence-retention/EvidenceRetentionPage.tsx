@@ -3,11 +3,14 @@ import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { useCallback, useId, useLayoutEffect, useMemo, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import type { ApiError } from "../shared/apiError";
+import { codePointLength } from "../shared/decoders";
 import { useActionToast } from "../ui/feedback";
 import { Page, TabPanel } from "../ui/layout";
 import { ReasonDialog } from "../ui/overlay/Dialogs";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { ConfigureRetentionDrawer } from "./ConfigureRetentionDrawer";
 import { LegalHoldsTab } from "./LegalHoldsTab";
 import { PlaceLegalHoldDrawer } from "./PlaceLegalHoldDrawer";
@@ -80,7 +83,7 @@ export default function EvidenceRetentionPage({
 }: {
   access: WorkspaceAccess;
   search: string;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
   const toast = useActionToast();
@@ -123,7 +126,7 @@ export default function EvidenceRetentionPage({
         evidenceClass: patch.evidenceClass ?? route.evidenceClass,
         status: patch.status ?? route.status,
       };
-      onNavigateSearch(buildRetentionSearch(next), { replace: true });
+      onNavigateSearch(buildRetentionSearch(next), { replace: true, settled: true });
     },
     [onNavigateSearch, route.evidenceClass, route.status, route.tab],
   );
@@ -146,7 +149,7 @@ export default function EvidenceRetentionPage({
     setRunError("");
   }
 
-  const runReasonError = runReason.trim().length > RETENTION_REASON_MAX
+  const runReasonError = codePointLength(runReason.trim()) > RETENTION_REASON_MAX
     ? `Enter at most ${RETENTION_REASON_MAX.toLocaleString()} characters.`
     : undefined;
 
@@ -205,13 +208,19 @@ export default function EvidenceRetentionPage({
     <Button
       label="Place legal hold"
       variant="primary"
-      onClick={() => setPlaceHoldOpen(true)}
+      onClick={(event) => {
+        event.currentTarget.focus();
+        setPlaceHoldOpen(true);
+      }}
     />
   ) : route.tab === "preview" && canConfigureRetention && (preview?.eligibleCount ?? 0) > 0 ? (
     <Button
       label="Run retention now"
       variant="primary"
-      onClick={openRunDialog}
+      onClick={(event) => {
+        event.currentTarget.focus();
+        openRunDialog();
+      }}
     />
   ) : undefined;
 

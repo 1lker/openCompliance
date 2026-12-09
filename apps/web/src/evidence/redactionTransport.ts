@@ -1,34 +1,25 @@
 import type { WorkspaceAccess } from "../api";
-import type { RedactionRecord, RedactionResponse } from "../evidence-documents/transport";
+import {
+  decodeRedactionListResponse,
+  decodeRedactionResponse,
+  type RedactionResponse,
+} from "../evidence-retention/redactionCodec";
 import type { components } from "../generated/schema";
 import { sessionScopeKey } from "../shared/access";
 import { readApiError } from "../shared/apiError";
-import { isRecord } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
 
 export type CheckRedactionListResponse = components["schemas"]["CheckRedactionListResponse"];
 
 export const checkRedactionKeys = {
+  all: (access: WorkspaceAccess) =>
+    ["check-redactions", ...sessionScopeKey(access)] as const,
   revision: (access: WorkspaceAccess, checkId: string, digest: string) =>
-    ["checks", ...sessionScopeKey(access), checkId, digest, "redactions"] as const,
+    ["check-redactions", ...sessionScopeKey(access), checkId, digest] as const,
 };
 
-function isRedactionRecord(value: unknown): value is RedactionRecord {
-  return isRecord(value)
-    && typeof value.id === "string"
-    && (value.targetKind === "document_version" || value.targetKind === "check_receipt")
-    && typeof value.originalDigest === "string"
-    && typeof value.redactedDigest === "string"
-    && Array.isArray(value.redactedFields)
-    && value.redactedFields.every((field) => typeof field === "string")
-    && typeof value.reason === "string"
-    && typeof value.createdAt === "string"
-    && isRecord(value.createdBy)
-    && typeof value.createdBy.id === "string"
-    && typeof value.createdBy.displayName === "string";
-}
-
 export async function readCheckRevisionRedactions(
+  access: WorkspaceAccess,
   checkId: string,
   digest: string,
   signal: AbortSignal,
@@ -39,15 +30,11 @@ export async function readCheckRevisionRedactions(
   );
   if (!response.ok) throw await readApiError(response);
   const payload: unknown = await response.json();
-  if (
-    !isRecord(payload)
-    || typeof payload.originalDigest !== "string"
-    || !Array.isArray(payload.redactions)
-    || !payload.redactions.every(isRedactionRecord)
-  ) {
-    throw new Error("Invalid check redactions response");
-  }
-  return payload as CheckRedactionListResponse;
+  return decodeRedactionListResponse(
+    payload,
+    access,
+    "Invalid check redactions response",
+  );
 }
 
 export async function createCheckRevisionRedaction(
@@ -76,8 +63,5 @@ export async function createCheckRevisionRedaction(
   );
   if (!response.ok) throw await readApiError(response);
   const payload: unknown = await response.json();
-  if (!isRecord(payload) || !isRedactionRecord(payload.redaction)) {
-    throw new Error("Invalid check redaction response");
-  }
-  return payload as RedactionResponse;
+  return decodeRedactionResponse(payload, access, "Invalid check redaction response");
 }

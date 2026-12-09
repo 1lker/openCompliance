@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -6,20 +7,23 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useState, type Ref } from "react";
-import type { ApiError, Check, CheckSummary, WorkspaceAccess } from "../api";
+import { useCallback, useEffect, useState, type Ref } from "react";
+import type { Check, CheckSummary, WorkspaceAccess } from "../api";
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "../AuditorReview";
 import { FollowUpDraft } from "../check-drafts/FollowUpDraft";
 import ConnectorRemediation from "../connector-remediation/ConnectorRemediation";
 import { PlaceLegalHoldDrawer } from "../evidence-retention/PlaceLegalHoldDrawer";
 import { useRecordRetentionStatus } from "../evidence-retention/queries";
-import type { RetentionBlocker } from "../evidence-retention/types";
+import { RetentionScopeError } from "../evidence-retention/transport";
+import { formatHolders } from "../evidence-retention/types";
 import { sessionScopeKey } from "../shared/access";
+import type { ApiError } from "../shared/apiError";
 import { EvidenceRemediationWorkflow } from "../remediation";
 import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { Actions, ContentStack, Facts, InlineRow, Region, Rows, TightStack } from "../ui/layout";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
@@ -29,12 +33,6 @@ import { CreateCheckRedactionDrawer } from "./CreateCheckRedactionDrawer";
 import { observationDetail } from "./observationDetail";
 import { observationIdentifierItems } from "./observationIdentifiers";
 import { checkRedactionKeys, readCheckRevisionRedactions } from "./redactionTransport";
-
-function formatHolders(blockers: readonly RetentionBlocker[]): string {
-  return blockers
-    .map((blocker) => (blocker.reason ? `${blocker.label} (${blocker.reason})` : blocker.label))
-    .join(", ");
-}
 
 function CheckRedactionsRegion({
   access,
@@ -54,9 +52,14 @@ function CheckRedactionsRegion({
   const [creating, setCreating] = useState(false);
   const query = useQuery({
     queryKey: checkRedactionKeys.revision(access, checkId, revisionDigest),
-    queryFn: ({ signal }) => readCheckRevisionRedactions(checkId, revisionDigest, signal),
-    retry: false,
+    queryFn: ({ signal }) => readCheckRevisionRedactions(access, checkId, revisionDigest, signal),
   });
+
+  useEffect(() => {
+    if (query.error instanceof RetentionScopeError) {
+      onAccessChange?.();
+    }
+  }, [query.error, onAccessChange]);
 
   const redactions = query.data?.redactions ?? [];
 
@@ -71,11 +74,24 @@ function CheckRedactionsRegion({
           <Button
             label="Create redacted derivative"
             variant="secondary"
-            onClick={() => setCreating(true)}
+            onClick={(event) => {
+              event.currentTarget.focus();
+              setCreating(true);
+            }}
           />
         ) : undefined}
       >
-        {redactions.length > 0 ? (
+        {query.isPending ? (
+          <RegionSkeleton label="Loading redacted derivatives" rows={2} />
+        ) : query.isError ? (
+          <Banner
+            status="error"
+            role="alert"
+            title="Could not load redacted derivatives"
+            description="Try loading redacted derivatives again."
+            endContent={<Button label="Retry" variant="secondary" onClick={() => void query.refetch()} />}
+          />
+        ) : redactions.length > 0 ? (
           <Rows aria-label="Check redacted derivatives">
             {redactions.map((redaction) => (
               <ListItem
@@ -166,6 +182,10 @@ export function CheckDetail({
   const canCreateRedactions = notDemo && meets(access, "program_management:workspace");
   const [shownRevision, setShownRevision] = useState<{ checkId: string; digest: string }>();
   const [placingHold, setPlacingHold] = useState(false);
+
+  useEffect(() => {
+    setPlacingHold(false);
+  }, [check.id]);
 
   const recordStatus = useRecordRetentionStatus(
     canReadRetention && access ? access : null,
@@ -271,7 +291,10 @@ export function CheckDetail({
           <Button
             label="Place legal hold"
             variant="secondary"
-            onClick={() => setPlacingHold(true)}
+            onClick={(event) => {
+              event.currentTarget.focus();
+              setPlacingHold(true);
+            }}
           />
         ) : undefined}
       >
@@ -297,7 +320,7 @@ export function CheckDetail({
         />
       )}
 
-      {access && canPlaceLegalHold && placingHold && (
+      {access && canPlaceLegalHold && (
         <PlaceLegalHoldDrawer
           open={placingHold}
           onClose={() => setPlacingHold(false)}
@@ -305,6 +328,7 @@ export function CheckDetail({
           defaultEvidenceClass="connector_receipts"
           defaultRecordId={check.id}
           onPlaced={() => setPlacingHold(false)}
+          onAccessChange={onAccessChange}
         />
       )}
 

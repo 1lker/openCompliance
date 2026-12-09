@@ -1,6 +1,8 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { checkRedactionKeys } from "../evidence/redactionTransport";
+import { documentRedactionKeys } from "../evidence-documents/transport";
 import { sessionScopeKey } from "../shared/access";
 import { ApiError } from "../shared/apiError";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -58,6 +60,8 @@ export function invalidateRetentionRunQueries(queryClient: QueryClient, access: 
   void queryClient.invalidateQueries({ queryKey: ["retention", scope, "preview"] });
   void queryClient.invalidateQueries({ queryKey: ["retention", scope, "tombstones"] });
   void queryClient.invalidateQueries({ queryKey: ["retention", scope, "record-status"] });
+  void queryClient.invalidateQueries({ queryKey: documentRedactionKeys.all(access) });
+  void queryClient.invalidateQueries({ queryKey: checkRedactionKeys.all(access) });
   void queryClient.invalidateQueries({ queryKey: ["workspace-activity", ...sessionScopeKey(access)] });
   void queryClient.invalidateQueries({ queryKey: ["members", ...sessionScopeKey(access)] });
 }

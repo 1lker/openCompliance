@@ -107,6 +107,7 @@ export default function EvidenceWorkspace({
         )}
         detail={check ? (
           <CheckDetail
+            key={check.id}
             check={check}
             checks={checks}
             retentionDueAt={retentionDueAt ?? checks.find((item) => item.id === check.id)?.retentionDueAt ?? null}

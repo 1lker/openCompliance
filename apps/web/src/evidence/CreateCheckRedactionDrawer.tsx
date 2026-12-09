@@ -7,9 +7,11 @@ import type { WorkspaceAccess } from "../api";
 import { activityKeys } from "../activity/useWorkspaceActivity";
 import { auditEngagementKeys } from "../audit-engagements/queries";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
-import type { RedactionRecord } from "../evidence-documents/transport";
-import { ApiError, isAuthError } from "../shared/apiError";
-import { SELECTION_LIST_MAX, TEXT_MAX } from "../shared/limits";
+import type { RedactionRecord } from "../evidence-retention/redactionCodec";
+import { RetentionScopeError } from "../evidence-retention/transport";
+import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
+import { codePointLength } from "../shared/decoders";
+import { TEXT_MAX } from "../shared/limits";
 import { useActionToast } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
@@ -17,7 +19,6 @@ import {
   createCheckRevisionRedaction,
 } from "./redactionTransport";
 
-const MAX_FIELDS = SELECTION_LIST_MAX;
 const MAX_REASON_CHARS = TEXT_MAX;
 
 const PRESET_FIELDS = [
@@ -100,13 +101,11 @@ export function CreateCheckRedactionDrawer({
 
   const fieldsProblem = redactedFields.length === 0
     ? "Select or enter at least one field to redact."
-    : redactedFields.length > MAX_FIELDS
-      ? `Select at most ${MAX_FIELDS} fields.`
-      : null;
+    : null;
 
   const reasonProblem = !trimmedReason
     ? "Enter a reason for creating this redacted derivative."
-    : [...trimmedReason].length > MAX_REASON_CHARS
+    : codePointLength(trimmedReason) > MAX_REASON_CHARS
       ? `Use up to ${MAX_REASON_CHARS.toLocaleString("en")} characters.`
       : null;
 
@@ -127,7 +126,8 @@ export function CreateCheckRedactionDrawer({
     setBusy(true);
     setError(null);
     controller.current?.abort();
-    controller.current = new AbortController();
+    const currentController = new AbortController();
+    controller.current = currentController;
     const requestId = getRequestId("chk-redact");
     try {
       const response = await createCheckRevisionRedaction(
@@ -136,9 +136,9 @@ export function CreateCheckRedactionDrawer({
         revisionDigest,
         { redactedFields, reason: trimmedReason },
         requestId,
-        controller.current.signal,
+        currentController.signal,
       );
-      if (controller.current.signal.aborted) return;
+      if (currentController.signal.aborted) return;
       rotateRequestId();
       await Promise.all([
         queryClient.invalidateQueries({
@@ -154,16 +154,20 @@ export function CreateCheckRedactionDrawer({
       toast.done("Redacted derivative created");
       onCreated(response.redaction);
     } catch (failure) {
-      if (controller.current?.signal.aborted) return;
+      if (currentController.signal.aborted) return;
+      if (failure instanceof RetentionScopeError) {
+        onAccessChange?.();
+        return;
+      }
       if (isAuthError(failure)) {
         onAccessChange?.(failure);
         return;
       }
-      const code = failure instanceof ApiError ? failure.reason : undefined;
+      const code = apiErrorCode(failure);
       if (code === "request_id_reused" || code === "conflict") rotateRequestId();
       setError((code && FAILURE_MESSAGES[code]) ?? "The redacted derivative could not be created. Try again.");
     } finally {
-      setBusy(false);
+      if (!currentController.signal.aborted) setBusy(false);
     }
   }
 

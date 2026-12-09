@@ -1,8 +1,14 @@
 import type { WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
+import {
+  decodeRedactionListResponse,
+  decodeRedactionResponse,
+  type RedactionRecord,
+  type RedactionResponse,
+} from "../evidence-retention/redactionCodec";
 import { sessionScopeKey } from "../shared/access";
 import { readApiError } from "../shared/apiError";
-import { isRecord } from "../shared/decoders";
+import { isNullableTimestamp, isRecord } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
 
 export type DocumentVersion = Omit<components["schemas"]["DocumentVersion"], "retentionDueAt" | "tombstonedAt"> & {
@@ -25,15 +31,16 @@ export type DocumentUpload = Omit<components["schemas"]["DocumentUpload"], "docu
 };
 export type DocumentLimits = components["schemas"]["DocumentLimits"];
 export type Classification = components["schemas"]["Classification"];
-export type RedactionRecord = components["schemas"]["RedactionRecord"];
+export type { RedactionRecord, RedactionResponse };
 export type DocumentRedactionListResponse = components["schemas"]["DocumentRedactionListResponse"];
-export type RedactionResponse = components["schemas"]["RedactionResponse"];
 
 export const documentRedactionKeys = {
+  all: (access: WorkspaceAccess) =>
+    ["document-redactions", ...sessionScopeKey(access)] as const,
   version: (access: WorkspaceAccess, documentId: string, version: number) =>
-    ["documents", ...sessionScopeKey(access), documentId, "versions", version, "redactions"] as const,
+    ["document-redactions", ...sessionScopeKey(access), documentId, "versions", version] as const,
   document: (access: WorkspaceAccess, documentId: string) =>
-    ["documents", ...sessionScopeKey(access), documentId] as const,
+    ["document-redactions", ...sessionScopeKey(access), documentId] as const,
 };
 
 export const classificationLabels: Record<Classification, string> = {
@@ -54,16 +61,16 @@ export interface DocumentFilters {
 
 function decodeDocumentVersion(value: unknown): DocumentVersion {
   if (!isRecord(value)) throw new Error("Invalid document version");
-  const retentionDueAt = value.retentionDueAt === undefined || value.retentionDueAt === null
-    ? (value.retentionDueAt === null ? null : undefined)
-    : typeof value.retentionDueAt === "string" ? value.retentionDueAt : undefined;
-  const tombstonedAt = value.tombstonedAt === undefined || value.tombstonedAt === null
-    ? (value.tombstonedAt === null ? null : undefined)
-    : typeof value.tombstonedAt === "string" ? value.tombstonedAt : undefined;
+  if (value.retentionDueAt !== undefined && !isNullableTimestamp(value.retentionDueAt)) {
+    throw new Error("Invalid document version retention date");
+  }
+  if (value.tombstonedAt !== undefined && !isNullableTimestamp(value.tombstonedAt)) {
+    throw new Error("Invalid document version tombstone date");
+  }
   return {
     ...(value as unknown as DocumentVersion),
-    ...(retentionDueAt !== undefined ? { retentionDueAt } : {}),
-    ...(tombstonedAt !== undefined ? { tombstonedAt } : {}),
+    ...(value.retentionDueAt !== undefined ? { retentionDueAt: value.retentionDueAt } : {}),
+    ...(value.tombstonedAt !== undefined ? { tombstonedAt: value.tombstonedAt } : {}),
   };
 }
 
@@ -75,21 +82,6 @@ function decodeDocument(value: unknown): EvidenceDocument {
       ? { currentVersion: decodeDocumentVersion(value.currentVersion) }
       : {}),
   };
-}
-
-function isRedactionRecord(value: unknown): value is RedactionRecord {
-  return isRecord(value)
-    && typeof value.id === "string"
-    && (value.targetKind === "document_version" || value.targetKind === "check_receipt")
-    && typeof value.originalDigest === "string"
-    && typeof value.redactedDigest === "string"
-    && Array.isArray(value.redactedFields)
-    && value.redactedFields.every((field) => typeof field === "string")
-    && typeof value.reason === "string"
-    && typeof value.createdAt === "string"
-    && isRecord(value.createdBy)
-    && typeof value.createdBy.id === "string"
-    && typeof value.createdBy.displayName === "string";
 }
 
 export async function listDocuments(filters: DocumentFilters, before: string | null, signal: AbortSignal): Promise<DocumentPage> {
@@ -132,6 +124,7 @@ export function redactionDownloadHref(documentId: string, version: number, redac
 }
 
 export async function readDocumentVersionRedactions(
+  access: WorkspaceAccess,
   documentId: string,
   version: number,
   signal: AbortSignal,
@@ -142,15 +135,11 @@ export async function readDocumentVersionRedactions(
       signal: withRequestTimeout(signal),
     }),
   );
-  if (
-    !isRecord(payload)
-    || typeof payload.originalDigest !== "string"
-    || !Array.isArray(payload.redactions)
-    || !payload.redactions.every(isRedactionRecord)
-  ) {
-    throw new Error("Invalid document redactions response");
-  }
-  return payload as DocumentRedactionListResponse;
+  return decodeRedactionListResponse(
+    payload,
+    access,
+    "Invalid document redactions response",
+  );
 }
 
 export async function createDocumentFileRedaction(
@@ -181,10 +170,7 @@ export async function createDocumentFileRedaction(
       signal,
     }),
   );
-  if (!isRecord(payload) || !isRedactionRecord(payload.redaction)) {
-    throw new Error("Invalid document redaction response");
-  }
-  return payload as RedactionResponse;
+  return decodeRedactionResponse(payload, access, "Invalid document redaction response");
 }
 
 export async function createDocumentTextRedaction(
@@ -210,10 +196,7 @@ export async function createDocumentTextRedaction(
       signal: withRequestTimeout(signal),
     }),
   );
-  if (!isRecord(payload) || !isRedactionRecord(payload.redaction)) {
-    throw new Error("Invalid document redaction response");
-  }
-  return payload as RedactionResponse;
+  return decodeRedactionResponse(payload, access, "Invalid document redaction response");
 }
 
 export async function sha256(bytes: ArrayBuffer): Promise<string> {

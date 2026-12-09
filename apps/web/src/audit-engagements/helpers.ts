@@ -9,6 +9,7 @@ import {
   isNullableString,
   isNullableTimestamp,
   isRecord,
+  isStringArray,
   isTimestamp,
 } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
@@ -77,8 +78,7 @@ export function isRedactionSummary(value: unknown): value is RedactionSummary {
     && isNonEmptyString(value.id)
     && typeof value.originalDigest === "string" && isValidSha256(value.originalDigest)
     && typeof value.redactedDigest === "string" && isValidSha256(value.redactedDigest)
-    && Array.isArray(value.redactedFields)
-    && value.redactedFields.every((field) => typeof field === "string")
+    && isStringArray(value.redactedFields)
     && typeof value.reason === "string"
     && isTimestamp(value.createdAt);
 }

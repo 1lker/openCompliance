@@ -6,8 +6,10 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useLayoutEffect, useMemo, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { WorkspaceAccess } from "../api";
+import type { ApiError } from "../shared/apiError";
+import { codePointLength } from "../shared/decoders";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
@@ -26,6 +28,7 @@ import { ReasonDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { captureExpandedMenuTrigger, restoreTriggerFocus } from "./formFocus";
 import { useLegalHolds, useReleaseLegalHoldMutation, useRetentionScopeGuard } from "./queries";
 import { isRetentionScopeFailure, retentionErrorMessage } from "./transport";
 import {
@@ -81,6 +84,8 @@ export function LegalHoldsTab({
   const [releaseReason, setReleaseReason] = useState("");
   const [releaseSubmitted, setReleaseSubmitted] = useState(false);
   const [releaseError, setReleaseError] = useState("");
+  const releaseTriggerRef = useRef<HTMLElement | null>(null);
+  const holdMenuRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
   const holdsError = holdsQuery.error;
   useLayoutEffect(() => {
@@ -96,6 +101,7 @@ export function LegalHoldsTab({
   const effectiveCanManage = holdsQuery.data?.pages[0]?.canManageLegalHolds ?? canManageLegalHolds;
 
   function openRelease(hold: LegalHold) {
+    releaseTriggerRef.current = holdMenuRefs.current.get(hold.id) ?? captureExpandedMenuTrigger();
     setReleasingHold(hold);
     setReleaseReason("");
     setReleaseSubmitted(false);
@@ -108,12 +114,15 @@ export function LegalHoldsTab({
     setReleaseReason("");
     setReleaseSubmitted(false);
     setReleaseError("");
+    const trigger = releaseTriggerRef.current;
+    releaseTriggerRef.current = null;
+    restoreTriggerFocus(trigger);
   }
 
   const trimmedReason = releaseReason.trim();
   const reasonValidationError = !trimmedReason
     ? "Enter the reason for releasing this legal hold."
-    : trimmedReason.length > RETENTION_REASON_MAX
+    : codePointLength(trimmedReason) > RETENTION_REASON_MAX
       ? `Enter at most ${RETENTION_REASON_MAX.toLocaleString()} characters.`
       : undefined;
 
@@ -207,6 +216,10 @@ export function LegalHoldsTab({
         width: pixel(64),
         renderCell: (hold: LegalHold) => !hold.releasedAt ? (
           <MoreMenu
+            ref={(el) => {
+              if (el) holdMenuRefs.current.set(hold.id, el);
+              else holdMenuRefs.current.delete(hold.id);
+            }}
             label={`More actions for ${hold.title}`}
             alignment="end"
             items={[
@@ -266,6 +279,10 @@ export function LegalHoldsTab({
         width: pixel(64),
         renderCell: (hold: LegalHold) => !hold.releasedAt ? (
           <MoreMenu
+            ref={(el) => {
+              if (el) holdMenuRefs.current.set(hold.id, el);
+              else holdMenuRefs.current.delete(hold.id);
+            }}
             label={`More actions for ${hold.title}`}
             alignment="end"
             items={[
@@ -343,7 +360,16 @@ export function LegalHoldsTab({
               ? "Place a legal hold on an evidence class or specific record to preserve it across retention runs."
               : "Members with legal hold permission can place and release legal holds for this workspace."}
             actions={effectiveCanManage && status !== "released"
-              ? <Button label="Place legal hold" variant="secondary" onClick={onOpenPlaceHold} />
+              ? (
+                <Button
+                  label="Place legal hold"
+                  variant="secondary"
+                  onClick={(event) => {
+                    event.currentTarget.focus();
+                    onOpenPlaceHold();
+                  }}
+                />
+              )
               : undefined}
           />
         ) : (

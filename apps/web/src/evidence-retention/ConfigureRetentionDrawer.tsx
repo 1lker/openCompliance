@@ -3,9 +3,12 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import { ApiError } from "../shared/apiError";
+import { codePointLength } from "../shared/decoders";
 import { useActionToast } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { focusFirstInvalid } from "./formFocus";
 import { useUpdateRetentionRuleMutation } from "./queries";
 import { isRetentionScopeFailure, retentionErrorMessage, RetentionScopeError } from "./transport";
 import {
@@ -21,21 +24,16 @@ import {
 
 const WHOLE_NUMBER_RE = /^[0-9]+$/;
 
-function focusFirstInvalid(form: HTMLFormElement | null) {
-  if (!form) return;
-  requestAnimationFrame(() => {
-    const target = form.querySelector<HTMLElement>("[aria-invalid='true'], [data-invalid='true']");
-    target?.focus();
-  });
-}
-
 function validateDays(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return "Enter a retention period in days, or keep indefinitely.";
   if (!WHOLE_NUMBER_RE.test(trimmed)) return "Enter a whole number of days.";
   const parsed = Number.parseInt(trimmed, 10);
-  if (!Number.isSafeInteger(parsed) || parsed < MIN_RETENTION_DAYS || parsed > MAX_RETENTION_DAYS) {
-    return `Enter a number between ${MIN_RETENTION_DAYS} and ${MAX_RETENTION_DAYS.toLocaleString()} days.`;
+  if (!Number.isSafeInteger(parsed) || parsed < MIN_RETENTION_DAYS) {
+    return "Enter a positive whole number of days.";
+  }
+  if (parsed > MAX_RETENTION_DAYS) {
+    return `Enter at most ${MAX_RETENTION_DAYS.toLocaleString()} days.`;
   }
   return null;
 }
@@ -88,7 +86,7 @@ export function ConfigureRetentionDrawer({
   );
 
   const daysError = keepIndefinitely ? null : validateDays(daysText);
-  const reasonError = reason.trim().length > RETENTION_REASON_MAX
+  const reasonError = codePointLength(reason.trim()) > RETENTION_REASON_MAX
     ? `Enter at most ${RETENTION_REASON_MAX.toLocaleString()} characters.`
     : null;
 
@@ -164,7 +162,7 @@ export function ConfigureRetentionDrawer({
       {!keepIndefinitely && (
         <TextInput
           label="Retention period (days)"
-          description="Whole number of days from 1 to 65,535. Retention periods are set by the workspace operator with no default."
+          description="Positive whole number of days. Retention periods are set by the workspace operator with no default."
           inputMode="numeric"
           value={daysText}
           onChange={(value) => {

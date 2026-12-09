@@ -1,5 +1,6 @@
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
+import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQueryClient } from "@tanstack/react-query";
@@ -8,8 +9,10 @@ import type { WorkspaceAccess } from "../api";
 import { activityKeys } from "../activity/useWorkspaceActivity";
 import { auditEngagementKeys } from "../audit-engagements/queries";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
-import { ApiError, isAuthError } from "../shared/apiError";
-import { SELECTION_LIST_MAX, TEXT_MAX } from "../shared/limits";
+import { RetentionScopeError } from "../evidence-retention/transport";
+import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
+import { codePointLength } from "../shared/decoders";
+import { TEXT_MAX } from "../shared/limits";
 import { useActionToast } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { allowedTypesText, uploadFailureMessages } from "./DocumentUploadDrawer";
@@ -27,7 +30,6 @@ import {
 
 type RedactionMode = "file" | "text";
 
-const MAX_ITEMS = SELECTION_LIST_MAX;
 const MAX_REASON_CHARS = TEXT_MAX;
 
 const TEXT_MEDIA_TYPE_MESSAGE = "Server-side text redaction is only supported for plain text and CSV documents.";
@@ -64,6 +66,7 @@ export function CreateDocumentRedactionDrawer({
   documentId,
   documentTitle,
   version,
+  versions,
   limits,
   onClose,
   onCreated,
@@ -74,6 +77,7 @@ export function CreateDocumentRedactionDrawer({
   documentId: string;
   documentTitle: string;
   version: DocumentVersion | null;
+  versions?: readonly DocumentVersion[];
   limits: DocumentLimits | null;
   onClose: () => void;
   onCreated: (redaction: RedactionRecord) => void;
@@ -81,7 +85,10 @@ export function CreateDocumentRedactionDrawer({
 }) {
   const queryClient = useQueryClient();
   const toast = useActionToast();
-  const supportsTextRedaction = isTextDocument(version);
+  const [selectedVersionNumber, setSelectedVersionNumber] = useState<number | null>(version?.version ?? null);
+  const availableVersions = versions && versions.length > 0 ? versions : version ? [version] : [];
+  const activeVersion = availableVersions.find((item) => item.version === selectedVersionNumber) ?? version;
+  const supportsTextRedaction = isTextDocument(activeVersion);
   const [mode, setMode] = useState<RedactionMode>("file");
   const [file, setFile] = useState<File | null>(null);
   const [fieldsRaw, setFieldsRaw] = useState("");
@@ -94,16 +101,25 @@ export function CreateDocumentRedactionDrawer({
 
   useEffect(() => {
     if (!isOpen) return;
-    setMode(supportsTextRedaction ? "text" : "file");
+    setSelectedVersionNumber(version?.version ?? null);
+    setMode(isTextDocument(version) ? "text" : "file");
     setFile(null);
     setFieldsRaw("");
     setTermsRaw("");
     setReason("");
     setSubmitted(false);
     setError(null);
-  }, [isOpen, version?.version, supportsTextRedaction]);
+  }, [isOpen, version]);
 
   useEffect(() => () => controller.current?.abort(), []);
+
+  function selectVersion(nextVersion: number) {
+    const found = availableVersions.find((item) => item.version === nextVersion) ?? null;
+    setSelectedVersionNumber(nextVersion);
+    setMode(isTextDocument(found) ? "text" : "file");
+    setFile(null);
+    setError(null);
+  }
 
   const redactedFields = parseListInput(fieldsRaw);
   const redactTerms = parseListInput(termsRaw);
@@ -125,19 +141,15 @@ export function CreateDocumentRedactionDrawer({
     ? null
     : redactTerms.length === 0
       ? "Enter at least one literal value to mask."
-      : redactTerms.length > MAX_ITEMS
-        ? `Enter at most ${MAX_ITEMS} values.`
-        : null;
+      : null;
 
   const fieldsProblem = redactedFields.length === 0
     ? "Name at least one redacted field."
-    : redactedFields.length > MAX_ITEMS
-      ? `Name at most ${MAX_ITEMS} fields.`
-      : null;
+    : null;
 
   const reasonProblem = !trimmedReason
     ? "Enter a reason for creating this redacted copy."
-    : [...trimmedReason].length > MAX_REASON_CHARS
+    : codePointLength(trimmedReason) > MAX_REASON_CHARS
       ? `Use up to ${MAX_REASON_CHARS.toLocaleString("en")} characters.`
       : null;
 
@@ -145,7 +157,7 @@ export function CreateDocumentRedactionDrawer({
 
   const { getRequestId, rotateRequestId } = useStableRequestId(JSON.stringify([
     documentId,
-    version?.version ?? null,
+    activeVersion?.version ?? null,
     mode,
     file ? [file.name, file.size, file.type, file.lastModified] : null,
     redactedFields,
@@ -157,38 +169,39 @@ export function CreateDocumentRedactionDrawer({
 
   async function submit() {
     setSubmitted(true);
-    if (!version || missing || busy) return;
+    if (!activeVersion || missing || busy) return;
     if (mode === "file" && !file) return;
     setBusy(true);
     setError(null);
     controller.current?.abort();
-    controller.current = new AbortController();
+    const currentController = new AbortController();
+    controller.current = currentController;
     const requestId = getRequestId("doc-redact");
     try {
       const response = mode === "text"
         ? await createDocumentTextRedaction(
             access,
             documentId,
-            version.version,
+            activeVersion.version,
             { redactedFields, redactTerms, reason: trimmedReason },
             requestId,
-            controller.current.signal,
+            currentController.signal,
           )
         : await createDocumentFileRedaction(
             access,
             documentId,
-            version.version,
+            activeVersion.version,
             file as File,
             redactedFields,
             trimmedReason,
             requestId,
-            controller.current.signal,
+            currentController.signal,
           );
-      if (controller.current.signal.aborted) return;
+      if (currentController.signal.aborted) return;
       rotateRequestId();
       await Promise.all([
         queryClient.invalidateQueries({
-          queryKey: documentRedactionKeys.version(access, documentId, version.version),
+          queryKey: documentRedactionKeys.version(access, documentId, activeVersion.version),
         }),
         queryClient.invalidateQueries({
           queryKey: auditEngagementKeys.all(access),
@@ -200,12 +213,16 @@ export function CreateDocumentRedactionDrawer({
       toast.done("Redacted copy created");
       onCreated(response.redaction);
     } catch (failure) {
-      if (controller.current?.signal.aborted) return;
+      if (currentController.signal.aborted) return;
+      if (failure instanceof RetentionScopeError) {
+        onAccessChange?.();
+        return;
+      }
       if (isAuthError(failure)) {
         onAccessChange?.(failure);
         return;
       }
-      const code = failure instanceof ApiError ? failure.reason : undefined;
+      const code = apiErrorCode(failure);
       if (code === "request_id_reused" || code === "conflict") rotateRequestId();
       if (mode === "text" && code === "document_type_not_allowed") {
         setError(TEXT_MEDIA_TYPE_MESSAGE);
@@ -213,15 +230,15 @@ export function CreateDocumentRedactionDrawer({
         setError((code && redactionFailureMessages[code]) ?? "The redacted copy could not be created. Try again.");
       }
     } finally {
-      setBusy(false);
+      if (!currentController.signal.aborted) setBusy(false);
     }
   }
 
   return (
     <FormDrawer
-      isOpen={isOpen && version !== null}
+      isOpen={isOpen && activeVersion !== null}
       title="Create redacted copy"
-      subtitle={version ? `${documentTitle} · Version ${version.version}. Original bytes stay unchanged.` : undefined}
+      subtitle={activeVersion ? `${documentTitle} · Version ${activeVersion.version}. Original bytes stay unchanged.` : undefined}
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel="Create redacted copy"
@@ -230,6 +247,23 @@ export function CreateDocumentRedactionDrawer({
       disabledReason={submitted && missing ? missing : undefined}
       error={error ?? undefined}
     >
+      {availableVersions.length > 1 && activeVersion && (
+        <Selector
+          label="Document version"
+          value={String(activeVersion.version)}
+          options={availableVersions.map((item) => ({
+            value: String(item.version),
+            label: `Version ${item.version} — ${item.fileName}`,
+          }))}
+          onChange={(next) => {
+            if (!next) return;
+            const parsed = Number.parseInt(next, 10);
+            if (Number.isInteger(parsed)) selectVersion(parsed);
+          }}
+          isDisabled={busy}
+        />
+      )}
+
       {supportsTextRedaction && (
         <RadioList
           label="Redaction method"
@@ -267,7 +301,7 @@ export function CreateDocumentRedactionDrawer({
 
       <TextInput
         label="Redacted fields"
-        description="Comma-separated field labels removed in this derivative (1 to 50)."
+        description="Comma-separated field labels removed in this derivative."
         placeholder="email, phone_number"
         value={fieldsRaw}
         onChange={setFieldsRaw}

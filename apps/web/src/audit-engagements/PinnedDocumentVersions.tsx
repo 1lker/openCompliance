@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -6,7 +5,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
+import { captureExpandedMenuTrigger, restoreTriggerFocus } from "../evidence-retention/formFocus";
 import { isAuthError, type ApiError } from "../shared/apiError";
+import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
@@ -109,24 +110,35 @@ export default function PinnedDocumentVersions({ access, engagementId, revoked, 
   const [reason, setReason] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   const [dialogError, setDialogError] = useState("");
   const withdrawing = useRef<AbortController | null>(null);
+  const withdrawTriggerRef = useRef<HTMLElement | null>(null);
+  const menuRefs = useRef(new Map<string, HTMLButtonElement | null>());
   const canWithdraw = access.role === "operator" && meets(access, "program_management:workspace") && !revoked;
 
   useEffect(() => () => withdrawing.current?.abort(), []);
 
   function openWithdraw(item: SelectedDocumentVersion) {
+    const key = `${item.documentId}:${item.version}`;
+    withdrawTriggerRef.current = menuRefs.current.get(key) ?? captureExpandedMenuTrigger();
     setConfirming(item);
     setReason("");
     setSubmitted(false);
     setDialogError("");
   }
 
+  function closeWithdraw() {
+    if (busy) return;
+    setConfirming(undefined);
+    const trigger = withdrawTriggerRef.current;
+    withdrawTriggerRef.current = null;
+    restoreTriggerFocus(trigger);
+  }
+
   const trimmedReason = reason.trim();
   const reasonError = !trimmedReason
     ? "Enter a reason for withdrawing access."
-    : [...trimmedReason].length > MAX_REASON_CHARS
+    : codePointLength(trimmedReason) > MAX_REASON_CHARS
       ? `Use up to ${MAX_REASON_CHARS.toLocaleString("en")} characters.`
       : undefined;
 
@@ -137,7 +149,6 @@ export default function PinnedDocumentVersions({ access, engagementId, revoked, 
     const controller = new AbortController();
     withdrawing.current = controller;
     setBusy(true);
-    setError("");
     setDialogError("");
     try {
       await withdrawAuditDocumentVersion(
@@ -162,7 +173,6 @@ export default function PinnedDocumentVersions({ access, engagementId, revoked, 
   return (
     <Region title="Documents" headingId="engagement-documents-heading" level={headingLevel}>
       <ContentStack>
-        {error && <Banner status="error" role="alert" title={error} />}
         <Rows aria-label="Selected document versions">
           {items.map((item) => {
             const canDownload = !item.withdrawnAt && !item.redactionMissing && !(item.tombstonedAt && !item.redacted);
@@ -185,9 +195,18 @@ export default function PinnedDocumentVersions({ access, engagementId, revoked, 
                       </Link>
                     )}
                     {showMenu && (
-                      <MoreMenu label="More document actions" alignment="end" items={[
-                        { label: "Withdraw access", variant: "destructive", onClick: () => openWithdraw(item) },
-                      ]} />
+                      <MoreMenu
+                        ref={(el) => {
+                          const key = `${item.documentId}:${item.version}`;
+                          if (el) menuRefs.current.set(key, el);
+                          else menuRefs.current.delete(key);
+                        }}
+                        label="More document actions"
+                        alignment="end"
+                        items={[
+                          { label: "Withdraw access", variant: "destructive", onClick: () => openWithdraw(item) },
+                        ]}
+                      />
                     )}
                   </InlineRow>
                 ) : undefined}
@@ -197,7 +216,7 @@ export default function PinnedDocumentVersions({ access, engagementId, revoked, 
         </Rows>
         <ReasonDialog
           isOpen={confirming !== undefined}
-          onClose={() => { if (!busy) setConfirming(undefined); }}
+          onClose={closeWithdraw}
           title="Withdraw access?"
           consequence={confirming
             ? `The reviewer can no longer download ${confirming.documentTitle}, version ${confirming.version}. Earlier exported handoff history remains immutable and this engagement records the withdrawal.`

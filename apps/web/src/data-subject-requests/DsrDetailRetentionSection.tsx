@@ -13,8 +13,10 @@ import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { invalidateRetentionRunQueries } from "../evidence-retention/queries";
-import { ApiError, isAuthError } from "../shared/apiError";
-import { TEXT_MAX } from "../shared/limits";
+import { EVIDENCE_CLASS_LABELS, formatHolders } from "../evidence-retention/types";
+import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
+import { codePointLength } from "../shared/decoders";
+import { RETENTION_RECORD_ID_MAX, TEXT_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
@@ -51,20 +53,11 @@ import type {
   DsrErasureBlockedItem,
   DsrEventKind,
   DsrEvidenceClass,
-  DsrRetentionBlocker,
   DsrSettings,
 } from "./types";
 
 const ISO_DATE_IN_TEXT = /\b(\d{4}-\d{2}-\d{2})\b/g;
-const MAX_RECORD_ID_CHARS = 256;
 const MAX_LEGAL_BASIS_CHARS = TEXT_MAX;
-
-const EVIDENCE_CLASS_LABELS: Record<DsrEvidenceClass, string> = {
-  connector_receipts: "Connector receipts",
-  uploaded_documents: "Uploaded documents",
-  people_records: "People records",
-  activity_log: "Activity log",
-};
 
 const EVIDENCE_CLASS_OPTIONS: Array<{ value: DsrEvidenceClass; label: string }> = [
   { value: "connector_receipts", label: EVIDENCE_CLASS_LABELS.connector_receipts },
@@ -95,12 +88,6 @@ function eventTitle(kind: DsrEventKind): string {
 
 function formatEventDetail(detail: string): string {
   return detail.replace(ISO_DATE_IN_TEXT, (iso) => formatDate(iso));
-}
-
-function formatBlockers(blockers: readonly DsrRetentionBlocker[]): string {
-  return blockers
-    .map((blocker) => (blocker.reason ? `${blocker.label} (${blocker.reason})` : blocker.label))
-    .join(", ");
 }
 
 function AuditEventRow({ event }: { event: DsrAuditEvent }) {
@@ -162,15 +149,15 @@ function DsrErasureDrawer({
 
   const recordIdError = !trimmedRecordId
     ? "Enter the target record ID."
-    : [...trimmedRecordId].length > MAX_RECORD_ID_CHARS
-      ? `Use up to ${MAX_RECORD_ID_CHARS} characters.`
+    : codePointLength(trimmedRecordId) > RETENTION_RECORD_ID_MAX
+      ? `Use up to ${RETENTION_RECORD_ID_MAX} characters.`
       : undefined;
 
   const legalBasisError = !requiresLegalBasis
     ? undefined
     : !trimmedLegalBasis
       ? "Enter the legal basis for retaining this held record."
-      : [...trimmedLegalBasis].length > MAX_LEGAL_BASIS_CHARS
+      : codePointLength(trimmedLegalBasis) > MAX_LEGAL_BASIS_CHARS
         ? `Use up to ${MAX_LEGAL_BASIS_CHARS.toLocaleString("en")} characters.`
         : undefined;
 
@@ -235,13 +222,19 @@ function DsrErasureDrawer({
         onAccessChange(failure);
         return;
       }
-      if (failure instanceof ApiError && failure.reason === "retention_legal_basis_required") {
+      const code = apiErrorCode(failure);
+      if (code === "retention_legal_basis_required") {
         rotateRequestId();
-        setBlockedItems(dsrBlockedItemsFromError(failure));
+        const items = dsrBlockedItemsFromError(failure);
+        if (items.length === 0) {
+          setError("This erasure request could not be completed because the server did not list the retained items. Try again.");
+          return;
+        }
+        setBlockedItems(items);
         setSubmitted(false);
         return;
       }
-      if (failure instanceof ApiError && failure.reason === "request_id_reused") {
+      if (code === "request_id_reused") {
         rotateRequestId();
       }
       setError(dsrErrorMessage(failure, "Could not execute erasure for this record. Check the class and record ID and try again."));
@@ -269,7 +262,7 @@ function DsrErasureDrawer({
           role="status"
           title="Held record — legal basis required to retain"
           description={blockedItems
-            .map((item) => `${EVIDENCE_CLASS_LABELS[item.evidenceClass]} (${item.recordId}) is held by: ${formatBlockers(item.blockers)}.`)
+            .map((item) => `${EVIDENCE_CLASS_LABELS[item.evidenceClass]} (${item.recordId}) is held by: ${formatHolders(item.blockers)}.`)
             .join(" ")}
         />
       )}
@@ -348,7 +341,7 @@ export function DsrDetailRetentionSection({
 
   const failure = eventsQuery.error;
   useEffect(() => {
-    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+    if (isAuthError(failure)) {
       onAccessChange(failure);
     }
   }, [failure, onAccessChange]);
@@ -391,7 +384,10 @@ export function DsrDetailRetentionSection({
             <Button
               label="Execute erasure"
               variant="secondary"
-              onClick={() => setErasureOpen(true)}
+              onClick={(event) => {
+                event.currentTarget.focus();
+                setErasureOpen(true);
+              }}
             />
           ) : undefined}
         >
@@ -454,7 +450,7 @@ export function DsrDetailRetentionSection({
                           <Text>Legal basis: {item.legalBasis}</Text>
                           {item.holdBlockers.length > 0 && (
                             <Text type="supporting" color="secondary">
-                              Held by: {formatBlockers(item.holdBlockers)}
+                              Held by: {formatHolders(item.holdBlockers)}
                             </Text>
                           )}
                           <InlineRow>

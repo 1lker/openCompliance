@@ -3,6 +3,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isAuthError, type ApiError } from "../shared/apiError";
+import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -56,7 +57,7 @@ export function ExportRestrictionsDrawer({
   const trimmedReason = reason.trim();
   const reasonError = !trimmedReason
     ? "Enter a reason for updating export restrictions."
-    : [...trimmedReason].length > MAX_REASON_CHARS
+    : codePointLength(trimmedReason) > MAX_REASON_CHARS
       ? `Use up to ${MAX_REASON_CHARS.toLocaleString("en")} characters.`
       : "";
 

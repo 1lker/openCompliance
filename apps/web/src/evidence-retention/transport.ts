@@ -1,11 +1,13 @@
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
 import { sameAccess } from "../shared/access";
-import { ApiError, isAuthError } from "../shared/apiError";
+import { ApiError, errorCodeFromPayload, isAuthError } from "../shared/apiError";
 import {
+  isNonEmptyString,
   isNonNegativeSafeInteger,
   isNullableString,
   isNullableTimestamp,
+  isPositiveSafeInteger,
   isRecord,
   isTimestamp,
 } from "../shared/decoders";
@@ -73,6 +75,8 @@ export function retentionErrorMessage(error: unknown, fallback: string): string 
         return "A retention run is already in progress for this workspace. Try again shortly.";
       case "legal_hold_already_released":
         return "This legal hold has already been released.";
+      case "evidence_tombstoned":
+        return "This record has already been deleted to a tombstone.";
       case "not_found":
         return "The named record could not be found in this workspace.";
       case "invalid_request":
@@ -90,8 +94,7 @@ export function retentionErrorMessage(error: unknown, fallback: string): string 
 function decodePersonRef(value: unknown): PersonRecord {
   if (
     !isRecord(value)
-    || typeof value.id !== "string"
-    || value.id.length === 0
+    || !isNonEmptyString(value.id)
     || typeof value.displayName !== "string"
     || (value.active !== undefined && typeof value.active !== "boolean")
   ) {
@@ -138,8 +141,7 @@ function decodeRuleSummary(value: unknown): RetentionRuleSummary {
     !isRecord(value)
     || !isEvidenceRetentionClass(value.evidenceClass)
     || (value.retentionDays !== null
-      && (typeof value.retentionDays !== "number"
-        || !Number.isInteger(value.retentionDays)
+      && (!isPositiveSafeInteger(value.retentionDays)
         || value.retentionDays < MIN_RETENTION_DAYS
         || value.retentionDays > MAX_RETENTION_DAYS))
     || !isNonNegativeSafeInteger(value.recordCount)
@@ -161,8 +163,7 @@ function decodeRuleSummary(value: unknown): RetentionRuleSummary {
 function decodeRunSummary(value: unknown): RetentionRunSummary {
   if (
     !isRecord(value)
-    || typeof value.id !== "string"
-    || value.id.length === 0
+    || !isNonEmptyString(value.id)
     || !isNullableString(value.reason)
     || !isTimestamp(value.startedAt)
     || !isTimestamp(value.completedAt)
@@ -231,8 +232,7 @@ function decodeHeldItem(value: unknown): RetentionHeldItem {
 function decodeTombstone(value: unknown): RetentionTombstone {
   if (
     !isRecord(value)
-    || typeof value.id !== "string"
-    || value.id.length === 0
+    || !isNonEmptyString(value.id)
     || !isEvidenceRetentionClass(value.evidenceClass)
     || typeof value.recordId !== "string"
     || typeof value.originalDigest !== "string"
@@ -262,8 +262,7 @@ function decodeTombstone(value: unknown): RetentionTombstone {
 function decodeLegalHold(value: unknown): LegalHold {
   if (
     !isRecord(value)
-    || typeof value.id !== "string"
-    || value.id.length === 0
+    || !isNonEmptyString(value.id)
     || !isEvidenceRetentionClass(value.evidenceClass)
     || !isNullableString(value.recordId)
     || typeof value.title !== "string"
@@ -314,8 +313,7 @@ async function requestRetentionJson(
   }
 
   if (!response.ok) {
-    const code = isRecord(parsed) && typeof parsed.error === "string" ? parsed.error : undefined;
-    throw new ApiError(response.status, code);
+    throw new ApiError(response.status, errorCodeFromPayload(parsed));
   }
 
   if (!isRecord(parsed)) throw new RetentionScopeError();

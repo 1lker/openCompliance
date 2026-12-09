@@ -4,10 +4,14 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
+import { ApiError } from "../shared/apiError";
+import { codePointLength } from "../shared/decoders";
+import { RETENTION_RECORD_ID_MAX } from "../shared/limits";
 import { useActionToast } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { focusFirstInvalid } from "./formFocus";
 import { usePlaceLegalHoldMutation } from "./queries";
 import {
   isRetentionScopeFailure,
@@ -18,7 +22,6 @@ import {
   EVIDENCE_CLASS_LABELS,
   EVIDENCE_RETENTION_CLASSES,
   RETENTION_REASON_MAX,
-  RETENTION_RECORD_ID_MAX,
   RETENTION_TITLE_MAX,
   type EvidenceRetentionClass,
 } from "./types";
@@ -43,20 +46,13 @@ function recordIdDescription(evidenceClass: EvidenceRetentionClass): string {
   }
 }
 
-function focusFirstInvalid(form: HTMLFormElement | null) {
-  if (!form) return;
-  requestAnimationFrame(() => {
-    const target = form.querySelector<HTMLElement>("[aria-invalid='true'], [data-invalid='true']");
-    target?.focus();
-  });
-}
-
 export function PlaceLegalHoldDrawer({
   open,
   onClose,
   access,
   defaultEvidenceClass,
   defaultRecordId,
+  recordOptions,
   onPlaced,
   onAccessChange,
 }: {
@@ -65,6 +61,7 @@ export function PlaceLegalHoldDrawer({
   access: WorkspaceAccess;
   defaultEvidenceClass?: EvidenceRetentionClass;
   defaultRecordId?: string;
+  recordOptions?: ReadonlyArray<{ value: string; label: string }>;
   onPlaced?: () => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
@@ -115,18 +112,18 @@ export function PlaceLegalHoldDrawer({
   const recordIdError = scope === "record"
     ? (!trimmedRecordId
       ? "Enter the record identifier to hold."
-      : trimmedRecordId.length > RETENTION_RECORD_ID_MAX
+      : codePointLength(trimmedRecordId) > RETENTION_RECORD_ID_MAX
         ? `Enter at most ${RETENTION_RECORD_ID_MAX} characters.`
         : null)
     : null;
   const titleError = !trimmedTitle
     ? "Enter a title or matter reference for this legal hold."
-    : trimmedTitle.length > RETENTION_TITLE_MAX
+    : codePointLength(trimmedTitle) > RETENTION_TITLE_MAX
       ? `Enter at most ${RETENTION_TITLE_MAX} characters.`
       : null;
   const reasonError = !trimmedReason
     ? "Enter the reason for placing this legal hold."
-    : trimmedReason.length > RETENTION_REASON_MAX
+    : codePointLength(trimmedReason) > RETENTION_REASON_MAX
       ? `Enter at most ${RETENTION_REASON_MAX.toLocaleString()} characters.`
       : null;
 
@@ -228,18 +225,34 @@ export function PlaceLegalHoldDrawer({
       </RadioList>
 
       {scope === "record" && (
-        <TextInput
-          label="Record ID"
-          description={recordIdDescription(evidenceClass)}
-          value={recordId}
-          onChange={(value) => {
-            setRecordId(value);
-            if (error) setError("");
-          }}
-          onBlur={() => setTouched((current) => ({ ...current, recordId: true }))}
-          status={(submitted || touched.recordId) && recordIdError ? { type: "error", message: recordIdError } : undefined}
-          isDisabled={mutation.isPending}
-        />
+        recordOptions && recordOptions.length > 1 && evidenceClass === initialClass ? (
+          <Selector
+            label="Record ID"
+            description={recordIdDescription(evidenceClass)}
+            value={recordId}
+            options={[...recordOptions]}
+            onChange={(value) => {
+              if (value) {
+                setRecordId(value);
+                if (error) setError("");
+              }
+            }}
+            isDisabled={mutation.isPending}
+          />
+        ) : (
+          <TextInput
+            label="Record ID"
+            description={recordIdDescription(evidenceClass)}
+            value={recordId}
+            onChange={(value) => {
+              setRecordId(value);
+              if (error) setError("");
+            }}
+            onBlur={() => setTouched((current) => ({ ...current, recordId: true }))}
+            status={(submitted || touched.recordId) && recordIdError ? { type: "error", message: recordIdError } : undefined}
+            isDisabled={mutation.isPending}
+          />
+        )
       )}
 
       <TextInput

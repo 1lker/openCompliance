@@ -1,6 +1,10 @@
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { isControlDate } from "../controls/transport";
-import { SYSTEM_RETENTION_ACTOR } from "../evidence-retention/types";
+import {
+  isEvidenceRetentionClass,
+  SYSTEM_RETENTION_ACTOR,
+  type EvidenceRetentionClass,
+} from "../evidence-retention/types";
 import type { components, paths } from "../generated/schema";
 import { personOf } from "../people/personRecord";
 import { riskAcceptanceReasons, type RiskAcceptanceReason } from "../risk-register/acceptance";
@@ -31,7 +35,7 @@ type RecordTitle = "checkTitle" | "externalFindingTitle" | "controlTitle" | "pol
 type TestSettingDetail = "testRuleId" | "testTitle" | "testSetting" | "testSettingLabel" | "testSettingBefore" | "testSettingAfter";
 type DueDateChange = "previousDueOn" | "dueOn" | "dueChangeReason" | "evidenceRequestPrompt";
 export type ActivityLifecycleEvent = {
-  evidenceClass: string | null;
+  evidenceClass: EvidenceRetentionClass | null;
   targetKind: string | null;
   targetRef: string | null;
   reason: string | null;
@@ -210,6 +214,18 @@ export const documentEventLabels = new Map([
 export const trustCenterDocumentEventKinds: ReadonlySet<string> = new Set([
   "trust_center_document_published",
   "trust_center_document_withdrawn",
+]);
+
+export const lifecycleEventKinds: ReadonlySet<string> = new Set([
+  "retention_rule_updated",
+  "retention_run_completed",
+  "legal_hold_placed",
+  "legal_hold_released",
+  "evidence_redacted",
+  "audit_export_restriction_updated",
+  "audit_record_withdrawn",
+  "audit_record_access_denied",
+  "dsr_erasure_executed",
 ]);
 
 /** Audit team events whose item is the reviewer. */
@@ -451,6 +467,9 @@ function decodeEvent(value: unknown): ActivityEvent {
     || checkId !== null || externalFindingId !== null)) {
     throw new Error("Invalid activity vendor target");
   }
+  if (lifecycleEventKinds.has(kind) && (checkId !== null || externalFindingId !== null || auditItemId !== null)) {
+    throw new Error("Invalid activity lifecycle target");
+  }
   return {
     id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, ...control, ...policy, ...document,
     applicabilityStatementId: typeof applicabilityStatementId === "string" ? applicabilityStatementId : null,
@@ -488,8 +507,12 @@ function decodeLifecycleEvent(value: unknown): ActivityLifecycleEvent | null {
   if (!isRecord(value) || !isRecord(value.metadata)) {
     throw new Error("Invalid activity lifecycle detail");
   }
+  const evidenceClass = optionalText(value.evidenceClass);
+  if (evidenceClass !== null && !isEvidenceRetentionClass(evidenceClass)) {
+    throw new Error("Invalid activity lifecycle evidence class");
+  }
   return {
-    evidenceClass: optionalText(value.evidenceClass),
+    evidenceClass,
     targetKind: optionalText(value.targetKind),
     targetRef: optionalText(value.targetRef),
     reason: optionalText(value.reason),

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
@@ -417,10 +418,14 @@ test("evidence retention page starts unset, saves rules, previews held vs eligib
   await page.getByRole("tab", { name: "Tombstones", exact: true }).click();
   await expect(page).toHaveURL(/\/evidence-retention\?tab=tombstones/);
   const tombstonesTable = page.getByRole("table", { name: "Retention tombstones" });
-  await expect(tombstonesTable).toContainText("check-old-1");
-  await expect(tombstonesTable).toContainText(truncateMiddle(DIGEST_OLD_CHECK));
-  await expect(tombstonesTable).toContainText("Quarterly retention cleanup");
-  await expect(tombstonesTable).not.toContainText("alice@northwind.test");
+  const tombstoneRow = tombstonesTable.getByRole("row").filter({ hasText: "check-old-1" });
+  await expect(tombstoneRow).toContainText("Connector receipts");
+  await expect(tombstoneRow).toContainText(truncateMiddle(DIGEST_OLD_CHECK));
+  await expect(tombstoneRow).not.toContainText(DIGEST_OLD_CHECK);
+  await expect(tombstoneRow).toContainText("Manual run");
+  await expect(tombstoneRow).toContainText("Priya Shah");
+  await expect(tombstoneRow).toContainText("Quarterly retention cleanup");
+  await expect(tombstoneRow).not.toContainText("Legacy branch protection check");
 
   await page.goto("/evidence-retention?tab=tombstones&evidenceClass=connector_receipts");
   await expect(tombstonesTable).toContainText("check-old-1");
@@ -2231,3 +2236,1074 @@ test("Activity decodes retention, legal hold, redaction, withdrawal, and erasure
     await expect(table).not.toContainText(rawKey);
   }
 });
+
+function makeErasureDsrDetail(requesterRef: string, summary: string) {
+  return {
+    id: "201",
+    requesterRef,
+    receivedOn: "2026-11-15",
+    intakeChannel: "email",
+    processingRole: "controller",
+    requesterType: "customer_user",
+    requestTypes: ["erasure"],
+    summary,
+    ownerMemberId: priya.id,
+    owner: priya,
+    identityVerificationStatus: "verified",
+    identityVerificationMethod: "signed_account_email",
+    identityVerifiedOn: "2026-11-16",
+    initialDueOn: "2026-12-15",
+    effectiveDueOn: "2026-12-15",
+    extensionApplied: false,
+    extensionMonths: 0,
+    extensionReason: null,
+    extensionNotifiedOn: null,
+    extendedDueOn: null,
+    extensionNoticeDueOn: "2026-12-15",
+    deadlineRuleSummary: "One calendar month from receipt.",
+    clockPaused: false,
+    totalPausedDays: 0,
+    pauses: [],
+    activePause: null,
+    queueState: "on_track",
+    outcome: null,
+    respondedOn: null,
+    answeredLate: false,
+    closedAt: null,
+    anonymisedAt: null,
+    steps: {
+      intakeDone: true,
+      verificationDone: true,
+      assessmentDone: true,
+      executionDone: false,
+      deliveryDone: false,
+    },
+    art19Applicable: false,
+    art19NoticeStatus: "not_applicable",
+    art19RecipientsNote: null,
+    art19NotifiedOn: null,
+    thirdPartyRightsRedacted: false,
+    refusalReason: null,
+    refusalLegalBasis: null,
+    responseEvidenceRef: null,
+    effectiveDueOnAtClose: null,
+    closedBy: null,
+    anonymisedBy: null,
+    createdBy: priya,
+    updatedBy: priya,
+    createdAt: "2026-11-15T09:00:00Z",
+    updatedAt: "2026-11-15T09:00:00Z",
+    affectedSystems: [],
+    selectedEngagementIds: [],
+    events: [],
+    eventsTotal: 0,
+    eventsNextBefore: null,
+    erasureTombstones: [],
+    erasureRetainedItems: [],
+    requesterDetails: null,
+  };
+}
+
+test("MemberTable decodes and renders retentionDueAt and tombstonedAt on deactivated members and rejects malformed timestamps", async ({ page }) => {
+  await routeBaseSession(page, fullOperator);
+
+  type MemberRow = components["schemas"]["MemberRow"];
+  let malformed = false;
+
+  const validMembers: MemberRow[] = [
+    {
+      memberId: priya.id,
+      displayName: priya.displayName,
+      contactEmail: "priya@northwind.test",
+      role: "operator",
+      presets: ["administrator", "compliance_manager"],
+      deactivatedAt: null,
+      identityLinked: false,
+      codeExpiresAt: null,
+      lastSignedInAt: "2026-12-02T09:15:00Z",
+      retentionDueAt: "2027-06-01T00:00:00Z",
+      tombstonedAt: null,
+      exampleRoster: false,
+    },
+    {
+      memberId: "rex-former",
+      displayName: "Rex Former",
+      contactEmail: null,
+      role: null,
+      presets: [],
+      deactivatedAt: "2026-10-01T08:00:00Z",
+      identityLinked: false,
+      codeExpiresAt: null,
+      lastSignedInAt: "2026-09-20T10:00:00Z",
+      retentionDueAt: "2027-01-01T00:00:00Z",
+      tombstonedAt: null,
+      exampleRoster: false,
+    },
+    {
+      memberId: "tina-deleted",
+      displayName: "Tina Deleted",
+      contactEmail: null,
+      role: null,
+      presets: [],
+      deactivatedAt: "2025-10-01T08:00:00Z",
+      identityLinked: false,
+      codeExpiresAt: null,
+      lastSignedInAt: "2025-09-15T10:00:00Z",
+      retentionDueAt: "2026-01-01T00:00:00Z",
+      tombstonedAt: "2026-02-01T12:00:00Z",
+      exampleRoster: false,
+    },
+  ];
+
+  await page.route(/\/api\/members(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        signInMethod: "accessCode",
+        members: malformed
+          ? [{ ...validMembers[1]!, retentionDueAt: "not-a-timestamp" }]
+          : validMembers,
+        nextAfter: null,
+      },
+    }),
+  );
+
+  await page.goto("/members");
+  const table = page.getByRole("table", { name: "Workspace members" });
+  await expect(table).toBeVisible();
+
+  const activeRow = table.getByRole("row").filter({ hasText: "Priya Shah" });
+  await expect(activeRow).not.toContainText("Retention due");
+  await expect(activeRow).not.toContainText("Tombstoned");
+
+  const dueRow = table.getByRole("row").filter({ hasText: "Rex Former" });
+  await expect(dueRow).toContainText("Retention due");
+  await expect(dueRow.locator('time[datetime="2027-01-01T00:00:00Z"]')).toBeVisible();
+  await expect(dueRow).not.toContainText("Tombstoned");
+
+  const tombstonedRow = table.getByRole("row").filter({ hasText: "Tina Deleted" });
+  await expect(tombstonedRow).toContainText("Tombstoned");
+  await expect(tombstonedRow.locator('time[datetime="2026-02-01T12:00:00Z"]')).toBeVisible();
+  await expect(tombstonedRow).not.toContainText("Retention due");
+
+  malformed = true;
+  await page.goto("/members");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(table).toHaveCount(0);
+});
+
+test("file-copy redaction upload, non-latest version targeting, redaction error/retry banners, and malformed empty DSR blockedItems", async ({ page }) => {
+  await routeBaseSession(page, fullOperator);
+
+  const v2Pdf: DocumentVersion = {
+    version: 2,
+    digest: DIGEST_DOC_V2,
+    sizeBytes: 4096,
+    contentType: "application/pdf",
+    fileName: "report-v2.pdf",
+    uploadedByMemberId: priya.id,
+    uploadedBy: priya,
+    uploadedAt: "2026-11-12T09:00:00Z",
+    retentionDueAt: "2027-03-01T00:00:00Z",
+    tombstonedAt: null,
+  };
+  const v1Csv: DocumentVersion = {
+    version: 1,
+    digest: DIGEST_DOC_V1,
+    sizeBytes: 1536,
+    contentType: "text/csv",
+    fileName: "roster-v1.csv",
+    uploadedByMemberId: priya.id,
+    uploadedBy: priya,
+    uploadedAt: "2026-09-01T09:00:00Z",
+    retentionDueAt: "2027-01-01T00:00:00Z",
+    tombstonedAt: null,
+  };
+  const doc: EvidenceDocument = {
+    id: "8",
+    title: "External access audit bundle",
+    classification: "confidential",
+    ownerMemberId: priya.id,
+    owner: priya,
+    createdByMemberId: priya.id,
+    createdBy: priya,
+    createdAt: v1Csv.uploadedAt,
+    versionCount: 2,
+    currentVersion: v2Pdf,
+  };
+
+  let failV2Redactions = true;
+  let v2RedactionGetAttempts = 0;
+  const v2Redactions: RedactionRecord[] = [];
+  const v1Redactions: RedactionRecord[] = [];
+  const fileRedactionPosts: Array<{ params: Record<string, string>; contentType: string | null }> = [];
+  const v1TextRedactionPosts: Array<Record<string, unknown>> = [];
+  const holdPosts: Array<Record<string, unknown>> = [];
+
+  await page.route(/\/api\/documents(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        limits: DOCUMENT_LIMITS,
+        documents: [doc],
+        total: 1,
+        nextBefore: null,
+      },
+    }),
+  );
+  await page.route(/\/api\/documents\/8(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        limits: DOCUMENT_LIMITS,
+        document: doc,
+        versions: [v2Pdf, v1Csv],
+        nextBefore: null,
+      },
+    }),
+  );
+  await page.route(/\/api\/retention\/records\/uploaded_documents\/[^/]+\/status$/, (route) => {
+    const recordId = decodeURIComponent(route.request().url().split("/uploaded_documents/")[1]!.split("/status")[0]!);
+    return route.fulfill({
+      json: {
+        access: fullOperator,
+        evidenceClass: "uploaded_documents",
+        recordId,
+        retentionDueAt: "2027-03-01T00:00:00Z",
+        tombstonedAt: null,
+        blockers: [],
+      } satisfies RecordRetentionStatusResponse,
+    });
+  });
+  await page.route(/\/api\/documents\/8\/versions\/2\/redactions(?:\?|$)/, (route) => {
+    if (route.request().method() === "POST") {
+      const url = new URL(route.request().url());
+      const params = Object.fromEntries(url.searchParams.entries());
+      fileRedactionPosts.push({
+        params,
+        contentType: route.request().headers()["content-type"] ?? null,
+      });
+      if (fileRedactionPosts.length === 1) {
+        return route.fulfill({ status: 409, json: { error: "redaction_unchanged" } });
+      }
+      const created: RedactionRecord = {
+        id: "red-file-1",
+        targetKind: "document_version",
+        documentId: "8",
+        documentVersion: 2,
+        originalDigest: DIGEST_DOC_V2,
+        redactedDigest: DIGEST_DOC_REDACTED_1,
+        redactedFileName: params.fileName ?? "report-v2-redacted.pdf",
+        redactedContentType: "application/pdf",
+        redactedSizeBytes: 256,
+        redactedFields: (params.redactedFields ?? "").split(",").filter(Boolean),
+        reason: params.reason ?? "",
+        createdBy: priya,
+        createdAt: "2026-12-08T12:00:00Z",
+      };
+      v2Redactions.unshift(created);
+      return route.fulfill({
+        status: 201,
+        json: { access: fullOperator, redaction: created } satisfies RedactionResponse,
+      });
+    }
+    v2RedactionGetAttempts += 1;
+    if (failV2Redactions) {
+      return route.fulfill({ status: 503, json: { error: "service_unavailable" } });
+    }
+    return route.fulfill({
+      json: {
+        access: fullOperator,
+        originalDigest: DIGEST_DOC_V2,
+        redactions: v2Redactions,
+      } satisfies DocumentRedactionListResponse,
+    });
+  });
+  await page.route(/\/api\/documents\/8\/versions\/1\/redactions(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        originalDigest: DIGEST_DOC_V1,
+        redactions: v1Redactions,
+      } satisfies DocumentRedactionListResponse,
+    }),
+  );
+  await page.route("**/api/documents/8/versions/1/redactions/text", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    v1TextRedactionPosts.push(body);
+    const created: RedactionRecord = {
+      id: "red-v1-text",
+      targetKind: "document_version",
+      documentId: "8",
+      documentVersion: 1,
+      originalDigest: DIGEST_DOC_V1,
+      redactedDigest: DIGEST_DOC_REDACTED_2,
+      redactedFileName: "roster-v1-redacted.csv",
+      redactedContentType: "text/csv",
+      redactedSizeBytes: 1200,
+      redactedFields: body.redactedFields as string[],
+      reason: String(body.reason),
+      createdBy: priya,
+      createdAt: "2026-12-08T12:10:00Z",
+    };
+    v1Redactions.unshift(created);
+    return route.fulfill({
+      status: 201,
+      json: { access: fullOperator, redaction: created } satisfies RedactionResponse,
+    });
+  });
+  await page.route(/\/api\/retention\/legal-holds(?:\?|$)/, (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      holdPosts.push(body);
+      return route.fulfill({
+        status: 201,
+        json: {
+          access: fullOperator,
+          hold: {
+            id: "hold-v1",
+            evidenceClass: "uploaded_documents",
+            recordId: String(body.recordId),
+            title: String(body.title),
+            reason: String(body.reason),
+            placedBy: priya,
+            placedAt: "2026-12-08T12:20:00Z",
+            releasedBy: null,
+            releasedAt: null,
+            releaseReason: null,
+          },
+        } satisfies LegalHoldResponse,
+      });
+    }
+    return route.fulfill({
+      json: { access: fullOperator, canManageLegalHolds: true, holds: [], nextBefore: null } satisfies LegalHoldPage,
+    });
+  });
+
+  // 1. DocumentVersionRedactions retries transient 503 once, shows error banner, and recovers via Retry.
+  await page.goto("/evidence?section=documents&document=8");
+  const peek = page.getByRole("dialog", { name: "External access audit bundle" });
+  const v2ErrorBanner = peek.getByRole("alert").filter({ hasText: "Could not load redacted derivatives for version 2" });
+  await expect(v2ErrorBanner).toBeVisible();
+  expect(v2RedactionGetAttempts).toBeGreaterThanOrEqual(2);
+
+  failV2Redactions = false;
+  await v2ErrorBanner.getByRole("button", { name: "Retry" }).click();
+  await expect(v2ErrorBanner).toHaveCount(0);
+
+  // 2. Binary PDF defaults to file-copy mode, handles 409 redaction_unchanged, and sends exact SHA-256 query param.
+  await peek.getByRole("button", { name: "Create redacted copy" }).click();
+  const redactDrawer = page.getByRole("dialog", { name: "Create redacted copy" });
+  await expect(redactDrawer).toBeVisible();
+  await expect(redactDrawer.getByRole("radio", { name: "Redact text values on the server" })).toHaveCount(0);
+  await expect(redactDrawer.getByLabel("Values to redact")).toHaveCount(0);
+
+  const unchangedBytes = Buffer.from("%PDF-1.7 Identical unredacted bytes");
+  const modifiedBytes = Buffer.from("%PDF-1.7 Redacted report copy v2");
+  const expectedSha256 = `sha256:${createHash("sha256").update(modifiedBytes).digest("hex")}`;
+
+  await redactDrawer.locator("input[type=file]").setInputFiles({
+    name: "report-v2-redacted.pdf",
+    mimeType: "application/pdf",
+    buffer: unchangedBytes,
+  });
+  await redactDrawer.getByLabel("Redacted fields").fill("ssn, email");
+  await redactDrawer.getByLabel("Reason").fill("Mask personal identifiers in PDF report");
+  await redactDrawer.getByRole("button", { name: "Create redacted copy" }).click();
+  await expect(redactDrawer.getByRole("alert")).toContainText("The redacted copy matches the original version");
+
+  await redactDrawer.locator("input[type=file]").setInputFiles({
+    name: "report-v2-redacted.pdf",
+    mimeType: "application/pdf",
+    buffer: modifiedBytes,
+  });
+  await redactDrawer.getByRole("button", { name: "Create redacted copy" }).click();
+  await expect(redactDrawer).toHaveCount(0);
+
+  expect(fileRedactionPosts).toHaveLength(2);
+  expect(fileRedactionPosts[1]!.contentType).toBe("application/pdf");
+  expect(fileRedactionPosts[1]!.params).toEqual({
+    workspaceId: WORKSPACE_ID,
+    memberId: priya.id,
+    requestId: expect.stringMatching(/^doc-redact-/),
+    fileName: "report-v2-redacted.pdf",
+    sha256: expectedSha256,
+    redactedFields: "ssn,email",
+    reason: "Mask personal identifiers in PDF report",
+  });
+  await expect(peek.getByRole("list", { name: "Redacted derivatives for version 2" })).toContainText(
+    truncateMiddle(DIGEST_DOC_REDACTED_1),
+  );
+
+  // 3. Non-latest non-tombstoned version (v1) can be targeted for BOTH redaction and legal hold.
+  await peek.getByRole("button", { name: "Create redacted copy" }).click();
+  await expect(redactDrawer).toBeVisible();
+  await redactDrawer.getByRole("combobox", { name: "Document version" }).click();
+  await page.getByRole("option", { name: /Version 1 — roster-v1\.csv/ }).click();
+  await expect(redactDrawer.getByLabel("Values to redact")).toBeVisible();
+  await redactDrawer.getByLabel("Values to redact").fill("alice@northwind.test");
+  await redactDrawer.getByLabel("Redacted fields").fill("email");
+  await redactDrawer.getByLabel("Reason").fill("Redact historical v1 CSV roster");
+  await redactDrawer.getByRole("button", { name: "Create redacted copy" }).click();
+  await expect(redactDrawer).toHaveCount(0);
+  expect(v1TextRedactionPosts).toHaveLength(1);
+  await expect(peek.getByRole("list", { name: "Redacted derivatives for version 1" })).toContainText(
+    truncateMiddle(DIGEST_DOC_REDACTED_2),
+  );
+
+  await peek.getByRole("button", { name: "Place legal hold" }).click();
+  const holdDrawer = page.getByRole("dialog", { name: "Place legal hold" });
+  await expect(holdDrawer).toBeVisible();
+  await holdDrawer.getByRole("combobox", { name: "Record ID" }).click();
+  await page.getByRole("option", { name: /Version 1 \(8:v1\)/ }).click();
+  await holdDrawer.getByLabel("Title").fill("Preserve historical v1");
+  await holdDrawer.getByLabel("Reason").fill("Needed for prior-year audit walk-through");
+  await holdDrawer.getByRole("button", { name: "Place legal hold" }).click();
+  await expect(holdDrawer).toHaveCount(0);
+  expect(holdPosts).toEqual([
+    {
+      workspaceId: WORKSPACE_ID,
+      memberId: priya.id,
+      requestId: expect.stringMatching(/^hold-/),
+      evidenceClass: "uploaded_documents",
+      recordId: "8:v1",
+      title: "Preserve historical v1",
+      reason: "Needed for prior-year audit walk-through",
+    },
+  ]);
+
+  // 4. CheckRedactionsRegion retries transient 503 once, shows error banner, and recovers via Retry.
+  let failCheckRedactions = true;
+  let checkRedactionGetAttempts = 0;
+  await page.route("**/api/check-summaries*", (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        checks: [
+          {
+            id: sampleCheck.id,
+            title: sampleCheck.title,
+            repository: sampleCheck.repository,
+            checkedAt: sampleCheck.checkedAt,
+            status: sampleCheck.status,
+          },
+        ],
+        nextCursor: null,
+      },
+    }),
+  );
+  await page.route(/\/api\/checks\/check-1(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: fullOperator, check: sampleCheck } }),
+  );
+  await page.route("**/api/checks/check-1/review", (route) =>
+    route.fulfill({
+      json: {
+        workspaceId: fullOperator.workspaceId,
+        memberId: fullOperator.memberId,
+        role: fullOperator.role,
+        checkId: sampleCheck.id,
+        evidenceRevisionDigest: DIGEST_CHECK_ORIG,
+        disposition: "pending_review",
+        currentDisposition: null,
+        dispositionHistory: [],
+        followUps: [],
+        evidence: sampleCheck,
+      } satisfies ReviewResponse,
+    }),
+  );
+  await page.route("**/api/retention/records/connector_receipts/check-1/status", (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        evidenceClass: "connector_receipts",
+        recordId: "check-1",
+        retentionDueAt: null,
+        tombstonedAt: null,
+        blockers: [],
+      } satisfies RecordRetentionStatusResponse,
+    }),
+  );
+  await page.route(`**/api/checks/check-1/revisions/${encodeURIComponent(DIGEST_CHECK_ORIG)}/redactions`, (route) => {
+    checkRedactionGetAttempts += 1;
+    if (failCheckRedactions) {
+      return route.fulfill({ status: 503, json: { error: "service_unavailable" } });
+    }
+    return route.fulfill({
+      json: {
+        access: fullOperator,
+        originalDigest: DIGEST_CHECK_ORIG,
+        redactions: [
+          {
+            id: "red-chk-retry",
+            targetKind: "check_receipt",
+            checkId: sampleCheck.id,
+            evidenceRevisionDigest: DIGEST_CHECK_ORIG,
+            originalDigest: DIGEST_CHECK_ORIG,
+            redactedDigest: DIGEST_CHECK_REDACTED,
+            redactedFields: ["observations.detail"],
+            reason: "Recovered after retry",
+            createdBy: priya,
+            createdAt: "2026-12-08T12:30:00Z",
+          },
+        ],
+      } satisfies CheckRedactionListResponse,
+    });
+  });
+
+  await page.goto("/evidence?check=check-1");
+  const checkDetail = page.locator("#check-detail");
+  const checkRedactionsError = checkDetail.getByRole("alert").filter({ hasText: "Could not load redacted derivatives" });
+  await expect(checkRedactionsError).toBeVisible();
+  expect(checkRedactionGetAttempts).toBeGreaterThanOrEqual(2);
+  failCheckRedactions = false;
+  await checkRedactionsError.getByRole("button", { name: "Retry" }).click();
+  await expect(checkRedactionsError).toHaveCount(0);
+  await expect(checkDetail.getByRole("list", { name: "Check redacted derivatives" })).toContainText(
+    truncateMiddle(DIGEST_CHECK_REDACTED),
+  );
+
+  // 5. DsrDetailRetentionSection renders an explicit error banner when 409 retention_legal_basis_required has empty blockedItems.
+  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: fullOperator, entries: [], nextBefore: null } }),
+  );
+  await page.route("**/api/data-subject-requests/201", (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        canReadRequesterDetails: true,
+        canManage: true,
+        settings: { dueSoonDays: 7, retentionDays: 365, updatedAt: null },
+        request: makeErasureDsrDetail("DSR-2026-076", "Verify empty blockedItems error handling."),
+      },
+    }),
+  );
+  await page.route("**/api/data-subject-requests/201/erasure/execute", (route) =>
+    route.fulfill({
+      status: 409,
+      json: { error: "retention_legal_basis_required", blockedItems: [] },
+    }),
+  );
+
+  await page.goto("/data-subject-requests?request=201");
+  await page.getByRole("region", { name: "Evidence erasure and legal basis" }).getByRole("button", { name: "Execute erasure" }).click();
+  const erasureDrawer = page.getByRole("dialog", { name: "Execute evidence erasure" });
+  await erasureDrawer.getByLabel("Record ID").fill("8:v1");
+  await erasureDrawer.getByRole("button", { name: "Execute erasure" }).click();
+  await expect(erasureDrawer.getByRole("alert")).toContainText("did not list the retained items");
+});
+
+test("demo workspace refuses evidence-retention and suppresses retention, hold, and redaction controls with zero retention API calls", async ({ page }) => {
+  const demoOperator: WorkspaceAccess = { ...fullOperator, workspaceId: "demo" };
+  await routeBaseSession(page, demoOperator);
+
+  const forbiddenCalls: string[] = [];
+  await page.route("**/api/retention/**", (route) => {
+    forbiddenCalls.push(route.request().url());
+    return route.fulfill({ status: 403, json: { error: "demo_not_supported" } });
+  });
+  await page.route("**/redactions*", (route) => {
+    forbiddenCalls.push(route.request().url());
+    return route.fulfill({ status: 403, json: { error: "demo_not_supported" } });
+  });
+  await page.route("**/api/documents/**", (route) => {
+    forbiddenCalls.push(route.request().url());
+    return route.fulfill({ status: 403, json: { error: "demo_not_supported" } });
+  });
+  await page.route("**/api/check-summaries*", (route) =>
+    route.fulfill({
+      json: {
+        access: demoOperator,
+        checks: [
+          {
+            id: sampleCheck.id,
+            title: sampleCheck.title,
+            repository: sampleCheck.repository,
+            checkedAt: sampleCheck.checkedAt,
+            status: sampleCheck.status,
+          },
+        ],
+        nextCursor: null,
+      },
+    }),
+  );
+  await page.route(/\/api\/checks\/check-1(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: demoOperator, check: sampleCheck } }),
+  );
+  await page.route("**/api/checks/check-1/review", (route) =>
+    route.fulfill({
+      json: {
+        workspaceId: demoOperator.workspaceId,
+        memberId: demoOperator.memberId,
+        role: demoOperator.role,
+        checkId: sampleCheck.id,
+        evidenceRevisionDigest: DIGEST_CHECK_ORIG,
+        disposition: "pending_review",
+        currentDisposition: null,
+        dispositionHistory: [],
+        followUps: [],
+        evidence: sampleCheck,
+      } satisfies ReviewResponse,
+    }),
+  );
+
+  await page.goto("/evidence-retention");
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
+
+  await page.goto("/evidence?section=documents&document=7");
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
+
+  await page.goto("/evidence?check=check-1");
+  const detail = page.locator("#check-detail");
+  await expect(detail.getByRole("heading", { name: sampleCheck.title })).toBeVisible();
+  await expect(detail.getByText("Retention due")).toHaveCount(0);
+  await expect(detail.getByRole("button", { name: "Place legal hold" })).toHaveCount(0);
+  await expect(detail.getByRole("region", { name: "Redacted derivatives" })).toHaveCount(0);
+  await expect(detail.getByRole("button", { name: "Create redacted derivative" })).toHaveCount(0);
+  expect(forbiddenCalls).toEqual([]);
+});
+
+test("in-screen evidence-retention tab and filter changes keep page mounted with zero redundant session calls, and check navigation closes stale legal hold drawer", async ({ page }) => {
+  await routeBaseSession(page, fullOperator);
+
+  let sessionCalls = 0;
+  await page.route("**/api/session", (route) => {
+    sessionCalls += 1;
+    return route.fulfill({ json: fullOperator });
+  });
+  await page.route("**/api/retention/overview", (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        canConfigureRetention: true,
+        canManageLegalHolds: true,
+        rules: unsetRules(),
+        activeHoldCount: 0,
+        tombstoneCount: 0,
+        lastRun: null,
+      } satisfies RetentionOverviewResponse,
+    }),
+  );
+  await page.route(/\/api\/retention\/preview(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        evaluatedAt: "2026-12-08T10:00:00Z",
+        eligibleCount: 0,
+        heldCount: 0,
+        eligible: [],
+        held: [],
+      } satisfies RetentionPreviewResponse,
+    }),
+  );
+  await page.route(/\/api\/retention\/legal-holds(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        canManageLegalHolds: true,
+        holds: [],
+        nextBefore: null,
+      } satisfies LegalHoldPage,
+    }),
+  );
+  await page.route(/\/api\/retention\/tombstones(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        tombstones: [],
+        nextBefore: null,
+      } satisfies RetentionTombstonePage,
+    }),
+  );
+
+  await page.goto("/evidence-retention");
+  const tablist = page.getByRole("tablist", { name: "Evidence retention sections" });
+  await expect(tablist).toBeVisible();
+  await tablist.evaluate((node) => {
+    (node as HTMLElement).dataset.mountToken = "persisted";
+  });
+  const sessionCallsAfterLoad = sessionCalls;
+
+  await page.getByRole("tab", { name: "Deletion preview", exact: true }).click();
+  await expect(page).toHaveURL(/\/evidence-retention\?tab=preview/);
+  await page.getByRole("tab", { name: "Legal holds", exact: true }).click();
+  await expect(page).toHaveURL(/\/evidence-retention\?tab=holds/);
+  await page.getByRole("combobox", { name: "Hold status" }).click();
+  await page.getByRole("option", { name: "Released holds" }).click();
+  await expect(page).toHaveURL(/status=released/);
+  await page.getByRole("combobox", { name: "Evidence class" }).click();
+  await page.getByRole("option", { name: "Uploaded documents" }).click();
+  await expect(page).toHaveURL(/evidenceClass=uploaded_documents/);
+  await page.getByRole("tab", { name: "Tombstones", exact: true }).click();
+  await expect(page).toHaveURL(/\/evidence-retention\?tab=tombstones/);
+  await page.getByRole("tab", { name: "Rules", exact: true }).click();
+
+  await expect(tablist).toHaveAttribute("data-mount-token", "persisted");
+  expect(sessionCalls).toBe(sessionCallsAfterLoad);
+
+  // Navigating between checks closes any open Place legal hold drawer so it never targets a stale check.
+  const secondCheck: Check = {
+    ...sampleCheck,
+    id: "check-2",
+    title: "Branch protection enforcement",
+  };
+  await page.route("**/api/check-summaries*", (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        checks: [
+          {
+            id: sampleCheck.id,
+            title: sampleCheck.title,
+            repository: sampleCheck.repository,
+            checkedAt: sampleCheck.checkedAt,
+            status: sampleCheck.status,
+          },
+          {
+            id: secondCheck.id,
+            title: secondCheck.title,
+            repository: secondCheck.repository,
+            checkedAt: secondCheck.checkedAt,
+            status: secondCheck.status,
+          },
+        ],
+        nextCursor: null,
+      },
+    }),
+  );
+  await page.route(/\/api\/checks\/check-1(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: fullOperator, check: sampleCheck } }),
+  );
+  await page.route(/\/api\/checks\/check-2(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: fullOperator, check: secondCheck } }),
+  );
+  await page.route("**/api/checks/*/review", (route) => {
+    const isSecond = route.request().url().includes("/check-2/");
+    const target = isSecond ? secondCheck : sampleCheck;
+    return route.fulfill({
+      json: {
+        workspaceId: fullOperator.workspaceId,
+        memberId: fullOperator.memberId,
+        role: fullOperator.role,
+        checkId: target.id,
+        evidenceRevisionDigest: DIGEST_CHECK_ORIG,
+        disposition: "pending_review",
+        currentDisposition: null,
+        dispositionHistory: [],
+        followUps: [],
+        evidence: target,
+      } satisfies ReviewResponse,
+    });
+  });
+  await page.route("**/api/retention/records/connector_receipts/*/status", (route) => {
+    const recordId = route.request().url().includes("/check-2/") ? "check-2" : "check-1";
+    return route.fulfill({
+      json: {
+        access: fullOperator,
+        evidenceClass: "connector_receipts",
+        recordId,
+        retentionDueAt: null,
+        tombstonedAt: null,
+        blockers: [],
+      } satisfies RecordRetentionStatusResponse,
+    });
+  });
+  await page.route("**/api/checks/*/revisions/*/redactions", (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        originalDigest: DIGEST_CHECK_ORIG,
+        redactions: [],
+      } satisfies CheckRedactionListResponse,
+    }),
+  );
+
+  await page.goto("/evidence?check=check-1");
+  await expect(page.locator("#check-detail").getByRole("heading", { name: sampleCheck.title })).toBeVisible();
+  await page.locator("#check-detail").getByRole("button", { name: "Place legal hold" }).click();
+  const holdDrawer = page.getByRole("dialog", { name: "Place legal hold" });
+  await expect(holdDrawer).toBeVisible();
+  await expect(holdDrawer.getByLabel("Record ID")).toHaveValue("check-1");
+
+  // In-place route transition to check-2 keeps EvidenceWorkspace mounted while closing the stale drawer.
+  await page.evaluate(() => {
+    window.history.pushState(null, "", "/evidence?check=check-2");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await expect(page.locator("#check-detail").getByRole("heading", { name: secondCheck.title })).toBeVisible();
+  await expect(holdDrawer).toHaveCount(0);
+
+  await page.locator("#check-detail").getByRole("button", { name: "Place legal hold" }).click();
+  await expect(holdDrawer).toBeVisible();
+  await expect(holdDrawer.getByLabel("Record ID")).toHaveValue("check-2");
+});
+
+test(
+  "keyboard focus stays on evidence-retention tabs during updates and restores across drawers, menus, DocumentPeek child drawers, CheckDetail, and DSR erasure",
+  { tag: ["@webkit"] },
+  async ({ page }) => {
+    await routeBaseSession(page, fullOperator);
+
+    const activeHold: LegalHold = {
+      id: "hold-focus-1",
+      evidenceClass: "connector_receipts",
+      recordId: null,
+      title: "Baseline compliance inquiry",
+      reason: "Preserve receipts during inquiry",
+      placedBy: ada,
+      placedAt: "2026-11-01T12:00:00Z",
+      releasedBy: null,
+      releasedAt: null,
+      releaseReason: null,
+    };
+    const v1: DocumentVersion = {
+      version: 1,
+      digest: DIGEST_DOC_V1,
+      sizeBytes: 2048,
+      contentType: "text/csv",
+      fileName: "joiners.csv",
+      uploadedByMemberId: priya.id,
+      uploadedBy: priya,
+      uploadedAt: "2026-11-01T09:00:00Z",
+      retentionDueAt: "2027-03-01T00:00:00Z",
+      tombstonedAt: null,
+    };
+    const doc: EvidenceDocument = {
+      id: "7",
+      title: "Joiner and leaver roster",
+      classification: "confidential",
+      ownerMemberId: priya.id,
+      owner: priya,
+      createdByMemberId: priya.id,
+      createdBy: priya,
+      createdAt: v1.uploadedAt,
+      versionCount: 1,
+      currentVersion: v1,
+    };
+
+    await page.route("**/api/retention/overview", (route) =>
+      route.fulfill({
+        json: {
+          access: fullOperator,
+          canConfigureRetention: true,
+          canManageLegalHolds: true,
+          rules: unsetRules(),
+          activeHoldCount: 1,
+          tombstoneCount: 0,
+          lastRun: null,
+        } satisfies RetentionOverviewResponse,
+      }),
+    );
+    await page.route(/\/api\/retention\/preview(?:\?|$)/, (route) =>
+      route.fulfill({
+        json: {
+          access: fullOperator,
+          evaluatedAt: "2026-12-08T10:00:00Z",
+          eligibleCount: 0,
+          heldCount: 0,
+          eligible: [],
+          held: [],
+        } satisfies RetentionPreviewResponse,
+      }),
+    );
+    await page.route(/\/api\/retention\/legal-holds(?:\?|$)/, (route) =>
+      route.fulfill({
+        json: {
+          access: fullOperator,
+          canManageLegalHolds: true,
+          holds: [activeHold],
+          nextBefore: null,
+        } satisfies LegalHoldPage,
+      }),
+    );
+    await page.route(/\/api\/documents(?:\?|$)/, (route) =>
+      route.fulfill({
+        json: {
+          access: fullOperator,
+          limits: DOCUMENT_LIMITS,
+          documents: [doc],
+          total: 1,
+          nextBefore: null,
+        },
+      }),
+    );
+    await page.route(/\/api\/documents\/7(?:\?|$)/, (route) =>
+      route.fulfill({
+        json: {
+          access: fullOperator,
+          limits: DOCUMENT_LIMITS,
+          document: doc,
+          versions: [v1],
+          nextBefore: null,
+        },
+      }),
+    );
+    await page.route("**/api/documents/7/versions/1/redactions", (route) =>
+      route.fulfill({
+        json: {
+          access: fullOperator,
+          originalDigest: DIGEST_DOC_V1,
+          redactions: [],
+        } satisfies DocumentRedactionListResponse,
+      }),
+    );
+    await page.route("**/api/retention/records/**", (route) =>
+      route.fulfill({
+        json: {
+          access: fullOperator,
+          evidenceClass: route.request().url().includes("/uploaded_documents/") ? "uploaded_documents" : "connector_receipts",
+          recordId: route.request().url().includes("/uploaded_documents/") ? "7:v1" : "check-1",
+          retentionDueAt: null,
+          tombstonedAt: null,
+          blockers: [],
+        } satisfies RecordRetentionStatusResponse,
+      }),
+    );
+    await page.route("**/api/check-summaries*", (route) =>
+      route.fulfill({
+        json: {
+          access: fullOperator,
+          checks: [
+            {
+              id: sampleCheck.id,
+              title: sampleCheck.title,
+              repository: sampleCheck.repository,
+              checkedAt: sampleCheck.checkedAt,
+              status: sampleCheck.status,
+            },
+          ],
+          nextCursor: null,
+        },
+      }),
+    );
+    await page.route(/\/api\/checks\/check-1(?:\?|$)/, (route) =>
+      route.fulfill({ json: { access: fullOperator, check: sampleCheck } }),
+    );
+    await page.route("**/api/checks/check-1/review", (route) =>
+      route.fulfill({
+        json: {
+          workspaceId: fullOperator.workspaceId,
+          memberId: fullOperator.memberId,
+          role: fullOperator.role,
+          checkId: sampleCheck.id,
+          evidenceRevisionDigest: DIGEST_CHECK_ORIG,
+          disposition: "pending_review",
+          currentDisposition: null,
+          dispositionHistory: [],
+          followUps: [],
+          evidence: sampleCheck,
+        } satisfies ReviewResponse,
+      }),
+    );
+    await page.route(`**/api/checks/check-1/revisions/${encodeURIComponent(DIGEST_CHECK_ORIG)}/redactions`, (route) =>
+      route.fulfill({
+        json: {
+          access: fullOperator,
+          originalDigest: DIGEST_CHECK_ORIG,
+          redactions: [],
+        } satisfies CheckRedactionListResponse,
+      }),
+    );
+    await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
+      route.fulfill({ json: { access: fullOperator, entries: [], nextBefore: null } }),
+    );
+    await page.route("**/api/data-subject-requests/201", (route) =>
+      route.fulfill({
+        json: {
+          access: fullOperator,
+          canReadRequesterDetails: true,
+          canManage: true,
+          settings: { dueSoonDays: 7, retentionDays: 365, updatedAt: null },
+          request: makeErasureDsrDetail("DSR-2026-077", "Focus restore verification."),
+        },
+      }),
+    );
+
+    // 1. EvidenceRetentionPage: Configure drawer, keyboard tab activation preserving focus, Place legal hold, Release hold menu.
+    await page.goto("/evidence-retention");
+    const configureButton = page.getByRole("button", { name: "Configure Connector receipts" });
+    await configureButton.click();
+    await expect(page.getByRole("dialog", { name: "Configure connector receipts" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Configure connector receipts" })).toHaveCount(0);
+    await expect(configureButton).toBeFocused();
+
+    const rulesTab = page.getByRole("tab", { name: "Rules", exact: true });
+    const previewTab = page.getByRole("tab", { name: "Deletion preview", exact: true });
+    const holdsTab = page.getByRole("tab", { name: "Legal holds", exact: true });
+    await rulesTab.focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
+    await expect(previewTab).toHaveAttribute("aria-selected", "true");
+    await expect(previewTab).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
+    await expect(holdsTab).toHaveAttribute("aria-selected", "true");
+    await expect(holdsTab).toBeFocused();
+
+    const placeHoldHeaderButton = page.getByRole("button", { name: "Place legal hold" });
+    await placeHoldHeaderButton.click();
+    await expect(page.getByRole("dialog", { name: "Place legal hold" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Place legal hold" })).toHaveCount(0);
+    await expect(placeHoldHeaderButton).toBeFocused();
+
+    const holdMoreButton = page.getByRole("button", { name: "More actions for Baseline compliance inquiry" });
+    await holdMoreButton.click();
+    await page.getByRole("menuitem", { name: "Release hold" }).click();
+    await expect(page.getByRole("dialog", { name: 'Release legal hold "Baseline compliance inquiry"?' })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: 'Release legal hold "Baseline compliance inquiry"?' })).toHaveCount(0);
+    await expect(holdMoreButton).toBeFocused();
+
+    // 2. CheckDetail: mounted PlaceLegalHoldDrawer and CreateCheckRedactionDrawer restore trigger focus.
+    await page.goto("/evidence?check=check-1");
+    const checkDetail = page.locator("#check-detail");
+    const checkHoldButton = checkDetail.getByRole("button", { name: "Place legal hold" });
+    await checkHoldButton.click();
+    await expect(page.getByRole("dialog", { name: "Place legal hold" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Place legal hold" })).toHaveCount(0);
+    await expect(checkHoldButton).toBeFocused();
+
+    const checkRedactButton = checkDetail.getByRole("button", { name: "Create redacted derivative" });
+    await checkRedactButton.click();
+    await expect(page.getByRole("dialog", { name: "Create redacted derivative" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Create redacted derivative" })).toHaveCount(0);
+    await expect(checkRedactButton).toBeFocused();
+
+    // 3. DocumentPeek: child-drawer handoffs restore focus to the peek buttons AND closing DocumentPeek restores focus to the Documents table row link.
+    await page.goto("/evidence?section=documents");
+    const docRowLink = page.getByRole("table", { name: "Documents" }).getByRole("link", { name: doc.title });
+    await docRowLink.click();
+    const peek = page.getByRole("dialog", { name: doc.title });
+    await expect(peek).toBeVisible();
+
+    await peek.getByRole("button", { name: "Place legal hold" }).click();
+    await expect(page.getByRole("dialog", { name: "Place legal hold" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(peek).toBeVisible();
+    await expect(peek.getByRole("button", { name: "Place legal hold" })).toBeFocused();
+
+    await peek.getByRole("button", { name: "Create redacted copy" }).click();
+    await expect(page.getByRole("dialog", { name: "Create redacted copy" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(peek).toBeVisible();
+    await expect(peek.getByRole("button", { name: "Create redacted copy" })).toBeFocused();
+
+    await page.keyboard.press("Escape");
+    await expect(peek).toHaveCount(0);
+    await expect(docRowLink).toBeFocused();
+
+    // 4. DsrDetailRetentionSection: Execute erasure button restores focus on Escape.
+    await page.goto("/data-subject-requests?request=201");
+    const executeErasureButton = page
+      .getByRole("region", { name: "Evidence erasure and legal basis" })
+      .getByRole("button", { name: "Execute erasure" });
+    await executeErasureButton.click();
+    await expect(page.getByRole("dialog", { name: "Execute evidence erasure" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Execute evidence erasure" })).toHaveCount(0);
+    await expect(executeErasureButton).toBeFocused();
+  },
+);

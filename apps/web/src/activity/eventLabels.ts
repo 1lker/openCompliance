@@ -1,3 +1,4 @@
+import { isRestrictedExportClass, restrictedExportClassLabel } from "../audit-engagements/helpers";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import {
   evidenceClassLabel,
@@ -5,6 +6,7 @@ import {
   SYSTEM_RETENTION_ACTOR,
   SYSTEM_RETENTION_ACTOR_LABEL,
 } from "../evidence-retention/types";
+import { isNonNegativeSafeInteger, isPositiveSafeInteger } from "../shared/decoders";
 import { stateValueText, type SettingState } from "../test-catalog/settings";
 import { controlEventLabels } from "./controlEventLabels";
 import {
@@ -591,11 +593,6 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
   return named;
 }
 
-const RESTRICTED_EXPORT_CLASS_LABELS: Record<string, string> = {
-  document_versions: "Uploaded documents",
-  check_receipts: "Connector check receipts",
-};
-
 const DENIAL_REASON_LABELS: Record<string, string> = {
   withdrawn: "Record was withdrawn from the engagement",
   unredacted_export_restricted: "Engagement is restricted to redacted derivatives",
@@ -606,10 +603,6 @@ const LIFECYCLE_TARGET_KIND_LABELS: Record<string, string> = {
   check_receipt: "Check receipt",
   external_report: "External report",
 };
-
-function nonNegativeInt(value: unknown): number | null {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
-}
 
 function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
   const detail = event.lifecycleEvent;
@@ -625,12 +618,12 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
     const days = metadata.retentionDays;
     items.push({
       label: "Retention period",
-      value: typeof days === "number" && Number.isInteger(days) && days >= 1 ? formatRetentionDays(days) : "Not set",
+      value: isPositiveSafeInteger(days) ? formatRetentionDays(days) : "Not set",
       supporting: true,
     });
   } else if (event.kind === "retention_run_completed") {
-    const deleted = nonNegativeInt(metadata.deletedCount);
-    const held = nonNegativeInt(metadata.heldCount);
+    const deleted = isNonNegativeSafeInteger(metadata.deletedCount) ? metadata.deletedCount : null;
+    const held = isNonNegativeSafeInteger(metadata.heldCount) ? metadata.heldCount : null;
     if (deleted !== null && held !== null) {
       items.push({
         label: "Result",
@@ -662,7 +655,7 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
     if (Array.isArray(metadata.restrictedExportClasses)) {
       const classes = metadata.restrictedExportClasses
         .filter((entry): entry is string => typeof entry === "string")
-        .map((entry) => RESTRICTED_EXPORT_CLASS_LABELS[entry] ?? entry);
+        .map((entry) => (isRestrictedExportClass(entry) ? restrictedExportClassLabel(entry) : entry));
       items.push({
         label: "Restricted exports",
         value: classes.length > 0 ? classes.join(", ") : "None",
@@ -678,8 +671,8 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
     if (detail.targetRef) {
       items.push({ label: "DSR", value: `#${detail.targetRef}` });
     }
-    const tombstoned = nonNegativeInt(metadata.tombstonedCount);
-    const retained = nonNegativeInt(metadata.retainedCount);
+    const tombstoned = isNonNegativeSafeInteger(metadata.tombstonedCount) ? metadata.tombstonedCount : null;
+    const retained = isNonNegativeSafeInteger(metadata.retainedCount) ? metadata.retainedCount : null;
     if (tombstoned !== null && retained !== null) {
       items.push({
         label: "Result",

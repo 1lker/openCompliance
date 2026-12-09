@@ -101,7 +101,10 @@ export function RetentionRulesTab({
             label="Configure"
             variant="ghost"
             aria-label={`Configure ${EVIDENCE_CLASS_LABELS[rule.evidenceClass]}`}
-            onClick={() => onConfigure(rule)}
+            onClick={(event) => {
+              event.currentTarget.focus();
+              onConfigure(rule);
+            }}
           />
         ),
       }]
@@ -143,7 +146,10 @@ export function RetentionRulesTab({
             label="Configure"
             variant="ghost"
             aria-label={`Configure ${EVIDENCE_CLASS_LABELS[rule.evidenceClass]}`}
-            onClick={() => onConfigure(rule)}
+            onClick={(event) => {
+              event.currentTarget.focus();
+              onConfigure(rule);
+            }}
           />
         ),
       }]

@@ -11,6 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { SELF_REPORTED } from "../evidence/CheckSourceFacts";
+import { captureExpandedMenuTrigger, restoreTriggerFocus } from "../evidence-retention/formFocus";
 import { setupChecklistKeys } from "../home/setupChecklist";
 import { governanceKeys, useEveryGovernanceRecord } from "../internal-audits/queries";
 import { nonconformityHref } from "../internal-audits/route";
@@ -20,6 +21,7 @@ import { memberInSentence } from "../people/personRecord";
 import { SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../people/useMemberPeople";
 import { workspaceHref } from "../routes/paths";
 import { isAuthError, type ApiError } from "../shared/apiError";
+import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
@@ -196,6 +198,9 @@ export function EngagementDetailSheet({
   const [withdrawBusy, setWithdrawBusy] = useState(false);
   const [withdrawError, setWithdrawError] = useState("");
   const withdrawController = useRef<AbortController | null>(null);
+  const restrictionsTriggerRef = useRef<HTMLElement | null>(null);
+  const withdrawTriggerRef = useRef<HTMLElement | null>(null);
+  const selectionMenuRefs = useRef(new Map<string, HTMLButtonElement | null>());
   const [raisingException, setRaisingException] = useState<AuditFeedbackEvent | null>(null);
   useEffect(() => () => withdrawController.current?.abort(), []);
   const addEvidenceButton = useRef<HTMLButtonElement>(null);
@@ -357,7 +362,14 @@ export function EngagementDetailSheet({
     ...(operator && !locked && !isAuditTypeStated(engagement.assuranceType)
       ? [{ label: "Set audit type", onClick: () => setSettingType(true) }] : []),
     ...(canManageProgram && !locked
-      ? [{ label: "Edit export restrictions", onClick: () => setEditingRestrictions(true) }] : []),
+      ? [{
+        label: "Edit export restrictions",
+        onClick: () => {
+          restrictionsTriggerRef.current = captureExpandedMenuTrigger()
+            ?? document.querySelector<HTMLElement>('button[aria-label="More engagement actions"]');
+          setEditingRestrictions(true);
+        },
+      }] : []),
     ...(operator && !locked && engagement.accessEndsOn && !isOpenEnded(engagement.accessEndsOn)
       ? [{ label: "Extend access", onClick: () => setDialog("extend" as const) }] : []),
     ...((operator || leadReviewer) && !locked ? [{ label: "Complete engagement", onClick: () => setDialog("complete" as const) }] : []),
@@ -368,15 +380,23 @@ export function EngagementDetailSheet({
     ] : []),
   ];
   function openWithdrawSelection(selection: PinnedSelection) {
+    withdrawTriggerRef.current = selectionMenuRefs.current.get(selectionKey(selection)) ?? captureExpandedMenuTrigger();
     setWithdrawingSelection(selection);
     setWithdrawReason("");
     setWithdrawSubmitted(false);
     setWithdrawError("");
   }
+  function closeWithdrawSelection() {
+    if (withdrawBusy) return;
+    setWithdrawingSelection(undefined);
+    const trigger = withdrawTriggerRef.current;
+    withdrawTriggerRef.current = null;
+    restoreTriggerFocus(trigger);
+  }
   const trimmedWithdrawReason = withdrawReason.trim();
   const withdrawReasonError = !trimmedWithdrawReason
     ? "Enter a reason for withdrawing access."
-    : [...trimmedWithdrawReason].length > TEXT_MAX
+    : codePointLength(trimmedWithdrawReason) > TEXT_MAX
       ? `Use up to ${TEXT_MAX.toLocaleString("en")} characters.`
       : undefined;
   async function confirmWithdrawSelection() {
@@ -442,7 +462,10 @@ export function EngagementDetailSheet({
       ref={addEvidenceButton}
       label="Add evidence"
       variant="secondary"
-      onClick={() => setAddingEvidence(true)}
+      onClick={(event) => {
+        event.currentTarget.focus();
+        setAddingEvidence(true);
+      }}
     />
   ) : undefined;
 
@@ -451,13 +474,20 @@ export function EngagementDetailSheet({
       label="Release to audit team"
       variant="primary"
       isLoading={team.busy && !dialog}
-      onClick={() => { team.clearError(); setDialog("release"); }}
+      onClick={(event) => {
+        event.currentTarget.focus();
+        team.clearError();
+        setDialog("release");
+      }}
     />
   ) : (
     <Button
       label="Export handoff"
       variant="primary"
-      onClick={() => setExporting(true)}
+      onClick={(event) => {
+        event.currentTarget.focus();
+        setExporting(true);
+      }}
     />
   );
 
@@ -467,7 +497,10 @@ export function EngagementDetailSheet({
         <Button
           label="Export handoff"
           variant="secondary"
-          onClick={() => setExporting(true)}
+          onClick={(event) => {
+            event.currentTarget.focus();
+            setExporting(true);
+          }}
         />
       )}
       {menuItems.length > 0 && (
@@ -597,9 +630,17 @@ export function EngagementDetailSheet({
           isOpen={editingRestrictions}
           access={access}
           engagement={engagement}
-          onClose={() => setEditingRestrictions(false)}
+          onClose={() => {
+            setEditingRestrictions(false);
+            const trigger = restrictionsTriggerRef.current;
+            restrictionsTriggerRef.current = null;
+            restoreTriggerFocus(trigger);
+          }}
           onSaved={() => {
             setEditingRestrictions(false);
+            const trigger = restrictionsTriggerRef.current;
+            restrictionsTriggerRef.current = null;
+            restoreTriggerFocus(trigger);
             refreshDetail();
             onRevoked();
             toast.done("Export restrictions updated");
@@ -610,7 +651,7 @@ export function EngagementDetailSheet({
 
       <ReasonDialog
         isOpen={withdrawingSelection !== undefined}
-        onClose={() => { if (!withdrawBusy) setWithdrawingSelection(undefined); }}
+        onClose={closeWithdrawSelection}
         title="Withdraw access?"
         consequence={withdrawingSelection
           ? `The reviewer will no longer be able to read ${pinnedSelectionLabel(withdrawingSelection)}. Earlier exported handoff history remains immutable and this engagement records the withdrawal.`
@@ -906,6 +947,10 @@ export function EngagementDetailSheet({
                             {selected && <Text type="supporting" color="secondary">Selected</Text>}
                             {showWithdrawMenu && (
                               <MoreMenu
+                                ref={(el) => {
+                                  if (el) selectionMenuRefs.current.set(key, el);
+                                  else selectionMenuRefs.current.delete(key);
+                                }}
                                 label={`More actions for ${label}`}
                                 alignment="end"
                                 items={[
