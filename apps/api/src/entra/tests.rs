@@ -1822,6 +1822,7 @@ async fn collect_all_with_m365_renews_lease_and_stops_on_closed_or_disconnected_
 
     // (a) Mid-run lease renewal across endpoints, multi-page listings, and Purview queries.
     let ws_renew = access::random_token().unwrap();
+    let _ = session(&pool, &ws_renew, "priya", Role::Operator).await;
     let cfg_renew = settings_for(&ws_renew);
     let claim_renew = requested(&pool, &cfg_renew).await;
     let checkpoints = Arc::new(Mutex::new(Vec::new()));
@@ -1862,6 +1863,7 @@ async fn collect_all_with_m365_renews_lease_and_stops_on_closed_or_disconnected_
 
     // (b) Closed lease mid-M365 aborts immediately with RunError::Closed without remaining reads.
     let ws_closed = access::random_token().unwrap();
+    let _ = session(&pool, &ws_closed, "priya", Role::Operator).await;
     let cfg_closed = settings_for(&ws_closed);
     let claim_closed = requested(&pool, &cfg_closed).await;
     let req_closed = Arc::new(Mutex::new(Vec::new()));
@@ -1900,6 +1902,7 @@ async fn collect_all_with_m365_renews_lease_and_stops_on_closed_or_disconnected_
 
     // (c) Disconnecting Entra mid-M365 stops remaining M365 requests and stores zero checks.
     let ws_disc = access::random_token().unwrap();
+    let _ = session(&pool, &ws_disc, "priya", Role::Operator).await;
     let cfg_disc = settings_for(&ws_disc);
     let claim_disc = requested(&pool, &cfg_disc).await;
     let req_disc = Arc::new(Mutex::new(Vec::new()));
