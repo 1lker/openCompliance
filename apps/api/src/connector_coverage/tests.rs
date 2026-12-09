@@ -5012,10 +5012,17 @@ async fn jira_and_linear_preserve_partial_reasons_unread_scopes_and_last_complet
                 },
             ),
         ] {
-            test_settings::change(&mut tx, &decided_workspace, jira_rule.id, param, change, "operator")
-                .await
-                .unwrap()
-                .unwrap();
+            test_settings::change(
+                &mut tx,
+                &decided_workspace,
+                jira_rule.id,
+                param,
+                change,
+                "operator",
+            )
+            .await
+            .unwrap()
+            .unwrap();
         }
         for (param, change) in [
             (
@@ -5072,10 +5079,9 @@ async fn jira_and_linear_preserve_partial_reasons_unread_scopes_and_last_complet
         tx.commit().await.unwrap();
     }
 
-    let jira_collected =
-        crate::jira::collect(&pool, &live_jira_config, crate::jira::deadline())
-            .await
-            .unwrap();
+    let jira_collected = crate::jira::collect(&pool, &live_jira_config, crate::jira::deadline())
+        .await
+        .unwrap();
     let linear_collected =
         crate::linear::collect(&pool, &live_linear_config, crate::linear::deadline())
             .await

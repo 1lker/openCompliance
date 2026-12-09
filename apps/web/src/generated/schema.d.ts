@@ -16166,6 +16166,12 @@ export interface components {
             accountId: string;
             displayName: string | null;
         };
+        /**
+         * @description Which approval rule evaluated a sampled Jira ticket, determined by its project's
+         *     `projectTypeKey` (`service_desk` vs other Jira project types).
+         * @enum {string}
+         */
+        JiraApprovalRule: "jsm_approval_record" | "workflow_status_transition";
         /** @description Full assessment stored in the receipt and returned on the Jira connection view. */
         JiraAssessment: {
             /** Format: int32 */
@@ -16174,6 +16180,11 @@ export interface components {
             approvedAfterImplementation: number;
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /**
+             * @description True when Jira Cloud returned HTTP 403 on `/remotelink` because global Issue Linking is
+             *     disabled on the site.
+             */
+            issueLinkingDisabled?: boolean;
             /** @description Parameter keys of unset or invalid settings blocking deciding. */
             missingParameters: string[];
             outcome: components["schemas"]["JiraOutcome"];
@@ -16235,6 +16246,11 @@ export interface components {
         JiraOutcome: "passed" | "failed" | "insufficient_evidence";
         /** @description Normalized operator parameters for [`PARAMETERS`]. All parameters start unset (`None`). */
         JiraParameters: {
+            /**
+             * @description Normalized lowercase approved workflow statuses for non-Service Management projects
+             *     (`None` while unset; must be disjoint from `implemented_statuses`).
+             */
+            approvedStatuses: string[] | null;
             /** @description Normalized lowercase implemented workflow statuses (`None` while unset). */
             implementedStatuses: string[] | null;
             /** @description Normalized lowercase issue type names (`None` while unset; `Some([])` includes all types). */
@@ -16305,6 +16321,7 @@ export interface components {
         JiraTicketResult: {
             /** Format: date-time */
             approvalAt: string | null;
+            approvalRule: null | components["schemas"]["JiraApprovalRule"];
             approver: null | components["schemas"]["JiraActor"];
             currentStatus: string;
             /** Format: date-time */
@@ -16324,7 +16341,7 @@ export interface components {
          * @description What the rule established for one sampled ticket.
          * @enum {string}
          */
-        JiraTicketStanding: "approved" | "self_approved" | "unapproved" | "approved_after_implementation" | "approval_record_unavailable" | "unreadable_history" | "unreadable_approval" | "missing_requester" | "approver_identity_missing";
+        JiraTicketStanding: "approved" | "self_approved" | "unapproved" | "approved_after_implementation" | "approval_record_unavailable" | "unreadable_history" | "unreadable_approval" | "missing_requester" | "approver_identity_missing" | "setting_not_set";
         /** @description One administrator returned by `GET /api/v2/providers/{provider_id}/administrators`. */
         JumpcloudAdministrator: {
             email: string | null;

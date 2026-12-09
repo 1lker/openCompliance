@@ -388,8 +388,7 @@ pub async fn observe(
             failure = Some(Failure::TokenUnreadable);
         }
         Some(token) => {
-            if parameters.blocking_keys().is_empty()
-                && parameters.overlapping_statuses().is_empty()
+            if parameters.blocking_keys().is_empty() && parameters.overlapping_statuses().is_empty()
             {
                 match token.authorization_header(config.account_email()) {
                     Err(_) => {

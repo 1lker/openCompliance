@@ -1576,9 +1576,8 @@ mod tests {
                 linear_token.to_str().unwrap(),
             ),
         ];
-        let load_linear = || {
-            crate::linear::Config::from_settings(&policy, true, lookup(&linear_entries))
-        };
+        let load_linear =
+            || crate::linear::Config::from_settings(&policy, true, lookup(&linear_entries));
         assert_eq!(
             OptionalConfiguration::linear(load_linear()).await,
             OptionalConfiguration::Invalid

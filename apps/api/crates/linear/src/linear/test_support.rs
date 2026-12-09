@@ -299,7 +299,10 @@ pub fn issue_json_with_labels_page(
 /// filters it out whenever the corresponding GraphQL connection omits `includeArchived: true`.
 pub fn with_archived_at(mut node: Value, archived_at: DateTime<Utc>) -> Value {
     if let Some(obj) = node.as_object_mut() {
-        obj.insert("archivedAt".to_owned(), Value::String(linear_ts(archived_at)));
+        obj.insert(
+            "archivedAt".to_owned(),
+            Value::String(linear_ts(archived_at)),
+        );
     }
     node
 }
@@ -820,18 +823,23 @@ async fn handle(
         let pages = inner.issues.get(&after).cloned();
         let include_issues = query_field_includes_archived(&payload.query, "issues(");
         let include_labels = query_field_includes_archived(&payload.query, "labels(");
-        return take_page_with(&mut inner, format!("issues:{after}"), pages.as_ref(), |body| {
-            if let Some(issues) = body.pointer_mut("/data/issues") {
-                filter_archived_nodes(issues, include_issues);
-                if let Some(nodes) = issues.get_mut("nodes").and_then(Value::as_array_mut) {
-                    for node in nodes {
-                        if let Some(labels) = node.get_mut("labels") {
-                            filter_archived_nodes(labels, include_labels);
+        return take_page_with(
+            &mut inner,
+            format!("issues:{after}"),
+            pages.as_ref(),
+            |body| {
+                if let Some(issues) = body.pointer_mut("/data/issues") {
+                    filter_archived_nodes(issues, include_issues);
+                    if let Some(nodes) = issues.get_mut("nodes").and_then(Value::as_array_mut) {
+                        for node in nodes {
+                            if let Some(labels) = node.get_mut("labels") {
+                                filter_archived_nodes(labels, include_labels);
+                            }
                         }
                     }
                 }
-            }
-        });
+            },
+        );
     }
     if payload.query.contains("query TicketingIssueLabels") {
         let pages = inner

@@ -3129,7 +3129,10 @@ fn blocking_keys_validates_any_name_started_in_done_to_deployed_and_plain_catalo
         &default_settings(),
     );
     assert_eq!(done_to_deployed.outcome, Outcome::Failed);
-    assert_eq!(done_to_deployed.tickets[0].standing, TicketStanding::Unapproved);
+    assert_eq!(
+        done_to_deployed.tickets[0].standing,
+        TicketStanding::Unapproved
+    );
     assert_eq!(done_to_deployed.tickets[0].implemented_at, Some(created_at));
 
     // 3. Sentence 1 of CATALOG checks description is plain English without GraphQL tokens.
@@ -3138,7 +3141,13 @@ fn blocking_keys_validates_any_name_started_in_done_to_deployed_and_plain_catalo
         .split(". ")
         .next()
         .expect("checks has first sentence");
-    for token in ["urlKey", "(teams)", "(issues)", "IssueHistory", "(attachments)"] {
+    for token in [
+        "urlKey",
+        "(teams)",
+        "(issues)",
+        "IssueHistory",
+        "(attachments)",
+    ] {
         assert!(
             !first_sentence.contains(token),
             "first sentence must stay plain English without {token}: {first_sentence}"

@@ -329,11 +329,9 @@ impl Parameters {
 
     /// Whether `approved_statuses` contains at least one valid Jira status name.
     pub fn has_approved_statuses(&self) -> bool {
-        self.approved_statuses
-            .as_deref()
-            .is_some_and(|statuses| {
-                !statuses.is_empty() && statuses.iter().all(|status| valid_jira_name(status))
-            })
+        self.approved_statuses.as_deref().is_some_and(|statuses| {
+            !statuses.is_empty() && statuses.iter().all(|status| valid_jira_name(status))
+        })
     }
 
     /// Parameter keys that are unset or invalid and block deciding. Leaving `approved_statuses`
@@ -975,9 +973,12 @@ pub(crate) fn has_implementation_entry_since(
     implemented_statuses: &BTreeSet<String>,
     fetch_window_start: Option<DateTime<Utc>>,
 ) -> bool {
-    let Some(entries) =
-        implementation_entries(transitions, current_status, created_at, implemented_statuses)
-    else {
+    let Some(entries) = implementation_entries(
+        transitions,
+        current_status,
+        created_at,
+        implemented_statuses,
+    ) else {
         return false;
     };
     entries
@@ -1027,21 +1028,10 @@ fn approved_actors(record: &ApprovalRecord) -> Vec<&Actor> {
 
 enum JsmRecordEval<'a> {
     Pending,
-    Declined {
-        completed_at: Option<DateTime<Utc>>,
-    },
-    IndependentPreImpl {
-        at: DateTime<Utc>,
-        actor: &'a Actor,
-    },
-    SelfApproved {
-        at: DateTime<Utc>,
-        actor: &'a Actor,
-    },
-    IndependentPostImpl {
-        at: DateTime<Utc>,
-        actor: &'a Actor,
-    },
+    Declined { completed_at: Option<DateTime<Utc>> },
+    IndependentPreImpl { at: DateTime<Utc>, actor: &'a Actor },
+    SelfApproved { at: DateTime<Utc>, actor: &'a Actor },
+    IndependentPostImpl { at: DateTime<Utc>, actor: &'a Actor },
     MissingIdentity,
 }
 
@@ -1167,8 +1157,9 @@ fn evaluate_jsm_gate<'a>(
         .any(|eval| matches!(eval, JsmRecordEval::Pending))
     {
         return JsmGateVerdict::Unapproved {
-            reason: "A Jira Service Management approval gate is still pending after implementation."
-                .to_owned(),
+            reason:
+                "A Jira Service Management approval gate is still pending after implementation."
+                    .to_owned(),
         };
     }
 
@@ -1538,9 +1529,11 @@ fn apply_remote_links(
         RemoteLinksFetch::Ok { links } => (links.clone(), coverage, false),
         RemoteLinksFetch::NotRequested => (Vec::new(), coverage, false),
         RemoteLinksFetch::IssueLinkingDisabled => (Vec::new(), coverage, true),
-        RemoteLinksFetch::Error { error } => {
-            (Vec::new(), coverage.and(true, coverage_reason(*error)), false)
-        }
+        RemoteLinksFetch::Error { error } => (
+            Vec::new(),
+            coverage.and(true, coverage_reason(*error)),
+            false,
+        ),
     }
 }
 
@@ -1826,7 +1819,11 @@ fn evaluate_checked(
         let Some(implemented_at) = entries.iter().copied().find(|&ts| ts >= window_start) else {
             continue;
         };
-        let prior_impl_at = entries.iter().copied().filter(|&ts| ts < window_start).max();
+        let prior_impl_at = entries
+            .iter()
+            .copied()
+            .filter(|&ts| ts < window_start)
+            .max();
         let (linked_pull_requests, next, disabled) =
             apply_remote_links(&ticket.remote_links, coverage);
         issue_linking_disabled |= disabled;

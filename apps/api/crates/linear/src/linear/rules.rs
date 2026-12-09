@@ -1288,7 +1288,11 @@ fn evaluate_checked(
         let Some(implemented_at) = entries.iter().copied().find(|&ts| ts >= window_start) else {
             continue;
         };
-        let prior_impl_at = entries.iter().copied().filter(|&ts| ts < window_start).max();
+        let prior_impl_at = entries
+            .iter()
+            .copied()
+            .filter(|&ts| ts < window_start)
+            .max();
         if let Some(att_error) = attachments_error {
             coverage = coverage.and(true, coverage_reason(att_error));
         }

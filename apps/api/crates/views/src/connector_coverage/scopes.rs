@@ -446,7 +446,11 @@ impl Configured {
         if let Some(config) = jira::routes::configured_for(&platforms.jira, workspace) {
             let target_id = config.cloud_id().to_owned();
             names.insert(
-                (Provider::Jira.as_str(), ScopeKind::Tenant, target_id.clone()),
+                (
+                    Provider::Jira.as_str(),
+                    ScopeKind::Tenant,
+                    target_id.clone(),
+                ),
                 config.target_name(),
             );
             jira_scopes.insert(target_id);
@@ -475,13 +479,9 @@ impl Configured {
             linear_scopes.insert(target_id);
             let settings =
                 test_settings::resolve(connection, workspace, &linear::PARAMETERS).await?;
-            linear_decided = linear::latest_run_decided(
-                connection,
-                workspace,
-                config.organization(),
-                &settings,
-            )
-            .await?;
+            linear_decided =
+                linear::latest_run_decided(connection, workspace, config.organization(), &settings)
+                    .await?;
         }
         listed.push((Provider::Linear, Listed::Only(linear_scopes)));
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {

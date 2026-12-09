@@ -2726,7 +2726,10 @@ fn jsm_multi_record_gate_evaluation_requires_every_gate_and_rejects_unsuperseded
         jsm_ticket_with_records(now, impl_at, vec![declined_10.clone(), approved_10.clone()]);
     let r_ad = jsm_ticket_with_records(now, impl_at, vec![approved_10, declined_10]);
     assert_eq!(r_da.assessment.outcome, Outcome::Failed);
-    assert_eq!(r_da.assessment.tickets[0].standing, TicketStanding::Unapproved);
+    assert_eq!(
+        r_da.assessment.tickets[0].standing,
+        TicketStanding::Unapproved
+    );
     assert_eq!(r_da.assessment, r_ad.assessment);
 
     // 13. Two unnamed (name: None) records: SelfApproved or PostImpl + IndependentPreImpl -> Failed.
@@ -2984,7 +2987,11 @@ async fn reopened_and_reimplemented_tickets_require_fresh_approval_and_future_en
                     ApprovalDecision::Approved,
                     Some(reopened_at),
                     Some(fresh_approved),
-                    vec![approver(REQUESTER_ID, "Alice Chen", ApprovalDecision::Approved)],
+                    vec![approver(
+                        REQUESTER_ID,
+                        "Alice Chen",
+                        ApprovalDecision::Approved,
+                    )],
                 )],
             )],
         },
@@ -3013,7 +3020,11 @@ async fn reopened_and_reimplemented_tickets_require_fresh_approval_and_future_en
                         ApprovalDecision::Approved,
                         Some(stale_approved - ChronoDuration::hours(1)),
                         Some(stale_approved),
-                        vec![approver(APPROVER_ID, "Priya Shah", ApprovalDecision::Approved)],
+                        vec![approver(
+                            APPROVER_ID,
+                            "Priya Shah",
+                            ApprovalDecision::Approved,
+                        )],
                     ),
                     approval_rec(
                         "fresh",
@@ -3021,7 +3032,11 @@ async fn reopened_and_reimplemented_tickets_require_fresh_approval_and_future_en
                         ApprovalDecision::Approved,
                         Some(reopened_at),
                         Some(fresh_approved),
-                        vec![approver(APPROVER_ID, "Priya Shah", ApprovalDecision::Approved)],
+                        vec![approver(
+                            APPROVER_ID,
+                            "Priya Shah",
+                            ApprovalDecision::Approved,
+                        )],
                     ),
                 ],
             )],
@@ -3070,7 +3085,11 @@ async fn reopened_and_reimplemented_tickets_require_fresh_approval_and_future_en
                         ApprovalDecision::Approved,
                         Some(pre_window_approved - ChronoDuration::hours(1)),
                         Some(pre_window_approved),
-                        vec![approver(APPROVER_ID, "Priya Shah", ApprovalDecision::Approved)],
+                        vec![approver(
+                            APPROVER_ID,
+                            "Priya Shah",
+                            ApprovalDecision::Approved,
+                        )],
                     )],
                 },
                 remote_links: RemoteLinksFetch::Ok { links: Vec::new() },
@@ -3124,7 +3143,9 @@ async fn reopened_and_reimplemented_tickets_require_fresh_approval_and_future_en
                         },
                     ],
                 },
-                approvals: ApprovalFetch::Ok { records: Vec::new() },
+                approvals: ApprovalFetch::Ok {
+                    records: Vec::new(),
+                },
                 remote_links: RemoteLinksFetch::Ok { links: Vec::new() },
             }],
         },
@@ -3334,7 +3355,10 @@ async fn jira_software_workflow_transitions_mixed_sites_and_project_type_rules()
         let col = observe(&cfg_sw, &s, super::deadline()).await;
         assert_eq!(fake_sw.hits("approval:ENG-101:0"), 0);
         assert_eq!(col.health.state, HealthState::Verified);
-        assert_eq!(col.receipt.assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(
+            col.receipt.assessment.outcome,
+            Outcome::InsufficientEvidence
+        );
         assert_eq!(
             col.receipt.assessment.coverage_reasons,
             vec![CoverageReason::SettingNotSet]
@@ -3669,7 +3693,10 @@ async fn jira_software_workflow_transitions_mixed_sites_and_project_type_rules()
             &jsm_with_approved,
         );
         assert_eq!(r.assessment.outcome, expected_outcome, "{label}");
-        assert_eq!(r.assessment.tickets[0].standing, expected_standing, "{label}");
+        assert_eq!(
+            r.assessment.tickets[0].standing, expected_standing,
+            "{label}"
+        );
         assert_eq!(
             r.assessment.tickets[0].approval_rule,
             Some(ApprovalRule::JsmApprovalRecord),
@@ -4064,7 +4091,10 @@ async fn remotelink_404_fails_closed_and_degrades_health() {
 
     assert_eq!(col.health.state, HealthState::Degraded);
     assert_eq!(col.health.reason, Some(CoverageReason::SourceUnavailable));
-    assert_eq!(col.receipt.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        col.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
     assert_eq!(col.receipt.assessment.coverage, CoverageState::Partial);
     assert_eq!(
         col.receipt.assessment.coverage_reasons,
@@ -4157,7 +4187,10 @@ async fn remotelink_disabled_issue_linking_and_proven_scope_invariant() {
             }),
         )],
     );
-    fake_dis.set_remote_links("CHG-72", vec![Page::status(StatusCode::INTERNAL_SERVER_ERROR)]);
+    fake_dis.set_remote_links(
+        "CHG-72",
+        vec![Page::status(StatusCode::INTERNAL_SERVER_ERROR)],
+    );
     let cfg_dis = Config::fixture(
         "northwind",
         fake_dis.origin.clone(),
@@ -4173,7 +4206,10 @@ async fn remotelink_disabled_issue_linking_and_proven_scope_invariant() {
     assert_eq!(col_dis.receipt.assessment.outcome, Outcome::Passed);
     assert!(col_dis.receipt.inputs.missing_scopes.is_empty());
     assert!(col_dis.receipt.assessment.issue_linking_disabled);
-    assert_eq!(col_dis.receipt.replay().unwrap(), col_dis.receipt.assessment);
+    assert_eq!(
+        col_dis.receipt.replay().unwrap(),
+        col_dis.receipt.assessment
+    );
     let res_dis = rules::result(
         "northwind",
         cfg_dis.cloud_id(),
@@ -4334,7 +4370,14 @@ async fn remotelink_disabled_issue_linking_and_proven_scope_invariant() {
             Some(true),
         ))],
     );
-    let cfg_sd = Config::fixture("northwind", fake_sd.origin.clone(), CLOUD_ID, path, None, None);
+    let cfg_sd = Config::fixture(
+        "northwind",
+        fake_sd.origin.clone(),
+        CLOUD_ID,
+        path,
+        None,
+        None,
+    );
     let col_sd = observe(&cfg_sd, &settings, super::deadline()).await;
     assert_eq!(
         col_sd.receipt.assessment.outcome,

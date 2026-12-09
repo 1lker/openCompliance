@@ -346,10 +346,7 @@ async fn end_to_end_jira_fixtures_pass_fail_insufficient_replay_and_cover() {
         starter_ids.contains(&"non-code-change-management"),
         "{starter_ids:?}"
     );
-    assert!(
-        !starter_ids.contains(&"access-requests"),
-        "{starter_ids:?}"
-    );
+    assert!(!starter_ids.contains(&"access-requests"), "{starter_ids:?}");
     let iso_requirements: Vec<&str> = catalog_detail["entry"]["requirements"]
         .as_array()
         .unwrap()

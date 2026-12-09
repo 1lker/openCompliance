@@ -81540,6 +81540,14 @@
         },
         "additionalProperties": false
       },
+      "JiraApprovalRule": {
+        "type": "string",
+        "description": "Which approval rule evaluated a sampled Jira ticket, determined by its project's\n`projectTypeKey` (`service_desk` vs other Jira project types).",
+        "enum": [
+          "jsm_approval_record",
+          "workflow_status_transition"
+        ]
+      },
       "JiraAssessment": {
         "type": "object",
         "description": "Full assessment stored in the receipt and returned on the Jira connection view.",
@@ -81576,6 +81584,10 @@
             "items": {
               "$ref": "#/components/schemas/ConnectorCoverageReason"
             }
+          },
+          "issueLinkingDisabled": {
+            "type": "boolean",
+            "description": "True when Jira Cloud returned HTTP 403 on `/remotelink` because global Issue Linking is\ndisabled on the site."
           },
           "missingParameters": {
             "type": "array",
@@ -81784,10 +81796,21 @@
         "required": [
           "projectKeys",
           "issueTypes",
+          "approvedStatuses",
           "implementedStatuses",
           "lookbackDays"
         ],
         "properties": {
+          "approvedStatuses": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Normalized lowercase approved workflow statuses for non-Service Management projects\n(`None` while unset; must be disjoint from `implemented_statuses`)."
+          },
           "implementedStatuses": {
             "type": [
               "array",
@@ -82008,6 +82031,7 @@
           "issueType",
           "title",
           "currentStatus",
+          "approvalRule",
           "requester",
           "approver",
           "approvalAt",
@@ -82024,6 +82048,16 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "approvalRule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JiraApprovalRule"
+              }
+            ]
           },
           "approver": {
             "oneOf": [
@@ -82103,7 +82137,8 @@
           "unreadable_history",
           "unreadable_approval",
           "missing_requester",
-          "approver_identity_missing"
+          "approver_identity_missing",
+          "setting_not_set"
         ]
       },
       "JumpcloudAdministrator": {

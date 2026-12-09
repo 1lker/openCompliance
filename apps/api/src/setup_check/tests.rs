@@ -1307,10 +1307,12 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
         };
         assert_eq!(find(&with_other), find(&without));
     }
-    assert!(!with_other.probes.iter().any(|probe| matches!(
-        probe.id,
-        ProbeId::JiraWorkspace | ProbeId::LinearWorkspace
-    )));
+    assert!(
+        !with_other
+            .probes
+            .iter()
+            .any(|probe| matches!(probe.id, ProbeId::JiraWorkspace | ProbeId::LinearWorkspace))
+    );
     let other_serialized = serde_json::to_value(&with_other).unwrap().to_string();
     assert!(!other_serialized.contains(&other_workspace));
     assert!(!other_serialized.contains(jira_secret));
@@ -1322,7 +1324,10 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
         panic!("the operator reads the setup check");
     };
     let own_json = serde_json::to_value(&with_own).unwrap();
-    assert_eq!(status_of(&own_json, "jira_connection"), ("ok", "configured"));
+    assert_eq!(
+        status_of(&own_json, "jira_connection"),
+        ("ok", "configured")
+    );
     assert_eq!(
         status_of(&own_json, "jira_workspace"),
         ("ok", "workspace_exists")
@@ -1356,10 +1361,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
         .iter()
         .find(|probe| probe["id"] == "linear_connection")
         .unwrap();
-    let hint = linear_probe["hint"]
-        .as_str()
-        .unwrap()
-        .to_ascii_lowercase();
+    let hint = linear_probe["hint"].as_str().unwrap().to_ascii_lowercase();
     assert!(
         !hint.contains("read/write") && !hint.contains("read-write"),
         "personal_api_key_rejected hint must not claim read/write access: {hint}"
