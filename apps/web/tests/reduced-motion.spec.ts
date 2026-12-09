@@ -206,7 +206,7 @@ test("stops Spinner animation completely when prefers-reduced-motion: reduce is 
   await page.route("**/api/session", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
   await page.route("**/api/authentication", async (route) => {
     await pendingAuth;
-    await route.fulfill({ json: { oidc: false } });
+    await route.fulfill({ json: { oidc: false } }).catch(() => undefined);
   });
 
   try {
@@ -310,12 +310,22 @@ test("keeps loading skeletons static under prefers-reduced-motion: reduce", asyn
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(/\/api\/controls(?:\?|$)/, async (route) => {
     await pendingControls;
-    await route.fulfill({ json: { access: operator, controls: [sampleControl], nextBefore: null, hasMore: false, owners: [priya] } });
+    await route.fulfill({
+      json: { access: operator, controls: [sampleControl], nextBefore: null, hasMore: false, owners: [priya] },
+    }).catch(() => undefined);
   });
 
   try {
     await page.goto("/controls");
-    await expect(page.locator('[aria-busy="true"] .astryx-skeleton').first()).toBeVisible();
+    await expect(page.getByRole("status", { name: "Loading controls", exact: true })).toBeAttached();
+    await expect.poll(async () =>
+      page.locator('[aria-busy="true"] .astryx-skeleton').evaluateAll((elements) =>
+        elements.filter((element) => {
+          const rect = element.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0;
+        }).length,
+      ),
+    ).toBeGreaterThan(0);
     await expectNoMotion(page);
   } finally {
     releaseControls();
