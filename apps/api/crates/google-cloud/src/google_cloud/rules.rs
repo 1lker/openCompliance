@@ -82,7 +82,7 @@ pub const ORGANIZATION_POLICY_PERMISSION: &str = "resourcemanager.organizations.
 /// Opt-in Cloud Logging entry read permission: probed only when `app_control_log_window_hours`
 /// is set on `google-cloud.cloud-logging-app-control-events`'s Settings page, and missing it makes
 /// only that test insufficient evidence without degrading connector health.
-pub const LOG_ENTRIES_PERMISSION: &str = "logging.logEntries.list";
+pub(crate) const LOG_ENTRIES_PERMISSION: &str = "logging.logEntries.list";
 
 pub const BASIC_ROLES: RuleIdentity = rule(
     "google-cloud.iam-basic-roles-not-used",
@@ -205,7 +205,7 @@ pub fn is_inherited(permission: &str) -> bool {
 
 /// Whether a permission is opt-in (excluded from default Verify checks and never degrades
 /// connector health when missing).
-pub fn is_opt_in(permission: &str) -> bool {
+pub(crate) fn is_opt_in(permission: &str) -> bool {
     permission == LOG_ENTRIES_PERMISSION
 }
 

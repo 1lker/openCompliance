@@ -28,7 +28,7 @@ use self::{
 };
 use crate::{
     access,
-    config::setting,
+    config::{invalid_setting, setting},
     connector_contract::{
         CheckResult, CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
@@ -70,10 +70,6 @@ impl fmt::Debug for Config {
             .field("server_host", &self.server_host)
             .finish_non_exhaustive()
     }
-}
-
-fn invalid(key: &str, problem: &str) -> io::Error {
-    io::Error::other(format!("{key} {problem}"))
 }
 
 /// Validates a production Jamf Pro server base URL: strict `https://` origin with a DNS hostname
@@ -150,12 +146,14 @@ impl Config {
         }
         let workspace = read(WORKSPACE)
             .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
-            .ok_or_else(|| invalid(WORKSPACE, "must name the workspace that owns the connector"))?;
+            .ok_or_else(|| {
+                invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
+            })?;
         let origin = read(SERVER_URL)
             .as_deref()
             .and_then(server_origin)
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     SERVER_URL,
                     "must be the Jamf Pro server's https:// hostname with no path",
                 )
@@ -163,13 +161,13 @@ impl Config {
         let client_id = read(CLIENT_ID)
             .map(|id| id.trim().to_owned())
             .filter(|id| valid_client_id(id))
-            .ok_or_else(|| invalid(CLIENT_ID, "must be the Jamf Pro API client ID"))?;
+            .ok_or_else(|| invalid_setting(CLIENT_ID, "must be the Jamf Pro API client ID"))?;
         let secret_file = read(CLIENT_SECRET_FILE)
             .map(|file| file.trim().to_owned())
             .filter(|file| !file.is_empty())
             .map(PathBuf::from)
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     CLIENT_SECRET_FILE,
                     "must name the Jamf Pro client secret file on the server",
                 )

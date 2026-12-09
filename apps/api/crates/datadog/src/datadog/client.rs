@@ -12,7 +12,7 @@ use std::{
     time::Duration,
 };
 
-use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
+use chrono::Utc;
 use open_compliance_core::evidence_store::MAX_OBJECT_BYTES;
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{
@@ -26,9 +26,11 @@ use url::Url;
 
 use super::rules::{ArchiveState, LogArchive, LogIndex, Monitor, SecurityRule, SourceError};
 
+pub(crate) use open_compliance_connectors::http::retry_after;
+
 /// Official Datadog sites, site labels, and API origins verified from
 /// `https://docs.datadoghq.com/getting_started/site.md` (read 2026-12-08).
-pub const OFFICIAL_SITES: [(&str, &str, &str); 9] = [
+pub(crate) const OFFICIAL_SITES: [(&str, &str, &str); 9] = [
     ("datadoghq.com", "US1", "https://api.datadoghq.com"),
     ("us3.datadoghq.com", "US3", "https://api.us3.datadoghq.com"),
     ("us5.datadoghq.com", "US5", "https://api.us5.datadoghq.com"),
@@ -83,7 +85,7 @@ const MAX_SAFE_JSON_INTEGER: i64 = (1i64 << 53) - 1;
 ///
 /// Rejects arbitrary hosts, schemes, paths, queries, fragments, ports, or userinfo so API keys
 /// and Application keys can never be sent to an untrusted origin.
-pub fn parse_site(value: &str) -> Option<(&'static str, &'static str, Url)> {
+pub(crate) fn parse_site(value: &str) -> Option<(&'static str, &'static str, Url)> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
         return None;
@@ -97,7 +99,7 @@ pub fn parse_site(value: &str) -> Option<(&'static str, &'static str, Url)> {
 
 /// Returns the human-readable Datadog site label (such as `US1` or `EU1`) for an official site
 /// parameter.
-pub fn site_label(site: &str) -> Option<&'static str> {
+pub(crate) fn site_label(site: &str) -> Option<&'static str> {
     let trimmed = site.trim();
     OFFICIAL_SITES
         .iter()
@@ -350,32 +352,6 @@ struct RawMonitor {
 struct RawMonitorOptions {
     #[serde(default)]
     silenced: Option<HashMap<String, Option<i64>>>,
-}
-
-/// Parses a `Retry-After` header value: delay-seconds or an RFC 9110 HTTP-date. A date already in
-/// the past returns `Some(Duration::ZERO)`. Returns `None` if neither format matches.
-pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
-    let value = value.trim();
-    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return value.parse::<u64>().ok().map(Duration::from_secs);
-    }
-    let at = http_date(value, now)?;
-    Some((at - now).to_std().unwrap_or(Duration::ZERO))
-}
-
-fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
-        return Some(at.and_utc());
-    }
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
-        return Some(at.and_utc());
-    }
-    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
-    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
-    if year > now.year() + 50 {
-        year -= 100;
-    }
-    at.with_year(year).map(|at| at.and_utc())
 }
 
 fn rate_limit_reset(headers: &HeaderMap) -> Option<Duration> {

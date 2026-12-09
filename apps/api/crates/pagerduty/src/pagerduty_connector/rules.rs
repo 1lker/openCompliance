@@ -28,6 +28,7 @@ use crate::{
         catalog::{CatalogRule, RuleVersion},
         health::{HealthChange, HealthState},
         portable::{self, Judge, Judged},
+        rebuilt_coverage,
     },
     test_settings::{
         self, Bounds, Control, Fixed, Kind, Parameter, ParameterInput, RuleParameterInput,
@@ -40,24 +41,26 @@ pub const COLLECTOR_VERSION: &str = "pagerduty-collector@1";
 
 /// Documented default lookback window for `GET /incidents` (1 month = 30 days; maximum 6 months =
 /// 180 days). Reference: <https://docs.pagerduty.com/developer/api/reference>
-pub const DEFAULT_INCIDENT_LOOKBACK_DAYS: u16 = 30;
-pub const MIN_INCIDENT_LOOKBACK_DAYS: u16 = 1;
-pub const MAX_INCIDENT_LOOKBACK_DAYS: u16 = 180;
+pub(crate) const DEFAULT_INCIDENT_LOOKBACK_DAYS: u16 = 30;
+pub(crate) const MIN_INCIDENT_LOOKBACK_DAYS: u16 = 1;
+pub(crate) const MAX_INCIDENT_LOOKBACK_DAYS: u16 = 180;
 
-pub const SERVICE_ONCALL_COVERAGE_ID: &str = "pagerduty-service-oncall-coverage";
-pub const SERVICE_ONCALL_COVERAGE_VERSION: &str = "pagerduty-service-oncall-coverage@1";
+pub(crate) const SERVICE_ONCALL_COVERAGE_ID: &str = "pagerduty-service-oncall-coverage";
+pub(crate) const SERVICE_ONCALL_COVERAGE_VERSION: &str = "pagerduty-service-oncall-coverage@1";
 
-pub const INCIDENT_TIMINGS_ID: &str = "pagerduty-incident-acknowledgement-and-resolution";
-pub const INCIDENT_TIMINGS_VERSION: &str = "pagerduty-incident-acknowledgement-and-resolution@1";
+pub(crate) const INCIDENT_TIMINGS_ID: &str = "pagerduty-incident-acknowledgement-and-resolution";
+pub(crate) const INCIDENT_TIMINGS_VERSION: &str =
+    "pagerduty-incident-acknowledgement-and-resolution@1";
 
-pub const POST_INCIDENT_REVIEWS_ID: &str = "pagerduty-post-incident-reviews-completed";
-pub const POST_INCIDENT_REVIEWS_VERSION: &str = "pagerduty-post-incident-reviews-completed@1";
+pub(crate) const POST_INCIDENT_REVIEWS_ID: &str = "pagerduty-post-incident-reviews-completed";
+pub(crate) const POST_INCIDENT_REVIEWS_VERSION: &str =
+    "pagerduty-post-incident-reviews-completed@1";
 
-pub const AUDIT_TRAIL_ID: &str = "pagerduty-audit-trail-available";
-pub const AUDIT_TRAIL_VERSION: &str = "pagerduty-audit-trail-available@1";
+pub(crate) const AUDIT_TRAIL_ID: &str = "pagerduty-audit-trail-available";
+pub(crate) const AUDIT_TRAIL_VERSION: &str = "pagerduty-audit-trail-available@1";
 
 /// Read-only PagerDuty scopes needed by Rule 1 (`pagerduty-service-oncall-coverage`).
-pub const SERVICE_ONCALL_SCOPES: [&str; 5] = [
+pub(crate) const SERVICE_ONCALL_SCOPES: [&str; 5] = [
     SCOPE_SERVICES,
     SCOPE_ESCALATION_POLICIES,
     SCOPE_SCHEDULES,
@@ -67,13 +70,14 @@ pub const SERVICE_ONCALL_SCOPES: [&str; 5] = [
 
 /// Read-only PagerDuty scope needed by Rule 2
 /// (`pagerduty-incident-acknowledgement-and-resolution`).
-pub const INCIDENT_TIMINGS_SCOPES: [&str; 1] = [SCOPE_INCIDENTS];
+pub(crate) const INCIDENT_TIMINGS_SCOPES: [&str; 1] = [SCOPE_INCIDENTS];
 
 /// Read-only PagerDuty scopes needed by Rule 3 (`pagerduty-post-incident-reviews-completed`).
-pub const POST_INCIDENT_REVIEWS_SCOPES: [&str; 2] = [SCOPE_INCIDENTS, SCOPE_INCIDENT_REVIEWS];
+pub(crate) const POST_INCIDENT_REVIEWS_SCOPES: [&str; 2] =
+    [SCOPE_INCIDENTS, SCOPE_INCIDENT_REVIEWS];
 
 /// Read-only PagerDuty scope needed by Rule 4 (`pagerduty-audit-trail-available`).
-pub const AUDIT_TRAIL_SCOPES: [&str; 1] = [SCOPE_AUDIT_RECORDS];
+pub(crate) const AUDIT_TRAIL_SCOPES: [&str; 1] = [SCOPE_AUDIT_RECORDS];
 
 pub const SERVICE_ONCALL_COVERAGE: RuleIdentity = RuleIdentity {
     id: SERVICE_ONCALL_COVERAGE_ID,
@@ -436,7 +440,7 @@ impl Outcome {
 
 /// Normalizes operator-configured PagerDuty priority names identically on store and offline
 /// replay: trimmed, lowercased, blank entries removed, deduplicated, and sorted.
-pub fn normalize_priority_names(names: &[String]) -> Vec<String> {
+pub(crate) fn normalize_priority_names(names: &[String]) -> Vec<String> {
     names
         .iter()
         .map(|name| name.trim().to_ascii_lowercase())
@@ -1289,15 +1293,6 @@ pub fn evaluate_service_coverage(
             failing_services,
         },
     )
-}
-
-fn rebuilt_coverage(state: CoverageState, reasons: &[CoverageReason]) -> Coverage {
-    let observed_any = state == CoverageState::Partial;
-    reasons
-        .iter()
-        .fold(Coverage::complete(), |coverage, reason| {
-            coverage.and(observed_any, *reason)
-        })
 }
 
 fn service_error_detail(inputs: &Inputs) -> String {

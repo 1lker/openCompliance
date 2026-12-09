@@ -7,7 +7,7 @@
 
 use std::{collections::BTreeSet, fmt, time::Duration};
 
-use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
+use chrono::{DateTime, Utc};
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Deserializer};
@@ -19,6 +19,8 @@ use super::rules::{
     NetworkRestrictions, OrgMember, Organization, PhysicalBackupData, Project,
     SecurityAdvisorReport, SourceError, SslEnforcement, StorageBucket,
 };
+
+pub(crate) use open_compliance_connectors::http::retry_after;
 
 /// The production Supabase Management API origin.
 pub const API_ORIGIN: &str = "https://api.supabase.com";
@@ -66,16 +68,6 @@ pub(crate) fn valid_path_segment(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
 }
 
-/// Parses an RFC 9110 Retry-After value (delay-seconds or HTTP-date).
-pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
-    let value = value.trim();
-    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return value.parse::<u64>().ok().map(Duration::from_secs);
-    }
-    let at = http_date(value, now)?;
-    Some((at - now).to_std().unwrap_or(Duration::ZERO))
-}
-
 /// Parses an `X-RateLimit-Reset` header value: seconds remaining until reset (per
 /// https://supabase.com/docs/reference/api/introduction), Unix epoch seconds (when >= 1_000_000_000),
 /// or HTTP-date via [`retry_after`].
@@ -91,21 +83,6 @@ pub(crate) fn rate_limit_reset(value: &str, now: DateTime<Utc>) -> Option<Durati
         return Some(Duration::from_secs(number));
     }
     retry_after(value, now)
-}
-
-fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
-        return Some(at.and_utc());
-    }
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
-        return Some(at.and_utc());
-    }
-    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
-    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
-    if year > now.year() + 50 {
-        year -= 100;
-    }
-    at.with_year(year).map(|at| at.and_utc())
 }
 
 /// Decodes an optional JSON array where both omitted keys and explicit `null` map to an empty `Vec`.

@@ -355,6 +355,25 @@ pub fn settle(coverage: &Coverage, evaluated: Outcome) -> Outcome {
     }
 }
 
+/// Rebuilds a [`Coverage`] value from its recorded [`CoverageState`] and [`CoverageReason`] list.
+pub fn rebuilt_coverage(state: CoverageState, reasons: &[CoverageReason]) -> Coverage {
+    let observed_any = state == CoverageState::Partial;
+    reasons
+        .iter()
+        .fold(Coverage::complete(), |coverage, reason| {
+            coverage.and(observed_any, *reason)
+        })
+}
+
+/// Formats an optional UTC timestamp for rule observations (`"%-d %b %Y, %H:%M UTC"`),
+/// returning `absent` when the timestamp is missing.
+pub fn format_when(value: Option<DateTime<Utc>>, absent: &str) -> String {
+    value.map_or_else(
+        || absent.to_owned(),
+        |value| value.format("%-d %b %Y, %H:%M UTC").to_string(),
+    )
+}
+
 /// A normalized fact with its source reference and observation time.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -790,5 +809,38 @@ mod tests {
             undecided_first.check_id().unwrap(),
             undecided_last.check_id().unwrap()
         );
+    }
+
+    #[test]
+    fn format_when_and_rebuilt_coverage_preserve_observation_and_coverage_semantics() {
+        assert_eq!(format_when(None, "never"), "never");
+        assert_eq!(
+            format_when(None, "none in last 120 days"),
+            "none in last 120 days"
+        );
+        assert_eq!(
+            format_when(Some(timestamp()), "never"),
+            "6 Dec 2026, 10:00 UTC"
+        );
+
+        assert_eq!(
+            rebuilt_coverage(CoverageState::Complete, &[]),
+            Coverage::complete()
+        );
+        let partial = rebuilt_coverage(
+            CoverageState::Partial,
+            &[CoverageReason::RateLimit, CoverageReason::PaginationGap],
+        );
+        assert_eq!(partial.state(), CoverageState::Partial);
+        assert_eq!(
+            partial.reasons(),
+            &[CoverageReason::PaginationGap, CoverageReason::RateLimit]
+        );
+        let unknown = rebuilt_coverage(
+            CoverageState::Unknown,
+            &[CoverageReason::MissingPermission],
+        );
+        assert_eq!(unknown.state(), CoverageState::Unknown);
+        assert_eq!(unknown.reasons(), &[CoverageReason::MissingPermission]);
     }
 }

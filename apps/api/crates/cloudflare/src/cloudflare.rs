@@ -27,7 +27,7 @@ use self::{
 };
 use crate::{
     access,
-    config::setting,
+    config::{invalid_setting, setting},
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
@@ -80,10 +80,6 @@ impl fmt::Debug for Config {
     }
 }
 
-fn invalid(key: &str, problem: &str) -> io::Error {
-    io::Error::other(format!("{key} {problem}"))
-}
-
 impl Config {
     /// Every Cloudflare setting name, as startup and setup checks inspect them.
     pub const SETTINGS: [&'static str; 3] = SETTINGS;
@@ -129,12 +125,14 @@ impl Config {
         }
         let workspace = read(WORKSPACE)
             .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
-            .ok_or_else(|| invalid(WORKSPACE, "must name the workspace that owns the connector"))?;
+            .ok_or_else(|| {
+                invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
+            })?;
         let account_id = read(ACCOUNT_ID)
             .map(|id| id.trim().to_owned())
             .filter(|id| valid_account_id(id))
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     ACCOUNT_ID,
                     "must be a valid Cloudflare account ID (32-char hex or alphanumeric/-/_ up to 64 chars)",
                 )
@@ -144,7 +142,7 @@ impl Config {
             .filter(|file| !file.is_empty())
             .map(PathBuf::from)
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     TOKEN_FILE,
                     "must name the Cloudflare Account API Token file on the server",
                 )

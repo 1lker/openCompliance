@@ -22,9 +22,10 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
+        format_when,
         health::{HealthChange, HealthState},
         portable::{self, Judge, Judged},
-        settle,
+        rebuilt_coverage, settle,
     },
     limits,
     test_settings::{
@@ -37,11 +38,11 @@ use crate::{
 pub const SCHEMA_VERSION: u32 = 1;
 
 /// Read issues, status changelogs, and remote pull request links in Jira Cloud.
-pub const WORK_SCOPE: &str = "read:jira-work";
+pub(crate) const WORK_SCOPE: &str = "read:jira-work";
 /// Read Jira Service Management approval records on customer requests.
-pub const SERVICEDESK_SCOPE: &str = "read:servicedesk-request";
+pub(crate) const SERVICEDESK_SCOPE: &str = "read:servicedesk-request";
 /// Read requester and approver account identities (`accountId`, `displayName`).
-pub const USER_SCOPE: &str = "read:jira-user";
+pub(crate) const USER_SCOPE: &str = "read:jira-user";
 /// Every Atlassian scope the connector uses; strictly read-only.
 pub const SCOPES: [&str; 3] = [WORK_SCOPE, SERVICEDESK_SCOPE, USER_SCOPE];
 
@@ -76,7 +77,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
 
 /// Validates a Jira project key: starts with an ASCII letter followed by ASCII letters, digits, or
 /// underscores, bounded by `limits::EXTERNAL_CODE_MAX` (64).
-pub fn valid_project_key(value: &str) -> bool {
+pub(crate) fn valid_project_key(value: &str) -> bool {
     let trimmed = value.trim();
     let bytes = trimmed.as_bytes();
     !bytes.is_empty()
@@ -101,7 +102,7 @@ pub const PROJECT_KEYS: Parameter = Parameter {
 
 /// Validates a Jira issue type or workflow status name: admits non-empty printable names without
 /// control characters or Unicode line/paragraph separators (`U+2028`, `U+2029`).
-pub fn valid_jira_name(value: &str) -> bool {
+pub(crate) fn valid_jira_name(value: &str) -> bool {
     let trimmed = value.trim();
     !trimmed.is_empty()
         && test_settings::any_name(value)
@@ -2343,23 +2344,6 @@ fn judge_tickets(judged: &Judged<'_>) -> Option<ContractOutcome> {
     inputs.outcome(&parameters)
 }
 
-fn rebuilt_coverage(assessment: &Assessment) -> Coverage {
-    let observed_any = assessment.coverage == CoverageState::Partial;
-    assessment
-        .coverage_reasons
-        .iter()
-        .fold(Coverage::complete(), |coverage, reason| {
-            coverage.and(observed_any, *reason)
-        })
-}
-
-fn when(value: Option<DateTime<Utc>>) -> String {
-    value.map_or_else(
-        || "none".to_owned(),
-        |value| value.format("%-d %b %Y, %H:%M UTC").to_string(),
-    )
-}
-
 fn actor_text(actor: Option<&Actor>) -> String {
     match actor {
         Some(actor) => match actor
@@ -2424,8 +2408,8 @@ fn ticket_observation(
             "{rule_text}; requester {}; approver {}; approved {}; implemented {}; {} status transitions; linked PRs: {pr_text}. {}",
             actor_text(ticket.requester.as_ref()),
             actor_text(ticket.approver.as_ref()),
-            when(ticket.approval_at),
-            when(ticket.implemented_at),
+            format_when(ticket.approval_at, "none"),
+            format_when(ticket.implemented_at, "none"),
             ticket.transitions.len(),
             ticket.reason,
         ),
@@ -2658,7 +2642,7 @@ pub fn result(
                     started_at,
                     finished_at,
                 },
-                coverage: rebuilt_coverage(assessment),
+                coverage: rebuilt_coverage(assessment.coverage, &assessment.coverage_reasons),
             },
             assessment.outcome.contract(),
             observations,

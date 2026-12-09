@@ -13,7 +13,8 @@ use std::{
     time::Duration,
 };
 
-use chrono::{DateTime, Datelike, NaiveDateTime, SecondsFormat, Utc};
+use chrono::{DateTime, SecondsFormat, Utc};
+use open_compliance_connectors::http::retry_after;
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{Client, Response, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, de::DeserializeOwned};
@@ -153,7 +154,7 @@ pub(crate) const QUERY_ISSUE_ATTACHMENTS: &str = r#"query TicketingIssueAttachme
 
 /// Validates and canonicalizes a Linear organization `urlKey` slug: trimmed, lowercased ASCII
 /// `[a-z0-9-]`, length `1..=limits::ID_MAX` (64), no leading or trailing hyphen.
-pub fn parse_organization(value: &str) -> Option<String> {
+pub(crate) fn parse_organization(value: &str) -> Option<String> {
     let trimmed = value.trim();
     if trimmed.is_empty() || trimmed.len() > limits::ID_MAX {
         return None;
@@ -173,7 +174,7 @@ pub fn parse_organization(value: &str) -> Option<String> {
 /// `bitbucket`, `azure_devops`, case-insensitive) OR a pull/merge request URL path (`/pull/`,
 /// `/merge_requests/`, `/pull-requests/`, or `/pullrequest/`), and strips query strings and
 /// fragments.
-pub fn sanitize_attachment_pr_url(raw: &str, source_type: Option<&str>) -> Option<String> {
+pub(crate) fn sanitize_attachment_pr_url(raw: &str, source_type: Option<&str>) -> Option<String> {
     let mut url = Url::parse(raw.trim()).ok()?;
     if url.scheme() != "https"
         || !url.username().is_empty()
@@ -203,7 +204,7 @@ pub fn sanitize_attachment_pr_url(raw: &str, source_type: Option<&str>) -> Optio
 }
 
 /// Parses a Linear RFC 3339 timestamp string into UTC.
-pub fn parse_linear_timestamp(raw: &str) -> Option<DateTime<Utc>> {
+pub(crate) fn parse_linear_timestamp(raw: &str) -> Option<DateTime<Utc>> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return None;
@@ -709,31 +710,6 @@ fn append_attachments(entries: Vec<RawAttachment>, out: &mut BTreeMap<String, Op
             out.entry(clean_url).or_insert(title);
         }
     }
-}
-
-/// Parses a `Retry-After` header value: delay-seconds or an RFC 9110 HTTP-date.
-pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
-    let value = value.trim();
-    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return value.parse::<u64>().ok().map(Duration::from_secs);
-    }
-    let at = http_date(value, now)?;
-    Some((at - now).to_std().unwrap_or(Duration::ZERO))
-}
-
-fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
-        return Some(at.and_utc());
-    }
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
-        return Some(at.and_utc());
-    }
-    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
-    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
-    if year > now.year() + 50 {
-        year -= 100;
-    }
-    at.with_year(year).map(|at| at.and_utc())
 }
 
 /// Whether a Linear rate-limit bucket header indicates exhaustion (`<= 0`) or is absent.

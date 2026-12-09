@@ -30,7 +30,7 @@ pub const PAGE_LIMIT: u32 = 100;
 
 /// Classic pagination hard ceiling enforced by PagerDuty (`offset + limit <= 10,000`).
 /// Reference: <https://docs.pagerduty.com/developer/pagination>
-pub const CLASSIC_PAGINATION_MAX_RECORDS: u32 = 10_000;
+pub(crate) const CLASSIC_PAGINATION_MAX_RECORDS: u32 = 10_000;
 
 /// Required REST API v2 Accept header.
 const ACCEPT_V2: &str = "application/vnd.pagerduty+json;version=2";

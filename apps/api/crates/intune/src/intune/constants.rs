@@ -19,7 +19,7 @@ use utoipa::ToSchema;
 /// - <https://learn.microsoft.com/en-us/graph/api/intune-devices-manageddevice-list?view=graph-rest-1.0>
 /// - <https://learn.microsoft.com/en-us/graph/api/intune-devices-windowsprotectionstate-get?view=graph-rest-1.0>
 /// - <https://learn.microsoft.com/en-us/graph/permissions-reference>
-pub const MANAGED_DEVICES_READ: &str = "DeviceManagementManagedDevices.Read.All";
+pub(crate) const MANAGED_DEVICES_READ: &str = "DeviceManagementManagedDevices.Read.All";
 
 /// Read-only Microsoft Graph application permission for listing Intune device compliance policies,
 /// per-device compliance statuses, and per-setting compliance summaries. Never use `ReadWrite.All`.
@@ -29,7 +29,7 @@ pub const MANAGED_DEVICES_READ: &str = "DeviceManagementManagedDevices.Read.All"
 /// - <https://learn.microsoft.com/en-us/graph/api/intune-deviceconfig-devicecompliancedevicestatus-list?view=graph-rest-1.0>
 /// - <https://learn.microsoft.com/en-us/graph/api/intune-deviceconfig-settingstatedevicesummary-list?view=graph-rest-1.0>
 /// - <https://learn.microsoft.com/en-us/graph/permissions-reference>
-pub const CONFIGURATION_READ: &str = "DeviceManagementConfiguration.Read.All";
+pub(crate) const CONFIGURATION_READ: &str = "DeviceManagementConfiguration.Read.All";
 
 /// Licence prerequisite stated on every Microsoft Graph Intune reference page (read 2026-12-04).
 /// Standalone Intune only; Configuration Manager hybrid deployments are not supported for MDM
@@ -76,7 +76,7 @@ pub(crate) const MAX_ID_LENGTH: usize = 128;
 
 /// Validates an Intune managed device or compliance policy identifier for operator settings and
 /// safe Graph path interpolation: non-empty, bounded, ASCII alphanumeric plus `-` and `_`.
-pub fn valid_intune_id(value: &str) -> bool {
+pub(crate) fn valid_intune_id(value: &str) -> bool {
     let trimmed = value.trim();
     (1..=MAX_ID_LENGTH).contains(&trimmed.len())
         && trimmed
@@ -117,7 +117,7 @@ impl OwnerType {
     }
 }
 
-pub fn valid_owner_type(raw: &str) -> bool {
+pub(crate) fn valid_owner_type(raw: &str) -> bool {
     OwnerType::parse(raw).is_some()
 }
 
@@ -230,7 +230,7 @@ pub enum GraphOs {
 ///   API calls stay on Graph `v1.0`):
 ///   <https://learn.microsoft.com/en-us/graph/api/resources/intune-shared-devicetype?view=graph-rest-beta>
 /// - <https://learn.microsoft.com/en-us/intune/fundamentals/ref-supported-platforms>
-pub fn classify_graph_os(raw: Option<&str>) -> GraphOs {
+pub(crate) fn classify_graph_os(raw: Option<&str>) -> GraphOs {
     let Some(raw) = raw.map(str::trim).filter(|value| !value.is_empty()) else {
         return GraphOs::Unknown;
     };
@@ -341,13 +341,13 @@ pub fn classify_graph_os(raw: Option<&str>) -> GraphOs {
     }
 }
 
-pub fn valid_platform_setting(raw: &str) -> bool {
+pub(crate) fn valid_platform_setting(raw: &str) -> bool {
     Platform::parse_setting(raw).is_some()
 }
 
 /// Whether a `managedDevice.managementAgent` string explicitly indicates a Configuration Manager
 /// (hybrid / SCCM) device rather than standalone Intune MDM. Standalone Intune only is in scope.
-pub fn is_config_manager_agent(agent: Option<&str>) -> bool {
+pub(crate) fn is_config_manager_agent(agent: Option<&str>) -> bool {
     let Some(agent) = agent.map(str::trim).filter(|value| !value.is_empty()) else {
         return false;
     };

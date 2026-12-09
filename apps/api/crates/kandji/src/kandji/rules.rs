@@ -18,16 +18,18 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
+        format_when,
         portable::{self, Judge, Judged},
+        rebuilt_coverage,
     },
     test_settings::{self, Kind, Parameter, RuleParameters, Settings},
 };
 
 /// Required Kandji (Iru) read-only token permission label for `GET /api/v1/prism/device_information`.
-pub const DEVICE_INFO_PERMISSION: &str = "Device information";
+pub(crate) const DEVICE_INFO_PERMISSION: &str = "Device information";
 
 /// Required Kandji (Iru) read-only token permission label for `GET /api/v1/prism/filevault`.
-pub const FILEVAULT_PERMISSION: &str = "FileVault";
+pub(crate) const FILEVAULT_PERMISSION: &str = "FileVault";
 
 /// Every read-only Kandji (Iru) permission requested by `kandji.filevault-enabled`.
 pub const PERMISSIONS: [&str; 2] = [DEVICE_INFO_PERMISSION, FILEVAULT_PERMISSION];
@@ -66,7 +68,7 @@ pub(crate) const SOURCE: &str = "Kandji (Iru) Prism API";
 pub(crate) const COLLECTOR_VERSION: &str = "kandji-collector@1";
 
 /// Parameter names reported in API assessments when unset.
-pub const EXCLUDED_BLUEPRINTS_PARAMETER: &str = "excludedBlueprintIds";
+pub(crate) const EXCLUDED_BLUEPRINTS_PARAMETER: &str = "excludedBlueprintIds";
 pub const CHECKIN_WINDOW_PARAMETER: &str = "maxDaysSinceLastCheckin";
 
 const MAX_BLUEPRINT_ID_LENGTH: usize = 128;
@@ -223,7 +225,7 @@ pub enum KandjiFamily {
 /// OS (written to `device_rosters` with its mapped `Platform`, out of scope for FileVault), Apple
 /// non-computer appliance (out of scope for FileVault and excluded from `device_rosters` so Apple
 /// TVs do not pollute `Platform::Other`), or unknown.
-pub fn classify_kandji_family(raw: Option<&str>) -> KandjiFamily {
+pub(crate) fn classify_kandji_family(raw: Option<&str>) -> KandjiFamily {
     let Some(trimmed) = raw.map(str::trim).filter(|value| !value.is_empty()) else {
         return KandjiFamily::Unknown;
     };
@@ -964,7 +966,7 @@ pub fn assess_filevault(inputs: &Inputs) -> FileVaultAssessment {
 }
 
 /// Whether `Device information` was granted during the run.
-pub fn device_info_permission_granted(inputs: &Inputs) -> Option<bool> {
+pub(crate) fn device_info_permission_granted(inputs: &Inputs) -> Option<bool> {
     match inputs.device_information_error {
         None => Some(true),
         Some(SourceError::PermissionDenied) => Some(false),
@@ -973,28 +975,12 @@ pub fn device_info_permission_granted(inputs: &Inputs) -> Option<bool> {
 }
 
 /// Whether `FileVault` was granted during the run.
-pub fn filevault_permission_granted(inputs: &Inputs) -> Option<bool> {
+pub(crate) fn filevault_permission_granted(inputs: &Inputs) -> Option<bool> {
     match inputs.filevault_error {
         None => Some(true),
         Some(SourceError::PermissionDenied) => Some(false),
         Some(_) => (!inputs.filevault.is_empty()).then_some(true),
     }
-}
-
-fn rebuilt_coverage(state: CoverageState, reasons: &[CoverageReason]) -> Coverage {
-    let observed_any = state == CoverageState::Partial;
-    reasons
-        .iter()
-        .fold(Coverage::complete(), |coverage, reason| {
-            coverage.and(observed_any, *reason)
-        })
-}
-
-fn when(value: Option<DateTime<Utc>>) -> String {
-    value.map_or_else(
-        || "never".to_owned(),
-        |value| value.format("%-d %b %Y, %H:%M UTC").to_string(),
-    )
 }
 
 fn bool_label(value: Option<bool>, yes: &'static str, no: &'static str) -> &'static str {
@@ -1017,7 +1003,7 @@ fn filevault_observation(
         computer.os_version.as_deref().unwrap_or("unknown"),
         bool_label(computer.filevault_enabled, "enabled", "disabled"),
         bool_label(computer.key_escrowed, "yes", "no"),
-        when(computer.last_checkin),
+        format_when(computer.last_checkin, "never"),
         computer.reason,
     );
     Observation {

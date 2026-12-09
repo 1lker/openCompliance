@@ -26,7 +26,7 @@ use self::{
 };
 use crate::{
     access,
-    config::setting,
+    config::{invalid_setting, setting},
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
@@ -67,10 +67,6 @@ impl fmt::Debug for Config {
             .field("org", &self.org)
             .finish_non_exhaustive()
     }
-}
-
-fn invalid(key: &str, problem: &str) -> io::Error {
-    io::Error::other(format!("{key} {problem}"))
 }
 
 /// The org's base URL, `https://` with a host and nothing after it.
@@ -128,21 +124,25 @@ impl Config {
         }
         let workspace = read(WORKSPACE)
             .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
-            .ok_or_else(|| invalid(WORKSPACE, "must name the workspace that owns the connector"))?;
+            .ok_or_else(|| {
+                invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
+            })?;
         let origin = read(ORG_URL)
             .as_deref()
             .and_then(org_origin)
-            .ok_or_else(|| invalid(ORG_URL, "must be the org's https:// address with no path"))?;
+            .ok_or_else(|| {
+                invalid_setting(ORG_URL, "must be the org's https:// address with no path")
+            })?;
         let client_id = read(CLIENT_ID)
             .map(|id| id.trim().to_owned())
             .filter(|id| collect::valid_okta_id(id))
-            .ok_or_else(|| invalid(CLIENT_ID, "must be the service app's client ID"))?;
+            .ok_or_else(|| invalid_setting(CLIENT_ID, "must be the service app's client ID"))?;
         let key_file = read(PRIVATE_KEY_FILE)
             .map(|file| file.trim().to_owned())
             .filter(|file| !file.is_empty())
             .map(PathBuf::from)
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     PRIVATE_KEY_FILE,
                     "must name the private key file on the server",
                 )
@@ -152,7 +152,9 @@ impl Config {
             Some(id) => Some(
                 Some(id.trim().to_owned())
                     .filter(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_graphic()))
-                    .ok_or_else(|| invalid(KEY_ID, "must be the key ID Okta shows for the key"))?,
+                    .ok_or_else(|| {
+                        invalid_setting(KEY_ID, "must be the key ID Okta shows for the key")
+                    })?,
             ),
         };
         let org = origin.host_str().unwrap_or_default().to_owned();

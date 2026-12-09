@@ -26,7 +26,7 @@ use self::{
 };
 use crate::{
     access,
-    config::setting,
+    config::{invalid_setting, setting},
     connector_contract::{
         CheckResult,
         health::{self, HealthChange},
@@ -97,10 +97,6 @@ impl fmt::Debug for Config {
     }
 }
 
-fn invalid(key: &str, problem: &str) -> io::Error {
-    io::Error::other(format!("{key} {problem}"))
-}
-
 fn build_credentials(
     client_id: Option<String>,
     secret_file: Option<String>,
@@ -110,19 +106,19 @@ fn build_credentials(
         let trimmed = value.trim();
         (!trimmed.is_empty())
             .then(|| PathBuf::from(trimmed))
-            .ok_or_else(|| invalid(key, "must name a file on the server"))
+            .ok_or_else(|| invalid_setting(key, "must name a file on the server"))
     };
     let client_id = client_id
         .map(|value| value.trim().to_ascii_lowercase())
         .filter(|value| valid_guid(value))
         .ok_or_else(|| {
-            invalid(
+            invalid_setting(
                 CLIENT_ID,
                 "must be the application (client) ID of the Entra app registration, a GUID",
             )
         })?;
     match (secret_file, certificate_file) {
-        (Some(_), Some(_)) => Err(invalid(
+        (Some(_), Some(_)) => Err(invalid_setting(
             CLIENT_SECRET_FILE,
             "and OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE are both set; set only one",
         )),
@@ -134,7 +130,7 @@ fn build_credentials(
             client_id,
             file: file(CLIENT_CERTIFICATE_FILE, certificate)?,
         }),
-        (None, None) => Err(invalid(
+        (None, None) => Err(invalid_setting(
             CLIENT_SECRET_FILE,
             "or OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE must name the app's credential file",
         )),
@@ -193,11 +189,15 @@ impl Config {
         }
         let workspace = read(WORKSPACE)
             .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
-            .ok_or_else(|| invalid(WORKSPACE, "must name the workspace that owns the connector"))?;
+            .ok_or_else(|| {
+                invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
+            })?;
         let tenant_id = read(TENANT_ID)
             .map(|value| value.trim().to_ascii_lowercase())
             .filter(|value| valid_guid(value))
-            .ok_or_else(|| invalid(TENANT_ID, "must be the Microsoft Entra tenant ID, a GUID"))?;
+            .ok_or_else(|| {
+                invalid_setting(TENANT_ID, "must be the Microsoft Entra tenant ID, a GUID")
+            })?;
         let credentials = build_credentials(
             read(CLIENT_ID),
             read(CLIENT_SECRET_FILE),

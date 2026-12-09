@@ -9,8 +9,9 @@
 
 use chrono::{DateTime, Utc};
 use hmac::{Hmac, Mac};
+use open_compliance_core::canonical_json::sha256_hex;
 use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
-use sha2::{Digest, Sha256};
+use sha2::Sha256;
 use url::Url;
 
 use super::DENIED;
@@ -97,12 +98,6 @@ fn hex_lower(bytes: &[u8]) -> String {
         out.push(HEX[usize::from(byte & 0x0f)] as char);
     }
     out
-}
-
-fn sha256_hex(data: &[u8]) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(data);
-    hex_lower(&hasher.finalize())
 }
 
 fn hmac_sha256(key: &[u8], data: &[u8]) -> Vec<u8> {

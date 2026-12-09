@@ -27,7 +27,7 @@ use self::{
 };
 use crate::{
     access,
-    config::setting,
+    config::{invalid_setting, setting},
     connector_contract::{
         CheckResult, Provider,
         health::{self, HealthChange, HealthState},
@@ -74,10 +74,6 @@ impl fmt::Debug for Config {
             .field("organization", &self.organization)
             .finish_non_exhaustive()
     }
-}
-
-fn invalid(key: &str, problem: &str) -> io::Error {
-    io::Error::other(format!("{key} {problem}"))
 }
 
 impl Config {
@@ -137,12 +133,14 @@ impl Config {
         }
         let workspace = read(WORKSPACE)
             .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
-            .ok_or_else(|| invalid(WORKSPACE, "must name the workspace that owns the connector"))?;
+            .ok_or_else(|| {
+                invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
+            })?;
         let organization = read(ORGANIZATION)
             .as_deref()
             .and_then(client::parse_organization)
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     ORGANIZATION,
                     "must be the Linear organization urlKey slug (lowercase ASCII letters, digits, and hyphens, max 64 characters)",
                 )
@@ -152,7 +150,7 @@ impl Config {
             .filter(|file| !file.is_empty())
             .map(PathBuf::from)
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     TOKEN_FILE,
                     "must name the Linear OAuth token file on the server",
                 )

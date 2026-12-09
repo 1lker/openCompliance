@@ -10,6 +10,7 @@ use std::{
 };
 
 use chrono::{NaiveDate, Utc};
+use open_compliance_connectors::http::retry_after;
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Serialize};
@@ -91,7 +92,7 @@ pub fn valid_subdomain(value: &str) -> Option<String> {
 }
 
 /// Production BambooHR origin for a validated company subdomain (`https://{subdomain}.bamboohr.com`).
-pub fn origin_for_subdomain(subdomain: &str) -> Option<Url> {
+pub(crate) fn origin_for_subdomain(subdomain: &str) -> Option<Url> {
     let normalized = valid_subdomain(subdomain)?;
     Url::parse(&format!("https://{normalized}.bamboohr.com")).ok()
 }
@@ -454,7 +455,7 @@ impl BambooHr {
                         .get(header::RETRY_AFTER)
                         .and_then(|value| value.to_str().ok())
                     {
-                        Some(raw) => match crate::rippling::client::retry_after(raw, Utc::now()) {
+                        Some(raw) => match retry_after(raw, Utc::now()) {
                             Some(delay) if !delay.is_zero() => delay,
                             Some(_) => self.backoff_unit * 2u32.pow(retries),
                             None => return Err(SourceError::RateLimited),

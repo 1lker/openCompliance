@@ -36,7 +36,7 @@ use crate::{
 };
 
 pub const COLLECTOR_VERSION: &str = "azure-devops-collector@1";
-pub const SOURCE_NAME: &str = "Azure DevOps Services REST API";
+pub(crate) const SOURCE_NAME: &str = "Azure DevOps Services REST API";
 
 // =============================================================================
 // Shared validation & normalization helpers
@@ -61,7 +61,7 @@ pub(crate) fn non_empty(value: Option<&str>) -> Option<&str> {
 /// Normalizes a branch name into a bounded Azure DevOps `refs/heads/...` ref name.
 /// Rejects empty values, bare `refs/` or `refs/heads/`, trailing `/`, `//`, `..`, whitespace,
 /// control characters, and refs exceeding [`MAX_REF_NAME_LEN`] bytes.
-pub fn normalize_ref_name(raw: &str) -> Option<String> {
+pub(crate) fn normalize_ref_name(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty()
         || trimmed
@@ -1527,7 +1527,7 @@ pub struct JudgedUsersLinked {
 /// `active`, `pending`, `expired`, and missing/unknown values are treated as active (fail-closed);
 /// only `disabled`, `deleted`, `pendingDisabled`, and `none` are excluded.
 /// https://learn.microsoft.com/en-us/rest/api/azure/devops/memberentitlementmanagement/user-entitlements/search-user-entitlements?view=azure-devops-rest-7.1
-pub fn user_is_active(status: Option<&str>) -> bool {
+pub(crate) fn user_is_active(status: Option<&str>) -> bool {
     !matches!(
         status.map(|s| s.trim().to_ascii_lowercase()).as_deref(),
         Some("disabled" | "deleted" | "pendingdisabled" | "none")

@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
+use chrono::{DateTime, Utc};
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Deserializer};
@@ -20,6 +20,8 @@ use super::rules::{
     Certificate, Drain, DrainDeliveryStats, EmailInvite, EnvVarMetadata, FirewallConfig, Project,
     ProjectDomain, SamlConnection, SamlInfo, SourceError, TeamInfo, TeamMember,
 };
+
+pub(crate) use open_compliance_connectors::http::retry_after;
 
 /// The production Vercel REST API origin.
 pub const API_ORIGIN: &str = "https://api.vercel.com";
@@ -119,35 +121,10 @@ fn is_plan_gate_code(bytes: &[u8]) -> bool {
         || lower.contains("enterprise_only")
 }
 
-/// How long a `Retry-After` header asks to wait: delay-seconds or an RFC 9110 HTTP-date.
-pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
-    let value = value.trim();
-    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return value.parse::<u64>().ok().map(Duration::from_secs);
-    }
-    let at = http_date(value, now)?;
-    Some((at - now).to_std().unwrap_or(Duration::ZERO))
-}
-
 fn rate_limit_reset(value: &str, now: DateTime<Utc>) -> Option<Duration> {
     let secs = value.trim().parse::<i64>().ok()?;
     let reset = DateTime::from_timestamp(secs, 0)?;
     Some((reset - now).to_std().unwrap_or(Duration::ZERO))
-}
-
-fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
-        return Some(at.and_utc());
-    }
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
-        return Some(at.and_utc());
-    }
-    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
-    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
-    if year > now.year() + 50 {
-        year -= 100;
-    }
-    at.with_year(year).map(|at| at.and_utc())
 }
 
 /// Distinguishes Vercel numeric timestamp cursors (`until=<ms>`) from opaque string continuation

@@ -13,7 +13,7 @@ use std::{
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use chrono::{DateTime, Datelike, NaiveDateTime, SecondsFormat, Utc};
+use chrono::{DateTime, SecondsFormat, Utc};
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Deserializer};
@@ -25,6 +25,8 @@ use super::rules::{
     VaultState,
 };
 use crate::connector_contract::leavers;
+
+pub(crate) use open_compliance_connectors::http::retry_after;
 
 /// Official 1Password regional HTTPS API origins and their region labels.
 pub const REGION_ORIGINS: [(&str, &str); 4] = [
@@ -44,7 +46,7 @@ pub(crate) const MAX_PAGE_SIZE: usize = 1000;
 /// Audit event lookback window in days (per 1Password Events API v3 conventions).
 pub const LOOKBACK_DAYS: i64 = 120;
 /// Documented lifetime of a 1Password OAuth 2.0 access token, in seconds (15 minutes).
-pub const TOKEN_LIFETIME_SECONDS: u32 = 900;
+pub(crate) const TOKEN_LIFETIME_SECONDS: u32 = 900;
 
 /// Returns the 1Password region label if `origin` matches one of the four official HTTPS origins.
 pub fn region_label(origin: &Url) -> Option<&'static str> {
@@ -322,32 +324,6 @@ where
             .ok()
             .map(|dt| dt.with_timezone(&Utc))
     }))
-}
-
-/// Parses a `Retry-After` header value: delay-seconds or an RFC 9110 HTTP-date. A date already in
-/// the past returns `Some(Duration::ZERO)`. Returns `None` if neither format matches.
-pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
-    let value = value.trim();
-    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return value.parse::<u64>().ok().map(Duration::from_secs);
-    }
-    let at = http_date(value, now)?;
-    Some((at - now).to_std().unwrap_or(Duration::ZERO))
-}
-
-fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
-        return Some(at.and_utc());
-    }
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
-        return Some(at.and_utc());
-    }
-    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
-    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
-    if year > now.year() + 50 {
-        year -= 100;
-    }
-    at.with_year(year).map(|at| at.and_utc())
 }
 
 fn classify_token_bad_request(bytes: &[u8]) -> TokenFailure {

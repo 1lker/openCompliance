@@ -8,6 +8,7 @@ pub mod connector_contract;
 pub mod connector_inventory;
 pub mod device_roster;
 pub mod hr_roster;
+pub mod http;
 pub mod lifecycle_catalog;
 pub mod secret_file;
 pub mod test_settings;

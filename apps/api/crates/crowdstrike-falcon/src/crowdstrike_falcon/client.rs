@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
+use chrono::{DateTime, Utc};
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Deserializer, de};
@@ -17,8 +17,10 @@ use url::Url;
 
 use super::rules::{Host, SourceError};
 
+pub(crate) use open_compliance_connectors::http::retry_after;
+
 /// Official CrowdStrike Falcon cloud API origins and their region labels.
-pub const CLOUD_ORIGINS: [(&str, &str); 4] = [
+pub(crate) const CLOUD_ORIGINS: [(&str, &str); 4] = [
     ("https://api.crowdstrike.com", "us-1"),
     ("https://api.us-2.crowdstrike.com", "us-2"),
     ("https://api.eu-1.crowdstrike.com", "eu-1"),
@@ -32,11 +34,11 @@ const HOSTS_PATH: &str = "/devices/combined/devices/v1";
 /// Maximum page size documented by CrowdStrike's Hosts collection (`limit` 1..=10000).
 pub(crate) const PAGE_LIMIT: usize = 10_000;
 /// Documented lifetime of a Falcon OAuth2 bearer token, in minutes (CrowdStrike reference).
-pub const TOKEN_LIFETIME_MINUTES: u32 = 30;
+pub(crate) const TOKEN_LIFETIME_MINUTES: u32 = 30;
 
 /// Returns the CrowdStrike cloud label if `origin` matches one of the four official cloud base
 /// URLs.
-pub fn cloud_label(origin: &Url) -> Option<&'static str> {
+pub(crate) fn cloud_label(origin: &Url) -> Option<&'static str> {
     let serialized = origin.origin().ascii_serialization();
     CLOUD_ORIGINS
         .iter()
@@ -51,7 +53,7 @@ pub fn canonical_base_url(origin: &Url) -> String {
 
 /// Validates an operator-configured CrowdStrike Falcon cloud base URL: must be one of the four
 /// official HTTPS origins with no path, query, fragment, userinfo or explicit port.
-pub fn parse_cloud_origin(value: &str) -> Option<(Url, &'static str)> {
+pub(crate) fn parse_cloud_origin(value: &str) -> Option<(Url, &'static str)> {
     let url = Url::parse(value.trim()).ok()?;
     if url.scheme() != "https"
         || !url.username().is_empty()
@@ -280,32 +282,6 @@ where
             .ok()
             .map(|dt| dt.with_timezone(&Utc))
     }))
-}
-
-/// Parses a `Retry-After` header value: delay-seconds or an RFC 9110 HTTP-date. A date already in
-/// the past returns `Some(Duration::ZERO)`. Returns `None` if neither format matches.
-pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
-    let value = value.trim();
-    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return value.parse::<u64>().ok().map(Duration::from_secs);
-    }
-    let at = http_date(value, now)?;
-    Some((at - now).to_std().unwrap_or(Duration::ZERO))
-}
-
-fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
-        return Some(at.and_utc());
-    }
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
-        return Some(at.and_utc());
-    }
-    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
-    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
-    if year > now.year() + 50 {
-        year -= 100;
-    }
-    at.with_year(year).map(|at| at.and_utc())
 }
 
 fn classify_api_errors(errors: &[ApiErrorItem]) -> SourceError {

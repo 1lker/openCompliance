@@ -21,9 +21,10 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
+        format_when,
         health::{HealthChange, HealthState},
         portable::{self, Judge, Judged},
-        settle,
+        rebuilt_coverage, settle,
     },
     limits,
     test_settings::{
@@ -72,7 +73,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
 
 /// Validates a Linear team key: ASCII letters, digits, underscores, or hyphens, bounded by
 /// `limits::EXTERNAL_CODE_MAX` (64).
-pub fn valid_team_key(value: &str) -> bool {
+pub(crate) fn valid_team_key(value: &str) -> bool {
     let trimmed = value.trim();
     let bytes = trimmed.as_bytes();
     !bytes.is_empty()
@@ -1503,23 +1504,6 @@ fn judge_tickets(judged: &Judged<'_>) -> Option<ContractOutcome> {
     inputs.outcome(&parameters)
 }
 
-fn rebuilt_coverage(assessment: &Assessment) -> Coverage {
-    let observed_any = assessment.coverage == CoverageState::Partial;
-    assessment
-        .coverage_reasons
-        .iter()
-        .fold(Coverage::complete(), |coverage, reason| {
-            coverage.and(observed_any, *reason)
-        })
-}
-
-fn when(value: Option<DateTime<Utc>>) -> String {
-    value.map_or_else(
-        || "none".to_owned(),
-        |value| value.format("%-d %b %Y, %H:%M UTC").to_string(),
-    )
-}
-
 fn actor_text(actor: Option<&Actor>) -> String {
     match actor {
         Some(actor) => match actor
@@ -1573,8 +1557,8 @@ fn ticket_observation(ticket: &TicketResult, observed_at: DateTime<Utc>) -> Obse
             "Requester {}; approver {}; approved {}; implemented {}; {} state transitions; linked PRs: {pr_text}. {}",
             actor_text(ticket.requester.as_ref()),
             actor_text(ticket.approver.as_ref()),
-            when(ticket.approval_at),
-            when(ticket.implemented_at),
+            format_when(ticket.approval_at, "none"),
+            format_when(ticket.implemented_at, "none"),
             ticket.transitions.len(),
             ticket.reason,
         ),
@@ -1812,7 +1796,7 @@ pub fn result(
                     started_at,
                     finished_at,
                 },
-                coverage: rebuilt_coverage(assessment),
+                coverage: rebuilt_coverage(assessment.coverage, &assessment.coverage_reasons),
             },
             assessment.outcome.contract(),
             observations,

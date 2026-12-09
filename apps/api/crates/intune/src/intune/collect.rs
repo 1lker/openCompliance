@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
+use chrono::{DateTime, Utc};
 use open_compliance_entra::entra::source::{Fetch, GRAPH, SourceError as GraphError};
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
 use reqwest::{StatusCode, header};
@@ -23,6 +23,8 @@ use super::constants::{
     is_config_manager_agent, valid_intune_id,
 };
 use crate::connector_contract::CoverageReason;
+
+pub(crate) use open_compliance_connectors::http::retry_after;
 
 /// Why a Microsoft Graph v1.0 read for Intune did not finish.
 ///
@@ -351,33 +353,6 @@ pub(crate) fn decode_graph_response(status: StatusCode, bytes: &[u8]) -> Result<
     }
 }
 
-/// Parses an HTTP `Retry-After` header value: delay-seconds or an RFC 9110 HTTP-date
-/// (IMF-fixdate, asctime, or obsolete RFC 850). A date already in the past returns zero.
-/// Source: <https://learn.microsoft.com/en-us/graph/throttling>.
-pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
-    let value = value.trim();
-    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return value.parse::<u64>().ok().map(Duration::from_secs);
-    }
-    let at = http_date(value, now)?;
-    Some((at - now).to_std().unwrap_or(Duration::ZERO))
-}
-
-fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
-        return Some(at.and_utc());
-    }
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
-        return Some(at.and_utc());
-    }
-    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
-    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
-    if year > now.year() + 50 {
-        year -= 100;
-    }
-    at.with_year(year).map(|at| at.and_utc())
-}
-
 /// Read-only Microsoft Graph v1.0 client for Intune that enforces a run deadline on every HTTP
 /// call, retries HTTP `429 Too Many Requests` honouring `Retry-After` with bounded exponential
 /// backoff, and handles HTTP `204 No Content` without modifying `open-compliance-entra`.
@@ -550,21 +525,21 @@ pub fn managed_devices_url() -> String {
     )
 }
 
-pub fn compliance_policies_url() -> String {
+pub(crate) fn compliance_policies_url() -> String {
     format!("{GRAPH}/deviceManagement/deviceCompliancePolicies")
 }
 
-pub fn policy_device_statuses_url(policy_id: &str) -> String {
+pub(crate) fn policy_device_statuses_url(policy_id: &str) -> String {
     format!("{GRAPH}/deviceManagement/deviceCompliancePolicies/{policy_id}/deviceStatuses")
 }
 
-pub fn policy_setting_summaries_url(policy_id: &str) -> String {
+pub(crate) fn policy_setting_summaries_url(policy_id: &str) -> String {
     format!(
         "{GRAPH}/deviceManagement/deviceCompliancePolicies/{policy_id}/deviceSettingStateSummaries"
     )
 }
 
-pub fn windows_protection_state_url(device_id: &str) -> String {
+pub(crate) fn windows_protection_state_url(device_id: &str) -> String {
     format!("{GRAPH}/deviceManagement/managedDevices/{device_id}/windowsProtectionState")
 }
 

@@ -7,6 +7,7 @@ use std::{
 
 use axum::http::StatusCode;
 use chrono::{DateTime, NaiveDate, Utc};
+use open_compliance_core::canonical_json::sha256_hex;
 use serde_json::json;
 use tokio::time::Instant;
 use tracing_subscriber::fmt::MakeWriter;
@@ -387,14 +388,6 @@ fn assert_offline_replay_matches(inputs: &Inputs) {
         assert_eq!(verified.outcome, result.outcome());
         assert_eq!(verified.check_id, bundle.check_id);
     }
-}
-
-fn sha256_hex(bytes: &[u8]) -> String {
-    ring::digest::digest(&ring::digest::SHA256, bytes)
-        .as_ref()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
 }
 
 fn readdressed_bundle(

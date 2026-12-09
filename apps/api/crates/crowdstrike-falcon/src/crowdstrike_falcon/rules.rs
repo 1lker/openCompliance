@@ -17,15 +17,17 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
+        format_when,
         health::{HealthChange, HealthState},
         portable::{self, Judge, Judged},
+        rebuilt_coverage,
     },
     device_roster::{self, Platform},
     test_settings::{self, Kind, Parameter, RuleParameters, Settings, State as SettingState},
 };
 
 /// Narrowest CrowdStrike Falcon scope required for host coverage.
-pub const HOSTS_SCOPE: &str = "Hosts: READ";
+pub(crate) const HOSTS_SCOPE: &str = "Hosts: READ";
 /// Every scope the connector reads with; read-only only.
 pub const SCOPES: [&str; 1] = [HOSTS_SCOPE];
 
@@ -35,9 +37,9 @@ pub const SOURCE: &str = "CrowdStrike Falcon API";
 pub const COLLECTOR_VERSION: &str = "crowdstrike-falcon-collector@1";
 
 /// Research parameter names reported in `missing_parameters` and observations.
-pub const MAX_DAYS_PARAMETER: &str = "maxDaysSinceLastSeen";
-pub const MAX_WITHOUT_SERIAL_PARAMETER: &str = "maxComputersWithoutSerial";
-pub const EXCLUDED_SERIALS_PARAMETER: &str = "excludedSerialNumbers";
+pub(crate) const MAX_DAYS_PARAMETER: &str = "maxDaysSinceLastSeen";
+pub(crate) const MAX_WITHOUT_SERIAL_PARAMETER: &str = "maxComputersWithoutSerial";
+pub(crate) const EXCLUDED_SERIALS_PARAMETER: &str = "excludedSerialNumbers";
 
 pub const RULE: RuleIdentity = RuleIdentity {
     id: RULE_ID,
@@ -1134,23 +1136,6 @@ fn blocking_setting_keys(missing_parameters: &[String]) -> Vec<&'static str> {
         .collect()
 }
 
-fn rebuilt_coverage(assessment: &Assessment) -> Coverage {
-    let observed_any = assessment.coverage == CoverageState::Partial;
-    assessment
-        .coverage_reasons
-        .iter()
-        .fold(Coverage::complete(), |coverage, reason| {
-            coverage.and(observed_any, *reason)
-        })
-}
-
-fn when(value: Option<DateTime<Utc>>) -> String {
-    value.map_or_else(
-        || "never".to_owned(),
-        |value| value.format("%-d %b %Y, %H:%M UTC").to_string(),
-    )
-}
-
 fn computer_observation(computer: &ComputerResult, observed_at: DateTime<Utc>) -> Observation {
     let label_id = computer
         .serial_number
@@ -1179,7 +1164,7 @@ fn computer_observation(computer: &ComputerResult, observed_at: DateTime<Utc>) -
             computer.serial_number.as_deref().unwrap_or("none"),
             computer.hostname.as_deref().unwrap_or("none"),
             computer.agent_version.as_deref().unwrap_or("unknown"),
-            when(computer.last_seen),
+            format_when(computer.last_seen, "never"),
             computer.reason,
         ),
         source: format!("{SOURCE}, roster device {}", computer.device_id),
@@ -1373,7 +1358,7 @@ pub fn result(
                     started_at,
                     finished_at,
                 },
-                coverage: rebuilt_coverage(assessment),
+                coverage: rebuilt_coverage(assessment.coverage, &assessment.coverage_reasons),
             },
             assessment.outcome.contract(),
             observations,

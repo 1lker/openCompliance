@@ -18,15 +18,16 @@ use super::{
     COLLECTOR_VERSION, EXCLUDED_DEVICE_IDS, INCLUDED_OWNER_TYPES,
     INCLUDED_OWNER_TYPES_RESEARCH_NAME, MAX_DAYS_SINCE_LAST_SYNC,
     MAX_DAYS_SINCE_LAST_SYNC_RESEARCH_NAME, Outcome, SOURCE, checked_increment, fit_check_result,
-    is_within_window, missing_parameter_observation, normalized_ids, rebuilt_coverage,
-    source_error_observation, when,
+    is_within_window, missing_parameter_observation, normalized_ids, source_error_observation,
 };
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
+        format_when,
         portable::{Judge, Judged},
+        rebuilt_coverage,
     },
     intune::{
         collect::{ManagedDevice, Snapshot, SourceError, WindowsProtectionState},
@@ -389,7 +390,7 @@ fn evaluate_device(
             DefenderStanding::ReportStale,
             format!(
                 "windowsProtectionState lastReportedDateTime ({}) is outside the {days}-day operator window.",
-                when(Some(reported))
+                format_when(Some(reported), "never")
             ),
         );
     }
@@ -866,7 +867,7 @@ fn device_observation(device: &DefenderDeviceResult, observed_at: DateTime<Utc>)
             bool_str(device.quick_scan_overdue),
             device.product_status.as_deref().unwrap_or("unknown"),
             device.signature_version.as_deref().unwrap_or("unknown"),
-            when(device.last_reported_date_time),
+            format_when(device.last_reported_date_time, "never"),
             device.reason,
         ),
         source: format!(

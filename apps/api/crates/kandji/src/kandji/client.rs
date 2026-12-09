@@ -7,8 +7,8 @@
 
 use std::{collections::BTreeSet, fmt, time::Duration};
 
-use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
-use open_compliance_connectors::secret_file;
+use chrono::{DateTime, Utc};
+use open_compliance_connectors::{http::retry_after, secret_file};
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Deserializer, de};
@@ -19,18 +19,18 @@ use super::rules::{DeviceInfo, FileVaultRecord, SourceError};
 
 /// Prism device information endpoint (`GET`).
 /// Source: <https://docs.iru.com/openapi/iru-endpoint-openapi.json>
-pub const DEVICE_INFORMATION_PATH: &str = "/api/v1/prism/device_information";
+pub(crate) const DEVICE_INFORMATION_PATH: &str = "/api/v1/prism/device_information";
 
 /// Prism FileVault status endpoint (`GET`).
 /// Source: <https://docs.iru.com/openapi/iru-endpoint-openapi.json>
-pub const FILEVAULT_PATH: &str = "/api/v1/prism/filevault";
+pub(crate) const FILEVAULT_PATH: &str = "/api/v1/prism/filevault";
 
 /// Documented hard upper page limit for Kandji (Iru) Prism endpoints.
 /// Source: <https://docs.iru.com/openapi/iru-endpoint-openapi.json>
 pub const MAX_PAGE_LIMIT: usize = 300;
 
 /// Stable sort field for paginated Prism reads.
-pub const SORT_BY: &str = "device_id";
+pub(crate) const SORT_BY: &str = "device_id";
 
 /// Kandji (Iru) API Bearer token held in memory only for one run; never prints and is wiped on
 /// drop.
@@ -227,16 +227,6 @@ impl RawFileVault {
     }
 }
 
-/// How long a `Retry-After` header asks to wait: delay-seconds or an HTTP-date (RFC 9110).
-pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
-    let value = value.trim();
-    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return value.parse::<u64>().ok().map(Duration::from_secs);
-    }
-    let at = http_date(value, now)?;
-    Some((at - now).to_std().unwrap_or(Duration::ZERO))
-}
-
 /// Minimum integer treated as a Unix epoch timestamp rather than relative delta seconds
 /// (September 2001). Prevents past/current-second epoch timestamps under clock skew from being
 /// misread as multi-decade delays.
@@ -257,21 +247,6 @@ pub(crate) fn ratelimit_reset(value: &str, now_unix: i64) -> Option<Duration> {
         parsed
     };
     Some(Duration::from_secs(seconds))
-}
-
-fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
-        return Some(at.and_utc());
-    }
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
-        return Some(at.and_utc());
-    }
-    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
-    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
-    if year > now.year() + 50 {
-        year -= 100;
-    }
-    at.with_year(year).map(|at| at.and_utc())
 }
 
 /// Read-only HTTP client for one Kandji (Iru) tenant API origin.
