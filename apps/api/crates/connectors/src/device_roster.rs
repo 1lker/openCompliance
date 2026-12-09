@@ -262,6 +262,41 @@ pub fn is_provider(provider: Provider) -> bool {
     )
 }
 
+/// Acquires a transaction-scoped exclusive advisory lock for `(workspace, provider)` so
+/// disconnect and run persistence serialize even before any `connector_inventory` row exists.
+pub async fn lock(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended(
+             jsonb_build_array('device-roster'::text, $1::text, $2::text)::text, 0
+         ))",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+/// Acquires [`lock`] for `(workspace, provider)` first, then checks that `provider` is still
+/// connected and unchanged since `fence` (holding any `connector_inventory` row `FOR SHARE`).
+///
+/// Every environment-configured MDM run's commit transaction calls this first — before
+/// `lock_claim` — so first-ever disconnect and run commit serialize, disconnect plus reconnect
+/// invalidates the pre-disconnect run, and all transactions obey one canonical lock order.
+pub async fn lock_connected_since(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    fence: Option<DateTime<Utc>>,
+) -> Result<bool, sqlx::Error> {
+    lock(&mut *connection, workspace, provider).await?;
+    crate::connector_inventory::connected_since(connection, workspace, provider, fence).await
+}
+
 /// Enforces the persistence invariant before writing: an incomplete roster holds no devices, and
 /// a complete roster keeps its devices sorted deterministically by `id`.
 fn stored_roster(roster: &Roster) -> Roster {

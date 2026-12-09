@@ -3,12 +3,13 @@
 
 use std::{sync::Arc, time::Duration};
 
+use open_compliance_connectors::device_roster;
 use sqlx::PgPool;
 
 use super::{
     Config, Trigger, observe,
     rules::FILEVAULT_PARAMETERS,
-    store::{Claim, RunError, claim_due, lock_claim, release, store_run},
+    store::{Claim, RunError, claim_due, lock_claim, release, write_run},
 };
 use crate::{
     connector_contract::{
@@ -52,10 +53,20 @@ pub async fn run(
         drop(connection);
         let collected = observe(config, &filevault_settings, deadline).await;
         let mut tx = pool.begin().await?;
+        if !device_roster::lock_connected_since(
+            &mut tx,
+            config.workspace(),
+            Provider::Kandji,
+            claim.inventory_fence,
+        )
+        .await?
+        {
+            return Err(RunError::Disconnected);
+        }
         if !lock_claim(&mut tx, claim).await? {
             return Err(RunError::Superseded);
         }
-        let id = store_run(&mut tx, config, trigger, member, collected).await?;
+        let id = write_run(&mut tx, config, trigger, member, collected).await?;
         release(&mut tx, claim).await?;
         tx.commit().await?;
         Ok(id)

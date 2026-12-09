@@ -791,3 +791,20 @@ async fn kandji_superseded_claim_records_nothing_and_preserves_newer_lease() {
         1
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn kandji_disconnect_serializes_and_fences_in_flight_runs() {
+    let pool = pool().await;
+    let fake = FakeKandji::start().await;
+    fake.all_passing();
+    let (_dir, token_path) = token_file();
+    crate::test_support::assert_mdm_disconnect_serializes_and_fences_runs(
+        pool,
+        crate::test_support::MdmRaceTarget::Kandji(fake.origin.clone(), token_path),
+        |pool, workspace| async move {
+            seed_settings(&pool, &workspace, "priya", &filevault_parameters()).await;
+        },
+    )
+    .await;
+}

@@ -213,7 +213,8 @@ pub async fn set_connected(
         "UPDATE connector_inventory
          SET disconnected_at = CASE WHEN $3 THEN NULL ELSE statement_timestamp() END,
              disconnected_by_member_id = CASE WHEN $3 THEN NULL ELSE $4 END,
-             updated_by_member_id = $4, updated_at = statement_timestamp()
+             updated_by_member_id = $4,
+             updated_at = GREATEST(statement_timestamp(), updated_at + interval '1 microsecond')
          WHERE workspace_id = $1 AND provider = $2",
     )
     .bind(workspace)

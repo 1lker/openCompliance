@@ -1271,6 +1271,11 @@ async fn set_connected(
             }
         }
     } else {
+        if !connected && device_roster::is_provider(bootstrap.provider) {
+            device_roster::lock(&mut tx, &member.workspace_id, bootstrap.provider)
+                .await
+                .map_err(errors::database_unavailable)?;
+        }
         let row = store::lock(
             &mut tx,
             &member.workspace_id,
