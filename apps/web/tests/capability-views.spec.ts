@@ -1151,21 +1151,19 @@ test("an Approver opens each approval queue item from My work and approves polic
     ...approverPreset, checkId: failedCheck.id, evidenceRevisionDigest: digest, evidence: failedCheck,
     disposition: "pending_review", currentDisposition: null, dispositionHistory: [], followUps: [],
   } }));
-  await page.route(`**/api/checks/${failedCheck.id}/exceptions*`, (route) => {
-    if (route.request().url().includes("/decision")) {
-      exceptionDecisions.push(route.request().postDataJSON());
-      exceptionRecord = {
-        ...exceptionRecord, state: "approved",
-        decision: {
-          decision: "approved", reason: "Acceptable for current release.", decidedAt: "2026-12-03T10:05:00Z",
-          decidedByMemberId: "alex", decidedBy: alex, decidedAs: "operator", singleOperator: false,
-        },
-      };
-      return route.fulfill({ json: {
-        access: approverPreset, checkId: failedCheck.id, evidenceRevisionDigest: digest,
-        eligible: true, exception: exceptionRecord, earlier: [], earlierNextBefore: null,
-      } });
-    }
+  await page.route(`**/api/checks/${failedCheck.id}/exceptions*`, (route) => route.fulfill({ json: {
+    access: approverPreset, checkId: failedCheck.id, evidenceRevisionDigest: digest,
+    eligible: true, exception: exceptionRecord, earlier: [], earlierNextBefore: null,
+  } }));
+  await page.route(`**/api/checks/${failedCheck.id}/exceptions/77/decision`, (route) => {
+    exceptionDecisions.push(route.request().postDataJSON());
+    exceptionRecord = {
+      ...exceptionRecord, state: "approved",
+      decision: {
+        decision: "approved", reason: "Acceptable for current release.", decidedAt: "2026-12-03T10:05:00Z",
+        decidedByMemberId: "alex", decidedBy: alex, decidedAs: "operator", singleOperator: false,
+      },
+    };
     return route.fulfill({ json: {
       access: approverPreset, checkId: failedCheck.id, evidenceRevisionDigest: digest,
       eligible: true, exception: exceptionRecord, earlier: [], earlierNextBefore: null,
