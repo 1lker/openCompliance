@@ -21,8 +21,8 @@ use crate::{
     connector_inventory::{self, CollectionState},
     control_register::starter_controls::library,
     crowdstrike_falcon, datadog, deel, digitalocean_connector, errors, github_inventory as github,
-    gitlab, google_cloud, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, knowbe4,
-    linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
+    gitlab, google_cloud, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji,
+    knowbe4, linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
     onepassword,
     page_cursor::{AfterQuery, after_cursor},
     pagerduty_connector, render_connector, rippling, supabase,
@@ -58,6 +58,7 @@ pub(crate) type DigitaloceanConfig = Option<Extension<Arc<digitalocean_connector
 pub(crate) type MongodbAtlasConfig = Option<Extension<Arc<mongodb_atlas_connector::Config>>>;
 pub(crate) type IntuneConfig = Option<Extension<Arc<intune::Config>>>;
 pub(crate) type JamfProConfig = Option<Extension<Arc<jamf_pro::Config>>>;
+pub(crate) type KandjiConfig = Option<Extension<Arc<kandji::Config>>>;
 pub(crate) type AzureDevopsConfig = Option<Extension<Arc<azure_devops::Config>>>;
 pub(crate) type BitbucketConfig = Option<Extension<Arc<bitbucket::Config>>>;
 pub(crate) type GitlabConfig = Option<Extension<Arc<gitlab::Config>>>;
@@ -87,6 +88,7 @@ pub struct PlatformConfigs {
     pub mongodb_atlas: MongodbAtlasConfig,
     pub intune: IntuneConfig,
     pub jamf_pro: JamfProConfig,
+    pub kandji: KandjiConfig,
     pub azure_devops: AzureDevopsConfig,
     pub bitbucket: BitbucketConfig,
     pub gitlab: GitlabConfig,
@@ -155,6 +157,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             jamf_pro: parts
                 .extensions
                 .get::<Arc<jamf_pro::Config>>()
+                .cloned()
+                .map(Extension),
+            kandji: parts
+                .extensions
+                .get::<Arc<kandji::Config>>()
                 .cloned()
                 .map(Extension),
             azure_devops: parts
@@ -701,6 +708,14 @@ pub(crate) async fn sources(
         "jamf_pro_check_schedules",
     )
     .await?;
+    let (kandji, kandji_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Kandji,
+        kandji::routes::configured_for(&platforms.kandji, workspace).is_some(),
+        "kandji_check_schedules",
+    )
+    .await?;
     let azure_devops_row =
         if azure_devops::routes::configured_for(&platforms.azure_devops, workspace).is_some() {
             sqlx::query_as::<_, (Option<i32>, bool)>(
@@ -1106,6 +1121,7 @@ pub(crate) async fn sources(
             (Provider::MongodbAtlas, mongodb_atlas),
             (Provider::Intune, intune),
             (Provider::JamfPro, jamf_pro),
+            (Provider::Kandji, kandji),
             (Provider::AzureDevops, azure_devops),
             (Provider::Bitbucket, bitbucket),
             (Provider::Gitlab, gitlab),
@@ -1143,6 +1159,7 @@ pub(crate) async fn sources(
         mongodb_atlas_interval_hours,
         intune_interval_hours,
         jamf_pro_interval_hours,
+        kandji_interval_hours,
         azure_devops_interval_hours,
         bitbucket_interval_hours,
         gitlab_interval_hours,

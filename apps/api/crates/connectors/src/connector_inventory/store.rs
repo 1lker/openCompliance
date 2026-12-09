@@ -213,7 +213,8 @@ pub async fn set_connected(
         "UPDATE connector_inventory
          SET disconnected_at = CASE WHEN $3 THEN NULL ELSE statement_timestamp() END,
              disconnected_by_member_id = CASE WHEN $3 THEN NULL ELSE $4 END,
-             updated_by_member_id = $4, updated_at = statement_timestamp()
+             updated_by_member_id = $4,
+             updated_at = GREATEST(statement_timestamp(), updated_at + interval '1 microsecond')
          WHERE workspace_id = $1 AND provider = $2",
     )
     .bind(workspace)
@@ -480,6 +481,19 @@ pub(crate) async fn run_times(
                 (SELECT next_due_at FROM jamf_pro_check_schedules
                  WHERE workspace_id = $1 AND enabled) AS next_run_at"
         }
+        Provider::Kandji => {
+            "SELECT
+                (SELECT max(finished_at) FROM kandji_runs
+                 WHERE workspace_id = $1 AND api_host = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM kandji_runs
+                 WHERE workspace_id = $1 AND api_host = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM kandji_runs
+                 WHERE workspace_id = $1 AND api_host = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM kandji_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
         Provider::AzureDevops => {
             "SELECT
                 (SELECT max(r.finished_at) FROM azure_devops_runs r
@@ -678,6 +692,7 @@ pub(crate) async fn run_times(
         | Provider::Netlify
         | Provider::Intune
         | Provider::JamfPro
+        | Provider::Kandji
         | Provider::CrowdstrikeFalcon
         | Provider::MicrosoftDefenderEndpoint
         | Provider::Datadog

@@ -873,6 +873,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         mongodb_atlas: ConnectorSetup::Disabled,
         intune: ConnectorSetup::Disabled,
         jamf_pro: ConnectorSetup::Disabled,
+        kandji: ConnectorSetup::Disabled,
         azure_devops: ConnectorSetup::Disabled,
         bitbucket: ConnectorSetup::Disabled,
         gitlab: ConnectorSetup::Disabled,
@@ -948,6 +949,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::MongodbAtlasConnection,
             ProbeId::IntuneConnection,
             ProbeId::JamfProConnection,
+            ProbeId::KandjiConnection,
             ProbeId::AzureDevopsConnection,
             ProbeId::BitbucketConnection,
             ProbeId::GitlabConnection,
@@ -2626,6 +2628,7 @@ async fn intune_and_jamf_pro_workspace_probes_check_existence_and_scope() {
                 ),
             ]),
         ),
+        kandji: ConnectorSetup::Disabled,
         azure_devops: ConnectorSetup::Disabled,
         bitbucket: ConnectorSetup::Disabled,
         gitlab: ConnectorSetup::Disabled,
@@ -2710,6 +2713,7 @@ fn compose_forwards_intune_and_jamf_pro_settings_with_secret_overlays() {
     for setting in crate::intune::SETTINGS
         .iter()
         .chain(crate::jamf_pro::SETTINGS.iter())
+        .chain(crate::kandji::SETTINGS.iter())
     {
         assert!(
             app_section
@@ -2739,6 +2743,12 @@ fn compose_forwards_intune_and_jamf_pro_settings_with_secret_overlays() {
             "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE",
             "jamf_pro_client_secret",
             "/run/secrets/jamf_pro_client_secret",
+        ),
+        (
+            "compose.kandji.yaml",
+            "OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE",
+            "kandji_api_token",
+            "/run/secrets/kandji_api_token",
         ),
     ] {
         let content = read(overlay);
@@ -3952,6 +3962,7 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
         mongodb_atlas: ConnectorSetup::Disabled,
         intune: ConnectorSetup::Disabled,
         jamf_pro: ConnectorSetup::Disabled,
+        kandji: ConnectorSetup::Disabled,
         azure_devops: ConnectorSetup::Disabled,
         bitbucket: ConnectorSetup::Disabled,
         gitlab: ConnectorSetup::Disabled,
@@ -4053,6 +4064,216 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
     assert_probe(
         &no_db[1],
         ProbeId::MicrosoftDefenderEndpointWorkspace,
+        Status::Skipped,
+        "database_unavailable",
+    );
+}
+
+#[tokio::test]
+async fn kandji_live_probe_classifies_settings_and_token_file_without_leaking() {
+    let policy = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let token_path = dir.path().join("kandji-token");
+    let token_sentinel = "kandji-live-probe-secret-sentinel-do-not-print";
+
+    let disabled = kandji::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &kandji::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::KandjiConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let public_demo = kandji::load_with(
+        &demo,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_KANDJI_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &kandji::probes(&public_demo, Scope::Installation).await[0],
+        ProbeId::KandjiConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let no_oidc = kandji::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_KANDJI_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &kandji::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::KandjiConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    let missing_url = kandji::load_with(
+        &policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_KANDJI_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &kandji::probes(&missing_url, Scope::Installation).await[0],
+        ProbeId::KandjiConnection,
+        Status::Failed,
+        "api_url_missing",
+    );
+
+    let configured = kandji::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_KANDJI_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_KANDJI_URL",
+                "https://northwind.api.iru.com",
+            ),
+            (
+                "OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE",
+                token_path.to_str().unwrap(),
+            ),
+        ]),
+    );
+    // Missing token file fails with api_token_unreadable.
+    assert_probe(
+        &kandji::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::KandjiConnection,
+        Status::Failed,
+        "api_token_unreadable",
+    );
+    // Symlink token file is refused.
+    let target_file = dir.path().join("real-token");
+    std::fs::write(&target_file, format!("{token_sentinel}\n")).unwrap();
+    std::os::unix::fs::symlink(&target_file, &token_path).unwrap();
+    assert_probe(
+        &kandji::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::KandjiConnection,
+        Status::Failed,
+        "api_token_unreadable",
+    );
+    std::fs::remove_file(&token_path).unwrap();
+    // Regular readable file succeeds and never echoes the token.
+    std::fs::write(&token_path, format!("{token_sentinel}\n")).unwrap();
+    let ready = kandji::probes(&configured, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &ready[0],
+        ProbeId::KandjiConnection,
+        Status::Ok,
+        "configured",
+    );
+    assert!(
+        !serde_json::to_string(&ready[0])
+            .unwrap()
+            .contains(token_sentinel)
+    );
+    // Another workspace sees not_enabled.
+    assert_probe(
+        &kandji::probes(&configured, Scope::Workspace("other")).await[0],
+        ProbeId::KandjiConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn kandji_workspace_probe_checks_existence_and_scope() {
+    let pool = scratch_pool().await;
+    let existing = workspace_with(&pool, "operator").await;
+    let missing = crate::access::random_token().unwrap();
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let kandji_file = directory.path().join("kandji-token");
+    std::fs::write(&kandji_file, "kandji-workspace-probe-token\n").unwrap();
+
+    let target = |workspace: &str| Target {
+        origin: "http://127.0.0.1:3000".to_owned(),
+        public_demo: false,
+        oidc: Setup::Disabled,
+        github: Setup::Disabled,
+        google: Setup::Disabled,
+        google_cloud: Setup::Disabled,
+        aws: Ok(None),
+        prowler_workspace: Setup::Disabled,
+        azure: Setup::Disabled,
+        entra: ConnectorSetup::Disabled,
+        okta: ConnectorSetup::Disabled,
+        rippling: ConnectorSetup::Disabled,
+        jumpcloud: ConnectorSetup::Disabled,
+        supabase: ConnectorSetup::Disabled,
+        vercel: ConnectorSetup::Disabled,
+        cloudflare: ConnectorSetup::Disabled,
+        netlify: ConnectorSetup::Disabled,
+        heroku: ConnectorSetup::Disabled,
+        render: ConnectorSetup::Disabled,
+        digitalocean: ConnectorSetup::Disabled,
+        mongodb_atlas: ConnectorSetup::Disabled,
+        intune: ConnectorSetup::Disabled,
+        jamf_pro: ConnectorSetup::Disabled,
+        kandji: kandji::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_KANDJI_WORKSPACE", workspace),
+                (
+                    "OPEN_COMPLIANCE_KANDJI_URL",
+                    "https://northwind.api.kandji.io",
+                ),
+                (
+                    "OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE",
+                    kandji_file.to_str().unwrap(),
+                ),
+            ]),
+        ),
+        azure_devops: ConnectorSetup::Disabled,
+        bitbucket: ConnectorSetup::Disabled,
+        gitlab: ConnectorSetup::Disabled,
+        crowdstrike_falcon: ConnectorSetup::Disabled,
+        microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        datadog: ConnectorSetup::Disabled,
+        knowbe4: ConnectorSetup::Disabled,
+        onepassword: ConnectorSetup::Disabled,
+        pagerduty: ConnectorSetup::Disabled,
+        bamboohr: ConnectorSetup::Disabled,
+        deel: ConnectorSetup::Disabled,
+        jira: ConnectorSetup::Disabled,
+        linear: ConnectorSetup::Disabled,
+        evidence_directory: None,
+        thresholds: Thresholds::from_environment(),
+    };
+
+    let present =
+        database::connector_workspaces(Some(&pool), &target(&existing), Scope::Installation).await;
+    assert_eq!(present.len(), 1);
+    assert_probe(
+        &present[0],
+        ProbeId::KandjiWorkspace,
+        Status::Ok,
+        "workspace_exists",
+    );
+
+    let absent =
+        database::connector_workspaces(Some(&pool), &target(&missing), Scope::Installation).await;
+    assert_eq!(absent.len(), 1);
+    assert_probe(
+        &absent[0],
+        ProbeId::KandjiWorkspace,
+        Status::Failed,
+        "workspace_missing",
+    );
+
+    let other_scope =
+        database::connector_workspaces(Some(&pool), &target(&existing), Scope::Workspace(&missing))
+            .await;
+    assert!(other_scope.is_empty());
+
+    let no_db = database::connector_workspaces(None, &target(&existing), Scope::Installation).await;
+    assert_eq!(no_db.len(), 1);
+    assert_probe(
+        &no_db[0],
+        ProbeId::KandjiWorkspace,
         Status::Skipped,
         "database_unavailable",
     );
@@ -4375,6 +4596,7 @@ async fn knowbe4_workspace_probe_checks_existence_and_scope() {
         mongodb_atlas: ConnectorSetup::Disabled,
         intune: ConnectorSetup::Disabled,
         jamf_pro: ConnectorSetup::Disabled,
+        kandji: ConnectorSetup::Disabled,
         azure_devops: ConnectorSetup::Disabled,
         bitbucket: ConnectorSetup::Disabled,
         gitlab: ConnectorSetup::Disabled,
@@ -4792,6 +5014,7 @@ async fn pagerduty_workspace_probe_reports_existence_cross_workspace_and_no_db()
         mongodb_atlas: ConnectorSetup::Disabled,
         intune: ConnectorSetup::Disabled,
         jamf_pro: ConnectorSetup::Disabled,
+        kandji: ConnectorSetup::Disabled,
         azure_devops: ConnectorSetup::Disabled,
         bitbucket: ConnectorSetup::Disabled,
         gitlab: ConnectorSetup::Disabled,

@@ -943,26 +943,30 @@ test("JumpCloud connect, disconnect, collection and schedule events read as thei
   await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
 });
 
-test("Microsoft Intune and Jamf Pro runs and schedule changes read as their own events, not as unnamed activity", async ({ page }) => {
+test("Microsoft Intune, Jamf Pro and Kandji (Iru) runs and schedule changes read as their own events, not as unnamed activity", async ({ page }) => {
   await mockSession(page, () => operator);
   const event = (id: string, kind: string) => ({
     ...first, id, kind, memberId: operator.memberId,
     member: person(operator.memberId, "Priya Shah"), actor: null, previousMember: null,
   });
   await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
-    event("9007199254741004", "intune_collected"),
-    event("9007199254741003", "intune_schedule_configured"),
-    event("9007199254741002", "jamf_pro_collected"),
-    event("9007199254741001", "jamf_pro_schedule_configured"),
+    event("9007199254741006", "intune_collected"),
+    event("9007199254741005", "intune_schedule_configured"),
+    event("9007199254741004", "jamf_pro_collected"),
+    event("9007199254741003", "jamf_pro_schedule_configured"),
+    event("9007199254741002", "kandji_collected"),
+    event("9007199254741001", "kandji_schedule_configured"),
   ], nextBefore: null } }));
   await page.goto("/activity");
   const rows = activityRows(page);
-  await expect(rows).toHaveCount(4);
+  await expect(rows).toHaveCount(6);
   await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
   await expect(rows.nth(0)).toContainText("Microsoft Intune check run");
   await expect(rows.nth(1)).toContainText("Microsoft Intune schedule updated");
   await expect(rows.nth(2)).toContainText("Jamf Pro check run");
   await expect(rows.nth(3)).toContainText("Jamf Pro schedule updated");
+  await expect(rows.nth(4)).toContainText("Kandji (Iru) check run");
+  await expect(rows.nth(5)).toContainText("Kandji (Iru) schedule updated");
 });
 
 test("every Azure DevOps, Bitbucket Cloud and GitLab activity event reads as its own action, not as unnamed activity", async ({ page }) => {

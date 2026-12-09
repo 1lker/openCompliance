@@ -368,6 +368,9 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/jamf-pro"),
         (Method::POST, "/api/connectors/jamf-pro/runs"),
         (Method::POST, "/api/connectors/jamf-pro/schedule"),
+        (Method::GET, "/api/connectors/kandji"),
+        (Method::POST, "/api/connectors/kandji/runs"),
+        (Method::POST, "/api/connectors/kandji/schedule"),
         (Method::GET, "/api/connectors/azure-devops"),
         (Method::POST, "/api/connectors/azure-devops/connect"),
         (Method::POST, "/api/connectors/azure-devops/disconnect"),
@@ -913,6 +916,7 @@ const CLOUDFLARE: &str = "/api/connectors/cloudflare";
 const NETLIFY: &str = "/api/connectors/netlify";
 const INTUNE: &str = "/api/connectors/intune";
 const JAMF_PRO: &str = "/api/connectors/jamf-pro";
+const KANDJI: &str = "/api/connectors/kandji";
 const AZURE_DEVOPS: &str = "/api/connectors/azure-devops";
 const BITBUCKET: &str = "/api/connectors/bitbucket";
 const GITLAB: &str = "/api/connectors/gitlab";
@@ -941,7 +945,7 @@ const CHECK_REVIEW: &str = "/api/checks/absent/review";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 119] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 122] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1082,6 +1086,10 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 119] = [
     (Preset::Administrator, "GET", JAMF_PRO, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", JAMF_PRO, Pinned::Refused),
     (Preset::Contributor, "GET", JAMF_PRO, Pinned::Refused),
+    // And Kandji (Iru).
+    (Preset::Administrator, "GET", KANDJI, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", KANDJI, Pinned::Refused),
+    (Preset::Contributor, "GET", KANDJI, Pinned::Refused),
     // And Azure DevOps.
     (Preset::Administrator, "GET", AZURE_DEVOPS, Pinned::Admitted),
     (

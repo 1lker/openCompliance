@@ -543,6 +543,13 @@ test("lists Microsoft Intune and Jamf Pro probes with their marks, connection st
       hint: "Set OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE before restarting.",
     },
     { id: "jamf_pro_workspace", status: "skipped", code: "not_configured" },
+    {
+      id: "kandji_connection",
+      status: "failed",
+      code: "missing_setting",
+      hint: "Set OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE before restarting.",
+    },
+    { id: "kandji_workspace", status: "skipped", code: "not_configured" },
   ];
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(deviceProbes, "fix_failed_probes") }));
   await page.goto("/setup-check");
@@ -564,6 +571,15 @@ test("lists Microsoft Intune and Jamf Pro probes with their marks, connection st
   const jamfWorkspace = connectors.getByRole("listitem").filter({ hasText: "Jamf Pro connector workspace" });
   await expect(jamfWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
   await expect(jamfWorkspace.locator("[data-mark]")).toHaveCount(1);
+
+  const kandji = connectors.getByRole("listitem").filter({ hasText: "Kandji (Iru) connection" });
+  await expect(kandji.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(kandji.locator("[data-mark]")).toHaveCount(1);
+  await expect(kandji.locator("code", { hasText: "OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE" })).toHaveCount(1);
+
+  const kandjiWorkspace = connectors.getByRole("listitem").filter({ hasText: "Kandji (Iru) connector workspace" });
+  await expect(kandjiWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
+  await expect(kandjiWorkspace.locator("[data-mark]")).toHaveCount(1);
 });
 
 test("lists Azure DevOps, Bitbucket Cloud and GitLab probes with their marks, connection states and setting names", async ({ page }) => {

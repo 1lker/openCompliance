@@ -34,6 +34,7 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
     ("mongodb_atlas", "MongoDB Atlas"),
     ("intune", "Microsoft Intune"),
     ("jamf_pro", "Jamf Pro"),
+    ("kandji", "Kandji (Iru)"),
     ("azure_devops", "Azure DevOps"),
     ("bitbucket", "Bitbucket Cloud"),
     ("gitlab", "GitLab"),
@@ -72,4 +73,14 @@ fn items() -> String {
          ) latest
          WHERE latest.state IN ('degraded','revoked')"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn provider_names_include_kandji() {
+        assert!(PROVIDER_NAMES.contains(&("kandji", "Kandji (Iru)")));
+    }
 }

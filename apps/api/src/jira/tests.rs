@@ -363,7 +363,7 @@ async fn end_to_end_jira_fixtures_pass_fail_insufficient_replay_and_cover() {
     );
 
     let shipped = library::shipped().expect("shipped starter library");
-    assert_eq!(shipped.version, 51);
+    assert_eq!(shipped.version, 52);
 
     // Reject invalid settings (lookback_days = 0, invalid project key).
     let (status, _) = put(

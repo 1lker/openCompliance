@@ -251,6 +251,13 @@ mod jamf_pro {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_kandji::kandji`, with the Kandji (Iru) tests that call handlers through the
+/// router's helper.
+mod kandji {
+    pub(crate) use open_compliance_kandji::kandji::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_azure_devops::azure_devops`, with router tests for Azure DevOps routes.
 mod azure_devops {
     pub(crate) use open_compliance_azure_devops::azure_devops::*;
@@ -1047,6 +1054,9 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         jamf_pro::routes::read,
         jamf_pro::routes::run_now,
         jamf_pro::routes::configure_schedule,
+        kandji::routes::read,
+        kandji::routes::run_now,
+        kandji::routes::configure_schedule,
         azure_devops::routes::read,
         azure_devops::routes::connect,
         azure_devops::routes::disconnect,
@@ -1719,6 +1729,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let jamf_pro_schedule = jamf_pro
         .clone()
         .map(|config| tokio::spawn(jamf_pro::schedule(state.pool.clone(), config)));
+    let kandji = kandji::Config::load(&state.access, state.oidc.is_some())?;
+    let kandji_schedule = kandji
+        .clone()
+        .map(|config| tokio::spawn(kandji::schedule(state.pool.clone(), config)));
     let azure_devops = azure_devops::Config::load(&state.access, state.oidc.is_some())?;
     let azure_devops_schedule = azure_devops
         .clone()
@@ -1879,6 +1893,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = jamf_pro {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = kandji {
+        router = router.layer(Extension(config));
+    }
     if let Some(config) = azure_devops {
         router = router.layer(Extension(config));
     }
@@ -2014,6 +2031,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = jamf_pro_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = kandji_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -2728,6 +2749,18 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/jamf-pro/schedule",
             route_guard::post(Members(ADMINISTER), jamf_pro::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/kandji",
+            route_guard::get(Members(ADMINISTER), kandji::routes::read),
+        )
+        .route(
+            "/connectors/kandji/runs",
+            route_guard::post_collecting(Members(ADMINISTER), kandji::routes::run_now),
+        )
+        .route(
+            "/connectors/kandji/schedule",
+            route_guard::post(Members(ADMINISTER), kandji::routes::configure_schedule),
         )
         .route(
             "/connectors/azure-devops",

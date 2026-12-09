@@ -23,9 +23,9 @@ use crate::{
     github_tests::rules::ORGANIZATION_RULES,
     gitlab,
     google_cloud::Scope,
-    google_routes, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, knowbe4, linear,
-    microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector, onepassword,
-    pagerduty_connector, render_connector, rippling, supabase,
+    google_routes, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4,
+    linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
+    onepassword, pagerduty_connector, render_connector, rippling, supabase,
     test_catalog::reads_email_domain,
     test_catalog_routes::{
         AwsConfig, AzureConfig, AzureDevopsConfig, BitbucketConfig, EntraConfig, GitlabConfig,
@@ -161,6 +161,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::MongodbAtlas => ScopeKind::Organization,
         Provider::Intune => ScopeKind::Tenant,
         Provider::JamfPro => ScopeKind::Server,
+        Provider::Kandji => ScopeKind::Tenant,
         Provider::AzureDevops if ADO_ORGANIZATION_RULES.contains(&rule_id) => {
             ScopeKind::Organization
         }
@@ -184,16 +185,18 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
 
 /// The scopes of each connector that lists them, plus whether settings and latest runs are
 /// decided enough to count as coverage. GitHub, Azure DevOps, Bitbucket, and email domains split
-/// configured scopes per rule, while Rippling devices, Intune, Jamf Pro, CrowdStrike Falcon,
-/// Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Password, Jira Cloud, and Linear track
-/// decidedness separately so partial or unset-setting runs still report unread scopes, partial
-/// reasons, unset settings, and earlier complete run times.
+/// configured scopes per rule, while Rippling devices, Intune, Jamf Pro, Kandji, CrowdStrike
+/// Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Password, Jira Cloud, and Linear
+/// track decidedness separately so partial or unset-setting runs still report unread scopes,
+/// partial reasons, unset settings, and earlier complete run times.
 pub(super) struct Configured {
     github_repositories: BTreeSet<String>,
     github_organization: BTreeSet<String>,
     rippling_devices_decided: bool,
+    jumpcloud_disk_encryption_decided: bool,
     intune_decided: BTreeSet<&'static str>,
     jamf_pro_decided: BTreeSet<&'static str>,
+    kandji_decided: BTreeSet<&'static str>,
     crowdstrike_decided: bool,
     defender_decided: bool,
     datadog_decided: bool,
@@ -306,24 +309,24 @@ impl Configured {
                 params.decided() && rippling::latest_run_decided(connection, workspace).await?;
         }
         listed.push((Provider::Rippling, Listed::Only(rippling_scopes)));
-        let jumpcloud_scopes =
-            match jumpcloud_connector::routes::configured_for(jumpcloud, workspace) {
-                Some(_) => match jumpcloud_org(connection, workspace).await? {
-                    Some((org_id, org_name)) => {
-                        names.insert(
-                            (
-                                Provider::Jumpcloud.as_str(),
-                                ScopeKind::Organization,
-                                org_id.clone(),
-                            ),
-                            org_name,
-                        );
-                        BTreeSet::from([org_id])
-                    }
-                    None => BTreeSet::new(),
-                },
-                None => BTreeSet::new(),
-            };
+        let mut jumpcloud_scopes = BTreeSet::new();
+        let mut jumpcloud_disk_encryption_decided = false;
+        if jumpcloud_connector::routes::configured_for(jumpcloud, workspace).is_some()
+            && let Some((org_id, org_name)) = jumpcloud_org(connection, workspace).await?
+        {
+            names.insert(
+                (
+                    Provider::Jumpcloud.as_str(),
+                    ScopeKind::Organization,
+                    org_id.clone(),
+                ),
+                org_name,
+            );
+            jumpcloud_disk_encryption_decided =
+                jumpcloud_connector::disk_encryption_scope_decided(connection, workspace, &org_id)
+                    .await?;
+            jumpcloud_scopes.insert(org_id);
+        }
         listed.push((Provider::Jumpcloud, Listed::Only(jumpcloud_scopes)));
         listed.push((
             Provider::Supabase,
@@ -392,6 +395,19 @@ impl Configured {
             }
         }
         listed.push((Provider::JamfPro, Listed::Only(jamf_pro_scopes)));
+        let mut kandji_scopes = BTreeSet::new();
+        let mut kandji_decided = BTreeSet::new();
+        if let Some(config) = kandji::routes::configured_for(&platforms.kandji, workspace) {
+            kandji_scopes.insert(config.api_host().to_owned());
+            for rule in kandji::rules::RULES {
+                if kandji::rule_scope_decided(connection, workspace, config.api_host(), rule.id)
+                    .await?
+                {
+                    kandji_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Kandji, Listed::Only(kandji_scopes)));
         // CrowdStrike Falcon reads the deployment's cloud base URL. Keeping that target in scope
         // preserves unread scopes, partial reasons, and earlier complete run times while
         // `crowdstrike_decided` keeps the test uncovered unless the latest run replays to a
@@ -769,8 +785,10 @@ impl Configured {
             github_repositories,
             github_organization,
             rippling_devices_decided,
+            jumpcloud_disk_encryption_decided,
             intune_decided,
             jamf_pro_decided,
+            kandji_decided,
             crowdstrike_decided,
             defender_decided,
             datadog_decided,
@@ -812,8 +830,12 @@ impl Configured {
         match provider {
             Provider::Rippling if rule_id == rippling::leavers::END_DATE_RULE.id => true,
             Provider::Rippling => self.rippling_devices_decided,
+            Provider::Jumpcloud if rule_id == jumpcloud_connector::rules::DISK_ENCRYPTION.id => {
+                self.jumpcloud_disk_encryption_decided
+            }
             Provider::Intune => self.intune_decided.contains(rule_id),
             Provider::JamfPro => self.jamf_pro_decided.contains(rule_id),
+            Provider::Kandji => self.kandji_decided.contains(rule_id),
             Provider::CrowdstrikeFalcon => self.crowdstrike_decided,
             Provider::MicrosoftDefenderEndpoint => self.defender_decided,
             Provider::Datadog => self.datadog_decided,

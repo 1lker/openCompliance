@@ -29,7 +29,7 @@ use crate::{
     github_tests,
     gitlab::rules as gitlab,
     google_cloud::rules as gcp,
-    heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, knowbe4, linear,
+    heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear,
     microsoft_defender_endpoint, mongodb_atlas_connector,
     netlify::rules as netlify,
     okta_connector, onepassword, pagerduty_connector, render_connector, rippling,
@@ -393,6 +393,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     jumpcloud_connector::rules::CATALOG[1],
     jumpcloud_connector::rules::CATALOG[2],
     jumpcloud_connector::rules::CATALOG[3],
+    jumpcloud_connector::rules::CATALOG[4],
     supabase::CATALOG[0],
     supabase::CATALOG[1],
     supabase::CATALOG[2],
@@ -557,6 +558,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     intune::rules::CATALOG[2],
     jamf_pro::rules::CATALOG[0],
     jamf_pro::rules::CATALOG[1],
+    kandji::rules::CATALOG[0],
     ado::CATALOG[0],
     ado::CATALOG[1],
     ado::CATALOG[2],
@@ -632,6 +634,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(intune::rules::RULES)
     .chain(intune::rules::V1_RULES)
     .chain(jamf_pro::rules::RULES)
+    .chain(kandji::rules::RULES)
     .chain([
         crate::crowdstrike_falcon::RULE,
         crate::microsoft_defender_endpoint::RULE,
@@ -693,6 +696,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(entra::M365_PARAMETERS)
         .chain(intune::rules::PARAMETERS)
         .chain(jamf_pro::rules::PARAMETERS)
+        .chain(kandji::rules::PARAMETERS)
         .chain(github_tests::rules::PARAMETERS)
         .chain(aws::PARAMETERS)
         .chain(gcp::PARAMETERS)
@@ -764,6 +768,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(entra::M365_JUDGES)
         .chain(intune::rules::JUDGES)
         .chain(jamf_pro::rules::JUDGES)
+        .chain(kandji::rules::JUDGES)
         .chain(github_tests::rules::JUDGES)
         .chain(aws::JUDGES)
         .chain(gcp::JUDGES)

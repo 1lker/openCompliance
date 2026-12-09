@@ -357,6 +357,42 @@ export const connections = {
       },
     },
   },
+  kandji: {
+    path: "**/api/connectors/kandji",
+    notSetUp: {
+      access: operator, configured: false, apiHost: null, health: "not_configured", healthReason: null,
+      disconnected: false, schedule: null, nextRunAt: null, running: false,
+      permissions: [
+        { permission: "Device information", purpose: "Read managed device inventory.", granted: null },
+        { permission: "FileVault", purpose: "Read macOS FileVault encryption and escrow status.", granted: null },
+      ],
+      parameters: { excludedBlueprintIds: [], maxDaysSinceLastCheckin: null },
+      latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, apiHost: "northwind.api.kandji.io", health: "verified", healthReason: null,
+      disconnected: false, schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      permissions: [
+        { permission: "Device information", purpose: "Read managed device inventory.", granted: true },
+        { permission: "FileVault", purpose: "Read macOS FileVault encryption and escrow status.", granted: true },
+      ],
+      parameters: { excludedBlueprintIds: [], maxDaysSinceLastCheckin: 7 },
+      latestRun: {
+        checkId: "check-kandji-filevault",
+        startedAt: "2026-12-05T08:59:30Z",
+        finishedAt: "2026-12-05T09:00:00Z",
+        trigger: "scheduled",
+        outcome: "passed",
+        failure: null,
+        filevault: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          inScope: 1, encrypted: 1, notEncrypted: 0, keyNotEscrowed: 0, missingEncryptionReport: 0,
+          missingFromRoster: 0, undecided: 0, reason: "All managed Macs have FileVault enabled.",
+          computers: [],
+        },
+      },
+    },
+  },
   crowdstrikeFalcon: {
     path: "**/api/connectors/crowdstrike-falcon",
     notSetUp: {
@@ -1484,6 +1520,7 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   ok(connPath(connections.mongodbAtlas.path), connections.mongodbAtlas.notSetUp);
   ok(connPath(connections.intune.path), connections.intune.notSetUp);
   ok(connPath(connections.jamfPro.path), connections.jamfPro.notSetUp);
+  ok(connPath(connections.kandji.path), connections.kandji.notSetUp);
   ok(connPath(connections.azureDevOps.path), connections.azureDevOps.notSetUp);
   ok(connPath(connections.bitbucket.path), connections.bitbucket.notSetUp);
   ok(connPath(connections.gitlab.path), connections.gitlab.notSetUp);

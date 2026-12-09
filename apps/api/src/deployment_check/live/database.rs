@@ -200,6 +200,10 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let kandji = match &target.kandji {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let azure_devops = match &target.azure_devops {
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
@@ -272,6 +276,7 @@ pub(super) async fn connector_workspaces(
         (ProbeId::MongodbAtlasWorkspace, mongodb_atlas),
         (ProbeId::IntuneWorkspace, intune),
         (ProbeId::JamfProWorkspace, jamf_pro),
+        (ProbeId::KandjiWorkspace, kandji),
         (ProbeId::AzureDevopsWorkspace, azure_devops),
         (ProbeId::BitbucketWorkspace, bitbucket),
         (ProbeId::GitlabWorkspace, gitlab),

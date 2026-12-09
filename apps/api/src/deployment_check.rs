@@ -163,6 +163,17 @@ impl OptionalConfiguration {
         }
     }
 
+    async fn kandji(result: io::Result<Option<Arc<crate::kandji::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::kandji::token_readable(Path::new(&config.token_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
     async fn crowdstrike_falcon(
         result: io::Result<Option<Arc<crate::crowdstrike_falcon::Config>>>,
     ) -> Self {
@@ -336,6 +347,7 @@ pub(crate) struct Report {
     mongodb_atlas: OptionalConfiguration,
     intune: OptionalConfiguration,
     jamf_pro: OptionalConfiguration,
+    kandji: OptionalConfiguration,
     encryption_secret: OptionalConfiguration,
     azure_devops: OptionalConfiguration,
     bitbucket: OptionalConfiguration,
@@ -381,6 +393,7 @@ impl Report {
             && self.mongodb_atlas.valid()
             && self.intune.valid()
             && self.jamf_pro.valid()
+            && self.kandji.valid()
             && self.encryption_secret.valid()
             && self.azure_devops.valid()
             && self.bitbucket.valid()
@@ -528,6 +541,7 @@ pub(crate) async fn inspect() -> Report {
         netlify,
         intune,
         jamf_pro,
+        kandji,
         crowdstrike_falcon,
         microsoft_defender_endpoint,
         datadog,
@@ -540,6 +554,7 @@ pub(crate) async fn inspect() -> Report {
         linear,
     ) = match runtime_access_configuration() {
         Ok(runtime) if runtime.seed_example => (
+            OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
@@ -596,6 +611,7 @@ pub(crate) async fn inspect() -> Report {
                     netlify,
                     intune,
                     jamf_pro,
+                    kandji,
                     crowdstrike_falcon,
                     microsoft_defender_endpoint,
                     datadog,
@@ -642,6 +658,10 @@ pub(crate) async fn inspect() -> Report {
                         oidc,
                     )),
                     OptionalConfiguration::jamf_pro(crate::jamf_pro::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::kandji(crate::kandji::Config::load(
                         &runtime.policy,
                         oidc,
                     )),
@@ -695,6 +715,7 @@ pub(crate) async fn inspect() -> Report {
                     netlify,
                     intune,
                     jamf_pro,
+                    kandji,
                     crowdstrike_falcon,
                     microsoft_defender_endpoint,
                     datadog,
@@ -728,9 +749,11 @@ pub(crate) async fn inspect() -> Report {
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
             ),
         },
         Err(_) => (
+            OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
@@ -869,6 +892,7 @@ pub(crate) async fn inspect() -> Report {
         mongodb_atlas,
         intune,
         jamf_pro,
+        kandji,
         encryption_secret,
         azure_devops,
         bitbucket,
@@ -1026,6 +1050,7 @@ mod tests {
             mongodb_atlas: OptionalConfiguration::Disabled,
             intune: OptionalConfiguration::Disabled,
             jamf_pro: OptionalConfiguration::Disabled,
+            kandji: OptionalConfiguration::Disabled,
             encryption_secret: OptionalConfiguration::Disabled,
             azure_devops: OptionalConfiguration::Disabled,
             bitbucket: OptionalConfiguration::Disabled,

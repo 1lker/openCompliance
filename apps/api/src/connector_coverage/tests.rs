@@ -375,6 +375,7 @@ fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
             Provider::MongodbAtlas,
             Provider::Intune,
             Provider::JamfPro,
+            Provider::Kandji,
             Provider::AzureDevops,
             Provider::Bitbucket,
             Provider::Gitlab,
@@ -794,6 +795,7 @@ async fn with_nothing_connected_every_connector_is_not_set_up_and_nothing_is_cov
             "mongodb_atlas",
             "intune",
             "jamf_pro",
+            "kandji",
             "azure_devops",
             "bitbucket",
             "gitlab",
@@ -4653,6 +4655,153 @@ async fn decided_gated_providers_report_unread_scopes_and_stay_uncovered_while_u
         assert_eq!(last, "2026-11-12T09:00:00Z", "{provider}/{rule_id}");
         assert_eq!(entry["unreadScopes"], json!([]), "{provider}/{rule_id}");
         assert_eq!(entry["partialReasons"], json!([]), "{provider}/{rule_id}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn jumpcloud_disk_encryption_coverage_tracks_checkin_setting_and_preserves_other_checks() {
+    use crate::jumpcloud_connector::{
+        Config,
+        rules::{
+            ADMIN_MFA, DIRECTORY_INSIGHTS_ENABLED, DISK_ENCRYPTION, MAX_DAYS_SINCE_LAST_CHECKIN,
+            USERS_MFA_CONFIGURED,
+        },
+        test_support::{FakeJumpCloud, ORG_ID, PROVIDER_ID, SYNTHETIC_API_KEY, write_key_file},
+    };
+    use open_compliance_connectors::test_settings::{
+        self, Change as SettingChange, Value as SettingValue,
+    };
+
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let fake = FakeJumpCloud::start().await;
+    let (_dir, key_file) = write_key_file(SYNTHETIC_API_KEY);
+    let config = Config::fixture(
+        &workspace,
+        fake.origin.clone(),
+        fake.insights_origin.clone(),
+        key_file,
+    );
+    let deployment = app(&pool, None).layer(axum::Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "operator", Role::Operator).await;
+
+    let (status, connected) = post(
+        &deployment,
+        "/api/connectors/jumpcloud/connect",
+        &operator,
+        json!({ "orgId": ORG_ID, "providerId": PROVIDER_ID }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{connected}");
+
+    // 1. Run with max_days_since_last_checkin unset -> disk-encryption covers = false while the
+    //    existing JumpCloud identity checks cover cleanly.
+    let (status, ran_unset) = post(
+        &deployment,
+        "/api/connectors/jumpcloud/runs",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{ran_unset}");
+    let (status, view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(
+        test_of(&view, "jumpcloud", DISK_ENCRYPTION.id)["covers"],
+        false
+    );
+    for rule_id in [
+        ADMIN_MFA.id,
+        USERS_MFA_CONFIGURED.id,
+        DIRECTORY_INSIGHTS_ENABLED.id,
+    ] {
+        assert_eq!(
+            test_of(&view, "jumpcloud", rule_id)["covers"],
+            true,
+            "{rule_id} must remain covered"
+        );
+    }
+
+    // 2. Set max_days_since_last_checkin = 7: before re-running, latest run is still undecided so
+    //    disk-encryption stays covers = false; after re-running, covers flips to true.
+    {
+        let mut tx = pool.begin().await.unwrap();
+        test_settings::change(
+            &mut tx,
+            &workspace,
+            DISK_ENCRYPTION.id,
+            &MAX_DAYS_SINCE_LAST_CHECKIN,
+            SettingChange::Operator {
+                value: SettingValue::Days { days: 7 },
+            },
+            "operator",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+    let (status, before_rerun) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{before_rerun}");
+    assert_eq!(
+        test_of(&before_rerun, "jumpcloud", DISK_ENCRYPTION.id)["covers"],
+        false,
+        "setting parameter without re-running must not mark an undecided run as covering"
+    );
+
+    let (status, ran_set) = post(
+        &deployment,
+        "/api/connectors/jumpcloud/runs",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{ran_set}");
+    let (status, covered_view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{covered_view}");
+    let covered_entry = test_of(&covered_view, "jumpcloud", DISK_ENCRYPTION.id);
+    assert_eq!(covered_entry["covers"], true, "{covered_entry}");
+    let last_complete = covered_entry["lastCompleteRunAt"]
+        .as_str()
+        .expect("complete disk-encryption run must record lastCompleteRunAt")
+        .to_owned();
+
+    // 3. Clear max_days_since_last_checkin without re-running -> covers flips immediately to false
+    //    while preserving lastCompleteRunAt and leaving the other JumpCloud checks untouched.
+    {
+        let mut tx = pool.begin().await.unwrap();
+        test_settings::change(
+            &mut tx,
+            &workspace,
+            DISK_ENCRYPTION.id,
+            &MAX_DAYS_SINCE_LAST_CHECKIN,
+            SettingChange::Cleared,
+            "operator",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+    let (status, after_clear) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{after_clear}");
+    let cleared_entry = test_of(&after_clear, "jumpcloud", DISK_ENCRYPTION.id);
+    assert_eq!(cleared_entry["covers"], false, "{cleared_entry}");
+    assert_eq!(
+        cleared_entry["lastCompleteRunAt"], last_complete,
+        "clearing setting must preserve lastCompleteRunAt"
+    );
+    for rule_id in [
+        ADMIN_MFA.id,
+        USERS_MFA_CONFIGURED.id,
+        DIRECTORY_INSIGHTS_ENABLED.id,
+    ] {
+        assert_eq!(
+            test_of(&after_clear, "jumpcloud", rule_id)["covers"],
+            true,
+            "{rule_id} must remain covered after clearing disk-encryption setting"
+        );
     }
 }
 

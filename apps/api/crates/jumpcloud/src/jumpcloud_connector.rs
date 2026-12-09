@@ -2,8 +2,10 @@
 //! sealed at rest with the server encryption secret; with optional `x-org-id` for multi-tenant MSP
 //! administrators and optional `provider_id` for provider administrator listing) reads
 //! organisation settings, system users, provider administrators (when configured as a provider
-//! tenant) and Directory Insights. Every run records four checks through the connector contract
-//! and keeps a receipt that replays offline without contacting JumpCloud.
+//! tenant), Directory Insights, managed systems, and System Insights disk encryption / BitLocker
+//! telemetry. Every run records five checks through the connector contract, updates the shared
+//! device roster when JumpCloud serves managed devices, and keeps a receipt that replays offline
+//! without contacting JumpCloud.
 
 pub mod client;
 pub mod routes;
@@ -12,6 +14,8 @@ pub mod schedule;
 pub mod store;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
+
+pub use store::disk_encryption_scope_decided;
 
 use std::{fmt, io, path::PathBuf, sync::Arc};
 

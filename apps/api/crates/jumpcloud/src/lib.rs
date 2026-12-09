@@ -1,12 +1,12 @@
-//! The JumpCloud connector: read-only API key connection sealed at rest, the four critical
-//! identity and logging checks (administrator MFA, user MFA, leavers suspended, Directory
-//! Insights enabled), offline replay receipts, and scheduled collection. It uses `core` and
-//! `connectors` only.
+//! The JumpCloud connector: read-only API key connection sealed at rest, the five critical
+//! identity, logging, and MDM checks (administrator MFA, user MFA, leavers suspended, Directory
+//! Insights enabled, and managed computer disk encryption), shared device roster recording,
+//! offline replay receipts, and scheduled collection. It uses `core` and `connectors` only.
 
 pub mod jumpcloud_connector;
 
 use open_compliance_connectors::{
-    connector_contract, connector_inventory, hr_roster, test_settings,
+    connector_contract, connector_inventory, device_roster, hr_roster, test_settings,
 };
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, config, errors, installation_identity,

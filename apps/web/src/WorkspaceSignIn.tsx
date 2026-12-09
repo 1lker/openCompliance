@@ -55,6 +55,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   "mongodb-atlas": "Sign in to view the MongoDB Atlas connection",
   intune: "Sign in to view Microsoft Intune",
   "jamf-pro": "Sign in to view Jamf Pro",
+  kandji: "Sign in to view Kandji (Iru)",
   "azure-devops": "Sign in to view the Azure DevOps connection",
   bitbucket: "Sign in to view the Bitbucket Cloud connection",
   gitlab: "Sign in to view the GitLab connection",

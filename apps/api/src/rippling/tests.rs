@@ -1895,3 +1895,20 @@ async fn rippling_runs_persist_and_invalidate_the_shared_device_roster_without_c
     assert!(after_unknown.roster.devices.is_empty());
     assert!(after_unknown.roster.as_of > recovered.roster.as_of);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn rippling_disconnect_serializes_and_fences_in_flight_runs() {
+    let pool = pool().await;
+    let fake = FakeRippling::start().await;
+    fake.only_encrypted();
+    let (_dir, token_path) = token_file();
+    crate::test_support::assert_mdm_disconnect_serializes_and_fences_runs(
+        pool,
+        crate::test_support::MdmRaceTarget::Rippling(fake.origin.clone(), token_path),
+        |pool, workspace| async move {
+            seed_settings(&pool, &workspace, "priya", &parameters()).await;
+        },
+    )
+    .await;
+}

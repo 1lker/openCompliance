@@ -84,6 +84,9 @@ pub struct Sources {
     /// The interval of the Jamf Pro schedule, when the connector is configured and connected and
     /// an operator turned the schedule on.
     pub jamf_pro_interval_hours: Option<i32>,
+    /// The interval of the Kandji (Iru) schedule, when the connector is configured and connected
+    /// and an operator turned the schedule on.
+    pub kandji_interval_hours: Option<i32>,
     /// The interval of the Azure DevOps schedule, when connected with schedule enabled.
     pub azure_devops_interval_hours: Option<i32>,
     /// The interval of the Bitbucket Cloud schedule, when connected with schedule enabled.
@@ -609,6 +612,7 @@ fn entry(
         Provider::MongodbAtlas => sources.mongodb_atlas_interval_hours,
         Provider::Intune => sources.intune_interval_hours,
         Provider::JamfPro => sources.jamf_pro_interval_hours,
+        Provider::Kandji => sources.kandji_interval_hours,
         Provider::AzureDevops => sources.azure_devops_interval_hours,
         Provider::Bitbucket => sources.bitbucket_interval_hours,
         Provider::Gitlab => sources.gitlab_interval_hours,

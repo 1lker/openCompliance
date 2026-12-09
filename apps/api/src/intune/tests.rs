@@ -1384,3 +1384,23 @@ async fn intune_run_records_complete_and_incomplete_device_rosters() {
     assert!(!replaced.roster.complete);
     assert!(replaced.roster.devices.is_empty());
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn intune_disconnect_serializes_and_fences_in_flight_runs() {
+    let pool = pool().await;
+    let microsoft = microsoft::start().await;
+    let client = microsoft.client();
+    let dir = tempfile::tempdir().unwrap();
+    let secret_path = dir.path().join("intune-race-secret");
+    std::fs::write(&secret_path, "intune-race-secret\n").unwrap();
+    crate::test_support::assert_mdm_disconnect_serializes_and_fences_runs(
+        pool,
+        crate::test_support::MdmRaceTarget::Intune(client, secret_path),
+        |pool, workspace| async move {
+            seed_settings(&pool, &workspace, "priya").await;
+        },
+    )
+    .await;
+    drop(microsoft);
+}

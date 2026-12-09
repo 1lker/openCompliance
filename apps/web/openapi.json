@@ -15142,7 +15142,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira or linear",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira or linear",
             "required": true,
             "schema": {
               "type": "string"
@@ -15214,7 +15214,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira or linear",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira or linear",
             "required": true,
             "schema": {
               "type": "string"
@@ -15286,7 +15286,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira or linear",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira or linear",
             "required": true,
             "schema": {
               "type": "string"
@@ -15378,7 +15378,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira or linear",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira or linear",
             "required": true,
             "schema": {
               "type": "string"
@@ -15480,7 +15480,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira or linear",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira or linear",
             "required": true,
             "schema": {
               "type": "string"
@@ -16259,7 +16259,7 @@
         "operationId": "runJumpcloudTests",
         "responses": {
           "200": {
-            "description": "All four JumpCloud tests ran and recorded checks and an offline-replayable receipt",
+            "description": "All five JumpCloud tests ran and recorded checks and an offline-replayable receipt",
             "content": {
               "application/json": {
                 "schema": {
@@ -16482,6 +16482,239 @@
           },
           "502": {
             "description": "JumpCloud was unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/kandji": {
+      "get": {
+        "tags": [
+          "kandji::routes"
+        ],
+        "operationId": "readKandjiConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Kandji (Iru) connection, required permissions, current check parameters, and latest run assessment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KandjiConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/kandji/runs": {
+      "post": {
+        "tags": [
+          "kandji::routes"
+        ],
+        "operationId": "runKandjiCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KandjiOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KandjiConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Kandji (Iru) tenant is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (kandji_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/kandji/schedule": {
+      "post": {
+        "tags": [
+          "kandji::routes"
+        ],
+        "operationId": "scheduleKandjiCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KandjiScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; the connection with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KandjiConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Kandji (Iru) tenant is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -66273,6 +66506,7 @@
           "mongodb_atlas",
           "intune",
           "jamf_pro",
+          "kandji",
           "azure_devops",
           "bitbucket",
           "gitlab",
@@ -79335,6 +79569,7 @@
           "jumpcloud_run_unavailable",
           "jumpcloud_seal_unavailable",
           "jumpcloud_unavailable",
+          "kandji_run_in_progress",
           "knowbe4_run_in_progress",
           "last_operator",
           "lead_reviewer_required",
@@ -92384,7 +92619,7 @@
       },
       "JumpcloudAssessment": {
         "type": "object",
-        "description": "Combined assessment of all four JumpCloud critical tests from one run's inputs.",
+        "description": "Combined assessment of JumpCloud critical tests from one run's inputs.\nHistorical pre-MDM `jumpcloud-receipt@1` rows carry `disk_encryption: None` and\n`disk_encryption_detail: None`.",
         "required": [
           "adminMfa",
           "usersMfa",
@@ -92398,11 +92633,103 @@
           "directoryInsights": {
             "$ref": "#/components/schemas/JumpcloudRuleSummary"
           },
+          "diskEncryption": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudRuleSummary"
+              }
+            ]
+          },
+          "diskEncryptionDetail": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudDiskEncryptionAssessment"
+              }
+            ]
+          },
           "leavers": {
             "$ref": "#/components/schemas/JumpcloudRuleSummary"
           },
           "usersMfa": {
             "$ref": "#/components/schemas/JumpcloudRuleSummary"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudBitlockerVolume": {
+        "type": "object",
+        "description": "One Windows BitLocker row returned by `GET /api/v2/systeminsights/bitlocker_info`.",
+        "required": [
+          "systemId",
+          "deviceId",
+          "persistentVolumeId",
+          "driveLetter",
+          "protectionStatus",
+          "conversionStatus",
+          "percentageEncrypted",
+          "encryptionMethod",
+          "collectionTime"
+        ],
+        "properties": {
+          "collectionTime": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "conversionStatus": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "deviceId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "driveLetter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "encryptionMethod": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "percentageEncrypted": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "persistentVolumeId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "protectionStatus": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "systemId": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -92603,6 +92930,346 @@
         },
         "additionalProperties": false
       },
+      "JumpcloudDiskEncryptionAssessment": {
+        "type": "object",
+        "description": "Detailed fleet disk-encryption assessment embedded in `Assessment::disk_encryption_detail`.",
+        "required": [
+          "outcome",
+          "reason",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "inScope",
+          "encrypted",
+          "notEncrypted",
+          "keyNotEscrowed",
+          "missingFromRoster",
+          "missingEncryptionReport",
+          "undecided",
+          "devices"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JumpcloudDiskEncryptionDeviceResult"
+            }
+          },
+          "encrypted": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "inScope": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "keyNotEscrowed": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingEncryptionReport": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingFromRoster": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notEncrypted": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/JumpcloudOutcome"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudDiskEncryptionDeviceResult": {
+        "type": "object",
+        "description": "Per-device disk encryption receipt record for `jumpcloud.disk-encryption`.",
+        "required": [
+          "systemId",
+          "serialNumber",
+          "displayName",
+          "hostname",
+          "os",
+          "osVersion",
+          "platform",
+          "active",
+          "lastContact",
+          "fdeActive",
+          "keyPresent",
+          "collectionTime",
+          "standing",
+          "outcome",
+          "reason"
+        ],
+        "properties": {
+          "active": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Agent online indicator from `/api/systems` (display only; never excludes sleeping laptops)."
+          },
+          "collectionTime": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fdeActive": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "hostname": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "keyPresent": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "lastContact": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "os": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "osVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudOutcome"
+              }
+            ]
+          },
+          "platform": {
+            "$ref": "#/components/schemas/DeviceRosterPlatform"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "serialNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "standing": {
+            "$ref": "#/components/schemas/JumpcloudDiskEncryptionStanding"
+          },
+          "systemId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudDiskEncryptionStanding": {
+        "type": "string",
+        "description": "What `jumpcloud.disk-encryption` established for one device.",
+        "enum": [
+          "encrypted",
+          "not_encrypted",
+          "key_not_escrowed",
+          "missing_encryption_report",
+          "missing_from_roster",
+          "missing_serial",
+          "checkin_stale",
+          "undecided_state",
+          "platform_unknown",
+          "not_decided",
+          "out_of_scope"
+        ]
+      },
+      "JumpcloudDiskEncryptionVolume": {
+        "type": "object",
+        "description": "One osquery disk-encryption row returned by `GET /api/v2/systeminsights/disk_encryption`.",
+        "required": [
+          "systemId",
+          "encrypted",
+          "encryptionStatus",
+          "name",
+          "volumeType",
+          "uuid",
+          "collectionTime"
+        ],
+        "properties": {
+          "collectionTime": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "encrypted": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "encryptionStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "systemId": {
+            "type": "string"
+          },
+          "uuid": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "volumeType": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudManagedSystem": {
+        "type": "object",
+        "description": "One managed system returned by `GET /api/systems` (no secret or recovery-key fields).",
+        "required": [
+          "id",
+          "hostname",
+          "displayName",
+          "serialNumber",
+          "os",
+          "osVersion",
+          "active",
+          "lastContact",
+          "fde"
+        ],
+        "properties": {
+          "active": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Agent online indicator (telemetry/display only; never excludes sleeping laptops)."
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fde": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudSystemFde"
+              }
+            ]
+          },
+          "hostname": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastContact": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "os": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "osVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serialNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "JumpcloudMfaEnrollment": {
         "type": "object",
         "description": "Per-factor enrolment status from `systemuserreturn.mfaEnrollment`.",
@@ -92697,6 +93364,47 @@
               }
             ]
           },
+          "bitlockerError": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudSourceError"
+              }
+            ]
+          },
+          "bitlockerVolumes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JumpcloudBitlockerVolume"
+            },
+            "description": "Windows BitLocker rows returned by `GET /api/v2/systeminsights/bitlocker_info`."
+          },
+          "diskEncryptionError": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudSourceError"
+              }
+            ]
+          },
+          "diskEncryptionSettings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestSetting"
+            },
+            "description": "Snapshot of `jumpcloud.disk-encryption` operator settings at run start."
+          },
+          "diskEncryptionVolumes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JumpcloudDiskEncryptionVolume"
+            },
+            "description": "macOS / Linux disk encryption rows returned by `GET /api/v2/systeminsights/disk_encryption`."
+          },
           "hrRoster": {
             "oneOf": [
               {
@@ -92786,6 +93494,23 @@
           "startedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "systems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JumpcloudManagedSystem"
+            },
+            "description": "Managed systems returned by `GET /api/systems`. Empty on pre-MDM receipts."
+          },
+          "systemsError": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudSourceError"
+              }
+            ]
           },
           "users": {
             "type": "array",
@@ -92888,7 +93613,7 @@
       },
       "JumpcloudReceipt": {
         "type": "object",
-        "description": "The stored record of one JumpCloud run: its inputs and the four rule assessments.",
+        "description": "The stored record of one JumpCloud run: its inputs and rule assessments.",
         "required": [
           "receiptVersion",
           "inputs",
@@ -93062,7 +93787,7 @@
               "boolean",
               "null"
             ],
-            "description": "Whether the latest run succeeded under this scope; null before the first run, when the\nscope does not apply (e.g. `providers.readonly` on a single-org tenant), when the API key\nwas refused (HTTP 401), or when Directory Insights returned HTTP 402."
+            "description": "Whether the latest run succeeded under this scope; null before the first run, when the\nscope does not apply (e.g. `providers.readonly` on a single-org tenant), when the API key\nwas refused (HTTP 401), or when Directory Insights or System Insights returned HTTP 402."
           },
           "purpose": {
             "type": "string"
@@ -93085,6 +93810,29 @@
           "unavailable",
           "invalid_response"
         ]
+      },
+      "JumpcloudSystemFde": {
+        "type": "object",
+        "description": "Full-disk encryption summary returned on `GET /api/systems` (`system.fde`).\nNever holds recovery key material.",
+        "required": [
+          "active",
+          "keyPresent"
+        ],
+        "properties": {
+          "active": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "keyPresent": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "JumpcloudSystemUser": {
         "type": "object",
@@ -93222,6 +93970,483 @@
               "string",
               "null"
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "KandjiConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "apiHost",
+          "health",
+          "healthReason",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "permissions",
+          "parameters",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "apiHost": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Kandji (Iru) tenant API hostname, such as `northwind.api.kandji.io`."
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a Kandji (Iru) tenant configured in deployment settings."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when the connector was disconnected in the inventory: scheduled runs stop and Run now\nis refused until it is reconnected."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "healthReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Human-readable reason when `health` is degraded or revoked; null otherwise."
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/KandjiRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/KandjiFileVaultParameters"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KandjiPermission"
+            }
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run is currently in progress."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/KandjiSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator\nenables it."
+              }
+            ]
+          }
+        }
+      },
+      "KandjiFileVaultAssessment": {
+        "type": "object",
+        "required": [
+          "outcome",
+          "reason",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "inScope",
+          "encrypted",
+          "notEncrypted",
+          "keyNotEscrowed",
+          "missingFromRoster",
+          "missingEncryptionReport",
+          "undecided",
+          "computers"
+        ],
+        "properties": {
+          "computers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KandjiFileVaultComputerResult"
+            }
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "encrypted": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "inScope": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "keyNotEscrowed": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingEncryptionReport": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingFromRoster": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notEncrypted": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/KandjiOutcome"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "KandjiFileVaultComputerResult": {
+        "type": "object",
+        "description": "Per-device FileVault receipt record.",
+        "required": [
+          "deviceId",
+          "serialNumber",
+          "name",
+          "deviceFamily",
+          "osVersion",
+          "userEmail",
+          "blueprintId",
+          "blueprintName",
+          "filevaultEnabled",
+          "keyEscrowed",
+          "keyType",
+          "lastCheckin",
+          "standing",
+          "outcome",
+          "reason"
+        ],
+        "properties": {
+          "blueprintId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "blueprintName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deviceFamily": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deviceId": {
+            "type": "string"
+          },
+          "filevaultEnabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "keyEscrowed": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "keyType": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastCheckin": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "osVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/KandjiOutcome"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "serialNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "standing": {
+            "$ref": "#/components/schemas/KandjiFileVaultStanding"
+          },
+          "userEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "KandjiFileVaultParameters": {
+        "type": "object",
+        "description": "Normalized operator parameters for `kandji.filevault-enabled`.",
+        "required": [
+          "excludedBlueprintIds",
+          "maxDaysSinceLastCheckin"
+        ],
+        "properties": {
+          "excludedBlueprintIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "maxDaysSinceLastCheckin": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "KandjiFileVaultStanding": {
+        "type": "string",
+        "description": "What `kandji.filevault-enabled` established for one device.",
+        "enum": [
+          "encrypted",
+          "not_encrypted",
+          "key_not_escrowed",
+          "missing_encryption_report",
+          "missing_from_roster",
+          "missing_serial",
+          "checkin_stale",
+          "state_unknown",
+          "platform_unknown",
+          "management_unknown",
+          "not_decided",
+          "out_of_scope"
+        ]
+      },
+      "KandjiOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "KandjiOutcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "KandjiPermission": {
+        "type": "object",
+        "required": [
+          "permission",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run was allowed under the permission; null before the first run, or when\nthe run failed before Kandji (Iru) answered on that endpoint."
+          },
+          "permission": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        }
+      },
+      "KandjiRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "checkId",
+          "filevault"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/KandjiRunFailure",
+                "description": "Why the run failed before reading endpoints; null when the token was accepted."
+              }
+            ]
+          },
+          "filevault": {
+            "$ref": "#/components/schemas/KandjiFileVaultAssessment"
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/KandjiOutcome"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/KandjiRunTrigger"
+          }
+        }
+      },
+      "KandjiRunFailure": {
+        "type": "string",
+        "description": "Why a run could not authenticate or reach Kandji (Iru).",
+        "enum": [
+          "secret_unreadable",
+          "token_refused",
+          "unavailable"
+        ]
+      },
+      "KandjiRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "KandjiSchedule": {
+        "type": "object",
+        "description": "The workspace's schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "KandjiScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -107954,6 +109179,8 @@
           "intune_workspace",
           "jamf_pro_connection",
           "jamf_pro_workspace",
+          "kandji_connection",
+          "kandji_workspace",
           "azure_devops_connection",
           "azure_devops_workspace",
           "bitbucket_connection",

@@ -1607,6 +1607,7 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
             mongodb_atlas_interval_hours: None,
             intune_interval_hours: None,
             jamf_pro_interval_hours: None,
+            kandji_interval_hours: None,
             azure_devops_interval_hours: None,
             bitbucket_interval_hours: None,
             gitlab_interval_hours: None,

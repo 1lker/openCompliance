@@ -563,10 +563,15 @@ enum MatchCandidate<'a> {
 }
 
 fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInputs) {
-    let roster_source = inputs
-        .roster
-        .as_ref()
-        .map(|recorded| device_roster::source_name(recorded.provider).to_owned());
+    let roster_source = inputs.roster.as_ref().map(|recorded| {
+        if recorded.roster.complete {
+            recorded.source_label()
+        } else {
+            recorded
+                .incomplete_source_label()
+                .unwrap_or_else(|| recorded.source_label())
+        }
+    });
     let roster_complete = inputs
         .roster
         .as_ref()
@@ -1231,13 +1236,28 @@ pub fn result(
         "No device connector has recorded a device roster for this workspace yet, so managed computers cannot be judged."
             .to_owned()
     } else if !assessment.roster_complete {
-        format!(
-            "The latest device roster from {} is incomplete, so managed computers cannot be judged.",
-            assessment
-                .roster_source
-                .as_deref()
-                .unwrap_or("the device connector")
-        )
+        if let Some(recorded) = inputs.roster.as_ref() {
+            let all = recorded.source_label();
+            match recorded.incomplete_source_label() {
+                Some(incomplete) if incomplete != all => format!(
+                    "The latest device roster from {incomplete} is incomplete (active device connectors: {all}), so managed computers cannot be judged."
+                ),
+                Some(incomplete) => format!(
+                    "The latest device roster from {incomplete} is incomplete, so managed computers cannot be judged."
+                ),
+                None => format!(
+                    "The latest device roster from {all} is incomplete, so managed computers cannot be judged."
+                ),
+            }
+        } else {
+            format!(
+                "The latest device roster from {} is incomplete, so managed computers cannot be judged.",
+                assessment
+                    .roster_source
+                    .as_deref()
+                    .unwrap_or("the device connector")
+            )
+        }
     } else {
         format!(
             "{} of {} managed computers in scope have a reporting Falcon sensor; {} stale, {} unmatched, {} undecided, {} excluded.",

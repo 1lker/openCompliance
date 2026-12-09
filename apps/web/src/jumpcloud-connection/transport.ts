@@ -2,6 +2,7 @@ import { isCheckStatus, isConnectorHealth } from "../api";
 import type { components } from "../generated/schema";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
 import {
+  isNonNegativeSafeInteger,
   isNullableBoolean,
   isNullableString,
   isNullableTimestamp,
@@ -19,12 +20,16 @@ export type JumpcloudSchedule = components["schemas"]["JumpcloudSchedule"];
 export type JumpcloudConnectRequest = components["schemas"]["JumpcloudConnectRequest"];
 export type JumpcloudAdministrator = components["schemas"]["JumpcloudAdministrator"];
 export type JumpcloudRuleSummary = components["schemas"]["JumpcloudRuleSummary"];
+export type JumpcloudDiskEncryptionAssessment = components["schemas"]["JumpcloudDiskEncryptionAssessment"];
+export type JumpcloudDiskEncryptionDevice = components["schemas"]["JumpcloudDiskEncryptionDeviceResult"];
+export type JumpcloudDiskEncryptionStanding = components["schemas"]["JumpcloudDiskEncryptionStanding"];
 export type JumpcloudRegion = components["schemas"]["JumpcloudRegion"];
 export type JumpcloudRunFailure = components["schemas"]["JumpcloudRunFailure"];
 export type JumpcloudTestResult = components["schemas"]["JumpcloudTestResult"];
 export type JumpcloudSourceError = components["schemas"]["JumpcloudSourceError"];
 
 export const JUMPCLOUD_PATH = "/api/connectors/jumpcloud";
+export const DISK_ENCRYPTION_RULE_ID = "jumpcloud.disk-encryption";
 
 /** Matches `valid_jumpcloud_id` and `MAX_ID_LENGTH` (128) in `apps/api/crates/jumpcloud/src/jumpcloud_connector/client.rs`. */
 const JUMPCLOUD_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
@@ -56,9 +61,36 @@ const SOURCE_ERRORS = new Set<string>([
   "unavailable",
   "invalid_response",
 ]);
+const DISK_ENCRYPTION_STANDINGS = new Set<string>([
+  "encrypted",
+  "not_encrypted",
+  "key_not_escrowed",
+  "missing_encryption_report",
+  "missing_from_roster",
+  "missing_serial",
+  "checkin_stale",
+  "undecided_state",
+  "platform_unknown",
+  "not_decided",
+  "out_of_scope",
+]);
+const DEVICE_PLATFORMS = new Set<string>([
+  "macos",
+  "windows",
+  "linux",
+  "ios",
+  "ipados",
+  "android",
+  "chromeos",
+  "other",
+]);
 
 function isNullableSourceError(value: unknown): value is JumpcloudSourceError | null {
   return value === null || (typeof value === "string" && SOURCE_ERRORS.has(value));
+}
+
+function isOptionalNullableSourceError(value: unknown): value is JumpcloudSourceError | null | undefined {
+  return value === undefined || isNullableSourceError(value);
 }
 
 function isPerson(value: unknown): boolean {
@@ -125,6 +157,43 @@ function isAdministrator(value: unknown): value is JumpcloudAdministrator {
     && isNullableBoolean(value.enableMultiFactor);
 }
 
+function isDiskEncryptionDevice(value: unknown): value is JumpcloudDiskEncryptionDevice {
+  return isRecord(value)
+    && typeof value.systemId === "string"
+    && isNullableString(value.hostname)
+    && isNullableString(value.displayName)
+    && isNullableString(value.serialNumber)
+    && isNullableString(value.os)
+    && isNullableString(value.osVersion)
+    && typeof value.platform === "string" && DEVICE_PLATFORMS.has(value.platform)
+    && isNullableBoolean(value.active)
+    && isNullableTimestamp(value.lastContact)
+    && isNullableBoolean(value.fdeActive)
+    && isNullableBoolean(value.keyPresent)
+    && isNullableString(value.collectionTime)
+    && typeof value.standing === "string" && DISK_ENCRYPTION_STANDINGS.has(value.standing)
+    && (value.outcome === null || isCheckStatus(value.outcome))
+    && typeof value.reason === "string";
+}
+
+function isDiskEncryptionAssessment(value: unknown): value is JumpcloudDiskEncryptionAssessment {
+  return isRecord(value)
+    && isCheckStatus(value.outcome)
+    && typeof value.reason === "string"
+    && typeof value.coverage === "string" && COVERAGES.has(value.coverage)
+    && Array.isArray(value.coverageReasons)
+    && value.coverageReasons.every((reason) => typeof reason === "string" && COVERAGE_REASONS.has(reason))
+    && isStringArray(value.missingParameters)
+    && isNonNegativeSafeInteger(value.inScope)
+    && isNonNegativeSafeInteger(value.encrypted)
+    && isNonNegativeSafeInteger(value.notEncrypted)
+    && isNonNegativeSafeInteger(value.keyNotEscrowed)
+    && isNonNegativeSafeInteger(value.missingEncryptionReport)
+    && isNonNegativeSafeInteger(value.missingFromRoster)
+    && isNonNegativeSafeInteger(value.undecided)
+    && Array.isArray(value.devices) && value.devices.every(isDiskEncryptionDevice);
+}
+
 function isRun(value: unknown): value is JumpcloudRun {
   if (!isRecord(value)
     || typeof value.trigger !== "string" || !TRIGGERS.has(value.trigger)
@@ -149,14 +218,23 @@ function isRun(value: unknown): value is JumpcloudRun {
     || !Array.isArray(inputs.users)
     || !isNullableSourceError(inputs.usersError)
     || !(inputs.insightsEventCount === null || typeof inputs.insightsEventCount === "number")
-    || !isNullableSourceError(inputs.insightsError)) {
+    || !isNullableSourceError(inputs.insightsError)
+    || !(inputs.systems === undefined || Array.isArray(inputs.systems))
+    || !isOptionalNullableSourceError(inputs.systemsError)
+    || !(inputs.diskEncryptionVolumes === undefined || Array.isArray(inputs.diskEncryptionVolumes))
+    || !isOptionalNullableSourceError(inputs.diskEncryptionError)
+    || !(inputs.bitlockerVolumes === undefined || Array.isArray(inputs.bitlockerVolumes))
+    || !isOptionalNullableSourceError(inputs.bitlockerError)
+    || !(inputs.diskEncryptionSettings === undefined || Array.isArray(inputs.diskEncryptionSettings))) {
     return false;
   }
   return isRecord(assessment)
     && isRuleSummary(assessment.adminMfa)
     && isRuleSummary(assessment.usersMfa)
     && isRuleSummary(assessment.leavers)
-    && isRuleSummary(assessment.directoryInsights);
+    && isRuleSummary(assessment.directoryInsights)
+    && (assessment.diskEncryption === undefined || assessment.diskEncryption === null || isRuleSummary(assessment.diskEncryption))
+    && (assessment.diskEncryptionDetail === undefined || assessment.diskEncryptionDetail === null || isDiskEncryptionAssessment(assessment.diskEncryptionDetail));
 }
 
 function decodeJumpcloudConnection(payload: unknown): JumpcloudConnection {

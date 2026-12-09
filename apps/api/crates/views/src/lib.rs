@@ -26,7 +26,9 @@ use open_compliance_azure::azure;
 use open_compliance_azure_devops::azure_devops;
 use open_compliance_bitbucket::bitbucket;
 use open_compliance_cloudflare::cloudflare;
-use open_compliance_connectors::{checks, connector_contract, connector_inventory, test_settings};
+use open_compliance_connectors::{
+    checks, connector_contract, connector_inventory, device_roster, test_settings,
+};
 use open_compliance_controls::{
     check_review, check_review_store, control_register, framework_packs, test_catalog,
 };
@@ -48,6 +50,7 @@ use open_compliance_intune::intune;
 use open_compliance_jamf_pro::jamf_pro;
 use open_compliance_jira::jira;
 use open_compliance_jumpcloud::jumpcloud_connector;
+use open_compliance_kandji::kandji;
 use open_compliance_knowbe4::knowbe4;
 use open_compliance_linear::linear;
 use open_compliance_microsoft_defender_endpoint::microsoft_defender_endpoint;

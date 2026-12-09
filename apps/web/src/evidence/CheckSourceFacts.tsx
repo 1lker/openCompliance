@@ -93,6 +93,7 @@ const sourceNouns: Record<CheckSource["provider"], SourceNoun> = {
   mongodb_atlas: { label: "MongoDB Atlas organization", identifier: false },
   intune: { label: "Microsoft Intune tenant", identifier: false },
   jamf_pro: { label: "Jamf Pro server", identifier: false },
+  kandji: { label: "Kandji (Iru) tenant", identifier: false },
   crowdstrike_falcon: { label: "CrowdStrike Falcon tenant", identifier: false },
   microsoft_defender_endpoint: { label: "Microsoft Defender for Endpoint tenant", identifier: false },
   datadog: { label: "Datadog site", identifier: false },

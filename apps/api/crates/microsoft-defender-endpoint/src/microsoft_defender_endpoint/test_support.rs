@@ -390,14 +390,14 @@ pub fn roster_device(
 }
 
 pub fn recorded_roster(devices: Vec<Device>, complete: bool) -> Recorded {
-    Recorded {
-        provider: Provider::Rippling,
-        roster: Roster {
+    Recorded::single(
+        Provider::Rippling,
+        Roster {
             as_of: Utc::now() - Duration::minutes(5),
             complete,
             devices: if complete { devices } else { Vec::new() },
         },
-    }
+    )
 }
 
 /// Complete Northwind device roster with one device per case.

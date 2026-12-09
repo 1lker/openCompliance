@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 51,
+  "version": 52,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -3583,7 +3583,9 @@
         "microsoft-intune.antimalware-policy@2",
         "microsoft-intune.defender-protection-state@2",
         "jamf-pro.filevault-enabled@1",
-        "jamf-pro.antimalware-installed@1"
+        "jamf-pro.antimalware-installed@1",
+        "kandji.filevault-enabled@1",
+        "jumpcloud.disk-encryption@1"
       ],
       "mappings": [
         {
@@ -4714,7 +4716,9 @@
         "mongodb-atlas-cmk-encryption-at-rest@1",
         "mongodb-atlas-cmk-private-networking@1",
         "microsoft-intune.disk-encryption@1",
-        "jamf-pro.filevault-enabled@1"
+        "jamf-pro.filevault-enabled@1",
+        "kandji.filevault-enabled@1",
+        "jumpcloud.disk-encryption@1"
       ],
       "mappings": [
         {
