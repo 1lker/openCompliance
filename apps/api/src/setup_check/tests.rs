@@ -1223,6 +1223,7 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
             crowdstrike_falcon: ConnectorSetup::Disabled,
             microsoft_defender_endpoint: ConnectorSetup::Disabled,
             datadog: live::datadog::load_with(&policy, true, read),
+            pagerduty: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1257,6 +1258,7 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
         datadog: ConnectorSetup::Disabled,
+        pagerduty: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
