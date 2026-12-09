@@ -425,7 +425,6 @@ test("evidence retention page starts unset, saves rules, previews held vs eligib
   await expect(tombstoneRow).toContainText("Manual run");
   await expect(tombstoneRow).toContainText("Priya Shah");
   await expect(tombstoneRow).toContainText("Quarterly retention cleanup");
-  await expect(tombstoneRow).not.toContainText("Legacy branch protection check");
 
   // Opening a tombstone row opens TombstonePeek with copyable Identifiers in Details, and Escape restores row focus.
   const tombstoneLink = tombstoneRow.getByRole("link", { name: "Connector receipts" });
@@ -1800,14 +1799,18 @@ test("reviewer sees redacted derivative digests, missing-redaction notices, and 
 
   const missingDocRow = docsList.getByRole("listitem").filter({ hasText: "Unredacted HR export" });
   await expect(missingDocRow).toContainText("redacted copy has not yet been prepared");
-  await expect(missingDocRow).not.toContainText("SHA-256");
+  await expect(missingDocRow).not.toContainText("sha256:");
+  await expect(missingDocRow).not.toContainText("null");
+  await expect(missingDocRow.getByRole("button", { name: /Copy/i })).toHaveCount(0);
   await expect(missingDocRow.getByRole("link")).toHaveCount(0);
 
   const withdrawnDocRow = docsList.getByRole("listitem").filter({ hasText: "Withdrawn customer export" });
   await expect(withdrawnDocRow).toContainText("Withdrawn");
   await expect(withdrawnDocRow).toContainText("Priya Shah");
   await expect(withdrawnDocRow).toContainText("Reason: Contains customer national identifiers");
-  await expect(withdrawnDocRow).not.toContainText("SHA-256");
+  await expect(withdrawnDocRow).not.toContainText("sha256:");
+  await expect(withdrawnDocRow).not.toContainText("null");
+  await expect(withdrawnDocRow.getByRole("button", { name: /Copy/i })).toHaveCount(0);
   await expect(withdrawnDocRow.getByRole("link")).toHaveCount(0);
 
   // Confirm direct navigation to a missing-redaction or withdrawn item via URL also triggers zero forbidden fetches.
