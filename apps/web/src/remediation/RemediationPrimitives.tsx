@@ -1,5 +1,4 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
@@ -64,10 +63,10 @@ export function RemediationTimeline({
   const historyTruncated = task?.historyTruncated === true;
 
   return (
-    <ContentStack>
+    <ContentStack as="section" aria-labelledby={headingId}>
       <TightStack>
         <InlineRow justify="between">
-          <Heading level={4} id={headingId}>Remediation timeline</Heading>
+          <Text type="label" id={headingId}>Remediation timeline</Text>
           {historyTruncated && (
             <Text type="supporting" color="secondary">Latest 30 entries shown</Text>
           )}

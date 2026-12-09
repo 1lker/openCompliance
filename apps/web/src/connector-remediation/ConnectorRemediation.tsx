@@ -209,7 +209,7 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
 
       {history.length > 0 && (
         <ContentStack as="section" aria-labelledby="connector-remediation-history-heading">
-          <Heading level={4} id="connector-remediation-history-heading">Task history</Heading>
+          <Text type="label" id="connector-remediation-history-heading">Task history</Text>
           <RemediationHistoryList
             history={history}
             access={access}
