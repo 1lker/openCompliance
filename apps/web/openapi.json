@@ -13391,7 +13391,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint or jira",
             "required": true,
             "schema": {
               "type": "string"
@@ -13463,7 +13463,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint or jira",
             "required": true,
             "schema": {
               "type": "string"
@@ -13535,7 +13535,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint or jira",
             "required": true,
             "schema": {
               "type": "string"
@@ -13627,7 +13627,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint or jira",
             "required": true,
             "schema": {
               "type": "string"
@@ -13729,7 +13729,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint or jira",
             "required": true,
             "schema": {
               "type": "string"
@@ -14002,6 +14002,239 @@
           },
           "404": {
             "description": "No Jamf Pro server is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/jira": {
+      "get": {
+        "tags": [
+          "jira::routes"
+        ],
+        "operationId": "readJiraConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Jira Cloud connection, scopes, current parameters and latest run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JiraConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/jira/runs": {
+      "post": {
+        "tags": [
+          "jira::routes"
+        ],
+        "operationId": "runJiraNow",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JiraOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JiraConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Jira Cloud site is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (jira_run_in_progress), collection is paused on a restored installation (collection_paused), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/jira/schedule": {
+      "post": {
+        "tags": [
+          "jira::routes"
+        ],
+        "operationId": "configureJiraSchedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JiraScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; returns the updated connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JiraConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Jira Cloud site is connected to this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -58404,7 +58637,8 @@
           "bitbucket",
           "gitlab",
           "crowdstrike_falcon",
-          "microsoft_defender_endpoint"
+          "microsoft_defender_endpoint",
+          "jira"
         ]
       },
       "ConnectorResourceCheck": {
@@ -69879,6 +70113,7 @@
           "invalid_verification_grace_hours",
           "invalid_window",
           "jamf_pro_run_in_progress",
+          "jira_run_in_progress",
           "jumpcloud_api_key_refused",
           "jumpcloud_api_key_unreadable",
           "jumpcloud_missing_scope",
@@ -80973,6 +81208,592 @@
         },
         "additionalProperties": false
       },
+      "JiraActor": {
+        "type": "object",
+        "description": "An Atlassian user account identity (immutable `accountId` plus display name).",
+        "required": [
+          "accountId",
+          "displayName"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JiraAssessment": {
+        "type": "object",
+        "description": "Full assessment stored in the receipt and returned on the Jira connection view.",
+        "required": [
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "sampledTickets",
+          "approved",
+          "selfApproved",
+          "unapproved",
+          "approvedAfterImplementation",
+          "undecided",
+          "tickets",
+          "ticketsWithoutApproval"
+        ],
+        "properties": {
+          "approved": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "approvedAfterImplementation": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Parameter keys of unset or invalid settings blocking deciding."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/JiraOutcome"
+          },
+          "sampledTickets": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "selfApproved": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "tickets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JiraTicketResult"
+            }
+          },
+          "ticketsWithoutApproval": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sorted keys of sampled tickets that failed approval checks."
+          },
+          "unapproved": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "JiraAuthMode": {
+        "type": "string",
+        "description": "Which Atlassian authentication mode is configured for this deployment.",
+        "enum": [
+          "scoped_api_token",
+          "oauth_bearer"
+        ]
+      },
+      "JiraConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "cloudId",
+          "siteUrl",
+          "authMode",
+          "health",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "scopes",
+          "parameters",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "authMode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JiraAuthMode",
+                "description": "Configured authentication mode (`scoped_api_token` or `oauth_bearer`); null while\nunconfigured."
+              }
+            ]
+          },
+          "cloudId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Canonical lowercase Atlassian Cloud ID UUID."
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a Jira Cloud site connected in deployment settings."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JiraRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/JiraParameters",
+            "description": "Current operator parameters resolved from the test's settings; null where unset."
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run currently holds the schedule lease."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JiraSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator enables\nit."
+              }
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JiraScope"
+            }
+          },
+          "siteUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional display-only Jira Cloud site URL (`https://<subdomain>.atlassian.net`)."
+          }
+        }
+      },
+      "JiraLinkedPullRequest": {
+        "type": "object",
+        "description": "Sanitized HTTPS link to a pull or merge request read from `/remotelink`.",
+        "required": [
+          "url",
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JiraOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JiraOutcome": {
+        "type": "string",
+        "description": "Outcome of a Jira approval check run.",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "JiraParameters": {
+        "type": "object",
+        "description": "Normalized operator parameters for [`PARAMETERS`]. All parameters start unset (`None`).",
+        "required": [
+          "projectKeys",
+          "issueTypes",
+          "implementedStatuses",
+          "lookbackDays"
+        ],
+        "properties": {
+          "implementedStatuses": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Normalized lowercase implemented workflow statuses (`None` while unset)."
+          },
+          "issueTypes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Normalized lowercase issue type names (`None` while unset; `Some([])` includes all types)."
+          },
+          "lookbackDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Audit period in positive whole days (`1..=65535`); null while unset.",
+            "minimum": 0
+          },
+          "projectKeys": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Normalized lowercase Jira project keys (`None` while unset)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "JiraRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "checkId",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/JiraAssessment"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JiraRunFailure",
+                "description": "Why collection failed at token load, authentication, rate-limiting, or transport; null\notherwise."
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/JiraOutcome"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/JiraRunTrigger"
+          }
+        }
+      },
+      "JiraRunFailure": {
+        "type": "string",
+        "description": "Why a run failed at token load or authentication/transport before completing collection.",
+        "enum": [
+          "token_unreadable",
+          "token_refused",
+          "rate_limited",
+          "unavailable"
+        ]
+      },
+      "JiraRunTrigger": {
+        "type": "string",
+        "description": "Who started a Jira Cloud run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "JiraSchedule": {
+        "type": "object",
+        "description": "The workspace's Jira Cloud schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "JiraScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JiraScope": {
+        "type": "object",
+        "required": [
+          "scope",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run observed this scope succeed (`true`), refused (`false`), or did not\nexercise it (`null`)."
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      },
+      "JiraStatusTransition": {
+        "type": "object",
+        "description": "One status transition read from `GET /rest/api/3/issue/{key}/changelog`.",
+        "required": [
+          "createdAt",
+          "fromStatus",
+          "toStatus",
+          "author"
+        ],
+        "properties": {
+          "author": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JiraActor"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fromStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "toStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JiraTicketResult": {
+        "type": "object",
+        "description": "Per-ticket evaluation result stored in the receipt and returned by `GET /api/connectors/jira`.",
+        "required": [
+          "key",
+          "issueId",
+          "projectKey",
+          "issueType",
+          "title",
+          "currentStatus",
+          "requester",
+          "approver",
+          "approvalAt",
+          "implementedAt",
+          "transitions",
+          "linkedPullRequests",
+          "standing",
+          "reason"
+        ],
+        "properties": {
+          "approvalAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "approver": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JiraActor"
+              }
+            ]
+          },
+          "currentStatus": {
+            "type": "string"
+          },
+          "implementedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "issueId": {
+            "type": "string"
+          },
+          "issueType": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "linkedPullRequests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JiraLinkedPullRequest"
+            }
+          },
+          "projectKey": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "requester": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JiraActor"
+              }
+            ]
+          },
+          "standing": {
+            "$ref": "#/components/schemas/JiraTicketStanding"
+          },
+          "title": {
+            "type": "string"
+          },
+          "transitions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JiraStatusTransition"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "JiraTicketStanding": {
+        "type": "string",
+        "description": "What the rule established for one sampled ticket.",
+        "enum": [
+          "approved",
+          "self_approved",
+          "unapproved",
+          "approved_after_implementation",
+          "approval_record_unavailable",
+          "unreadable_history",
+          "unreadable_approval",
+          "missing_requester",
+          "approver_identity_missing"
+        ]
+      },
       "JumpcloudAdministrator": {
         "type": "object",
         "description": "One administrator returned by `GET /api/v2/providers/{provider_id}/administrators`.",
@@ -91859,6 +92680,8 @@
           "crowdstrike_falcon_workspace",
           "microsoft_defender_endpoint_connection",
           "microsoft_defender_endpoint_workspace",
+          "jira_connection",
+          "jira_workspace",
           "tls_certificate",
           "evidence_directory",
           "clock_skew",
