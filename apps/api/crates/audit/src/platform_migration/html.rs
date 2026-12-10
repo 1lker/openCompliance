@@ -185,12 +185,16 @@ fn extract_plain_text_with_work(raw: &str) -> (String, usize, usize) {
             }
         }
 
-        if bytes[index] == b'&'
-            && let Some((decoded, consumed)) = decode_entity(&raw[index..])
-        {
-            bytes_scanned = bytes_scanned.saturating_add(consumed);
-            out.push(decoded);
-            index = index.saturating_add(consumed);
+        if bytes[index] == b'&' {
+            let (entity, entity_scanned) = decode_entity(&raw[index..]);
+            bytes_scanned = bytes_scanned.saturating_add(entity_scanned);
+            if let Some((decoded, consumed)) = entity {
+                out.push(decoded);
+                index = index.saturating_add(consumed);
+                continue;
+            }
+            out.push('&');
+            index = index.saturating_add(1);
             continue;
         }
 
@@ -238,43 +242,69 @@ fn find_closing_tag_with_work(slice: &str, tag: &str) -> (Option<usize>, usize) 
     let tag_bytes = tag.as_bytes();
     let prefix_len = 2 + tag_bytes.len();
     let mut pos = 0;
+    let mut scanned: usize = 0;
 
     while pos + prefix_len < bytes.len() {
         let Some(rel_lt) = bytes[pos..].iter().position(|&b| b == b'<') else {
-            return (None, bytes.len());
+            scanned = scanned.saturating_add(bytes.len() - pos);
+            return (None, scanned);
         };
+        scanned = scanned.saturating_add(rel_lt + 1);
         let lt = pos + rel_lt;
         let after = lt + prefix_len;
-        if after < bytes.len()
-            && bytes[lt + 1] == b'/'
-            && bytes[lt + 2..after].eq_ignore_ascii_case(tag_bytes)
-        {
-            let mut ws = after;
-            while ws < bytes.len() && bytes[ws].is_ascii_whitespace() {
-                ws += 1;
+        if after < bytes.len() {
+            scanned = scanned.saturating_add(1);
+            if bytes[lt + 1] == b'/' {
+                let mut matched = true;
+                for (&actual, &expected) in bytes[lt + 2..after].iter().zip(tag_bytes) {
+                    scanned = scanned.saturating_add(1);
+                    if !actual.eq_ignore_ascii_case(&expected) {
+                        matched = false;
+                        break;
+                    }
+                }
+                if matched {
+                    let mut ws = after;
+                    while ws < bytes.len() {
+                        scanned = scanned.saturating_add(1);
+                        if !bytes[ws].is_ascii_whitespace() {
+                            break;
+                        }
+                        ws += 1;
+                    }
+                    if ws < bytes.len() && bytes[ws] == b'>' {
+                        return (Some(ws + 1), scanned);
+                    }
+                    // None of `bytes[lt + 1..ws]` can be `<` (only `/`, ASCII tag letters, and
+                    // ASCII whitespace), so resuming at `ws` visits every byte at most twice.
+                    pos = ws;
+                    continue;
+                }
             }
-            if ws < bytes.len() && bytes[ws] == b'>' {
-                return (Some(ws + 1), ws + 1);
-            }
-            // None of `bytes[lt + 1..ws]` can be `<` (only `/`, ASCII tag letters, and ASCII
-            // whitespace), so resuming at `ws` visits every byte at most once.
-            pos = ws;
-        } else {
-            pos = lt + 1;
         }
+        pos = lt + 1;
     }
 
-    (None, bytes.len())
+    (None, scanned)
 }
 
-fn decode_entity(slice: &str) -> Option<(char, usize)> {
+fn decode_entity(slice: &str) -> (Option<(char, usize)>, usize) {
     // Longest valid entity body is 12 ASCII bytes (`&...;` -> 14 bytes total).
     let search_end = slice.len().min(14);
-    let semi = slice.as_bytes()[1..search_end]
-        .iter()
-        .position(|&byte| byte == b';')?;
+    let mut scanned: usize = 1; // leading '&'
+    let mut semi = None;
+    for (offset, &byte) in slice.as_bytes()[1..search_end].iter().enumerate() {
+        scanned = scanned.saturating_add(1);
+        if byte == b';' {
+            semi = Some(offset);
+            break;
+        }
+    }
+    let Some(semi) = semi else {
+        return (None, scanned);
+    };
     if semi == 0 || semi > 12 {
-        return None;
+        return (None, scanned);
     }
     let body = &slice[1..1 + semi];
     let consumed = semi + 2;
@@ -286,16 +316,26 @@ fn decode_entity(slice: &str) -> Option<(char, usize)> {
         "apos" => '\'',
         "nbsp" => ' ',
         _ if body.starts_with("#x") || body.starts_with("#X") => {
-            let code = u32::from_str_radix(&body[2..], 16).ok()?;
-            char::from_u32(code)?
+            let Some(code) = u32::from_str_radix(&body[2..], 16).ok() else {
+                return (None, scanned);
+            };
+            let Some(ch) = char::from_u32(code) else {
+                return (None, scanned);
+            };
+            ch
         }
         _ if body.starts_with('#') => {
-            let code = body[1..].parse::<u32>().ok()?;
-            char::from_u32(code)?
+            let Some(code) = body[1..].parse::<u32>().ok() else {
+                return (None, scanned);
+            };
+            let Some(ch) = char::from_u32(code) else {
+                return (None, scanned);
+            };
+            ch
         }
-        _ => return None,
+        _ => return (None, scanned),
     };
-    Some((decoded, consumed))
+    (Some((decoded, consumed)), scanned)
 }
 
 fn normalize_whitespace(text: &str) -> String {
@@ -367,33 +407,87 @@ mod tests {
 
         // Case-insensitive closing tags, whitespace before `>`, decoy `</scriptx>`, adjacent
         // `</script</script>`, and adversarial `<` / `&` runs also stay linear and exact.
-        let mixed = "<ScRiPt>bad</scriptx></script</ScRiPt \t\n><STYLE>css</StYlE \r><p>Safe &amp; clean</p>";
+        let mixed = "<ScRiPt>bad</scriptx></script</ScRiPt \t\n><STYLE>css</StYlE \r><p>Safe &amp; &unknown; clean &</p>";
         let converted = convert_policy_html(mixed);
         assert_eq!(
             converted.outcome,
             PolicyTextOutcome::Valid {
-                text: "Safe & clean".to_owned(),
-                char_count: 12,
+                text: "Safe & &unknown; clean &".to_owned(),
+                char_count: 24,
             }
         );
 
-        for (label, input) in [
-            ("repeated_lt", "<".repeat(10_000)),
-            (
-                "repeated_non_tag_lt_with_gt",
-                format!("{}>", "<!".repeat(10_000)),
-            ),
-            ("repeated_amp", "&".repeat(10_000)),
-            (
-                "repeated_decoy_closing_script",
-                format!("<script>{}>", "</scriptx".repeat(10_000)),
-            ),
-        ] {
-            let (_, _, work) = extract_plain_text_with_work(&input);
+        struct ScalingCase {
+            label: &'static str,
+            build: fn(usize) -> String,
+            min_factor: usize,
+            max_factor: usize,
+        }
+
+        let cases = [
+            ScalingCase {
+                label: "repeated_lt",
+                build: |n| "<".repeat(n),
+                min_factor: 1,
+                max_factor: 3,
+            },
+            ScalingCase {
+                label: "repeated_non_tag_lt_with_gt",
+                build: |n| format!("{}>", "<!".repeat(n)),
+                min_factor: 1,
+                max_factor: 3,
+            },
+            ScalingCase {
+                label: "repeated_amp",
+                build: |n| "&".repeat(n),
+                min_factor: 10,
+                max_factor: 15,
+            },
+            ScalingCase {
+                label: "repeated_amp_with_trailing_semicolon",
+                build: |n| format!("{};", "&".repeat(n)),
+                min_factor: 10,
+                max_factor: 15,
+            },
+            ScalingCase {
+                label: "repeated_decoy_closing_script",
+                build: |n| format!("<script>{}>", "</scriptx".repeat(n)),
+                min_factor: 1,
+                max_factor: 3,
+            },
+        ];
+
+        for case in cases {
+            let input_1k = (case.build)(1_000);
+            let (text_1k, _, work_1k) = extract_plain_text_with_work(&input_1k);
+            if case.label == "repeated_amp" {
+                assert_eq!(text_1k, input_1k);
+            }
             assert!(
-                work <= input.len() * 3,
-                "{label}: expected linear work, got {work} on {} bytes",
-                input.len()
+                work_1k >= input_1k.len() * case.min_factor,
+                "{}: expected work counter to measure scanned bytes, got {work_1k} on {} bytes",
+                case.label,
+                input_1k.len()
+            );
+            assert!(
+                work_1k <= input_1k.len() * case.max_factor,
+                "{}: expected linear work at 1k, got {work_1k} on {} bytes",
+                case.label,
+                input_1k.len()
+            );
+
+            let input_4k = (case.build)(4_000);
+            let (_, _, work_4k) = extract_plain_text_with_work(&input_4k);
+            assert!(
+                work_4k <= input_4k.len() * case.max_factor,
+                "{}: expected linear work at 4k, got {work_4k} on {} bytes",
+                case.label,
+                input_4k.len()
+            );
+            assert!(
+                work_4k <= work_1k * 5,
+                "{}: work grew super-linearly: 1k={work_1k}, 4k={work_4k}",
+                case.label
             );
         }
     }

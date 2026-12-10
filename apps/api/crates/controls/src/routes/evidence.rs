@@ -287,28 +287,3 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
 }
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn framework_pack_import_routes_declare_explicit_2m_body_limit() {
-        let source = include_str!("evidence.rs");
-        let routes_section = source.split("#[cfg(test)]").next().expect("routes section");
-        for path in [
-            "\"/framework-packs/imports/preview\"",
-            "\"/framework-packs/imports\"",
-        ] {
-            let start = routes_section
-                .find(path)
-                .unwrap_or_else(|| panic!("missing route {path}"));
-            let route_call = &routes_section[start..];
-            let end = route_call
-                .find("        )")
-                .expect("closing paren of .route(...)");
-            assert!(
-                route_call[..end].contains("DefaultBodyLimit::max(limits::BODY_LIMIT_2M)"),
-                "route {path} must declare an explicit DefaultBodyLimit::max(limits::BODY_LIMIT_2M)"
-            );
-        }
-    }
-}

@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use axum::http::StatusCode;
+use axum::{extract::DefaultBodyLimit, http::StatusCode};
 use open_compliance_core::scratch_database::ScratchDatabase;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -1633,7 +1633,11 @@ async fn framework_pack_imports_validate_long_chain_and_enforce_body_limit() {
     assert_eq!(imported["pack"]["framework"], "chained-pack");
     assert_eq!(imported["pack"]["requirementCount"], 1);
 
-    // Payloads above BODY_LIMIT_2M are refused on both preview and import routes.
+    // Payloads above BODY_LIMIT_2M are refused on both preview and import routes even when an
+    // outer router raises the default body limit above 2 MiB, proving the explicit per-route
+    // DefaultBodyLimit::max(limits::BODY_LIMIT_2M) layers enforce the cap rather than Axum's
+    // implicit default.
+    let wider_app = app.layer(DefaultBodyLimit::max(crate::limits::BODY_LIMIT_3M));
     let oversized = json!({
         "workspaceId": workspace,
         "memberId": "operator",
@@ -1642,12 +1646,13 @@ async fn framework_pack_imports_validate_long_chain_and_enforce_body_limit() {
         "content": "x".repeat(crate::limits::BODY_LIMIT_2M + 1024),
     });
     assert!(oversized.to_string().len() > crate::limits::BODY_LIMIT_2M);
+    assert!(oversized.to_string().len() < crate::limits::BODY_LIMIT_3M);
     for path in [
         format!("{PACKS}/imports/preview"),
         format!("{PACKS}/imports"),
     ] {
         assert_eq!(
-            call(&app, &path, Some(&operator), Some(oversized.clone())).await,
+            call(&wider_app, &path, Some(&operator), Some(oversized.clone())).await,
             (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"})),
             "{path}"
         );
