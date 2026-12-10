@@ -9645,6 +9645,12 @@ export interface components {
              */
             itemsToReview: number;
             lifecycle?: null | components["schemas"]["Lifecycle"];
+            /**
+             * Format: int64
+             * @description Follow-up threads on this engagement that have not been resolved yet. Left out of the
+             *     handoff export, which keeps its format.
+             */
+            openFollowUps?: number | null;
             /** Format: date */
             periodFrom: string;
             /** @description Whether the period has not started, is in progress or has ended, judged on the server's UTC date. Independent of revocation. */

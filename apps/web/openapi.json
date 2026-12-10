@@ -61683,6 +61683,14 @@
               }
             ]
           },
+          "openFollowUps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Follow-up threads on this engagement that have not been resolved yet. Left out of the\nhandoff export, which keeps its format."
+          },
           "periodFrom": {
             "type": "string",
             "format": "date"
