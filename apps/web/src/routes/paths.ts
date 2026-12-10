@@ -101,13 +101,46 @@ function trimTrailingSlash(pathname: string) {
 }
 
 const processingActivitiesPrefix = `${viewPaths["processing-activities"]}/`;
+const legacyProwlerScanRecordPathPrefix = "/prowler-scans/";
+const legacyProcessingActivitiesPrefix = "/processing-activities/";
 
-/** True when `pathname` is a processing activity record route (`/processing-activities/<id>` or `$activityId`). */
+const LEGACY_REDIRECT_VIEW_BY_PATH: ReadonlyMap<string, WorkspaceView> = new Map<string, WorkspaceView>([
+  ["/setup-check", "setup-check"],
+  ["/members", "members"],
+  ["/tokens", "api-tokens"],
+  ["/notifications", "notifications"],
+  ["/program-scope", "program-scope"],
+  ["/evidence-retention", "evidence-retention"],
+  ["/activity", "activity"],
+  ["/migrations", "migrations"],
+  ["/connector-coverage", "connector-coverage"],
+  ["/prowler-scans", "prowler-scans"],
+  ["/data-subject-requests", "data-subject-requests"],
+  ["/processing-activities", "processing-activities"],
+  ["/audit-engagements", "engagements"],
+  ["/internal-audits", "internal-audits"],
+  ["/external-findings", "findings"],
+]);
+
+/** True when `pathname` is a processing activity record route (`/privacy/processing-activities/<id>` or `$activityId`). */
 export function isProcessingActivityRecordPath(pathname: string): boolean {
   const path = trimTrailingSlash(pathname);
   if (!path.startsWith(processingActivitiesPrefix)) return false;
   const segment = path.slice(processingActivitiesPrefix.length);
   return segment.length > 0 && !segment.includes("/");
+}
+
+/** Extracts `<id>` from a legacy processing activity record path (`/processing-activities/<id>`). */
+export function legacyProcessingActivityRecordId(pathname: string): string | undefined {
+  const path = trimTrailingSlash(pathname);
+  if (!path.startsWith(legacyProcessingActivitiesPrefix)) return undefined;
+  const segment = path.slice(legacyProcessingActivitiesPrefix.length);
+  if (!segment || segment.includes("/")) return undefined;
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
 }
 
 /** Link to a single processing activity record page with optional search parameters. */
@@ -179,6 +212,23 @@ function prowlerScanRecordIdForPath(path: string): string | undefined {
   }
 }
 
+function legacyProwlerScanRecordIdForPath(path: string): string | undefined {
+  if (!path.startsWith(legacyProwlerScanRecordPathPrefix)) return undefined;
+  const segment = path.slice(legacyProwlerScanRecordPathPrefix.length);
+  if (!segment || segment.includes("/")) return undefined;
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+function legacyRedirectViewForPath(path: string): WorkspaceView | undefined {
+  return LEGACY_REDIRECT_VIEW_BY_PATH.get(path)
+    ?? (legacyProwlerScanRecordIdForPath(path) !== undefined ? "prowler-scans" : undefined)
+    ?? (legacyProcessingActivityRecordId(path) !== undefined ? "processing-activities" : undefined);
+}
+
 /** The view a path shows, or undefined when the path is not a workspace route. */
 export function viewForPath(pathname: string): WorkspaceView | undefined {
   const path = trimTrailingSlash(pathname);
@@ -191,6 +241,12 @@ export function viewForPath(pathname: string): WorkspaceView | undefined {
     ?? (prowlerScanRecordIdForPath(path) !== undefined ? "prowler-scans" : undefined)
     ?? (controlRecordIdForPath(path) !== undefined ? "controls" : undefined)
     ?? (policyRecordIdForPath(path) !== undefined ? "policies" : undefined);
+}
+
+/** The view a canonical or moved legacy redirect path resolves to, or undefined when unknown. */
+export function canonicalOrLegacyViewForPath(pathname: string): WorkspaceView | undefined {
+  const path = trimTrailingSlash(pathname);
+  return viewForPath(path) ?? legacyRedirectViewForPath(path);
 }
 
 function withQuery(path: string, params: URLSearchParams) {
@@ -208,7 +264,7 @@ export function vulnerabilityRecordHref(id: string, params?: Record<string, stri
   return withQuery(`${viewPaths.vulnerabilities}/${encodeURIComponent(id)}`, new URLSearchParams(params));
 }
 
-/** Link to one Prowler scan record page (`/prowler-scans/<id>`). */
+/** Link to one Prowler scan record page (`/connectors/prowler-scans/<id>`). */
 export function prowlerScanRecordHref(id: string, params?: Record<string, string> | URLSearchParams): string {
   return withQuery(`${viewPaths["prowler-scans"]}/${encodeURIComponent(id)}`, new URLSearchParams(params));
 }
@@ -285,12 +341,22 @@ export function hrefForViewSearch(search: string): string {
 export function viewSearchForLocation(pathname: string, search: string): string {
   const params = new URLSearchParams(search);
   const path = trimTrailingSlash(pathname);
-  const view = path === homePath ? undefined : viewForPath(path);
+  const view = path === homePath ? undefined : canonicalOrLegacyViewForPath(path);
   if (view === undefined) {
     const query = params.toString();
     return query ? `?${query}` : "";
   }
   params.delete(viewSearchKey);
+  if (view === "iso27001-isms") {
+    const next = new URLSearchParams();
+    next.set("pack", params.get("pack") || ISO27001_PACK_ID);
+    for (const [key, value] of params) {
+      if (key === "pack") continue;
+      next.append(key, value);
+    }
+    const rest = next.toString();
+    return `?${viewSearchKey}=frameworks${rest ? `&${rest}` : ""}`;
+  }
   const recordMatch = vulnerabilityRecordPath.exec(path);
   if (recordMatch?.[1]) {
     let decoded = recordMatch[1];
@@ -302,7 +368,7 @@ export function viewSearchForLocation(pathname: string, search: string): string 
     params.set(vulnerabilityRecordSearchKey, decoded);
   }
   if (view === "prowler-scans") {
-    const scanId = prowlerScanRecordIdForPath(path);
+    const scanId = prowlerScanRecordIdForPath(path) ?? legacyProwlerScanRecordIdForPath(path);
     if (scanId !== undefined && scanId !== "$scanId") {
       params.set(prowlerScanRecordSearchKey, scanId);
     }
@@ -349,7 +415,7 @@ export function isUnknownLegacyViewSearch(search: string): boolean {
 export function isUnknownWorkspaceLocation(pathname: string, search: string): boolean {
   const path = trimTrailingSlash(pathname);
   if (path === homePath) return isUnknownLegacyViewSearch(search);
-  return viewForPath(path) === undefined && !isKnownLegacyViewSearch(search);
+  return canonicalOrLegacyViewForPath(path) === undefined && !isKnownLegacyViewSearch(search);
 }
 
 /** Public anonymous Trust Center route pattern (`/trust/$slug`), mounted outside the workspace shell. */

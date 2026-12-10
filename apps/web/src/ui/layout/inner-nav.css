@@ -1,6 +1,6 @@
 /*
  * Shared styles for nested inner-sidebar navigation, cross-area arrival back link,
- * and portal-safe origin tagging (SPEC §5.2, §6.1; [T:settings-sidebar:63-69]).
+ * and portal-safe origin tagging ([T:settings-sidebar:63-69]).
  * Uses only defined Astryx CSS tokens, zero @import, and zero astryx-* selectors.
  */
 

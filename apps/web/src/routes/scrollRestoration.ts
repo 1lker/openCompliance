@@ -221,6 +221,11 @@ export function scheduleScrollRestore(targetHref: string, scroll: SavedScrollPos
   };
 }
 
+/** Cancels any scheduled scroll restore (e.g. when clearing session-scoped arrival state). */
+export function clearScheduledScrollRestore(): void {
+  pendingScheduledRestore = null;
+}
+
 function consumeScheduledScrollRestore(
   location: Pick<HistoryLocationLike, "pathname" | "search">,
 ): SavedScrollPosition | null {

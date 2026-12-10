@@ -6,7 +6,7 @@ import { ViewUnavailable } from "../WorkspaceRouteOutlet";
 import { useWorkspaceRoute } from "../workspaceRouteContext";
 
 /**
- * Cold-load landing screen for `/settings` (SPEC §4.4, §6.3):
+ * Cold-load landing screen for `/settings`:
  * Waits for resolved `access` and replaces `/settings` with the member's first
  * permitted Settings section (or renders `ViewUnavailable` when none is allowed).
  */
@@ -20,12 +20,12 @@ export default function SettingsIndexScreen() {
   }, [access, onNavigateSearch, targetHref, verifyingNavigation]);
 
   if (!access || verifyingNavigation) {
-    return <WorkspacePending view="setup-check" />;
+    return <WorkspacePending view="settings" />;
   }
 
   if (!targetHref) {
-    return <ViewUnavailable access={access} view="setup-check" />;
+    return <ViewUnavailable access={access} view="settings" />;
   }
 
-  return <WorkspacePending view="setup-check" />;
+  return <WorkspacePending view="settings" />;
 }

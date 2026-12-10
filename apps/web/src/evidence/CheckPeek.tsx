@@ -9,7 +9,7 @@ import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineRow, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, InlineRow, Rows, TightStack } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -69,10 +69,10 @@ export default function CheckPeek({
     retry: false,
   });
 
-  const check = query.data;
   const unavailable = query.isError
     && (query.error instanceof CheckScopeError || isNotFoundError(query.error) || isAuthError(query.error));
   const failed = query.isError && !unavailable;
+  const check = !failed && !unavailable ? query.data : undefined;
   const loading = query.isPending && !check;
 
   const title = check?.title
@@ -82,7 +82,7 @@ export default function CheckPeek({
     ? checkSubjectText({ repository: check.repository, selfReported: check.selfReported })
     : fallbackSubtitle;
 
-  const footer = !loading ? (
+  const footer = check ? (
     <OriginScope origin={originLabel}>
       <Button label="Open" variant="primary" href={openHref} />
     </OriginScope>
@@ -121,16 +121,17 @@ export default function CheckPeek({
             {check.description && <WrittenText>{check.description}</WrittenText>}
             <OriginScope origin={originLabel}>
               <Facts placement="peek">
-                <CheckSourceFacts check={check} access={access} />
+                <CheckSourceFacts check={check} access={access} omitSubject />
                 <MetadataListItem label="Checked">
                   <DateText value={check.checkedAt} withTime />
-                </MetadataListItem>
-                <MetadataListItem label="Rule">
-                  <WrittenText>{check.rule}</WrittenText>
                 </MetadataListItem>
               </Facts>
             </OriginScope>
           </ContentStack>
+
+          <PeekBlock title="Rule">
+            <WrittenText>{check.rule}</WrittenText>
+          </PeekBlock>
 
           <PeekBlock title="Observations">
             {check.observations.length > 0 ? (
@@ -141,12 +142,13 @@ export default function CheckPeek({
                     label={<Text type="label" weight="semibold">{observation.label}</Text>}
                     description={(
                       <TightStack as="span">
-                        <WrittenText color="secondary">
-                          {observationDetail(observation.detail)}
-                        </WrittenText>
-                        <Text type="supporting" color="secondary">
-                          <DateText value={observation.recordedAt} withTime />
-                        </Text>
+                        <InlineFacts
+                          items={[
+                            <bdi key="source">{observation.source}</bdi>,
+                            <DateText key="recorded" value={observation.recordedAt} withTime />,
+                          ]}
+                        />
+                        <WrittenText>{observationDetail(observation.detail)}</WrittenText>
                       </TightStack>
                     )}
                   />

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { providerDisplay } from "./connectors/providerDisplay";
-import { SignInFrame } from "./ui/layout";
+import { isSettingsView } from "./settings/sections";
+import { SignInFrame, type PageType } from "./ui/layout";
 import {
   CheckDetailSkeletonBody,
   EntryPendingSkeleton,
@@ -70,7 +71,7 @@ const labels: Record<WorkspaceView, string> = {
   jira: "Loading Jira Cloud",
   linear: "Loading Linear",
   "setup-check": "Running the setup check",
-  migrations: "Loading migrations",
+  migrations: "Loading imports",
   connectors: "Loading connectors",
   notifications: "Loading notifications",
   "connector-coverage": "Loading connector coverage",
@@ -156,6 +157,13 @@ const skeletonKind: Record<WorkspaceView, { kind: PageSkeletonKind; rows?: numbe
   privacy: { kind: "register", rows: 5 },
   audits: { kind: "register", rows: 5 },
 };
+
+/** Page layout frame for a workspace view, matching its Settings or skeleton page type. */
+export function pageTypeForView(view: WorkspaceView): PageType {
+  if (isSettingsView(view)) return "settings";
+  const { kind } = skeletonKind[view];
+  return kind === "split" ? "register" : kind;
+}
 
 /** The detail pane of Evidence while one check's detail is read; the list beside it stays. */
 export function CheckDetailPending() {

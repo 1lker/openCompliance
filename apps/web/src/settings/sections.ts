@@ -30,58 +30,17 @@ export type SettingsSection = {
   readonly label: string;
   readonly view: SettingsSectionView;
   readonly href: string;
-  readonly description: string;
 };
 
 const SECTION_DEFINITIONS: readonly Omit<SettingsSection, "href">[] = [
-  {
-    id: "workspace",
-    label: "Workspace",
-    view: "setup-check",
-    description: "Workspace identity, sign-in method, and live deployment checks.",
-  },
-  {
-    id: "members",
-    label: "Members",
-    view: "members",
-    description: "People who can sign in to this workspace, and their roles.",
-  },
-  {
-    id: "api-tokens",
-    label: "API tokens",
-    view: "api-tokens",
-    description: "Tokens that let scripts read status, push custom rule results or upload evidence.",
-  },
-  {
-    id: "notifications",
-    label: "Notifications",
-    view: "notifications",
-    description: "Email and webhook messages about due, overdue and failed work.",
-  },
-  {
-    id: "program-scope",
-    label: "Program scope",
-    view: "program-scope",
-    description: "The systems, entities and environments the program covers.",
-  },
-  {
-    id: "evidence-retention",
-    label: "Evidence retention",
-    view: "evidence-retention",
-    description: "Retention schedules, deletion previews, legal holds and verifiable tombstones.",
-  },
-  {
-    id: "activity",
-    label: "Activity log",
-    view: "activity",
-    description: "Who did what in this workspace, newest first.",
-  },
-  {
-    id: "import",
-    label: "Import",
-    view: "migrations",
-    description: "Rehearse and run imports from another compliance platform, and review past reports.",
-  },
+  { id: "workspace", label: "Workspace", view: "setup-check" },
+  { id: "members", label: "Members", view: "members" },
+  { id: "api-tokens", label: "API tokens", view: "api-tokens" },
+  { id: "notifications", label: "Notifications", view: "notifications" },
+  { id: "program-scope", label: "Program scope", view: "program-scope" },
+  { id: "evidence-retention", label: "Evidence retention", view: "evidence-retention" },
+  { id: "activity", label: "Activity log", view: "activity" },
+  { id: "import", label: "Import", view: "migrations" },
 ];
 
 /** Canonical Settings sections in IAN-601 order, resolving paths through `workspaceHref`. */

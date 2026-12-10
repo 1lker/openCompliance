@@ -11,13 +11,13 @@ import {
   useMemo,
   useRef,
   type ComponentProps,
-  type MouseEvent,
   type ReactNode,
 } from "react";
 import { useIsCompact, useIsNarrow } from "../breakpoints";
 import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
 import { PageHostProvider } from "./PageHostContext";
+import "../shell.css";
 import "./inner-nav.css";
 
 export type InnerNavItem = {
@@ -26,7 +26,6 @@ export type InnerNavItem = {
   href?: string;
   startContent?: ReactNode;
   endContent?: ReactNode;
-  onClick?: (event: MouseEvent) => void;
 };
 
 export type InnerNavGroup = {
@@ -52,20 +51,23 @@ export type InnerNavLayoutProps = {
   onSelect: (id: string) => void;
   /** Semantic sidebar kind (`"settings"` selects `"spacious"` density per `[T:settings-sidebar:275]`; `"default"` selects `"balanced"`). */
   kind?: InnerNavKind;
-  /** Optional explicit list density override for internal `src/ui` callers. */
-  density?: "compact" | "balanced" | "spacious";
+  /** Suppresses the `< 1024 px` section picker while keeping the desktop sidebar when `itemCount > 1`. */
+  hideCompactPicker?: boolean;
   children: ReactNode;
 };
 
 type SelectorOptions = ComponentProps<typeof Selector>["options"];
 
 /**
- * Nested area navigation frame (IAN-601, SPEC §5.2 & §6.1.2, `[T:settings-sidebar:270-343]`):
- * - >= 1024 px (`!useIsCompact()`): `Layout` with a 240 px scrollable `LayoutPanel` (`role="navigation"`)
- *   beside the child `Page` (passed directly in `content` so `scrollRestoration.ts` keeps finding the
- *   child `Page`'s `LayoutContent`). Scrolls the selected item into view when `activeId` changes.
- * - < 1024 px (`useIsCompact()`): omits the side panel and supplies an Astryx `Selector` section picker
- *   through `PageHostProvider` at the top of the hosted `Page`'s header (`width="100%"` below 640 px).
+ * Nested area navigation frame (`[T:settings-sidebar:270-343]`):
+ * - >= 1024 px (`!useIsCompact()`): `Layout` with a scrollable `LayoutPanel` (`role="navigation"`,
+ *   sized naturally by Astryx) beside the child `Page` when `itemCount > 1` (passed directly in
+ *   `content` so `scrollRestoration.ts` keeps finding the child `Page`'s `LayoutContent`). Scrolls
+ *   the selected item into view when `activeId` changes.
+ * - < 1024 px (`useIsCompact()`): omits the side panel, supplies an Astryx `Selector` section picker
+ *   through `PageHostProvider` below the hosted `Page`'s header (`width="100%"` below 640 px) when
+ *   `itemCount > 1 && !hideCompactPicker`, and forwards `mark` as `fallbackMark`.
+ * - When `itemCount <= 1`: omits both panel and picker without remounting `children`.
  */
 export function InnerNavLayout({
   label,
@@ -75,14 +77,14 @@ export function InnerNavLayout({
   activeId,
   onSelect,
   kind = "default",
-  density,
+  hideCompactPicker = false,
   children,
 }: InnerNavLayoutProps) {
   const isCompact = useIsCompact();
   const isNarrow = useIsNarrow();
   const panelRef = useRef<HTMLDivElement>(null);
   const groupIdPrefix = useId();
-  const resolvedDensity = density ?? (kind === "settings" ? "spacious" : "balanced");
+  const resolvedDensity = kind === "settings" ? "spacious" : "balanced";
 
   const nonEmptyGroups = useMemo(
     () => groups.filter((group) => group.items.length > 0),
@@ -95,7 +97,7 @@ export function InnerNavLayout({
   );
 
   useEffect(() => {
-    if (isCompact) return;
+    if (isCompact || itemCount <= 1) return;
     const panel = panelRef.current;
     if (!panel) return;
     const selected = panel.querySelector<HTMLElement>(
@@ -136,7 +138,7 @@ export function InnerNavLayout({
   }, [nonEmptyGroups]);
 
   const picker =
-    isCompact && itemCount > 0 ? (
+    isCompact && itemCount > 1 && !hideCompactPicker ? (
       <div className="oc-inner-nav-picker">
         <Selector
           label={label}
@@ -162,14 +164,13 @@ export function InnerNavLayout({
     </div>
   );
 
-  const panel = isCompact ? undefined : (
+  const panel = isCompact || itemCount <= 1 ? undefined : (
     <LayoutPanel
       ref={panelRef}
       hasDivider
       isScrollable
       role="navigation"
       label={label}
-      width={240}
       padding={0}
     >
       <VStack gap={4} className="oc-inner-nav-body">
@@ -201,9 +202,9 @@ export function InnerNavLayout({
                         href={item.href}
                         startContent={item.startContent}
                         endContent={item.endContent}
-                        isSelected={isSelected}
+                        className="oc-inner-nav-item"
                         aria-current={isSelected ? "page" : undefined}
-                        onClick={item.href ? undefined : (item.onClick ?? (() => onSelect(item.id)))}
+                        onClick={item.href ? undefined : () => onSelect(item.id)}
                       />
                     );
                   })}
@@ -217,7 +218,7 @@ export function InnerNavLayout({
   );
 
   return (
-    <PageHostProvider sectionPicker={picker}>
+    <PageHostProvider sectionPicker={picker} fallbackMark={isCompact ? mark : undefined}>
       <Layout
         height={isNarrow ? "auto" : "fill"}
         start={panel}

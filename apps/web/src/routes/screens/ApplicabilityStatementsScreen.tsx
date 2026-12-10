@@ -82,7 +82,8 @@ function ApplicabilityStatementsResolver({
 
   useEffect(() => {
     if (!redirectSearch) return;
-    onNavigateSearch(redirectSearch, { replace: true });
+    const hash = typeof window !== "undefined" ? window.location.hash : "";
+    onNavigateSearch(redirectSearch, { replace: true, ...(hash ? { hash } : {}) });
   }, [onNavigateSearch, redirectSearch]);
 
   if (canReadFrameworks && packs.isPending && !packs.data) {

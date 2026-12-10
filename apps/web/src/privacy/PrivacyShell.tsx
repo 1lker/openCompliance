@@ -56,8 +56,9 @@ function PrivacyTabs({
 
 /**
  * Area host for Privacy views (`Data subject requests` and `Processing activities`).
- * Supplies area tabs on register lists (omitted on detail pages or when <= 1 tab is allowed)
- * and Privacy-down breadcrumbs via `PageHostProvider`.
+ * On multi-tab list views, uses `"Privacy"` as the page title, omits breadcrumbs, and lets the
+ * active area tab name the list; single-tab roles keep their list title and `Privacy / <List>`
+ * breadcrumb, and record details keep their own title with a `Privacy` ancestor breadcrumb.
  */
 export default function PrivacyShell({
   view,
@@ -81,19 +82,27 @@ export default function PrivacyShell({
     [access],
   );
 
-  const areaTabs = !isDetail && allowedTabs.length > 1
+  const isMultiTabList = !isDetail && allowedTabs.length > 1;
+
+  const areaTabs = isMultiTabList
     ? <PrivacyTabs current={view} tabs={allowedTabs} />
     : undefined;
 
   const areaBreadcrumbs = useMemo<readonly BreadcrumbSegment[]>(
     () => (isDetail
       ? [{ label: "Privacy", href: PRIVACY_HREF }]
-      : [{ label: "Privacy", href: PRIVACY_HREF }, { label: PRIVACY_LABELS[view] }]),
-    [isDetail, view],
+      : isMultiTabList
+        ? []
+        : [{ label: "Privacy", href: PRIVACY_HREF }, { label: PRIVACY_LABELS[view] }]),
+    [isDetail, isMultiTabList, view],
   );
 
   return (
-    <PageHostProvider areaTabs={areaTabs} areaBreadcrumbs={areaBreadcrumbs}>
+    <PageHostProvider
+      title={isMultiTabList ? "Privacy" : undefined}
+      areaTabs={areaTabs}
+      areaBreadcrumbs={areaBreadcrumbs}
+    >
       {children}
     </PageHostProvider>
   );

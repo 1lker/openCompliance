@@ -32,9 +32,9 @@ export type PageHostOverrides = {
   breadcrumbSuffix?: string;
   /** Area-level tab bar (Connectors, Privacy, Audits, Framework tabs) rendered in `LayoutHeader`. */
   areaTabs?: ReactNode;
-  /** Below-1024 section picker (`Selector`) supplied by `InnerNavLayout`, rendered at the top of `Page`'s header. */
+  /** Below-1024 section picker (`Selector`) supplied by `InnerNavLayout`, rendered below `PageHeader` inside `Page`'s header. */
   sectionPicker?: ReactNode;
-  /** Optional leading content rendered in `Page`'s region stack AFTER top `facts` and BEFORE `children`. */
+  /** Optional leading content rendered in `Page`'s region stack BEFORE top `facts` and `children`. */
   leadingContent?: ReactNode;
   /** Cross-area arrival back link metadata supplied by the workspace shell. */
   arrivalBack?: ArrivalBackLinkData;

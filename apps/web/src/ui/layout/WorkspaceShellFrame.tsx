@@ -241,6 +241,93 @@ export function PublicRailDockSlot({
   );
 }
 
+function RailSelectedItemAligner({
+  selectedKey,
+  isCompact,
+  mobileNavOpen,
+}: {
+  selectedKey: string | undefined;
+  isCompact: boolean;
+  mobileNavOpen: boolean;
+}) {
+  const { isCollapsed } = useSideNavCollapse();
+
+  // Keep the selected outer rail item scrolled inside the visible scroll region above the dock.
+  useEffect(() => {
+    if (!selectedKey) return;
+    if (isCompact && !mobileNavOpen) return;
+
+    let cancelled = false;
+    let retryFrameId: number | null = null;
+
+    const scheduleRetry = (allowRetry: boolean) => {
+      if (allowRetry) {
+        retryFrameId = window.requestAnimationFrame(() => alignSelectedRailItem(false));
+      }
+    };
+
+    const alignSelectedRailItem = (allowRetry: boolean) => {
+      if (cancelled) return;
+      const container = isCompact
+        ? document.querySelector<HTMLElement>(".astryx-mobile-nav-drawer")
+        : document.querySelector<HTMLElement>("nav.workspace-sidebar");
+      if (!container) {
+        scheduleRetry(allowRetry);
+        return;
+      }
+      const selected = container.querySelector<HTMLElement>('a[aria-current="page"]');
+      if (!selected) {
+        scheduleRetry(allowRetry);
+        return;
+      }
+
+      let scroller: HTMLElement | null = null;
+      for (
+        let node: HTMLElement | null = selected.parentElement;
+        node;
+        node = node === container ? null : node.parentElement
+      ) {
+        const overflowY = window.getComputedStyle(node).overflowY;
+        if (overflowY === "auto" || overflowY === "scroll") {
+          scroller = node;
+          break;
+        }
+      }
+      if (!scroller) {
+        scheduleRetry(allowRetry);
+        return;
+      }
+
+      const scrollerRect = scroller.getBoundingClientRect();
+      const itemRect = selected.getBoundingClientRect();
+      if (scrollerRect.height <= 0 || itemRect.height <= 0) {
+        scheduleRetry(allowRetry);
+        return;
+      }
+
+      const dock = container.querySelector<HTMLElement>(".workspace-rail-dock");
+      const dockRect = dock?.getBoundingClientRect();
+      const visibleBottom =
+        dockRect && dockRect.top > scrollerRect.top
+          ? Math.min(scrollerRect.bottom, dockRect.top)
+          : scrollerRect.bottom;
+
+      if (itemRect.top < scrollerRect.top || itemRect.bottom > visibleBottom) {
+        selected.scrollIntoView({ block: "nearest" });
+      }
+    };
+
+    const frameId = window.requestAnimationFrame(() => alignSelectedRailItem(isCompact));
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frameId);
+      if (retryFrameId !== null) window.cancelAnimationFrame(retryFrameId);
+    };
+  }, [selectedKey, isCompact, mobileNavOpen, isCollapsed]);
+
+  return null;
+}
+
 /**
  * Shared workspace shell frame (LAYOUT-SPEC §2 "The shell" and Q4):
  * `AppShell` keeps `contentPadding={0}` ([T:shell-side-nav:190]), collapses the SideNav rail
@@ -286,66 +373,6 @@ export function WorkspaceShellFrame({
     }, 280);
   }, []);
 
-  // Keep the selected outer rail item scrolled inside the visible scroll region above the dock (IAN-601, SPEC §6.2).
-  useEffect(() => {
-    if (!selectedKey) return;
-    if (isCompact && !mobileNavOpen) return;
-
-    let cancelled = false;
-    let retryFrameId: number | null = null;
-
-    const alignSelectedRailItem = (allowRetry: boolean) => {
-      if (cancelled) return;
-      const container = isCompact
-        ? document.querySelector<HTMLElement>(".astryx-mobile-nav-drawer")
-        : document.querySelector<HTMLElement>("nav.workspace-sidebar");
-      if (!container) {
-        if (allowRetry) {
-          retryFrameId = window.requestAnimationFrame(() => alignSelectedRailItem(false));
-        }
-        return;
-      }
-      const selected = container.querySelector<HTMLElement>('a[aria-current="page"]');
-      if (!selected) return;
-
-      let scroller: HTMLElement | null = null;
-      for (
-        let node: HTMLElement | null = selected.parentElement;
-        node;
-        node = node === container ? null : node.parentElement
-      ) {
-        const overflowY = window.getComputedStyle(node).overflowY;
-        if (overflowY === "auto" || overflowY === "scroll") {
-          scroller = node;
-          break;
-        }
-      }
-      if (!scroller) return;
-
-      const scrollerRect = scroller.getBoundingClientRect();
-      const itemRect = selected.getBoundingClientRect();
-      if (scrollerRect.height <= 0 || itemRect.height <= 0) return;
-
-      const dock = container.querySelector<HTMLElement>(".workspace-rail-dock");
-      const dockRect = dock?.getBoundingClientRect();
-      const visibleBottom =
-        dockRect && dockRect.top > scrollerRect.top
-          ? Math.min(scrollerRect.bottom, dockRect.top)
-          : scrollerRect.bottom;
-
-      if (itemRect.top < scrollerRect.top || itemRect.bottom > visibleBottom) {
-        selected.scrollIntoView({ block: "nearest" });
-      }
-    };
-
-    const frameId = window.requestAnimationFrame(() => alignSelectedRailItem(isCompact));
-    return () => {
-      cancelled = true;
-      window.cancelAnimationFrame(frameId);
-      if (retryFrameId !== null) window.cancelAnimationFrame(retryFrameId);
-    };
-  }, [selectedKey, isCompact, mobileNavOpen]);
-
   const sideNav = (
     <SideNav
       aria-label="Workspace navigation"
@@ -369,6 +396,11 @@ export function WorkspaceShellFrame({
       ) : undefined}
       footer={(
         <>
+          <RailSelectedItemAligner
+            selectedKey={selectedKey}
+            isCompact={isCompact}
+            mobileNavOpen={mobileNavOpen}
+          />
           {pinnedFooterNav && (
             <div className="workspace-rail-nav-scope" data-oc-nav="rail">
               <SideNavSection title="Workspace settings" isHeaderHidden>

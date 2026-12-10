@@ -25,6 +25,7 @@ import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
+import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { clearToasts, useActionToast } from "../ui/feedback";
@@ -32,6 +33,7 @@ import { isOpenEnded } from "../ui/format";
 import { ContentStack, Facts, InlineFacts, InlineRow, Page, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
 import { InnerNavLayout, type InnerNavGroup } from "../ui/layout/InnerNavLayout";
 import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
+import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { Mark } from "../ui/marks/Mark";
 import { ReasonDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -142,6 +144,10 @@ function engagementItemHref(
   return hrefForViewSearch(`?${params.toString()}`);
 }
 
+function pluralCount(count: number, singular: string, plural = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
 type ScopeStretches = NonNullable<EngagementScopeEntry["inScope"]>;
 
 /** `In scope <dates>` for every stretch that held a day; an entry none of whose stretches did says so once, from its newest. */
@@ -229,6 +235,7 @@ export function EngagementDetailSheet({
     onAuthFailure,
   });
 
+  const isCompact = useIsCompact();
   const { search: routeSearch, onNavigateSearch: navigateWorkspaceSearch } = useWorkspaceRoute();
   const requestedSection = parseEngagementSection(new URLSearchParams(routeSearch).get("section"));
   const selectSection = useCallback(
@@ -565,13 +572,37 @@ export function EngagementDetailSheet({
     onHeadingFocused();
   }, [detail, detailLoading, evidenceLoading, focusHeadingOnLoad, headingRef, onHeadingFocused, requestedItem]);
 
+  const evidenceVisible = useMemo(() => {
+    if (!detail) return false;
+    const { engagement, selections } = detail;
+    const revoked = Boolean(engagement.revokedAt);
+    const locked = revoked || engagement.state === "completed";
+    const operator = access.role === "operator";
+    const canReadPinned = operator || (access.role === "reviewer" && !revoked);
+    const pinnedStatement = canReadPinned ? detail.applicabilityStatement : undefined;
+    const selectedIsoSoa = canReadPinned ? detail.iso27001Soa : undefined;
+    const selectedRiskSnapshots = canReadPinned ? detail.riskSnapshots ?? [] : [];
+    const totalCount = selections.length
+      + (canReadPinned ? (detail.manualEvidenceSelections?.length ?? 0) : 0)
+      + (canReadPinned ? (detail.prowlerEvidence?.length ?? 0) : 0)
+      + (canReadPinned ? (detail.documentVersions?.length ?? 0) : 0)
+      + (canReadPinned ? (detail.policies?.length ?? 0) : 0)
+      + (canReadPinned ? (detail.policyRosters?.length ?? 0) : 0);
+    const evidenceShown = (!pinnedStatement && !detail.githubWindowSample && !selectedIsoSoa && selectedRiskSnapshots.length === 0)
+      || totalCount > 0;
+    const hasEvidence = evidenceShown || (operator && !locked);
+    if (!hasEvidence) return false;
+    if (requestedSection === "evidence") return true;
+    return requestedItem !== undefined && !requestedFollowUpId;
+  }, [access.role, detail, requestedFollowUpId, requestedItem, requestedSection]);
+
   useEffect(() => {
-    if (!focusSelectedEvidence || detailLoading || !detail) return;
+    if (!focusSelectedEvidence || !evidenceVisible || detailLoading || !detail) return;
     window.requestAnimationFrame(() => {
       document.getElementById("selected-evidence-heading")?.focus();
     });
     onSelectedEvidenceFocused();
-  }, [detail, detailLoading, focusSelectedEvidence, onSelectedEvidenceFocused]);
+  }, [detail, detailLoading, evidenceVisible, focusSelectedEvidence, onSelectedEvidenceFocused]);
 
   useEffect(() => {
     const pending = pendingInspectRef.current;
@@ -602,7 +633,11 @@ export function EngagementDetailSheet({
       <PageHostProvider areaTabs={null}>
         <Page type="record" hideHeader>
           <ContentStack>
-            {crumbs}
+            <WayfindingBreadcrumbs
+              label="Audit engagement navigation"
+              areaBreadcrumbs={[{ label: "Audits", href: "/audits" }]}
+              screenBreadcrumbs={crumbs}
+            />
             <EngagementRecordSkeleton />
           </ContentStack>
         </Page>
@@ -615,7 +650,11 @@ export function EngagementDetailSheet({
       <PageHostProvider areaTabs={null}>
         <Page type="record" hideHeader>
           <ContentStack>
-            {crumbs}
+            <WayfindingBreadcrumbs
+              label="Audit engagement navigation"
+              areaBreadcrumbs={[{ label: "Audits", href: "/audits" }]}
+              screenBreadcrumbs={crumbs}
+            />
             <EmptyState
               title="Engagement unavailable"
               description="This engagement could not be found or is no longer active in your scope."
@@ -630,7 +669,7 @@ export function EngagementDetailSheet({
 
   if (detailError && !detail) {
     return (
-      <PageHostProvider areaTabs={null} areaBreadcrumbs={[{ label: "Audits", href: "/audits" }]}>
+      <PageHostProvider areaTabs={null} title="Audit engagement" areaBreadcrumbs={[{ label: "Audits", href: "/audits" }]}>
         <Page type="record" breadcrumbs={crumbs} title="Audit engagement">
           <Banner
             status="error"
@@ -1284,26 +1323,110 @@ export function EngagementDetailSheet({
   let activeSection: EngagementSectionId =
     requestedSection && availableSectionIds.has(requestedSection) ? requestedSection : "overview";
   // When a deep link names a section that does not render an open item or follow-up panel,
-  // promote to that panel's section so the deep-linked record stays reachable (`overview` renders all).
-  if (activeSection !== "overview") {
-    if (requestedItem !== undefined && activeSection !== "evidence" && !requestedFollowUpId && hasEvidenceSection) {
-      activeSection = "evidence";
-    } else if (requestedFollowUpId && activeSection !== "feedback" && activeSection !== "evidence" && hasFeedbackSection) {
-      activeSection = "feedback";
-    }
+  // promote to that panel's section so the deep-linked record stays reachable.
+  if (requestedItem !== undefined && activeSection !== "evidence" && !requestedFollowUpId && hasEvidenceSection) {
+    activeSection = "evidence";
+  } else if (requestedFollowUpId && activeSection !== "feedback" && activeSection !== "evidence" && hasFeedbackSection) {
+    activeSection = "feedback";
   }
   const activeSectionItem = availableSections.find((item) => item.id === activeSection);
   const isOverview = activeSection === "overview";
-  const showTeam = (isOverview || activeSection === "team") && hasTeamSection;
-  const showEvidence = (isOverview || activeSection === "evidence") && hasEvidenceSection;
-  const showGovernance = (isOverview || activeSection === "governance") && hasGovernanceSection;
-  const showFeedback = (isOverview || activeSection === "feedback") && hasFeedbackSection;
-  const showDetails = isOverview || activeSection === "details";
+  const showTeam = activeSection === "team" && hasTeamSection;
+  const showEvidence = activeSection === "evidence" && hasEvidenceSection;
+  const showGovernance = activeSection === "governance" && hasGovernanceSection;
+  const showFeedback = activeSection === "feedback" && hasFeedbackSection;
+  const showDetails = activeSection === "details";
   const keepPinnedEvidenceMounted = !showEvidence
     && hasEvidenceSection
+    && requestedItem !== undefined
     && Boolean(activeSelection || isInvalidItem)
     && showPinnedPanel;
   const keepFollowUpMounted = !showFeedback && Boolean(requestedFollowUpId && hasFeedbackTargets);
+
+  const activeReviewerCount = detail.reviewers.filter((reviewer) => reviewer.removedAt === null).length;
+  const removedReviewerCount = detail.reviewers.length - activeReviewerCount;
+  const teamSummaryItems: readonly (ReactNode | false)[] = activeReviewerCount === 0 && removedReviewerCount === 0
+    ? ["No reviewers invited yet"]
+    : [
+        activeReviewerCount > 0 ? pluralCount(activeReviewerCount, "active reviewer") : "No active reviewers",
+        removedReviewerCount > 0 ? `${removedReviewerCount} removed` : false,
+      ];
+
+  const hasReviewSummary = Boolean(
+    (selections.length > 0 || pinnedPolicies.length > 0 || pinnedPolicyRosters.length > 0)
+    && detail.reviewSummary,
+  );
+  const evidenceSummaryItems: readonly (ReactNode | false)[] = totalEvidenceCount === 0
+    ? ["No evidence selected yet"]
+    : [
+        pluralCount(totalEvidenceCount, "item"),
+        hasReviewSummary && detail.reviewSummary ? `${detail.reviewSummary.accepted} accepted` : false,
+        hasReviewSummary && detail.reviewSummary ? `${detail.reviewSummary.waitingForReview} waiting for review` : false,
+        hasReviewSummary && detail.reviewSummary ? `${detail.reviewSummary.flagged} flagged` : false,
+      ];
+
+  const govRecordCount = canReadPinned
+    ? (detail.internalAudits?.length ?? 0)
+      + (detail.managementReviews?.length ?? 0)
+      + (detail.nonconformities?.length ?? 0)
+    : 0;
+  const scopeCount = engagement.scopeEntries?.length ?? 0;
+  const assuranceChangeCount = engagement.assuranceChanges?.length ?? 0;
+  const governanceParts = [
+    pinnedPolicies.length > 0 ? pluralCount(pinnedPolicies.length, "policy", "policies") : false,
+    pinnedPolicyRosters.length > 0 ? pluralCount(pinnedPolicyRosters.length, "policy roster") : false,
+    detail.risks && detail.risks.length > 0 ? pluralCount(detail.risks.length, "risk") : false,
+    govRecordCount > 0 ? pluralCount(govRecordCount, "governance record") : false,
+    scopeCount > 0 ? pluralCount(scopeCount, "scope entry", "scope entries") : false,
+    assuranceChangeCount > 0 ? pluralCount(assuranceChangeCount, "assurance change") : false,
+    selectedIsoSoa ? "ISO 27001 SoA" : false,
+    selectedRiskSnapshots.length > 0 ? pluralCount(selectedRiskSnapshots.length, "risk snapshot") : false,
+    pinnedStatement ? "Applicability statement" : false,
+    canReadPinned && detail.githubWindowSample ? "GitHub collection window" : false,
+  ].filter((item): item is string => Boolean(item));
+  const governanceSummaryItems: readonly (ReactNode | false)[] =
+    governanceParts.length > 0 ? governanceParts : ["Continuity and scope"];
+
+  const openFollowUpCount = engagement.openFollowUps ?? 0;
+  const feedbackSummaryItems: readonly (ReactNode | false)[] =
+    openFollowUpCount > 0 || feedbackEntries.length > 0
+      ? [
+          openFollowUpCount > 0 ? pluralCount(openFollowUpCount, "open follow-up") : false,
+          feedbackEntries.length > 0 ? pluralCount(feedbackEntries.length, "ledger entry", "ledger entries") : false,
+        ]
+      : feedbackError
+        ? ["Could not load feedback ledger"]
+        : feedbackLoading
+          ? ["Checking feedback ledger"]
+          : ["No reviewer feedback yet"];
+
+  const detailsSummaryItems: readonly (ReactNode | false)[] = [
+    <Fragment key="created">Created <DateText value={engagement.createdAt} /></Fragment>,
+    engagement.releasedAt
+      ? <Fragment key="released">Released <DateText value={engagement.releasedAt} /></Fragment>
+      : false,
+    engagement.completedAt
+      ? <Fragment key="completed">Closed <DateText value={engagement.completedAt} /></Fragment>
+      : false,
+    engagement.revokedAt
+      ? <Fragment key="revoked">Revoked <DateText value={engagement.revokedAt} /></Fragment>
+      : false,
+    restrictedClasses.length > 0
+      ? pluralCount(restrictedClasses.length, "export restriction")
+      : false,
+  ];
+
+  const overviewSections: readonly {
+    id: Exclude<EngagementSectionId, "overview">;
+    label: string;
+    items: readonly (ReactNode | false)[];
+  }[] = [
+    ...(hasTeamSection ? [{ id: "team" as const, label: "Audit team", items: teamSummaryItems }] : []),
+    ...(hasEvidenceSection ? [{ id: "evidence" as const, label: "Selected evidence", items: evidenceSummaryItems }] : []),
+    ...(hasGovernanceSection ? [{ id: "governance" as const, label: "Policies & scope", items: governanceSummaryItems }] : []),
+    ...(hasFeedbackSection ? [{ id: "feedback" as const, label: "Reviewer feedback", items: feedbackSummaryItems }] : []),
+    { id: "details" as const, label: "Details", items: detailsSummaryItems },
+  ];
 
   const engagementNavGroups: readonly InnerNavGroup[] = [
     {
@@ -1326,8 +1449,9 @@ export function EngagementDetailSheet({
   return (
     <PageHostProvider
       areaTabs={null}
+      title={engagement.title}
       areaBreadcrumbs={engagementAreaBreadcrumbs}
-      breadcrumbSuffix={isOverview ? undefined : activeSectionItem?.label}
+      breadcrumbSuffix={isOverview || isCompact ? undefined : activeSectionItem?.label}
     >
       <InnerNavLayout
         label="Audit engagement sections"
@@ -1359,6 +1483,33 @@ export function EngagementDetailSheet({
           facts={facts}
           overlays={overlays}
         >
+          {isOverview && (
+            <Region title="Overview" headingId="engagement-overview-heading" level={2}>
+              <Rows aria-label="Engagement sections">
+                {overviewSections.map((section) => (
+                  <ListItem
+                    key={section.id}
+                    label={(
+                      <Link
+                        href={engagementSectionHref(engagement.id, section.id)}
+                        onClick={(event) => {
+                          if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                            return;
+                          }
+                          event.preventDefault();
+                          selectSection(section.id);
+                        }}
+                      >
+                        {section.label}
+                      </Link>
+                    )}
+                    description={<InlineFacts items={section.items} />}
+                  />
+                ))}
+              </Rows>
+            </Region>
+          )}
+
           {showTeam && (
             <EngagementTeamSection
               engagement={engagement}

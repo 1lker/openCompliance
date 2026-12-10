@@ -1,7 +1,7 @@
-import { useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo } from "react";
 import { firstAllowedAuditsHref } from "../../audits/AuditsShell";
 import { WorkspacePending } from "../../WorkspaceFeedback";
+import { viewSearchForLocation } from "../paths";
 import { ViewUnavailable } from "../WorkspaceRouteOutlet";
 import { useWorkspaceRoute } from "../workspaceRouteContext";
 
@@ -11,18 +11,17 @@ import { useWorkspaceRoute } from "../workspaceRouteContext";
  * `ViewUnavailable` when none is allowed.
  */
 export default function AuditsIndexScreen() {
-  const router = useRouter();
-  const { access, sessionResolved, verifyingNavigation } = useWorkspaceRoute();
+  const { access, sessionResolved, verifyingNavigation, onNavigateSearch } = useWorkspaceRoute();
   const targetHref = useMemo(() => firstAllowedAuditsHref(access), [access]);
 
   useEffect(() => {
     if (!access || verifyingNavigation || !targetHref) return;
-    void router.navigate({ href: targetHref, replace: true });
-  }, [access, router, targetHref, verifyingNavigation]);
+    onNavigateSearch(viewSearchForLocation(targetHref, ""), { replace: true });
+  }, [access, onNavigateSearch, targetHref, verifyingNavigation]);
 
   if (!sessionResolved || !access || verifyingNavigation || targetHref) {
-    return <WorkspacePending view="engagements" />;
+    return <WorkspacePending view="audits" />;
   }
 
-  return <ViewUnavailable access={access} view="engagements" />;
+  return <ViewUnavailable access={access} view="audits" />;
 }

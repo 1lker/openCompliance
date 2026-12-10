@@ -37,7 +37,7 @@ export type ArrivalOrigin = {
   label: string;
   href: string;
   area: NavAreaKey;
-  originEntryKey: string;
+  readonly sessionScope: string;
   scroll: SavedScrollPosition;
   /** Incremented on in-destination pushed sub-navigations; when 1, Back unwinds directly. */
   depth: number;
@@ -248,12 +248,20 @@ function isValidScrollPosition(value: unknown): value is SavedScrollPosition {
   );
 }
 
-/** Decodes validated cross-area arrival metadata from a history state object, or `null` when absent/invalid. */
-export function readArrivalOrigin(state: unknown): ArrivalOrigin | null {
-  if (!isRecord(state)) return null;
+/** True when a history state object currently carries an `ocArrivalOrigin` property. */
+export function hasArrivalOriginState(state: unknown): boolean {
+  return isRecord(state) && ARRIVAL_ORIGIN_STATE_KEY in state;
+}
+
+/**
+ * Decodes validated cross-area arrival metadata from a history state object, or `null` when absent,
+ * invalid, or scoped to a different workspace/member/role session.
+ */
+export function readArrivalOrigin(state: unknown, expectedSessionScope?: string): ArrivalOrigin | null {
+  if (!isRecord(state) || expectedSessionScope === undefined) return null;
   const raw = state[ARRIVAL_ORIGIN_STATE_KEY];
   if (!isRecord(raw)) return null;
-  const { label, href, area, originEntryKey, scroll, depth } = raw;
+  const { label, href, area, sessionScope, scroll, depth } = raw;
   if (
     typeof label !== "string"
     || label.trim().length === 0
@@ -261,8 +269,9 @@ export function readArrivalOrigin(state: unknown): ArrivalOrigin | null {
     || !href.startsWith("/")
     || href.startsWith("//")
     || !isNavAreaKey(area)
-    || typeof originEntryKey !== "string"
-    || originEntryKey.length === 0
+    || typeof sessionScope !== "string"
+    || sessionScope.length === 0
+    || sessionScope !== expectedSessionScope
     || !isValidScrollPosition(scroll)
     || typeof depth !== "number"
     || !Number.isSafeInteger(depth)
@@ -274,7 +283,7 @@ export function readArrivalOrigin(state: unknown): ArrivalOrigin | null {
     label,
     href,
     area,
-    originEntryKey,
+    sessionScope,
     scroll: {
       shellTop: scroll.shellTop,
       shellLeft: scroll.shellLeft,
@@ -285,6 +294,25 @@ export function readArrivalOrigin(state: unknown): ArrivalOrigin | null {
     },
     depth,
   };
+}
+
+/** True when two decoded arrival origins carry identical fields and scroll coordinates. */
+export function sameArrivalOrigin(a: ArrivalOrigin | null, b: ArrivalOrigin | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.label === b.label
+    && a.href === b.href
+    && a.area === b.area
+    && a.sessionScope === b.sessionScope
+    && a.depth === b.depth
+    && a.scroll.shellTop === b.scroll.shellTop
+    && a.scroll.shellLeft === b.scroll.shellLeft
+    && a.scroll.pageTop === b.scroll.pageTop
+    && a.scroll.pageLeft === b.scroll.pageLeft
+    && a.scroll.windowX === b.scroll.windowX
+    && a.scroll.windowY === b.scroll.windowY
+  );
 }
 
 /** Returns a new history state carrying `ocArrivalOrigin`, preserving all existing router/peek fields. */
@@ -301,4 +329,29 @@ export function clearArrivalOrigin(state: unknown): Record<string, unknown> {
   const next: Record<string, unknown> = { ...state };
   delete next[ARRIVAL_ORIGIN_STATE_KEY];
   return next;
+}
+
+/** Stamps or clears `ocArrivalOrigin` on `window.history.state`, preserving TanStack Router and peek fields. */
+export function writeArrivalOriginToHistory(origin: ArrivalOrigin | null): void {
+  if (typeof window === "undefined") return;
+  const current: unknown = window.history.state;
+  if (origin === null) {
+    if (!hasArrivalOriginState(current)) return;
+    const next = clearArrivalOrigin(current);
+    const url = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    window.history.replaceState(next, "", url);
+    return;
+  }
+  const existing = readArrivalOrigin(current, origin.sessionScope);
+  if (sameArrivalOrigin(existing, origin)) return;
+  const next = stampArrivalOrigin(current, origin);
+  const url = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  window.history.replaceState(next, "", url);
+}
+
+/** Removes any `ocArrivalOrigin` entry from `window.history.state` when present. */
+export function scrubHistoryArrivalOrigin(): void {
+  if (typeof window === "undefined") return;
+  if (!hasArrivalOriginState(window.history.state)) return;
+  writeArrivalOriginToHistory(null);
 }

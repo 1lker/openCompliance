@@ -24,7 +24,6 @@ import { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
 import ExampleRoleNotice from "./example-roles/ExampleRoleNotice";
 import { MY_WORK_DESCRIPTION } from "./my-work/MyWork";
 import { frameworkHeaderAction } from "./framework-packs/PackImportAction";
-import { SetupCheckAction } from "./setup-check/SetupCheck";
 import { useSetupCheck } from "./setup-check/useSetupCheck";
 import { NOTIFICATIONS_DESCRIPTION, NotificationsAction } from "./notifications/NotificationsView";
 import { useNotifications } from "./notifications/useNotifications";
@@ -244,7 +243,6 @@ function WorkspaceApp({
         || (view === "applicability-statements" && access?.role === "operator")
         || (view === "risk-register" && access?.role === "operator")
         || (view === "frameworks" && access?.role === "operator")
-        || (view === "iso27001-isms" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "tests" && (access?.role === "operator" || access?.role === "reviewer"))
         || (view === "findings" && (access?.role === "operator" || access?.role === "tester"))
         || (view === "github" && access?.role === "operator")
@@ -321,8 +319,6 @@ function WorkspaceApp({
           onClick={() => setEngagementCreateRequested(true)} />
       ) : access?.role === "operator" && view === "notifications" && !verifyingNavigation && !roleRestricted ? (
         <NotificationsAction controller={notifications} />
-      ) : access?.role === "operator" && view === "setup-check" && !verifyingNavigation && !roleRestricted ? (
-        <SetupCheckAction state={setupCheck.state} onRerun={setupCheck.rerun} />
       ) : evidenceDocuments && access?.role === "operator" && reachesSection(access, "evidenceDocuments") && !roleRestricted && !hideProtectedContent ? (
         <UploadDocumentAction />
       ) : access && view === "evidence" && !focusedException && !evidenceDocuments && !isEvidenceRequestsRoute(search) && selected && !hideProtectedContent && access.role !== "tester"

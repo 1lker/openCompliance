@@ -60,8 +60,8 @@ export default function MigrationReportView({
   useRecordTitle(title);
 
   const breadcrumbs = (
-    <Breadcrumbs label="Migration navigation">
-      <BreadcrumbItem href={migrationHref({ kind: "list" })}>Migrations</BreadcrumbItem>
+    <Breadcrumbs label="Import navigation">
+      <BreadcrumbItem href={migrationHref({ kind: "list" })}>Import</BreadcrumbItem>
       <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
     </Breadcrumbs>
   );
@@ -73,7 +73,7 @@ export default function MigrationReportView({
           headingLevel={2}
           title="Migration report unavailable"
           description="This migration report was not found in this workspace."
-          actions={<Link href={migrationHref({ kind: "list" })} hasUnderline>Back to Migrations</Link>}
+          actions={<Link href={migrationHref({ kind: "list" })} hasUnderline>Back to Import</Link>}
         />
       </Page>
     );
@@ -291,7 +291,7 @@ export default function MigrationReportView({
       actions={(
         <>
           <Button label="Report details" variant="secondary" onClick={() => setDetailsOpen(true)} />
-          <Button label="New migration" variant="secondary" onClick={onStartNew} />
+          <Button label="New import" variant="secondary" onClick={onStartNew} />
         </>
       )}
     >

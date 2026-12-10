@@ -50,7 +50,7 @@ function ImportHistoryTable({
   const narrowColumns: TableColumn<MigrationImportSummary>[] = [
     {
       key: "import",
-      header: "Migration",
+      header: "Import",
       width: proportional(1),
       renderCell: (item) => {
         const unresolved = totalUnresolved(item.counts);
@@ -87,7 +87,7 @@ function ImportHistoryTable({
   const columns: TableColumn<MigrationImportSummary>[] = [
     {
       key: "import",
-      header: "Migration",
+      header: "Import",
       width: proportional(3),
       renderCell: (item) => (
         <ItemLines>
@@ -150,7 +150,7 @@ function ImportHistoryTable({
   return (
     <RegisterTable
       kind="records"
-      aria-label="Past migrations"
+      aria-label="Past imports"
       data={imports}
       idKey="id"
       verticalAlign="middle"
@@ -218,11 +218,11 @@ export default function MigrationsView({
 
   if (list.status === "unavailable") {
     return (
-      <Page type="settings" title="Migrations" description={MIGRATIONS_DESCRIPTION}>
+      <Page type="settings" title="Import" description={MIGRATIONS_DESCRIPTION}>
         <Banner
           status="warning"
           role="alert"
-          title={<Heading level={2}>Migrations unavailable</Heading>}
+          title={<Heading level={2}>Import unavailable</Heading>}
           description="Could not confirm program management access for this workspace."
           endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
@@ -232,7 +232,7 @@ export default function MigrationsView({
 
   if (!list.imports && list.status === "loading") {
     return (
-      <Page type="settings" title="Migrations" description={MIGRATIONS_DESCRIPTION}>
+      <Page type="settings" title="Import" description={MIGRATIONS_DESCRIPTION}>
         <WorkspacePending view="migrations" />
       </Page>
     );
@@ -240,12 +240,12 @@ export default function MigrationsView({
 
   if (!list.imports) {
     return (
-      <Page type="settings" title="Migrations" description={MIGRATIONS_DESCRIPTION}>
+      <Page type="settings" title="Import" description={MIGRATIONS_DESCRIPTION}>
         <Banner
           status="error"
           role="alert"
-          title="Could not load migrations"
-          description="Try loading the workspace migration history again."
+          title="Could not load imports"
+          description="Try loading the workspace import history again."
           endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
         />
       </Page>
@@ -259,7 +259,7 @@ export default function MigrationsView({
     <Banner
       status="warning"
       role="status"
-      title="Could not refresh migrations. Showing the last loaded list."
+      title="Could not refresh imports. Showing the last loaded list."
       endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
     />
   ) : undefined;
@@ -267,9 +267,9 @@ export default function MigrationsView({
   return (
     <Page
       type="settings"
-      title="Migrations"
+      title="Import"
       description={MIGRATIONS_DESCRIPTION}
-      primaryAction={<Button label="New migration" variant="primary" onClick={openNew} />}
+      primaryAction={<Button label="New import" variant="primary" onClick={openNew} />}
       notice={notice}
     >
       {storageNotSetUp && (
@@ -285,11 +285,11 @@ export default function MigrationsView({
 
       {count > 0 ? (
         <Region
-          title="Past migrations"
-          meta={`${count === 1 ? "1 migration" : `${count} migrations`}${list.nextBefore ? " shown" : ""} · newest first`}
+          title="Past imports"
+          meta={`${count === 1 ? "1 import" : `${count} imports`}${list.nextBefore ? " shown" : ""} · newest first`}
           actions={list.nextBefore && !list.pagingError ? (
             <Button
-              label="Load older migrations"
+              label="Load older imports"
               variant="secondary"
               isLoading={list.loadingMore}
               isDisabled={list.busy}
@@ -302,17 +302,17 @@ export default function MigrationsView({
             <Banner
               status="error"
               role="alert"
-              title="Could not load older migrations."
+              title="Could not load older imports."
               endContent={<Button label="Retry" variant="secondary" onClick={list.loadMore} />}
             />
           )}
         </Region>
       ) : !storageNotSetUp ? (
-        <Region title="Past migrations">
+        <Region title="Past imports">
           <EmptyState
             headingLevel={3}
-            title="No migrations yet"
-            description="Use New migration to upload a CISO Assistant backup or Drata snapshot, preview what survives, and confirm the import."
+            title="No imports yet"
+            description="Use New import to upload a CISO Assistant backup or Drata snapshot, preview what survives, and confirm the import."
           />
         </Region>
       ) : null}

@@ -8,6 +8,7 @@ import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
 import { useExampleIdentity, useExampleRoster } from "./example-roles/useExampleRoster";
 import { packKeys } from "./framework-packs/queries";
 import { listPacks, type PackSummary } from "./framework-packs/transport";
+import { presetLabels } from "./members/transport";
 import { workspaceHref } from "./routes/paths";
 import { sessionScopeKey } from "./shared/access";
 import { withRequestTimeout } from "./shared/timeouts";
@@ -17,6 +18,7 @@ import { ShellPageContext } from "./ui/layout/PageContext";
 import { PageHostProvider, type ArrivalBackLinkData } from "./ui/layout/PageHostContext";
 import { PublicRailDockSlot, SignedRailDockSlot, WorkspaceShellFrame } from "./ui/layout/WorkspaceShellFrame";
 import type { MarkRef } from "./ui/marks/manifest";
+import { OverlayPresence } from "./ui/overlay/OverlayPresence";
 import {
   areaBreadcrumbsForView,
   PRIVACY_FRAMEWORK_IDS,
@@ -161,6 +163,8 @@ export default function WorkspaceShell({
     && !isRoleRestricted(access, "privacy"),
   );
 
+  const viewLoadsPacks = view === "overview" || view === "frameworks" || view === "applicability-statements";
+
   // Passively observe the main framework-packs query cache so activating/deactivating GDPR,
   // UK GDPR, or KVKK in Frameworks toggles Privacy in the rail immediately with zero reload.
   const cachedPacks = useQuery<PackSummary[]>({
@@ -169,27 +173,24 @@ export default function WorkspaceShell({
     enabled: false,
   });
 
-  // Isolated background fetch used only when the passive cache has no data yet; errors are
-  // caught silently and `meta.shellBackground` prevents session expiry in unmocked tests.
-  const bgPacks = useQuery<PackSummary[] | null>({
+  // Isolated background fetch used only when neither the passive cache nor the current screen
+  // reads `/api/framework-packs`; `meta.shellBackground` suppresses session expiry while letting
+  // aborts and 5xx errors reject naturally instead of poisoning the 60 s cache.
+  const bgPacks = useQuery<PackSummary[]>({
     queryKey: access
       ? (["shell-privacy-packs", ...sessionScopeKey(access)] as const)
       : (["shell-privacy-packs", "signed-out"] as const),
-    queryFn: async ({ signal }) => {
-      if (!access) return null;
-      try {
-        return await listPacks(access, withRequestTimeout(signal));
-      } catch {
-        return null;
-      }
+    queryFn: ({ signal }) => {
+      if (!access) return Promise.resolve([]);
+      return listPacks(access, withRequestTimeout(signal));
     },
-    enabled: shouldCheckPrivacyPacks && cachedPacks.data === undefined,
+    enabled: shouldCheckPrivacyPacks && !viewLoadsPacks && cachedPacks.data === undefined,
     retry: false,
     staleTime: SHELL_PACKS_STALE_TIME_MS,
     meta: { shellBackground: true },
   });
 
-  const activePacks = cachedPacks.data ?? bgPacks.data ?? undefined;
+  const activePacks = cachedPacks.data ?? bgPacks.data;
   const privacyActive = Boolean(
     activePacks?.some((pack) => pack.active && PRIVACY_FRAMEWORK_IDS.has(pack.framework)),
   );
@@ -203,7 +204,11 @@ export default function WorkspaceShell({
     icon: viewIcons[key],
     isSelected: view === key,
   })) : undefined;
-  const roleLabel = access ? roleLabels[access.role] : undefined;
+  const roleLabel = access
+    ? (access.role === "operator" && access.presets?.length
+      ? presetLabels(access.presets)
+      : roleLabels[access.role])
+    : undefined;
   const headingHref = access ? startHref(access) : "/";
 
   const title = view === undefined ? "Page not found" : view === "github" ? "GitHub connection" : viewLabel(view, access);
@@ -238,7 +243,11 @@ export default function WorkspaceShell({
       pinnedFooterNav={pinnedFooterNav}
       footer={footer}
       onNavigate={onNavigate}
-      overlays={aboutOpen ? <AboutDialog onClose={() => setAboutOpen(false)} /> : undefined}
+      overlays={(
+        <OverlayPresence value={aboutOpen}>
+          <AboutDialog onClose={() => setAboutOpen(false)} />
+        </OverlayPresence>
+      )}
     >
       <ShellPageContext.Provider
         value={{

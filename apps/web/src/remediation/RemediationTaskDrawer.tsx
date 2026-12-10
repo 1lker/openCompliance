@@ -69,11 +69,10 @@ function providerLabel(provider: string): string {
  * Where the task's check came from: a pushed self-reported custom rule (source token, rule, and
  * coverage) or a recorded connector provider with its mark. Tasks with neither omit any connector label.
  */
-function TaskSourceFacts({ provider, selfReported, access, originLabel }: {
+function TaskSourceFacts({ provider, selfReported, access }: {
   provider: string | null | undefined;
   selfReported: SelfReportedSource | undefined;
   access: WorkspaceAccess;
-  originLabel?: string;
 }) {
   if (selfReported) {
     const ruleLink = !isRoleRestricted(access, "tests")
@@ -87,9 +86,7 @@ function TaskSourceFacts({ provider, selfReported, access, originLabel }: {
         <MetadataListItem label="Rule">
           <TightStack>
             {ruleLink ? (
-              <OriginScope origin={originLabel}>
-                <Link href={ruleLink} hasUnderline>{selfReported.ruleTitle}</Link>
-              </OriginScope>
+              <Link href={ruleLink} hasUnderline>{selfReported.ruleTitle}</Link>
             ) : (
               <Text>{selfReported.ruleTitle}</Text>
             )}
@@ -154,21 +151,15 @@ function closureHint(task: RemediationTaskRecord): string | undefined {
 function TaskCheck({
   check,
   href,
-  originLabel,
 }: {
   check: NonNullable<RemediationTaskRecord["checkDetail"]>;
   href?: string;
-  originLabel?: string;
 }) {
   return (
     <ContentStack as="section" aria-labelledby="remediation-task-check-heading">
       <InlineRow justify="between">
         <Heading level={3} id="remediation-task-check-heading">Check</Heading>
-        {href && (
-          <OriginScope origin={originLabel}>
-            <Button label="Open check" variant="secondary" href={href} />
-          </OriginScope>
-        )}
+        {href && <Button label="Open check" variant="secondary" href={href} />}
       </InlineRow>
       <WrittenText as="p">{check.description}</WrittenText>
       {check.observations.length > 0 && (
@@ -192,30 +183,24 @@ function TaskCheck({
 }
 
 /** Link to the external finding record for members who may open External findings. */
-function TaskFinding({ href, originLabel }: { href: string; originLabel?: string }) {
+function TaskFinding({ href }: { href: string }) {
   return (
     <ContentStack as="section" aria-labelledby="remediation-task-finding-heading">
       <InlineRow justify="between">
         <Heading level={3} id="remediation-task-finding-heading">External finding</Heading>
-        <OriginScope origin={originLabel}>
-          <Button label="Open finding" variant="secondary" href={href} />
-        </OriginScope>
+        <Button label="Open finding" variant="secondary" href={href} />
       </InlineRow>
     </ContentStack>
   );
 }
 
 /** Vendor and finding details for a vendor finding remediation task, with a link to the vendor record when permitted. */
-function TaskVendor({ vendor, href, originLabel }: { vendor: VendorSource; href?: string; originLabel?: string }) {
+function TaskVendor({ vendor, href }: { vendor: VendorSource; href?: string }) {
   return (
     <ContentStack as="section" aria-labelledby="remediation-task-vendor-heading">
       <InlineRow justify="between">
         <Heading level={3} id="remediation-task-vendor-heading">Vendor finding</Heading>
-        {href && (
-          <OriginScope origin={originLabel}>
-            <Button label="Open vendor" variant="secondary" href={href} />
-          </OriginScope>
-        )}
+        {href && <Button label="Open vendor" variant="secondary" href={href} />}
       </InlineRow>
       <Facts placement="stack">
         <MetadataListItem label="Vendor">{vendor.vendorName}</MetadataListItem>
@@ -233,20 +218,15 @@ function formatDsrRights(rights: readonly string[]): string {
 }
 
 /** Pseudonymised data subject request rights, with a link to the request when permitted. */
-function TaskDataSubjectRequest({ dsr, href, originLabel }: {
+function TaskDataSubjectRequest({ dsr, href }: {
   dsr: DataSubjectRequestSource;
   href?: string;
-  originLabel?: string;
 }) {
   return (
     <ContentStack as="section" aria-labelledby="remediation-task-dsr-heading">
       <InlineRow justify="between">
         <Heading level={3} id="remediation-task-dsr-heading">Data subject request</Heading>
-        {href && (
-          <OriginScope origin={originLabel}>
-            <Button label="Open request" variant="secondary" href={href} />
-          </OriginScope>
-        )}
+        {href && <Button label="Open request" variant="secondary" href={href} />}
       </InlineRow>
       <Facts placement="stack">
         <MetadataListItem label="Rights">{formatDsrRights(dsr.requestTypes)}</MetadataListItem>
@@ -527,122 +507,123 @@ export default function RemediationTaskDrawer({
         error={error}
         disabledReason={disabledReason}
       >
-        <Facts placement="stack">
-          <MetadataListItem label="Status">
-            <TightStack>
-              <RemediationStatusText status={task.status} closedByDecision={task.closedBy === "decision"} />
-              {hint && <Text color="secondary">{hint}</Text>}
-            </TightStack>
-          </MetadataListItem>
+        <OriginScope origin={originLabel}>
+          <Facts placement="stack">
+            <MetadataListItem label="Status">
+              <TightStack>
+                <RemediationStatusText status={task.status} closedByDecision={task.closedBy === "decision"} />
+                {hint && <Text color="secondary">{hint}</Text>}
+              </TightStack>
+            </MetadataListItem>
+            {task.checkDetail && (
+              <MetadataListItem label="Result"><CheckResultBadge result={task.checkDetail.result} /></MetadataListItem>
+            )}
+            <TaskSourceFacts
+              provider={task.provider}
+              selfReported={task.checkDetail?.selfReported}
+              access={access}
+            />
+            {showsAssignee && (
+              <MetadataListItem label="Assignee">
+                <Person
+                  person={open && task.unowned ? null : task.owner}
+                  operator={active && task.unowned && operator ? false : undefined}
+                />
+              </MetadataListItem>
+            )}
+            {task.dueOn && !closed && (
+              <MetadataListItem label="Due">
+                <DueText date={task.dueOn} state={task.overdue ? "overdue" : "none"} />
+              </MetadataListItem>
+            )}
+            {fixFacts && (
+              <MetadataListItem label="Fixed by"><TaskActor person={task.fixedBy} at={task.fixedAt} /></MetadataListItem>
+            )}
+            {task.fixDocument && (
+              <MetadataListItem label="Fix document"><FixDocumentFact document={task.fixDocument} access={access} /></MetadataListItem>
+            )}
+            {fixFacts && verified && (
+              <MetadataListItem label="Verified by">
+                <TaskActor person={task.verifiedBy} at={task.verifiedAt} selfVerified={task.selfVerified} />
+              </MetadataListItem>
+            )}
+          </Facts>
           {task.checkDetail && (
-            <MetadataListItem label="Result"><CheckResultBadge result={task.checkDetail.result} /></MetadataListItem>
+            <>
+              <Divider />
+              <TaskCheck check={task.checkDetail} href={checkLink} />
+            </>
           )}
-          <TaskSourceFacts
-            provider={task.provider}
-            selfReported={task.checkDetail?.selfReported}
-            access={access}
-            originLabel={originLabel}
-          />
-          {showsAssignee && (
-            <MetadataListItem label="Assignee">
-              <Person
-                person={open && task.unowned ? null : task.owner}
-                operator={active && task.unowned && operator ? false : undefined}
-              />
-            </MetadataListItem>
+          {!task.checkDetail && findingLink && (
+            <>
+              <Divider />
+              <TaskFinding href={findingLink} />
+            </>
           )}
-          {task.dueOn && !closed && (
-            <MetadataListItem label="Due">
-              <DueText date={task.dueOn} state={task.overdue ? "overdue" : "none"} />
-            </MetadataListItem>
+          {!task.checkDetail && task.sourceKind === "vendor_finding" && task.vendor && (
+            <>
+              <Divider />
+              <TaskVendor vendor={task.vendor} href={vendorLink} />
+            </>
           )}
-          {fixFacts && (
-            <MetadataListItem label="Fixed by"><TaskActor person={task.fixedBy} at={task.fixedAt} /></MetadataListItem>
+          {!task.checkDetail && task.sourceKind === "data_subject_request" && task.dataSubjectRequest && (
+            <>
+              <Divider />
+              <TaskDataSubjectRequest dsr={task.dataSubjectRequest} href={dsrLink} />
+            </>
           )}
-          {task.fixDocument && (
-            <MetadataListItem label="Fix document"><FixDocumentFact document={task.fixDocument} access={access} /></MetadataListItem>
+          {task.history.length > 0 && (
+            <>
+              <Divider />
+              <ContentStack as="section" aria-labelledby="remediation-task-history-heading">
+                <Heading level={3} id="remediation-task-history-heading">Task history</Heading>
+                <RemediationHistoryList history={task.history} access={access} ariaLabel="Task history" />
+              </ContentStack>
+            </>
           )}
-          {fixFacts && verified && (
-            <MetadataListItem label="Verified by">
-              <TaskActor person={task.verifiedBy} at={task.verifiedAt} selfVerified={task.selfVerified} />
-            </MetadataListItem>
-          )}
-        </Facts>
-        {task.checkDetail && (
-          <>
-            <Divider />
-            <TaskCheck check={task.checkDetail} href={checkLink} originLabel={originLabel} />
-          </>
-        )}
-        {!task.checkDetail && findingLink && (
-          <>
-            <Divider />
-            <TaskFinding href={findingLink} originLabel={originLabel} />
-          </>
-        )}
-        {!task.checkDetail && task.sourceKind === "vendor_finding" && task.vendor && (
-          <>
-            <Divider />
-            <TaskVendor vendor={task.vendor} href={vendorLink} originLabel={originLabel} />
-          </>
-        )}
-        {!task.checkDetail && task.sourceKind === "data_subject_request" && task.dataSubjectRequest && (
-          <>
-            <Divider />
-            <TaskDataSubjectRequest dsr={task.dataSubjectRequest} href={dsrLink} originLabel={originLabel} />
-          </>
-        )}
-        {task.history.length > 0 && (
-          <>
-            <Divider />
-            <ContentStack as="section" aria-labelledby="remediation-task-history-heading">
-              <Heading level={3} id="remediation-task-history-heading">Task history</Heading>
-              <RemediationHistoryList history={task.history} access={access} ariaLabel="Task history" />
-            </ContentStack>
-          </>
-        )}
-        {showFixForm && (
-          <>
-            <Divider />
-            <ContentStack as="section" aria-labelledby="remediation-task-fix-heading">
-              <Heading level={3} id="remediation-task-fix-heading">
-                {replacing ? "Replace the fix" : "Record the fix"}
-              </Heading>
-              <FileInput
-                label="Fix document"
-                value={file}
-                isDisabled={busy}
-                onChange={(next) => {
-                  const chosen = Array.isArray(next) ? next[0] ?? null : next;
-                  setFile(chosen);
-                  requestId.current = undefined;
-                  if (chosen && !title.trim()) setTitle(chosen.name.replace(/\.[^.]+$/, ""));
-                }}
-              />
-              <TextInput
-                label="Document title"
-                value={title}
-                isDisabled={busy}
-                onChange={(next) => { setTitle(next); requestId.current = undefined; }}
-              />
-              <Selector
-                label="Classification"
-                value={classification}
-                isDisabled={busy}
-                onChange={(value) => {
-                  if (value) {
-                    setClassification(value as Classification);
+          {showFixForm && (
+            <>
+              <Divider />
+              <ContentStack as="section" aria-labelledby="remediation-task-fix-heading">
+                <Heading level={3} id="remediation-task-fix-heading">
+                  {replacing ? "Replace the fix" : "Record the fix"}
+                </Heading>
+                <FileInput
+                  label="Fix document"
+                  value={file}
+                  isDisabled={busy}
+                  onChange={(next) => {
+                    const chosen = Array.isArray(next) ? next[0] ?? null : next;
+                    setFile(chosen);
                     requestId.current = undefined;
-                  }
-                }}
-                options={(Object.keys(classificationLabels) as Classification[]).map((value) => ({
-                  value,
-                  label: classificationLabels[value],
-                }))}
-              />
-            </ContentStack>
-          </>
-        )}
+                    if (chosen && !title.trim()) setTitle(chosen.name.replace(/\.[^.]+$/, ""));
+                  }}
+                />
+                <TextInput
+                  label="Document title"
+                  value={title}
+                  isDisabled={busy}
+                  onChange={(next) => { setTitle(next); requestId.current = undefined; }}
+                />
+                <Selector
+                  label="Classification"
+                  value={classification}
+                  isDisabled={busy}
+                  onChange={(value) => {
+                    if (value) {
+                      setClassification(value as Classification);
+                      requestId.current = undefined;
+                    }
+                  }}
+                  options={(Object.keys(classificationLabels) as Classification[]).map((value) => ({
+                    value,
+                    label: classificationLabels[value],
+                  }))}
+                />
+              </ContentStack>
+            </>
+          )}
+        </OriginScope>
       </FormDrawer>
       <OverlayPresence value={sendBackOpen && maySendBack}>
         <SendBackFixDialog

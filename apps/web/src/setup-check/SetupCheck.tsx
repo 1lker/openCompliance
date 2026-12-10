@@ -6,11 +6,11 @@ import type { ReactNode } from "react";
 import { DateText } from "../ui/DateText";
 import { SettingCode, Facts, InlineRow, Page, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { StatusMark } from "../ui/status/StatusMark";
 import "../ui/icons";
 import { views } from "../workspace-nav";
-import { WorkspacePending } from "../WorkspaceFeedback";
 import type { ProbeId, ProbeStatus, SetupCheckResult, SetupProbe } from "./transport";
 import type { SetupCheckState } from "./useSetupCheck";
 import { workspaceHref } from "../routes/paths";
@@ -262,7 +262,7 @@ function NextStep({ result }: { result: SetupCheckResult }) {
   const others = attention.filter((probe) => probe !== expiring);
   const fixFirst = attention.length > 0 || result.nextStep === "fix_failed_probes";
   return (
-    <Region title="Next step" headingId="setup-check-next-step">
+    <Region title="Next step" headingId="setup-check-next-step" level={3}>
       {fixFirst && (
         <>
           {expiring?.expiresAt && (
@@ -303,6 +303,7 @@ function Results({ result }: { result: SetupCheckResult }) {
           <Region
             key={group.title}
             title={group.title}
+            level={3}
             actions={group.title === "Connectors"
               ? <Link href={views.connectors.href} hasUnderline>Manage connectors</Link>
               : undefined}
@@ -320,7 +321,7 @@ function Results({ result }: { result: SetupCheckResult }) {
 
 export function SetupCheckAction({ state, onRerun }: { state: SetupCheckState; onRerun: () => void }) {
   if (state.kind === "unavailable") return null;
-  return <Button label="Run again" variant="primary" isLoading={state.kind === "loading"} onClick={onRerun} />;
+  return <Button label="Run again" variant="secondary" isLoading={state.kind === "loading"} onClick={onRerun} />;
 }
 
 export default function SetupCheck({
@@ -345,24 +346,20 @@ export default function SetupCheck({
     );
   }
   const shown = state.kind === "ready" ? state.result : state.last;
-  if (!shown) {
+  if (!shown && state.kind === "error") {
     return (
-      <Page type="settings" isBusy={state.kind === "loading"}>
-        {state.kind === "error" ? (
-          <PageFailure
-            kind="load"
-            headingLevel={2}
-            title="Could not run the setup check"
-            onRetry={onRerun}
-          />
-        ) : (
-          <WorkspacePending view="setup-check" />
-        )}
+      <Page type="settings">
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not run the setup check"
+          onRetry={onRerun}
+        />
         {children}
       </Page>
     );
   }
-  const notice = state.kind === "error" ? (
+  const notice = shown && state.kind === "error" ? (
     <PageFailure
       kind="refresh"
       title="The setup check could not be refreshed"
@@ -370,18 +367,24 @@ export default function SetupCheck({
       onRetry={onRerun}
     />
   ) : undefined;
-  const facts = (
-    <Facts
-      placement="page"
-      items={[
-        { label: "Tested live", value: <DateText value={shown.checkedAt} withTime /> },
-        { label: "Result", value: <Text>{summary(shown.probes)}</Text> },
-      ]}
-    />
-  );
   return (
-    <Page type="settings" isBusy={state.kind === "loading"} notice={notice} facts={facts}>
-      <Results result={shown} />
+    <Page type="settings" isBusy={state.kind === "loading"} notice={notice}>
+      <Region title="Setup check" actions={<SetupCheckAction state={state} onRerun={onRerun} />}>
+        {shown ? (
+          <>
+            <Facts
+              placement="page"
+              items={[
+                { label: "Tested live", value: <DateText value={shown.checkedAt} withTime /> },
+                { label: "Result", value: <Text>{summary(shown.probes)}</Text> },
+              ]}
+            />
+            <Results result={shown} />
+          </>
+        ) : (
+          <RegionSkeleton label="Running the setup check" rows={6} />
+        )}
+      </Region>
       {children}
     </Page>
   );

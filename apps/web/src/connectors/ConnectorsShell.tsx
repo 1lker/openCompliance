@@ -24,6 +24,7 @@ import {
   loadInventory,
   subscribeConnectorUpdated,
   subscribeInventory,
+  subscribeInventoryChanged,
   subscribeInventoryNeeded,
   type Connector,
   type ConnectorProvider,
@@ -171,9 +172,14 @@ export default function ConnectorsShell({
         current ? upsertConnector(current, updated) : current,
       );
     });
+    const stopInventoryChanged = subscribeInventoryChanged(access, () => {
+      setSyncedInventory(null);
+      void queryClient.invalidateQueries({ queryKey: inventoryQueryKey, exact: true });
+    });
     return () => {
       stopInventory();
       stopConnectorUpdate();
+      stopInventoryChanged();
     };
   }, [access, canReadConnectors, inventoryQueryKey, queryClient, scopeString]);
 
@@ -191,13 +197,9 @@ export default function ConnectorsShell({
 
   const inventoryQuery = useQuery<Connector[]>({
     queryKey: inventoryQueryKey,
-    queryFn: async ({ signal }) => {
-      if (!access) return [];
-      try {
-        return await loadInventory(access, withRequestTimeout(signal));
-      } catch {
-        return [];
-      }
+    queryFn: ({ signal }) => {
+      if (!access) return Promise.resolve([]);
+      return loadInventory(access, withRequestTimeout(signal));
     },
     enabled:
       canReadConnectors
@@ -235,13 +237,9 @@ export default function ConnectorsShell({
 
   const bgGoogleCloud = useQuery<GoogleCloudConnection | null>({
     queryKey: ["connectors-shell-google-cloud", ...scopeKey],
-    queryFn: async ({ signal }) => {
-      if (!access) return null;
-      try {
-        return await readGoogleCloudConnection(access, signal);
-      } catch {
-        return null;
-      }
+    queryFn: ({ signal }) => {
+      if (!access) return Promise.resolve(null);
+      return readGoogleCloudConnection(access, signal);
     },
     enabled: canReadConnectors && view !== "google-cloud" && view !== "connectors" && cachedGoogleCloud.data == null,
     retry: false,
@@ -251,13 +249,9 @@ export default function ConnectorsShell({
 
   const bgSlack = useQuery<SlackConnection | null>({
     queryKey: ["connectors-shell-slack", ...scopeKey],
-    queryFn: async ({ signal }) => {
-      if (!access) return null;
-      try {
-        return await readSlackConnection(signal);
-      } catch {
-        return null;
-      }
+    queryFn: ({ signal }) => {
+      if (!access) return Promise.resolve(null);
+      return readSlackConnection(signal);
     },
     enabled: canReadConnectors && view !== "slack" && view !== "connectors" && cachedSlack.data == null,
     retry: false,
@@ -267,13 +261,9 @@ export default function ConnectorsShell({
 
   const bgEmailDomains = useQuery<EmailDomains | null>({
     queryKey: ["connectors-shell-email-domains", ...scopeKey],
-    queryFn: async ({ signal }) => {
-      if (!access) return null;
-      try {
-        return await loadEmailDomains(access, withRequestTimeout(signal));
-      } catch {
-        return null;
-      }
+    queryFn: ({ signal }) => {
+      if (!access) return Promise.resolve(null);
+      return loadEmailDomains(access, withRequestTimeout(signal));
     },
     enabled: canReadConnectors && view !== "email-domains" && view !== "connectors" && cachedEmailDomains.data == null,
     retry: false,
@@ -344,14 +334,14 @@ export default function ConnectorsShell({
     (syncedInventory && syncedInventory.scope === scopeString ? syncedInventory.items : undefined)
     ?? inventoryQuery.data;
 
-  const groups = useMemo<readonly InnerNavGroup[]>(() => {
+  const connectedProviders = useMemo<readonly ConnectorProvider[]>(() => {
     if (!canReadConnectors) return [];
     const inventoryByProvider = new Map<ConnectorProvider, Connector>();
     for (const item of effectiveInventory ?? []) {
       inventoryByProvider.set(item.provider, item);
     }
 
-    const connectedProviders = PROVIDER_ORDER.filter((provider) => {
+    return PROVIDER_ORDER.filter((provider) => {
       if (provider === activeProvider) return true;
       if (isInventoryProvider(provider)) {
         return inventoryByProvider.get(provider)?.collection === "connected";
@@ -365,6 +355,10 @@ export default function ConnectorsShell({
           return Boolean(emailDomainsData && emailDomainsHealth(emailDomainsData) !== "not_configured");
       }
     });
+  }, [activeProvider, canReadConnectors, effectiveInventory, emailDomainsData, googleCloudData, slackData]);
+
+  const groups = useMemo<readonly InnerNavGroup[]>(() => {
+    if (!canReadConnectors) return [];
 
     const result: InnerNavGroup[] = [
       {
@@ -393,7 +387,7 @@ export default function ConnectorsShell({
     }
 
     return result;
-  }, [activeProvider, canReadConnectors, effectiveInventory, emailDomainsData, googleCloudData, slackData]);
+  }, [canReadConnectors, connectedProviders]);
 
   const selectInner = useCallback(
     (id: string) => {
@@ -418,6 +412,7 @@ export default function ConnectorsShell({
           groups={groups}
           activeId={activeInnerId}
           onSelect={selectInner}
+          hideCompactPicker={Boolean(activeProvider) && connectedProviders.length <= 1}
         >
           {children}
         </InnerNavLayout>

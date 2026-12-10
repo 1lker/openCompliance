@@ -1,8 +1,11 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
+import { Text } from "@astryxdesign/core/Text";
 import { Children, cloneElement, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
 import type { BreadcrumbSegment } from "./PageHostContext";
 
 export type WayfindingBreadcrumbsProps = {
+  /** Accessible name for the `<Breadcrumbs>` landmark when not supplied by `screenBreadcrumbs`. */
+  label?: string;
   areaBreadcrumbs?: readonly BreadcrumbSegment[];
   screenBreadcrumbs?: ReactNode;
   breadcrumbSuffix?: string;
@@ -15,9 +18,22 @@ type BreadcrumbsElementProps = {
 
 type BreadcrumbItemElementProps = {
   href?: string;
+  onClick?: unknown;
+  menu?: unknown;
   isCurrent?: boolean;
   children?: ReactNode;
 };
+
+function renderSegmentLabel(segment: BreadcrumbSegment, isLast: boolean): ReactNode {
+  if (!isLast && !segment.href) {
+    return (
+      <Text as="span" type="inherit" color="secondary" weight="normal">
+        {segment.label}
+      </Text>
+    );
+  }
+  return segment.label;
+}
 
 function normalizeLabel(text: string): string {
   return text.trim().toLowerCase();
@@ -51,15 +67,17 @@ function flattenBreadcrumbChildren(children: ReactNode): ReactNode[] {
 }
 
 /**
- * Area-down wayfinding breadcrumbs (IAN-601, SPEC §6.1.3):
+ * Area-down wayfinding breadcrumbs:
  * - When a screen supplies its own `<Breadcrumbs>`, preserves its exact landmark `label`,
  *   deduplicates overlapping prefix segments from `areaBreadcrumbs`, and appends an optional
  *   non-duplicate `breadcrumbSuffix`.
  * - When a screen supplies no breadcrumbs, renders `areaBreadcrumbs` (+ optional `breadcrumbSuffix`)
- *   under `<Breadcrumbs label="Page location">`.
- * - Renders nothing when no segments apply (e.g. root views `Home` and `My work`).
+ *   under `<Breadcrumbs label={label}>` (default `"Page location"`).
+ * - Suppresses single-segment trails (`< 2` items) and renders linkless ancestor segments in
+ *   regular-weight secondary text so only the current leaf uses primary semibold ink.
  */
 export function WayfindingBreadcrumbs({
+  label = "Page location",
   areaBreadcrumbs,
   screenBreadcrumbs,
   breadcrumbSuffix,
@@ -90,8 +108,8 @@ export function WayfindingBreadcrumbs({
     const appendSuffix =
       trimmedSuffix.length > 0 && normalizeLabel(trimmedSuffix) !== lastScreenLabel;
 
-    if (prefixSegments.length === 0 && !appendSuffix) {
-      return screenBreadcrumbs;
+    if (prefixSegments.length + screenItems.length + (appendSuffix ? 1 : 0) < 2) {
+      return null;
     }
 
     const prefixItems = prefixSegments.map((segment, index) => (
@@ -126,12 +144,34 @@ export function WayfindingBreadcrumbs({
       </BreadcrumbItem>
     ) : null;
 
-    return cloneElement(
-      screenBreadcrumbs,
-      undefined,
+    const combinedItems: ReactNode[] = [
       ...prefixItems,
       ...updatedScreenItems,
       ...(suffixItem ? [suffixItem] : []),
+    ];
+
+    const normalizedItems = combinedItems.map((item, index) => {
+      const isLast = index === combinedItems.length - 1;
+      if (!isValidElement<BreadcrumbItemElementProps>(item) || item.type !== BreadcrumbItem) {
+        return item;
+      }
+      const { href, onClick, menu, isCurrent, children } = item.props;
+      if (!isLast && !isCurrent && !href && !onClick && !menu) {
+        return cloneElement(
+          item,
+          undefined,
+          <Text as="span" type="inherit" color="secondary" weight="normal">
+            {children}
+          </Text>,
+        );
+      }
+      return item;
+    });
+
+    return cloneElement(
+      screenBreadcrumbs,
+      screenBreadcrumbs.props.label ? undefined : { label },
+      ...normalizedItems,
     );
   }
 
@@ -147,10 +187,10 @@ export function WayfindingBreadcrumbs({
     }
   }
 
-  if (segments.length === 0) return null;
+  if (segments.length < 2) return null;
 
   return (
-    <Breadcrumbs label="Page location">
+    <Breadcrumbs label={label}>
       {segments.map((segment, index) => {
         const isLast = index === segments.length - 1;
         return (
@@ -159,7 +199,7 @@ export function WayfindingBreadcrumbs({
             href={isLast ? undefined : segment.href}
             isCurrent={isLast || undefined}
           >
-            {segment.label}
+            {renderSegmentLabel(segment, isLast)}
           </BreadcrumbItem>
         );
       })}

@@ -58,8 +58,9 @@ function AuditsTabs({
 
 /**
  * Area host for Audits views (`Audit engagements`, `Internal audits`, and `External findings`).
- * Supplies area tabs on list views (omitted on record pages or when <= 1 tab is allowed, e.g. Tester)
- * and Audits-down breadcrumbs via `PageHostProvider`.
+ * On multi-tab list views, uses `"Audits"` as the page title, omits breadcrumbs, and lets the
+ * active area tab name the list; single-tab roles keep their list title and `Audits / <List>`
+ * breadcrumb, and record details keep their own title with an `Audits` ancestor breadcrumb.
  */
 export default function AuditsShell({
   view,
@@ -90,19 +91,27 @@ export default function AuditsShell({
     [access],
   );
 
-  const areaTabs = !isDetail && allowedTabs.length > 1
+  const isMultiTabList = !isDetail && allowedTabs.length > 1;
+
+  const areaTabs = isMultiTabList
     ? <AuditsTabs current={view} tabs={allowedTabs} />
     : undefined;
 
   const areaBreadcrumbs = useMemo<readonly BreadcrumbSegment[]>(
     () => (isDetail
       ? [{ label: "Audits", href: AUDITS_HREF }]
-      : [{ label: "Audits", href: AUDITS_HREF }, { label: AUDITS_LABELS[view] }]),
-    [isDetail, view],
+      : isMultiTabList
+        ? []
+        : [{ label: "Audits", href: AUDITS_HREF }, { label: AUDITS_LABELS[view] }]),
+    [isDetail, isMultiTabList, view],
   );
 
   return (
-    <PageHostProvider areaTabs={areaTabs} areaBreadcrumbs={areaBreadcrumbs}>
+    <PageHostProvider
+      title={isMultiTabList ? "Audits" : undefined}
+      areaTabs={areaTabs}
+      areaBreadcrumbs={areaBreadcrumbs}
+    >
       {children}
     </PageHostProvider>
   );

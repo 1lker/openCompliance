@@ -407,12 +407,11 @@ export function Page({
   );
   const contentWidth = CONTENT_WIDTH_BY_TYPE[effectiveType];
   const hasAnyTabs = Boolean(resolvedAreaTabs || tabs);
-  const showLeadingContent = !insidePage && Boolean(activeHost?.leadingContent) && !(isBusy && !facts);
+  const showLeadingContent = !insidePage && Boolean(activeHost?.leadingContent);
 
   const headerSlot = showHeader ? (
     <LayoutHeader hasDivider padding={6} paddingBlockEnd={hasAnyTabs && !toolbar ? 0 : undefined}>
       <VStack gap={4}>
-        {activeHost?.sectionPicker}
         <PageHeader
           title={resolvedTitle}
           mark={resolvedMark}
@@ -427,6 +426,7 @@ export function Page({
           headingRef={headingRef}
           areaRefs={areaRefs}
         />
+        {activeHost?.sectionPicker}
         {resolvedAreaTabs && tabs ? (
           <VStack gap={2}>
             <div ref={setAreaTabsContainer} className="oc-page-tabs">{resolvedAreaTabs}</div>
@@ -450,8 +450,8 @@ export function Page({
         {shell?.banners}
         {notice}
         <VStack gap={6} className="oc-page-regions">
-          {facts}
           {showLeadingContent && activeHost?.leadingContent}
+          {facts}
           {children}
         </VStack>
       </VStack>

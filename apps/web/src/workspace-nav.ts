@@ -18,7 +18,7 @@ import {
 } from "./nav-icons";
 import { workspaceHref } from "./routes/paths";
 import type { BreadcrumbSegment } from "./ui/layout/PageHostContext";
-import { meets, reachesSection } from "./workspace-session/capabilities";
+import { reachesSection } from "./workspace-session/capabilities";
 import { isRoleRestricted, roleStartView } from "./workspace-session/selectors";
 
 export const roleLabels: Record<WorkspaceAccess["role"], string> = {
@@ -28,7 +28,7 @@ export const roleLabels: Record<WorkspaceAccess["role"], string> = {
   participant: "Participant",
 };
 
-/** Privacy framework IDs whose activation enables the conditional Privacy rail item (IAN-601, SPEC §3.2). */
+/** Privacy framework IDs whose activation enables the conditional Privacy rail item (IAN-601). */
 export const PRIVACY_FRAMEWORK_IDS: ReadonlySet<string> = new Set([
   "eu-gdpr",
   "uk-gdpr",
@@ -464,15 +464,21 @@ export type ResolveWorkflowNavOptions = {
 function resolveConnectorsRailHref(access: WorkspaceAccess): string | undefined {
   if (!isRoleRestricted(access, "connectors")) return workspaceHref("connectors");
   if (!isRoleRestricted(access, "connector-coverage")) return workspaceHref("connector-coverage");
+  if (!isRoleRestricted(access, "prowler-scans")) return workspaceHref("prowler-scans");
   return undefined;
 }
 
-function shouldShowPrivacyRailItem(access: WorkspaceAccess, privacyActive: boolean | undefined): boolean {
+function shouldShowPrivacyRailItem(
+  access: WorkspaceAccess,
+  privacyActive: boolean | undefined,
+  selectedKey: RailNavKey | undefined,
+): boolean {
   if (isRoleRestricted(access, "privacy")) return false;
+  if (selectedKey === "privacy") return true;
   if (access.role === "operator" && reachesSection(access, "frameworkCounts")) {
     return Boolean(privacyActive);
   }
-  return access.role === "reviewer" || meets(access, "privacy:workspace");
+  return true;
 }
 
 export function resolveWorkflowNavGroups(
@@ -484,7 +490,7 @@ export function resolveWorkflowNavGroups(
     roleViewKeys[access.role].filter((key) => !isRoleRestricted(access, key)),
   );
   const selectedKey = activeRailKey(currentView);
-  const showPrivacy = shouldShowPrivacyRailItem(access, options?.privacyActive);
+  const showPrivacy = shouldShowPrivacyRailItem(access, options?.privacyActive, selectedKey);
   const connectorsHref = resolveConnectorsRailHref(access);
 
   return workflowNavGroups
@@ -556,7 +562,7 @@ const SETTINGS_AREA_VIEWS: ReadonlySet<View> = new Set([
 ]);
 
 /**
- * Area-down breadcrumb segments for every workspace view (IAN-601, SPEC §6.2):
+ * Area-down breadcrumb segments for every workspace view (IAN-601):
  * - Root views (`Home`, `My work`) return `[]`.
  * - Area/record views return segments from the outer rail group down so `WayfindingBreadcrumbs`
  *   can deduplicate against any screen-supplied `<Breadcrumbs>` without repeating segments.

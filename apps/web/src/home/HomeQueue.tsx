@@ -194,6 +194,7 @@ export default function HomeQueue({
         originLabel="Home · Needs attention"
         onStepPeek={(nextKey) => onNavigateSearch(workPeekSearch(search, nextKey), { replace: true, settled: true })}
         onClosePeek={() => onNavigateSearch(workPeekSearch(search, null), { unwindPeek: true, settled: true })}
+        onStartAction={(item) => open(item, "action")}
         onCloseAction={() => setActionItem(undefined)}
         onAccessError={onAccessError}
         onMutated={(message, submitted) => {

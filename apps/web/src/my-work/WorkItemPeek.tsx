@@ -3,7 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { ApiError, isConnectorProvider, type WorkspaceAccess } from "../api";
 import ControlPeek from "../controls/ControlPeek";
 import { EvidenceRequestStatus } from "../controls/EvidenceRequestFacts";
@@ -29,7 +29,7 @@ import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { isRoleRestricted } from "../workspace-session/selectors";
-import { workRowHref, type WorkItem } from "./transport";
+import { workItemKey as workItemPeekKey, workRowHref, type WorkItem } from "./transport";
 import {
   hasReason,
   isPeekableWorkItem,
@@ -41,12 +41,7 @@ import {
   type QueueRow,
 } from "./WorkTable";
 
-export { isPeekableWorkItem, kindLabels, opensTaskInPlace, Why, type OpenItem, type OpenMode, type QueueRow };
-
-/** Stable URL `?peek=` identifier for one work-list item (`<kind>:<id>`). */
-export function workItemPeekKey(item: Pick<WorkItem, "kind" | "id">): string {
-  return `${item.kind}:${item.id}`;
-}
+export { isPeekableWorkItem, kindLabels, opensTaskInPlace, Why, workItemPeekKey, type OpenItem, type OpenMode, type QueueRow };
 
 /** Updates only the `?peek=` parameter on a canonical view search string. */
 export function workPeekSearch(currentSearch: string, nextPeek: string | null): string {
@@ -67,7 +62,6 @@ function ControlWorkItemPeek({
   onNext,
   hasNavigation,
   onClose,
-  onAccessError,
 }: {
   access: WorkspaceAccess;
   controlId: string;
@@ -78,7 +72,6 @@ function ControlWorkItemPeek({
   onNext?: () => void;
   hasNavigation?: boolean;
   onClose: () => void;
-  onAccessError: (failure: unknown) => void;
 }) {
   const validId = isProgramRecordId(controlId);
   const query = useQuery({
@@ -87,12 +80,6 @@ function ControlWorkItemPeek({
     queryFn: ({ signal }) => listControlRevisions(access, controlId, null, withRequestTimeout(signal)),
     retry: false,
   });
-
-  useEffect(() => {
-    if (isAuthError(query.error)) {
-      onAccessError(query.error);
-    }
-  }, [query.error, onAccessError]);
 
   let peekState: Exclude<PeekedControlState, { kind: "closed" }>;
   if (!validId) {
@@ -140,8 +127,7 @@ function EvidenceRequestPeek({
   onNext,
   hasNavigation,
   onClose,
-  onAccessError,
-  onMutated,
+  onStartAction,
 }: {
   access: WorkspaceAccess;
   item: QueueRow;
@@ -153,49 +139,25 @@ function EvidenceRequestPeek({
   onNext?: () => void;
   hasNavigation?: boolean;
   onClose: () => void;
-  onAccessError: (failure: unknown) => void;
-  onMutated: (message: string, submitted: boolean) => void;
+  onStartAction?: (item: WorkItem) => void;
 }) {
-  const [submitting, setSubmitting] = useState(false);
-
   const query = useQuery({
     queryKey: ["evidence-request-peek", ...sessionScopeKey(access), controlId, item.id],
-    enabled: !submitting,
     queryFn: ({ signal }) => readEvidenceRequest(access, controlId, item.id, withRequestTimeout(signal)),
     retry: false,
   });
 
-  useEffect(() => {
-    if (isAuthError(query.error)) {
-      onAccessError(query.error);
-    }
-  }, [query.error, onAccessError]);
-
-  if (submitting) {
-    return (
-      <RequestSubmissionDrawer
-        access={access}
-        controlId={controlId}
-        requestId={item.id}
-        onClose={() => setSubmitting(false)}
-        onAccessError={onAccessError}
-        onSubmitted={(message) => {
-          setSubmitting(false);
-          onClose();
-          onMutated(message, true);
-        }}
-      />
-    );
-  }
-
-  const request = query.data;
   const unavailable = query.isError
     && (query.error instanceof ControlScopeError || isNotFoundError(query.error) || isAuthError(query.error));
   const failed = query.isError && !unavailable;
+  const request = !failed && !unavailable ? query.data : undefined;
   const loading = query.isPending && !request;
   const canOpen = !isRoleRestricted(access, "controls");
   const isOwnRequest = item.owner === undefined || item.owner === null || item.owner.id === access.memberId;
-  const canUpload = item.primaryAction === "upload_evidence" && isOwnRequest && Boolean(request && awaitsSubmission(request));
+  const canUpload = Boolean(onStartAction)
+    && item.primaryAction === "upload_evidence"
+    && isOwnRequest
+    && Boolean(request && awaitsSubmission(request));
 
   const subtitle = request
     ? (request.controlTitle === item.title
@@ -203,7 +165,7 @@ function EvidenceRequestPeek({
       : `${request.controlTitle} · Revision ${request.controlRevision}`)
     : kindLabels.evidence_request;
 
-  const footer = !loading && (canOpen || canUpload) ? (
+  const footer = Boolean(request) && (canOpen || canUpload) ? (
     <>
       {canOpen && (
         <OriginScope origin={originLabel}>
@@ -218,7 +180,7 @@ function EvidenceRequestPeek({
         <Button
           label="Upload evidence"
           variant="primary"
-          onClick={() => setSubmitting(true)}
+          onClick={() => onStartAction?.(item)}
         />
       )}
     </>
@@ -252,7 +214,6 @@ function EvidenceRequestPeek({
         <>
           <ContentStack>
             <Facts placement="peek">
-              <MetadataListItem label="Control">{request.controlTitle}</MetadataListItem>
               <MetadataListItem label={request.status === "submitted" ? "Status" : "Due"}>
                 <EvidenceRequestStatus request={request} />
               </MetadataListItem>
@@ -327,7 +288,6 @@ function WorkItemSummaryPeek({
     >
       <ContentStack>
         <Facts placement="peek">
-          <MetadataListItem label="Type">{kindLabels[item.kind]}</MetadataListItem>
           {hasOwnerFact && (
             <MetadataListItem label="Owner">
               <Person person={item.owner ?? null} operator={item.ownerActive ?? undefined} />
@@ -372,6 +332,7 @@ export type WorkItemPeekProps = {
   originLabel: string;
   onStepPeek: (nextKey: string) => void;
   onClosePeek: () => void;
+  onStartAction?: (item: WorkItem) => void;
   onCloseAction: () => void;
   onAccessError: (failure: unknown) => void;
   /** Called after an in-place submission or remediation action succeeds so the queue refreshes. */
@@ -393,6 +354,7 @@ export default function WorkItemPeek({
   originLabel,
   onStepPeek,
   onClosePeek,
+  onStartAction,
   onCloseAction,
   onAccessError,
   onMutated,
@@ -502,7 +464,6 @@ export default function WorkItemPeek({
                   onNext={onNext}
                   hasNavigation={hasNavigation}
                   onClose={onClosePeek}
-                  onAccessError={onAccessError}
                 />
               );
             }
@@ -549,8 +510,7 @@ export default function WorkItemPeek({
                 onNext={onNext}
                 hasNavigation={hasNavigation}
                 onClose={onClosePeek}
-                onAccessError={onAccessError}
-                onMutated={onMutated}
+                onStartAction={onStartAction}
               />
             );
           }

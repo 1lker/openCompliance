@@ -76,6 +76,8 @@ export function useWorkspaceSession() {
     );
   }, []);
 
+  const sessionKey = access ? JSON.stringify(sessionScopeKey(access)) : undefined;
+
   const {
     search,
     view: requestedView,
@@ -89,6 +91,7 @@ export function useWorkspaceSession() {
     clearSelectionFocus,
     arrivalOrigin,
     arrivalBack,
+    clearArrival,
     navigate,
     onNavigateSearch,
     selectCheck,
@@ -97,6 +100,7 @@ export function useWorkspaceSession() {
     handleCrossBoundaryProtectedNav,
     handleUnauthenticatedViewChange,
     access,
+    { sessionScope: sessionKey, sessionResolved },
   );
   const view = requestedView;
   const focusedException = !notFound && view === "evidence" && isFocusedExceptionRoute(search);
@@ -148,13 +152,14 @@ export function useWorkspaceSession() {
   }, [clearRefusal, updateSessionGate]);
 
   const discardScope = useCallback((nextState: WorkspaceState) => {
+    clearArrival();
     resetScopeWatermarks();
     clearReviewScope();
     setAccess(undefined);
     setSessionResolved(true);
     setVerifiedNavRevision(navRevisionRef.current);
     setState(nextState);
-  }, [clearReviewScope, navRevisionRef, resetScopeWatermarks]);
+  }, [clearArrival, clearReviewScope, navRevisionRef, resetScopeWatermarks]);
 
   const refresh = useCallback(() => {
     setState((current) => isReadyWorkspaceState(current) ? current : { kind: "loading" });
@@ -162,7 +167,6 @@ export function useWorkspaceSession() {
   }, []);
 
   const endSession = useCallback(() => discardScope({ kind: "sign_in" }), [discardScope]);
-  const sessionKey = access ? JSON.stringify(sessionScopeKey(access)) : undefined;
   const signOutState = useWorkspaceSignOut(endSession, sessionKey);
   useEffect(() => {
     if (refusalRef.current !== undefined && refusalRef.current.sessionKey !== sessionKey) clearRefusal();
@@ -182,6 +186,7 @@ export function useWorkspaceSession() {
     const revision = scopeRevision.current;
     void loadSession().then((session) => {
       if (revision !== scopeRevision.current || sameAccess(confirmed, session)) return;
+      clearArrival();
       resetScopeWatermarks();
       clearReviewScope();
       setAccess(session);
@@ -192,7 +197,7 @@ export function useWorkspaceSession() {
       if (revision !== scopeRevision.current) return;
       if (error instanceof ApiError && error.status === 401) discardScope({ kind: "sign_in" });
     });
-  }, [clearReviewScope, discardScope, navRevisionRef, resetScopeWatermarks]);
+  }, [clearArrival, clearReviewScope, discardScope, navRevisionRef, resetScopeWatermarks]);
 
   const onFailure = useCallback((error: unknown) => {
     const failure = accessFailure(error);

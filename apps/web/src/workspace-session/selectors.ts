@@ -1,7 +1,14 @@
 import type { MouseEvent as ReactMouseEvent } from "react";
 import type { Check, CheckCursor, CheckSummary, WorkspaceAccess } from "../api";
 import type { ConfirmedReview404 } from "../AuditorReview";
-import { hrefForViewSearch, isProcessingActivityRecordPath, viewForPath, viewSearchForLocation } from "../routes/paths";
+import {
+  canonicalOrLegacyViewForPath,
+  hrefForViewSearch,
+  isProcessingActivityRecordPath,
+  legacyProcessingActivityRecordId,
+  processingActivityRecordHref,
+  viewSearchForLocation,
+} from "../routes/paths";
 import { sameAccess } from "../shared/access";
 import { ApiError } from "../shared/apiError";
 import { lacksViewCapability, reachesSection } from "./capabilities";
@@ -245,7 +252,7 @@ export function resolveInternalNavigationTarget(
     return null;
   }
   const destination = new URL(link.href);
-  if (destination.origin !== origin || viewForPath(destination.pathname) === undefined || destination.hash) {
+  if (destination.origin !== origin || canonicalOrLegacyViewForPath(destination.pathname) === undefined || destination.hash) {
     return null;
   }
   const search = viewSearchForLocation(destination.pathname, destination.search);
@@ -253,9 +260,12 @@ export function resolveInternalNavigationTarget(
   if (requested !== null && parseView(search) !== requested) {
     return null;
   }
+  const legacyActivityId = legacyProcessingActivityRecordId(destination.pathname);
   const href = isProcessingActivityRecordPath(destination.pathname)
     ? `${destination.pathname}${destination.search}`
-    : hrefForViewSearch(search);
+    : legacyActivityId !== undefined
+      ? processingActivityRecordHref(legacyActivityId, new URLSearchParams(destination.search))
+      : hrefForViewSearch(search);
   return { href, search, link };
 }
 

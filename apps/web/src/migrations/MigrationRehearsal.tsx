@@ -136,7 +136,7 @@ export default function MigrationRehearsal({
   const [preview, setPreview] = useState<MigrationPreviewResponse | null>(null);
 
   const activeStep = preview ? 1 : 0;
-  useRecordTitle(preview ? "Preview migration" : "New migration");
+  useRecordTitle(preview ? "Preview import" : "New import");
 
   useEffect(() => {
     if (preview) headingRef.current?.focus();
@@ -214,7 +214,7 @@ export default function MigrationRehearsal({
         options: currentOptions(),
         expectedArchiveDigest: preview.archiveDigest,
       });
-      toast.done(report.alreadyImported ? "Existing migration report opened." : "Migration completed.");
+      toast.done(report.alreadyImported ? "Existing import report opened." : "Import completed.");
       onCompleted(report);
     } catch (failure) {
       if (isAbortFailure(failure)) return;
@@ -231,16 +231,16 @@ export default function MigrationRehearsal({
   );
 
   const breadcrumbs = (
-    <Breadcrumbs label="Migration navigation">
-      <BreadcrumbItem href={migrationHref({ kind: "list" })}>Migrations</BreadcrumbItem>
-      <BreadcrumbItem isCurrent>{preview ? "Preview migration" : "New migration"}</BreadcrumbItem>
+    <Breadcrumbs label="Import navigation">
+      <BreadcrumbItem href={migrationHref({ kind: "list" })}>Import</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{preview ? "Preview import" : "New import"}</BreadcrumbItem>
     </Breadcrumbs>
   );
 
   const stepper = (
     <Stepper
       activeStep={activeStep}
-      label="Migration steps"
+      label="Import steps"
       orientation={isWide ? "horizontal" : "vertical"}
       onStepClick={(stepIndex) => {
         if (stepIndex === 0 && preview && !confirmMutation.isPending) {
@@ -283,7 +283,7 @@ export default function MigrationRehearsal({
     return (
       <Page
         type="settings"
-        title="New migration"
+        title="New import"
         description="Upload a CISO Assistant backup or Drata snapshot to preview what carries over."
         breadcrumbs={breadcrumbs}
         headingRef={headingRef}
@@ -300,7 +300,7 @@ export default function MigrationRehearsal({
               }}
             />
             <Button
-              label="Preview migration"
+              label="Preview import"
               variant="primary"
               isLoading={previewMutation.isPending}
               onClick={() => void runPreview()}
@@ -540,7 +540,7 @@ export default function MigrationRehearsal({
   return (
     <Page
       type="settings"
-      title="Preview migration"
+      title="Preview import"
       description="Review preserved records, missing links, unsupported items, and period boundaries before confirming."
       breadcrumbs={breadcrumbs}
       headingRef={headingRef}

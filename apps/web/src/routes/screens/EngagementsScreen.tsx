@@ -23,8 +23,6 @@ export default function EngagementsScreen() {
         currentEngagement
         && nextEngagement === currentEngagement
         && !nextParams.has("section")
-        && currentSection
-        && currentSection !== "overview"
       ) {
         const itemChanged =
           nextParams.get("item") !== currentParams.get("item")
@@ -34,11 +32,17 @@ export default function EngagementsScreen() {
           || nextParams.get("report") !== currentParams.get("report");
         const followUpChanged = nextParams.get("followUp") !== currentParams.get("followUp");
 
-        if (nextParams.has("item") && itemChanged && currentSection !== "evidence") {
-          nextParams.set("section", "evidence");
-        } else if (nextParams.has("followUp") && followUpChanged && currentSection !== "feedback") {
+        if (nextParams.has("followUp") && followUpChanged && currentSection !== "feedback") {
           nextParams.set("section", "feedback");
-        } else {
+        } else if (
+          nextParams.has("item")
+          && (itemChanged || (!followUpChanged && currentSection !== "feedback"))
+          && currentSection !== "evidence"
+        ) {
+          nextParams.set("section", "evidence");
+        } else if (nextParams.has("followUp") && !itemChanged && currentSection !== "feedback") {
+          nextParams.set("section", "feedback");
+        } else if (currentSection && currentSection !== "overview") {
           nextParams.set("section", currentSection);
         }
         onNavigateSearch(`?${nextParams.toString()}`, options);

@@ -13,8 +13,9 @@ import PrivacyShell, { isPrivacyView } from "../privacy/PrivacyShell";
 import { isSettingsView } from "../settings/sections";
 import SettingsShell from "../settings/SettingsShell";
 import { Page, useIsInsidePage } from "../ui/layout";
-import { WorkspacePending } from "../WorkspaceFeedback";
+import { pageTypeForView, WorkspacePending } from "../WorkspaceFeedback";
 import { viewLabel, views } from "../workspace-nav";
+import { meets } from "../workspace-session/capabilities";
 import { roleStartView } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 import { GuardedReloadButton } from "./GuardedReloadButton";
@@ -55,13 +56,13 @@ export function ViewUnavailable({ access, view, refused }: {
       description={(
         <Text>
           Your role in this workspace does not include this view.
-          {access.role !== "operator" && " An operator of this workspace can change your role."}
+          {!meets(access, "workspace_administration:workspace") && " An administrator of this workspace can change your role."}
           {back && <>{" "}{back}</>}
         </Text>
       )}
     />
   );
-  return insidePage ? content : <Page type="register">{content}</Page>;
+  return insidePage ? content : <Page type={pageTypeForView(view)}>{content}</Page>;
 }
 
 export function WorkspaceRouteError({ error }: ErrorComponentProps) {
@@ -81,7 +82,7 @@ export function WorkspaceRouteError({ error }: ErrorComponentProps) {
       endContent={retryAction}
     />
   );
-  return insidePage ? content : <Page type="register">{content}</Page>;
+  return insidePage ? content : <Page type={error instanceof ScreenLoadError ? pageTypeForView(error.view) : "register"}>{content}</Page>;
 }
 
 export function WorkspaceRouteOutlet({ view }: { view: WorkspaceView }) {

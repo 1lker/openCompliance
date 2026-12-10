@@ -232,7 +232,7 @@ export default function StatementForm({
             Details
           </Heading>
           <Text color="secondary">
-            Name this statement, then choose the controls it covers.
+            This statement covers the whole workspace. Name it, then choose the controls it covers.
           </Text>
           <TextInput
             label="Title"

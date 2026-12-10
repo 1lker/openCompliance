@@ -117,6 +117,7 @@ const actionPath = (provider: ConnectorProvider, action: string) => `${INVENTORY
 type InventoryScope = Pick<WorkspaceAccess, "workspaceId" | "memberId" | "role">;
 type InventoryListener = (items: Connector[]) => void;
 type InventoryNeededListener = () => void;
+type InventoryChangedListener = () => void;
 type ConnectorUpdatedListener = (connector: Connector) => void;
 
 function inventoryScopeKey(access: InventoryScope): string {
@@ -153,6 +154,7 @@ function createScopedRegistry<Args extends unknown[]>() {
 
 const inventoryRegistry = createScopedRegistry<[Connector[]]>();
 const inventoryNeededRegistry = createScopedRegistry<[]>();
+const inventoryChangedRegistry = createScopedRegistry<[]>();
 const connectorUpdatedRegistry = createScopedRegistry<[Connector]>();
 
 /**
@@ -182,6 +184,19 @@ export function notifyInventoryNotLoaded(access: InventoryScope): void {
  */
 export function subscribeConnectorUpdated(access: InventoryScope, listener: ConnectorUpdatedListener): () => void {
   return connectorUpdatedRegistry.subscribe(access, listener);
+}
+
+/**
+ * Subscribes to connection state mutations outside `/api/connectors/inventory` (e.g. GitLab,
+ * Bitbucket, Azure DevOps) so `ConnectorsShell` refreshes its sidebar inventory immediately.
+ */
+export function subscribeInventoryChanged(access: InventoryScope, listener: InventoryChangedListener): () => void {
+  return inventoryChangedRegistry.subscribe(access, listener);
+}
+
+/** Signals that a provider's connection state changed outside `/api/connectors/inventory`. */
+export function notifyInventoryChanged(access: InventoryScope): void {
+  inventoryChangedRegistry.notify(access);
 }
 
 export async function loadInventory(access: WorkspaceAccess, signal: AbortSignal): Promise<Connector[]> {

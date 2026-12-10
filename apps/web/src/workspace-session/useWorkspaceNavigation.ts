@@ -1,21 +1,30 @@
 import { useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import type { CheckSummary, WorkspaceAccess } from "../api";
+import { firstAllowedAuditsHref } from "../audits/AuditsShell";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { openCheckSearch } from "../evidence/route";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isEvidenceRequestsRoute } from "../evidence-register/route";
-import { hrefForViewSearch, isUnknownWorkspaceLocation, viewSearchForLocation, workspaceHref } from "../routes/paths";
-import { captureCurrentScroll, readHistoryEntryKey, scheduleScrollRestore } from "../routes/scrollRestoration";
+import { firstAllowedPrivacyHref } from "../privacy/PrivacyShell";
+import { hrefForViewSearch, isUnknownWorkspaceLocation, viewSearchForLocation } from "../routes/paths";
+import {
+  captureCurrentScroll,
+  clearScheduledScrollRestore,
+  readHistoryEntryKey,
+  scheduleScrollRestore,
+} from "../routes/scrollRestoration";
 import { firstAllowedSettingsHref } from "../settings/sections";
 import type { ArrivalBackLinkData } from "../ui/layout/PageHostContext";
 import {
   areaOfView,
-  clearArrivalOrigin,
   deriveOriginLabel,
+  hasArrivalOriginState,
   isCrossAreaTransition,
   readArrivalOrigin,
-  stampArrivalOrigin,
+  sameArrivalOrigin,
+  scrubHistoryArrivalOrigin,
+  writeArrivalOriginToHistory,
   type ArrivalOrigin,
   type NavAreaKey,
 } from "../wayfinding/arrival";
@@ -31,16 +40,12 @@ import {
 import {
   isCheckView,
   isProtectedView,
-  isRoleRestricted,
   isSessionView,
   parseView,
   resolveInternalNavigationTarget,
   type NavigationClickEvent,
 } from "./selectors";
 import type { WorkspaceView } from "./types";
-
-const PRIVACY_CHILD_VIEWS: readonly WorkspaceView[] = ["data-subject-requests", "processing-activities"];
-const AUDITS_CHILD_VIEWS: readonly WorkspaceView[] = ["engagements", "internal-audits", "findings"];
 
 /**
  * Resolves a container rail view (`/settings`, `/privacy`, `/audits`) to the canonical child href
@@ -54,14 +59,8 @@ function resolveCanonicalRailHref(
 ): string {
   if (!access) return targetHref;
   if (targetView === "settings") return firstAllowedSettingsHref(access) ?? targetHref;
-  if (targetView === "privacy") {
-    const first = PRIVACY_CHILD_VIEWS.find((child) => !isRoleRestricted(access, child));
-    return first ? workspaceHref(first) : targetHref;
-  }
-  if (targetView === "audits") {
-    const first = AUDITS_CHILD_VIEWS.find((child) => !isRoleRestricted(access, child));
-    return first ? workspaceHref(first) : targetHref;
-  }
+  if (targetView === "privacy") return firstAllowedPrivacyHref(access) ?? targetHref;
+  if (targetView === "audits") return firstAllowedAuditsHref(access) ?? targetHref;
   return targetHref;
 }
 
@@ -92,35 +91,6 @@ function sameFrameworkPack(currentSearch: string, nextSearch: string): boolean {
   return Boolean(currentPack) && currentPack === nextPack;
 }
 
-function sameArrivalOrigin(a: ArrivalOrigin | null, b: ArrivalOrigin | null): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return (
-    a.label === b.label
-    && a.href === b.href
-    && a.area === b.area
-    && a.originEntryKey === b.originEntryKey
-    && a.depth === b.depth
-    && a.scroll.shellTop === b.scroll.shellTop
-    && a.scroll.shellLeft === b.scroll.shellLeft
-    && a.scroll.pageTop === b.scroll.pageTop
-    && a.scroll.pageLeft === b.scroll.pageLeft
-    && a.scroll.windowX === b.scroll.windowX
-    && a.scroll.windowY === b.scroll.windowY
-  );
-}
-
-/** Stamps or clears `ocArrivalOrigin` on `window.history.state`, preserving TanStack Router and peek fields. */
-function writeArrivalOriginState(origin: ArrivalOrigin | null): void {
-  if (typeof window === "undefined") return;
-  const current: unknown = window.history.state;
-  const existing = readArrivalOrigin(current);
-  if (sameArrivalOrigin(existing, origin)) return;
-  const next = origin === null ? clearArrivalOrigin(current) : stampArrivalOrigin(current, origin);
-  const url = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-  window.history.replaceState(next, "", url);
-}
-
 export type NavigateSearchOptions = {
   replace?: boolean;
   /** The screen stays inside an already-verified view: do not unmount or re-read `/api/session`. */
@@ -135,8 +105,13 @@ export type NavigateSearchOptions = {
    * fall back to `replace: true` so closing never bounces off the list.
    */
   unwindPeek?: boolean;
-  /** Explicitly clear any active cross-area arrival back link on this navigation. */
-  clearArrival?: boolean;
+  /** Optional URL fragment (`#...`) to preserve across a programmatic redirect. */
+  hash?: string;
+};
+
+export type WorkspaceNavigationSession = {
+  sessionScope?: string;
+  sessionResolved?: boolean;
 };
 
 type RouteTarget = { pathname: string; key: string };
@@ -192,7 +167,10 @@ export function useWorkspaceNavigation(
   onCrossBoundaryProtectedNav: () => void,
   onUnauthenticatedViewChange: () => void,
   access?: WorkspaceAccess,
+  session?: WorkspaceNavigationSession,
 ) {
+  const sessionScope = session?.sessionScope;
+  const sessionResolved = session?.sessionResolved ?? false;
   const router = useRouter();
   const [locationState, setLocationState] = useState<WorkspaceLocationState>(() => readLocationState(router.history.location));
   const { pathname, rawSearch, search, notFound } = locationState;
@@ -200,8 +178,8 @@ export function useWorkspaceNavigation(
   const [navRevision, setNavRevision] = useState(0);
   const [restoreSelectionFocus, setRestoreSelectionFocus] = useState(false);
   const [arrivalOrigin, setArrivalOrigin] = useState<ArrivalOrigin | null>(() => {
-    if (typeof window === "undefined") return null;
-    const stored = readArrivalOrigin(window.history.state);
+    if (typeof window === "undefined" || !sessionScope) return null;
+    const stored = readArrivalOrigin(window.history.state, sessionScope);
     if (!stored) return null;
     const initial = readLocationState(router.history.location);
     if (initial.notFound || areaOfView(parseView(initial.search)) === stored.area) return null;
@@ -234,6 +212,11 @@ export function useWorkspaceNavigation(
   hasProtectedScopeRef.current = hasProtectedScope;
   const accessRef = useRef(access);
   accessRef.current = access;
+  const sessionScopeRef = useRef(sessionScope);
+  sessionScopeRef.current = sessionScope;
+  const sessionResolvedRef = useRef(sessionResolved);
+  sessionResolvedRef.current = sessionResolved;
+  const prevSessionScopeRef = useRef<string | undefined>(sessionScope);
   const onCrossBoundaryRef = useRef(onCrossBoundaryProtectedNav);
   onCrossBoundaryRef.current = onCrossBoundaryProtectedNav;
   const onUnauthenticatedRef = useRef(onUnauthenticatedViewChange);
@@ -245,6 +228,37 @@ export function useWorkspaceNavigation(
     arrivalOriginRef.current = next;
     setArrivalOrigin((current) => (sameArrivalOrigin(current, next) ? current : next));
   }, []);
+
+  const clearArrival = useCallback(() => {
+    pendingArrivalRef.current = null;
+    clearScheduledScrollRestore();
+    scrubHistoryArrivalOrigin();
+    updateArrivalOrigin(null);
+  }, [updateArrivalOrigin]);
+
+  useEffect(() => {
+    const prevScope = prevSessionScopeRef.current;
+    prevSessionScopeRef.current = sessionScope;
+    if (prevScope !== undefined && prevScope !== sessionScope) {
+      clearArrival();
+      return;
+    }
+    if (!sessionResolved) return;
+    if (!sessionScope) {
+      clearArrival();
+      return;
+    }
+    if (typeof window === "undefined") return;
+    const stored = readArrivalOrigin(window.history.state, sessionScope);
+    if (stored && !notFoundRef.current && areaOfView(parseView(searchRef.current)) !== stored.area) {
+      updateArrivalOrigin(stored);
+    } else {
+      if (hasArrivalOriginState(window.history.state)) {
+        scrubHistoryArrivalOrigin();
+      }
+      updateArrivalOrigin(null);
+    }
+  }, [clearArrival, sessionResolved, sessionScope, updateArrivalOrigin]);
 
   const bumpNavRevision = useCallback(() => {
     const next = navRevisionRef.current + 1;
@@ -287,18 +301,25 @@ export function useWorkspaceNavigation(
     if (pending.kind === "clear") {
       if (stillAtOriginEntry && !resolved) return;
       if (resolved) pendingArrivalRef.current = null;
-      writeArrivalOriginState(null);
+      writeArrivalOriginToHistory(null);
       updateArrivalOrigin(null);
       return;
     }
 
+    if (!sessionScopeRef.current || pending.origin.sessionScope !== sessionScopeRef.current) {
+      pendingArrivalRef.current = null;
+      clearScheduledScrollRestore();
+      scrubHistoryArrivalOrigin();
+      updateArrivalOrigin(null);
+      return;
+    }
     if (stillAtOriginEntry) {
       if (resolved) pendingArrivalRef.current = null;
       return;
     }
     if (committedNotFound) {
       pendingArrivalRef.current = null;
-      writeArrivalOriginState(null);
+      writeArrivalOriginToHistory(null);
       updateArrivalOrigin(null);
       return;
     }
@@ -308,7 +329,7 @@ export function useWorkspaceNavigation(
       return;
     }
     if (resolved) pendingArrivalRef.current = null;
-    writeArrivalOriginState(pending.origin);
+    writeArrivalOriginToHistory(pending.origin);
     updateArrivalOrigin(pending.origin);
   }, [updateArrivalOrigin]);
 
@@ -321,9 +342,7 @@ export function useWorkspaceNavigation(
         rawSearchRef.current = nextRawSearch;
         pendingBackTargetRef.current = undefined;
         pendingPeekOriginRef.current = null;
-        if (nextNotFound) {
-          setLocationState({ pathname: nextPathname, rawSearch: nextRawSearch, search: nextSearch, notFound: true });
-        }
+        setLocationState({ pathname: nextPathname, rawSearch: nextRawSearch, search: nextSearch, notFound: nextNotFound });
         applyPendingArrival(nextPathname, nextRawSearch, nextSearch, nextNotFound);
       } else {
         stampPendingPeekOrigin(nextPathname, nextSearch);
@@ -347,10 +366,19 @@ export function useWorkspaceNavigation(
 
     if (fromPopState) {
       pendingArrivalRef.current = null;
-      const stateOrigin = nextNotFound || typeof window === "undefined"
+      const currentScope = sessionScopeRef.current;
+      const stateOrigin = nextNotFound || typeof window === "undefined" || !currentScope
         ? null
-        : readArrivalOrigin(window.history.state);
+        : readArrivalOrigin(window.history.state, currentScope);
       const validOrigin = stateOrigin && nextArea !== stateOrigin.area ? stateOrigin : null;
+      if (
+        sessionResolvedRef.current
+        && stateOrigin === null
+        && typeof window !== "undefined"
+        && hasArrivalOriginState(window.history.state)
+      ) {
+        scrubHistoryArrivalOrigin();
+      }
       updateArrivalOrigin(validOrigin);
     } else if (pendingArrivalRef.current !== null) {
       const pending = pendingArrivalRef.current;
@@ -361,10 +389,19 @@ export function useWorkspaceNavigation(
         applyPendingArrival(nextPathname, nextRawSearch, nextSearch, nextNotFound);
       }
     } else {
-      const stateOrigin = nextNotFound || typeof window === "undefined"
+      const currentScope = sessionScopeRef.current;
+      const stateOrigin = nextNotFound || typeof window === "undefined" || !currentScope
         ? null
-        : readArrivalOrigin(window.history.state);
+        : readArrivalOrigin(window.history.state, currentScope);
       const validOrigin = stateOrigin && nextArea !== stateOrigin.area ? stateOrigin : null;
+      if (
+        sessionResolvedRef.current
+        && stateOrigin === null
+        && typeof window !== "undefined"
+        && hasArrivalOriginState(window.history.state)
+      ) {
+        scrubHistoryArrivalOrigin();
+      }
       updateArrivalOrigin(validOrigin);
     }
 
@@ -457,9 +494,14 @@ export function useWorkspaceNavigation(
     const targetView = parseView(targetSearch);
     const currentArea = areaOfView(currentView);
     const targetArea = areaOfView(targetView);
+    const currentScope = sessionScopeRef.current;
     const existingArrival =
-      arrivalOriginRef.current
-      ?? (typeof window !== "undefined" ? readArrivalOrigin(window.history.state) : null);
+      (arrivalOriginRef.current && currentScope && arrivalOriginRef.current.sessionScope === currentScope
+        ? arrivalOriginRef.current
+        : null)
+      ?? (typeof window !== "undefined" && currentScope
+        ? readArrivalOrigin(window.history.state, currentScope)
+        : null);
 
     if (arrivalIntent?.kind === "clear") {
       pendingArrivalRef.current = { kind: "clear", replace, fromEntryKey, fromHref };
@@ -510,15 +552,20 @@ export function useWorkspaceNavigation(
     const normalized = nextSearch === "" || nextSearch.startsWith("?") ? nextSearch : `?${nextSearch}`;
     const canonical = canonicalViewSearch(normalized);
     const target = routeTargetForSearch(canonical);
-    if (!notFoundRef.current && canonical === searchRef.current && samePathname(pathnameRef.current, target.pathname)) {
-      if (options?.clearArrival) {
-        pendingArrivalRef.current = null;
-        writeArrivalOriginState(null);
-        updateArrivalOrigin(null);
-      }
+    const normalizedHash = options?.hash
+      ? (options.hash.startsWith("#") ? options.hash : `#${options.hash}`)
+      : "";
+    const hashUnchanged = normalizedHash === ""
+      || (typeof window !== "undefined" && window.location.hash === normalizedHash);
+    if (
+      !notFoundRef.current
+      && canonical === searchRef.current
+      && samePathname(pathnameRef.current, target.pathname)
+      && hashUnchanged
+    ) {
       return;
     }
-    const arrivalIntent: VisitArrivalIntent | undefined = options?.clearArrival ? { kind: "clear" } : undefined;
+    const targetHref = `${hrefForViewSearch(normalized)}${normalizedHash}`;
     if (options?.unwindPeek) {
       if (pendingBackTargetRef.current === target.key) return;
       const pending = pendingPeekOriginRef.current;
@@ -538,7 +585,7 @@ export function useWorkspaceNavigation(
         return;
       }
       if (options.settled !== false) settledSearchRef.current = target;
-      visit(hrefForViewSearch(normalized), true, arrivalIntent);
+      visit(targetHref, true);
       return;
     }
     if (options?.settled) settledSearchRef.current = target;
@@ -546,8 +593,8 @@ export function useWorkspaceNavigation(
       router.history.back();
       return;
     }
-    visit(hrefForViewSearch(normalized), options?.replace === true, arrivalIntent);
-  }, [router, updateArrivalOrigin, visit]);
+    visit(targetHref, options?.replace === true);
+  }, [router, visit]);
 
   useEffect(
     () => router.history.subscribe(({ location, action }) => {
@@ -594,10 +641,8 @@ export function useWorkspaceNavigation(
       && resolvedTargetUrl.search === router.history.location.search
       && resolvedTargetCanonical === searchRef.current;
     if (!notFoundRef.current && matchesCurrentLocation) {
-      if (isRailClick && (arrivalOriginRef.current !== null || readArrivalOrigin(window.history.state) !== null)) {
-        pendingArrivalRef.current = null;
-        writeArrivalOriginState(null);
-        updateArrivalOrigin(null);
+      if (isRailClick && (arrivalOriginRef.current !== null || hasArrivalOriginState(window.history.state))) {
+        clearArrival();
       }
       return;
     }
@@ -612,21 +657,26 @@ export function useWorkspaceNavigation(
     const replace = sameListPeek && currentInfo.hasPeek;
 
     const currentView = parseView(searchRef.current);
+    const currentScope = sessionScopeRef.current;
     const existingArrival =
-      arrivalOriginRef.current
-      ?? (typeof window !== "undefined" ? readArrivalOrigin(window.history.state) : null);
+      (arrivalOriginRef.current && currentScope && arrivalOriginRef.current.sessionScope === currentScope
+        ? arrivalOriginRef.current
+        : null)
+      ?? (typeof window !== "undefined" && currentScope
+        ? readArrivalOrigin(window.history.state, currentScope)
+        : null);
 
     let arrivalIntent: VisitArrivalIntent | undefined;
     if (isRailClick) {
       arrivalIntent = { kind: "clear" };
     } else if (existingArrival !== null && areaOfView(targetView) === existingArrival.area) {
       arrivalIntent = { kind: "clear" };
-    } else if (!notFoundRef.current && isCrossAreaTransition(currentView, targetView)) {
+    } else if (!notFoundRef.current && currentScope && isCrossAreaTransition(currentView, targetView)) {
       const origin: ArrivalOrigin = {
         label: deriveOriginLabel(target.link, currentView, accessRef.current),
         href: currentHref,
         area: areaOfView(currentView),
-        originEntryKey: readHistoryEntryKey(router.history.location),
+        sessionScope: currentScope,
         scroll: captureCurrentScroll(),
         depth: 1,
       };
@@ -638,10 +688,12 @@ export function useWorkspaceNavigation(
     }
 
     visit(target.href, replace, arrivalIntent);
-  }, [router, updateArrivalOrigin, visit]);
+  }, [clearArrival, router, visit]);
 
   const arrivalBack = useMemo<ArrivalBackLinkData | undefined>(() => {
-    if (!arrivalOrigin || notFound) return undefined;
+    if (!arrivalOrigin || notFound || !sessionScope || arrivalOrigin.sessionScope !== sessionScope) {
+      return undefined;
+    }
     if (areaOfView(view) === arrivalOrigin.area) return undefined;
     return {
       label: arrivalOrigin.label,
@@ -659,6 +711,10 @@ export function useWorkspaceNavigation(
         }
         event.preventDefault();
         event.stopPropagation();
+        if (!sessionScopeRef.current || arrivalOrigin.sessionScope !== sessionScopeRef.current) {
+          clearArrival();
+          return;
+        }
         scheduleScrollRestore(arrivalOrigin.href, arrivalOrigin.scroll);
         if (arrivalOrigin.depth === 1 && window.history.length > 1) {
           router.history.back();
@@ -667,7 +723,7 @@ export function useWorkspaceNavigation(
         visit(arrivalOrigin.href, false, { kind: "clear" });
       },
     };
-  }, [arrivalOrigin, notFound, router, view, visit]);
+  }, [arrivalOrigin, clearArrival, notFound, router, sessionScope, view, visit]);
 
   const selectCheck = useCallback((selectedCheck: Pick<CheckSummary, "id">) => {
     const nextSearch = openCheckSearch(searchRef.current, selectedCheck);
@@ -698,6 +754,7 @@ export function useWorkspaceNavigation(
     clearSelectionFocus,
     arrivalOrigin,
     arrivalBack,
+    clearArrival,
     navigate,
     onNavigateSearch,
     selectCheck,

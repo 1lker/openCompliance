@@ -906,6 +906,7 @@ export default function MyWork({
         originLabel="My work"
         onStepPeek={stepPeek}
         onClosePeek={closePeek}
+        onStartAction={(item) => open(item, "action")}
         onCloseAction={() => setActionItem(undefined)}
         onAccessError={onAccessError}
         onMutated={(message) => {

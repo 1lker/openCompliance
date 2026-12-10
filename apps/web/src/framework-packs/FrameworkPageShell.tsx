@@ -17,6 +17,7 @@ import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { starterKeys } from "../starter-controls/queries";
+import { useIsCompact } from "../ui/breakpoints";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, Facts, NavigationRoot, Page } from "../ui/layout";
@@ -127,6 +128,7 @@ export default function FrameworkPageShell({
     [parentShellActions],
   );
   const queryClient = useQueryClient();
+  const isCompact = useIsCompact();
   const toast = useActionToast();
   const packs = useQuery(packsQuery(access));
   const targetKey = packKey(pack);
@@ -386,12 +388,11 @@ export default function FrameworkPageShell({
   // Case A — Pack is INACTIVE: render activation page with ZERO inner sidebar.
   if (!packSummary.active) {
     const canActivate =
-      access.role === "operator"
-      && access.workspaceId !== "demo"
+      access.workspaceId !== "demo"
       && meets(access, "program_management:workspace");
     const inactiveDescription = isIso
       ? "Activate ISO/IEC 27001 to track requirements and readiness and open its ISMS workspace — Overview, Statement of Applicability, Risks, Clauses 4–10, Traceability, Gaps, and Requirements. Activating creates no controls and changes none."
-      : "Activate this framework to list its requirements, track readiness and gaps, and record applicability statements in place. Activating creates no controls and changes none.";
+      : "Activate this framework to track requirement readiness and review workspace-wide applicability statements.";
 
     return (
       <PageHostProvider
@@ -490,6 +491,8 @@ export default function FrameworkPageShell({
           onSelect={selectIsoSection}
         >
           <PageHostProvider
+            title={isCompact ? packSummary.name : undefined}
+            mark={isCompact ? { kind: "framework", id: "iso-iec-27001" } : undefined}
             fallbackTitle={activeIsoSection === "requirements" ? packSummary.name : undefined}
             fallbackMark={activeIsoSection === "requirements" ? { kind: "framework", id: packSummary.framework } : undefined}
             areaBreadcrumbs={[
@@ -497,7 +500,7 @@ export default function FrameworkPageShell({
               { label: "Frameworks", href: workspaceHref("frameworks") },
               { label: packSummary.name, href: isoSectionHref("overview") },
             ]}
-            breadcrumbSuffix={activeIsoSectionLabel}
+            breadcrumbSuffix={isCompact ? undefined : activeIsoSectionLabel}
           >
             {activeIsoSection === "requirements" ? (
               <NavigationRoot onClick={handleIsoRequirementBreadcrumbClick}>
