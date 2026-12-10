@@ -8,6 +8,7 @@ import type { WorkspaceAccess } from "../api";
 import { viewForPath } from "../routes/paths";
 import { views } from "../workspace-nav";
 import { isRoleRestricted } from "../workspace-session/selectors";
+import { useResolvedPageHeadingId } from "./PageHeader";
 import { ConnectorHealthText } from "./status/ConnectorHealthText";
 
 /** Who can set a capability up, and where an operator sees what is missing. */
@@ -85,7 +86,7 @@ export function NotSetUp({
   operatorAdvice,
 }: NotSetUpProps) {
   const nameId = useId();
-  const externalHeadingId = labelledBy || undefined;
+  const externalHeadingId = useResolvedPageHeadingId(labelledBy);
   const isDemoWorkspace = access?.workspaceId === "demo";
   const canOpenSetupCheck = access !== undefined && !isRoleRestricted(access, "setup-check");
   const onSetupCheck = isOnSetupCheck();

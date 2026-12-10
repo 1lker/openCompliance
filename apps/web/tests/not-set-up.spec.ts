@@ -470,3 +470,42 @@ for (const connector of notSetUpConnectors) {
     await expect(group.getByText(connector.name, { exact: true })).toHaveCount(0);
   });
 }
+
+for (const connectorName of ["Azure DevOps", "Bitbucket Cloud", "AWS"] as const) {
+  const connector = notSetUpConnectors.find((entry) => entry.name === connectorName)!;
+  test(`${connector.name} keeps the same page heading id from loading skeleton to not-set-up state`, async ({ page }) => {
+    await mockOperatorBase(page);
+    let markRequested!: () => void;
+    const requested = new Promise<void>((resolve) => {
+      markRequested = resolve;
+    });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(connector.apiPath, async (route) => {
+      markRequested();
+      await gate;
+      await route.fulfill({ json: connector.payload });
+    });
+
+    await page.goto(connector.path);
+    await requested;
+
+    const heading = page.getByRole("heading", { name: connector.name, exact: true, level: 1 });
+    await expect(heading).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    const group = page.getByRole("group", { name: connector.name, exact: true });
+    await expect(group).toHaveCount(0);
+    const pendingHeadingId = await heading.getAttribute("id");
+    expect(pendingHeadingId, `${connector.name} loading skeleton h1 carries an id`).toBeTruthy();
+
+    release();
+
+    await expectNotSetUp(group, { isOperator: true, inSetupCheck: connector.inSetupCheck });
+    await expect(heading).toHaveAttribute("id", pendingHeadingId!);
+    await expect(group).toHaveAttribute("aria-labelledby", pendingHeadingId!);
+    await expect(group.getByRole("heading")).toHaveCount(0);
+    await expect(group.getByText(connector.name, { exact: true })).toHaveCount(0);
+  });
+}
