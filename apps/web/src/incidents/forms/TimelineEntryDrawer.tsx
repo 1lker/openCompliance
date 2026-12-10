@@ -1,7 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -247,7 +246,7 @@ export function TimelineEntryDrawer({
     <FormDrawer
       isOpen={isOpen}
       title="Add timeline entry"
-      subtitle={`${incident.reference} · Append-only record. Entries cannot be edited or deleted.`}
+      subtitle={`${incident.reference} · Permanent log entry. Choose Correction to update an earlier entry.`}
       size="wide"
       onClose={onClose}
       onSubmit={submit}
@@ -258,10 +257,6 @@ export function TimelineEntryDrawer({
       onFormChange={write.clearError}
       formRef={formRef}
     >
-      <Text as="p" color="secondary">
-        Timeline entries are append-only and permanent once saved. To correct an earlier statement, choose Correction and record the updated fact.
-      </Text>
-
       <Selector
         label="Entry kind"
         options={kindOptions}
@@ -328,7 +323,8 @@ export function TimelineEntryDrawer({
       )}
 
       <Selector
-        label="NIST CSF 2.0 function"
+        label="Response phase"
+        description="NIST CSF 2.0"
         options={csfOptions}
         value={csfFunction}
         onChange={(value) => setCsfFunction(isCsfFunction(value) ? value : null)}
@@ -339,7 +335,7 @@ export function TimelineEntryDrawer({
 
       <UtcDateTimeField
         label="Occurred"
-        description="Optional UTC timestamp. Leave empty to use the server's current UTC time."
+        description="Leave blank to use the current UTC time."
         value={occurredAt}
         onChange={(value) => { setOccurredAt(value); setDateProblem(null); }}
         onBlur={blurOccurredAt}
