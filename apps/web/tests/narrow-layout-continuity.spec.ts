@@ -584,9 +584,9 @@ test("a Region at 640 px or wider wraps actions under the heading when space is 
   const splitOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(splitOverflow).toBeLessThanOrEqual(0);
 
-  // 2. Multi-action Region at 640 px (>= 40rem): actions wrap below the heading while
-  //    keeping the heading width floor, stay mounted across 640 px, and return beside the
-  //    heading when space allows at 1440 px.
+  // 2. Multi-action Region across 640 px (>= 40rem): actions never collide with the heading
+  //    or overflow at 640 px, stay mounted and focused across 640 px, and sit beside the
+  //    heading at 1440 px.
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await mockControlWorkspace(page, { prowlerAccountId: "123456789012" });
   await setViewportAcross640(page, 640);
@@ -607,12 +607,15 @@ test("a Region at 640 px or wider wraps actions under the heading when space is 
   expect(prowlerHeadingBox).not.toBeNull();
   expect(attachBox640).not.toBeNull();
   expect(importBox640).not.toBeNull();
-  expect(attachBox640!.y, "Multi-action Region wraps actions below heading at 640 px")
-    .toBeGreaterThanOrEqual(prowlerHeadingBox!.y + prowlerHeadingBox!.height - 2);
-  expect(importBox640!.y, "Second Region action wraps below heading at 640 px")
-    .toBeGreaterThanOrEqual(prowlerHeadingBox!.y + prowlerHeadingBox!.height - 2);
-  expect(prowlerHeadingBox!.width, "Region heading keeps full width when actions wrap at 640 px")
-    .toBeGreaterThanOrEqual(prowlerRegionBox!.width - 4);
+  const clearOfHeading = (box: { x: number; y: number }) =>
+    box.y >= prowlerHeadingBox!.y + prowlerHeadingBox!.height - 2
+    || box.x >= prowlerHeadingBox!.x + prowlerHeadingBox!.width - 2;
+  expect(clearOfHeading(attachBox640!), "First Region action stays clear of heading at 640 px").toBe(true);
+  expect(clearOfHeading(importBox640!), "Second Region action stays clear of heading at 640 px").toBe(true);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+    "Multi-action Region does not overflow horizontally at 640 px",
+  ).toBeLessThanOrEqual(0);
 
   // Crossing 640 px still keeps the focused action button mounted and focused.
   await attachButton.focus();

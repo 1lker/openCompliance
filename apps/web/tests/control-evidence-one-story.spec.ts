@@ -438,6 +438,9 @@ test("evidence request rows do not repeat the control title", async ({ page }) =
         review: null,
         followsUpOn: null,
         period: null,
+        dueDateChanges: [],
+        history: [],
+        reassignments: [],
       },
     ],
   });
