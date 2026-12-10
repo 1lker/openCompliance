@@ -252,7 +252,7 @@ test("cold-loading an unconfigured GitHub connector still lists other connected 
   await page.route(connections.github.path, (route) =>
     route.fulfill({ json: connections.github.notSetUp }),
   );
-  const reads = await routeInventory(page, operator, () => [connector("aws")]);
+  const reads = await routeInventory(page, operator, () => [connector("aws"), connector("snyk")]);
 
   await page.goto("/github");
   await expect(page.getByRole("heading", { level: 1, name: "GitHub connection", exact: true })).toBeVisible();
@@ -261,8 +261,17 @@ test("cold-loading an unconfigured GitHub connector still lists other connected 
   await expect(innerNav).toBeVisible();
   await expect(innerNav.getByRole("link", { name: "All connectors", exact: true })).toBeVisible();
   await expect(innerNav.getByRole("link", { name: "AWS", exact: true })).toBeVisible();
+  await expect(innerNav.getByRole("link", { name: "Snyk", exact: true })).toBeVisible();
   await expect(innerNav.getByRole("link", { name: "GitHub", exact: true })).toHaveAttribute("aria-current", "page");
   expect(reads()).toBe(1);
+
+  await innerNav.getByRole("link", { name: "Snyk", exact: true }).click();
+  await expect(page).toHaveURL(/\/snyk$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Snyk", exact: true })).toBeVisible();
+  await expect(innerNav.getByRole("link", { name: "Snyk", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(
+    page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Connectors", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
 });
 
 test("Connectors omits desktop sidebar and compact picker when zero connectors are connected (itemCount <= 1)", async ({ page }) => {
@@ -281,7 +290,7 @@ test("Connectors omits desktop sidebar and compact picker when zero connectors a
 });
 
 test(
-  "Audit engagement renders Overview summary links, inner sidebar on desktop, and top section picker below 1024 px with ?section= history",
+  "Audit engagement renders Overview summary links, inner sidebar on desktop, and below-header section picker below 1024 px with ?section= history",
   { tag: "@narrow" },
   async ({ page }) => {
     await mockOperatorWorkspace(page);
@@ -335,7 +344,7 @@ test(
     const width = page.viewportSize()?.width ?? 1440;
     const innerNav = page.getByRole("navigation", { name: "Audit engagement sections", exact: true });
 
-    // Overview renders concise summary links instead of full sibling section bodies (416-34).
+    // Overview renders concise summary links instead of full sibling section bodies.
     const overviewRegion = page.getByRole("region", { name: "Overview", exact: true });
     await expect(overviewRegion).toBeVisible();
     await expect(overviewRegion.getByRole("link", { name: "Audit team", exact: true })).toBeVisible();

@@ -2470,7 +2470,7 @@ test("Internal audits renders one Audits tab bar and switches sub-sections throu
   await page.goto("/audits/internal");
   await expect(page.getByRole("heading", { level: 1, name: "Audits", exact: true })).toBeVisible();
 
-  // Only ONE tab bar (Audits sections) renders — Internal audit sections uses a SegmentedControl, not a second TabList (416-15).
+  // Only one tab bar (Audits sections) renders; Internal audit sections uses a SegmentedControl instead of a second TabList.
   await expect(page.getByRole("navigation", { name: "Audits sections", exact: true })).toBeVisible();
   await expect(page.getByRole("tablist")).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Internal audit sections" })).toHaveCount(0);

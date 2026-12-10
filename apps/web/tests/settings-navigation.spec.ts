@@ -129,7 +129,7 @@ test("all 8 Settings sections render at their own URLs with Settings breadcrumbs
 });
 
 test(
-  "Settings inner sidebar becomes a top section picker below 1024 px and switches sections without horizontal overflow",
+  "Settings inner sidebar becomes a below-header section picker below 1024 px and switches sections without horizontal overflow",
   { tag: "@narrow" },
   async ({ page }) => {
     const width = page.viewportSize()?.width ?? 1440;

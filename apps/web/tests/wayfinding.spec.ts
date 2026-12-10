@@ -406,7 +406,7 @@ test("area-down breadcrumbs name the area down to the current record across Cont
   const auditCrumb = page.getByRole("navigation", { name: "Audit engagement navigation", exact: true });
   expect(await readBreadcrumbSegments(auditCrumb)).toEqual(["Audits", "Audit engagements", "FY2026 SOC 2 Type II"]);
 
-  // Single-segment Evidence list suppresses the lone breadcrumb above <h1>Evidence</h1> (416-23).
+  // Single-segment Evidence list suppresses the lone breadcrumb above <h1>Evidence</h1>.
   await page.goto("/evidence");
   await expect(page.getByRole("heading", { level: 1, name: "Evidence", exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Page location", exact: true })).toHaveCount(0);
@@ -540,7 +540,7 @@ test("Home Needs attention items open in place in record peeks and leave Home on
   await expect(page.getByRole("dialog", { name: "Submit evidence" })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // Evidence request title opens peek over Home, then Upload evidence unwinds ?peek= and opens submission drawer cleanly (416-20).
+  // Evidence request title opens peek over Home, then Upload evidence unwinds ?peek= and opens submission drawer cleanly.
   await page.getByRole("link", { name: "Independent approval of production changes", exact: true }).click();
   expect(new URL(page.url()).pathname).toBe("/");
   expect(new URL(page.url()).searchParams.get("peek")).toBe("evidence_request:301");
@@ -653,7 +653,7 @@ test("My work setup_evidence peek resolves its control from parentId, and clicki
   await expect.poll(() => new URL(page.url()).pathname).toBe("/audits/engagements");
   await expect(arrivalNav).toHaveCount(0);
 
-  // Clean canonical child path (/audits/engagements with no query params) also clears arrival origin via matchesCurrentLocation fast-path (416-31).
+  // Clean canonical child path (/audits/engagements with no query params) also clears arrival origin via matchesCurrentLocation fast-path.
   await page.goto("/settings/members");
   await expect(page.getByRole("heading", { level: 1, name: "Members", exact: true })).toBeVisible();
   await page.evaluate(() => {
@@ -705,7 +705,7 @@ test("arrival back link restores exact filtered, paged, scrolled register and cl
   await expect(arrivalNav).toBeVisible();
   await expect(arrivalNav).toContainText("Activity log");
 
-  // Reloading in the same session preserves the arrival back link and still restores filters, cursor, and scroll (416-31).
+  // Reloading in the same session preserves the arrival back link and still restores filters, cursor, and scroll.
   await page.reload();
   await expect(arrivalNav).toBeVisible();
   await expect(arrivalNav).toContainText("Activity log");

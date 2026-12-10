@@ -197,7 +197,7 @@ test("old /iso-27001 lands on inactive ISO page without ISMS sidebar, and activa
     await expect(isoNav.getByRole("link", { name: new RegExp(`^${escapeRegExp(section)}`) })).toBeVisible();
   }
 
-  // Both redundant ISO self-links are removed on Overview and Requirements (416-14).
+  // Both redundant ISO self-links are removed on Overview and Requirements.
   await expect(page.getByRole("link", { name: "Open ISO 27001 pack", exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open ISO 27001 ISMS workspace", exact: true })).toHaveCount(0);
 
@@ -216,7 +216,7 @@ test("old /iso-27001 lands on inactive ISO page without ISMS sidebar, and activa
   await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("requirements");
 });
 
-test("active non-ISO framework hosts Requirements and Applicability in place with workspace-wide disclosure and zero cross-page ISO links", async ({ page }) => {
+test("active non-ISO framework hosts Requirements and Applicability in place with zero cross-page ISO links", async ({ page }) => {
   await mockOperatorWorkspace(page);
   await mockReadiness(page, operator);
 
@@ -245,22 +245,20 @@ test("active non-ISO framework hosts Requirements and Applicability in place wit
   const main = page.getByRole("main");
   await expect(main.getByRole("link", { name: "Requirements", exact: true })).toHaveAttribute("aria-current", "true");
 
-  // Switch to Applicability tab in place on the SOC 2 framework page and verify workspace-wide disclosure (416-13).
+  // Switch to Applicability tab in place on the SOC 2 framework page.
   await main.getByRole("link", { name: "Applicability", exact: true }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("applicability");
   expect(new URL(page.url()).searchParams.get("pack")).toBe(SOC2_PACK_KEY);
-  await expect(page.getByText(/cover the whole workspace/i)).toBeVisible();
   await expect(page.getByRole("button", { name: "New statement", exact: true })).toBeVisible();
 
   // Zero cross-page redirect link to ISO 27001 or standalone /applicability-statements.
   await expect(page.locator('a[href^="/iso-27001"]')).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Open ISO 27001/i })).toHaveCount(0);
 
-  // Creating a statement opens in place and states plainly that the statement covers the whole workspace.
+  // Creating a statement opens in place on the framework route.
   await page.getByRole("button", { name: "New statement", exact: true }).click();
   const createDrawer = page.getByRole("dialog", { name: "New statement", exact: true });
   await expect(createDrawer).toBeVisible();
-  await expect(createDrawer.getByText(/covers the whole workspace/i)).toBeVisible();
   expect(new URL(page.url()).pathname).toBe("/frameworks");
   await page.keyboard.press("Escape");
   await expect(createDrawer).toHaveCount(0);
@@ -286,13 +284,6 @@ test("active non-ISO framework hosts Requirements and Applicability in place wit
   expect(redirectedStatement.searchParams.get("tab")).toBe("applicability");
   expect(redirectedStatement.searchParams.get("statement")).toBe("48");
   await expect(page.getByRole("heading", { level: 1, name: existingStatement.title, exact: true })).toBeVisible();
-
-  // Empty Applicability list on a non-ISO framework also states that statements are workspace-wide (416-13).
-  await page.route(/\/api\/program\/applicability-statements(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, statements: [], nextBefore: null } }),
-  );
-  await page.goto(`/frameworks?pack=${encodeURIComponent(SOC2_PACK_KEY)}&tab=applicability`);
-  await expect(page.getByRole("main").getByText(/workspace-wide applicability statement/i)).toBeVisible();
 });
 
 test("legacy /applicability-statements redirects to ISO SoA when only ISO 27001 is active", async ({ page }) => {

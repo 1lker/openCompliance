@@ -2479,7 +2479,7 @@ test("AC 6 & C5.1-C5.4: Unified gaps filtering and ISO 27001 framework journey (
   await expect(gapsTable).toContainText("Rotate staging signing key is overdue");
   await expect(gapsTable).not.toContainText("Security roles charter has no evidence defined");
 
-  // Overview canonical readiness phrasing with redundant ISO pack self-link removed (416-14)
+  // Overview keeps canonical readiness summary without redundant ISO pack self-links.
   await page.goto("/iso-27001?section=overview");
   await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0% ready · 0 of 100 requirements met");
   await expect(page.getByRole("link", { name: "Open ISO 27001 pack", exact: true })).toHaveCount(0);
@@ -2786,7 +2786,7 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
     });
   }
 
-  // ISO/IEC 27001 below 1024 px uses the top section picker (InnerNavLayout) and keeps ISO/IEC 27001 as h1 (416-11).
+  // ISO/IEC 27001 below 1024 px uses the below-header section picker (InnerNavLayout) and keeps ISO/IEC 27001 as h1.
   await page.goto("/iso-27001?section=overview");
   await expect(page.getByRole("heading", { level: 1, name: "ISO/IEC 27001", exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "ISO/IEC 27001 sections" })).toHaveCount(0);
@@ -2867,7 +2867,7 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
   await expect(controlArrows).toHaveCount(1);
 
   // 5. ResizeObserver guards while overflowing: realigns active end tab on resize when untouched,
-  //    leaves strip alone while focus sits on a sibling tab, and leaves a user-scrolled strip alone (416-27).
+  //    leaves strip alone while focus sits on a sibling tab, and leaves a user-scrolled strip alone.
   await activityTab.click();
   await expect(activityTab).toHaveAttribute("aria-current", "true");
   await expectActiveTabAligned(controlNav, "end");
@@ -2919,7 +2919,7 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
     await page.setViewportSize({ width: 360, height: 800 });
   }
 
-  // 6. Switching active tab and Browser Back/Forward align the active tab clear of arrows (416-27).
+  // 6. Switching active tab and Browser Back/Forward align the active tab clear of arrows.
   await historyTab.click();
   await expect(historyTab).toHaveAttribute("aria-current", "true");
   await expectActiveTabAligned(controlNav);

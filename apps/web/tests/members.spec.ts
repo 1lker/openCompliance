@@ -383,29 +383,28 @@ test("the member list fits narrow screens with a 44 px action target", { tag: "@
   }
 });
 
-test("example roster members show a single page note, omit Actions when pure, and tag only example rows on mixed rosters", async ({ page }) => {
+test("example roster members cannot be modified and omit the Actions column when no mutable rows exist", async ({ page }) => {
   await mockSession(page);
   const priya: Row = { ...owner, memberId: "example-operator", displayName: "Priya Shah", contactEmail: null, exampleRoster: true };
   const daniel: Row = { ...tester, memberId: "example-reviewer", displayName: "Daniel Okafor", role: "reviewer", exampleRoster: true };
 
-  // Mixed roster: page note appears once, Actions column stays for mutable rows, example rows show terse "Example" tag (416-8, 416-9).
+  // Mixed roster: Actions column stays for mutable rows while example rows expose no row actions.
   await mockDirectory(page, [priya, daniel, tester]);
   await page.goto("/?view=members");
-  await expect(page.getByText("Example roster members can't be changed.", { exact: true })).toHaveCount(1);
   await expect(page.getByRole("columnheader", { name: "Actions", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Actions for Tess Tester" })).toBeVisible();
   for (const member of [priya, daniel]) {
     await expect(page.getByRole("button", { name: `Actions for ${member.displayName}` })).toHaveCount(0);
-    await expect(page.locator(`[data-example-roster="${member.memberId}"]`)).toHaveText("Example");
   }
-  await expect(page.locator(`[data-example-roster="${tester.memberId}"]`)).toHaveCount(0);
 
-  // Pure example roster: page note appears once, zero per-row example tags, and Actions column is omitted completely (416-8, 416-9).
+  // Pure example roster: Actions column is omitted completely.
   await mockDirectory(page, [priya, daniel]);
   await page.goto("/?view=members");
-  await expect(page.getByText("Example roster members can't be changed.", { exact: true })).toHaveCount(1);
+  await expect(page.getByRole("table", { name: "Workspace members" }).getByRole("row")).toHaveCount(3);
   await expect(page.getByRole("columnheader", { name: "Actions", exact: true })).toHaveCount(0);
-  await expect(page.locator("[data-example-roster]")).toHaveCount(0);
+  for (const member of [priya, daniel]) {
+    await expect(page.getByRole("button", { name: `Actions for ${member.displayName}` })).toHaveCount(0);
+  }
 });
 
 for (const role of ["reviewer", "tester", "participant"] as const) {

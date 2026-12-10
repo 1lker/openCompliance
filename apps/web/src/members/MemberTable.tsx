@@ -55,7 +55,7 @@ function MemberIdentity({ member, isSelf, showId, showExampleTag, isNarrow }: {
   );
   const exampleNote = showExampleTag && member.exampleRoster && (
     <Text type="supporting" color="secondary">
-      <bdi data-example-roster={member.memberId}>Example</bdi>
+      Example
     </Text>
   );
   if (isNarrow) {

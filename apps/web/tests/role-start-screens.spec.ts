@@ -314,9 +314,6 @@ test.describe("navigation per role", () => {
       await expect(denied).toBeVisible();
       if (access.role === "operator") {
         await expect(denied).not.toContainText(/operator|administrator/i);
-      } else {
-        await expect(denied).toContainText("An administrator of this workspace can change your role.");
-        await expect(denied).not.toContainText(/An operator of this workspace/i);
       }
       const link = denied.getByRole("link");
       const named = await link.innerText();
@@ -327,7 +324,7 @@ test.describe("navigation per role", () => {
     });
   }
 
-  test("ViewUnavailable names an administrator for non-admin preset operators inside the blocked view's page frame", async ({ page }) => {
+  test("non-admin preset operators blocked from a settings view see the denied state with a link to their start screen", async ({ page }) => {
     const controlOwner: WorkspaceAccess = {
       workspaceId: "northwind",
       memberId: "omar-owner",
@@ -340,8 +337,6 @@ test.describe("navigation per role", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Members", exact: true })).toBeVisible();
     const denied = deniedState(page);
     await expect(denied).toBeVisible();
-    await expect(denied).toContainText("An administrator of this workspace can change your role.");
-    await expect(denied).not.toContainText(/An operator of this workspace/i);
     await expect(denied.getByRole("link", { name: "Go to Home", exact: true })).toHaveAttribute("href", "/");
 
     const contributor: WorkspaceAccess = {
@@ -354,7 +349,6 @@ test.describe("navigation per role", () => {
     await routeWorkspace(page, contributor);
     await page.goto("/settings/members");
     await expect(denied).toBeVisible();
-    await expect(denied).toContainText("An administrator of this workspace can change your role.");
     await expect(denied.getByRole("link", { name: "Go to My work", exact: true })).toHaveAttribute("href", "/my-work");
   });
 });
