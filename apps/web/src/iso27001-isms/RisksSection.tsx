@@ -30,6 +30,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -597,24 +598,29 @@ export default function RisksSection({
         </Facts>
       </Region>
 
-      {methodDrawerOpen && (
-        <RiskMethodDrawer
-          key={method?.revision ?? 0}
-          access={access}
-          existing={method}
-          onSaved={(saved) => {
-            setMethodDrawerOpen(false);
-            queryClient.setQueryData(riskAssessmentKeys.method(access), { access, method: saved });
-            invalidateRiskAssessmentQueries(queryClient, access);
-            toast.done("Risk assessment method saved.");
-          }}
-          onReload={() => void methodQuery.refetch()}
-          onClose={() => setMethodDrawerOpen(false)}
-          onAccessChange={onAccessChange}
-        />
-      )}
+      <OverlayPresence value={methodDrawerOpen ? (method ?? "new") : null}>
+        {(active) => {
+          const activeMethod = typeof active === "string" ? null : active;
+          return (
+            <RiskMethodDrawer
+              key={activeMethod?.revision ?? 0}
+              access={access}
+              existing={activeMethod}
+              onSaved={(saved) => {
+                setMethodDrawerOpen(false);
+                queryClient.setQueryData(riskAssessmentKeys.method(access), { access, method: saved });
+                invalidateRiskAssessmentQueries(queryClient, access);
+                toast.done("Risk assessment method saved.");
+              }}
+              onReload={() => void methodQuery.refetch()}
+              onClose={() => setMethodDrawerOpen(false)}
+              onAccessChange={onAccessChange}
+            />
+          );
+        }}
+      </OverlayPresence>
 
-      {freezeDialogOpen && (
+      <OverlayPresence value={freezeDialogOpen}>
         <FreezeSnapshotDialog
           access={access}
           onCreated={(created) => {
@@ -630,19 +636,21 @@ export default function RisksSection({
           onClose={() => setFreezeDialogOpen(false)}
           onAccessChange={onAccessChange}
         />
-      )}
+      </OverlayPresence>
 
-      {route.snapshot && (
-        <RiskSnapshotDrawer
-          key={route.snapshot}
-          access={access}
-          snapshotId={route.snapshot}
-          exporting={exportingId === route.snapshot}
-          returnFocusFallbackRef={snapshotFocusFallbackRef}
-          onExport={(id) => void handleExportSnapshot(id)}
-          onClose={() => onNavigate({ snapshot: null }, { unwindPeek: true })}
-        />
-      )}
+      <OverlayPresence value={route.snapshot || null}>
+        {(activeSnapshotId) => (
+          <RiskSnapshotDrawer
+            key={activeSnapshotId}
+            access={access}
+            snapshotId={activeSnapshotId}
+            exporting={exportingId === activeSnapshotId}
+            returnFocusFallbackRef={snapshotFocusFallbackRef}
+            onExport={(id) => void handleExportSnapshot(id)}
+            onClose={() => onNavigate({ snapshot: null }, { unwindPeek: true })}
+          />
+        )}
+      </OverlayPresence>
     </>
   );
 }

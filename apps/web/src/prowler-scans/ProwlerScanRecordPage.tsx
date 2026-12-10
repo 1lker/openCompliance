@@ -190,7 +190,10 @@ export function ProwlerScanRecordPage({
     (nextFilters: ProwlerFindingsFilters) => {
       handleFiltersChange(nextFilters);
       const heading = document.getElementById("prowler-findings-heading");
-      heading?.scrollIntoView({ behavior: "smooth", block: "start" });
+      const reducedMotion = typeof window !== "undefined"
+        && typeof window.matchMedia === "function"
+        && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      heading?.scrollIntoView({ behavior: reducedMotion ? "instant" : "smooth", block: "start" });
       heading?.focus();
     },
     [handleFiltersChange],

@@ -11,6 +11,7 @@ import type { ApiError, WorkspaceAccess } from "../../api";
 import { DateText } from "../../ui/DateText";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
+import { OverlayPresence, useOverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../../ui/pickers/PersonPicker";
 import {
   CSF_FUNCTION_LABELS,
@@ -187,7 +188,19 @@ function isProcessingRole(value: string | null | undefined): value is BreachProc
  * Create and edit drawer for security incidents and personal data breaches (DESIGN.md 1.6, pattern 2).
  * Breach-specific awareness fields appear only when the selected kind involves personal data.
  */
-export function IncidentFormDrawer({
+export function IncidentFormDrawer(props: IncidentFormDrawerProps) {
+  const { presence } = useOverlayPresence();
+  if (presence) {
+    return <IncidentFormDrawerBody {...props} />;
+  }
+  return (
+    <OverlayPresence value={props.isOpen}>
+      <IncidentFormDrawerBody {...props} />
+    </OverlayPresence>
+  );
+}
+
+function IncidentFormDrawerBody({
   access,
   isOpen,
   incident,
@@ -197,6 +210,7 @@ export function IncidentFormDrawer({
   onSaved,
   onAccessChange,
 }: IncidentFormDrawerProps) {
+  const { isOpen: effectiveOpen } = useOverlayPresence(isOpen);
   const [opened, setOpened] = useState<IncidentFormSnapshot>(() =>
     buildInitialState(access, incident, defaultExercise),
   );
@@ -217,14 +231,14 @@ export function IncidentFormDrawer({
   const isEditing = incident !== null;
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!effectiveOpen) return;
     const next = buildInitialState(access, incident, defaultExercise);
     setOpened(next);
     setDraft(next);
     setProblem(null);
     setDateProblems({});
     write.clearError();
-  }, [access, defaultExercise, incident, isOpen]);
+  }, [access, defaultExercise, incident, effectiveOpen]);
 
   useEffect(() => {
     if (focusCount > 0) focusFirstInvalid(formRef);

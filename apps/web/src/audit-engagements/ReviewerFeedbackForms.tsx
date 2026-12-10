@@ -250,6 +250,7 @@ export function ReviewerFeedbackDrawers({
       <FormDrawer
         title="Record disposition"
         subtitle={dispositionSubtitle}
+        size="wide"
         isOpen={activeDrawer === "disposition"}
         onClose={closeDisposition}
         onSubmit={() => void submitDisposition()}
@@ -288,6 +289,7 @@ export function ReviewerFeedbackDrawers({
       <FormDrawer
         title="Open follow-up question"
         subtitle={followUpSubtitle}
+        size="wide"
         isOpen={activeDrawer === "follow_up"}
         onClose={closeFollowUp}
         onSubmit={() => void submitFollowUp()}

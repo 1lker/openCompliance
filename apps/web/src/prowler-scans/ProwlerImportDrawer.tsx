@@ -113,6 +113,7 @@ export function ProwlerImportDrawer({
     <FormDrawer
       title="Import Prowler scan"
       subtitle={`Upload a Prowler AWS JSON-OCSF report up to ${MAX_IMPORT_SIZE_LABEL}. Open Compliance holds no AWS credentials during import.`}
+      size="wide"
       isOpen={isOpen}
       onClose={onClose}
       onSubmit={() => void handleSubmit()}

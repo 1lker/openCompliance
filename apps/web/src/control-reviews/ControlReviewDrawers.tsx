@@ -2,7 +2,7 @@ import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useState } from "react";
+import { useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { SEVERITY_LABEL } from "../connector-remediation/AssignTaskDrawer";
 import { severities, type Severity } from "../connector-remediation/transport";
@@ -82,7 +82,7 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
   }
 
   return (
-    <FormDrawer title="Record review" subtitle={control.title} onClose={onClose} onSubmit={submit}
+    <FormDrawer title="Record review" subtitle={control.title} size="wide" onClose={onClose} onSubmit={submit}
       submitLabel={outcome === "changed" ? "Continue" : "Record review"} isSubmitting={busy} error={error || undefined}
       disabledReason={missing}
       isDirty={Boolean(note) || outcome !== "confirmed_unchanged" || nextReview !== offeredDate(schedule)}>
@@ -116,11 +116,12 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
 }
 
 /** Sets the one fact of a control's review interval (DESIGN.md 1.6, single facts), in a dialog. */
-export function ReviewIntervalDialog({ control, current, max, busy, error, onClose, onSubmit }: {
+export function ReviewIntervalDialog({ control, current, max, busy, error, returnFocusFallbackRef, onClose, onSubmit }: {
   control: Control; current: number | null;
   /** The longest interval the server accepts today: a review recorded today falls due by 31 Dec 9999. */
   max: number;
   busy: boolean; error: string;
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onClose: () => void; onSubmit: (months: number | null) => void;
 }) {
   const [months, setMonths] = useState<number | null>(current);
@@ -137,6 +138,7 @@ export function ReviewIntervalDialog({ control, current, max, busy, error, onClo
     <FormDialog
       title="Set review interval"
       subtitle={control.title}
+      returnFocusFallbackRef={returnFocusFallbackRef}
       onClose={onClose}
       onSubmit={submit}
       submitLabel="Save interval"

@@ -23,6 +23,7 @@ import {
   SelectionToolbarFrame,
   SelectionToolbarSlot,
 } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
@@ -891,6 +892,8 @@ export default function MyWork({
     />
   );
 
+  const assignDialog = dialog?.kind === "assign" ? dialog : null;
+  const dueDialog = dialog?.kind === "due" ? dialog : null;
   const overlays = (
     <>
       <WorkItemPeek
@@ -911,31 +914,35 @@ export default function MyWork({
           void retry();
         }}
       />
-      {dialog?.kind === "assign" && (
-        <BulkAssignOwnerDialog
-          access={access}
-          items={dialog.items}
-          totalSelectedCount={dialog.totalSelectedCount}
-          busy={bulkMutation.isPending}
-          error={bulkError}
-          returnFocusFallbackRef={headingRef}
-          onCancel={closeBulkDialog}
-          onConfirm={({ ownerMemberId, reason }) => submitBulk({ kind: "assign", ownerMemberId, reason })}
-          onAuthFailure={onAccessError}
-        />
-      )}
-      {dialog?.kind === "due" && (
-        <BulkDueDateDialog
-          items={dialog.items}
-          totalSelectedCount={dialog.totalSelectedCount}
-          asOf={data?.asOf ?? ""}
-          busy={bulkMutation.isPending}
-          error={bulkError}
-          returnFocusFallbackRef={headingRef}
-          onCancel={closeBulkDialog}
-          onConfirm={({ dueOn, reason }) => submitBulk({ kind: "due", dueOn, reason })}
-        />
-      )}
+      <OverlayPresence value={assignDialog}>
+        {(activeDialog) => (
+          <BulkAssignOwnerDialog
+            access={access}
+            items={activeDialog.items}
+            totalSelectedCount={activeDialog.totalSelectedCount}
+            busy={bulkMutation.isPending}
+            error={bulkError}
+            returnFocusFallbackRef={headingRef}
+            onCancel={closeBulkDialog}
+            onConfirm={({ ownerMemberId, reason }) => submitBulk({ kind: "assign", ownerMemberId, reason })}
+            onAuthFailure={onAccessError}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={dueDialog}>
+        {(activeDialog) => (
+          <BulkDueDateDialog
+            items={activeDialog.items}
+            totalSelectedCount={activeDialog.totalSelectedCount}
+            asOf={data?.asOf ?? ""}
+            busy={bulkMutation.isPending}
+            error={bulkError}
+            returnFocusFallbackRef={headingRef}
+            onCancel={closeBulkDialog}
+            onConfirm={({ dueOn, reason }) => submitBulk({ kind: "due", dueOn, reason })}
+          />
+        )}
+      </OverlayPresence>
     </>
   );
 

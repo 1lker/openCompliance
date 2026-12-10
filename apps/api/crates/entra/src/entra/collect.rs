@@ -18,6 +18,7 @@ use super::{
         SECURE_SCORE_CONTROL_PROFILES_URL, SECURE_SCORES_LATEST_URL, SECURITY_ALERTS_V2_URL,
         SHAREPOINT_SETTINGS_URL, normalize_audit_log_service,
     },
+    roster,
     run::Lease,
     schedule::{Renewal, renew_lease},
     source::{Fetch, GRAPH, SourceError, list_all, list_all_with_lease},
@@ -1936,7 +1937,23 @@ async fn collect_audit_log_activity(
 }
 
 /// Reads core Microsoft Entra ID and Essential Eight facts for the configured tenant.
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) async fn snapshot_core(fetch: &impl Fetch, config: &Config) -> Snapshot {
+    snapshot_core_with_roster(
+        fetch,
+        config,
+        &roster::from_accounts(config.legacy_accounts().unwrap_or(&[])),
+    )
+    .await
+}
+
+/// Reads core Microsoft Entra ID and Essential Eight facts for the configured tenant using the
+/// workspace's confirmed roster and exclusions.
+pub(crate) async fn snapshot_core_with_roster(
+    fetch: &impl Fetch,
+    config: &Config,
+    decisions: &roster::Decisions,
+) -> Snapshot {
     let roles = listing(fetch, roles_url(), |items| {
         Ok(items
             .iter()
@@ -2022,7 +2039,12 @@ pub(crate) async fn snapshot_core(fetch: &impl Fetch, config: &Config) -> Snapsh
         }
         None => Ok(members),
     });
-    let mut user_ids: BTreeSet<String> = config.accounts.iter().cloned().collect();
+    let expected = decisions.expected();
+    let mut user_ids: BTreeSet<String> = expected
+        .iter()
+        .cloned()
+        .chain(decisions.excluded_ids())
+        .collect();
     user_ids.extend(
         [&active, &eligible, &via_groups]
             .into_iter()
@@ -2038,7 +2060,7 @@ pub(crate) async fn snapshot_core(fetch: &impl Fetch, config: &Config) -> Snapsh
         users.insert(id, read);
     }
     let mut registrations = BTreeMap::new();
-    for id in &config.accounts {
+    for id in &expected {
         let read = single(fetch, registration_url(id), registration).await;
         registrations.insert(id.clone(), read);
     }
@@ -2172,6 +2194,7 @@ pub(crate) async fn populate_identity_protection(
 
 /// Reads everything the administrator MFA, Essential Eight, Microsoft 365, and Entra ID Protection
 /// rules need for the configured tenant.
+#[cfg(any(test, feature = "test-support"))]
 pub async fn snapshot(fetch: &impl Fetch, config: &Config) -> Snapshot {
     let mut snapshot = snapshot_core(fetch, config).await;
     let _ = populate_m365(fetch, &mut snapshot, None, None).await;

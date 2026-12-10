@@ -91,7 +91,7 @@ export default function RequestSubmissionDrawer({ access, controlId, requestId, 
     );
   }
   return (
-    <FormDrawer title="Submit evidence" onClose={onClose} isSubmitting={false} isDirty={false}>
+    <FormDrawer title="Submit evidence" size="wide" onClose={onClose} isSubmitting={false} isDirty={false}>
       {loaded.kind === "loading" && <Spinner label="Loading evidence request" />}
       {loaded.kind === "unavailable" && <Banner status="warning" role="alert" title="This request no longer waits for your evidence." />}
       {loaded.kind === "error" && <Banner status="error" role="alert" title="Could not load the evidence request."

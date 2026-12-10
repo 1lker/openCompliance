@@ -12399,6 +12399,108 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/connectors/entra/roster/{objectId}": {
+      "post": {
+        "tags": [
+          "entra::routes"
+        ],
+        "operationId": "decideEntraRoster",
+        "parameters": [
+          {
+            "name": "objectId",
+            "in": "path",
+            "description": "The Microsoft Entra object ID (GUID) of the account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntraRosterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The decision is recorded; the next run evaluates the roster as it now stands",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntraConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid object ID, reason or expiry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The connector is not configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The account has no roster entry to remove",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The decision could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/connectors/entra/runs": {
       "post": {
         "tags": [
@@ -47895,7 +47997,8 @@
               "type": "string",
               "enum": [
                 "active",
-                "retired"
+                "retired",
+                "all"
               ]
             }
           },
@@ -47940,7 +48043,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 active or retired scope entries, or entries in scope during a period, in the active operator workspace, newest first",
+            "description": "Up to 30 active, retired or all scope entries, or entries in scope during a period, in the active operator workspace, newest first",
             "content": {
               "application/json": {
                 "schema": {
@@ -47971,16 +48074,6 @@
           },
           "403": {
             "description": "The route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Program scope unavailable for this role",
             "content": {
               "application/json": {
                 "schema": {
@@ -59227,6 +59320,35 @@
             ],
             "format": "date",
             "description": "The due date an evidence request was given by a due date change."
+          },
+          "entraAdministrator": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Microsoft Entra ID administrator a roster decision is about: the display name, else\nUPN, else the object ID."
+          },
+          "entraRosterDecision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Microsoft Entra ID roster decision: expected, excluded or removed."
+          },
+          "entraRosterExpiresOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last UTC date a Microsoft Entra ID roster exclusion covers."
+          },
+          "entraRosterReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reason the operator gave for the Microsoft Entra ID roster decision."
           },
           "evidenceRequestPrompt": {
             "type": [
@@ -82297,7 +82419,8 @@
           "disconnected",
           "lastRun",
           "nextRunAt",
-          "result"
+          "result",
+          "roster"
         ],
         "properties": {
           "access": {
@@ -82368,6 +82491,12 @@
               }
             ]
           },
+          "roster": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntraRosterEntry"
+            }
+          },
           "schedule": {
             "oneOf": [
               {
@@ -82381,7 +82510,7 @@
           },
           "selectedAccounts": {
             "type": "integer",
-            "description": "How many accounts the server's settings select.",
+            "description": "How many accounts are confirmed in the administrator roster.",
             "minimum": 0
           },
           "tenantId": {
@@ -82428,7 +82557,8 @@
           "registrationDetails",
           "conditionalAccess",
           "accounts",
-          "otherHolders"
+          "otherHolders",
+          "differences"
         ],
         "properties": {
           "accounts": {
@@ -82442,6 +82572,12 @@
           },
           "conditionalAccess": {
             "$ref": "#/components/schemas/EntraReadState"
+          },
+          "differences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntraRosterDifference"
+            }
           },
           "eligibleAssignments": {
             "$ref": "#/components/schemas/EntraReadState"
@@ -82479,7 +82615,8 @@
         "enum": [
           "guest",
           "service_principal",
-          "not_selected"
+          "not_selected",
+          "excluded"
         ]
       },
       "EntraPart": {
@@ -82585,18 +82722,30 @@
       },
       "EntraRoleHolder": {
         "type": "object",
-        "description": "A role holder that is not evaluated: guests, service principals and unselected accounts.",
+        "description": "A role holder that is not evaluated: guests, service principals, excluded accounts, and\nunselected member accounts.",
         "required": [
           "objectId",
           "displayName",
+          "userPrincipalName",
           "kind",
-          "roles"
+          "roles",
+          "exclusion"
         ],
         "properties": {
           "displayName": {
             "type": [
               "string",
               "null"
+            ]
+          },
+          "exclusion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EntraRosterExclusion"
+              }
             ]
           },
           "kind": {
@@ -82610,6 +82759,12 @@
             "items": {
               "$ref": "#/components/schemas/EntraRoleHolding"
             }
+          },
+          "userPrincipalName": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -82642,6 +82797,156 @@
           "object",
           "other"
         ]
+      },
+      "EntraRosterChange": {
+        "type": "string",
+        "description": "A roster decision for one account.",
+        "enum": [
+          "expected",
+          "excluded",
+          "removed"
+        ]
+      },
+      "EntraRosterDecision": {
+        "type": "string",
+        "enum": [
+          "expected",
+          "excluded"
+        ]
+      },
+      "EntraRosterDifference": {
+        "type": "object",
+        "required": [
+          "userId",
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/EntraRosterDifferenceKind"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "EntraRosterDifferenceKind": {
+        "type": "string",
+        "enum": [
+          "unexpected",
+          "removed"
+        ]
+      },
+      "EntraRosterEntry": {
+        "type": "object",
+        "description": "One roster entry as the connection screen shows it.",
+        "required": [
+          "objectId",
+          "displayName",
+          "userPrincipalName",
+          "decision",
+          "reason",
+          "expiresOn",
+          "decidedBy",
+          "decidedAt"
+        ],
+        "properties": {
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "decision": {
+            "$ref": "#/components/schemas/EntraRosterDecision"
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expiresOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "objectId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "userPrincipalName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EntraRosterExclusion": {
+        "type": "object",
+        "description": "An administrator the operator accepted outside the roster, until it expires.",
+        "required": [
+          "objectId",
+          "reason",
+          "expiresOn"
+        ],
+        "properties": {
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The last day, in UTC, the exclusion covers."
+          },
+          "objectId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "EntraRosterRequest": {
+        "type": "object",
+        "required": [
+          "change"
+        ],
+        "properties": {
+          "change": {
+            "$ref": "#/components/schemas/EntraRosterChange"
+          },
+          "expiresOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day an exclusion covers, today or later. Required for an exclusion."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required for an exclusion."
+          }
+        },
+        "additionalProperties": false
       },
       "EntraRun": {
         "type": "object",

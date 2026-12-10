@@ -24,6 +24,7 @@ import {
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -263,21 +264,23 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
 
   const overlays = (
     <>
-      {vm.connectOpen && (
-        <HerokuConnectDialog
-          mode={connectMode}
-          initialPlan={connected && isSelectablePlan(connected.plan) ? connected.plan : null}
-          busy={busy === "connect"}
-          error={vm.connectError}
-          onConnect={(request) => vm.submitConnect(
-            connected ? { ...request, parameters: connected.parameters } : request,
-            connectMode,
-          )}
-          onClose={vm.closeConnect}
-        />
-      )}
+      <OverlayPresence value={vm.connectOpen ? connectMode : null}>
+        {(activeMode) => (
+          <HerokuConnectDialog
+            mode={activeMode}
+            initialPlan={connected && isSelectablePlan(connected.plan) ? connected.plan : null}
+            busy={busy === "connect"}
+            error={vm.connectError}
+            onConnect={(request) => vm.submitConnect(
+              connected ? { ...request, parameters: connected.parameters } : request,
+              activeMode,
+            )}
+            onClose={vm.closeConnect}
+          />
+        )}
+      </OverlayPresence>
 
-      {vm.scheduleOpen && (
+      <OverlayPresence value={vm.scheduleOpen}>
         <ScheduleDialog
           enabled={scheduleOn}
           intervalHours={intervalHours}
@@ -287,31 +290,35 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
           onSave={(hours) => vm.saveSchedule(hours, true, true)}
           onClose={vm.closeSchedule}
         />
-      )}
+      </OverlayPresence>
 
-      {connected && (
-        <HerokuParametersDrawer
-          isOpen={vm.parametersOpen}
-          parameters={connected.parameters}
-          busy={busy === "parameters"}
-          error={vm.parametersError}
-          onSave={(next) => vm.saveParameters(intervalHours, scheduleOn, next)}
-          onClose={vm.closeParameters}
-        />
-      )}
+      <OverlayPresence value={vm.parametersOpen && connected ? connected : null}>
+        {(activeConnected) => (
+          <HerokuParametersDrawer
+            isOpen
+            parameters={activeConnected.parameters}
+            busy={busy === "parameters"}
+            error={vm.parametersError}
+            onSave={(next) => vm.saveParameters(intervalHours, scheduleOn, next)}
+            onClose={vm.closeParameters}
+          />
+        )}
+      </OverlayPresence>
 
-      {vm.disconnectOpen && connected && (
-        <ConfirmDialog
-          onClose={vm.closeDisconnect}
-          title={`Disconnect ${connected.targetName}?`}
-          description="The sealed Heroku token is deleted and scheduled runs stop. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
-          actionLabel="Disconnect"
-          actionVariant="destructive"
-          isBusy={busy === "disconnect"}
-          error={vm.disconnectError || undefined}
-          onConfirm={vm.confirmDisconnect}
-        />
-      )}
+      <OverlayPresence value={vm.disconnectOpen && connected ? connected : null}>
+        {(activeConnected) => (
+          <ConfirmDialog
+            onClose={vm.closeDisconnect}
+            title={`Disconnect ${activeConnected.targetName}?`}
+            description="The sealed Heroku token is deleted and scheduled runs stop. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
+            actionLabel="Disconnect"
+            actionVariant="destructive"
+            isBusy={busy === "disconnect"}
+            error={vm.disconnectError || undefined}
+            onConfirm={vm.confirmDisconnect}
+          />
+        )}
+      </OverlayPresence>
     </>
   );
 

@@ -417,6 +417,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "entra_schedule_configured",
         "Microsoft Entra ID schedule updated",
     ),
+    (
+        "entra_roster_changed",
+        "Microsoft Entra ID roster decision recorded",
+    ),
     ("okta_collected", "Okta check run"),
     ("okta_roster_changed", "Okta roster decision recorded"),
     ("okta_schedule_configured", "Okta schedule updated"),
@@ -728,7 +732,7 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = include_str!("../../../../migrations/0182_scope_first_day_corrections.sql");
+        let migration = include_str!("../../../../migrations/0187_entra_roster.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");

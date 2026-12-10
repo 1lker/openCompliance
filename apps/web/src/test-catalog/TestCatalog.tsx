@@ -29,6 +29,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
@@ -356,11 +357,14 @@ function CatalogList({
   ];
 
   const reviewer = access.role === "reviewer";
-  // "No tests to show" waits until a page of custom rules has answered for the search shown, or a page read before stays
-  // shown under a failed read. Search tests stays while another page of them loads.
-  const customTotal = custom.searchable && custom.data && (custom.current || custom.failure) ? custom.data.total : undefined;
-  const noTests = entries.length === 0 && !custom.searching && customTotal === 0;
-  const searchable = entries.length > 0 || custom.searching || (custom.data?.total ?? 0) > 0;
+  // "No tests to show" follows the page actually shown: only an unfiltered custom-rules page with zero rules counts
+  // as an empty catalog. Search tests stays mounted while a cleared search loads or fails after an earlier search.
+  const customUnfilteredTotal = custom.unfiltered && custom.data && (custom.current || custom.failure)
+    ? custom.data.total
+    : undefined;
+  const noTests = entries.length === 0 && customUnfilteredTotal === 0;
+  const searchable = entries.length > 0 || custom.searching || (custom.data?.total ?? 0) > 0
+    || (custom.searchedBefore && !noTests && !custom.unavailable);
   const countText = showPagination && pageRows.length > 0
     ? `Showing ${pageStart + 1}–${pageStart + pageRows.length} of ${filtered.length} ${filtered.length === 1 ? "test" : "tests"}`
     : `${filtered.length} of ${entries.length} ${entries.length === 1 ? "test" : "tests"}`;
@@ -465,18 +469,22 @@ function CatalogList({
     />
   ) : undefined;
 
-  const overlays = peekEntry ? (
-    <TestPeek
-      access={access}
-      entry={peekEntry}
-      filters={filters}
-      onClose={closePeek}
-      onPrevious={onPrevious}
-      onNext={onNext}
-      hasNavigation={peekIndex >= 0 && pageRows.length > 1}
-      onAccessChange={onAccessChange}
-    />
-  ) : undefined;
+  const overlays = (
+    <OverlayPresence value={peekEntry ? { entry: peekEntry, hasNavigation: peekIndex >= 0 && pageRows.length > 1 } : null}>
+      {(active) => (
+        <TestPeek
+          access={access}
+          entry={active.entry}
+          filters={filters}
+          onClose={closePeek}
+          onPrevious={onPrevious}
+          onNext={onNext}
+          hasNavigation={active.hasNavigation}
+          onAccessChange={onAccessChange}
+        />
+      )}
+    </OverlayPresence>
+  );
 
   return (
     <Page

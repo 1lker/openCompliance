@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+use super::rule_support;
 use super::rules::{
     COLLECTOR_VERSION, HOSTS_SCOPE, Host, Inputs, Outcome, SENSOR_UPDATE_POLICIES_SCOPE, SOURCE,
     SensorUpdatePolicy, SourceError, coverage_reason, latest_by_id, rebuilt_coverage,
@@ -23,7 +24,7 @@ use crate::connector_contract::{
     CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState, Observation,
     Outcome as ContractOutcome, Provider, RuleIdentity, Target,
     catalog::{CatalogRule, RuleVersion},
-    portable::{self, Judge, Judged},
+    portable::{Judge, Judged},
 };
 
 pub const RULE_ID: &str = "crowdstrike-falcon-sensor-uninstall-protection";
@@ -855,29 +856,12 @@ pub fn result(
         .with_judged(judged.clone())
     };
 
-    let whole = keeping(listed.len());
-    if listed.is_empty() || portable::fits(workspace, &whole) {
-        return whole;
-    }
-    let (mut fitting, mut over) = (0, listed.len());
-    while over - fitting > 1 {
-        let middle = fitting + (over - fitting) / 2;
-        if portable::fits(workspace, &keeping(middle)) {
-            fitting = middle;
-        } else {
-            over = middle;
-        }
-    }
-    keeping(fitting)
+    rule_support::fitting_result(workspace, listed.len(), keeping)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        io::Write,
-        sync::{Arc, Mutex},
-        time::Duration as StdDuration,
-    };
+    use std::time::Duration as StdDuration;
 
     use axum::http::StatusCode;
     use serde_json::{Value, json};
@@ -898,6 +882,7 @@ mod tests {
         },
         test_settings::Settings,
     };
+    use crate::{connector_contract::portable, crowdstrike_falcon::test_support::CapturedLogs};
 
     const WORKSPACE: &str = "northwind";
     const FAST_BACKOFF: StdDuration = StdDuration::from_millis(1);
@@ -2107,32 +2092,12 @@ mod tests {
         );
     }
 
-    #[derive(Clone, Default)]
-    struct Captured(Arc<Mutex<Vec<u8>>>);
-
-    impl Write for Captured {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(bytes);
-            Ok(bytes.len())
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
     #[tokio::test]
     async fn no_api_secrets_bearer_tokens_or_maintenance_tokens_leak_to_logs_receipts_or_checks() {
         const MAINT_TOKEN: &str = "falcon-maint-token-9d4e7f12";
         const UNINSTALL_TOKEN: &str = "falcon-uninstall-token-6a1b8c34";
 
-        let captured = Captured::default();
-        let writer = captured.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::TRACE)
-            .with_writer(move || writer.clone())
-            .finish();
-        let _guard = tracing::subscriber::set_default(subscriber);
+        let (captured, _guard) = CapturedLogs::start();
 
         let fake = FakeFalcon::start().await;
         fake.serve_extra_endpoints_empty();
@@ -2221,7 +2186,7 @@ mod tests {
         let bundle_json = serde_json::to_string(&bundle).unwrap();
         let check_debug = format!("{check:?}");
         let assessment_debug = format!("{assessment:?}");
-        let logs = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
+        let logs = captured.text();
 
         for forbidden in [CLIENT_SECRET, ACCESS_TOKEN, MAINT_TOKEN, UNINSTALL_TOKEN] {
             assert!(!receipt_json.contains(forbidden), "receipt leaked secret");

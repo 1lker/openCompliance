@@ -43,11 +43,15 @@ export function RetentionRulesTab({
   access,
   overview,
   isFetching,
+  recentlySavedRowId,
+  onRecentlySavedEnd,
   onConfigure,
 }: {
   access: WorkspaceAccess;
   overview: RetentionOverviewResponse;
   isFetching: boolean;
+  recentlySavedRowId?: string | number | null;
+  onRecentlySavedEnd?: () => void;
   onConfigure: (rule: RetentionRuleSummary) => void;
 }) {
   const configuredCount = overview.rules.filter((rule) => rule.retentionDays !== null).length;
@@ -199,6 +203,8 @@ export function RetentionRulesTab({
           verticalAlign="top"
           columns={columns}
           narrowColumns={narrowColumns}
+          recentlySavedRowId={recentlySavedRowId}
+          onRecentlySavedEnd={onRecentlySavedEnd}
         />
       </Region>
     </>

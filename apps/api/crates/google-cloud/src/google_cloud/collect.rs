@@ -701,14 +701,15 @@ async fn collect_cloud_functions_detail(
 
     let mut backing_services = Vec::new();
     let mut fallback_region_services: HashMap<String, Listing> = HashMap::new();
+    let mut seen_backing = BTreeSet::new();
     for function in &cloud_functions_v2.items {
         if !is_http_function_v2(function) || !is_gen2_function(function) {
             continue;
         }
         let raw_fn_name = function["name"].as_str().unwrap_or_default();
-        let fn_name = valid_nested_resource(raw_fn_name, project, &["locations", "functions"])
-            .unwrap_or(raw_fn_name)
-            .to_owned();
+        let valid_fn_name =
+            valid_nested_resource(raw_fn_name, project, &["locations", "functions"]);
+        let fn_name = valid_fn_name.unwrap_or(raw_fn_name).to_owned();
         let raw_svc = function["serviceConfig"]["service"]
             .as_str()
             .unwrap_or_default();
@@ -722,6 +723,20 @@ async fn collect_cloud_functions_detail(
             });
             continue;
         };
+        // The listing can return the same function more than once, across overlapping pages or
+        // under its project ID and its project number. Read a backing service once for each
+        // function that names it, so a second read that fails never sits beside a first that
+        // succeeded. A repeat that names a different service is still read, and a repeat whose
+        // service is missing, malformed or in another project is recorded above, so the test
+        // sees every backing service the listing named.
+        if let Some(name) = valid_fn_name
+            && !seen_backing.insert((
+                project.relative_resource_path(name).unwrap_or(name),
+                project.relative_resource_path(svc_name).unwrap_or(svc_name),
+            ))
+        {
+            continue;
+        }
         let cached_service = cloud_run.services.items.iter().find(|svc| {
             svc["name"]
                 .as_str()

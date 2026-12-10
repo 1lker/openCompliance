@@ -1,18 +1,19 @@
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useState } from "react";
+import { useState, type RefObject } from "react";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { normalizePolicyDraft, normalizePolicyReason, type PolicyChange, type PolicyDraft, type PolicyRevision } from "./transport";
 
 type Errors = { title?: string; content?: string; changeClass?: string; reason?: string };
 
-export default function PolicyDraftForm({ initial, busy, error, onSave, onCancel }: {
+export default function PolicyDraftForm({ initial, busy, error, onSave, onCancel, returnFocusFallbackRef }: {
   initial?: PolicyRevision;
   busy: boolean;
   error: string;
   onSave: (draft: PolicyDraft, change?: PolicyChange) => void;
   onCancel: () => void;
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
 }) {
   const [title, setTitle] = useState(initial?.title ?? "");
   const [content, setContent] = useState(initial?.content ?? "");
@@ -48,6 +49,7 @@ export default function PolicyDraftForm({ initial, busy, error, onSave, onCancel
     <FormDrawer title={initial ? "New draft revision" : "New policy"} size="wide"
       subtitle={initial ? `Saves revision ${initial.revision + 1} of this policy` : "Saves revision 1 as a draft"}
       submitLabel="Save draft" isSubmitting={busy} error={error} disabledReason={disabledReason} onSubmit={submit} onClose={onCancel}
+      returnFocusFallbackRef={returnFocusFallbackRef}
       isDirty={title !== (initial?.title ?? "") || content !== (initial?.content ?? "") || changeClass !== undefined || reason !== ""}>
       <TextInput label="Policy title" value={title} isDisabled={busy}
         onChange={(value) => { setTitle(value); setErrors((current) => ({ ...current, title: undefined })); }}

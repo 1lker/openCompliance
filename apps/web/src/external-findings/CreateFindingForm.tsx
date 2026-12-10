@@ -75,7 +75,7 @@ export function CreateFindingForm({
     <FormDrawer
       isOpen={isOpen}
       title="New finding"
-      subtitle="Assigns a scoped finding to an external tester and remediation owner."
+      size="wide"
       onClose={onCancel}
       onSubmit={handleSubmit}
       submitLabel="Create finding"

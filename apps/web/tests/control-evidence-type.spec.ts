@@ -311,6 +311,7 @@ test("asks one evidence question whose follow-up fields belong to the chosen typ
   await expect(interval).toHaveCount(0);
   const save = form.getByRole("button", { name: "Save revision" });
   await save.click();
+  await expect(form).toHaveCount(0);
   await expect(notifications(page).getByText("Control revision saved.")).toBeVisible();
   expect(submissions[0]).toMatchObject({ expectedRevision: 1, evidenceCadence: "continuous_automated" });
   expect(submissions[0]?.automatedRule).toBeUndefined();

@@ -302,6 +302,7 @@ export function RepositoryDecisionDrawer({
       isOpen
       title="Decide repository"
       subtitle={`Saves your scope decision for ${repoFullName(repository)}. It is recorded in Activity.`}
+      size="wide"
       submitLabel={submitLabel}
       isSubmitting={busy}
       isDirty={isDirty}
@@ -466,6 +467,7 @@ export function RetrospectiveApprovalDrawer({
       isOpen={isOpen}
       title="Record retrospective approval"
       subtitle="Stamps an independent retrospective approval server-side in UTC and records it in Activity."
+      size="wide"
       submitLabel="Record approval"
       isSubmitting={busy}
       isDirty={isDirty}

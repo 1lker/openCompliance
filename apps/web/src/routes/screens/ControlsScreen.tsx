@@ -4,6 +4,7 @@ import FocusedControl, { parseControlsRoute } from "../../controls/FocusedContro
 import FocusedEvidenceRequest from "../../controls/FocusedEvidenceRequest";
 import StarterControlsDrawer from "../../starter-controls/StarterControlsDrawer";
 import { useStarterFlow } from "../../starter-controls/useStarterFlow";
+import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { useShellActions, useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
@@ -38,11 +39,13 @@ export default function ControlsScreen() {
           onNavigateSearch={onNavigateSearch}
           onAccessChange={onAccessChange}
         />
-        {starter.openOn !== undefined && (
-          <StarterControlsDrawer key={sessionKey} access={access} search={search} openOn={starter.openOn}
-            onClose={({ created }) => { starter.close(); if (created) setAdditions((count) => count + 1); }}
-            onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
-        )}
+        <OverlayPresence key={sessionKey} value={starter.openOn ?? null}>
+          {(openOn) => (
+            <StarterControlsDrawer access={access} search={search} openOn={openOn}
+              onClose={({ created }) => { starter.close(); if (created) setAdditions((count) => count + 1); }}
+              onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+          )}
+        </OverlayPresence>
       </>
     );
   }

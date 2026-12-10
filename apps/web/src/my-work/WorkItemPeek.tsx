@@ -22,6 +22,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
@@ -401,147 +402,174 @@ export default function WorkItemPeek({
     [rows, access],
   );
 
+  const remediationTask = actionItem?.kind === "remediation_task" ? actionItem : null;
+  const evidenceRequest = useMemo(
+    () => (actionItem?.kind === "evidence_request" && actionItem.parentId
+      ? { id: actionItem.id, parentId: actionItem.parentId }
+      : null),
+    [actionItem],
+  );
+
   // Transient form-drawer actions (`Upload evidence`, `RemediationTaskDrawer`) replace any open peek (DESIGN.md §1.6).
-  if (actionItem) {
-    if (actionItem.kind === "remediation_task") {
-      return (
-        <RemediationTaskDrawer
-          access={access}
-          taskId={actionItem.id}
-          originLabel={originLabel}
-          onClose={onCloseAction}
-          onAccessError={onAccessError}
-          onFixed={(message) => {
-            onCloseAction();
-            onMutated(message, false);
-          }}
-        />
-      );
+  const activePeek = useMemo(() => {
+    if (actionItem || !peekKey || !ready) return null;
+    const peekItem = rows.find((row) => workItemPeekKey(row) === peekKey);
+    if (!peekItem || !isPeekableWorkItem(peekItem, access)) {
+      return { kind: "unavailable" as const, hasItem: Boolean(peekItem) };
     }
-    if (actionItem.kind === "evidence_request" && actionItem.parentId) {
-      return (
-        <RequestSubmissionDrawer
-          access={access}
-          controlId={actionItem.parentId}
-          requestId={actionItem.id}
-          onClose={onCloseAction}
-          onAccessError={onAccessError}
-          onSubmitted={(message) => {
-            onCloseAction();
-            onMutated(message, true);
-          }}
-        />
-      );
-    }
-    return null;
-  }
-
-  if (!peekKey || !ready) return null;
-
-  const peekItem = rows.find((row) => workItemPeekKey(row) === peekKey);
-  if (!peekItem || !isPeekableWorkItem(peekItem, access)) {
-    return (
-      <PeekPanel title="Item unavailable" isOpen onClose={onClosePeek}>
-        <Banner
-          status="warning"
-          role="alert"
-          title={peekItem ? "Open this item directly from your queue." : "This item is no longer in your queue."}
-        />
-      </PeekPanel>
-    );
-  }
-
-  const focusKey = workItemPeekKey(peekItem);
-  const stepIndex = steppableRows.findIndex((row) => row.rowKey === peekItem.rowKey);
-  const previousItem = stepIndex > 0 ? steppableRows[stepIndex - 1] : undefined;
-  const nextItem = stepIndex >= 0 && stepIndex < steppableRows.length - 1 ? steppableRows[stepIndex + 1] : undefined;
-  const hasNavigation = stepIndex >= 0 && steppableRows.length > 1;
-  const onPrevious = previousItem ? () => onStepPeek(workItemPeekKey(previousItem)) : undefined;
-  const onNext = nextItem ? () => onStepPeek(workItemPeekKey(nextItem)) : undefined;
-  const openHref = workRowHref(peekItem, peekItem.group, access);
-
-  if (
-    peekItem.kind === "control_review"
-    || peekItem.kind === "control_owner"
-    || peekItem.kind === "setup_evidence"
-  ) {
-    const controlId = peekItem.kind === "setup_evidence" ? peekItem.parentId : peekItem.id;
-    if (controlId) {
-      return (
-        <ControlWorkItemPeek
-          access={access}
-          controlId={controlId}
-          revision={peekItem.revision ?? undefined}
-          originLabel={originLabel}
-          focusKey={focusKey}
-          onPrevious={onPrevious}
-          onNext={onNext}
-          hasNavigation={hasNavigation}
-          onClose={onClosePeek}
-          onAccessError={onAccessError}
-        />
-      );
-    }
-  }
-
-  if (
-    (peekItem.kind === "failed_check"
-      || peekItem.kind === "insufficient_evidence"
-      || peekItem.kind === "exception_decision"
-      || peekItem.kind === "expired_exception"
-      || peekItem.kind === "review_follow_up")
-    && peekItem.checkId
-  ) {
-    return (
-      <CheckPeek
-        access={access}
-        checkId={peekItem.checkId}
-        openHref={openHref}
-        fallbackTitle={peekItem.title}
-        fallbackSubtitle={peekItem.detail
-          ? checkSubjectText({ repository: peekItem.detail, selfReported: peekItem.selfReported })
-          : undefined}
-        originLabel={originLabel}
-        focusKey={focusKey}
-        onPrevious={onPrevious}
-        onNext={onNext}
-        hasNavigation={hasNavigation}
-        onClose={onClosePeek}
-      />
-    );
-  }
-
-  if (peekItem.kind === "evidence_request" && peekItem.parentId) {
-    return (
-      <EvidenceRequestPeek
-        key={focusKey}
-        access={access}
-        item={peekItem}
-        controlId={peekItem.parentId}
-        openHref={openHref}
-        originLabel={originLabel}
-        focusKey={focusKey}
-        onPrevious={onPrevious}
-        onNext={onNext}
-        hasNavigation={hasNavigation}
-        onClose={onClosePeek}
-        onAccessError={onAccessError}
-        onMutated={onMutated}
-      />
-    );
-  }
+    const focusKey = workItemPeekKey(peekItem);
+    const stepIndex = steppableRows.findIndex((row) => row.rowKey === peekItem.rowKey);
+    const previousItem = stepIndex > 0 ? steppableRows[stepIndex - 1] : undefined;
+    const nextItem = stepIndex >= 0 && stepIndex < steppableRows.length - 1 ? steppableRows[stepIndex + 1] : undefined;
+    const hasNavigation = stepIndex >= 0 && steppableRows.length > 1;
+    const openHref = workRowHref(peekItem, peekItem.group, access);
+    return {
+      kind: "item" as const,
+      peekItem,
+      focusKey,
+      previousKey: previousItem ? workItemPeekKey(previousItem) : undefined,
+      nextKey: nextItem ? workItemPeekKey(nextItem) : undefined,
+      hasNavigation,
+      openHref,
+    };
+  }, [access, actionItem, peekKey, ready, rows, steppableRows]);
 
   return (
-    <WorkItemSummaryPeek
-      item={peekItem}
-      asOf={asOf}
-      openHref={openHref}
-      originLabel={originLabel}
-      focusKey={focusKey}
-      onPrevious={onPrevious}
-      onNext={onNext}
-      hasNavigation={hasNavigation}
-      onClose={onClosePeek}
-    />
+    <>
+      <OverlayPresence value={remediationTask}>
+        {(activeItem) => (
+          <RemediationTaskDrawer
+            access={access}
+            taskId={activeItem.id}
+            originLabel={originLabel}
+            onClose={onCloseAction}
+            onAccessError={onAccessError}
+            onFixed={(message) => {
+              onCloseAction();
+              onMutated(message, false);
+            }}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={evidenceRequest}>
+        {(activeItem) => (
+          <RequestSubmissionDrawer
+            access={access}
+            controlId={activeItem.parentId}
+            requestId={activeItem.id}
+            onClose={onCloseAction}
+            onAccessError={onAccessError}
+            onSubmitted={(message) => {
+              onCloseAction();
+              onMutated(message, true);
+            }}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={activePeek}>
+        {(active) => {
+          if (active.kind === "unavailable") {
+            return (
+              <PeekPanel title="Item unavailable" isOpen onClose={onClosePeek}>
+                <Banner
+                  status="warning"
+                  role="alert"
+                  title={active.hasItem ? "Open this item directly from your queue." : "This item is no longer in your queue."}
+                />
+              </PeekPanel>
+            );
+          }
+
+          const { peekItem, focusKey, previousKey, nextKey, hasNavigation, openHref } = active;
+          const onPrevious = previousKey ? () => onStepPeek(previousKey) : undefined;
+          const onNext = nextKey ? () => onStepPeek(nextKey) : undefined;
+
+          if (
+            peekItem.kind === "control_review"
+            || peekItem.kind === "control_owner"
+            || peekItem.kind === "setup_evidence"
+          ) {
+            const controlId = peekItem.kind === "setup_evidence" ? peekItem.parentId : peekItem.id;
+            if (controlId) {
+              return (
+                <ControlWorkItemPeek
+                  access={access}
+                  controlId={controlId}
+                  revision={peekItem.revision ?? undefined}
+                  originLabel={originLabel}
+                  focusKey={focusKey}
+                  onPrevious={onPrevious}
+                  onNext={onNext}
+                  hasNavigation={hasNavigation}
+                  onClose={onClosePeek}
+                  onAccessError={onAccessError}
+                />
+              );
+            }
+          }
+
+          if (
+            (peekItem.kind === "failed_check"
+              || peekItem.kind === "insufficient_evidence"
+              || peekItem.kind === "exception_decision"
+              || peekItem.kind === "expired_exception"
+              || peekItem.kind === "review_follow_up")
+            && peekItem.checkId
+          ) {
+            return (
+              <CheckPeek
+                access={access}
+                checkId={peekItem.checkId}
+                openHref={openHref}
+                fallbackTitle={peekItem.title}
+                fallbackSubtitle={peekItem.detail
+                  ? checkSubjectText({ repository: peekItem.detail, selfReported: peekItem.selfReported })
+                  : undefined}
+                originLabel={originLabel}
+                focusKey={focusKey}
+                onPrevious={onPrevious}
+                onNext={onNext}
+                hasNavigation={hasNavigation}
+                onClose={onClosePeek}
+              />
+            );
+          }
+
+          if (peekItem.kind === "evidence_request" && peekItem.parentId) {
+            return (
+              <EvidenceRequestPeek
+                key={focusKey}
+                access={access}
+                item={peekItem}
+                controlId={peekItem.parentId}
+                openHref={openHref}
+                originLabel={originLabel}
+                focusKey={focusKey}
+                onPrevious={onPrevious}
+                onNext={onNext}
+                hasNavigation={hasNavigation}
+                onClose={onClosePeek}
+                onAccessError={onAccessError}
+                onMutated={onMutated}
+              />
+            );
+          }
+
+          return (
+            <WorkItemSummaryPeek
+              item={peekItem}
+              asOf={asOf}
+              openHref={openHref}
+              originLabel={originLabel}
+              focusKey={focusKey}
+              onPrevious={onPrevious}
+              onNext={onNext}
+              hasNavigation={hasNavigation}
+              onClose={onClosePeek}
+            />
+          );
+        }}
+      </OverlayPresence>
+    </>
   );
 }

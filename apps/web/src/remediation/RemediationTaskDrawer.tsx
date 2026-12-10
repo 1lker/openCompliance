@@ -29,6 +29,7 @@ import { ContentStack, Facts, InlineRow, MachineText, Rows, TightStack } from ".
 import { OriginScope } from "../ui/layout/OriginScope";
 import { Mark } from "../ui/marks/Mark";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -643,7 +644,7 @@ export default function RemediationTaskDrawer({
           </>
         )}
       </FormDrawer>
-      {sendBackOpen && maySendBack && (
+      <OverlayPresence value={sendBackOpen && maySendBack}>
         <SendBackFixDialog
           taskTitle={task.title}
           busy={sendingBack}
@@ -651,7 +652,7 @@ export default function RemediationTaskDrawer({
           onSubmit={sendBack}
           onClose={closeSendBack}
         />
-      )}
+      </OverlayPresence>
     </>
   );
 }

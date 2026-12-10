@@ -18,11 +18,17 @@ export const CONNECTOR_RETURNS = {
   },
 } as const;
 
-export type ConnectorReturn = (typeof CONNECTOR_RETURNS)[keyof typeof CONNECTOR_RETURNS];
+export type ConnectorReturnView = keyof typeof CONNECTOR_RETURNS;
+export type ConnectorReturn = (typeof CONNECTOR_RETURNS)[ConnectorReturnView];
+
+/** Whether `view` is a connector screen the server redirects refused completions back to. */
+export function isConnectorReturnView(view: string): view is ConnectorReturnView {
+  return Object.hasOwn(CONNECTOR_RETURNS, view);
+}
 
 /** The connector a view is the screen of, when the server sends refused completions back to it. */
 export function connectorReturn(view: string): ConnectorReturn | undefined {
-  return Object.hasOwn(CONNECTOR_RETURNS, view) ? CONNECTOR_RETURNS[view as keyof typeof CONNECTOR_RETURNS] : undefined;
+  return isConnectorReturnView(view) ? CONNECTOR_RETURNS[view] : undefined;
 }
 
 /** The connector whose completion was refused because the session ended, when `search` says so for `view`. */
@@ -51,9 +57,9 @@ export function sessionEndedMessage({ name }: ConnectorReturn): string {
   return `Your session ended before ${name} was connected. Connect again`;
 }
 
-/** What a member whose role may not connect reads, on the screen that role has, and who to ask. */
+/** What a member without workspace administration reads when a connector refused their completion. */
 export function roleNotAllowedMessage({ name }: ConnectorReturn): string {
-  return `${name} was not connected: only an operator can connect it. Ask an operator`;
+  return `${name} was not connected. Only an administrator of this workspace can connect it`;
 }
 
 /** The same, as the sentence a denied screen carries. */

@@ -755,6 +755,90 @@ async fn pre_pr_format_version_1_package_with_policy_rosters_not_available_verif
     );
 }
 
+#[tokio::test]
+async fn legacy_signed_package_with_report_recorded_by_active_still_verifies() {
+    let secret = SigningSecret::derive(&[9; SHA256_OUTPUT_LEN]);
+    let key = test_key(&secret, "northwind");
+    let fp = fingerprint(&key.public_key);
+    let legacy_handoff_json = json!({
+        "formatVersion": 1,
+        "checks": [],
+        "reports": [
+            {
+                "id": "report-1",
+                "findingId": "finding-1",
+                "revisionNumber": 1,
+                "recordedByMemberId": "tester-active",
+                "assessedOn": "2026-01-10",
+                "recordedAt": "2026-01-10T12:00:00Z",
+                "documentReference": "fixture-1.pdf",
+                "documentDigest": format!("sha256:{}", "a".repeat(64)),
+                "summary": "Synthetic report recorded by an active member",
+                "outcome": "finding_confirmed",
+                "recordedBy": {
+                    "id": "tester-active",
+                    "displayName": "Samira Patel",
+                    "active": true
+                }
+            },
+            {
+                "id": "report-2",
+                "findingId": "finding-1",
+                "revisionNumber": 2,
+                "recordedByMemberId": "tester-former",
+                "assessedOn": "2026-01-15",
+                "recordedAt": "2026-01-15T12:00:00Z",
+                "documentReference": "fixture-2.pdf",
+                "documentDigest": format!("sha256:{}", "b".repeat(64)),
+                "summary": "Synthetic report recorded by a former member",
+                "outcome": "still_open",
+                "recordedBy": {
+                    "id": "tester-former",
+                    "displayName": "Jordan Rivera",
+                    "active": false
+                }
+            }
+        ]
+    });
+    let legacy_handoff = serde_json::to_vec(&legacy_handoff_json).unwrap();
+    let bytes = package(&key, &secret, &legacy_handoff).await;
+
+    let report = check(&bytes, Some(&fp));
+    assert!(report.passed(), "{}", report.render());
+    assert!(report.origin_checked, "{}", report.render());
+
+    let active_recorder = legacy_handoff_json["reports"][0]["recordedBy"].clone();
+    assert_eq!(
+        serde_json::from_value::<crate::people::PersonRef>(active_recorder).unwrap(),
+        crate::people::PersonRef {
+            id: "tester-active".to_owned(),
+            display_name: "Samira Patel".to_owned(),
+            active: Some(true),
+        }
+    );
+    let former_recorder = legacy_handoff_json["reports"][1]["recordedBy"].clone();
+    assert_eq!(
+        serde_json::from_value::<crate::people::PersonRef>(former_recorder).unwrap(),
+        crate::people::PersonRef {
+            id: "tester-former".to_owned(),
+            display_name: "Jordan Rivera".to_owned(),
+            active: Some(false),
+        }
+    );
+    let current_recorder = json!({
+        "id": "tester-active",
+        "displayName": "Samira Patel"
+    });
+    assert_eq!(
+        serde_json::from_value::<crate::people::PersonRef>(current_recorder).unwrap(),
+        crate::people::PersonRef {
+            id: "tester-active".to_owned(),
+            display_name: "Samira Patel".to_owned(),
+            active: None,
+        }
+    );
+}
+
 async fn signed_redacted_package() -> (Vec<u8>, String, ActiveKey, SigningSecret, String) {
     let directory = tempfile::tempdir().unwrap();
     let store =

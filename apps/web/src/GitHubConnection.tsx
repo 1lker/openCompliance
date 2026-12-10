@@ -33,6 +33,7 @@ import { DateText } from "./ui/DateText";
 import { useActionToast } from "./ui/feedback";
 import { Actions, ContentStack, Facts, Page, PageHeaderMenu, Region } from "./ui/layout";
 import { ConfirmDialog } from "./ui/overlay/Dialogs";
+import { OverlayPresence } from "./ui/overlay/OverlayPresence";
 import { WorkspacePending } from "./WorkspaceFeedback";
 import { viewDescription, views } from "./workspace-nav";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
@@ -334,7 +335,7 @@ function ConfiguredView({
 
   const overlays = (
     <>
-      {confirmingDisconnect && (
+      <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title="Disconnect GitHub?"
@@ -344,7 +345,7 @@ function ConfiguredView({
           error={disconnectError || undefined}
           onConfirm={() => void disconnect()}
         />
-      )}
+      </OverlayPresence>
       <GitHubRepositoryDecisionOverlay
         scope={connection}
         repositories={repositories}

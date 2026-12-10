@@ -140,13 +140,23 @@ export default function ControlEvidencePeriods({
           narrowColumns={STACKED_COLUMNS}
         />
       )}
-      {state.kind === "ready" && state.nextBefore !== null && (
-        <TightStack>
-          {paging === "error" && <Banner status="error" role="alert" title="Older periods could not be loaded. Try again." />}
-          <Actions>
-            <Button label="Load older periods" variant="secondary" isLoading={paging === "loading"} onClick={() => void loadOlder()} />
-          </Actions>
-        </TightStack>
+      {state.kind === "ready" && state.nextBefore !== null && paging === "error" && (
+        <Banner
+          status="error"
+          role="alert"
+          title="Older periods could not be loaded."
+          endContent={<Button label="Retry" variant="secondary" onClick={() => void loadOlder()} />}
+        />
+      )}
+      {state.kind === "ready" && state.nextBefore !== null && paging !== "error" && (
+        <Actions>
+          <Button
+            label="Load older periods"
+            variant="secondary"
+            isLoading={paging === "loading"}
+            onClick={() => void loadOlder()}
+          />
+        </Actions>
       )}
     </Region>
   );

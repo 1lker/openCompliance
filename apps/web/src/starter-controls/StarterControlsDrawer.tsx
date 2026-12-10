@@ -27,6 +27,7 @@ import { useActionToast } from "../ui/feedback";
 import { Actions, ContentStack, InlineRow, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
@@ -601,11 +602,13 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
         )}
         {mode === "starter" ? starterContent : importContent}
       </FormDrawer>
-      {confirming && (
-        <ActivateFrameworksDialog names={confirming} isBusy={activate.isPending}
-          error={activate.isError && !isScopeFailure(activate.error) ? "Could not activate every framework. Nothing else was changed." : undefined}
-          onConfirm={activateChosen} onCancel={() => { setConfirming(undefined); activate.reset(); }} />
-      )}
+      <OverlayPresence value={confirming ?? null}>
+        {(activeNames) => (
+          <ActivateFrameworksDialog names={activeNames} isBusy={activate.isPending}
+            error={activate.isError && !isScopeFailure(activate.error) ? "Could not activate every framework. Nothing else was changed." : undefined}
+            onConfirm={activateChosen} onCancel={() => { setConfirming(undefined); activate.reset(); }} />
+        )}
+      </OverlayPresence>
     </>
   );
 }

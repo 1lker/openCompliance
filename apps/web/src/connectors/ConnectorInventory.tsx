@@ -12,6 +12,7 @@ import { useIsCompact, useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, DividerRows, InlineRow, Page, Region } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { views } from "../workspace-nav";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import ConnectorDrawer, { type DrawerTask } from "./ConnectorDrawer";
@@ -179,25 +180,29 @@ export default function ConnectorInventory({ access, onAccessChange }: {
 
   const overlays = (
     <>
-      {task && (task.kind === "scope" || task.kind === "rotate") && (
-        <ConnectorDrawer task={task.kind} connector={task.connector} busy={vm.busy} error={task.error}
-          onClose={() => setTask(undefined)}
-          onScope={(resources) => void save(() => vm.changeScope(task.connector.provider, resources), "Scope saved.")}
-          onRotate={(reference) => void save(() => vm.rotate(task.connector.provider, reference),
-            "Secret reference rotated. The next run uses it.")} />
-      )}
-      {task?.kind === "disconnect" && (
-        <ConfirmDialog
-          onClose={() => setTask(undefined)}
-          title={`Disconnect ${providerDisplay[task.connector.provider].label}?`}
-          description={disconnectDescription(task.connector.provider)}
-          actionLabel="Disconnect"
-          isBusy={vm.busy}
-          error={task.error || undefined}
-          onConfirm={() => void save(() => vm.setConnected(task.connector.provider, false),
-            `${providerDisplay[task.connector.provider].label} is disconnected.`)}
-        />
-      )}
+      <OverlayPresence value={task && (task.kind === "scope" || task.kind === "rotate") ? task : null}>
+        {(activeTask) => (
+          <ConnectorDrawer task={activeTask.kind} connector={activeTask.connector} busy={vm.busy} error={activeTask.error}
+            onClose={() => setTask(undefined)}
+            onScope={(resources) => void save(() => vm.changeScope(activeTask.connector.provider, resources), "Scope saved.")}
+            onRotate={(reference) => void save(() => vm.rotate(activeTask.connector.provider, reference),
+              "Secret reference rotated. The next run uses it.")} />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={task?.kind === "disconnect" ? task : null}>
+        {(activeTask) => (
+          <ConfirmDialog
+            onClose={() => setTask(undefined)}
+            title={`Disconnect ${providerDisplay[activeTask.connector.provider].label}?`}
+            description={disconnectDescription(activeTask.connector.provider)}
+            actionLabel="Disconnect"
+            isBusy={vm.busy}
+            error={activeTask.error || undefined}
+            onConfirm={() => void save(() => vm.setConnected(activeTask.connector.provider, false),
+              `${providerDisplay[activeTask.connector.provider].label} is disconnected.`)}
+          />
+        )}
+      </OverlayPresence>
     </>
   );
 

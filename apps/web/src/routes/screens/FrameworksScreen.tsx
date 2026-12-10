@@ -7,6 +7,7 @@ import { isScopeFailure } from "../../framework-packs/useFrameworkPacks";
 import { ApiError } from "../../shared/apiError";
 import StarterControlsDrawer from "../../starter-controls/StarterControlsDrawer";
 import { useStarterFlow } from "../../starter-controls/useStarterFlow";
+import { focusAfterClosingModals, OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { useShellActions, useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
@@ -62,10 +63,11 @@ export default function FrameworksScreen() {
   useLayoutEffect(() => {
     if (pendingFocus.current === "import" && !packImportOpen) {
       pendingFocus.current = undefined;
-      document.getElementById(IMPORT_PACK_BUTTON_ID)?.focus();
-    } else if (pendingFocus.current === "starter" && starter.openOn === undefined) {
+      return focusAfterClosingModals(() => document.getElementById(IMPORT_PACK_BUTTON_ID));
+    }
+    if (pendingFocus.current === "starter" && starter.openOn === undefined) {
       pendingFocus.current = undefined;
-      document.getElementById(ADD_STARTER_CONTROLS_BUTTON_ID)?.focus();
+      return focusAfterClosingModals(() => document.getElementById(ADD_STARTER_CONTROLS_BUTTON_ID));
     }
   }, [packImportOpen, starter.openOn]);
 
@@ -82,8 +84,8 @@ export default function FrameworksScreen() {
     <>
       <FrameworkPacks key={sessionKey} access={access} search={search} additions={additions} onNavigateSearch={onNavigateSearch}
         onAccessChange={onAccessChange} onAddStarter={starter.open} />
-      {packImportOpen && (
-        <ImportPackDrawer key={sessionKey} access={access} isOpen
+      <OverlayPresence key={`import-${sessionKey}`} value={packImportOpen}>
+        <ImportPackDrawer access={access} isOpen
           onClose={() => {
             pendingFocus.current = "import";
             setPackImportOpen(false);
@@ -93,19 +95,21 @@ export default function FrameworksScreen() {
             onNavigateSearch(packSearch(pack));
           }}
           onScopeFailure={onScopeFailure} />
-      )}
-      {starter.openOn !== undefined && (
-        <StarterControlsDrawer key={sessionKey} access={access} search={search} openOn={starter.openOn}
-          onClose={({ created }) => {
-            if (starterOpenedFromHeader.current) {
-              starterOpenedFromHeader.current = false;
-              pendingFocus.current = "starter";
-            }
-            starter.close();
-            if (created) setAdditions((count) => count + 1);
-          }}
-          onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
-      )}
+      </OverlayPresence>
+      <OverlayPresence key={`starter-${sessionKey}`} value={starter.openOn ?? null}>
+        {(openOn) => (
+          <StarterControlsDrawer access={access} search={search} openOn={openOn}
+            onClose={({ created }) => {
+              if (starterOpenedFromHeader.current) {
+                starterOpenedFromHeader.current = false;
+                pendingFocus.current = "starter";
+              }
+              starter.close();
+              if (created) setAdditions((count) => count + 1);
+            }}
+            onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+        )}
+      </OverlayPresence>
     </>
   );
 }
