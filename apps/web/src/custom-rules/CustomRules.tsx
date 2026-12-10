@@ -136,7 +136,7 @@ export default function CustomRules({ access, catalog, onAccessChange }: {
       </Region>
     );
   }
-  if (access.role === "reviewer" && !catalog.searching && page?.total === 0) return null;
+  if (access.role === "reviewer" && catalog.unfiltered && page?.total === 0 && !catalog.failure) return null;
 
   async function define(input: NewCustomRule) {
     const signal = lifetime.current?.signal;
@@ -233,7 +233,7 @@ export default function CustomRules({ access, catalog, onAccessChange }: {
         <Banner status="warning" role="status" title="Could not refresh custom rules." endContent={retry} />
       )}
       {!page ? (
-        catalog.failure
+        catalog.failure && !catalog.isFetching
           ? <Banner status="error" role="alert" title="Could not load custom rules." endContent={retry} />
           : <RegionSkeleton label="Loading custom rules" rows={3} />
       ) : page.rules.length === 0 && catalog.page === 1 ? (

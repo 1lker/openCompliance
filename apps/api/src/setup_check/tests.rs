@@ -465,10 +465,6 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
                 "11111111-1111-1111-1111-111111111111",
             ),
             (
-                "OPEN_COMPLIANCE_ENTRA_ACCOUNTS",
-                "33333333-3333-3333-3333-333333333333",
-            ),
-            (
                 "OPEN_COMPLIANCE_ENTRA_CLIENT_ID",
                 "22222222-2222-2222-2222-222222222222",
             ),
@@ -786,6 +782,82 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
     {
         assert!(!serialized.contains(line));
     }
+
+    // Retired OPEN_COMPLIANCE_ENTRA_ACCOUNTS surfaces as a warning only to the owning workspace,
+    // and a standalone global setting stays skipped in workspace-scoped setup checks.
+    let retired_entries = |owner: Option<&str>| {
+        let mut entries: Vec<(String, String)> = vec![(
+            "OPEN_COMPLIANCE_ENTRA_ACCOUNTS".to_owned(),
+            "not-a-guid-setup-check-token".to_owned(),
+        )];
+        if let Some(owner) = owner {
+            entries.extend([
+                (
+                    "OPEN_COMPLIANCE_ENTRA_WORKSPACE".to_owned(),
+                    owner.to_owned(),
+                ),
+                (
+                    "OPEN_COMPLIANCE_ENTRA_TENANT_ID".to_owned(),
+                    "11111111-1111-1111-1111-111111111111".to_owned(),
+                ),
+                (
+                    "OPEN_COMPLIANCE_ENTRA_CLIENT_ID".to_owned(),
+                    "22222222-2222-2222-2222-222222222222".to_owned(),
+                ),
+                (
+                    "OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE".to_owned(),
+                    entra_file.to_str().unwrap().to_owned(),
+                ),
+            ]);
+        }
+        move |key: &str| {
+            entries
+                .iter()
+                .find_map(|(name, value)| (name == key).then(|| value.clone()))
+        }
+    };
+    let mut own_retired = configured_target(&workspace);
+    own_retired.entra = live::entra::load_with(&policy, true, retired_entries(Some(&workspace)));
+    let Ok(with_retired) = serve(&own_retired).await else {
+        panic!("the operator reads the setup check with retired Entra accounts setting");
+    };
+    let retired_json = serde_json::to_value(&with_retired).unwrap();
+    assert_eq!(
+        status_of(&retired_json, "entra_connection"),
+        ("warning", "retired_accounts_setting")
+    );
+    assert!(
+        !retired_json
+            .to_string()
+            .contains("not-a-guid-setup-check-token")
+    );
+
+    let mut other_retired = configured_target(&other_workspace);
+    other_retired.entra =
+        live::entra::load_with(&policy, true, retired_entries(Some(&other_workspace)));
+    let Ok(with_other_retired) = serve(&other_retired).await else {
+        panic!("the operator reads the setup check when another workspace sets retired accounts");
+    };
+    assert_eq!(
+        status_of(
+            &serde_json::to_value(&with_other_retired).unwrap(),
+            "entra_connection"
+        ),
+        ("skipped", "not_enabled")
+    );
+
+    let mut standalone_retired = configured_target(&other_workspace);
+    standalone_retired.entra = live::entra::load_with(&policy, true, retired_entries(None));
+    let Ok(with_standalone_retired) = serve(&standalone_retired).await else {
+        panic!("the operator reads the setup check with standalone retired Entra accounts");
+    };
+    assert_eq!(
+        status_of(
+            &serde_json::to_value(&with_standalone_retired).unwrap(),
+            "entra_connection"
+        ),
+        ("skipped", "not_enabled")
+    );
 }
 
 #[tokio::test]
@@ -2051,4 +2123,141 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
         "personal_api_key_rejected hint must not claim read/write access: {hint}"
     );
     assert!(!pak_json.to_string().contains(personal_key_secret));
+
+    // 4. Linear OAuth client_credentials mode: reports oauth_configured for own workspace only,
+    // stays identical to disabled for another workspace, fails with client_secret_unreadable when
+    // blank, and never leaks the client secret or other workspace ID.
+    let linear_oauth_file = directory.path().join("linear-client-secret");
+    let linear_oauth_secret = "linear-setup-check-oauth-client-secret-sentinel";
+    std::fs::write(&linear_oauth_file, format!("{linear_oauth_secret}\n")).unwrap();
+    let oauth_target_for = |target_workspace: &str| {
+        let entries = [
+            ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", target_workspace),
+            (
+                "OPEN_COMPLIANCE_LINEAR_ORGANIZATION",
+                crate::linear::test_support::ORGANIZATION,
+            ),
+            (
+                "OPEN_COMPLIANCE_LINEAR_CLIENT_ID",
+                crate::linear::test_support::CLIENT_ID,
+            ),
+            (
+                "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
+                linear_oauth_file.to_str().unwrap(),
+            ),
+        ];
+        Target {
+            origin: ORIGIN.to_owned(),
+            public_demo: false,
+            oidc: Setup::Disabled,
+            github: Setup::Disabled,
+            google: Setup::Disabled,
+            google_cloud: Setup::Disabled,
+            aws: Ok(None),
+            prowler_workspace: Setup::Disabled,
+            azure: Setup::Disabled,
+            entra: ConnectorSetup::Disabled,
+            okta: ConnectorSetup::Disabled,
+            rippling: ConnectorSetup::Disabled,
+            jumpcloud: ConnectorSetup::Disabled,
+            supabase: ConnectorSetup::Disabled,
+            vercel: ConnectorSetup::Disabled,
+            cloudflare: ConnectorSetup::Disabled,
+            netlify: ConnectorSetup::Disabled,
+            heroku: ConnectorSetup::Disabled,
+            render: ConnectorSetup::Disabled,
+            digitalocean: ConnectorSetup::Disabled,
+            mongodb_atlas: ConnectorSetup::Disabled,
+            intune: ConnectorSetup::Disabled,
+            jamf_pro: ConnectorSetup::Disabled,
+            kandji: ConnectorSetup::Disabled,
+            azure_devops: ConnectorSetup::Disabled,
+            bitbucket: ConnectorSetup::Disabled,
+            gitlab: ConnectorSetup::Disabled,
+            crowdstrike_falcon: ConnectorSetup::Disabled,
+            microsoft_defender_endpoint: ConnectorSetup::Disabled,
+            datadog: ConnectorSetup::Disabled,
+            knowbe4: ConnectorSetup::Disabled,
+            onepassword: ConnectorSetup::Disabled,
+            pagerduty: ConnectorSetup::Disabled,
+            bamboohr: ConnectorSetup::Disabled,
+            deel: ConnectorSetup::Disabled,
+            jira: ConnectorSetup::Disabled,
+            linear: live::linear::load_with(&policy, true, |key| {
+                entries
+                    .iter()
+                    .find_map(|(name, value)| (*name == key).then(|| (*value).to_owned()))
+            }),
+            evidence_directory: None,
+            thresholds: Thresholds::from_environment(),
+        }
+    };
+    let linear_connection_probe = |report: &SetupCheck| {
+        serde_json::to_value(
+            report
+                .probes
+                .iter()
+                .find(|probe| probe.id == ProbeId::LinearConnection)
+                .unwrap(),
+        )
+        .unwrap()
+    };
+
+    let other_oauth_target = oauth_target_for(&other_workspace);
+    let Ok(with_other_oauth) = serve(&other_oauth_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    assert_eq!(
+        linear_connection_probe(&with_other_oauth),
+        linear_connection_probe(&without)
+    );
+    assert!(
+        !with_other_oauth
+            .probes
+            .iter()
+            .any(|probe| probe.id == ProbeId::LinearWorkspace)
+    );
+    let other_oauth_serialized = serde_json::to_value(&with_other_oauth).unwrap().to_string();
+    assert!(!other_oauth_serialized.contains(&other_workspace));
+    assert!(!other_oauth_serialized.contains(linear_oauth_secret));
+
+    let oauth_target = oauth_target_for(&workspace);
+    let Ok(with_oauth) = serve(&oauth_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    let oauth_json = serde_json::to_value(&with_oauth).unwrap();
+    assert_eq!(
+        status_of(&oauth_json, "linear_connection"),
+        ("ok", "oauth_configured")
+    );
+    assert_eq!(
+        status_of(&oauth_json, "linear_workspace"),
+        ("ok", "workspace_exists")
+    );
+    assert!(!oauth_json.to_string().contains(linear_oauth_secret));
+
+    std::fs::write(&linear_oauth_file, "   \n").unwrap();
+    let Ok(with_blank_oauth) = serve(&oauth_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    let blank_oauth_json = serde_json::to_value(&with_blank_oauth).unwrap();
+    assert_eq!(
+        status_of(&blank_oauth_json, "linear_connection"),
+        ("failed", "client_secret_unreadable")
+    );
+    assert!(!blank_oauth_json.to_string().contains(linear_oauth_secret));
+
+    let Ok(with_other_blank_oauth) = serve(&other_oauth_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    assert_eq!(
+        linear_connection_probe(&with_other_blank_oauth),
+        linear_connection_probe(&without)
+    );
+    assert!(
+        !with_other_blank_oauth
+            .probes
+            .iter()
+            .any(|probe| probe.id == ProbeId::LinearWorkspace)
+    );
 }

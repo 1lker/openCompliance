@@ -4,7 +4,8 @@
 
 use std::{collections::BTreeSet, fmt, time::Duration};
 
-use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
+use chrono::{DateTime, Utc};
+use open_compliance_connectors::http::retry_after_header;
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Deserializer};
@@ -30,7 +31,7 @@ pub const TOKEN_PATH: &str = "/api/v1/oauth/token";
 /// Source: <https://developer.jamf.com/jamf-pro/reference/get_v4-computers-inventory>
 /// Versioned availability (v11.30.0+):
 /// <https://developer.jamf.com/jamf-pro/v11.30.0/reference/get_v4-computers-inventory>
-pub const INVENTORY_PATH: &str = "/api/v4/computers-inventory";
+pub(crate) const INVENTORY_PATH: &str = "/api/v4/computers-inventory";
 
 /// Default page size from the Jamf Pro API v4 computers-inventory reference.
 /// Source: <https://developer.jamf.com/jamf-pro/reference/get_v4-computers-inventory>
@@ -38,7 +39,7 @@ pub const PAGE_SIZE: u64 = 100;
 
 /// Sections requested from `GET /api/v4/computers-inventory`. Recovery key endpoints are never
 /// called and no password or recovery key field is deserialized.
-pub const INVENTORY_SECTIONS: [&str; 6] = [
+pub(crate) const INVENTORY_SECTIONS: [&str; 6] = [
     "GENERAL",
     "DISK_ENCRYPTION",
     "USER_AND_LOCATION",
@@ -48,7 +49,7 @@ pub const INVENTORY_SECTIONS: [&str; 6] = [
 ];
 
 /// Stable sort order for paginated computer inventory reads.
-pub const INVENTORY_SORT: &str = "id:asc";
+pub(crate) const INVENTORY_SORT: &str = "id:asc";
 
 /// The Jamf Pro API client secret. Its value never prints.
 pub struct ClientSecret(String);
@@ -313,31 +314,6 @@ impl RawComputer {
     }
 }
 
-/// How long a `Retry-After` header asks to wait: delay-seconds or an HTTP-date (RFC 9110).
-pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
-    let value = value.trim();
-    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return value.parse::<u64>().ok().map(Duration::from_secs);
-    }
-    let at = http_date(value, now)?;
-    Some((at - now).to_std().unwrap_or(Duration::ZERO))
-}
-
-fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
-        return Some(at.and_utc());
-    }
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
-        return Some(at.and_utc());
-    }
-    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
-    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
-    if year > now.year() + 50 {
-        year -= 100;
-    }
-    at.with_year(year).map(|at| at.and_utc())
-}
-
 /// One Jamf Pro server's API client. Uses sequential pagination (1 connection, well within Jamf's
 /// scalability guidance of at most 5 concurrent connections) spaced by measured response time.
 pub struct JamfPro {
@@ -518,11 +494,7 @@ impl JamfPro {
                     if retries > BACKOFF_DOUBLINGS {
                         return Err(SourceError::RateLimited);
                     }
-                    let wait = response
-                        .headers()
-                        .get(header::RETRY_AFTER)
-                        .and_then(|value| value.to_str().ok())
-                        .and_then(|value| retry_after(value, Utc::now()))
+                    let wait = retry_after_header(response.headers(), Utc::now())
                         .filter(|wait| !wait.is_zero())
                         .unwrap_or_else(|| self.backoff_unit.saturating_mul(2u32.pow(retries)));
                     if wait >= deadline.saturating_duration_since(Instant::now()) {

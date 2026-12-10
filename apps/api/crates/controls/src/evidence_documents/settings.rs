@@ -5,7 +5,10 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use super::file_type;
-use crate::{config::setting, evidence_store::MAX_OBJECT_BYTES};
+use crate::{
+    config::{invalid_setting, setting},
+    evidence_store::MAX_OBJECT_BYTES,
+};
 
 pub(crate) const MAX_BYTES_SETTING: &str = "OPEN_COMPLIANCE_DOCUMENT_MAX_BYTES";
 pub(crate) const CONTENT_TYPES_SETTING: &str = "OPEN_COMPLIANCE_DOCUMENT_CONTENT_TYPES";
@@ -72,9 +75,10 @@ pub fn configure() -> io::Result<DocumentLimits> {
             .ok()
             .filter(|bytes| (1..=MAX_OBJECT_BYTES).contains(bytes))
             .ok_or_else(|| {
-                io::Error::other(format!(
-                    "{MAX_BYTES_SETTING} must be a byte count from 1 to {MAX_OBJECT_BYTES}"
-                ))
+                invalid_setting(
+                    MAX_BYTES_SETTING,
+                    &format!("must be a byte count from 1 to {MAX_OBJECT_BYTES}"),
+                )
             })?,
     };
     let content_types = match setting(CONTENT_TYPES_SETTING) {
@@ -86,10 +90,10 @@ pub fn configure() -> io::Result<DocumentLimits> {
                 .collect();
             if !types.iter().all(|item| verifiable(item)) {
                 let supported: Vec<&str> = file_type::verifiable_types().collect();
-                return Err(io::Error::other(format!(
-                    "{CONTENT_TYPES_SETTING} must list media types from: {}",
-                    supported.join(", ")
-                )));
+                return Err(invalid_setting(
+                    CONTENT_TYPES_SETTING,
+                    &format!("must list media types from: {}", supported.join(", ")),
+                ));
             }
             types
         }

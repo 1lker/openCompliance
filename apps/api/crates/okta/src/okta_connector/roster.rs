@@ -16,40 +16,25 @@ use super::{
     collect::valid_okta_id,
     rules::{Account, Exclusion},
 };
-use crate::people::{PersonRef, person_sql};
+use crate::{
+    admin_roster::{self, TimedStore},
+    people::{PersonRef, person_sql},
+};
+
+pub use crate::admin_roster::Decision;
 
 /// The Activity event of a roster decision.
 pub(crate) const CHANGED: &str = "okta_roster_changed";
 
 /// The roster and the exclusions as one run reads them.
-#[derive(Debug, Default)]
-pub struct Decisions {
-    expected: Vec<String>,
-    pub exclusions: Vec<Exclusion>,
-}
+pub type Decisions = admin_roster::Decisions<Exclusion>;
 
-impl Decisions {
-    pub fn expected(&self) -> Vec<String> {
-        self.expected.clone()
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn new(expected: &[&str], exclusions: Vec<Exclusion>) -> Self {
-        Self {
-            expected: expected.iter().map(|id| (*id).to_owned()).collect(),
-            exclusions,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[allow(dead_code)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "text", rename_all = "snake_case")]
 #[schema(as = OktaRosterDecision)]
-pub enum Decision {
-    /// The account belongs in the roster: the check evaluates it.
+enum OktaRosterDecisionSchema {
     Expected,
-    /// The account holds an admin role outside the roster, accepted until the expiry.
     Excluded,
 }
 
@@ -59,6 +44,7 @@ pub enum Decision {
 #[schema(as = OktaRosterEntry)]
 pub struct Entry {
     pub user_id: String,
+    #[schema(value_type = OktaRosterDecisionSchema)]
     pub decision: Decision,
     #[schema(required = true)]
     pub reason: Option<String>,
@@ -89,21 +75,7 @@ pub async fn read(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Decisions, sqlx::Error> {
-    let mut decisions = Decisions::default();
-    for entry in entries(connection, workspace).await? {
-        match (entry.decision, entry.reason, entry.expires_on) {
-            (Decision::Expected, _, _) => decisions.expected.push(entry.user_id),
-            (Decision::Excluded, Some(reason), Some(expires_on)) => {
-                decisions.exclusions.push(Exclusion {
-                    user_id: entry.user_id,
-                    reason,
-                    expires_on,
-                });
-            }
-            (Decision::Excluded, _, _) => {}
-        }
-    }
-    Ok(decisions)
+    TimedStore::Okta.read(connection, workspace).await
 }
 
 /// Records one decision, replacing the account's current entry in `okta_admin_roster` and
@@ -117,41 +89,11 @@ pub async fn decide(
     reason: Option<&str>,
     expires_on: Option<NaiveDate>,
 ) -> Result<i64, sqlx::Error> {
-    let reason = reason.map(str::trim).filter(|reason| !reason.is_empty());
-    let decided_at: DateTime<Utc> = sqlx::query_scalar(
-        "INSERT INTO okta_admin_roster
-             (workspace_id, user_id, decision, reason, expires_on, decided_by_member_id)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT (workspace_id, user_id) DO UPDATE SET
-             decision = EXCLUDED.decision, reason = EXCLUDED.reason,
-             expires_on = EXCLUDED.expires_on,
-             decided_by_member_id = EXCLUDED.decided_by_member_id,
-             decided_at = statement_timestamp()
-         RETURNING decided_at",
-    )
-    .bind(workspace)
-    .bind(user_id)
-    .bind(decision)
-    .bind(reason)
-    .bind(expires_on)
-    .bind(member)
-    .fetch_one(&mut *connection)
-    .await?;
-    sqlx::query_scalar(
-        "INSERT INTO okta_roster_decisions
-             (workspace_id, user_id, decision, reason, expires_on, decided_by_member_id, decided_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         RETURNING id",
-    )
-    .bind(workspace)
-    .bind(user_id)
-    .bind(decision)
-    .bind(reason)
-    .bind(expires_on)
-    .bind(member)
-    .bind(decided_at)
-    .fetch_one(connection)
-    .await
+    TimedStore::Okta
+        .decide(
+            connection, workspace, member, user_id, decision, reason, expires_on,
+        )
+        .await
 }
 
 /// Removes the account's current entry and keeps the removal decision; `None` when the account
@@ -163,31 +105,9 @@ pub async fn remove(
     user_id: &str,
     reason: Option<&str>,
 ) -> Result<Option<i64>, sqlx::Error> {
-    let reason = reason.map(str::trim).filter(|reason| !reason.is_empty());
-    let removed =
-        sqlx::query("DELETE FROM okta_admin_roster WHERE workspace_id = $1 AND user_id = $2")
-            .bind(workspace)
-            .bind(user_id)
-            .execute(&mut *connection)
-            .await?
-            .rows_affected()
-            == 1;
-    if !removed {
-        return Ok(None);
-    }
-    sqlx::query_scalar(
-        "INSERT INTO okta_roster_decisions
-             (workspace_id, user_id, decision, reason, expires_on, decided_by_member_id)
-         VALUES ($1, $2, 'removed', $3, NULL, $4)
-         RETURNING id",
-    )
-    .bind(workspace)
-    .bind(user_id)
-    .bind(reason)
-    .bind(member)
-    .fetch_one(connection)
-    .await
-    .map(Some)
+    TimedStore::Okta
+        .remove(connection, workspace, member, user_id, reason)
+        .await
 }
 
 fn normalized_accounts(accounts: &[Account]) -> (Vec<String>, Vec<Option<String>>) {

@@ -14,8 +14,8 @@ use sqlx::{Postgres, Transaction, types::Json as Stored};
 use utoipa::ToSchema;
 
 use super::{
-    Config, Failure, PROVIDER, RunTrigger,
-    rules::{self, Assessment, Outcome, Parameters, Receipt, SourceError},
+    AuthMode, Config, Failure, PROVIDER, RunTrigger,
+    rules::{self, AccessParameters, Assessment, Outcome, Parameters, Receipt, SourceError},
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -77,6 +77,19 @@ pub struct Scope {
     granted: Option<bool>,
 }
 
+/// Result of the separate Linear access-request approval check recorded during one run.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = LinearAccessRequestRun)]
+pub struct AccessRequestRun {
+    outcome: Outcome,
+    /// Contract check ID for `linear.access-request-approvals`; null only on legacy runs stored
+    /// before separate access-request checks existed.
+    #[schema(required = true)]
+    check_id: Option<String>,
+    assessment: Assessment,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = LinearRun)]
@@ -91,6 +104,10 @@ pub struct Run {
     failure: Option<Failure>,
     check_id: String,
     assessment: Assessment,
+    /// Result of the separate access-request approval check (`linear.access-request-approvals`),
+    /// or null on legacy runs stored before separate access-request checks existed.
+    #[schema(required = true)]
+    access_requests: Option<AccessRequestRun>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -103,6 +120,13 @@ pub struct Connection {
     /// Canonical lowercase Linear organization `urlKey` slug; null while unconfigured.
     #[schema(required = true)]
     organization: Option<String>,
+    /// Server-side authentication mode (`token_file` or `oauth_app`); null while unconfigured.
+    #[schema(required = true)]
+    auth_mode: Option<AuthMode>,
+    /// Static display hint describing the authentication mode; never a raw host filesystem path
+    /// or secret value.
+    #[schema(required = true)]
+    credential_source: Option<&'static str>,
     health: HealthState,
     /// True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused.
     disconnected: bool,
@@ -116,8 +140,12 @@ pub struct Connection {
     /// Whether a run currently holds the schedule lease.
     running: bool,
     scopes: Vec<Scope>,
-    /// Current operator parameters resolved from the test's settings; null where unset.
+    /// Current operator parameters resolved from the change-approval test's settings; null where
+    /// unset.
     parameters: Parameters,
+    /// Current operator parameters resolved from the access-request approval test's settings; null
+    /// where unset.
+    access_request_parameters: AccessParameters,
     #[schema(required = true)]
     latest_run: Option<Run>,
 }
@@ -154,25 +182,39 @@ fn unread_scopes() -> Vec<Scope> {
 
 fn scope_statuses(receipt: &Receipt, failure: Option<Failure>) -> Vec<Scope> {
     let mut scopes = unread_scopes();
-    if failure.is_some() || !receipt.inputs.queried {
+    let inputs_list: Vec<&rules::Inputs> = std::iter::once(&receipt.inputs)
+        .chain(
+            receipt
+                .access_requests
+                .as_ref()
+                .map(|access| &access.inputs),
+        )
+        .collect();
+    if failure.is_some() || !inputs_list.iter().any(|inputs| inputs.queried) {
         return scopes;
     }
 
-    let missing_read = receipt
-        .inputs
-        .missing_scopes
-        .iter()
-        .any(|scope| scope == rules::READ_SCOPE);
+    let missing_read = inputs_list.iter().any(|inputs| {
+        inputs
+            .missing_scopes
+            .iter()
+            .any(|scope| scope == rules::READ_SCOPE)
+    });
+    let scope_denied_without_missing_teams = inputs_list.iter().any(|inputs| {
+        inputs.queried
+            && inputs.listing_error == Some(SourceError::ScopeDenied)
+            && inputs.missing_teams.is_empty()
+    });
+    let proven_read = inputs_list.iter().any(|inputs| {
+        inputs.queried
+            && (inputs.listing_error.is_none()
+                || !inputs.tickets.is_empty()
+                || !inputs.missing_teams.is_empty())
+    });
 
-    scopes[0].granted = if missing_read
-        || (receipt.inputs.listing_error == Some(SourceError::ScopeDenied)
-            && receipt.inputs.missing_teams.is_empty())
-    {
+    scopes[0].granted = if missing_read || scope_denied_without_missing_teams {
         Some(false)
-    } else if receipt.inputs.listing_error.is_none()
-        || !receipt.inputs.tickets.is_empty()
-        || !receipt.inputs.missing_teams.is_empty()
-    {
+    } else if proven_read {
         Some(true)
     } else {
         None
@@ -193,12 +235,13 @@ async fn latest_receipt(
         DateTime<Utc>,
         Option<String>,
         String,
+        Option<String>,
         Stored<Receipt>,
     )>,
     sqlx::Error,
 > {
     sqlx::query_as(
-        "SELECT trigger, started_at, finished_at, failure, check_id, receipt
+        "SELECT trigger, started_at, finished_at, failure, check_id, access_request_check_id, receipt
          FROM linear_runs
          WHERE workspace_id = $1 AND organization = $2
          ORDER BY id DESC LIMIT 1",
@@ -219,6 +262,8 @@ async fn read_connection(
             access: member,
             configured: false,
             organization: None,
+            auth_mode: None,
+            credential_source: None,
             health: HealthState::NotConfigured,
             disconnected: false,
             schedule: None,
@@ -226,6 +271,7 @@ async fn read_connection(
             running: false,
             scopes: unread_scopes(),
             parameters: Parameters::default(),
+            access_request_parameters: AccessParameters::default(),
             latest_run: None,
         });
     };
@@ -255,14 +301,29 @@ async fn read_connection(
         == CollectionState::Disconnected;
     let settings = test_settings::resolve(tx, &workspace, &rules::PARAMETERS).await?;
     let parameters = Parameters::from_settings(&settings);
+    let access_settings = test_settings::resolve(tx, &workspace, &rules::ACCESS_PARAMETERS).await?;
+    let access_request_parameters = AccessParameters::from_settings(&access_settings);
     let latest = latest_receipt(tx, &workspace, config.organization()).await?;
     let mut scopes = unread_scopes();
     let latest_run = latest.map(
-        |(trigger, started_at, finished_at, failure, check_id, Stored(receipt))| {
+        |(
+            trigger,
+            started_at,
+            finished_at,
+            failure,
+            check_id,
+            access_request_check_id,
+            Stored(receipt),
+        )| {
             let failure: Option<Failure> = failure.and_then(|failure| {
                 serde_json::from_value(serde_json::Value::String(failure)).ok()
             });
             scopes = scope_statuses(&receipt, failure);
+            let access_requests = receipt.access_requests.map(|access| AccessRequestRun {
+                outcome: access.assessment.outcome,
+                check_id: access_request_check_id,
+                assessment: access.assessment,
+            });
             Run {
                 trigger: if trigger == "manual" {
                     RunTrigger::Manual
@@ -275,6 +336,7 @@ async fn read_connection(
                 failure,
                 check_id,
                 assessment: receipt.assessment,
+                access_requests,
             }
         },
     );
@@ -282,6 +344,8 @@ async fn read_connection(
         access: member,
         configured: true,
         organization: Some(config.organization().to_owned()),
+        auth_mode: Some(config.auth_mode()),
+        credential_source: Some(config.auth_mode().credential_source_hint()),
         health,
         disconnected,
         schedule,
@@ -289,6 +353,7 @@ async fn read_connection(
         running,
         scopes,
         parameters,
+        access_request_parameters,
         latest_run,
     })
 }

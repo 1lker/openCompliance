@@ -107,7 +107,7 @@ function useKeptPage<T>(family: QueryKey, queryKey: QueryKey, read: (signal: Abo
     unavailable: outOfScope,
     notFound,
     withdraw,
-    retry: () => { if (!outOfScope) void query.refetch(); },
+    retry: () => { if (!outOfScope && !query.isFetching) void query.refetch(); },
   };
 }
 
@@ -120,33 +120,81 @@ type SearchedPage = CustomCatalogPage & { search: string };
  */
 export function useCustomCatalog(access: WorkspaceAccess, search: string) {
   const needle = search.trim();
-  const [paging, setPaging] = useState<{ search: string; cursors: string[] }>({ search: "", cursors: [] });
-  if (paging.search !== needle) setPaging({ search: needle, cursors: [] });
-  const cursors = paging.search === needle ? paging.cursors : [];
+  const family = customCatalogKeys.all(access);
+  const scopeId = JSON.stringify(family);
+  const [paging, setPaging] = useState<{ scope: string; search: string; cursors: string[]; searchedBefore: boolean }>({
+    scope: scopeId,
+    search: needle,
+    cursors: [],
+    searchedBefore: needle !== "",
+  });
+  if (paging.scope !== scopeId) {
+    setPaging({ scope: scopeId, search: needle, cursors: [], searchedBefore: needle !== "" });
+  } else if (paging.search !== needle) {
+    setPaging({
+      scope: scopeId,
+      search: needle,
+      cursors: [],
+      searchedBefore: paging.searchedBefore || paging.search !== "" || needle !== "",
+    });
+  }
+  const activePaging = paging.scope === scopeId
+    ? paging
+    : { scope: scopeId, search: needle, cursors: [], searchedBefore: needle !== "" };
+  const cursors = activePaging.search === needle ? activePaging.cursors : [];
   const after = cursors.at(-1) ?? null;
   // No rule's title or identifier is longer than a title may be, so a longer search matches nothing.
   const searchable = codePointLength(needle) <= TITLE_MAX;
-  const page = useKeptPage<SearchedPage>(customCatalogKeys.all(access), customCatalogKeys.page(access, needle, after),
+  const page = useKeptPage<SearchedPage>(family, customCatalogKeys.page(access, needle, after),
     async (signal) => ({ ...(await readCustomCatalog(access, after, needle, signal)), search: needle }), searchable);
-  const nextAfter = page.current?.nextAfter ?? null;
+  const nextAfter = searchable ? (page.current?.nextAfter ?? null) : null;
   // While a page loads the one before it is shown, and its cursor is not the next page's.
   const settled = !page.query.isPlaceholderData;
+  // An earlier non-empty search's page never stands in for a different search or a cleared, uncached search.
+  // The unfiltered catalog (`search === ""`) may stay shown while a search loads or fails, counted as all rules.
+  const staleSearch = searchable && page.data !== undefined && page.data.search !== "" && page.data.search !== needle;
+  const data = !searchable || staleSearch ? undefined : page.data;
+  const unfiltered = data !== undefined && data.search === "";
+  const searched = needle !== "" && (!searchable || data?.search === needle);
+  const isFetching = searchable && !page.unavailable && page.query.isFetching;
+  const searchedBefore = activePaging.searchedBefore || activePaging.search !== "" || needle !== "";
   return {
     ...page,
+    data,
+    loadedAt: data ? page.loadedAt : undefined,
+    current: searchable ? page.current : undefined,
+    failure: searchable ? page.failure : null,
+    isFetching,
     searchable,
     searching: needle !== "",
+    searchedBefore,
+    /** Whether the page actually shown is the unfiltered catalog (`search === ""`). */
+    unfiltered,
     /**
-     * Whether the rules shown answered a search. While another page or search loads, and after it fails, the page
-     * shown is one read before, so it is told by its own search, not by the one typed since.
+     * Whether the rules shown answered the search typed now. A kept page from an earlier search is never
+     * counted as matching a new search, and the unfiltered page stays counted as all rules.
      */
-    searched: (searchable && page.data ? page.data.search : needle) !== "",
+    searched,
     page: cursors.length + 1,
     hasMore: nextAfter !== null,
     /** Moves one page forward or back; ignored while a page loads, so a cursor is never used twice. */
     goTo: (target: number) => {
       if (!settled) return;
-      if (target > cursors.length + 1 && nextAfter) setPaging({ search: needle, cursors: [...cursors, nextAfter] });
-      else if (target < cursors.length + 1) setPaging({ search: needle, cursors: cursors.slice(0, target - 1) });
+      if (target > cursors.length + 1 && nextAfter) {
+        setPaging({
+          scope: scopeId,
+          search: needle,
+          cursors: [...cursors, nextAfter],
+          searchedBefore,
+        });
+      } else if (target < cursors.length + 1) {
+        setPaging({
+          scope: scopeId,
+          search: needle,
+          cursors: cursors.slice(0, target - 1),
+          searchedBefore,
+        });
+      }
     },
     settled,
   };

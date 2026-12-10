@@ -5,8 +5,8 @@ use axum::{
     body::{Body, to_bytes},
     http::{Method, Request, StatusCode, header},
 };
+use open_compliance_core::canonical_json::sha256_prefixed as sha256;
 use serde_json::{Value, json};
-use sha2::{Digest as _, Sha256};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
@@ -233,10 +233,6 @@ impl Fixture {
             Err(_) => 0,
         }
     }
-}
-
-fn sha256(bytes: &[u8]) -> String {
-    format!("sha256:{:x}", Sha256::digest(bytes))
 }
 
 /// What one upload sends besides its token and target.

@@ -4,7 +4,6 @@ import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
-import { Stack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -19,9 +18,8 @@ import {
   type SyntheticEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { useIsNarrow } from "../breakpoints";
-import { Actions } from "../layout/Actions";
 import "../ui.css";
+import { useFocusableScrollRegion } from "../useFocusableScrollRegion";
 import {
   getOverlayPortalContainer,
   OverlayPresenceReset,
@@ -29,6 +27,7 @@ import {
   useRetainedWhileOpen,
   type OverlayPresenceRegistry,
 } from "./OverlayPresence";
+import { OverlayFooterActions } from "./OverlayFooterActions";
 import { useDialogExitTransition } from "./useDialogExitTransition";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 
@@ -214,23 +213,25 @@ export function FormDialog({
     <LayoutFooter hasDivider>
       <VStack gap={2}>
         {retained.disabledReason && <Text type="supporting" role="status">{retained.disabledReason}</Text>}
-        <Actions align="end">
-          {hasCustomFooter ? retained.footer : (
-            <>
+        {hasCustomFooter ? (
+          <OverlayFooterActions>{retained.footer}</OverlayFooterActions>
+        ) : (
+          <OverlayFooterActions
+            cancelAction={
               <Button label={retained.cancelLabel} variant="ghost" isDisabled={isSubmitting || isClosing} onClick={() => close(false)} />
-              {retained.secondaryActions}
-              {retained.hasSubmit && retained.submitLabel && (
-                <Button
-                  type="submit"
-                  label={retained.submitLabel}
-                  variant={retained.submitVariant}
-                  isLoading={isSubmitting}
-                  isDisabled={blocked || isClosing}
-                />
-              )}
-            </>
-          )}
-        </Actions>
+            }
+            secondaryActions={retained.secondaryActions}
+            primaryAction={retained.hasSubmit && retained.submitLabel ? (
+              <Button
+                type="submit"
+                label={retained.submitLabel}
+                variant={retained.submitVariant}
+                isLoading={isSubmitting}
+                isDisabled={blocked || isClosing}
+              />
+            ) : undefined}
+          />
+        )}
       </VStack>
     </LayoutFooter>
   );
@@ -305,7 +306,6 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const titleId = useId();
   const descriptionId = useId();
-  const isNarrow = useIsNarrow();
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
   const { renderedOpen, isClosing, setDialogNode } = useManagedDialog(
     effectiveOpen,
@@ -321,10 +321,8 @@ export function ConfirmDialog({
 
   const cancelButton = (
     <Button
-      key="cancel"
       label={retained.cancelLabel}
       variant="ghost"
-      width={isNarrow ? "100%" : undefined}
       isDisabled={isBusy || isClosing}
       data-autofocus=""
       onClick={() => { if (!isBusy && !isClosing) onClose(); }}
@@ -332,10 +330,8 @@ export function ConfirmDialog({
   );
   const actionButton = (
     <Button
-      key="action"
       label={retained.actionLabel}
       variant={retained.actionVariant ?? "destructive"}
-      width={isNarrow ? "100%" : undefined}
       isLoading={isBusy}
       isDisabled={isClosing}
       onClick={() => { if (!isBusy && !isClosing) onConfirm(); }}
@@ -367,14 +363,7 @@ export function ConfirmDialog({
             )}
             footer={(
               <LayoutFooter>
-                <Stack
-                  direction={isNarrow ? "vertical" : "horizontal"}
-                  gap={2}
-                  hAlign={isNarrow ? "stretch" : "end"}
-                  wrap={isNarrow ? "nowrap" : "wrap"}
-                >
-                  {isNarrow ? [actionButton, cancelButton] : [cancelButton, actionButton]}
-                </Stack>
+                <OverlayFooterActions cancelAction={cancelButton} primaryAction={actionButton} />
               </LayoutFooter>
             )}
           />
@@ -508,6 +497,7 @@ export function InfoDialog({
     presence,
     returnFocusFallbackRef,
   );
+  const { setScrollEl, setBodyEl } = useFocusableScrollRegion(effectiveOpen);
 
   const retained = useRetainedWhileOpen(
     effectiveOpen,
@@ -531,15 +521,15 @@ export function InfoDialog({
               />
             )}
             content={(
-              <LayoutContent>
-                <VStack gap={4}>{retained.children}</VStack>
+              <LayoutContent ref={setScrollEl} className="oc-scroll-region">
+                <VStack ref={setBodyEl} gap={4}>{retained.children}</VStack>
               </LayoutContent>
             )}
             footer={(
               <LayoutFooter hasDivider>
-                <Actions align="end">
+                <OverlayFooterActions>
                   {retained.footer ?? <Button label={retained.closeLabel} variant="secondary" isDisabled={isClosing} onClick={() => close(false)} />}
-                </Actions>
+                </OverlayFooterActions>
               </LayoutFooter>
             )}
           />

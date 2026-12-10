@@ -183,16 +183,6 @@ pub enum RuleOutcome {
 }
 
 impl RuleOutcome {
-    #[allow(dead_code)]
-    pub(crate) fn to_contract(self) -> Outcome {
-        match self {
-            Self::Passed => Outcome::Passed,
-            Self::Failed => Outcome::Failed,
-            Self::InsufficientEvidence => Outcome::InsufficientEvidence,
-            Self::NotApplicable => Outcome::NotApplicable,
-        }
-    }
-
     pub(crate) fn from_contract(outcome: Outcome) -> Self {
         match outcome {
             Outcome::Passed => Self::Passed,

@@ -12,7 +12,8 @@ use std::{
     time::Duration,
 };
 
-use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
+use chrono::Utc;
+use open_compliance_connectors::http::retry_after_header;
 use open_compliance_google_workspace::BACKOFF_DOUBLINGS;
 use reqwest::{Client, StatusCode, header};
 use serde::{Deserialize, Serialize};
@@ -20,14 +21,17 @@ use tokio::time::Instant;
 use url::Url;
 use utoipa::ToSchema;
 
+#[cfg(test)]
+pub(crate) use open_compliance_connectors::http::retry_after;
+
 /// Official PagerDuty REST API v2 US service region origin.
-pub const US_API_ORIGIN: &str = "https://api.pagerduty.com";
+pub(crate) const US_API_ORIGIN: &str = "https://api.pagerduty.com";
 /// Official PagerDuty REST API v2 EU service region origin.
-pub const EU_API_ORIGIN: &str = "https://api.eu.pagerduty.com";
+pub(crate) const EU_API_ORIGIN: &str = "https://api.eu.pagerduty.com";
 /// Official PagerDuty OAuth 2.0 token origin (shared by US and EU regions).
-pub const OAUTH_TOKEN_ORIGIN: &str = "https://identity.pagerduty.com";
+pub(crate) const OAUTH_TOKEN_ORIGIN: &str = "https://identity.pagerduty.com";
 /// OAuth 2.0 token endpoint path.
-pub const OAUTH_TOKEN_PATH: &str = "/oauth/token";
+pub(crate) const OAUTH_TOKEN_PATH: &str = "/oauth/token";
 
 /// Environment variable naming the workspace that owns the PagerDuty connection.
 pub const WORKSPACE: &str = "OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE";
@@ -53,19 +57,19 @@ pub const SETTINGS: [&str; 6] = [
 ];
 
 /// Read-only OAuth scopes defined by the PagerDuty REST API v2 contract.
-pub const SCOPE_SERVICES: &str = "services.read";
-pub const SCOPE_ESCALATION_POLICIES: &str = "escalation_policies.read";
-pub const SCOPE_SCHEDULES: &str = "schedules.read";
-pub const SCOPE_ONCALLS: &str = "oncalls.read";
-pub const SCOPE_USERS: &str = "users.read";
-pub const SCOPE_INCIDENTS: &str = "incidents.read";
-pub const SCOPE_INCIDENT_REVIEWS: &str = "incident_reviews.read";
-pub const SCOPE_AUDIT_RECORDS: &str = "audit_records.read";
+pub(crate) const SCOPE_SERVICES: &str = "services.read";
+pub(crate) const SCOPE_ESCALATION_POLICIES: &str = "escalation_policies.read";
+pub(crate) const SCOPE_SCHEDULES: &str = "schedules.read";
+pub(crate) const SCOPE_ONCALLS: &str = "oncalls.read";
+pub(crate) const SCOPE_USERS: &str = "users.read";
+pub(crate) const SCOPE_INCIDENTS: &str = "incidents.read";
+pub(crate) const SCOPE_INCIDENT_REVIEWS: &str = "incident_reviews.read";
+pub(crate) const SCOPE_AUDIT_RECORDS: &str = "audit_records.read";
 
 /// The six core read-only OAuth scopes requested for service on-call coverage and incident
 /// timings. Plan-gated `incident_reviews.read` and `audit_records.read` are requested in separate
 /// isolated tokens so an account or app without either scope still completes core checks cleanly.
-pub const CORE_OAUTH_SCOPES: [&str; 6] = [
+pub(crate) const CORE_OAUTH_SCOPES: [&str; 6] = [
     SCOPE_SERVICES,
     SCOPE_ESCALATION_POLICIES,
     SCOPE_SCHEDULES,
@@ -233,7 +237,7 @@ pub fn valid_client_id(value: &str) -> bool {
 
 /// Confirms `url` is an exact official HTTPS origin (no userinfo, port, path, query, or fragment)
 /// matching one of `allowed`.
-pub fn is_official_origin(url: &Url, allowed: &[&str]) -> bool {
+pub(crate) fn is_official_origin(url: &Url, allowed: &[&str]) -> bool {
     if url.scheme() != "https"
         || !url.username().is_empty()
         || url.password().is_some()
@@ -249,12 +253,12 @@ pub fn is_official_origin(url: &Url, allowed: &[&str]) -> bool {
 }
 
 /// Canonical origin without trailing slash (for example `https://api.pagerduty.com`).
-pub fn canonical_origin(origin: &Url) -> String {
+pub(crate) fn canonical_origin(origin: &Url) -> String {
     origin.origin().ascii_serialization()
 }
 
 /// Official OAuth 2.0 token origin URL (`https://identity.pagerduty.com`).
-pub fn oauth_token_origin() -> Url {
+pub(crate) fn oauth_token_origin() -> Url {
     Url::parse(OAUTH_TOKEN_ORIGIN).expect("hardcoded PagerDuty OAuth origin is a valid HTTPS URL")
 }
 
@@ -360,39 +364,13 @@ struct TokenErrorBody {
 }
 
 /// Builds the PagerDuty OAuth `scope` form parameter (`as_account-<region>.<subdomain> <scopes>`).
-pub fn build_oauth_scope(region: Region, subdomain: &str, scopes: &[&str]) -> String {
+pub(crate) fn build_oauth_scope(region: Region, subdomain: &str, scopes: &[&str]) -> String {
     let mut parts = Vec::with_capacity(scopes.len() + 1);
     parts.push(region.oauth_account_scope(subdomain));
     for scope in scopes {
         parts.push((*scope).to_owned());
     }
     parts.join(" ")
-}
-
-/// Parses a `Retry-After` header value: delay-seconds or an RFC 9110 HTTP-date. A date already in
-/// the past returns `Some(Duration::ZERO)`. Returns `None` if neither format matches.
-pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
-    let value = value.trim();
-    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return value.parse::<u64>().ok().map(Duration::from_secs);
-    }
-    let at = http_date(value, now)?;
-    Some((at - now).to_std().unwrap_or(Duration::ZERO))
-}
-
-fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
-        return Some(at.and_utc());
-    }
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
-        return Some(at.and_utc());
-    }
-    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
-    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
-    if year > now.year() + 50 {
-        year -= 100;
-    }
-    at.with_year(year).map(|at| at.and_utc())
 }
 
 /// Computes retry sleep duration for HTTP 429 from PagerDuty's `ratelimit-reset` header, standard
@@ -413,11 +391,7 @@ pub(crate) fn wait_for_retry(
     if let Some(wait) = ratelimit_reset {
         return wait;
     }
-    let retry_after_wait = headers
-        .get(header::RETRY_AFTER)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| retry_after(value, Utc::now()))
-        .filter(|wait| !wait.is_zero());
+    let retry_after_wait = retry_after_header(headers, Utc::now()).filter(|wait| !wait.is_zero());
     retry_after_wait.unwrap_or_else(|| backoff_unit.saturating_mul(2u32.saturating_pow(retries)))
 }
 
@@ -463,7 +437,7 @@ fn classify_token_forbidden(bytes: &[u8]) -> TokenFailure {
 
 /// Requests a short-lived Scoped OAuth 2.0 bearer token via `POST /oauth/token`.
 #[allow(clippy::too_many_arguments)]
-pub async fn request_oauth_token(
+pub(crate) async fn request_oauth_token(
     client: &Client,
     token_origin: &Url,
     region: Region,

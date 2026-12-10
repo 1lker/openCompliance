@@ -35,7 +35,7 @@ use self::{
 };
 use crate::{
     access,
-    config::setting,
+    config::{invalid_setting, setting},
     connector_contract::{
         CheckResult, CoverageReason, CoverageState, Provider,
         health::{self, HealthChange, HealthState},
@@ -71,10 +71,6 @@ impl fmt::Debug for Config {
             .field("target", &self.target)
             .finish_non_exhaustive()
     }
-}
-
-fn invalid(key: &str, problem: &str) -> io::Error {
-    io::Error::other(format!("{key} {problem}"))
 }
 
 impl Config {
@@ -121,12 +117,14 @@ impl Config {
         }
         let workspace = read(WORKSPACE)
             .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
-            .ok_or_else(|| invalid(WORKSPACE, "must name the workspace that owns the connector"))?;
+            .ok_or_else(|| {
+                invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
+            })?;
         let target = read(ORG_SLUG)
             .map(|slug| slug.trim().to_owned())
             .filter(|slug| valid_path_segment(slug))
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     ORG_SLUG,
                     "must be a non-empty organization slug of ASCII letters, digits, '-' or '_' (at most 128 characters)",
                 )
@@ -135,7 +133,9 @@ impl Config {
             .map(|file| file.trim().to_owned())
             .filter(|file| !file.is_empty())
             .map(PathBuf::from)
-            .ok_or_else(|| invalid(TOKEN_FILE, "must name the API token file on the server"))?;
+            .ok_or_else(|| {
+                invalid_setting(TOKEN_FILE, "must name the API token file on the server")
+            })?;
         let origin = Url::parse(client::API_ORIGIN).map_err(io::Error::other)?;
         let supabase =
             Supabase::new(origin).map_err(|_| io::Error::other("no HTTPS client for Supabase"))?;

@@ -157,7 +157,7 @@ pub fn valid_supported_release(raw: &str) -> bool {
 /// Date-only (`YYYY-MM-DD`) and year-month (`YYYY-MM`) "through" dates are evaluated inclusively
 /// through the final moment of that UTC day (`23:59:59.999999999Z`):
 /// <https://developers.google.com/workspace/admin/directory/reference/rest/v1/chromeosdevices>.
-pub fn parse_auto_update_expiration(raw: &str) -> Option<DateTime<Utc>> {
+pub(crate) fn parse_auto_update_expiration(raw: &str) -> Option<DateTime<Utc>> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return None;

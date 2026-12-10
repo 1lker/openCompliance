@@ -10,7 +10,10 @@ use crate::{
     jumpcloud_connector::{Config, client::ApiKey},
 };
 
-use super::{ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace};
+use super::{
+    ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace,
+    text_file_parses,
+};
 
 /// Why the deployment's JumpCloud settings were refused before reading the API key file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,11 +101,7 @@ pub(super) async fn probes(
 /// Checks that the API key file is readable and holds a usable JumpCloud API key, without
 /// printing or logging its contents.
 pub(crate) async fn api_key_readable(path: &Path) -> bool {
-    tokio::fs::read_to_string(path)
-        .await
-        .ok()
-        .and_then(|value| ApiKey::parse(&value))
-        .is_some()
+    text_file_parses(path, ApiKey::parse).await
 }
 
 async fn check(config: &Config) -> Probe {

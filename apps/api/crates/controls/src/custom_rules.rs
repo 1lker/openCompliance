@@ -541,10 +541,6 @@ impl PushResult {
     }
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
 const STORED_RESULT: &str = "SELECT result.check_id AS result_id, result.rule_id, result.subject,
             checks.status AS outcome, result.reported_outcome, result.coverage,
             result.coverage_reason, result.observed_at, result.received_at
@@ -623,14 +619,14 @@ pub async fn push(
         .and_then(PushResult::validate)
         .ok_or_else(invalid)?;
     let check_id = format!(
-        "custom-{}",
-        hex(&Sha256::new()
+        "custom-{:x}",
+        Sha256::new()
             .chain_update(token.workspace_id.as_bytes())
             .chain_update([0])
             .chain_update(token.id.to_be_bytes())
             .chain_update([0])
             .chain_update(key.as_bytes())
-            .finalize())
+            .finalize()
     );
     let outcome = settle(input.coverage, input.outcome);
     let created = sqlx::query_scalar::<_, String>(

@@ -1,0 +1,8 @@
+# Reviewed Trivy suppressions for Open Compliance (reviewed 2026-12-10 against commit 80a35bbe0).
+# Only verified false positives and accepted risks are listed; real patchable CVEs remain visible.
+
+# Reason: Accepted risk (A1-11, reviewed 2026-12-10). rsa@0.9.10 is transitive via openidconnect@4.1.0; app performs OIDC ID token public-key signature verification only, not PKCS#1 v1.5 decryption (Marvin Attack not applicable). Track upstream openidconnect migration to rsa >= 0.10.0.
+CVE-2023-49092
+
+# Reason: False positive (A4-02, reviewed 2026-12-10). Affects contrib/minizip (zipOpenNewFileInZip4_6), which Debian Bookworm marks will_not_fix because minizip is not compiled into zlib1g's libz.so.1 and is unused by Open Compliance.
+CVE-2023-45853

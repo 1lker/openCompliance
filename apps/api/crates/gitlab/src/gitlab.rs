@@ -23,7 +23,7 @@ use sqlx::PgPool;
 use self::client::AccessToken;
 use crate::{
     access,
-    config::{Lookup, setting},
+    config::{Lookup, invalid_setting, setting},
     connector_contract::schedule::POLL_INTERVAL,
     secret_file::{self, SecretFileError},
     server_secret::{self, EncryptionSecret, Purpose},
@@ -110,10 +110,6 @@ impl fmt::Debug for Config {
             .field("secure", &self.secure)
             .finish_non_exhaustive()
     }
-}
-
-fn invalid_setting(key: &str, detail: &str) -> io::Error {
-    io::Error::other(format!("{key} {detail}"))
 }
 
 impl Config {

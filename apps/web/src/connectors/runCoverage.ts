@@ -4,7 +4,7 @@ export type RunCoverageState = "complete" | "partial" | "unknown";
 
 /**
  * Whether a connector run read its provider and roster in full, ignoring non-connection-gap
- * `setting_not_set` coverage reasons.
+ * `setting_not_set` and `overlapping_settings` coverage reasons.
  */
 export function hasCompleteCollection(assessment: {
   coverage: RunCoverageState;
@@ -13,7 +13,8 @@ export function hasCompleteCollection(assessment: {
   return assessment.coverage === "complete"
     || (assessment.coverage === "partial"
       && assessment.coverageReasons.length > 0
-      && assessment.coverageReasons.every((reason) => reason === "setting_not_set"));
+      && assessment.coverageReasons.every((reason) =>
+        reason === "setting_not_set" || reason === "overlapping_settings"));
 }
 
 /**
@@ -34,6 +35,28 @@ export function resolveRunUnsetSettings(
   }
   if (missingParameters.length > 0) {
     return missingParameters.map(labelForParameter);
+  }
+  return undefined;
+}
+
+/**
+ * Resolves the human-readable overlapping-setting labels for a run-backed connector test row.
+ * Prefers the matching catalog scope's recorded `overlappingSettings`, falling back to formatting
+ * `overlappingParameters` when the catalog has not caught up or failed to load.
+ */
+export function resolveRunOverlappingSettings(
+  coverageReasons: readonly CoverageReason[],
+  scope: TestScopeState | undefined,
+  scopeMatchesRun: boolean,
+  overlappingParameters: readonly string[],
+  labelForParameter: (name: string) => string,
+): readonly string[] | undefined {
+  if (!coverageReasons.includes("overlapping_settings")) return undefined;
+  if (scopeMatchesRun && scope?.overlappingSettings && scope.overlappingSettings.length > 0) {
+    return scope.overlappingSettings;
+  }
+  if (overlappingParameters.length > 0) {
+    return overlappingParameters.map(labelForParameter);
   }
   return undefined;
 }

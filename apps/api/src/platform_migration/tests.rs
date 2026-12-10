@@ -5,8 +5,8 @@ use axum::{
     body::{Body, to_bytes},
     http::{Method, Request, StatusCode, header},
 };
+use open_compliance_core::canonical_json::{sha256_hex, sha256_prefixed};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Postgres, Transaction, postgres::PgPoolOptions};
 use tower::ServiceExt;
 
@@ -39,14 +39,6 @@ const REV_OUTSIDE_UNTIL_ID: &str = "51000000-0000-4000-8000-000000000007";
 const RA_CC61_ID: &str = "71000000-0000-4000-8000-000000000001";
 const TASK_NODE_ID: &str = "81000000-0000-4000-8000-000000000001";
 const RISK_SCENARIO_ID: &str = "90000000-0000-4000-8000-000000000001";
-
-fn sha256_hex(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
-}
-
-fn sha256_prefixed(bytes: &[u8]) -> String {
-    format!("sha256:{}", sha256_hex(bytes))
-}
 
 async fn db_pool() -> PgPool {
     crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")

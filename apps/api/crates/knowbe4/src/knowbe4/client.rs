@@ -9,7 +9,8 @@ use std::{
     time::Duration,
 };
 
-use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
+use chrono::{DateTime, Utc};
+use open_compliance_connectors::http::retry_after_header;
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Deserializer, de};
@@ -18,6 +19,9 @@ use tokio::{sync::Mutex, time::Instant};
 use url::Url;
 
 use super::rules::{Account, KnowBe4User, SourceError, TrainingCampaign, TrainingEnrollment};
+
+#[cfg(test)]
+pub(crate) use open_compliance_connectors::http::retry_after;
 
 /// Official KnowBe4 Reporting API regional HTTPS origins and their region labels.
 pub const REGION_ORIGINS: [(&str, &str); 5] = [
@@ -303,32 +307,6 @@ where
             .ok()
             .map(|dt| dt.with_timezone(&Utc))
     }))
-}
-
-/// Parses a `Retry-After` header value: delay-seconds or an RFC 9110 HTTP-date. A date already in
-/// the past returns `Some(Duration::ZERO)`. Returns `None` if neither format matches.
-pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
-    let value = value.trim();
-    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return value.parse::<u64>().ok().map(Duration::from_secs);
-    }
-    let at = http_date(value, now)?;
-    Some((at - now).to_std().unwrap_or(Duration::ZERO))
-}
-
-fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
-        return Some(at.and_utc());
-    }
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
-        return Some(at.and_utc());
-    }
-    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
-    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
-    if year > now.year() + 50 {
-        year -= 100;
-    }
-    at.with_year(year).map(|at| at.and_utc())
 }
 
 /// Classifies a KnowBe4 HTTP `403 Forbidden` response body: subscription/plan/tier/licence
@@ -786,10 +764,7 @@ impl KnowBe4 {
     }
 
     fn wait_for_retry(&self, headers: &header::HeaderMap, retries: u32) -> Duration {
-        headers
-            .get(header::RETRY_AFTER)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| retry_after(value, Utc::now()))
+        retry_after_header(headers, Utc::now())
             .filter(|wait| !wait.is_zero())
             .unwrap_or_else(|| self.backoff_unit * 2u32.pow(retries))
     }

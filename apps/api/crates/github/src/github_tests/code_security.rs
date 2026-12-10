@@ -36,7 +36,7 @@ use crate::{
 /// to enable:
 /// - https://docs.github.com/en/rest/code-security/configurations#get-default-code-security-configurations
 /// - https://docs.github.com/en/rest/code-security/configurations#get-code-security-configurations-for-an-organization
-pub const FEATURES: [&str; 5] = [
+pub(crate) const FEATURES: [&str; 5] = [
     "secret_scanning",
     "secret_scanning_push_protection",
     "code_scanning_default_setup",

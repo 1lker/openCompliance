@@ -16,12 +16,13 @@ use utoipa::ToSchema;
 use super::{
     Config, Failure, Trigger,
     collect::valid_okta_id,
-    roster::{self, Decision, Entry},
+    roster::{self, Entry},
     rules::{self, Outcome, Receipt},
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
+    admin_roster::{self, TimedStore},
     connector_contract::{
         Provider,
         health::{self, HealthState},
@@ -29,8 +30,9 @@ use crate::{
     },
     connector_inventory::{self, CollectionState},
     errors,
-    limits::FOLLOW_UP_TEXT_LIMIT,
 };
+
+pub use crate::admin_roster::Change;
 
 /// What each scope lets the check read, as the connection screen and the setup document list it.
 pub const SCOPE_PURPOSES: [(&str, &str); 4] = [
@@ -84,15 +86,13 @@ pub struct Schedule {
 }
 
 /// A roster decision for one account.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, ToSchema)]
+#[allow(dead_code)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = OktaRosterChange)]
-pub enum Change {
-    /// Put the account in the roster.
+enum OktaRosterChangeSchema {
     Expected,
-    /// Accept the account outside the roster until the expiry, with a reason.
     Excluded,
-    /// Take the account out of the roster or end its exclusion.
     Removed,
 }
 
@@ -102,6 +102,7 @@ pub enum Change {
 pub struct RosterRequest {
     workspace_id: String,
     member_id: String,
+    #[schema(value_type = OktaRosterChangeSchema)]
     change: Change,
     /// Required for an exclusion.
     #[serde(default)]
@@ -487,75 +488,27 @@ pub async fn decide(
     if !valid_okta_id(&user_id) {
         return Err(errors::invalid());
     }
-    let reason = payload
-        .reason
-        .as_deref()
-        .map(str::trim)
-        .filter(|reason| !reason.is_empty());
-    if reason.is_some_and(|reason| reason.chars().count() > FOLLOW_UP_TEXT_LIMIT) {
-        return Err(errors::invalid());
-    }
-    let workspace = member.workspace_id.clone();
-    let decision_id = match payload.change {
-        Change::Expected => {
-            if payload.expires_on.is_some() {
-                return Err(errors::invalid());
-            }
-            roster::decide(
-                &mut tx,
-                &workspace,
-                &member.member_id,
-                &user_id,
-                Decision::Expected,
-                reason,
-                None,
-            )
-            .await
-            .map_err(errors::database_input)?
-        }
-        Change::Excluded => {
-            let (Some(reason), Some(expires_on)) = (reason, payload.expires_on) else {
-                return Err(errors::invalid());
-            };
-            let today: NaiveDate =
-                sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
-                    .fetch_one(&mut *tx)
-                    .await
-                    .map_err(errors::database_unavailable)?;
-            if expires_on < today {
-                return Err(errors::invalid());
-            }
-            roster::decide(
-                &mut tx,
-                &workspace,
-                &member.member_id,
-                &user_id,
-                Decision::Excluded,
-                Some(reason),
-                Some(expires_on),
-            )
-            .await
-            .map_err(errors::database_input)?
-        }
-        Change::Removed => {
-            if payload.expires_on.is_some() {
-                return Err(errors::invalid());
-            }
-            roster::remove(&mut tx, &workspace, &member.member_id, &user_id, reason)
-                .await
-                .map_err(errors::database_input)?
-                .ok_or_else(|| errors::conflict(ErrorCode::RosterEntryNotFound))?
-        }
-    };
-    sqlx::query(
-        "INSERT INTO access_events (workspace_id, member_id, kind, audit_item_id)
-         VALUES ($1, $2, $3, $4)",
+    let validated = admin_roster::validate_timed_change(
+        &mut tx,
+        payload.change,
+        payload.reason.as_deref(),
+        payload.expires_on,
+        None,
     )
-    .bind(&workspace)
-    .bind(&member.member_id)
-    .bind(roster::CHANGED)
-    .bind(decision_id.to_string())
-    .execute(&mut *tx)
+    .await?;
+    let workspace = member.workspace_id.clone();
+    let decision_id = TimedStore::Okta
+        .apply(&mut tx, &workspace, &member.member_id, &user_id, validated)
+        .await
+        .map_err(errors::database_input)?
+        .ok_or_else(|| errors::conflict(ErrorCode::RosterEntryNotFound))?;
+    admin_roster::record_decision_event(
+        &mut tx,
+        &workspace,
+        &member.member_id,
+        roster::CHANGED,
+        decision_id,
+    )
     .await
     .map_err(errors::database_unavailable)?;
     let connection = read_connection(&mut tx, Some(&config), member)

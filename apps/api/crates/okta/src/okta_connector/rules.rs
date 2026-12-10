@@ -11,12 +11,16 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::connector_contract::{
-    CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState, Observation,
-    Provider, RuleIdentity, Target,
-    catalog::{CatalogRule, RuleVersion},
-    identity_evidence::{
-        AccountObservation, AccountOutcome, AccountStanding, IdentityEvidence, IdentityReceipt,
+use crate::{
+    admin_roster,
+    connector_contract::{
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
+        Observation, Provider, RuleIdentity, Target,
+        catalog::{CatalogRule, RuleVersion},
+        identity_evidence::{
+            AccountObservation, AccountOutcome, AccountStanding, IdentityEvidence, IdentityReceipt,
+        },
+        rebuilt_coverage,
     },
 };
 
@@ -27,11 +31,11 @@ pub use crate::connector_contract::identity_evidence::{
 /// Lists users and their factors, authenticator enrollments and groups.
 pub const USERS_SCOPE: &str = "okta.users.read";
 /// Lists the users who hold an admin role, and the roles of users and groups.
-pub const ROLES_SCOPE: &str = "okta.roles.read";
+pub(crate) const ROLES_SCOPE: &str = "okta.roles.read";
 /// Lists groups and their members, for roles held through a group.
-pub const GROUPS_SCOPE: &str = "okta.groups.read";
+pub(crate) const GROUPS_SCOPE: &str = "okta.groups.read";
 /// Reads the Admin Console authentication policy and its rules.
-pub const POLICIES_SCOPE: &str = "okta.policies.read";
+pub(crate) const POLICIES_SCOPE: &str = "okta.policies.read";
 /// Every scope the token request asks for; each is read-only.
 pub const SCOPES: [&str; 4] = [USERS_SCOPE, ROLES_SCOPE, GROUPS_SCOPE, POLICIES_SCOPE];
 
@@ -71,7 +75,7 @@ pub(crate) const SUSPENDED: &str = "SUSPENDED";
 const ACTIVE: &str = "ACTIVE";
 /// The factor types that prove possession of a device or key. Okta's other factor types do not
 /// count: a security question (`question`), email, and any type Okta adds that is not listed here.
-pub const POSSESSION_FACTOR_TYPES: [&str; 9] = [
+pub(crate) const POSSESSION_FACTOR_TYPES: [&str; 9] = [
     "push",
     "signed_nonce",
     "token:software:totp",
@@ -84,7 +88,7 @@ pub const POSSESSION_FACTOR_TYPES: [&str; 9] = [
 ];
 /// The factor types that reach the person over the telephone network, SMS and voice call. They
 /// count as enrolled; an account whose only counted factors are these reads `SMS or voice only`.
-pub const TELEPHONE_FACTOR_TYPES: [&str; 2] = ["sms", "call"];
+pub(crate) const TELEPHONE_FACTOR_TYPES: [&str; 2] = ["sms", "call"];
 /// The authenticator type of a phone, which Okta Identity Engine uses for SMS and voice call.
 const PHONE_AUTHENTICATOR_TYPE: &str = "phone";
 /// Authenticator types whose enrollment never counts: a password, a security question and email.
@@ -290,7 +294,29 @@ pub struct Exclusion {
 
 impl Exclusion {
     pub fn in_force(&self, at: DateTime<Utc>) -> bool {
-        at.date_naive() <= self.expires_on
+        admin_roster::is_exclusion_in_force(self.expires_on, at)
+    }
+}
+
+impl admin_roster::ExclusionRecord for Exclusion {
+    fn account_id(&self) -> &str {
+        &self.user_id
+    }
+
+    fn reason(&self) -> &str {
+        &self.reason
+    }
+
+    fn expires_on(&self) -> NaiveDate {
+        self.expires_on
+    }
+
+    fn from_parts(account_id: String, reason: String, expires_on: NaiveDate) -> Self {
+        Self {
+            user_id: account_id,
+            reason,
+            expires_on,
+        }
     }
 }
 
@@ -575,28 +601,17 @@ pub fn assess(inputs: &Inputs) -> Assessment {
     {
         coverage = coverage.and(observed_any, coverage_reason(error));
     }
-    let mut differences = Vec::new();
-    if inputs.administrators.is_some() {
-        differences.extend(
-            found
-                .keys()
-                .filter(|id| !roster.contains(*id) && !exclusions.contains_key(*id))
-                .map(|id| Difference {
-                    user_id: (*id).to_owned(),
-                    kind: DifferenceKind::Unexpected,
-                }),
-        );
-        differences.extend(
-            roster
-                .iter()
-                .filter(|id| !found.contains_key(*id))
-                .map(|id| Difference {
-                    user_id: (*id).to_owned(),
-                    kind: DifferenceKind::Removed,
-                }),
-        );
-        differences.sort_by(|a, b| a.user_id.cmp(&b.user_id));
-    }
+    let differences = if inputs.administrators.is_some() {
+        let active_excluded: BTreeSet<&str> = exclusions.keys().copied().collect();
+        admin_roster::timed_differences(
+            roster.iter().copied(),
+            &active_excluded,
+            found.keys().copied(),
+            true,
+        )
+    } else {
+        Vec::new()
+    };
     if !differences.is_empty() {
         coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
     }
@@ -727,16 +742,6 @@ pub fn assess(inputs: &Inputs) -> Assessment {
     }
 }
 
-fn rebuilt_coverage(assessment: &Assessment) -> Coverage {
-    let observed_any = assessment.coverage == CoverageState::Partial;
-    assessment
-        .coverage_reasons
-        .iter()
-        .fold(Coverage::complete(), |coverage, reason| {
-            coverage.and(observed_any, *reason)
-        })
-}
-
 /// The check the connector contract records for one assessed run.
 pub fn result(inputs: &Inputs, assessment: &Assessment, started_at: DateTime<Utc>) -> CheckResult {
     let finished_at = inputs.observed_at;
@@ -804,7 +809,7 @@ pub fn result(inputs: &Inputs, assessment: &Assessment, started_at: DateTime<Utc
                 started_at,
                 finished_at,
             },
-            coverage: rebuilt_coverage(assessment),
+            coverage: rebuilt_coverage(assessment.coverage, &assessment.coverage_reasons),
         },
         assessment.outcome.contract(),
         facts,
@@ -967,7 +972,7 @@ impl IdentityEvidence for Receipt {
             .collect();
         accounts.sort_by(|a, b| a.account_id.cmp(&b.account_id));
         let mut differences = self.assessment.differences.clone();
-        differences.sort_by(|a, b| a.user_id.cmp(&b.user_id));
+        admin_roster::sort_and_dedup_differences(&mut differences);
         IdentityReceipt {
             provider: Provider::Okta,
             target_id: self.inputs.org.clone(),

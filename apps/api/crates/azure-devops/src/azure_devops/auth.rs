@@ -403,7 +403,7 @@ pub(crate) fn thumbprint(pem: &str) -> Option<String> {
 
 /// Validates at startup or connect time that `pem` carries both a parseable RSA private key and
 /// an X.509 certificate block for `PS256` client assertions.
-pub fn validate_certificate_pem(pem: &str) -> Result<(), AuthError> {
+pub(crate) fn validate_certificate_pem(pem: &str) -> Result<(), AuthError> {
     let key_block = pem_block(pem, "PRIVATE KEY").ok_or(AuthError::Unreadable)?;
     let _ = EncodingKey::from_rsa_pem(key_block.as_bytes()).map_err(|_| AuthError::Unreadable)?;
     let _ = thumbprint(pem).ok_or(AuthError::Unreadable)?;

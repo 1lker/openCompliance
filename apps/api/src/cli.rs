@@ -1,0 +1,297 @@
+//! Command-line dispatch for operator subcommands and server entry point.
+
+mod schedulers;
+mod server;
+
+use std::{
+    env,
+    error::Error,
+    fs::File,
+    io::{self, Write},
+};
+
+use sqlx::PgPool;
+
+use crate::{
+    access::{self, Role},
+    config, connector_contract, control_register, deployment_check, handoff_package,
+    installation_cli, logging, members, openapi, platform_migration, portable_bundle,
+    runtime_config::{database_options, database_pool, required_evidence_store},
+    test_catalog, valid_id,
+};
+
+/// Runs the command the arguments name, or the server when they name none.
+pub async fn run() -> Result<(), Box<dyn Error>> {
+    let arguments: Vec<String> = env::args().skip(1).collect();
+    if arguments == ["check-deployment"] {
+        let report = deployment_check::inspect().await;
+        println!("{}", serde_json::to_string(&report)?);
+        if !report.ready() {
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if arguments == ["check-deployment", "--live"] {
+        let output = deployment_check::inspect_live().await;
+        println!("{}", serde_json::to_string(&output)?);
+        if !output.ready() {
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if arguments == ["healthcheck"] {
+        if !deployment_check::container_health::healthy().await {
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if arguments == ["verify-recovery"] {
+        let report = deployment_check::recovery::inspect().await;
+        println!("{}", serde_json::to_string(&report)?);
+        if !report.ready() {
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if let Some(exit_code) = installation_cli::maybe_run(&arguments).await {
+        if exit_code != 0 {
+            std::process::exit(exit_code);
+        }
+        return Ok(());
+    }
+    if arguments == ["--print-openapi"] {
+        test_catalog::ensure_shipped_valid()?;
+        println!("{}", openapi::format_contract_pretty(openapi::contract()?)?);
+        return Ok(());
+    }
+    if let [command, path] = arguments.as_slice()
+        && command == "verify-bundle"
+    {
+        let file = io::BufReader::new(File::open(path)?);
+        let result = portable_bundle::verify(file)
+            .map_err(|error| io::Error::other(format!("{}: {error}", error.code())))?;
+        println!("{}", serde_json::to_string(&result)?);
+        return Ok(());
+    }
+    if let Some(command) = arguments.first()
+        && command == "verify-handoff"
+    {
+        std::process::exit(handoff_package::verify::command(&arguments[1..]));
+    }
+    if let Some(command) = arguments.first()
+        && command == "fetch-drata-snapshot"
+    {
+        std::process::exit(platform_migration::drata_fetch::run_cli(&arguments[1..]).await);
+    }
+    if let [command, path, digest] = arguments.as_slice()
+        && command == "verify-google-directory"
+    {
+        let result = open_compliance_google_workspace::portable::verify(File::open(path)?, digest)?;
+        println!("{}", serde_json::to_string(&result)?);
+        return Ok(());
+    }
+    if let [command, path, digest] = arguments.as_slice()
+        && command == "verify-connector-check"
+    {
+        let result = connector_contract::portable::verify_judged(
+            File::open(path)?,
+            digest,
+            test_catalog::replayable_rules(),
+            &test_catalog::replay_judges(),
+        )?;
+        println!("{}", serde_json::to_string(&result)?);
+        return Ok(());
+    }
+    if let [command, receipt, source] = arguments.as_slice()
+        && command == "verify-prowler-evidence"
+    {
+        let result = control_register::prowler::offline::verify_json(
+            File::open(receipt)?,
+            File::open(source)?,
+        )?;
+        println!("{}", serde_json::to_string(&result)?);
+        return Ok(());
+    }
+    match arguments.as_slice() {
+        [command] if command == "archive-evidence" => {
+            let mut output = io::stdout().lock();
+            required_evidence_store()?.archive(&mut output)?;
+            output.flush()?;
+            return Ok(());
+        }
+        [command, digest] if command == "restore-evidence" => {
+            required_evidence_store()?.restore(io::stdin().lock(), digest)?;
+            return Ok(());
+        }
+        _ => {}
+    }
+
+    let command = access_command(&arguments)?;
+    test_catalog::ensure_shipped_valid()?;
+    let startup = if command.is_none() {
+        Some(server::StartupConfig::load()?)
+    } else {
+        None
+    };
+
+    let log_format = logging::LogFormat::configure()?;
+    logging::init(log_format);
+    let options = database_options()?;
+    let pool = database_pool()
+        .connect_with(options)
+        .await
+        .map_err(|_| io::Error::other("Could not connect to the configured PostgreSQL database"))?;
+    open_compliance_migrations::MIGRATOR.run(&pool).await?;
+
+    if let Some(command) = command {
+        return run_access_command(&pool, command).await;
+    }
+
+    server::serve(
+        pool,
+        startup.expect("server startup configuration was validated before startup"),
+    )
+    .await
+}
+
+async fn run_access_command(
+    pool: &PgPool,
+    command: AccessCommand<'_>,
+) -> Result<(), Box<dyn Error>> {
+    match command {
+        AccessCommand::Issue {
+            workspace,
+            member,
+            role,
+            check,
+        } => {
+            println!(
+                "{}",
+                members::codes::issue_code(pool, workspace, member, role, check).await?
+            );
+        }
+        AccessCommand::Revoke { workspace, member } => {
+            members::codes::revoke(pool, workspace, member).await?
+        }
+        AccessCommand::Link {
+            workspace,
+            member,
+            subject,
+            role,
+            check,
+        } => {
+            let issuer = config::setting("OPEN_COMPLIANCE_OIDC_ISSUER").ok_or_else(|| {
+                io::Error::other("configure the OIDC issuer before linking identities")
+            })?;
+            let mut tx = pool.begin().await?;
+            access::grant(&mut tx, workspace, member, role, check).await?;
+            members::store::link_identity(
+                &mut tx, workspace, member, &issuer, subject, None, check,
+            )
+            .await
+            .map_err(|_| io::Error::other("could not link the configured OIDC identity"))?;
+            tx.commit().await?;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) enum AccessCommand<'a> {
+    Issue {
+        workspace: &'a str,
+        member: &'a str,
+        role: Role,
+        check: Option<&'a str>,
+    },
+    Revoke {
+        workspace: &'a str,
+        member: &'a str,
+    },
+    Link {
+        workspace: &'a str,
+        member: &'a str,
+        subject: &'a str,
+        role: Role,
+        check: Option<&'a str>,
+    },
+}
+
+pub(crate) fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>> {
+    let invalid = || {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "usage: open-compliance-api [--print-openapi | check-deployment [--live] | healthcheck | verify-recovery | instance-identity | confirm-instance <production|drill> | verify-bundle <path> | verify-handoff <package> [--fingerprint <fingerprint>] | fetch-drata-snapshot --output <file.tar.gz> [--region us|eu|apac | --base-url <url>] [--workspace-id <id>] [--token-file <path>] [--no-artifacts] | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <receipt> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
+        )
+    };
+    let valid_subject = members::types::valid_subject;
+    let standalone_role = |role: &str| match role {
+        "operator" => Ok(Role::Operator),
+        "reviewer" => Ok(Role::Reviewer),
+        "tester" => Ok(Role::Tester),
+        "participant" => Ok(Role::Participant),
+        _ => Err(invalid()),
+    };
+    match arguments {
+        [] => Ok(None),
+        [verb, workspace, member, role]
+            if verb == "issue-access" && valid_id(workspace) && valid_id(member) =>
+        {
+            Ok(Some(AccessCommand::Issue {
+                workspace,
+                member,
+                role: standalone_role(role)?,
+                check: None,
+            }))
+        }
+        [verb, workspace, member, role, check]
+            if verb == "issue-access"
+                && role == "reviewer"
+                && valid_id(workspace)
+                && valid_id(member)
+                && !check.is_empty() =>
+        {
+            Ok(Some(AccessCommand::Issue {
+                workspace,
+                member,
+                role: Role::Reviewer,
+                check: Some(check),
+            }))
+        }
+        [verb, workspace, member]
+            if verb == "revoke-access" && valid_id(workspace) && valid_id(member) =>
+        {
+            Ok(Some(AccessCommand::Revoke { workspace, member }))
+        }
+        [verb, workspace, member, subject, role]
+            if verb == "link-oidc-identity"
+                && valid_id(workspace)
+                && valid_id(member)
+                && valid_subject(subject) =>
+        {
+            Ok(Some(AccessCommand::Link {
+                workspace,
+                member,
+                subject,
+                role: standalone_role(role)?,
+                check: None,
+            }))
+        }
+        [verb, workspace, member, subject, role, check]
+            if verb == "link-oidc-identity"
+                && role == "reviewer"
+                && !check.is_empty()
+                && valid_id(workspace)
+                && valid_id(member)
+                && valid_subject(subject) =>
+        {
+            Ok(Some(AccessCommand::Link {
+                workspace,
+                member,
+                subject,
+                role: Role::Reviewer,
+                check: Some(check),
+            }))
+        }
+        _ => Err(invalid()),
+    }
+}

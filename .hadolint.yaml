@@ -1,0 +1,4 @@
+# Hadolint configuration for Open Compliance (tested with hadolint 2.16.1, reviewed 2026-12-10).
+ignored:
+  # Reason: Accepted risk (A4-16, reviewed 2026-12-10). Dockerfile:88 installs ca-certificates on digest-pinned debian:bookworm-slim; pinning exact Debian package versions breaks builds whenever security.debian.org supersedes ca-certificates and prevents picking up CA root updates on rebuild.
+  - DL3008

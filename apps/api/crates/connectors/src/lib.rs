@@ -2,15 +2,18 @@
 //! catch-up, the connector inventory, and the people and device rosters connectors record for the
 //! tests of other connectors. It uses `core` and the two client crates only.
 
+pub mod admin_roster;
 pub mod checks;
 pub mod collection_catch_up;
 pub mod connector_contract;
 pub mod connector_inventory;
 pub mod device_roster;
 pub mod hr_roster;
+pub mod http;
 pub mod lifecycle_catalog;
 pub mod secret_file;
 pub mod test_settings;
+pub mod ticketing_approval;
 
 use open_compliance_core::{
     AppError, AppState, ErrorCode, access, config, errors, people, valid_id,

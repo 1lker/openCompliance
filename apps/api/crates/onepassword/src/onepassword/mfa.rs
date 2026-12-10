@@ -15,15 +15,16 @@ use utoipa::ToSchema;
 
 use super::rules::{
     COLLECTOR_VERSION, Inputs, LOOKBACK_DAYS, Outcome, SCOPES, SOURCE, SourceError, VaultState,
-    coverage_reason, events_error_detail, latest_by_id, users_error_detail, when,
+    coverage_reason, events_error_detail, latest_by_id, users_error_detail,
 };
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
-        leavers,
+        format_when, leavers,
         portable::{self, Judge, Judged},
+        rebuilt_coverage,
     },
     test_settings::{
         self, Control, Kind, Parameter, ParameterInput, RuleParameterInput, RuleParameters,
@@ -451,15 +452,15 @@ pub fn evaluate_mfa(
                             MfaAccountStanding::Reenrolled,
                             format!(
                                 "ACTIVE account had {disable_source} ({}) followed by a later user.mfa.create ({}).",
-                                when(effective_disable_at),
-                                when(user_mfa.last_create_at),
+                                format_when(effective_disable_at, "none in last 120 days"),
+                                format_when(user_mfa.last_create_at, "none in last 120 days"),
                             ),
                         ),
                         RawMfaStatus::Disabled => (
                             MfaAccountStanding::MfaDisabled,
                             format!(
                                 "ACTIVE account had {disable_source} ({}) with no later user.mfa.create in the last {LOOKBACK_DAYS} days.",
-                                when(effective_disable_at),
+                                format_when(effective_disable_at, "none in last 120 days"),
                             ),
                         ),
                         RawMfaStatus::TimestampAmbiguous => (
@@ -592,16 +593,6 @@ fn judge_mfa_not_disabled(judged: &Judged<'_>) -> Option<ContractOutcome> {
     inputs.outcome(&parameters)
 }
 
-fn rebuilt_mfa_coverage(assessment: &MfaAssessment) -> Coverage {
-    let observed_any = assessment.coverage == CoverageState::Partial;
-    assessment
-        .coverage_reasons
-        .iter()
-        .fold(Coverage::complete(), |coverage, reason| {
-            coverage.and(observed_any, *reason)
-        })
-}
-
 fn mfa_account_observation(account: &MfaAccountResult, observed_at: DateTime<Utc>) -> Observation {
     Observation {
         key: format!("account-{}", account.user_id.trim()),
@@ -613,9 +604,9 @@ fn mfa_account_observation(account: &MfaAccountResult, observed_at: DateTime<Utc
             account.state.label(),
             account.reason,
             account.mfa_disable_count,
-            when(account.last_mfa_disable_at),
+            format_when(account.last_mfa_disable_at, "none in last 120 days"),
             account.mfa_create_count,
-            when(account.last_mfa_create_at),
+            format_when(account.last_mfa_create_at, "none in last 120 days"),
         ),
         source: format!("{SOURCE}, user {}", account.user_id),
         observed_at,
@@ -874,7 +865,7 @@ pub fn mfa_result(
                     started_at,
                     finished_at,
                 },
-                coverage: rebuilt_mfa_coverage(assessment),
+                coverage: rebuilt_coverage(assessment.coverage, &assessment.coverage_reasons),
             },
             assessment.outcome.contract(),
             observations,

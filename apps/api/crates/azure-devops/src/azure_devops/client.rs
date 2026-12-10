@@ -10,7 +10,8 @@ use std::{
     time::Duration,
 };
 
-use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
+use chrono::{DateTime, Utc};
+use open_compliance_connectors::http::retry_after_header;
 use reqwest::{Client, Response, StatusCode, header};
 use serde::{Deserialize, Deserializer, Serialize};
 use tokio::time::Instant;
@@ -35,6 +36,9 @@ use crate::{
     test_settings::BODY_LIMIT as MAX_ERROR_SNIFF_BYTES,
 };
 
+#[cfg(test)]
+pub(crate) use open_compliance_connectors::http::retry_after as parse_retry_after;
+
 /// Upper bound on pages followed in one paginated listing so a broken server cannot loop forever.
 const MAX_PAGES: usize = 200;
 /// Upper bound on nested group expansion depth for Project Collection Administrators.
@@ -44,7 +48,7 @@ const MAX_GROUP_DEPTH: usize = 16;
 /// characters (`1..=49`), ASCII letters, digits, and hyphens only, starting and ending with an
 /// ASCII letter or digit.
 /// https://learn.microsoft.com/en-us/azure/devops/organizations/accounts/create-organization?view=azure-devops
-pub fn valid_organization(value: &str) -> bool {
+pub(crate) fn valid_organization(value: &str) -> bool {
     let trimmed = value.trim();
     if trimmed.is_empty() || trimmed.len() > MAX_ORGANIZATION_LEN {
         return false;
@@ -60,7 +64,7 @@ pub fn valid_organization(value: &str) -> bool {
 /// Validates a custom base URL in test / `test-support` builds (`https://`, or loopback `http://`
 /// when `allow_loopback_http` is set). Rejects userinfo, query strings, and fragments.
 #[cfg(any(test, feature = "test-support"))]
-pub fn parse_base_url(raw: &str, allow_loopback_http: bool) -> Option<Url> {
+pub(crate) fn parse_base_url(raw: &str, allow_loopback_http: bool) -> Option<Url> {
     let url = Url::parse(raw.trim()).ok()?;
     if !url.username().is_empty()
         || url.password().is_some()
@@ -126,17 +130,17 @@ impl Hosts {
 
 /// Bound on HTTP 429 retries for a single Azure DevOps request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RetryBudget {
-    pub max_retries: u8,
-    pub max_retry_after: Duration,
-    pub min_backoff: Duration,
+pub(crate) struct RetryBudget {
+    pub(crate) max_retries: u8,
+    pub(crate) max_retry_after: Duration,
+    pub(crate) min_backoff: Duration,
 }
 
 impl RetryBudget {
     /// Collection-run retry budget: up to 3 retries respecting `Retry-After` up to Microsoft's
     /// documented 30-second rate-limit delay with a 1-second backoff floor.
     /// https://learn.microsoft.com/en-us/azure/devops/integrate/concepts/rate-limits?view=azure-devops
-    pub const fn run() -> Self {
+    pub(crate) const fn run() -> Self {
         Self {
             max_retries: MAX_RATE_LIMIT_RETRIES,
             max_retry_after: Duration::from_secs(MAX_RETRY_AFTER_SECONDS),
@@ -146,7 +150,7 @@ impl RetryBudget {
 
     /// Synchronous `/connect` retry budget: at most 1 retry up to `CONNECT_TIMEOUT` so interactive
     /// connect requests cannot stall behind repeated rate-limit waits.
-    pub const fn connect() -> Self {
+    pub(crate) const fn connect() -> Self {
         Self {
             max_retries: 1,
             max_retry_after: CONNECT_TIMEOUT,
@@ -189,7 +193,7 @@ impl SourceError {
 }
 
 /// Builds a `reqwest::Client` that never follows redirects (so sign-in HTML redirects are caught).
-pub fn build_http_client(https_only: bool) -> Result<Client, SourceError> {
+pub(crate) fn build_http_client(https_only: bool) -> Result<Client, SourceError> {
     Client::builder()
         .https_only(https_only)
         .redirect(reqwest::redirect::Policy::none())
@@ -255,7 +259,7 @@ impl AdoClient {
 
     /// Overrides the HTTP 429 retry budget (e.g. [`RetryBudget::connect()`] on interactive
     /// connect).
-    pub fn with_retry_budget(mut self, retry_budget: RetryBudget) -> Self {
+    pub(crate) fn with_retry_budget(mut self, retry_budget: RetryBudget) -> Self {
         self.retry_budget = retry_budget;
         self
     }
@@ -330,11 +334,7 @@ impl AdoClient {
 
             if status == StatusCode::TOO_MANY_REQUESTS {
                 saw_rate_limit = true;
-                let retry_after = response
-                    .headers()
-                    .get(header::RETRY_AFTER)
-                    .and_then(|value| value.to_str().ok())
-                    .and_then(|value| parse_retry_after(value, Utc::now()));
+                let retry_after = retry_after_header(response.headers(), Utc::now());
                 last_retry_after_secs = retry_after.map(|d| d.as_secs());
                 if let Some(wait) = effective_retry_delay(retry_after, attempt, self.retry_budget)
                     && wait < deadline.saturating_duration_since(Instant::now())
@@ -1623,33 +1623,6 @@ async fn read_body_prefix(mut response: Response, max_bytes: usize, deadline: In
         }
     }
     body
-}
-
-/// Parses an RFC 9110 `Retry-After` header: delay-seconds or an HTTP-date (IMF-fixdate, obsolete
-/// RFC 850, or asctime). A date already in the past returns `Duration::ZERO`.
-pub(crate) fn parse_retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
-    let value = value.trim();
-    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return value.parse::<u64>().ok().map(Duration::from_secs);
-    }
-    let at = parse_http_date(value, now)?;
-    Some((at - now).to_std().unwrap_or(Duration::ZERO))
-}
-
-fn parse_http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
-        return Some(at.and_utc());
-    }
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
-        return Some(at.and_utc());
-    }
-    // RFC 850 two-digit year: values more than 50 years in the future map to the previous century.
-    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
-    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
-    if year > now.year() + 50 {
-        year -= 100;
-    }
-    at.with_year(year).map(|at| at.and_utc())
 }
 
 /// Computes the backoff sleep duration for HTTP 429 retry `attempt`, enforcing both the
