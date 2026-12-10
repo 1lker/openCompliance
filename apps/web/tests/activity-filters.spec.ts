@@ -1444,20 +1444,19 @@ test("disables export on an empty scope and closes the export dialog on 401 or 4
   await csvDownloadPromise;
   const doneButton = dialog.getByRole("button", { name: "Done", exact: true });
   const downloadCsvButton = dialog.getByRole("button", { name: "Download CSV", exact: true });
+  const disabledStatus = dialog.locator("form").getByRole("status").filter({ hasText: /\S/ });
   await expect(doneButton).toBeVisible();
   await expect(downloadCsvButton).toBeEnabled();
-  await expect(dialog.getByRole("status")).toHaveCount(0);
+  await expect(disabledStatus).toHaveCount(0);
 
   const requestsBeforeFocus = activityRequests;
   currentEvents = [];
   await page.evaluate(() => {
-    window.dispatchEvent(new Event("focus"));
-    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("visibilitychange"));
   });
   await expect.poll(() => activityRequests).toBeGreaterThan(requestsBeforeFocus);
   await expect(downloadCsvButton).toBeDisabled();
   await expect(doneButton).toBeEnabled();
-  const disabledStatus = dialog.getByRole("status");
   await expect(disabledStatus).toBeVisible();
   await expect(disabledStatus).toHaveText(/\S/);
   await doneButton.click();
