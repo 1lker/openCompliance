@@ -25,6 +25,7 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { DueText } from "../ui/status/DueText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
+import { isRoleRestricted } from "../workspace-session/selectors";
 import {
   isBulkSelectable,
   isGroupedRow,
@@ -187,6 +188,27 @@ function actionLabel(item: WorkItem, access: WorkspaceAccess): string {
   if (item.primaryAction === "verify_fix") return actionLabels.verify_fix;
   if (opensTaskInPlace(item, access)) return "Open task";
   if (item.kind === "setup_step" && !isGroupedRow(item)) return setupStepActionLabel(item);
+  if (!isGroupedRow(item)) {
+    if (item.kind === "policy_acknowledgement" && isRoleRestricted(access, "assigned-policies")) {
+      return "Open policy";
+    }
+    if (
+      item.kind === "evidence_request"
+      && item.primaryAction === "upload_evidence"
+      && item.owner != null
+      && item.owner.id !== access.memberId
+    ) {
+      return "Open request";
+    }
+    if (
+      item.kind === "finding"
+      && item.primaryAction === "record_report"
+      && item.owner != null
+      && item.owner.id !== access.memberId
+    ) {
+      return "Open finding";
+    }
+  }
   return isGroupedRow(item)
     ? (groupedActionLabels[item.kind] ?? actionLabels[item.primaryAction])
     : recordItemLabel(item) ?? actionLabels[item.primaryAction];

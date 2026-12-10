@@ -1,10 +1,11 @@
 import { Button } from "@astryxdesign/core/Button";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Text } from "@astryxdesign/core/Text";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { Facts, FilterBar } from "../ui/layout";
+import { FilterBar } from "../ui/layout";
 import {
   allWorkKinds,
   workGroupKeys,
@@ -45,6 +46,7 @@ export const kindFilterLabels: Record<WorkKind, string> = {
 
 /** Kinds with an owner/assignee slot that can appear in the "no owner" scope. */
 const NO_OWNER_KINDS: readonly WorkKind[] = [
+  "control_review",
   "control_owner",
   "risk_owner",
   "evidence_request",
@@ -113,8 +115,10 @@ export function MyWorkFilterBar({
   selectedUrgencies,
   onUrgenciesChange,
   onClearFilters,
+  total,
   visibleTotal,
   asOf,
+  isLoaded,
   hasFilters,
 }: {
   canManageTeam: boolean;
@@ -123,28 +127,65 @@ export function MyWorkFilterBar({
   kindOptions: readonly { value: WorkKind; label: string }[];
   selectedKinds: readonly WorkKind[];
   onKindsChange: (next: WorkKind[]) => void;
-  groups: WorkGroups;
+  groups?: WorkGroups;
   selectedUrgencies: readonly WorkGroupKey[];
   onUrgenciesChange: (next: WorkGroupKey[]) => void;
   onClearFilters: () => void;
+  total: number;
   visibleTotal: number;
-  asOf: string;
+  asOf?: string;
+  isLoaded: boolean;
   hasFilters: boolean;
 }) {
+  const narrow = useIsNarrow();
   const urgencyOptions = workGroupKeys
-    .filter((key) => groups[key].total > 0 || selectedUrgencies.includes(key))
+    .filter((key) => (groups ? groups[key].total > 0 : false) || selectedUrgencies.includes(key))
     .map((key) => ({ value: key, label: groupTitle(key, scope) }));
-  const showKindFilter = kindOptions.length > 1 || selectedKinds.length > 0;
+  const showKindFilter = selectedKinds.length > 0 || ((!isLoaded || total > 0) && kindOptions.length > 1);
   const showUrgencyFilter =
     urgencyOptions.length > 1
     || selectedUrgencies.length > 0
     || (canManageTeam && urgencyOptions.length > 0);
   const showCount = visibleTotal > 0 || scope !== "mine" || hasFilters;
-  const countNode = showCount ? (
+  const countNode = isLoaded && asOf && showCount ? (
     <Text type="supporting" color="secondary" hasTabularNumbers>
       {visibleTotal} {visibleTotal === 1 ? "item" : "items"} · As of <DateText value={asOf} withTime />
     </Text>
   ) : undefined;
+
+  const hasControls = canManageTeam || showKindFilter || showUrgencyFilter || hasFilters;
+  if (!hasControls) {
+    return countNode ?? null;
+  }
+
+  const hasSecondaryControls = showKindFilter || showUrgencyFilter;
+  const secondaryCount = (selectedKinds.length > 0 ? 1 : 0) + (selectedUrgencies.length > 0 ? 1 : 0);
+  const secondaryControls = hasSecondaryControls ? (
+    <>
+      {showKindFilter && (
+        <MultiSelector
+          label="Kind"
+          isLabelHidden
+          placeholder="All kinds"
+          hasClear
+          value={[...selectedKinds]}
+          options={[...kindOptions]}
+          onChange={(values) => onKindsChange(values as WorkKind[])}
+        />
+      )}
+      {showUrgencyFilter && (
+        <MultiSelector
+          label="Urgency"
+          isLabelHidden
+          placeholder="All urgency"
+          hasClear
+          value={[...selectedUrgencies]}
+          options={urgencyOptions}
+          onChange={(values) => onUrgenciesChange(values as WorkGroupKey[])}
+        />
+      )}
+    </>
+  ) : null;
 
   return (
     <FilterBar label="Filter work queue" count={countNode}>
@@ -163,50 +204,21 @@ export function MyWorkFilterBar({
           <SegmentedControlItem value="no_owner" label="No owner" />
         </SegmentedControl>
       )}
-      {showKindFilter && (
-        <MultiSelector
-          label="Kind"
-          isLabelHidden
-          placeholder="All kinds"
-          hasClear
-          value={[...selectedKinds]}
-          options={[...kindOptions]}
-          onChange={(values) => onKindsChange(values as WorkKind[])}
-        />
-      )}
-      {showUrgencyFilter && (
-        <MultiSelector
-          label="Urgency"
-          isLabelHidden
-          placeholder="All urgency groups"
-          hasClear
-          value={[...selectedUrgencies]}
-          options={urgencyOptions}
-          onChange={(values) => onUrgenciesChange(values as WorkGroupKey[])}
-        />
-      )}
+      {hasSecondaryControls && (narrow ? (
+        <Collapsible
+          defaultIsOpen={secondaryCount > 0}
+          trigger={(
+            <Text as="span" type="label">
+              {secondaryCount > 0 ? `Filters (${secondaryCount})` : "Filters"}
+            </Text>
+          )}
+        >
+          <FilterBar>
+            {secondaryControls}
+          </FilterBar>
+        </Collapsible>
+      ) : secondaryControls)}
       {hasFilters && <Button label="Clear filters" variant="ghost" onClick={onClearFilters} />}
     </FilterBar>
-  );
-}
-
-/** Frameless summary strip of non-empty urgency group counts when two or more groups have open work. */
-export function UrgencySummary({
-  groups,
-  scope,
-}: {
-  groups: WorkGroups;
-  scope: WorkScope;
-}) {
-  const nonEmpty = workGroupKeys.filter((key) => groups[key].total > 0);
-  if (nonEmpty.length < 2) return null;
-  return (
-    <Facts placement="page" aria-label="Items by urgency">
-      {nonEmpty.map((key) => (
-        <MetadataListItem key={key} label={groupTitle(key, scope)}>
-          <Text hasTabularNumbers>{groups[key].total}</Text>
-        </MetadataListItem>
-      ))}
-    </Facts>
   );
 }

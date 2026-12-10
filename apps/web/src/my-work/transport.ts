@@ -13,6 +13,7 @@ import {
 } from "../internal-audits/route";
 import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { policyRecordHref } from "../policies/policyRoute";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
 import { scopedControlHref } from "../scoped-control-evidence/transport";
 import { sameMemberScope } from "../shared/access";
@@ -20,6 +21,7 @@ import { readApiError } from "../shared/apiError";
 import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
 import { vendorHref } from "../vendors/route";
 import { views } from "../workspace-nav";
+import { isRoleRestricted } from "../workspace-session/selectors";
 
 type Schemas = components["schemas"];
 export type WorkScope = Schemas["WorkScope"];
@@ -29,6 +31,7 @@ export type WorkAction = Schemas["WorkAction"];
 export type WorkGroup = Schemas["WorkGroup"];
 export type WorkGroups = Schemas["WorkGroups"];
 export type WorkGroupKey = keyof WorkGroups;
+export type WorkState = Schemas["WorkState"];
 export type WorkItem = Schemas["WorkItem"];
 export type MyWork = Schemas["MyWork"];
 export type MyWorkPage = Schemas["MyWorkPage"];
@@ -422,17 +425,6 @@ export function bulkMoveWorkDueDate(
   return postBulkWork(myWorkBulkDueDatePath, access, body, signal);
 }
 
-/** The queue with the next page of one group added. Items the group already holds are not added twice. */
-export function appendPage(queue: MyWork, key: WorkGroupKey, page: MyWorkPage): MyWork {
-  const group = queue.groups[key];
-  const known = new Set(group.items.map(workItemKey));
-  const added = page.group.items.filter((item) => !known.has(workItemKey(item)));
-  return {
-    ...queue,
-    groups: { ...queue.groups, [key]: { total: page.group.total, items: [...group.items, ...added], nextCursor: page.group.nextCursor } },
-  };
-}
-
 /** Total items across every group. */
 export function workTotal(groups: WorkGroups): number {
   return workGroupKeys.reduce((sum, key) => sum + groups[key].total, 0);
@@ -453,7 +445,7 @@ function groupedRowHref(group: WorkGroupKey, access: WorkspaceAccess): string {
 
 /** URL of the place where the work is done: the record, or for a grouped row the filtered register. */
 export function workRowHref(item: WorkItem, group: WorkGroupKey, access: WorkspaceAccess): string {
-  return isGroupedRow(item) ? groupedRowHref(group, access) : workItemHref(item);
+  return isGroupedRow(item) ? groupedRowHref(group, access) : workItemHref(item, access);
 }
 
 /** URL of one exception on the evidence revision of its failing check. */
@@ -495,7 +487,7 @@ function setupStepHref(item: Pick<WorkItem, "id" | "parentId">): string {
 }
 
 /** URL of the place where the item is done. */
-export function workItemHref(item: WorkItem): string {
+export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
   switch (item.kind) {
     case "control_review":
       return scopedControlHref(item.id, item.revision ?? 1);
@@ -515,6 +507,11 @@ export function workItemHref(item: WorkItem): string {
         ? exceptionHref(item.checkId, item.evidenceRevisionDigest, item.id)
         : views.evidence.href;
     case "policy_acknowledgement":
+      if (access && isRoleRestricted(access, "assigned-policies")) {
+        return item.parentId
+          ? policyRecordHref(item.parentId, { tab: "acknowledgements" })
+          : views.policies.href;
+      }
       return workspaceHref("assigned-policies", { assignment: item.id });
     case "finding":
       return hrefForViewSearch(buildFindingsSearch(item.id));

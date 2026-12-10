@@ -52,9 +52,9 @@ function isUnavailable(failure: unknown): boolean {
 }
 
 /**
- * Loads the My work queue for the requested scope and kind filter, keeps the last good result in
- * the same session through a failed refresh or scope/filter transition, and manages per-group
- * cursor pagination.
+ * Loads the My work queue for the requested scope and kind filter, keeps the last good result for
+ * the active scope and kind filter through a failed refresh, and manages per-group cursor
+ * pagination.
  */
 export function useMyWork({
   access,
@@ -81,7 +81,7 @@ export function useMyWork({
   const [unavailable, setUnavailable] = useState(false);
   const [groupPaging, setGroupPaging] = useState<Partial<Record<WorkGroupKey, GroupPagingState>>>({});
   const [focusRow, setFocusRow] = useState<string>();
-  const kept = useRef<{ session: string; data: MyWork; at: number } | undefined>(undefined);
+  const kept = useRef<{ key: string; data: MyWork; at: number } | undefined>(undefined);
   const latest = useRef<MyWork | undefined>(undefined);
   const groupControllers = useRef(new Map<WorkGroupKey, AbortController>());
   const groupCache = useRef(new Map<string, WorkGroup>());
@@ -91,8 +91,8 @@ export function useMyWork({
     groupControllers.current.clear();
   }, []);
 
-  // Session switch clears everything immediately so another member's data never flashes.
-  if (kept.current && kept.current.session !== sessionHash) {
+  // Session, scope, or kind change clears kept rows immediately so another view's data never flashes.
+  if (kept.current && kept.current.key !== filterHash) {
     kept.current = undefined;
   }
 
@@ -136,12 +136,12 @@ export function useMyWork({
 
   const withdrawn = unavailable || (query.isError && isUnavailable(query.error));
   if (!withdrawn && query.data !== undefined) {
-    kept.current = { session: sessionHash, data: query.data, at: query.dataUpdatedAt };
+    kept.current = { key: filterHash, data: query.data, at: query.dataUpdatedAt };
   }
 
-  const keptForSession = kept.current?.session === sessionHash ? kept.current : undefined;
-  const data = withdrawn ? undefined : (query.data ?? keptForSession?.data);
-  const loadedAtMs = !withdrawn ? (query.data !== undefined ? query.dataUpdatedAt : keptForSession?.at ?? 0) : 0;
+  const keptForFilter = kept.current?.key === filterHash ? kept.current : undefined;
+  const data = withdrawn ? undefined : (query.data ?? keptForFilter?.data);
+  const loadedAtMs = !withdrawn ? (query.data !== undefined ? query.dataUpdatedAt : keptForFilter?.at ?? 0) : 0;
   const loadedAt = loadedAtMs > 0 ? new Date(loadedAtMs).toISOString() : undefined;
   const status: MyWorkStatus = withdrawn
     ? "unavailable"
@@ -157,16 +157,16 @@ export function useMyWork({
     latest.current = data;
   }, [data]);
 
+  const isFetchingRef = useRef(query.isFetching);
+  isFetchingRef.current = query.isFetching;
   const refetchRef = useRef(query.refetch);
   refetchRef.current = query.refetch;
 
-  const load = useCallback(() => {
+  const load = useCallback((): Promise<void> => {
     abortGroupRequests();
     setGroupPaging({});
     groupCache.current.clear();
-    if (!unavailable) {
-      void refetchRef.current();
-    }
+    return unavailable ? Promise.resolve() : refetchRef.current().then(() => undefined);
   }, [abortGroupRequests, unavailable]);
 
   const fetchGroupCursor = useCallback((
@@ -240,7 +240,7 @@ export function useMyWork({
 
   const goToGroupPage = useCallback((key: WorkGroupKey, targetPage: number) => {
     const root = latest.current;
-    if (!root || targetPage < 1) return;
+    if (!root || isFetchingRef.current || targetPage < 1) return;
     const baseGroup = root.groups[key];
     const current = groupPaging[key];
     if (current?.status === "loading") return;
@@ -284,7 +284,7 @@ export function useMyWork({
   const retryGroupPage = useCallback((key: WorkGroupKey) => {
     const root = latest.current;
     const current = groupPaging[key];
-    if (!root || !current || current.status === "loading" || current.requestedCursors.length === 0) return;
+    if (!root || isFetchingRef.current || !current || current.status === "loading" || current.requestedCursors.length === 0) return;
     fetchGroupCursor(key, current.requestedCursors, current.shownCursors, current.shownGroup);
   }, [fetchGroupCursor, groupPaging]);
 
@@ -309,7 +309,7 @@ export function useMyWork({
 
   useEffect(() => {
     const reload = () => {
-      if (document.visibilityState === "visible") load();
+      if (document.visibilityState === "visible") void load();
     };
     document.addEventListener("visibilitychange", reload);
     return () => document.removeEventListener("visibilitychange", reload);

@@ -25,14 +25,17 @@ import {
   SelectionToolbarFrame,
   SelectionToolbarSlot,
 } from "../ui/layout";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
 import { meets } from "../workspace-session/capabilities";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import BulkAssignOwnerDialog from "./BulkAssignOwnerDialog";
 import BulkDueDateDialog from "./BulkDueDateDialog";
-import { availableKindOptions, groupTitle, MyWorkFilterBar, UrgencySummary } from "./MyWorkFilters";
+import { availableKindOptions, groupTitle, MyWorkFilterBar } from "./MyWorkFilters";
 import { myWorkKeys } from "./queries";
 import {
+  allWorkKinds,
   bulkAssignWorkOwner,
   bulkMoveWorkDueDate,
   bulkWorkItemKey,
@@ -42,10 +45,12 @@ import {
   workItemKey,
   workTotal,
   type BulkWorkSkipReason,
+  type MyWork as MyWorkData,
   type WorkGroupKey,
   type WorkItem,
   type WorkKind,
   type WorkScope,
+  type WorkState,
 } from "./transport";
 import { useMyWork, type GroupPageView } from "./useMyWork";
 import {
@@ -63,6 +68,106 @@ export { kindLabels, queueRows, Why, WorkTable, type OpenItem, type QueueRow };
 
 /** The one line under the page title, shared by every shell that hosts this view. */
 export const MY_WORK_DESCRIPTION = "Everything assigned to you, most urgent first.";
+
+const SCOPE_DESCRIPTIONS: Record<WorkScope, string> = {
+  mine: MY_WORK_DESCRIPTION,
+  everyone: "Open work across the workspace, most urgent first.",
+  no_owner: "Open work without an owner, most urgent first.",
+};
+
+const WORK_KIND_SET: ReadonlySet<string> = new Set(allWorkKinds);
+
+const URGENCY_PARAM_BY_KEY: Record<WorkGroupKey, WorkState> = {
+  overdue: "overdue",
+  waiting: "waiting",
+  dueSoon: "due_soon",
+  upcoming: "upcoming",
+  noDate: "no_date",
+};
+
+const URGENCY_KEY_BY_TOKEN: ReadonlyMap<string, WorkGroupKey> = new Map<string, WorkGroupKey>([
+  ["overdue", "overdue"],
+  ["waiting", "waiting"],
+  ["due_soon", "dueSoon"],
+  ["dueSoon", "dueSoon"],
+  ["upcoming", "upcoming"],
+  ["no_date", "noDate"],
+  ["noDate", "noDate"],
+]);
+
+type ParsedMyWorkSearch = {
+  scope: WorkScope;
+  kinds: WorkKind[];
+  urgencies: WorkGroupKey[];
+  needsScopeNormalization: boolean;
+};
+
+function readSearchTokens(params: URLSearchParams, key: string): string[] {
+  const tokens: string[] = [];
+  for (const entry of params.getAll(key)) {
+    for (const part of entry.split(",")) {
+      const trimmed = part.trim();
+      if (trimmed) tokens.push(trimmed);
+    }
+  }
+  return tokens;
+}
+
+function parseMyWorkSearch(search: string, canManageTeam: boolean): ParsedMyWorkSearch {
+  const params = new URLSearchParams(search);
+  const rawScope = params.getAll("scope").at(-1)?.trim();
+  const parsedScope: WorkScope =
+    rawScope === "everyone" || rawScope === "no_owner" || rawScope === "mine"
+      ? rawScope
+      : "mine";
+  const scope: WorkScope = canManageTeam ? parsedScope : "mine";
+  const needsScopeNormalization = !canManageTeam && params.has("scope");
+
+  const kindSet = new Set<WorkKind>();
+  for (const token of readSearchTokens(params, "kind")) {
+    if (WORK_KIND_SET.has(token)) {
+      kindSet.add(token as WorkKind);
+    }
+  }
+  const kinds = [...kindSet].sort();
+
+  const urgencySet = new Set<WorkGroupKey>();
+  for (const token of readSearchTokens(params, "urgency")) {
+    const key = URGENCY_KEY_BY_TOKEN.get(token);
+    if (key) urgencySet.add(key);
+  }
+  const urgencies = [...urgencySet].sort((a, b) =>
+    URGENCY_PARAM_BY_KEY[a].localeCompare(URGENCY_PARAM_BY_KEY[b]),
+  );
+
+  return { scope, kinds, urgencies, needsScopeNormalization };
+}
+
+function buildMyWorkViewSearch({
+  scope,
+  kinds,
+  urgencies,
+}: {
+  scope: WorkScope;
+  kinds: readonly WorkKind[];
+  urgencies: readonly WorkGroupKey[];
+}): string {
+  const params = new URLSearchParams({ view: "my-work" });
+  if (scope !== "mine") {
+    params.set("scope", scope);
+  }
+  const sortedKinds = [...new Set(kinds)].sort();
+  if (sortedKinds.length > 0) {
+    params.set("kind", sortedKinds.join(","));
+  }
+  const sortedUrgencies = [...new Set(urgencies)]
+    .map((key) => URGENCY_PARAM_BY_KEY[key])
+    .sort();
+  if (sortedUrgencies.length > 0) {
+    params.set("urgency", sortedUrgencies.join(","));
+  }
+  return `?${params.toString()}`;
+}
 
 /** The next step an empty queue offers: the list that holds this role's work. */
 const emptyNextSteps: Partial<Record<WorkspaceAccess["role"], { view: "engagements" | "findings" | "assigned-policies"; label: string }>> = {
@@ -172,7 +277,7 @@ function bulkFailureMessage(failure: unknown): string {
       return "The selected owner or one of the items is no longer available. Reload and try again.";
     }
     if (failure.status === 409 && failure.code === "request_id_reused") {
-      return "This request ID was already used for another update. Close and try again.";
+      return "This update conflicts with an earlier one. Close and try again.";
     }
     if (failure.status === 400) {
       return `Select up to ${REGISTER_PAGE_SIZE} eligible items and check the fields before trying again.`;
@@ -222,7 +327,7 @@ function WorkGroupSection({
       label={`${title} pages`}
       page={view.page}
       hasMore={view.group.nextCursor !== null}
-      isDisabled={view.status === "loading"}
+      isDisabled={Boolean(isBusy) || view.status === "loading"}
       onChange={(target) => onPageChange(groupKey, target)}
     />
   ) : undefined;
@@ -274,29 +379,88 @@ function WorkGroupSection({
 
 export default function MyWork({
   access,
+  search,
+  onNavigateSearch,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
+  search?: string;
+  onNavigateSearch?: (search: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const narrow = useIsNarrow();
   const queryClient = useQueryClient();
   const canManageTeam = meets(access, TEAM_QUEUE_REQUIRES);
-  const [scope, setScope] = useState<WorkScope>("mine");
-  const activeScope: WorkScope = canManageTeam ? scope : "mine";
-  const [selectedKinds, setSelectedKinds] = useState<WorkKind[]>([]);
-  const [selectedUrgencies, setSelectedUrgencies] = useState<WorkGroupKey[]>([]);
+  const [localSearch, setLocalSearch] = useState("");
+  const activeSearch = search ?? localSearch;
+  const parsed = useMemo(() => parseMyWorkSearch(activeSearch, canManageTeam), [activeSearch, canManageTeam]);
+  const {
+    scope: activeScope,
+    kinds: selectedKinds,
+    urgencies: selectedUrgencies,
+    needsScopeNormalization,
+  } = parsed;
+  const queryFilterKey = `${activeScope}|${selectedKinds.join(",")}`;
+  const urgencyFilterKey = selectedUrgencies.join(",");
+  const scopeDescription = SCOPE_DESCRIPTIONS[activeScope];
+
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
   const [dialog, setDialog] = useState<BulkDialogState>(null);
   const [bulkError, setBulkError] = useState("");
   const [skippedNotice, setSkippedNotice] = useState<SkippedNotice | null>(null);
   const [opened, setOpened] = useState<WorkItem>();
+  const [bulkRefreshToken, setBulkRefreshToken] = useState(0);
 
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const firstTableRef = useRef<HTMLTableElement>(null);
-  const pendingTableFocus = useRef(false);
+  const nextBulkRefreshToken = useRef(0);
+  const bulkFocusTarget = useRef<number | null>(null);
   const requestIdRef = useRef<{ key: string; id: string } | null>(null);
   const inflightRef = useRef<AbortController | null>(null);
+  const onNavigateSearchRef = useRef(onNavigateSearch);
+  onNavigateSearchRef.current = onNavigateSearch;
   useEffect(() => () => inflightRef.current?.abort(), []);
+
+  const sessionHash = useMemo(() => JSON.stringify(myWorkKeys.all(access)), [access]);
+  const lastSessionAsked = useRef<{ session: string; asked: readonly WorkKind[] } | null>(null);
+  if (lastSessionAsked.current !== null && lastSessionAsked.current.session !== sessionHash) {
+    lastSessionAsked.current = null;
+  }
+
+  const clearInteractionState = useCallback(() => {
+    setSelectedKeys(new Set());
+    setDialog(null);
+    setBulkError("");
+    setSkippedNotice(null);
+    requestIdRef.current = null;
+    bulkFocusTarget.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (!needsScopeNormalization) return;
+    const normalized = buildMyWorkViewSearch({
+      scope: "mine",
+      kinds: selectedKinds,
+      urgencies: selectedUrgencies,
+    });
+    if (onNavigateSearchRef.current) {
+      onNavigateSearchRef.current(normalized, { replace: true, settled: true });
+    } else {
+      setLocalSearch(normalized);
+    }
+  }, [needsScopeNormalization, selectedKinds, selectedUrgencies]);
+
+  const prevFilterKeysRef = useRef<{ query: string; urgency: string } | null>(null);
+  useEffect(() => {
+    const previous = prevFilterKeysRef.current;
+    prevFilterKeysRef.current = { query: queryFilterKey, urgency: urgencyFilterKey };
+    if (previous === null) return;
+    if (previous.query !== queryFilterKey) {
+      clearInteractionState();
+    } else if (previous.urgency !== urgencyFilterKey) {
+      setSelectedKeys(new Set());
+    }
+  }, [queryFilterKey, urgencyFilterKey, clearInteractionState]);
 
   const {
     data,
@@ -314,8 +478,14 @@ export default function MyWork({
     kinds: selectedKinds,
   });
 
+  if (data) {
+    lastSessionAsked.current = { session: sessionHash, asked: data.asked };
+  }
+  const hasLoaded = lastSessionAsked.current !== null;
+
   const toast = useActionToast();
   const onAccessError = useCallback((failure: unknown) => {
+    requestIdRef.current = null;
     setOpened(undefined);
     setDialog(null);
     onAccessChange(failure instanceof ApiError ? failure : undefined);
@@ -362,13 +532,17 @@ export default function MyWork({
   }, [allVisibleRows]);
 
   useEffect(() => {
-    if (!pendingTableFocus.current || dialog !== null) return;
-    const table = firstTableRef.current;
-    if (table) {
-      pendingTableFocus.current = false;
-      table.focus({ preventScroll: true });
+    if (
+      bulkFocusTarget.current === null
+      || bulkRefreshToken < bulkFocusTarget.current
+      || dialog !== null
+      || isFetching
+    ) {
+      return;
     }
-  }, [dialog, allVisibleRows]);
+    bulkFocusTarget.current = null;
+    (firstTableRef.current ?? headingRef.current)?.focus({ preventScroll: true });
+  }, [dialog, bulkRefreshToken, isFetching]);
 
   const { selectionState: toolbarSelectionState } = useTableSelectionState({
     data: allVisibleRows,
@@ -398,7 +572,8 @@ export default function MyWork({
     },
     onSuccess: (outcome, { input, items }) => {
       requestIdRef.current = null;
-      pendingTableFocus.current = true;
+      const token = ++nextBulkRefreshToken.current;
+      bulkFocusTarget.current = token;
       setDialog(null);
       setBulkError("");
       setSelectedKeys(new Set());
@@ -416,51 +591,66 @@ export default function MyWork({
         );
       }
       void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access), refetchType: "none" });
-      retry();
+      void retry().finally(() => {
+        setBulkRefreshToken(token);
+      });
     },
     onError: (failure) => {
       if (isAuthError(failure)) {
+        requestIdRef.current = null;
         setDialog(null);
         onAccessChange(failure);
         return;
       }
       if (failure instanceof MyWorkScopeError) {
+        requestIdRef.current = null;
         setDialog(null);
         onAccessChange();
         return;
+      }
+      if (failure instanceof ApiError && failure.status === 409 && failure.code === "request_id_reused") {
+        requestIdRef.current = null;
       }
       setBulkError(bulkFailureMessage(failure));
     },
   });
 
-  function clearInteractionState() {
-    setSelectedKeys(new Set());
-    setDialog(null);
-    setBulkError("");
-    setSkippedNotice(null);
-    requestIdRef.current = null;
+  function commitSearch(next: {
+    scope: WorkScope;
+    kinds: readonly WorkKind[];
+    urgencies: readonly WorkGroupKey[];
+  }) {
+    const nextSearch = buildMyWorkViewSearch({
+      scope: canManageTeam ? next.scope : "mine",
+      kinds: next.kinds,
+      urgencies: next.urgencies,
+    });
+    if (onNavigateSearchRef.current) {
+      onNavigateSearchRef.current(nextSearch, { replace: true, settled: true });
+    } else {
+      setLocalSearch(nextSearch);
+    }
   }
 
   function changeScope(next: WorkScope) {
-    if (next === activeScope) return;
+    if (!canManageTeam || next === activeScope) return;
     clearInteractionState();
-    setScope(next);
+    commitSearch({ scope: next, kinds: selectedKinds, urgencies: selectedUrgencies });
   }
 
   function changeKinds(next: WorkKind[]) {
     clearInteractionState();
-    setSelectedKinds(next);
+    commitSearch({ scope: activeScope, kinds: next, urgencies: selectedUrgencies });
   }
 
   function changeUrgencies(next: WorkGroupKey[]) {
     setSelectedKeys(new Set());
-    setSelectedUrgencies(next);
+    commitSearch({ scope: activeScope, kinds: selectedKinds, urgencies: next });
   }
 
   function clearFilters() {
     clearInteractionState();
-    setSelectedKinds([]);
-    setSelectedUrgencies([]);
+    commitSearch({ scope: activeScope, kinds: [], urgencies: [] });
   }
 
   function handleGroupPageChange(key: WorkGroupKey, page: number) {
@@ -475,6 +665,12 @@ export default function MyWork({
     setDialog({ kind, items, totalSelectedCount: chosen.length });
   }
 
+  function closeBulkDialog() {
+    requestIdRef.current = null;
+    setDialog(null);
+    setBulkError("");
+  }
+
   function submitBulk(input: BulkInput) {
     if (!dialog || dialog.items.length === 0) return;
     inflightRef.current?.abort();
@@ -487,44 +683,47 @@ export default function MyWork({
     });
   }
 
+  const hasFilters = selectedKinds.length > 0 || selectedUrgencies.length > 0;
+
   if (status === "unavailable") {
     return (
-      <Page type="overview">
+      <Page type="overview" description={scopeDescription} headingRef={headingRef}>
         <Banner status="warning" role="alert" title="My work is not available in this workspace" />
       </Page>
     );
   }
-  if (!data) {
-    return status === "error" ? (
-      <Page type="overview">
+  if (!data && !hasLoaded && status === "loading") {
+    return <WorkspacePending view="my-work" />;
+  }
+  if (!data && !hasLoaded && status === "error" && !canManageTeam && !hasFilters) {
+    return (
+      <Page type="overview" description={scopeDescription} headingRef={headingRef}>
         <Banner
           status="error"
           role="alert"
           title="Could not load your work"
-          endContent={<Button label="Retry" onClick={retry} />}
+          endContent={<Button label="Retry" onClick={() => { void retry(); }} />}
         />
       </Page>
-    ) : (
-      <WorkspacePending view="my-work" />
     );
   }
 
-  const total = workTotal(data.groups);
-  const visibleTotal = visibleGroupKeys.reduce((sum, key) => sum + data.groups[key].total, 0);
-  const hasFilters = selectedKinds.length > 0 || selectedUrgencies.length > 0;
+  const total = data ? workTotal(data.groups) : 0;
+  const visibleTotal = data ? visibleGroupKeys.reduce((sum, key) => sum + data.groups[key].total, 0) : 0;
   const showOwner = activeScope !== "mine";
   const presentKinds = allVisibleRows.map((row) => row.kind);
-  const kindOptions = availableKindOptions(activeScope, data.asked, presentKinds, selectedKinds);
-  const showFilterBar = canManageTeam || total > 0 || hasFilters;
+  const asked = data?.asked ?? (activeScope === "mine" ? (lastSessionAsked.current?.asked ?? []) : []);
+  const kindOptions = availableKindOptions(activeScope, asked, presentKinds, selectedKinds);
+  const showFilterBar = canManageTeam || total > 0 || hasFilters || (!data && kindOptions.length > 1);
   const nextStep = activeScope === "mine" ? emptyNextSteps[access.role] : undefined;
 
-  const refreshBanner = status === "error" && loadedAt ? (
+  const refreshBanner = data && status === "error" && loadedAt ? (
     <Banner
       status="warning"
       role="status"
       title="Your work could not be refreshed"
       description={<>Showing results loaded at <DateText value={loadedAt} withTime />.</>}
-      endContent={<Button label="Retry" variant="secondary" onClick={retry} />}
+      endContent={<Button label="Retry" variant="secondary" onClick={() => { void retry(); }} />}
     />
   ) : null;
 
@@ -534,7 +733,9 @@ export default function MyWork({
       role="status"
       title={skippedNotice.updatedCount > 0
         ? `${itemCount(skippedNotice.updatedCount)} updated, ${itemCount(skippedNotice.skipped.length)} skipped`
-        : `${itemCount(skippedNotice.skipped.length)} left as they were`}
+        : skippedNotice.skipped.length === 1
+          ? "1 item left as it was"
+          : `${skippedNotice.skipped.length} items left as they were`}
       description={skippedNotice.skipped.map(({ title, reason }) => `${title}: ${SKIP_REASONS[reason]}`).join(" ")}
       isDismissable
       onDismiss={() => setSkippedNotice(null)}
@@ -599,27 +800,20 @@ export default function MyWork({
           kindOptions={kindOptions}
           selectedKinds={selectedKinds}
           onKindsChange={changeKinds}
-          groups={data.groups}
+          groups={data?.groups}
           selectedUrgencies={selectedUrgencies}
           onUrgenciesChange={changeUrgencies}
           onClearFilters={clearFilters}
+          total={total}
           visibleTotal={visibleTotal}
-          asOf={data.asOf}
+          asOf={data?.asOf}
+          isLoaded={Boolean(data)}
           hasFilters={hasFilters}
         />
       )}
       selectionToolbar={!narrow ? selectionToolbar : undefined}
     />
-  ) : null;
-
-  const urgencySummary = total > 0 ? <UrgencySummary groups={data.groups} scope={activeScope} /> : null;
-
-  const controlsBand = filterBarNode || urgencySummary ? (
-    <ContentStack>
-      {filterBarNode}
-      {urgencySummary}
-    </ContentStack>
-  ) : null;
+  ) : undefined;
 
   const emptyState = hasFilters ? (
     <EmptyState
@@ -637,13 +831,13 @@ export default function MyWork({
   ) : activeScope === "everyone" ? (
     <EmptyState
       title="No open work in this workspace"
-      description="Open items across every member of this workspace appear here."
+      description="Control reviews, evidence requests, remediations, checks, policies and vendor reviews appear here."
       headingLevel={2}
     />
   ) : (
     <EmptyState
       title="Nothing is assigned to you"
-      description={askedDescription(data.asked, access.role)}
+      description={askedDescription(data?.asked ?? [], access.role)}
       headingLevel={2}
       actions={nextStep && <Link href={views[nextStep.view].href} hasUnderline>{nextStep.label}</Link>}
     />
@@ -657,7 +851,7 @@ export default function MyWork({
           taskId={opened.id}
           onClose={() => setOpened(undefined)}
           onAccessError={onAccessError}
-          onFixed={(message) => { setOpened(undefined); toast.done(message); retry(); }}
+          onFixed={(message) => { setOpened(undefined); toast.done(message); void retry(); }}
         />
       )}
       {opened?.kind === "evidence_request" && opened.parentId && (
@@ -667,7 +861,7 @@ export default function MyWork({
           requestId={opened.id}
           onClose={() => setOpened(undefined)}
           onAccessError={onAccessError}
-          onSubmitted={(message) => { setOpened(undefined); toast.done(message); retry(); }}
+          onSubmitted={(message) => { setOpened(undefined); toast.done(message); void retry(); }}
         />
       )}
       {dialog?.kind === "assign" && (
@@ -677,7 +871,8 @@ export default function MyWork({
           totalSelectedCount={dialog.totalSelectedCount}
           busy={bulkMutation.isPending}
           error={bulkError}
-          onCancel={() => { setDialog(null); setBulkError(""); }}
+          returnFocusFallbackRef={headingRef}
+          onCancel={closeBulkDialog}
           onConfirm={({ ownerMemberId, reason }) => submitBulk({ kind: "assign", ownerMemberId, reason })}
           onAuthFailure={onAccessError}
         />
@@ -686,23 +881,29 @@ export default function MyWork({
         <BulkDueDateDialog
           items={dialog.items}
           totalSelectedCount={dialog.totalSelectedCount}
+          asOf={data?.asOf ?? ""}
           busy={bulkMutation.isPending}
           error={bulkError}
-          onCancel={() => { setDialog(null); setBulkError(""); }}
+          returnFocusFallbackRef={headingRef}
+          onCancel={closeBulkDialog}
           onConfirm={({ dueOn, reason }) => submitBulk({ kind: "due", dueOn, reason })}
         />
       )}
     </>
   );
 
-  const renderSection = ({ key, view }: { key: WorkGroupKey; view: GroupPageView }, index: number) => (
+  const renderSection = (
+    { key, view }: { key: WorkGroupKey; view: GroupPageView },
+    index: number,
+    loaded: MyWorkData,
+  ) => (
     <WorkGroupSection
       key={key}
       groupKey={key}
       scope={activeScope}
       view={view}
-      dueSoonDays={data.dueSoonDays}
-      asOf={data.asOf}
+      dueSoonDays={loaded.dueSoonDays}
+      asOf={loaded.asOf}
       access={access}
       showOwner={showOwner}
       selectedKeys={canManageTeam ? selectedKeys : undefined}
@@ -716,22 +917,40 @@ export default function MyWork({
   );
 
   return (
-    <Page type="overview" notice={notice} overlays={overlays} isBusy={isFetching}>
-      {controlsBand}
-      {visibleViews.length === 0 ? (
+    <Page
+      type="overview"
+      description={scopeDescription}
+      headingRef={headingRef}
+      toolbar={filterBarNode}
+      notice={notice}
+      overlays={overlays}
+      isBusy={isFetching}
+    >
+      {!data ? (
+        status === "error" ? (
+          <Banner
+            status="error"
+            role="alert"
+            title="Could not load your work"
+            endContent={<Button label="Retry" onClick={() => { void retry(); }} />}
+          />
+        ) : (
+          <RegionSkeleton label="Loading work queue" rows={5} />
+        )
+      ) : visibleViews.length === 0 ? (
         emptyState
       ) : narrow && selectionToolbar ? (
         <ContentStack>
           {visibleViews.map((entry, index) => (
             <Fragment key={entry.key}>
               {index > 0 && <Divider />}
-              {renderSection(entry, index)}
+              {renderSection(entry, index, data)}
             </Fragment>
           ))}
           {selectionToolbar}
         </ContentStack>
       ) : (
-        visibleViews.map((entry, index) => renderSection(entry, index))
+        visibleViews.map((entry, index) => renderSection(entry, index, data))
       )}
     </Page>
   );
