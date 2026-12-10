@@ -2004,6 +2004,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/entra/roster/{objectId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decideEntraRoster"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/entra/runs": {
         parameters: {
             query?: never;
@@ -8727,6 +8743,20 @@ export interface components {
              * @description The due date an evidence request was given by a due date change.
              */
             dueOn?: string | null;
+            /**
+             * @description The Microsoft Entra ID administrator a roster decision is about: the display name, else
+             *     UPN, else the object ID.
+             */
+            entraAdministrator?: string | null;
+            /** @description The Microsoft Entra ID roster decision: expected, excluded or removed. */
+            entraRosterDecision?: string | null;
+            /**
+             * Format: date
+             * @description The last UTC date a Microsoft Entra ID roster exclusion covers.
+             */
+            entraRosterExpiresOn?: string | null;
+            /** @description The reason the operator gave for the Microsoft Entra ID roster decision. */
+            entraRosterReason?: string | null;
             /** @description What the evidence request a due date change is about asks for. */
             evidenceRequestPrompt?: string | null;
             exceptionDecision?: null | components["schemas"]["ActivityExceptionDecision"];
@@ -15105,8 +15135,9 @@ export interface components {
              */
             registrationLagHours: number;
             result: null | components["schemas"]["EntraResult"];
+            roster: components["schemas"]["EntraRosterEntry"][];
             schedule: null | components["schemas"]["EntraSchedule"];
-            /** @description How many accounts the server's settings select. */
+            /** @description How many accounts are confirmed in the administrator roster. */
             selectedAccounts: number;
             tenantId: string | null;
             test: components["schemas"]["EntraTest"];
@@ -15122,6 +15153,7 @@ export interface components {
             accounts: components["schemas"]["EntraAccount"][];
             capability: components["schemas"]["EntraPart"];
             conditionalAccess: components["schemas"]["EntraReadState"];
+            differences: components["schemas"]["EntraRosterDifference"][];
             eligibleAssignments: components["schemas"]["EntraReadState"];
             enforcement: components["schemas"]["EntraPart"];
             otherHolders: components["schemas"]["EntraRoleHolder"][];
@@ -15132,7 +15164,7 @@ export interface components {
         /** @enum {string} */
         EntraExclusion: "disabled" | "no_role";
         /** @enum {string} */
-        EntraHolderKind: "guest" | "service_principal" | "not_selected";
+        EntraHolderKind: "guest" | "service_principal" | "not_selected" | "excluded";
         /** @description How many of the evaluated accounts satisfy one part of the rule. */
         EntraPart: {
             satisfied: number;
@@ -15164,12 +15196,17 @@ export interface components {
          * @enum {string}
          */
         EntraRoleHeld: "active" | "eligible" | "group";
-        /** @description A role holder that is not evaluated: guests, service principals and unselected accounts. */
+        /**
+         * @description A role holder that is not evaluated: guests, service principals, excluded accounts, and
+         *     unselected member accounts.
+         */
         EntraRoleHolder: {
             displayName: string | null;
+            exclusion: null | components["schemas"]["EntraRosterExclusion"];
             kind: components["schemas"]["EntraHolderKind"];
             objectId: string;
             roles: components["schemas"]["EntraRoleHolding"][];
+            userPrincipalName: string | null;
         };
         EntraRoleHolding: {
             held: components["schemas"]["EntraRoleHeld"];
@@ -15183,6 +15220,52 @@ export interface components {
          * @enum {string}
          */
         EntraRoleScope: "tenant" | "administrative_unit" | "object" | "other";
+        /**
+         * @description A roster decision for one account.
+         * @enum {string}
+         */
+        EntraRosterChange: "expected" | "excluded" | "removed";
+        /** @enum {string} */
+        EntraRosterDecision: "expected" | "excluded";
+        EntraRosterDifference: {
+            kind: components["schemas"]["EntraRosterDifferenceKind"];
+            userId: string;
+        };
+        /** @enum {string} */
+        EntraRosterDifferenceKind: "unexpected" | "removed";
+        /** @description One roster entry as the connection screen shows it. */
+        EntraRosterEntry: {
+            /** Format: date-time */
+            decidedAt: string;
+            decidedBy: null | components["schemas"]["PersonRef"];
+            decision: components["schemas"]["EntraRosterDecision"];
+            displayName: string | null;
+            /** Format: date */
+            expiresOn: string | null;
+            objectId: string;
+            reason: string | null;
+            userPrincipalName: string | null;
+        };
+        /** @description An administrator the operator accepted outside the roster, until it expires. */
+        EntraRosterExclusion: {
+            /**
+             * Format: date
+             * @description The last day, in UTC, the exclusion covers.
+             */
+            expiresOn: string;
+            objectId: string;
+            reason: string;
+        };
+        EntraRosterRequest: {
+            change: components["schemas"]["EntraRosterChange"];
+            /**
+             * Format: date
+             * @description The last day an exclusion covers, today or later. Required for an exclusion.
+             */
+            expiresOn?: string | null;
+            /** @description Required for an exclusion. */
+            reason?: string | null;
+        };
         EntraRun: {
             /** @description Whether every part of the tenant was read in full. Empty while running. */
             complete: boolean | null;
@@ -39358,6 +39441,87 @@ export interface operations {
             };
             /** @description The public demo has no Microsoft Entra ID connection */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    decideEntraRoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The Microsoft Entra object ID (GUID) of the account */
+                objectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntraRosterRequest"];
+            };
+        };
+        responses: {
+            /** @description The decision is recorded; the next run evaluates the roster as it now stands */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntraConnection"];
+                };
+            };
+            /** @description Invalid object ID, reason or expiry */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is not configured for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The account has no roster entry to remove */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The decision could not be recorded */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
