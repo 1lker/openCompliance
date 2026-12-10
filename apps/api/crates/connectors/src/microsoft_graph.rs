@@ -21,9 +21,9 @@ use chrono::{DateTime, Utc};
 use open_compliance_google_workspace::REQUEST_TIMEOUT;
 use serde_json::Value;
 
-pub use auth::{AuthError, CredentialSource, Credentials};
+pub use auth::Credentials;
 pub use client::{
-    GRAPH, Graph, PREFER_INCLUDE_UNKNOWN_ENUM_MEMBERS, SourceError, UnknownForbidden,
+    GRAPH, Graph, PREFER_INCLUDE_UNKNOWN_ENUM_MEMBERS, RefusalPolicy, SourceError,
     classify_response, classify_response_with, decode_response, parse_graph_v1_url,
 };
 pub use paging::{BoundedListing, Listing, list_all, list_all_until, list_all_with_lease};
@@ -68,7 +68,7 @@ pub fn valid_guid(value: &str) -> bool {
 /// - Microsoft Graph throttling: <https://learn.microsoft.com/en-us/graph/throttling>
 /// - Azure Resource Manager throttling:
 ///   <https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/request-limits-and-throttling>
-pub fn retry_after_saturating(value: &str, now: DateTime<Utc>) -> Option<Duration> {
+fn retry_after_saturating(value: &str, now: DateTime<Utc>) -> Option<Duration> {
     if let Some(wait) = crate::http::retry_after(value, now) {
         return Some(wait);
     }

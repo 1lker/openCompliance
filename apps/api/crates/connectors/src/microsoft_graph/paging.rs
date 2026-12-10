@@ -1,8 +1,10 @@
 //! Microsoft Graph v1.0 `@odata.nextLink` pagination.
 //!
 //! Validates both the initial URL and every `@odata.nextLink` against
-//! [`super::parse_graph_v1_url`], rejects off-host, relative, non-string, or repeated links as
-//! [`SourceError::PaginationGap`], and keeps items read from earlier pages before any gap.
+//! [`super::parse_graph_v1_url`], strips any `#fragment` before cycle detection so fragment-only
+//! differences cannot bypass loop rejection, rejects off-host, relative, non-string, or repeated
+//! links as [`SourceError::PaginationGap`], and keeps items read from earlier pages before any
+//! gap.
 
 use std::{collections::HashSet, convert::Infallible, future::Future};
 
@@ -36,13 +38,14 @@ where
     F: FnMut() -> Fut,
     Fut: Future<Output = Result<(), E>>,
 {
-    let Some(initial) = parse_graph_v1_url(&url) else {
+    let Some(mut initial) = parse_graph_v1_url(&url) else {
         return Ok(BoundedListing {
             items: Vec::new(),
             gap: Some(SourceError::Unavailable),
             deadline_exceeded: false,
         });
     };
+    initial.set_fragment(None);
     let mut listing = BoundedListing::default();
     let mut seen = HashSet::new();
     let mut next = Some(String::from(initial));
@@ -84,7 +87,8 @@ where
                 match page.get("@odata.nextLink") {
                     None | Some(Value::Null) => {}
                     Some(Value::String(link)) => match parse_graph_v1_url(link) {
-                        Some(parsed) => {
+                        Some(mut parsed) => {
+                            parsed.set_fragment(None);
                             next = Some(String::from(parsed));
                         }
                         None => {

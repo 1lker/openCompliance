@@ -6684,3 +6684,60 @@ async fn defender_tamper_protection_large_windows_fleet_trims_observations_and_r
     assert_eq!(replayed.outcome, ContractOutcome::Failed);
     assert_all_replay("acme", &collected);
 }
+
+#[test]
+fn intune_graph_classification_maps_402_400_and_licence_codes_to_missing_permission() {
+    let licence_codes = [
+        "Authentication_RequestFromNonPremiumTenantOrB2CTenant",
+        "Authentication_RequestFromUnsupportedUserRole",
+        "AadPremiumLicenseRequired",
+        "BackupRestoreForbidden",
+        "TenantNotEnabledForBackupRestore",
+        "LicenseRequired",
+        "TenantNotProvisioned",
+        "NotAllowed",
+    ];
+
+    assert_eq!(
+        decode_graph_response(StatusCode::PAYMENT_REQUIRED, b""),
+        Err(GraphError::Refused)
+    );
+    assert_eq!(
+        SourceError::from_graph(
+            decode_graph_response(
+                StatusCode::PAYMENT_REQUIRED,
+                br#"{"error":{"code":"BillingRequired"}}"#,
+            )
+            .unwrap_err(),
+            false,
+        ),
+        SourceError::MissingPermission
+    );
+    for code in ["NotAllowed", "LicenseRequired", "TenantNotProvisioned"] {
+        let body = format!(r#"{{"error":{{"code":"{code}"}}}}"#);
+        let err = decode_graph_response(StatusCode::BAD_REQUEST, body.as_bytes()).unwrap_err();
+        assert_eq!(err, GraphError::Refused, "Intune 400 {code}");
+        assert_eq!(
+            SourceError::from_graph(err, false),
+            SourceError::MissingPermission
+        );
+    }
+    assert_eq!(
+        decode_graph_response(
+            StatusCode::BAD_REQUEST,
+            br#"{"error":{"code":"InvalidFilterClause"}}"#,
+        ),
+        Err(GraphError::Unavailable)
+    );
+    for code in licence_codes {
+        let body = format!(r#"{{"error":{{"code":"{code}"}}}}"#);
+        for status in [StatusCode::FORBIDDEN, StatusCode::NOT_FOUND] {
+            let err = decode_graph_response(status, body.as_bytes()).unwrap_err();
+            assert_eq!(err, GraphError::Refused, "Intune {status} {code}");
+            assert_eq!(
+                SourceError::from_graph(err, false),
+                SourceError::MissingPermission
+            );
+        }
+    }
+}

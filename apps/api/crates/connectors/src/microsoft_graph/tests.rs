@@ -5,7 +5,7 @@ use std::{
     process::Command,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::Duration,
 };
@@ -29,7 +29,7 @@ use tokio::{
 };
 
 use super::{
-    Fetch, GRAPH, Graph, PREFER_INCLUDE_UNKNOWN_ENUM_MEMBERS, SourceError, UnknownForbidden,
+    Fetch, GRAPH, Graph, PREFER_INCLUDE_UNKNOWN_ENUM_MEMBERS, RefusalPolicy, SourceError,
     auth::{
         self, ASSERTION_TYPE, AuthError, Credentials, GRAPH_SCOPE, client_assertion, thumbprint,
         token_endpoint, token_error_status, token_for_scope_at, token_status,
@@ -247,13 +247,13 @@ fn forbidden_classifies_as_refused_unless_token_or_rate_limit_code() {
 #[test]
 fn classify_graph_keeps_unknown_forbidden_codes_unavailable() {
     let unknown = json!({ "error": { "code": "UnknownGatewayPolicy" } });
-    // Azure's strict 403 policy keeps unknown 403 codes as Unavailable, whereas Entra/Intune's
-    // fail-closed policy classifies them as Refused.
+    // Azure's strict permission-only policy keeps unknown 403 codes as Unavailable, whereas
+    // Entra/Intune's permission-and-licence policy classifies them as Refused.
     assert_eq!(
         classify_response_with(
             StatusCode::FORBIDDEN,
             Some(&unknown),
-            UnknownForbidden::Unavailable
+            RefusalPolicy::PermissionOnly
         ),
         SourceError::Unavailable
     );
@@ -261,26 +261,26 @@ fn classify_graph_keeps_unknown_forbidden_codes_unavailable() {
         classify_response_with(
             StatusCode::FORBIDDEN,
             Some(&unknown),
-            UnknownForbidden::Refused
+            RefusalPolicy::PermissionAndLicence
         ),
         SourceError::Refused
     );
 
     // Missing or blank error code on 403 still classifies as Refused under both policies.
     assert_eq!(
-        classify_response_with(StatusCode::FORBIDDEN, None, UnknownForbidden::Unavailable),
+        classify_response_with(StatusCode::FORBIDDEN, None, RefusalPolicy::PermissionOnly),
         SourceError::Refused
     );
     assert_eq!(
         classify_response_with(
             StatusCode::FORBIDDEN,
             Some(&json!({ "error": { "code": "   " } })),
-            UnknownForbidden::Unavailable,
+            RefusalPolicy::PermissionOnly,
         ),
         SourceError::Refused
     );
 
-    // Documented permission-denied codes classify as Refused under UnknownForbidden::Unavailable.
+    // Documented permission-denied codes classify as Refused under PermissionOnly.
     for code in [
         "Authorization_RequestDenied",
         "AccessDenied",
@@ -294,7 +294,7 @@ fn classify_graph_keeps_unknown_forbidden_codes_unavailable() {
             classify_response_with(
                 StatusCode::FORBIDDEN,
                 Some(&json!({ "error": { "code": code } })),
-                UnknownForbidden::Unavailable,
+                RefusalPolicy::PermissionOnly,
             ),
             SourceError::Refused,
             "403 {code}"
@@ -306,7 +306,7 @@ fn classify_graph_keeps_unknown_forbidden_codes_unavailable() {
         classify_response_with(
             StatusCode::FORBIDDEN,
             Some(&json!({ "error": { "code": "InvalidAuthenticationToken" } })),
-            UnknownForbidden::Unavailable,
+            RefusalPolicy::PermissionOnly,
         ),
         SourceError::Unauthorized
     );
@@ -314,7 +314,7 @@ fn classify_graph_keeps_unknown_forbidden_codes_unavailable() {
         classify_response_with(
             StatusCode::FORBIDDEN,
             Some(&json!({ "error": { "code": "TooManyRequests" } })),
-            UnknownForbidden::Unavailable,
+            RefusalPolicy::PermissionOnly,
         ),
         SourceError::RateLimited
     );
@@ -322,10 +322,115 @@ fn classify_graph_keeps_unknown_forbidden_codes_unavailable() {
         classify_response_with(
             StatusCode::FORBIDDEN,
             Some(&json!({ "error": { "code": "ActivityLimitReached" } })),
-            UnknownForbidden::Unavailable,
+            RefusalPolicy::PermissionOnly,
         ),
         SourceError::RateLimited
     );
+}
+
+#[test]
+fn refusal_policy_keeps_azure_strict_permission_only_while_entra_and_intune_classify_licence_refusals()
+ {
+    let licence_codes = [
+        "Authentication_RequestFromNonPremiumTenantOrB2CTenant",
+        "Authentication_RequestFromUnsupportedUserRole",
+        "AadPremiumLicenseRequired",
+        "BackupRestoreForbidden",
+        "TenantNotEnabledForBackupRestore",
+        "LicenseRequired",
+        "TenantNotProvisioned",
+        "NotAllowed",
+    ];
+
+    // 402 Payment Required: Unavailable under Azure PermissionOnly, Refused under Entra/Intune.
+    for body in [
+        None,
+        Some(json!({ "error": { "code": "BillingRequired" } })),
+        Some(json!({ "error": { "code": "LicenseRequired" } })),
+    ] {
+        assert_eq!(
+            classify_response_with(
+                StatusCode::PAYMENT_REQUIRED,
+                body.as_ref(),
+                RefusalPolicy::PermissionOnly,
+            ),
+            SourceError::Unavailable,
+            "Azure 402 {body:?}"
+        );
+        assert_eq!(
+            classify_response_with(
+                StatusCode::PAYMENT_REQUIRED,
+                body.as_ref(),
+                RefusalPolicy::PermissionAndLicence,
+            ),
+            SourceError::Refused,
+            "Entra/Intune 402 {body:?}"
+        );
+    }
+
+    // 400 Bad Request with refusal codes: Unavailable under Azure PermissionOnly, Refused under
+    // Entra/Intune.
+    for code in [
+        "NotAllowed",
+        "LicenseRequired",
+        "Authorization_RequestDenied",
+    ] {
+        let body = json!({ "error": { "code": code } });
+        assert_eq!(
+            classify_response_with(
+                StatusCode::BAD_REQUEST,
+                Some(&body),
+                RefusalPolicy::PermissionOnly,
+            ),
+            SourceError::Unavailable,
+            "Azure 400 {code}"
+        );
+        assert_eq!(
+            classify_response_with(
+                StatusCode::BAD_REQUEST,
+                Some(&body),
+                RefusalPolicy::PermissionAndLicence,
+            ),
+            SourceError::Refused,
+            "Entra/Intune 400 {code}"
+        );
+    }
+
+    // 403/404 with Entra/M365 licence codes: Unavailable under Azure PermissionOnly, Refused under
+    // Entra/Intune.
+    for code in licence_codes {
+        let body = json!({ "error": { "code": code } });
+        for status in [StatusCode::FORBIDDEN, StatusCode::NOT_FOUND] {
+            assert_eq!(
+                classify_response_with(status, Some(&body), RefusalPolicy::PermissionOnly),
+                SourceError::Unavailable,
+                "Azure {status} {code}"
+            );
+            assert_eq!(
+                classify_response_with(status, Some(&body), RefusalPolicy::PermissionAndLicence),
+                SourceError::Refused,
+                "Entra/Intune {status} {code}"
+            );
+        }
+    }
+
+    // 404 with a documented Azure permission code still classifies as Refused under both policies.
+    for code in [
+        "Authorization_RequestDenied",
+        "AccessDenied",
+        "Request_ResourceAccessDenied",
+    ] {
+        let body = json!({ "error": { "code": code } });
+        assert_eq!(
+            classify_response_with(
+                StatusCode::NOT_FOUND,
+                Some(&body),
+                RefusalPolicy::PermissionOnly,
+            ),
+            SourceError::Refused,
+            "Azure 404 {code}"
+        );
+    }
 }
 
 #[test]
@@ -1010,7 +1115,7 @@ async fn non_json_and_close_delimited_truncated_graph_error_bodies_return_unavai
     let (origin, handle) = spawn_raw_http_once(html_403);
     let graph = Graph::new(http_client().unwrap(), "graph-tok".to_owned())
         .with_v1_base(&origin)
-        .with_unknown_forbidden(UnknownForbidden::Unavailable)
+        .with_refusal_policy(RefusalPolicy::PermissionOnly)
         .with_deadline(Instant::now() + Duration::from_secs(5));
     let err = graph.get(probe_url.clone()).await;
     handle.join().unwrap();
@@ -1026,7 +1131,7 @@ async fn non_json_and_close_delimited_truncated_graph_error_bodies_return_unavai
     let (origin, handle) = spawn_raw_http_once(close_delimited_403);
     let graph = Graph::new(http_client().unwrap(), "graph-tok".to_owned())
         .with_v1_base(&origin)
-        .with_unknown_forbidden(UnknownForbidden::Unavailable)
+        .with_refusal_policy(RefusalPolicy::PermissionOnly)
         .with_deadline(Instant::now() + Duration::from_secs(5));
     let err = graph.get(probe_url.clone()).await;
     handle.join().unwrap();
@@ -1042,7 +1147,7 @@ async fn non_json_and_close_delimited_truncated_graph_error_bodies_return_unavai
     let (origin, handle) = spawn_raw_http_once(close_delimited_404);
     let graph = Graph::new(http_client().unwrap(), "graph-tok".to_owned())
         .with_v1_base(&origin)
-        .with_unknown_forbidden(UnknownForbidden::Unavailable)
+        .with_refusal_policy(RefusalPolicy::PermissionOnly)
         .with_deadline(Instant::now() + Duration::from_secs(5));
     let err = graph.get(user_url).await;
     handle.join().unwrap();
@@ -1065,7 +1170,7 @@ async fn non_json_and_close_delimited_truncated_graph_error_bodies_return_unavai
         let (origin, handle) = spawn_raw_http_once(reply);
         let graph = Graph::new(http_client().unwrap(), "graph-tok".to_owned())
             .with_v1_base(&origin)
-            .with_unknown_forbidden(UnknownForbidden::Unavailable)
+            .with_refusal_policy(RefusalPolicy::PermissionOnly)
             .with_deadline(Instant::now() + Duration::from_secs(5));
         let err = graph.get(probe_url.clone()).await;
         handle.join().unwrap();
@@ -1073,7 +1178,12 @@ async fn non_json_and_close_delimited_truncated_graph_error_bodies_return_unavai
     }
 
     assert_eq!(
-        decode_response(StatusCode::NO_CONTENT, b"", true, UnknownForbidden::Refused),
+        decode_response(
+            StatusCode::NO_CONTENT,
+            b"",
+            true,
+            RefusalPolicy::PermissionAndLicence
+        ),
         Ok(json!({}))
     );
     assert_eq!(
@@ -1081,7 +1191,7 @@ async fn non_json_and_close_delimited_truncated_graph_error_bodies_return_unavai
             StatusCode::NO_CONTENT,
             b"",
             false,
-            UnknownForbidden::Refused
+            RefusalPolicy::PermissionAndLicence
         ),
         Err(SourceError::Unavailable)
     );
@@ -1293,19 +1403,57 @@ async fn paging_supports_lease_callback_and_deadline_cutoff_without_losing_prior
     assert_eq!(bounded.gap, Some(SourceError::Unavailable));
     assert_eq!(bounded.items.len(), 1);
 
-    // 4. list_all_until preserves RateLimited even if the deadline passes right as it returns.
-    let rate_limited = StaticFetch(HashMap::from([(
-        page1.clone(),
-        Err(SourceError::RateLimited),
-    )]));
-    let bounded_rl = list_all_until(
-        &rate_limited,
-        page1.clone(),
-        Instant::now() + Duration::from_secs(5),
-    )
-    .await;
+    // 4. list_all_until reaches the post-fetch deadline guard: RateLimited returning at/after
+    // deadline is preserved, while a non-RateLimited error (Unavailable) returning at/after
+    // deadline still sets deadline_exceeded = true.
+    struct ErrorAtDeadlineFetch {
+        deadline: Instant,
+        error: SourceError,
+        completed: AtomicBool,
+    }
+    impl Fetch for ErrorAtDeadlineFetch {
+        async fn get(&self, _url: String) -> Result<Value, SourceError> {
+            // Advance past `deadline` inside one poll without yielding so `timeout_at` resolves to
+            // `Ok(Err(self.error))` (not `Err(Elapsed)`) while `Instant::now() >= deadline` holds
+            // when `list_all_core` evaluates its error guard.
+            if let Some(remaining) = self.deadline.checked_duration_since(Instant::now()) {
+                std::thread::sleep(remaining + Duration::from_millis(5));
+            }
+            while Instant::now() < self.deadline {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            self.completed.store(true, Ordering::SeqCst);
+            Err(self.error)
+        }
+    }
+
+    let rl_deadline = Instant::now() + Duration::from_millis(50);
+    let rate_limited = ErrorAtDeadlineFetch {
+        deadline: rl_deadline,
+        error: SourceError::RateLimited,
+        completed: AtomicBool::new(false),
+    };
+    let bounded_rl = list_all_until(&rate_limited, page1.clone(), rl_deadline).await;
+    assert!(
+        rate_limited.completed.load(Ordering::SeqCst),
+        "RateLimited fetch must complete inside timeout_at to reach the post-fetch guard"
+    );
     assert!(!bounded_rl.deadline_exceeded);
     assert_eq!(bounded_rl.gap, Some(SourceError::RateLimited));
+
+    let unavail_deadline = Instant::now() + Duration::from_millis(50);
+    let unavailable = ErrorAtDeadlineFetch {
+        deadline: unavail_deadline,
+        error: SourceError::Unavailable,
+        completed: AtomicBool::new(false),
+    };
+    let bounded_unavail = list_all_until(&unavailable, page1.clone(), unavail_deadline).await;
+    assert!(
+        unavailable.completed.load(Ordering::SeqCst),
+        "Unavailable fetch must complete inside timeout_at to reach the post-fetch guard"
+    );
+    assert!(bounded_unavail.deadline_exceeded);
+    assert_eq!(bounded_unavail.gap, Some(SourceError::Unavailable));
 
     // 5. Missing value array and non-string @odata.nextLink fail closed.
     let missing_value = StaticFetch(HashMap::from([(page1.clone(), Ok(json!({})))]));
@@ -1320,4 +1468,61 @@ async fn paging_supports_lease_callback_and_deadline_cutoff_without_losing_prior
     let non_string_res = list_all(&non_string_next, page1).await;
     assert_eq!(non_string_res.items.len(), 1);
     assert_eq!(non_string_res.gap, Some(SourceError::PaginationGap));
+}
+
+#[tokio::test]
+async fn next_link_fragment_only_difference_raises_pagination_gap() {
+    struct FragmentLoopFetch {
+        pages: Vec<Value>,
+        calls: AtomicUsize,
+    }
+    impl Fetch for FragmentLoopFetch {
+        async fn get(&self, _url: String) -> Result<Value, SourceError> {
+            let idx = self.calls.fetch_add(1, Ordering::SeqCst);
+            Ok(self
+                .pages
+                .get(idx)
+                .cloned()
+                .unwrap_or_else(|| json!({ "value": [] })))
+        }
+    }
+
+    // Two @odata.nextLink values that differ only by #fragment (#1 vs #2) must raise PaginationGap
+    // instead of looping, while preserving items collected before the cycle.
+    let page1 = format!("{GRAPH}/users");
+    let page2_base = format!("{GRAPH}/users?$skiptoken=p2");
+    let fetch = FragmentLoopFetch {
+        pages: vec![
+            json!({
+                "value": [{ "id": "u1" }],
+                "@odata.nextLink": format!("{page2_base}#1"),
+            }),
+            json!({
+                "value": [{ "id": "u2" }],
+                "@odata.nextLink": format!("{page2_base}#2"),
+            }),
+            json!({ "value": [{ "id": "u3" }] }),
+        ],
+        calls: AtomicUsize::new(0),
+    };
+    let listing = list_all(&fetch, page1.clone()).await;
+    assert_eq!(listing.gap, Some(SourceError::PaginationGap));
+    assert_eq!(listing.items.len(), 2);
+    assert_eq!(fetch.calls.load(Ordering::SeqCst), 2);
+
+    // A @odata.nextLink repeating page 1 with a #fragment also raises PaginationGap.
+    let self_cycle = FragmentLoopFetch {
+        pages: vec![
+            json!({
+                "value": [{ "id": "u1" }],
+                "@odata.nextLink": format!("{page1}#again"),
+            }),
+            json!({ "value": [{ "id": "u2" }] }),
+        ],
+        calls: AtomicUsize::new(0),
+    };
+    let self_listing = list_all(&self_cycle, page1).await;
+    assert_eq!(self_listing.gap, Some(SourceError::PaginationGap));
+    assert_eq!(self_listing.items.len(), 1);
+    assert_eq!(self_cycle.calls.load(Ordering::SeqCst), 1);
 }

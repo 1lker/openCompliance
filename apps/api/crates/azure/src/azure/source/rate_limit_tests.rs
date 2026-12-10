@@ -21,7 +21,10 @@ use open_compliance_google_workspace::BACKOFF_DOUBLINGS;
 use serde_json::{Value, json};
 use tokio::{net::TcpListener, task::JoinHandle, time::Instant};
 
-use super::{Arm, Fetch, GRAPH, RESOURCE_GRAPH_API, RESOURCE_MANAGER, SourceError, resolve_url};
+use super::{
+    Arm, Fetch, GRAPH, RESOURCE_GRAPH_API, RESOURCE_MANAGER, SourceError, classify_graph,
+    resolve_url,
+};
 use crate::{
     azure::{
         Parameters,
@@ -1057,6 +1060,122 @@ async fn end_to_end_collection_survives_mid_run_429_and_aborts_on_unrecoverable_
                 .contains(&CoverageReason::RateLimit),
             "rule {} must record RateLimit coverage reason",
             rule.id
+        );
+    }
+}
+
+#[tokio::test]
+async fn azure_graph_classification_keeps_402_400_and_entra_licence_codes_unavailable() {
+    use reqwest::StatusCode;
+
+    let licence_codes = [
+        "Authentication_RequestFromNonPremiumTenantOrB2CTenant",
+        "Authentication_RequestFromUnsupportedUserRole",
+        "AadPremiumLicenseRequired",
+        "BackupRestoreForbidden",
+        "TenantNotEnabledForBackupRestore",
+        "LicenseRequired",
+        "TenantNotProvisioned",
+        "NotAllowed",
+    ];
+
+    // 402 Payment Required and 400 Bad Request stay Unavailable (never PermissionDenied).
+    assert_eq!(
+        classify_graph(StatusCode::PAYMENT_REQUIRED, &Value::Null),
+        SourceError::Unavailable
+    );
+    assert_eq!(
+        classify_graph(
+            StatusCode::PAYMENT_REQUIRED,
+            &json!({ "error": { "code": "LicenseRequired" } }),
+        ),
+        SourceError::Unavailable
+    );
+    for code in [
+        "NotAllowed",
+        "LicenseRequired",
+        "Authorization_RequestDenied",
+    ] {
+        assert_eq!(
+            classify_graph(
+                StatusCode::BAD_REQUEST,
+                &json!({ "error": { "code": code } }),
+            ),
+            SourceError::Unavailable,
+            "Azure 400 {code} must stay Unavailable"
+        );
+    }
+    for code in licence_codes {
+        let body = json!({ "error": { "code": code } });
+        assert_eq!(
+            classify_graph(StatusCode::FORBIDDEN, &body),
+            SourceError::Unavailable,
+            "Azure 403 {code} must stay Unavailable"
+        );
+        assert_eq!(
+            classify_graph(StatusCode::NOT_FOUND, &body),
+            SourceError::Unavailable,
+            "Azure 404 {code} must stay Unavailable"
+        );
+    }
+
+    // Live Arm::with_graph -> get_graph exercises the configured PermissionOnly policy end-to-end.
+    let cases = [
+        (
+            AxumStatusCode::PAYMENT_REQUIRED,
+            json!({ "error": { "code": "BillingRequired" } }),
+            SourceError::Unavailable,
+        ),
+        (
+            AxumStatusCode::BAD_REQUEST,
+            json!({ "error": { "code": "NotAllowed" } }),
+            SourceError::Unavailable,
+        ),
+        (
+            AxumStatusCode::FORBIDDEN,
+            json!({ "error": { "code": "LicenseRequired" } }),
+            SourceError::Unavailable,
+        ),
+        (
+            AxumStatusCode::FORBIDDEN,
+            json!({ "error": { "code": "TenantNotProvisioned" } }),
+            SourceError::Unavailable,
+        ),
+        (
+            AxumStatusCode::NOT_FOUND,
+            json!({ "error": { "code": "LicenseRequired" } }),
+            SourceError::Unavailable,
+        ),
+        (
+            AxumStatusCode::FORBIDDEN,
+            json!({ "error": { "code": "Authorization_RequestDenied" } }),
+            SourceError::PermissionDenied,
+        ),
+    ];
+    let server = start_scripted_server(
+        cases
+            .iter()
+            .map(|(status, body, _)| ScriptedResponse {
+                status: *status,
+                retry_after: None,
+                delay: None,
+                body: body.clone(),
+            })
+            .collect(),
+    )
+    .await;
+    let arm = Arm::with_graph(
+        test_client(),
+        "arm-tok".to_owned(),
+        Ok("graph-tok".to_owned()),
+    )
+    .with_graph_origin(&server.origin)
+    .with_deadline(Instant::now() + Duration::from_secs(5));
+    for (status, body, expected) in cases {
+        assert_eq!(
+            arm.get_graph(collect::graph_user_url(USER_1)).await,
+            Err(expected),
+            "Arm::get_graph {status} {body}"
         );
     }
 }

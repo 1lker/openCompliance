@@ -11,7 +11,7 @@ use std::{
 
 use chrono::{DateTime, Utc};
 use open_compliance_connectors::microsoft_graph::{
-    self, Fetch as _, Graph as GraphClient, UnknownForbidden,
+    self, Fetch as _, Graph as GraphClient, RefusalPolicy,
 };
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
 use reqwest::StatusCode;
@@ -199,16 +199,16 @@ pub(crate) fn classify(status: StatusCode, body: &Value) -> SourceError {
     }
 }
 
-/// Classifies a Microsoft Graph v1.0 error response via the shared Graph classifier, keeping
-/// unknown `403` error codes as `Unavailable` so proxy/gateway refusals do not masquerade as
-/// missing `User.Read.All` consent.
+/// Classifies a Microsoft Graph v1.0 error response via the shared Graph classifier under Azure's
+/// strict permission-only policy (`402`, `400`, Entra/M365 licence codes, and unknown `403`/`404`
+/// codes stay `Unavailable` rather than masquerading as missing `User.Read.All` consent).
 #[cfg(test)]
 pub(crate) fn classify_graph(status: StatusCode, body: &Value) -> SourceError {
     let body = (!body.is_null()).then_some(body);
     SourceError::from_graph(microsoft_graph::classify_response_with(
         status,
         body,
-        UnknownForbidden::Unavailable,
+        RefusalPolicy::PermissionOnly,
     ))
 }
 
@@ -270,7 +270,7 @@ impl Arm {
         let graph = graph_token.map(|graph_token| {
             GraphClient::new(client.clone(), graph_token)
                 .with_deadline(deadline)
-                .with_unknown_forbidden(UnknownForbidden::Unavailable)
+                .with_refusal_policy(RefusalPolicy::PermissionOnly)
         });
         Self {
             client,

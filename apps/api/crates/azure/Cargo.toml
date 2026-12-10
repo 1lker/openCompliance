@@ -16,11 +16,9 @@ reqwest.workspace = true
 rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-sha2.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
 tracing.workspace = true
-url.workspace = true
 utoipa.workspace = true
 open-compliance-core.workspace = true
 open-compliance-connectors.workspace = true
@@ -28,3 +26,5 @@ open-compliance-google-workspace.workspace = true
 
 [dev-dependencies]
 open-compliance-connectors = { workspace = true, features = ["test-support"] }
+sha2.workspace = true
+url.workspace = true

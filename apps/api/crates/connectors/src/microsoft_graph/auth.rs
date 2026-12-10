@@ -17,7 +17,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 /// The Microsoft Entra ID sign-in host of the public cloud.
-pub const LOGIN_HOST: &str = "https://login.microsoftonline.com";
+const LOGIN_HOST: &str = "https://login.microsoftonline.com";
 /// The Microsoft Graph application scope (`/.default`) granting the application permissions an
 /// administrator consented to.
 pub const GRAPH_SCOPE: &str = "https://graph.microsoft.com/.default";
@@ -70,29 +70,6 @@ pub enum AuthError {
     Refused,
     /// The token endpoint could not be reached or answered unexpectedly.
     Unavailable,
-}
-
-impl AuthError {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Unreadable => "unreadable",
-            Self::NotRsaKey => "not_rsa_key",
-            Self::Refused => "refused",
-            Self::Unavailable => "unavailable",
-        }
-    }
-
-    /// The inverse of [`Self::as_str`].
-    pub fn parse(value: &str) -> Option<Self> {
-        [
-            Self::Unreadable,
-            Self::NotRsaKey,
-            Self::Refused,
-            Self::Unavailable,
-        ]
-        .into_iter()
-        .find(|error| error.as_str() == value)
-    }
 }
 
 #[derive(Deserialize)]

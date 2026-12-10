@@ -265,7 +265,7 @@ pub(crate) fn decode_graph_response(
         status,
         bytes,
         true,
-        open_compliance_connectors::microsoft_graph::UnknownForbidden::Refused,
+        open_compliance_connectors::microsoft_graph::RefusalPolicy::PermissionAndLicence,
     )
 }
 

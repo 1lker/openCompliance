@@ -60,15 +60,18 @@ impl SourceError {
     }
 }
 
-/// How an HTTP `403 Forbidden` with an unrecognised JSON `error.code` is classified.
+/// How Microsoft Graph permission, licence, and unknown-`403` error responses are classified.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UnknownForbidden {
-    /// Classify unrecognised 403 error codes as [`SourceError::Refused`] (failing closed as
-    /// missing permission or licence, as Entra ID and Intune do).
-    Refused,
-    /// Keep unrecognised 403 error codes as [`SourceError::Unavailable`] so proxy/gateway errors
-    /// do not masquerade as missing `User.Read.All` consent (as Azure's Graph lookup does).
-    Unavailable,
+pub enum RefusalPolicy {
+    /// Entra ID and Intune policy: HTTP `402` and `403` (including unrecognised `403` codes), plus
+    /// `400`/`404` carrying any documented permission or licence refusal code, classify as
+    /// [`SourceError::Refused`] (missing permission or licence).
+    PermissionAndLicence,
+    /// Azure strict permission-only policy: only bare `403` and `403`/`404` carrying one of the
+    /// documented permission-denied error codes classify as [`SourceError::Refused`]. HTTP `402`,
+    /// `400`, Entra/M365 licence codes, and unknown `403`/`404` codes stay
+    /// [`SourceError::Unavailable`] so they never masquerade as missing `User.Read.All` consent.
+    PermissionOnly,
 }
 
 fn graph_error_codes(body: Option<&Value>) -> Vec<&str> {
@@ -117,7 +120,7 @@ fn is_expired_or_invalid_token_code(code: &str) -> bool {
     .any(|candidate| candidate.eq_ignore_ascii_case(code))
 }
 
-fn is_permission_or_licence_refusal_code(code: &str) -> bool {
+fn is_permission_denied_code(code: &str) -> bool {
     [
         "Authorization_RequestDenied",
         "AccessDenied",
@@ -125,10 +128,17 @@ fn is_permission_or_licence_refusal_code(code: &str) -> bool {
         "Forbidden",
         "InsufficientPermissions",
         "AuthorizationFailed",
+        "Request_ResourceAccessDenied",
+    ]
+    .iter()
+    .any(|candidate| candidate.eq_ignore_ascii_case(code))
+}
+
+fn is_licence_refusal_code(code: &str) -> bool {
+    [
         "Authentication_RequestFromNonPremiumTenantOrB2CTenant",
         "Authentication_RequestFromUnsupportedUserRole",
         "AadPremiumLicenseRequired",
-        "Request_ResourceAccessDenied",
         "BackupRestoreForbidden",
         "TenantNotEnabledForBackupRestore",
         "LicenseRequired",
@@ -137,6 +147,10 @@ fn is_permission_or_licence_refusal_code(code: &str) -> bool {
     ]
     .iter()
     .any(|candidate| candidate.eq_ignore_ascii_case(code))
+}
+
+fn is_permission_or_licence_refusal_code(code: &str) -> bool {
+    is_permission_denied_code(code) || is_licence_refusal_code(code)
 }
 
 fn is_not_found_code(code: &str) -> bool {
@@ -157,12 +171,11 @@ fn is_rate_limit_code(code: &str) -> bool {
 }
 
 /// Classifies a Microsoft Graph error response using both HTTP status and `error.code` (including
-/// nested `error.innerError` objects), applying `unknown_forbidden` when an HTTP `403` carries an
-/// unrecognised error code.
+/// nested `error.innerError` objects) under the connector's [`RefusalPolicy`].
 pub fn classify_response_with(
     status: StatusCode,
     body: Option<&Value>,
-    unknown_forbidden: UnknownForbidden,
+    policy: RefusalPolicy,
 ) -> SourceError {
     let codes = graph_error_codes(body);
     if codes.iter().copied().any(is_expired_or_invalid_token_code) {
@@ -171,25 +184,19 @@ pub fn classify_response_with(
     if codes.iter().copied().any(is_rate_limit_code) {
         return SourceError::RateLimited;
     }
-    match status {
-        StatusCode::UNAUTHORIZED => SourceError::Unauthorized,
-        StatusCode::PAYMENT_REQUIRED => SourceError::Refused,
-        StatusCode::FORBIDDEN => {
-            if codes.is_empty()
-                || codes
-                    .iter()
-                    .copied()
-                    .any(is_permission_or_licence_refusal_code)
-            {
+    match (status, policy) {
+        (StatusCode::UNAUTHORIZED, _) => SourceError::Unauthorized,
+        (StatusCode::PAYMENT_REQUIRED, RefusalPolicy::PermissionAndLicence) => SourceError::Refused,
+        (StatusCode::PAYMENT_REQUIRED, RefusalPolicy::PermissionOnly) => SourceError::Unavailable,
+        (StatusCode::FORBIDDEN, RefusalPolicy::PermissionAndLicence) => SourceError::Refused,
+        (StatusCode::FORBIDDEN, RefusalPolicy::PermissionOnly) => {
+            if codes.is_empty() || codes.iter().copied().any(is_permission_denied_code) {
                 SourceError::Refused
             } else {
-                match unknown_forbidden {
-                    UnknownForbidden::Refused => SourceError::Refused,
-                    UnknownForbidden::Unavailable => SourceError::Unavailable,
-                }
+                SourceError::Unavailable
             }
         }
-        StatusCode::BAD_REQUEST => {
+        (StatusCode::BAD_REQUEST, RefusalPolicy::PermissionAndLicence) => {
             if codes
                 .iter()
                 .copied()
@@ -200,7 +207,8 @@ pub fn classify_response_with(
                 SourceError::Unavailable
             }
         }
-        StatusCode::NOT_FOUND => {
+        (StatusCode::BAD_REQUEST, RefusalPolicy::PermissionOnly) => SourceError::Unavailable,
+        (StatusCode::NOT_FOUND, RefusalPolicy::PermissionAndLicence) => {
             if codes
                 .iter()
                 .copied()
@@ -213,14 +221,23 @@ pub fn classify_response_with(
                 SourceError::Unavailable
             }
         }
-        StatusCode::TOO_MANY_REQUESTS => SourceError::RateLimited,
+        (StatusCode::NOT_FOUND, RefusalPolicy::PermissionOnly) => {
+            if codes.iter().copied().any(is_permission_denied_code) {
+                SourceError::Refused
+            } else if codes.is_empty() || codes.iter().copied().any(is_not_found_code) {
+                SourceError::NotFound
+            } else {
+                SourceError::Unavailable
+            }
+        }
+        (StatusCode::TOO_MANY_REQUESTS, _) => SourceError::RateLimited,
         _ => SourceError::Unavailable,
     }
 }
 
-/// Classifies a Microsoft Graph error response with [`UnknownForbidden::Refused`].
+/// Classifies a Microsoft Graph error response with [`RefusalPolicy::PermissionAndLicence`].
 pub fn classify_response(status: StatusCode, body: Option<&Value>) -> SourceError {
-    classify_response_with(status, body, UnknownForbidden::Refused)
+    classify_response_with(status, body, RefusalPolicy::PermissionAndLicence)
 }
 
 /// Decodes one Microsoft Graph v1.0 GET response.
@@ -234,7 +251,7 @@ pub fn decode_response(
     status: StatusCode,
     bytes: &[u8],
     allow_no_content: bool,
-    unknown_forbidden: UnknownForbidden,
+    policy: RefusalPolicy,
 ) -> Result<Value, SourceError> {
     if allow_no_content && status == StatusCode::NO_CONTENT {
         return Ok(Value::Object(serde_json::Map::new()));
@@ -248,11 +265,7 @@ pub fn decode_response(
         }
     };
     if !status.is_success() {
-        return Err(classify_response_with(
-            status,
-            body.as_ref(),
-            unknown_forbidden,
-        ));
+        return Err(classify_response_with(status, body.as_ref(), policy));
     }
     match body {
         Some(body) if body.is_object() => Ok(body),
@@ -314,12 +327,12 @@ pub struct Graph {
     backoff_unit: Duration,
     fixed_now: Option<DateTime<Utc>>,
     allow_no_content: bool,
-    unknown_forbidden: UnknownForbidden,
+    refusal_policy: RefusalPolicy,
 }
 
 impl Graph {
     /// One lease's run deadline from now, matching the schedule's `LEASE_SECONDS` budget.
-    pub fn run_deadline() -> Instant {
+    fn run_deadline() -> Instant {
         Instant::now() + Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()))
     }
 
@@ -332,7 +345,7 @@ impl Graph {
             backoff_unit: BACKOFF_UNIT,
             fixed_now: None,
             allow_no_content: false,
-            unknown_forbidden: UnknownForbidden::Refused,
+            refusal_policy: RefusalPolicy::PermissionAndLicence,
         }
     }
 
@@ -354,17 +367,16 @@ impl Graph {
         self
     }
 
-    /// Sets how HTTP `403 Forbidden` responses with unrecognised JSON `error.code` values are
-    /// classified.
-    pub fn with_unknown_forbidden(mut self, policy: UnknownForbidden) -> Self {
-        self.unknown_forbidden = policy;
+    /// Sets how permission, licence, and unknown-`403` error responses are classified.
+    pub fn with_refusal_policy(mut self, policy: RefusalPolicy) -> Self {
+        self.refusal_policy = policy;
         self
     }
 
     /// Rewrites validated `https://graph.microsoft.com/v1.0/...` requests to `{origin}/v1.0/...`
     /// in synthetic HTTP tests while keeping strict Graph v1.0 URL validation intact.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn with_graph_origin(mut self, origin: &str) -> Self {
+    #[cfg(test)]
+    pub(super) fn with_graph_origin(mut self, origin: &str) -> Self {
         let trimmed = origin.trim_end_matches('/');
         self.v1_base_override = Some(if trimmed.is_empty() {
             String::new()
@@ -377,39 +389,42 @@ impl Graph {
     /// Rewrites validated `https://graph.microsoft.com/v1.0/...` requests to `{base}/...`
     /// (replacing the `/v1.0` prefix) in synthetic HTTP tests while keeping strict Graph v1.0 URL
     /// validation intact.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn with_v1_base(mut self, base: &str) -> Self {
+    #[cfg(test)]
+    pub(super) fn with_v1_base(mut self, base: &str) -> Self {
         self.set_v1_base(base);
         self
     }
 
-    /// Mutating counterpart of [`Self::with_v1_base`] for composite test wrappers.
+    /// Rewrites validated `https://graph.microsoft.com/v1.0/...` requests to `{base}/...`
+    /// (replacing the `/v1.0` prefix) for composite test wrappers while keeping strict Graph v1.0
+    /// URL validation intact.
     #[cfg(any(test, feature = "test-support"))]
     pub fn set_v1_base(&mut self, base: &str) {
         self.v1_base_override = Some(base.trim_end_matches('/').to_owned());
     }
 
     /// Overrides the exponential backoff base unit for synthetic HTTP tests.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn with_backoff_unit(mut self, unit: Duration) -> Self {
+    #[cfg(test)]
+    pub(super) fn with_backoff_unit(mut self, unit: Duration) -> Self {
         self.set_backoff_unit(unit);
         self
     }
 
-    /// Mutating counterpart of [`Self::with_backoff_unit`] for composite test wrappers.
+    /// Overrides the exponential backoff base unit for composite test wrappers.
     #[cfg(any(test, feature = "test-support"))]
     pub fn set_backoff_unit(&mut self, unit: Duration) {
         self.backoff_unit = unit;
     }
 
     /// Fixes the wall-clock timestamp used to evaluate HTTP-date `Retry-After` headers in tests.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn with_now(mut self, now: DateTime<Utc>) -> Self {
+    #[cfg(test)]
+    pub(super) fn with_now(mut self, now: DateTime<Utc>) -> Self {
         self.set_now(now);
         self
     }
 
-    /// Mutating counterpart of [`Self::with_now`] for composite test wrappers.
+    /// Fixes the wall-clock timestamp used to evaluate HTTP-date `Retry-After` headers for
+    /// composite test wrappers.
     #[cfg(any(test, feature = "test-support"))]
     pub fn set_now(&mut self, now: DateTime<Utc>) {
         self.fixed_now = Some(now);
@@ -513,12 +528,7 @@ impl Fetch for Graph {
                     });
                 }
             };
-            return decode_response(
-                status,
-                &bytes,
-                self.allow_no_content,
-                self.unknown_forbidden,
-            );
+            return decode_response(status, &bytes, self.allow_no_content, self.refusal_policy);
         }
     }
 
