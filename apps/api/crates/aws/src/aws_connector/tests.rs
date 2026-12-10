@@ -6886,7 +6886,10 @@ mod lease {
                 },
                 routes::{PermissionProbe, verify_with},
                 rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
-                source::CallError,
+                source::{
+                    CallError, IdentityCenterInstance, IdentityCenterInstanceDetails,
+                    IdentityCenterInstanceStatus,
+                },
             },
             test_settings::{self, Change, Value as SettingValue},
         };
@@ -7239,17 +7242,30 @@ mod lease {
         use sha2::{Digest as _, Sha256};
 
         use crate::{
-            aws_connector::identity_center_settings::{
-                APPROVED_ADMIN_PRINCIPALS, IDENTITY_CENTER_JUDGES, IdentityCenterSettings,
-                LEAVER_GRACE_DAYS, MAX_SESSION_DURATION_HOURS,
+            aws_connector::{
+                essential_eight_settings::EssentialEightSettings,
+                identity_center_settings::{
+                    APPROVED_ADMIN_PRINCIPALS, IDENTITY_CENTER_JUDGES, IdentityCenterSettings,
+                    LEAVER_GRACE_DAYS, MAX_SESSION_DURATION_HOURS,
+                },
+                rules,
             },
-            connector_contract::portable,
+            connector_contract::{Outcome, portable},
             test_settings::{self, Change, Value as SettingValue},
         };
 
-        let pool = pool().await;
-        let ws_a = random_token();
-        let ws_b = random_token();
+        let url = std::env::var(DATABASE).unwrap();
+        let pool = PgPool::connect(&url).await.unwrap();
+        open_compliance_core::test_support::migrate_once(
+            &url,
+            &pool,
+            &open_compliance_migrations::MIGRATOR,
+        )
+        .await
+        .unwrap();
+
+        let ws_a = access::random_token().unwrap();
+        let ws_b = access::random_token().unwrap();
         for ws in [&ws_a, &ws_b] {
             sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
                 .bind(ws)
