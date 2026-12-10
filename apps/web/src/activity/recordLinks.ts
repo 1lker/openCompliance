@@ -67,11 +67,11 @@ export function isNonconformityEventKind(kind: string): boolean {
   return kind.startsWith("nonconformity_") || kind === "audit_nonconformity_read";
 }
 
-function isChangeEventKind(kind: string): boolean {
+export function isChangeEventKind(kind: string): boolean {
   return kind.startsWith("change_record_") || kind === "api_token_change_recorded";
 }
 
-function isProcessingEventKind(kind: string): boolean {
+export function isProcessingEventKind(kind: string): boolean {
   return kind.startsWith("processing_") || kind.startsWith("audit_processing_export_");
 }
 

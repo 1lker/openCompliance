@@ -67,10 +67,18 @@ export type ScheduleRunsLookupResult =
     nextBefore: string | null;
   };
 
+export type CheckRemediationRetryAction =
+  | "reload"
+  | "older_remediations"
+  | "older_runs"
+  | "fresh_runs";
+
 export interface ActionFeedback {
   status: "error" | "warning";
   title: string;
-  description: string;
+  description?: string;
+  source?: "runs" | "remediations" | "assign" | "verify" | "permission";
+  retryAction?: CheckRemediationRetryAction;
 }
 
 export interface TimelineEntry {

@@ -378,6 +378,9 @@ pub const SHIPPED: &[CatalogRule] = &[
     aws::CATALOG_CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
     aws::CATALOG_S3_OBJECT_LOCK_COMPLIANCE,
     aws::CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    aws::CATALOG_IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
+    aws::CATALOG_IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+    aws::CATALOG_IDENTITY_CENTER_SESSION_DURATION,
     entra::CATALOG,
     entra::ESSENTIAL_EIGHT_CATALOG[0],
     entra::ESSENTIAL_EIGHT_CATALOG[1],
@@ -590,7 +593,8 @@ pub const SHIPPED: &[CatalogRule] = &[
     microsoft_defender_endpoint::CATALOG,
     datadog::CATALOG,
     knowbe4::CATALOG,
-    onepassword::CATALOG,
+    onepassword::CATALOG[0],
+    onepassword::CATALOG[1],
     pagerduty_connector::CATALOG[0],
     pagerduty_connector::CATALOG[1],
     pagerduty_connector::CATALOG[2],
@@ -648,13 +652,14 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::microsoft_defender_endpoint::RULE,
         crate::datadog::RULE,
         crate::knowbe4::RULE,
-        crate::onepassword::RULE,
         crate::bamboohr::RULE,
         crate::deel::RULE,
         crate::jira::RULE,
         crate::linear::RULE,
     ])
     .chain(pagerduty_connector::RULES)
+    .chain(crate::onepassword::RULES)
+    .chain(crate::onepassword::V1_RULES)
     .chain([slack::LEAVERS_DEACTIVATED])
     .chain(crate::jumpcloud_connector::rules::RULES)
     .chain(crate::jumpcloud_connector::rules::V1_RULES)
@@ -696,7 +701,6 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
             crate::microsoft_defender_endpoint::PARAMETERS,
             crate::datadog::PARAMETERS,
             crate::knowbe4::PARAMETERS,
-            crate::onepassword::PARAMETERS,
             crate::jira::PARAMETERS,
             crate::linear::PARAMETERS,
             crate::okta_connector::log_streams::PARAMETERS,
@@ -710,6 +714,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(kandji::rules::PARAMETERS)
         .chain(github_tests::rules::PARAMETERS)
         .chain(aws::PARAMETERS)
+        .chain(aws::IDENTITY_CENTER_PARAMETERS)
         .chain(gcp::PARAMETERS)
         .chain(azure::PARAMETERS)
         .chain(jumpcloud_connector::rules::PARAMETERS)
@@ -721,6 +726,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(bitbucket::PARAMETERS)
         .chain(gitlab::PARAMETERS)
         .chain(pagerduty_connector::PARAMETERS)
+        .chain(crate::onepassword::ALL_PARAMETERS)
 }
 
 /// The parameters of `rule_id`, or none.
@@ -733,6 +739,7 @@ pub fn parameters(rule_id: &str) -> Option<RuleParameters> {
 pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
     aws::PARAMETER_INPUTS
         .iter()
+        .chain(aws::IDENTITY_CENTER_PARAMETER_INPUTS)
         .chain(gcp::PARAMETER_INPUTS)
         .chain(azure::PARAMETER_INPUTS)
         .chain(entra::PARAMETER_INPUTS)
@@ -741,6 +748,7 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .chain(google_directory::alert_center::PARAMETER_INPUTS)
         .chain(datadog::PARAMETER_INPUTS)
         .chain(knowbe4::PARAMETER_INPUTS)
+        .chain(onepassword::PARAMETER_INPUTS)
         .chain(pagerduty_connector::PARAMETER_INPUTS)
         .chain(crate::jira::PARAMETER_INPUTS)
         .chain(crate::linear::PARAMETER_INPUTS)
@@ -771,7 +779,6 @@ pub fn replay_judges() -> Vec<Judge> {
             crate::microsoft_defender_endpoint::JUDGE,
             crate::datadog::JUDGE,
             crate::knowbe4::JUDGE,
-            crate::onepassword::JUDGE,
             crate::jira::JUDGE,
             crate::linear::JUDGE,
             crate::okta_connector::log_streams::JUDGE,
@@ -787,6 +794,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(kandji::rules::JUDGES)
         .chain(github_tests::rules::JUDGES)
         .chain(aws::JUDGES)
+        .chain(aws::IDENTITY_CENTER_JUDGES)
         .chain(gcp::JUDGES)
         .chain(azure::JUDGES)
         .chain(azure::HISTORICAL_JUDGES)
@@ -799,6 +807,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(bitbucket::JUDGES)
         .chain(gitlab::JUDGES)
         .chain(pagerduty_connector::JUDGES)
+        .chain(crate::onepassword::JUDGES)
         .collect()
 }
 
