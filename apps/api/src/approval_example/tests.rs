@@ -969,7 +969,11 @@ async fn signed_in_example_member_has_last_signed_in_at_in_members_directory() {
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn example_controls_evidence_items_and_freshness_tell_one_story() {
     let (pool, _turn) = example_pool().await;
-    let state = state(&pool, true);
+    let documents = tempfile::tempdir().unwrap();
+    let mut state = state(&pool, true);
+    state.evidence_store = Some(
+        crate::evidence_store::EvidenceStore::create(documents.path().join("evidence")).unwrap(),
+    );
     content::seed(&state).await.unwrap();
     let app = crate::app(state, Path::new("unused"));
     let operator = operator(&app).await;
@@ -994,12 +998,13 @@ async fn example_controls_evidence_items_and_freshness_tell_one_story() {
 
     // Access review control has a pinned document linked to its primary evidence item:
     // both the control's freshness and the evidence item report current, and Prowler has no scope.
-    let controls = get(&app, &operator, "/api/controls").await;
-    let access_ctrl = items(&controls, "controls")
-        .iter()
-        .find(|row| row["id"] == access_review.as_str())
-        .cloned()
-        .unwrap();
+    let access_revisions = get(
+        &app,
+        &operator,
+        &format!("/api/controls/{access_review}/revisions"),
+    )
+    .await;
+    let access_ctrl = &items(&access_revisions, "revisions")[0];
     assert_eq!(access_ctrl["freshness"]["state"], "current", "{access_ctrl}");
     let access_items = get(
         &app,

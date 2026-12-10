@@ -335,7 +335,7 @@ async fn ensure_link_row(
     evidence_revision_digest: &str,
 ) -> Result<(EvidenceLink, bool), AppError> {
     if let Some(link) = existing_link(
-        &mut **tx,
+        tx,
         member,
         id,
         expected_revision,
@@ -346,7 +346,7 @@ async fn ensure_link_row(
     {
         return Ok((link, false));
     }
-    if current_revision(&mut **tx, member, id).await? != expected_revision {
+    if current_revision(tx, member, id).await? != expected_revision {
         return Err(errors::conflict(ErrorCode::RevisionChanged));
     }
     let tombstoned: bool = sqlx::query_scalar(
@@ -407,7 +407,7 @@ async fn ensure_link_row(
     .await
     .map_err(errors::database_input)?;
     record_activity(
-        &mut **tx,
+        tx,
         member,
         id,
         expected_revision,
