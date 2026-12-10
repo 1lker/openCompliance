@@ -86,21 +86,21 @@ fn member_user(name: &str, upn: &str, enabled: bool) -> User {
 }
 
 fn fixture_config() -> Config {
-    Config {
-        workspace: "northwind".to_owned(),
-        tenant_id: TENANT.to_owned(),
-        accounts: vec![
+    Config::fixture(
+        "northwind".to_owned(),
+        TENANT.to_owned(),
+        vec![
             PRIYA.to_owned(),
             MARCUS.to_owned(),
             INES.to_owned(),
             LENA.to_owned(),
             NO_ROLE.to_owned(),
         ],
-        credentials: Credentials::ClientSecret {
+        Credentials::ClientSecret {
             client_id: CLIENT_ID.to_owned(),
             file: PathBuf::from("/nonexistent/entra-fixture-secret"),
         },
-    }
+    )
 }
 
 fn fixture_snapshot() -> Snapshot {
@@ -353,7 +353,7 @@ fn fixture_connection(evidence: Evidence, config: &Config) -> Connection {
         tenant_id: Some(config.tenant_id.clone()),
         client_id: Some(config.credentials.client_id().to_owned()),
         credential_source: Some(CredentialSource::ClientSecret),
-        selected_accounts: config.accounts.len(),
+        selected_accounts: config.legacy_accounts().map_or(0, <[String]>::len),
         schedule: Some(ScheduleView {
             enabled: true,
             interval_hours: 24,
@@ -530,10 +530,8 @@ fn historical_pre_roster_evidence_and_portable_bundle_still_deserialize_and_repl
 
 #[test]
 fn empty_roster_connected_and_unread_runs_replay_offline_and_never_claim_registration_was_read() {
-    let config = Config {
-        accounts: Vec::new(),
-        ..fixture_config()
-    };
+    let base = fixture_config();
+    let config = Config::fixture(base.workspace, base.tenant_id, Vec::new(), base.credentials);
     let mut snapshot = fixture_snapshot();
     snapshot.registration.clear();
     let empty = roster::Decisions::default();
@@ -615,10 +613,8 @@ fn empty_roster_all_refused_run_never_blames_audit_log_or_claims_read() {
         }
     }
 
-    let config = Config {
-        accounts: Vec::new(),
-        ..fixture_config()
-    };
+    let base = fixture_config();
+    let config = Config::fixture(base.workspace, base.tenant_id, Vec::new(), base.credentials);
     let mut snapshot = fixture_snapshot();
     snapshot.roles = refused();
     snapshot.active = refused();

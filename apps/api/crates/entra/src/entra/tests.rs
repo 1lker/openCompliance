@@ -65,19 +65,17 @@ impl Fetch for Recorded {
 }
 
 pub(crate) fn config(accounts: &[&str]) -> Config {
-    Config {
-        workspace: "northwind".into(),
-        tenant_id: TENANT.into(),
-        accounts: {
-            let mut accounts: Vec<String> = accounts.iter().map(|id| (*id).to_owned()).collect();
-            accounts.sort();
-            accounts
-        },
-        credentials: Credentials::ClientSecret {
+    let mut accounts: Vec<String> = accounts.iter().map(|id| (*id).to_owned()).collect();
+    accounts.sort();
+    Config::fixture(
+        "northwind".into(),
+        TENANT.into(),
+        accounts,
+        Credentials::ClientSecret {
             client_id: "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340".into(),
             file: "/nonexistent/open-compliance-entra-secret".into(),
         },
-    }
+    )
 }
 
 fn user(id: &str, name: &str, enabled: bool, kind: &str) -> Value {
@@ -560,8 +558,9 @@ async fn the_credential_never_reaches_a_receipt() {
 }
 
 #[test]
-fn settings_need_a_workspace_tenant_accounts_and_one_credential_file() {
+fn settings_need_a_workspace_tenant_and_one_credential_file() {
     let policy = AccessPolicy::new("http://localhost:3000", false, false).unwrap();
+    let demo = AccessPolicy::new("http://localhost:3000", true, true).unwrap();
     let settings = |values: &[(&str, &str)]| {
         let values: HashMap<String, String> = values
             .iter()
@@ -582,7 +581,7 @@ fn settings_need_a_workspace_tenant_accounts_and_one_credential_file() {
     let loaded = Config::from_settings(&policy, true, settings(&full))
         .unwrap()
         .unwrap();
-    assert_eq!(loaded.accounts, vec![PRIYA.to_owned()]);
+    assert!(loaded.legacy_accounts_set());
     assert_eq!(loaded.legacy_accounts(), Some(&[PRIYA.to_owned()][..]));
     assert!(
         Config::from_settings(&policy, true, settings(&[]))
@@ -590,10 +589,13 @@ fn settings_need_a_workspace_tenant_accounts_and_one_credential_file() {
             .is_none()
     );
     assert!(Config::from_settings(&policy, false, settings(&full)).is_err());
+    assert!(Config::from_settings(&demo, true, settings(&full)).is_err());
     let mut both = full.to_vec();
     both.push(("CLIENT_CERTIFICATE_FILE", "/run/secrets/entra.pem"));
     assert!(Config::from_settings(&policy, true, settings(&both)).is_err());
-    // OPEN_COMPLIANCE_ENTRA_ACCOUNTS is optional; omitting it starts cleanly with an empty list.
+
+    // OPEN_COMPLIANCE_ENTRA_ACCOUNTS is retired and optional; omitting it or passing "" starts
+    // cleanly with legacy_accounts_set == false.
     let no_accounts: Vec<_> = full
         .iter()
         .filter(|(key, _)| *key != "ACCOUNTS")
@@ -602,19 +604,75 @@ fn settings_need_a_workspace_tenant_accounts_and_one_credential_file() {
     let without_accounts = Config::from_settings(&policy, true, settings(&no_accounts))
         .unwrap()
         .unwrap();
-    assert!(without_accounts.accounts.is_empty());
+    assert!(!without_accounts.legacy_accounts_set());
     assert!(without_accounts.legacy_accounts().is_none());
-    // Setting OPEN_COMPLIANCE_ENTRA_ACCOUNTS alone without WORKSPACE is still refused, as are
-    // blank or malformed account lists when explicitly set.
-    assert!(Config::from_settings(&policy, true, settings(&[("ACCOUNTS", PRIYA)])).is_err());
-    for bad in ["", " , ", "not-a-guid"] {
+
+    let mut empty_accounts = no_accounts.clone();
+    empty_accounts.push(("ACCOUNTS", ""));
+    let with_empty = Config::from_settings(&policy, true, settings(&empty_accounts))
+        .unwrap()
+        .unwrap();
+    assert!(!with_empty.legacy_accounts_set());
+    assert!(with_empty.legacy_accounts().is_none());
+
+    // Malformed, whitespace/comma-only, or partial-valid OPEN_COMPLIANCE_ENTRA_ACCOUNTS never
+    // blocks startup when the active settings are valid.
+    for bad in [" , ", "not-a-guid"] {
         let mut malformed = no_accounts.clone();
         malformed.push(("ACCOUNTS", bad));
+        let parsed = Config::from_settings(&policy, true, settings(&malformed))
+            .unwrap_or_else(|err| panic!("retired setting {bad:?} must not fail startup: {err}"))
+            .unwrap();
+        assert!(parsed.legacy_accounts_set(), "{bad:?}");
+        assert!(parsed.legacy_accounts().is_none(), "{bad:?}");
+    }
+    let mut partial = no_accounts.clone();
+    let mixed = format!("{PRIYA}, not-a-guid, {}", MARCUS.to_ascii_uppercase());
+    partial.push(("ACCOUNTS", mixed.as_str()));
+    let parsed_partial = Config::from_settings(&policy, true, settings(&partial))
+        .unwrap()
+        .unwrap();
+    assert!(parsed_partial.legacy_accounts_set());
+    assert_eq!(
+        parsed_partial.legacy_accounts(),
+        Some(&[PRIYA.to_owned(), MARCUS.to_owned()][..])
+    );
+
+    // Setting OPEN_COMPLIANCE_ENTRA_ACCOUNTS alone (valid, malformed, or empty) keeps the
+    // connector disabled — even without OIDC or in public demo mode.
+    for standalone in [PRIYA, "not-a-guid", ""] {
         assert!(
-            Config::from_settings(&policy, true, settings(&malformed)).is_err(),
-            "{bad:?}"
+            Config::from_settings(&policy, true, settings(&[("ACCOUNTS", standalone)]))
+                .unwrap()
+                .is_none(),
+            "{standalone:?}"
+        );
+        assert!(
+            Config::from_settings(&policy, false, settings(&[("ACCOUNTS", standalone)]))
+                .unwrap()
+                .is_none(),
+            "no-oidc {standalone:?}"
+        );
+        assert!(
+            Config::from_settings(&demo, true, settings(&[("ACCOUNTS", standalone)]))
+                .unwrap()
+                .is_none(),
+            "public-demo {standalone:?}"
         );
     }
+
+    // Missing required settings still fail on the actual required setting, never ACCOUNTS.
+    let err = Config::from_settings(
+        &policy,
+        true,
+        settings(&[("WORKSPACE", "northwind"), ("ACCOUNTS", "not-a-guid")]),
+    )
+    .err()
+    .unwrap();
+    assert!(
+        err.to_string().contains("OPEN_COMPLIANCE_ENTRA_TENANT_ID"),
+        "{err}"
+    );
 }
 
 #[tokio::test]
@@ -1059,6 +1117,177 @@ async fn selected_guests_and_service_principals_are_listed_apart_and_never_evalu
         .unwrap();
     assert_eq!(automation.kind, HolderKind::ServicePrincipal);
     assert_eq!(automation.roles[0].held, Held::Group);
+}
+
+#[tokio::test]
+async fn guests_and_service_principals_in_roster_raise_removed_difference_and_keep_coverage_partial()
+{
+    use chrono::{NaiveDate, TimeZone, Utc};
+
+    use super::roster::{Decisions, RosterExclusion};
+    use crate::connector_contract::{
+        CoverageState,
+        identity_evidence::{Difference, DifferenceKind},
+    };
+
+    let mut clean = tenant();
+    clean.set(
+        collect::active_url(),
+        Ok(json!({ "value": [
+            assignment(PRIYA, "user", "Priya Shah", GLOBAL_ADMIN),
+            assignment(GUEST, "user", "Sam Okafor", PRIVILEGED_ROLE_ADMIN),
+            assignment(AUTOMATION, "servicePrincipal", "Northwind deploy", GLOBAL_ADMIN)
+        ] })),
+    );
+    clean.set(collect::eligible_url(), Ok(json!({ "value": [] })));
+
+    let cfg = config(&[]);
+    let at = Utc.with_ymd_and_hms(2026, 12, 10, 12, 0, 0).unwrap();
+
+    // 1. Role-holding Guest in expected roster: never in evidence.accounts, emits Removed,
+    //    keeps coverage Partial (UnconfirmedRoster) so the check never passes.
+    let guest_decisions = Decisions::new(&[PRIYA, GUEST], Vec::new());
+    let snap = collect::snapshot_core_with_roster(&clean, &cfg, &guest_decisions).await;
+    let (check, evidence) = rules::result_with_roster(&snap, &cfg, &guest_decisions, at, at);
+    assert_eq!(evidence.accounts.len(), 1);
+    assert_eq!(evidence.accounts[0].object_id, PRIYA);
+    assert_eq!(evidence.capability.total, 1);
+    assert_eq!(evidence.enforcement.total, 1);
+    assert_eq!(
+        evidence.differences,
+        vec![Difference {
+            user_id: GUEST.to_owned(),
+            kind: DifferenceKind::Removed,
+        }]
+    );
+    assert_eq!(check.collection().coverage.state(), CoverageState::Partial);
+    assert_eq!(
+        check.collection().coverage.reasons(),
+        &[CoverageReason::UnconfirmedRoster]
+    );
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+
+    // 2. Role-holding Service Principal in expected roster: same invariant, even when eligible
+    //    role listing is refused (roles_read == false).
+    let sp_decisions = Decisions::new(&[PRIYA, AUTOMATION], Vec::new());
+    let snap = collect::snapshot_core_with_roster(&clean, &cfg, &sp_decisions).await;
+    let (check, evidence) = rules::result_with_roster(&snap, &cfg, &sp_decisions, at, at);
+    assert_eq!(evidence.accounts.len(), 1);
+    assert_eq!(evidence.accounts[0].object_id, PRIYA);
+    assert_eq!(
+        evidence.differences,
+        vec![Difference {
+            user_id: AUTOMATION.to_owned(),
+            kind: DifferenceKind::Removed,
+        }]
+    );
+    assert_eq!(check.collection().coverage.state(), CoverageState::Partial);
+    assert_eq!(
+        check.collection().coverage.reasons(),
+        &[CoverageReason::UnconfirmedRoster]
+    );
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+
+    let mut partial_roles = tenant();
+    partial_roles.set(
+        collect::active_url(),
+        Ok(json!({ "value": [
+            assignment(PRIYA, "user", "Priya Shah", GLOBAL_ADMIN),
+            assignment(GUEST, "user", "Sam Okafor", PRIVILEGED_ROLE_ADMIN),
+            assignment(AUTOMATION, "servicePrincipal", "Northwind deploy", GLOBAL_ADMIN)
+        ] })),
+    );
+    partial_roles.refuse(collect::eligible_url());
+    for (id, decisions) in [(GUEST, &guest_decisions), (AUTOMATION, &sp_decisions)] {
+        let snap = collect::snapshot_core_with_roster(&partial_roles, &cfg, decisions).await;
+        let (_, evidence) = rules::result_with_roster(&snap, &cfg, decisions, at, at);
+        assert!(
+            evidence.differences.contains(&Difference {
+                user_id: id.to_owned(),
+                kind: DifferenceKind::Removed,
+            }),
+            "{id}: {:?}",
+            evidence.differences
+        );
+    }
+
+    // 3. No-role Guest in expected roster: still listed as Guest and raises Removed.
+    let mut no_role_guest = tenant();
+    no_role_guest.set(
+        collect::active_url(),
+        Ok(json!({ "value": [assignment(PRIYA, "user", "Priya Shah", GLOBAL_ADMIN)] })),
+    );
+    no_role_guest.set(collect::eligible_url(), Ok(json!({ "value": [] })));
+    let snap = collect::snapshot_core_with_roster(&no_role_guest, &cfg, &guest_decisions).await;
+    let (check, evidence) = rules::result_with_roster(&snap, &cfg, &guest_decisions, at, at);
+    assert!(evidence.accounts.iter().all(|a| a.object_id != GUEST));
+    let guest_holder = evidence
+        .other_holders
+        .iter()
+        .find(|holder| holder.object_id == GUEST)
+        .unwrap();
+    assert_eq!(guest_holder.kind, HolderKind::Guest);
+    assert!(guest_holder.roles.is_empty());
+    assert_eq!(
+        evidence.differences,
+        vec![Difference {
+            user_id: GUEST.to_owned(),
+            kind: DifferenceKind::Removed,
+        }]
+    );
+    assert_eq!(check.collection().coverage.state(), CoverageState::Partial);
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+
+    // 4. Guest/SP in expected roster preserves Failed when a selected member fails MFA.
+    let mut with_failing = tenant();
+    with_failing.set(
+        collect::active_url(),
+        Ok(json!({ "value": [
+            assignment(PRIYA, "user", "Priya Shah", GLOBAL_ADMIN),
+            assignment(MARCUS, "user", "Marcus Lee", GLOBAL_ADMIN),
+            assignment(GUEST, "user", "Sam Okafor", PRIVILEGED_ROLE_ADMIN),
+            assignment(AUTOMATION, "servicePrincipal", "Northwind deploy", GLOBAL_ADMIN)
+        ] })),
+    );
+    with_failing.set(collect::eligible_url(), Ok(json!({ "value": [] })));
+    let failing_decisions = Decisions::new(&[PRIYA, MARCUS, GUEST, AUTOMATION], Vec::new());
+    let snap = collect::snapshot_core_with_roster(&with_failing, &cfg, &failing_decisions).await;
+    let (check, evidence) = rules::result_with_roster(&snap, &cfg, &failing_decisions, at, at);
+    assert_eq!(check.outcome(), Outcome::Failed);
+    assert_eq!(check.collection().coverage.state(), CoverageState::Partial);
+    assert_eq!(
+        evidence.differences,
+        vec![
+            Difference {
+                user_id: GUEST.to_owned(),
+                kind: DifferenceKind::Removed,
+            },
+            Difference {
+                user_id: AUTOMATION.to_owned(),
+                kind: DifferenceKind::Removed,
+            },
+        ]
+    );
+
+    // 5. Manually excluded Guest (with or without a role) stays HolderKind::Guest with
+    //    exclusion: None rather than turning into HolderKind::Excluded.
+    let guest_exclusion = RosterExclusion {
+        object_id: GUEST.to_owned(),
+        reason: "External consultant".to_owned(),
+        expires_on: NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
+    };
+    let excluded_guest = Decisions::new(&[PRIYA], vec![guest_exclusion]);
+    for fetch_case in [&clean, &no_role_guest] {
+        let snap = collect::snapshot_core_with_roster(fetch_case, &cfg, &excluded_guest).await;
+        let (_, evidence) = rules::result_with_roster(&snap, &cfg, &excluded_guest, at, at);
+        let holder = evidence
+            .other_holders
+            .iter()
+            .find(|holder| holder.object_id == GUEST)
+            .unwrap();
+        assert_eq!(holder.kind, HolderKind::Guest);
+        assert_eq!(holder.exclusion, None);
+    }
 }
 
 #[tokio::test]

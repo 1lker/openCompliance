@@ -23,6 +23,9 @@ use crate::{access, config::setting};
 /// Prefix of every Entra connector setting.
 const SETTING_PREFIX: &str = "OPEN_COMPLIANCE_ENTRA_";
 
+/// Retired environment setting formerly used to list administrator object IDs.
+pub const LEGACY_ACCOUNTS_SETTING: &str = "OPEN_COMPLIANCE_ENTRA_ACCOUNTS";
+
 /// Where the server gets a Microsoft Graph token: an app registration in the tenant.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Credentials {
@@ -37,17 +40,16 @@ pub struct Config {
     pub tenant_id: String,
     /// Legacy account object IDs from `OPEN_COMPLIANCE_ENTRA_ACCOUNTS`, carried over once at
     /// startup when a workspace has no roster yet and unused thereafter.
-    pub accounts: Vec<String>,
+    accounts: Vec<String>,
+    /// Whether `OPEN_COMPLIANCE_ENTRA_ACCOUNTS` was present (non-empty) when settings were loaded,
+    /// regardless of whether any valid GUIDs parsed.
+    legacy_accounts_set: bool,
     pub credentials: Credentials,
 }
 
-fn list(value: &str) -> Vec<String> {
-    value
-        .split(',')
-        .map(str::trim)
-        .filter(|item| !item.is_empty())
-        .map(str::to_owned)
-        .collect()
+/// Whether the retired `OPEN_COMPLIANCE_ENTRA_ACCOUNTS` setting is present in the environment.
+pub fn legacy_accounts_setting_present() -> bool {
+    setting(LEGACY_ACCOUNTS_SETTING).is_some()
 }
 
 /// A GUID as Microsoft prints tenant, client and object IDs.
@@ -64,9 +66,33 @@ pub fn valid_guid(value: &str) -> bool {
 }
 
 impl Config {
-    /// Legacy account object IDs from `OPEN_COMPLIANCE_ENTRA_ACCOUNTS`, if still set.
+    /// Legacy account object IDs from `OPEN_COMPLIANCE_ENTRA_ACCOUNTS`, if any valid GUIDs parsed.
     pub fn legacy_accounts(&self) -> Option<&[String]> {
         (!self.accounts.is_empty()).then_some(self.accounts.as_slice())
+    }
+
+    /// Whether the retired `OPEN_COMPLIANCE_ENTRA_ACCOUNTS` setting was present (non-empty) when
+    /// settings were loaded.
+    pub fn legacy_accounts_set(&self) -> bool {
+        self.legacy_accounts_set
+    }
+
+    /// Builds a connector configuration for tests without exposing the retired `accounts` field.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fixture(
+        workspace: String,
+        tenant_id: String,
+        accounts: Vec<String>,
+        credentials: Credentials,
+    ) -> Self {
+        let legacy_accounts_set = !accounts.is_empty();
+        Self {
+            workspace,
+            tenant_id,
+            accounts,
+            legacy_accounts_set,
+            credentials,
+        }
     }
 
     /// Reads the connector settings. None when nothing is set; an error when the settings are
@@ -100,15 +126,14 @@ impl Config {
             "CLIENT_CERTIFICATE_FILE",
         ]
         .map(&read);
-        let settings = [
+        let active = [
             &workspace,
             &tenant,
-            &accounts,
             &client,
             &secret_file,
             &certificate_file,
         ];
-        if settings.iter().all(|value| value.is_none()) {
+        if active.iter().all(|value| value.is_none()) {
             return Ok(None);
         }
         if policy.public_demo {
@@ -133,22 +158,13 @@ impl Config {
             .map(|tenant| tenant.trim().to_ascii_lowercase())
             .filter(|tenant| valid_guid(tenant))
             .ok_or_else(|| invalid("TENANT_ID", "must be the tenant ID, a GUID"))?;
+        let accounts = accounts.filter(|raw| !raw.is_empty());
+        let legacy_accounts_set = accounts.is_some();
         let accounts = match accounts {
             None => Vec::new(),
             Some(raw) => {
-                let mut parsed: Vec<String> = list(&raw)
-                    .into_iter()
-                    .map(|id| id.to_ascii_lowercase())
-                    .collect();
-                parsed.sort_unstable();
-                parsed.dedup();
-                if parsed.is_empty() || !parsed.iter().all(|id| valid_guid(id)) {
-                    return Err(invalid(
-                        "ACCOUNTS",
-                        "must list valid object IDs separated by commas, or be unset (manage the roster on the Microsoft Entra ID screen)",
-                    ));
-                }
-                parsed
+                let tokens: Vec<String> = raw.split(',').map(str::to_owned).collect();
+                crate::admin_roster::normalize_account_ids(&tokens, valid_guid, true)
             }
         };
         let credentials = credentials(client, secret_file, certificate_file)?;
@@ -156,6 +172,7 @@ impl Config {
             workspace,
             tenant_id,
             accounts,
+            legacy_accounts_set,
             credentials,
         })))
     }

@@ -1937,11 +1937,12 @@ async fn collect_audit_log_activity(
 }
 
 /// Reads core Microsoft Entra ID and Essential Eight facts for the configured tenant.
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) async fn snapshot_core(fetch: &impl Fetch, config: &Config) -> Snapshot {
     snapshot_core_with_roster(
         fetch,
         config,
-        &roster::Decisions::from_accounts(&config.accounts),
+        &roster::from_accounts(config.legacy_accounts().unwrap_or(&[])),
     )
     .await
 }
@@ -2193,6 +2194,7 @@ pub(crate) async fn populate_identity_protection(
 
 /// Reads everything the administrator MFA, Essential Eight, Microsoft 365, and Entra ID Protection
 /// rules need for the configured tenant.
+#[cfg(any(test, feature = "test-support"))]
 pub async fn snapshot(fetch: &impl Fetch, config: &Config) -> Snapshot {
     let mut snapshot = snapshot_core(fetch, config).await;
     let _ = populate_m365(fetch, &mut snapshot, None, None).await;

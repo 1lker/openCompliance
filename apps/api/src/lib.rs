@@ -1708,9 +1708,12 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         .clone()
         .map(|config| tokio::spawn(aws_connector::schedule(state.pool.clone(), config)));
     let entra = entra::Config::load(&state.access, state.oidc.is_some())?;
-    if let Some(config) = entra.as_deref() {
-        entra::roster::apply_legacy_accounts_at_startup(&state.pool, config).await?;
-    }
+    entra::roster::apply_legacy_accounts_at_startup(
+        &state.pool,
+        entra.as_deref(),
+        entra::legacy_accounts_setting_present(),
+    )
+    .await?;
     let entra_groups: Option<Arc<dyn azure::groups::GroupDirectory>> = entra
         .clone()
         .map(|config| Arc::new(azure_entra_groups::EntraGroupDirectory::new(config)) as _);
@@ -2537,7 +2540,8 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/entra/roster/{objectId}",
-            route_guard::post(Members(ADMINISTER), entra::routes::decide),
+            route_guard::post(Members(ADMINISTER), entra::routes::decide)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/connectors/okta",

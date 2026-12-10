@@ -14,6 +14,9 @@ use sqlx::{FromRow, PgConnection, PgPool};
 use utoipa::ToSchema;
 
 use super::{Config, rules, valid_guid};
+use crate::admin_roster::{self, ExclusionRecord, StateTable, TimedStore, ValidatedChange};
+
+pub use crate::admin_roster::Decision;
 
 /// The Activity event of a roster decision.
 pub const CHANGED: &str = "entra_roster_changed";
@@ -32,73 +35,52 @@ pub struct RosterExclusion {
     pub expires_on: NaiveDate,
 }
 
+impl ExclusionRecord for RosterExclusion {
+    fn account_id(&self) -> &str {
+        &self.object_id
+    }
+
+    fn reason(&self) -> &str {
+        &self.reason
+    }
+
+    fn expires_on(&self) -> NaiveDate {
+        self.expires_on
+    }
+
+    fn from_parts(account_id: String, reason: String, expires_on: NaiveDate) -> Self {
+        Self {
+            object_id: account_id,
+            reason,
+            expires_on,
+        }
+    }
+}
+
 impl RosterExclusion {
     pub fn in_force(&self, at: DateTime<Utc>) -> bool {
-        at.date_naive() <= self.expires_on
+        admin_roster::is_exclusion_in_force(self.expires_on, at)
     }
 }
 
 /// The roster and the exclusions as one run reads them.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Decisions {
-    expected: Vec<String>,
-    pub exclusions: Vec<RosterExclusion>,
-}
+pub type Decisions = admin_roster::Decisions<RosterExclusion>;
 
 fn normalize_ids(ids: &[String]) -> Vec<String> {
-    let mut normalized: Vec<String> = ids
-        .iter()
-        .map(|id| id.trim().to_ascii_lowercase())
-        .filter(|id| valid_guid(id))
-        .collect();
-    normalized.sort_unstable();
-    normalized.dedup();
-    normalized
+    admin_roster::normalize_account_ids(ids, valid_guid, true)
 }
 
-impl Decisions {
-    pub fn expected(&self) -> Vec<String> {
-        self.expected.clone()
-    }
-
-    pub fn excluded_ids(&self) -> Vec<String> {
-        let mut ids: Vec<String> = self
-            .exclusions
-            .iter()
-            .map(|exclusion| exclusion.object_id.clone())
-            .collect();
-        ids.sort_unstable();
-        ids.dedup();
-        ids
-    }
-
-    /// Builds expected-only decisions from a list of account object IDs.
-    pub fn from_accounts(accounts: &[String]) -> Self {
-        Self {
-            expected: normalize_ids(accounts),
-            exclusions: Vec::new(),
-        }
-    }
-
-    /// Builds decisions directly from expected object IDs and exclusions.
-    #[cfg(test)]
-    pub(crate) fn new(expected: &[&str], exclusions: Vec<RosterExclusion>) -> Self {
-        let expected: Vec<String> = expected.iter().map(|id| (*id).to_owned()).collect();
-        Self {
-            expected: normalize_ids(&expected),
-            exclusions,
-        }
-    }
+/// Builds expected-only decisions from a list of account object IDs, normalizing valid GUIDs.
+pub fn from_accounts(accounts: &[String]) -> Decisions {
+    Decisions::from_expected(normalize_ids(accounts))
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[allow(dead_code)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "text", rename_all = "snake_case")]
 #[schema(as = EntraRosterDecision)]
-pub enum Decision {
-    /// The account belongs in the roster: the check evaluates it.
+enum EntraRosterDecisionSchema {
     Expected,
-    /// The account holds an admin role outside the roster, accepted until the expiry.
     Excluded,
 }
 
@@ -112,6 +94,7 @@ pub struct Entry {
     pub display_name: Option<String>,
     #[schema(required = true)]
     pub user_principal_name: Option<String>,
+    #[schema(value_type = EntraRosterDecisionSchema)]
     pub decision: Decision,
     #[schema(required = true)]
     pub reason: Option<String>,
@@ -128,19 +111,7 @@ pub(crate) async fn lock(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "INSERT INTO entra_roster_state (workspace_id)
-         VALUES ($1)
-         ON CONFLICT DO NOTHING",
-    )
-    .bind(workspace)
-    .execute(&mut *connection)
-    .await?;
-    sqlx::query("SELECT 1 FROM entra_roster_state WHERE workspace_id = $1 FOR UPDATE")
-        .bind(workspace)
-        .execute(connection)
-        .await?;
-    Ok(())
+    admin_roster::lock_workspace(connection, StateTable::Entra, workspace).await
 }
 
 /// Every roster entry of the workspace, ordered by Microsoft Entra object ID.
@@ -164,28 +135,13 @@ pub async fn entries(
     .await
 }
 
-/// Reads the workspace's current roster decisions for one evaluation run.
+/// Reads the workspace's current roster decisions for one evaluation run directly from
+/// `entra_admin_roster` without joining account metadata or member profiles.
 pub async fn read(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Decisions, sqlx::Error> {
-    let mut decisions = Decisions::default();
-    for entry in entries(connection, workspace).await? {
-        match (entry.decision, entry.reason, entry.expires_on) {
-            (Decision::Expected, _, _) => decisions.expected.push(entry.object_id),
-            (Decision::Excluded, Some(reason), Some(expires_on)) => {
-                decisions.exclusions.push(RosterExclusion {
-                    object_id: entry.object_id,
-                    reason,
-                    expires_on,
-                });
-            }
-            (Decision::Excluded, _, _) => {}
-        }
-    }
-    decisions.expected.sort_unstable();
-    decisions.expected.dedup();
-    Ok(decisions)
+    TimedStore::Entra.read(connection, workspace).await
 }
 
 /// Records one decision, replacing the account's current entry in `entra_admin_roster` and
@@ -200,43 +156,11 @@ pub async fn decide(
     reason: Option<&str>,
     expires_on: Option<NaiveDate>,
 ) -> Result<i64, sqlx::Error> {
-    let reason = reason.map(str::trim).filter(|reason| !reason.is_empty());
-    let decided_at: DateTime<Utc> = sqlx::query_scalar(
-        "INSERT INTO entra_admin_roster
-             (workspace_id, object_id, decision, reason, expires_on, decided_by_member_id)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT (workspace_id, object_id) DO UPDATE SET
-             decision = EXCLUDED.decision,
-             reason = EXCLUDED.reason,
-             expires_on = EXCLUDED.expires_on,
-             decided_by_member_id = EXCLUDED.decided_by_member_id,
-             decided_at = statement_timestamp()
-         RETURNING decided_at",
-    )
-    .bind(workspace)
-    .bind(object_id)
-    .bind(decision)
-    .bind(reason)
-    .bind(expires_on)
-    .bind(member)
-    .fetch_one(&mut *connection)
-    .await?;
-    sqlx::query_scalar(
-        "INSERT INTO entra_roster_decisions
-             (workspace_id, object_id, decision, reason, expires_on, decided_by_member_id,
-              decided_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         RETURNING id",
-    )
-    .bind(workspace)
-    .bind(object_id)
-    .bind(decision)
-    .bind(reason)
-    .bind(expires_on)
-    .bind(member)
-    .bind(decided_at)
-    .fetch_one(connection)
-    .await
+    TimedStore::Entra
+        .decide(
+            connection, workspace, member, object_id, decision, reason, expires_on,
+        )
+        .await
 }
 
 /// Removes the account's current entry and keeps the removal decision; returns `None` when the
@@ -248,48 +172,56 @@ pub async fn remove(
     object_id: &str,
     reason: Option<&str>,
 ) -> Result<Option<i64>, sqlx::Error> {
-    let reason = reason.map(str::trim).filter(|reason| !reason.is_empty());
-    let removed =
-        sqlx::query("DELETE FROM entra_admin_roster WHERE workspace_id = $1 AND object_id = $2")
-            .bind(workspace)
-            .bind(object_id)
-            .execute(&mut *connection)
-            .await?
-            .rows_affected()
-            == 1;
-    if !removed {
-        return Ok(None);
-    }
-    sqlx::query_scalar(
-        "INSERT INTO entra_roster_decisions
-             (workspace_id, object_id, decision, reason, expires_on, decided_by_member_id)
-         VALUES ($1, $2, 'removed', $3, NULL, $4)
-         RETURNING id",
-    )
-    .bind(workspace)
-    .bind(object_id)
-    .bind(reason)
-    .bind(member)
-    .fetch_one(connection)
-    .await
-    .map(Some)
+    TimedStore::Entra
+        .remove(connection, workspace, member, object_id, reason)
+        .await
+}
+
+/// Applies a validated timed-roster change under [`lock`], returning `Some(decision_id)` when
+/// persisted or `None` when removing an account that had no active entry.
+pub(crate) async fn apply(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    object_id: &str,
+    change: ValidatedChange<'_>,
+) -> Result<Option<i64>, sqlx::Error> {
+    TimedStore::Entra
+        .apply(connection, workspace, member, object_id, change)
+        .await
 }
 
 /// Logs a single startup warning if `OPEN_COMPLIANCE_ENTRA_ACCOUNTS` is still set and carries
-/// those accounts over once when the workspace has no Microsoft Entra ID roster yet. Never logs
-/// account IDs, secrets, or credential paths.
+/// valid accounts over once when the workspace has no Microsoft Entra ID roster yet. Never logs
+/// raw setting values, account IDs, UPNs, secrets, or credential paths.
 pub async fn apply_legacy_accounts_at_startup(
     pool: &PgPool,
-    config: &Config,
+    config: Option<&Config>,
+    standalone_legacy_set: bool,
 ) -> Result<bool, sqlx::Error> {
-    let Some(accounts) = config.legacy_accounts() else {
-        return Ok(false);
-    };
-    tracing::warn!(
-        workspace = %config.workspace,
-        "OPEN_COMPLIANCE_ENTRA_ACCOUNTS is still set; accounts are carried over once when a workspace has no Microsoft Entra ID roster and ignored afterwards. Remove the setting and manage the roster on the Microsoft Entra ID screen."
-    );
-    carry_over_legacy(pool, &config.workspace, accounts).await
+    match config {
+        Some(config) => {
+            if !config.legacy_accounts_set() {
+                return Ok(false);
+            }
+            tracing::warn!(
+                workspace = %config.workspace,
+                "OPEN_COMPLIANCE_ENTRA_ACCOUNTS is no longer read and can be removed; valid accounts are carried over once when a workspace has no Microsoft Entra ID roster. Manage the roster on the Microsoft Entra ID screen."
+            );
+            let Some(accounts) = config.legacy_accounts() else {
+                return Ok(false);
+            };
+            carry_over_legacy(pool, &config.workspace, accounts).await
+        }
+        None => {
+            if standalone_legacy_set {
+                tracing::warn!(
+                    "OPEN_COMPLIANCE_ENTRA_ACCOUNTS is no longer read and can be removed."
+                );
+            }
+            Ok(false)
+        }
+    }
 }
 
 /// Carries accounts from the retired `OPEN_COMPLIANCE_ENTRA_ACCOUNTS` server setting into the

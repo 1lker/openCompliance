@@ -131,15 +131,15 @@ async fn setup() -> (PgPool, AppState) {
 }
 
 fn settings_for(workspace: &str) -> Arc<Config> {
-    Arc::new(Config {
-        workspace: workspace.to_owned(),
-        tenant_id: TENANT.into(),
-        accounts: vec![PRIYA.into()],
-        credentials: Credentials::ClientSecret {
+    Arc::new(Config::fixture(
+        workspace.to_owned(),
+        TENANT.into(),
+        vec![PRIYA.into()],
+        Credentials::ClientSecret {
             client_id: CLIENT.into(),
             file: SECRET_FILE.into(),
         },
-    })
+    ))
 }
 
 fn observed<T>(value: T) -> Read<T> {
@@ -828,12 +828,12 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
             file: pem_file.clone(),
         },
     ] {
-        let settings = Arc::new(Config {
-            workspace: workspace.clone(),
-            tenant_id: TENANT.into(),
-            accounts: vec![PRIYA.into()],
+        let settings = Arc::new(Config::fixture(
+            workspace.clone(),
+            TENANT.into(),
+            vec![PRIYA.into()],
             credentials,
-        });
+        ));
         let claim = requested(&pool, &settings).await;
         let subscriber = tracing_subscriber::fmt()
             .with_writer(sink.clone())
@@ -1015,15 +1015,15 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
 const OTHER_TENANT: &str = "7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f";
 
 fn tenant_settings(workspace: &str, tenant: &str) -> Arc<Config> {
-    Arc::new(Config {
-        workspace: workspace.to_owned(),
-        tenant_id: tenant.to_owned(),
-        accounts: vec![PRIYA.into()],
-        credentials: Credentials::ClientSecret {
+    Arc::new(Config::fixture(
+        workspace.to_owned(),
+        tenant.to_owned(),
+        vec![PRIYA.into()],
+        Credentials::ClientSecret {
             client_id: CLIENT.into(),
             file: SECRET_FILE.into(),
         },
-    })
+    ))
 }
 
 /// A run of `snapshot`'s tenant whose one selected administrator cannot do MFA.
@@ -1193,15 +1193,15 @@ async fn a_certificate_whose_key_is_not_rsa_is_its_own_reason_on_the_latest_run(
         assert!(generated.status.success(), "{name}");
         let pem = directory.path().join(format!("{name}.pem"));
         std::fs::write(&pem, std::fs::read_to_string(&key).unwrap()).unwrap();
-        let settings = Arc::new(Config {
-            workspace: workspace.clone(),
-            tenant_id: TENANT.into(),
-            accounts: vec![PRIYA.into()],
-            credentials: Credentials::ClientCertificate {
+        let settings = Arc::new(Config::fixture(
+            workspace.clone(),
+            TENANT.into(),
+            vec![PRIYA.into()],
+            Credentials::ClientCertificate {
                 client_id: CLIENT.into(),
                 file: pem,
             },
-        });
+        ));
         let claim = requested(&pool, &settings).await;
         let summary = run::execute(&pool, &settings, &schedule::client().unwrap(), &claim)
             .await
@@ -3107,14 +3107,14 @@ async fn risk_detections_403_degrades_only_this_rule_in_coverage_without_degradi
 }
 
 mod roster_tests {
-    use std::{io, net::SocketAddr, path::Path, sync::Arc};
+    use std::{io, net::SocketAddr, path::Path, sync::Arc, time::Duration};
 
     use axum::{
         Extension, Router,
         body::{Body, to_bytes},
         http::{HeaderMap, Method, Request, StatusCode, header},
     };
-    use chrono::NaiveDate;
+    use chrono::{NaiveDate, Utc};
     use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, KeyPair};
     use rustls::{
         ServerConfig,
@@ -3132,17 +3132,44 @@ mod roster_tests {
     use tracing::instrument::WithSubscriber;
 
     use super::{
-        CLIENT, GLOBAL_ADMIN, ORIGIN, PRIYA, TENANT, compliant, microsoft, requested, session,
-        settings_for, setup,
+        CLIENT, GLOBAL_ADMIN, ORIGIN, PRIYA, TENANT, compliant, microsoft, observed, requested,
+        session, settings_for, setup,
     };
     use crate::{
         access::{self, AccessPolicy, Role},
-        entra::{Config, Credentials, roster, run},
-        limits::FOLLOW_UP_TEXT_LIMIT,
+        entra::{
+            Config, Credentials,
+            collect::{Held, Holding, PrincipalKind, Scope, User},
+            roster, rules, run,
+        },
+        limits::{BODY_LIMIT_16K, FOLLOW_UP_TEXT_LIMIT},
     };
 
     const MARCUS: &str = "0a1b2c3d-2222-4a5b-8c9d-0e1f2a3b4c02";
+    const GUEST: &str = "0a1b2c3d-5555-4a5b-8c9d-0e1f2a3b4c05";
+    const AUTOMATION: &str = "0a1b2c3d-6666-4a5b-8c9d-0e1f2a3b4c06";
+    const NO_ROLE: &str = "0a1b2c3d-7777-4a5b-8c9d-0e1f2a3b4c07";
     const UNOBSERVED: &str = "0a1b2c3d-9999-4a5b-8c9d-0e1f2a3b4c09";
+
+    fn warn_subscriber(sink: microsoft::Sink) -> tracing::Dispatch {
+        static MULTI_DISPATCH_SENTINEL: std::sync::OnceLock<tracing::Dispatch> =
+            std::sync::OnceLock::new();
+        let _ = MULTI_DISPATCH_SENTINEL.get_or_init(|| {
+            tracing::Dispatch::new(
+                tracing_subscriber::fmt()
+                    .with_writer(io::sink)
+                    .with_max_level(tracing_subscriber::filter::LevelFilter::OFF)
+                    .finish(),
+            )
+        });
+        tracing::Dispatch::new(
+            tracing_subscriber::fmt()
+                .with_writer(sink)
+                .with_ansi(false)
+                .with_max_level(tracing::Level::WARN)
+                .finish(),
+        )
+    }
 
     type DecisionRow = (
         String,
@@ -3170,12 +3197,12 @@ mod roster_tests {
         (status, serde_json::from_slice(&bytes).unwrap())
     }
 
-    async fn post_json(
+    async fn post_raw(
         router: &Router,
         path: &str,
         headers: &HeaderMap,
-        body: Value,
-    ) -> (StatusCode, Value) {
+        body: Vec<u8>,
+    ) -> (StatusCode, Vec<u8>) {
         let mut builder = Request::builder()
             .method(Method::POST)
             .uri(path)
@@ -3186,15 +3213,25 @@ mod roster_tests {
         }
         let response = router
             .clone()
-            .oneshot(
-                builder
-                    .body(Body::from(serde_json::to_vec(&body).unwrap()))
-                    .unwrap(),
-            )
+            .oneshot(builder.body(Body::from(body)).unwrap())
             .await
             .unwrap();
         let status = response.status();
-        let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+        let bytes = to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .unwrap()
+            .to_vec();
+        (status, bytes)
+    }
+
+    async fn post_json(
+        router: &Router,
+        path: &str,
+        headers: &HeaderMap,
+        body: Value,
+    ) -> (StatusCode, Value) {
+        let (status, bytes) =
+            post_raw(router, path, headers, serde_json::to_vec(&body).unwrap()).await;
         (status, serde_json::from_slice(&bytes).unwrap())
     }
 
@@ -3417,24 +3454,30 @@ mod roster_tests {
         assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
         assert_eq!(body["error"], "origin_not_allowed", "{body}");
 
-        // 3. Cross-workspace operator and unconfigured workspace receive 404.
-        let (status, body) = post_json(
+        // 3. Cross-workspace operator and unconfigured workspace receive 404 with byte-identical
+        //    response bodies.
+        let payload = serde_json::to_vec(&json!({ "change": "expected" })).unwrap();
+        let (foreign_status, foreign_bytes) = post_raw(
             &router,
             &format!("/api/connectors/entra/roster/{PRIYA}"),
             &foreign,
-            json!({ "change": "expected" }),
+            payload.clone(),
         )
         .await;
-        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert_eq!(foreign_status, StatusCode::NOT_FOUND);
 
-        let (status, body) = post_json(
+        let (unconfigured_status, unconfigured_bytes) = post_raw(
             &unconfigured_router,
             &format!("/api/connectors/entra/roster/{PRIYA}"),
             &operator,
-            json!({ "change": "expected" }),
+            payload,
         )
         .await;
-        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert_eq!(unconfigured_status, StatusCode::NOT_FOUND);
+        assert_eq!(
+            foreign_bytes, unconfigured_bytes,
+            "cross-workspace and unconfigured 404 bodies must be byte-identical"
+        );
 
         // No rows created by refused calls.
         let count: i64 =
@@ -3816,7 +3859,7 @@ mod roster_tests {
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
         let existing_operator = session(&pool, &existing_workspace, "omar", Role::Operator).await;
 
-        // 1. OPEN_COMPLIANCE_ENTRA_ACCOUNTS is optional at startup.
+        // 1. OPEN_COMPLIANCE_ENTRA_ACCOUNTS is retired and optional at startup.
         let policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
         let secret_path = "/run/secrets/entra-carry-over-secret-do-not-log";
         let without_accounts = Config::from_settings(&policy, true, |key| match key {
@@ -3828,20 +3871,121 @@ mod roster_tests {
         })
         .unwrap()
         .unwrap();
-        assert!(without_accounts.accounts.is_empty());
+        assert!(!without_accounts.legacy_accounts_set());
         assert!(without_accounts.legacy_accounts().is_none());
 
         let no_warn_sink = microsoft::Sink::default();
-        let no_warn_subscriber = tracing_subscriber::fmt()
-            .with_writer(no_warn_sink.clone())
-            .with_max_level(tracing::Level::WARN)
-            .finish();
-        let carried_none = roster::apply_legacy_accounts_at_startup(&pool, &without_accounts)
-            .with_subscriber(no_warn_subscriber)
-            .await
-            .unwrap();
+        let carried_none =
+            roster::apply_legacy_accounts_at_startup(&pool, Some(&without_accounts), false)
+                .with_subscriber(warn_subscriber(no_warn_sink.clone()))
+                .await
+                .unwrap();
         assert!(!carried_none);
         assert!(no_warn_sink.0.lock().unwrap().is_empty());
+
+        // Malformed-only OPEN_COMPLIANCE_ENTRA_ACCOUNTS logs one warning without echoing the
+        // value or secret path, carries over nothing, and does not stamp carried_over_at.
+        let malformed_workspace = access::random_token().unwrap();
+        let malformed_token = "not-a-guid-startup-sentinel";
+        let with_malformed = Config::from_settings(&policy, true, |key| match key {
+            "WORKSPACE" => Some(malformed_workspace.clone()),
+            "TENANT_ID" => Some(TENANT.to_owned()),
+            "ACCOUNTS" => Some(malformed_token.to_owned()),
+            "CLIENT_ID" => Some(CLIENT.to_owned()),
+            "CLIENT_SECRET_FILE" => Some(secret_path.to_owned()),
+            _ => None,
+        })
+        .unwrap()
+        .unwrap();
+        assert!(with_malformed.legacy_accounts_set());
+        assert!(with_malformed.legacy_accounts().is_none());
+
+        let malformed_sink = microsoft::Sink::default();
+        let carried_malformed =
+            roster::apply_legacy_accounts_at_startup(&pool, Some(&with_malformed), false)
+                .with_subscriber(warn_subscriber(malformed_sink.clone()))
+                .await
+                .unwrap();
+        assert!(!carried_malformed);
+        let malformed_logs = String::from_utf8(malformed_sink.0.lock().unwrap().clone()).unwrap();
+        assert_eq!(malformed_logs.lines().count(), 1, "{malformed_logs}");
+        assert!(
+            malformed_logs.contains("OPEN_COMPLIANCE_ENTRA_ACCOUNTS"),
+            "{malformed_logs}"
+        );
+        assert!(
+            !malformed_logs.contains(malformed_token),
+            "{malformed_logs}"
+        );
+        assert!(!malformed_logs.contains(secret_path), "{malformed_logs}");
+        let malformed_state_rows: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM entra_roster_state WHERE workspace_id = $1",
+        )
+        .bind(&malformed_workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(malformed_state_rows, 0);
+
+        // Partial-valid OPEN_COMPLIANCE_ENTRA_ACCOUNTS logs one warning with zero values and
+        // carries over the valid GUID once.
+        let partial_workspace = access::random_token().unwrap();
+        let partial_bad = "bad-token-do-not-log";
+        let with_partial = Config::from_settings(&policy, true, |key| match key {
+            "WORKSPACE" => Some(partial_workspace.clone()),
+            "TENANT_ID" => Some(TENANT.to_owned()),
+            "ACCOUNTS" => Some(format!("{PRIYA}, {partial_bad}")),
+            "CLIENT_ID" => Some(CLIENT.to_owned()),
+            "CLIENT_SECRET_FILE" => Some(secret_path.to_owned()),
+            _ => None,
+        })
+        .unwrap()
+        .unwrap();
+        assert!(with_partial.legacy_accounts_set());
+        assert_eq!(with_partial.legacy_accounts(), Some(&[PRIYA.to_owned()][..]));
+        let partial_sink = microsoft::Sink::default();
+        let carried_partial =
+            roster::apply_legacy_accounts_at_startup(&pool, Some(&with_partial), false)
+                .with_subscriber(warn_subscriber(partial_sink.clone()))
+                .await
+                .unwrap();
+        assert!(carried_partial);
+        let partial_logs = String::from_utf8(partial_sink.0.lock().unwrap().clone()).unwrap();
+        assert_eq!(partial_logs.lines().count(), 1, "{partial_logs}");
+        assert!(
+            partial_logs.contains("OPEN_COMPLIANCE_ENTRA_ACCOUNTS"),
+            "{partial_logs}"
+        );
+        assert!(!partial_logs.contains(PRIYA), "{partial_logs}");
+        assert!(!partial_logs.contains(partial_bad), "{partial_logs}");
+        assert!(!partial_logs.contains(secret_path), "{partial_logs}");
+        let partial_decisions =
+            roster::read(&mut *pool.acquire().await.unwrap(), &partial_workspace)
+                .await
+                .unwrap();
+        assert_eq!(partial_decisions.expected(), vec![PRIYA.to_owned()]);
+
+        // Standalone OPEN_COMPLIANCE_ENTRA_ACCOUNTS (Entra otherwise disabled) logs one warning
+        // and does no DB work; when unset it logs nothing.
+        let standalone_sink = microsoft::Sink::default();
+        let carried_standalone = roster::apply_legacy_accounts_at_startup(&pool, None, true)
+            .with_subscriber(warn_subscriber(standalone_sink.clone()))
+            .await
+            .unwrap();
+        assert!(!carried_standalone);
+        let standalone_logs = String::from_utf8(standalone_sink.0.lock().unwrap().clone()).unwrap();
+        assert_eq!(standalone_logs.lines().count(), 1, "{standalone_logs}");
+        assert!(
+            standalone_logs.contains("OPEN_COMPLIANCE_ENTRA_ACCOUNTS"),
+            "{standalone_logs}"
+        );
+        let silent_sink = microsoft::Sink::default();
+        let carried_silent = roster::apply_legacy_accounts_at_startup(&pool, None, false)
+            .with_subscriber(warn_subscriber(silent_sink.clone()))
+            .await
+            .unwrap();
+        assert!(!carried_silent);
+        assert!(silent_sink.0.lock().unwrap().is_empty());
 
         // With OPEN_COMPLIANCE_ENTRA_ACCOUNTS set, startup emits one warning line naming the
         // setting with zero account IDs and zero secret paths.
@@ -3859,14 +4003,11 @@ mod roster_tests {
         assert_eq!(legacy, &[PRIYA.to_owned(), MARCUS.to_owned()]);
 
         let sink = microsoft::Sink::default();
-        let subscriber = tracing_subscriber::fmt()
-            .with_writer(sink.clone())
-            .with_max_level(tracing::Level::WARN)
-            .finish();
-        let carried = roster::apply_legacy_accounts_at_startup(&pool, &with_accounts)
-            .with_subscriber(subscriber)
-            .await
-            .unwrap();
+        let carried =
+            roster::apply_legacy_accounts_at_startup(&pool, Some(&with_accounts), false)
+                .with_subscriber(warn_subscriber(sink.clone()))
+                .await
+                .unwrap();
         assert!(carried);
 
         let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
@@ -3937,15 +4078,15 @@ mod roster_tests {
         assert_eq!(after_restart["roster"], json!([]));
 
         // 4. A workspace that already created a roster on the screen is never overwritten.
-        let existing_settings = Arc::new(Config {
-            workspace: existing_workspace.clone(),
-            tenant_id: TENANT.to_owned(),
-            accounts: vec![PRIYA.to_owned()],
-            credentials: Credentials::ClientSecret {
+        let existing_settings = Arc::new(Config::fixture(
+            existing_workspace.clone(),
+            TENANT.to_owned(),
+            vec![PRIYA.to_owned()],
+            Credentials::ClientSecret {
                 client_id: CLIENT.to_owned(),
                 file: "/nonexistent/entra-secret".into(),
             },
-        });
+        ));
         let existing_router = crate::app(state.clone(), Path::new("/nonexistent"))
             .layer(Extension(existing_settings));
         let (status, _) = post_json(
@@ -3987,15 +4128,15 @@ mod roster_tests {
         std::fs::write(&secret_file, "test-entra-client-secret").unwrap();
 
         // One Config with ZERO accounts in the server setting — never replaced or restarted.
-        let settings = Arc::new(Config {
-            workspace: workspace.clone(),
-            tenant_id: TENANT.to_owned(),
-            accounts: Vec::new(),
-            credentials: Credentials::ClientSecret {
+        let settings = Arc::new(Config::fixture(
+            workspace.clone(),
+            TENANT.to_owned(),
+            Vec::new(),
+            Credentials::ClientSecret {
                 client_id: CLIENT.to_owned(),
                 file: secret_file,
             },
-        });
+        ));
         let router =
             crate::app(state.clone(), Path::new("/nonexistent")).layer(Extension(settings.clone()));
 
@@ -4123,5 +4264,450 @@ mod roster_tests {
             expired_view["result"]["evidence"]["differences"],
             json!([{ "userId": PRIYA, "kind": "unexpected" }])
         );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn entra_pre_pr_stored_run_surfaces_open_differences() {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = Arc::new(Config::fixture(
+            workspace.clone(),
+            TENANT.to_owned(),
+            Vec::new(),
+            Credentials::ClientSecret {
+                client_id: CLIENT.to_owned(),
+                file: "/nonexistent/entra-secret".into(),
+            },
+        ));
+        let router =
+            crate::app(state.clone(), Path::new("/nonexistent")).layer(Extension(settings.clone()));
+
+        // Seed a real check/run row, then overwrite entra_runs.evidence with a pre-PR JSON payload
+        // that lacks the persisted `differences` field.
+        let claim = requested(&pool, &settings).await;
+        let seed_result = run::result_of(&compliant(), &settings_for(&workspace));
+        run::record_run(&pool, &settings, &claim, &seed_result, None)
+            .await
+            .unwrap();
+        let pre_pr_evidence = json!({
+            "capability": { "satisfied": 1, "total": 1 },
+            "enforcement": { "satisfied": 1, "total": 1 },
+            "securityDefaults": true,
+            "eligibleAssignments": "read",
+            "registrationDetails": "read",
+            "conditionalAccess": "read",
+            "accounts": [
+                {
+                    "objectId": PRIYA,
+                    "displayName": "Priya Shah",
+                    "userPrincipalName": "priya.shah@northwind.example",
+                    "enabled": true,
+                    "roles": [{ "role": "Global Administrator", "held": "active", "scope": "tenant" }],
+                    "capability": "capable",
+                    "registered": true,
+                    "methods": ["fido2"],
+                    "enforcement": "enforced",
+                    "enforcedBy": "security_defaults",
+                    "policies": [],
+                    "outcome": "passed",
+                    "excluded": null,
+                    "accountObservedAt": "2026-12-06T12:00:00Z",
+                    "rolesObservedAt": "2026-12-06T12:00:00Z",
+                    "registrationObservedAt": "2026-12-06T12:00:00Z",
+                    "enforcementObservedAt": "2026-12-06T12:00:00Z"
+                },
+                {
+                    "objectId": NO_ROLE,
+                    "displayName": "Omar Patel",
+                    "userPrincipalName": "omar.patel@northwind.example",
+                    "enabled": true,
+                    "roles": [],
+                    "capability": "capable",
+                    "registered": true,
+                    "methods": ["fido2"],
+                    "enforcement": "not_enforced",
+                    "enforcedBy": null,
+                    "policies": [],
+                    "outcome": "excluded",
+                    "excluded": "no_role",
+                    "accountObservedAt": "2026-12-06T12:00:00Z",
+                    "rolesObservedAt": "2026-12-06T12:00:00Z",
+                    "registrationObservedAt": "2026-12-06T12:00:00Z",
+                    "enforcementObservedAt": "2026-12-06T12:00:00Z"
+                }
+            ],
+            "otherHolders": [
+                {
+                    "objectId": MARCUS,
+                    "displayName": "Marcus Lee",
+                    "kind": "not_selected",
+                    "roles": [{ "role": "Privileged Role Administrator", "held": "active", "scope": "tenant" }]
+                },
+                {
+                    "objectId": GUEST,
+                    "displayName": "Sam Okafor",
+                    "kind": "guest",
+                    "roles": [{ "role": "Privileged Role Administrator", "held": "active", "scope": "tenant" }]
+                },
+                {
+                    "objectId": AUTOMATION,
+                    "displayName": "Northwind deploy",
+                    "kind": "service_principal",
+                    "roles": [{ "role": "Global Administrator", "held": "active", "scope": "tenant" }]
+                }
+            ]
+        });
+        sqlx::query("UPDATE entra_runs SET evidence = $1 WHERE workspace_id = $2 AND id = $3")
+            .bind(&pre_pr_evidence)
+            .bind(&workspace)
+            .bind(claim.id)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        // 1. With an empty roster: observed member role holders (Priya, Marcus) appear as
+        //    Unexpected, and there are ZERO phantom Removed rows (NO_ROLE is not in roster).
+        let (status, empty_roster_view) =
+            get_json(&router, "/api/connectors/entra", &operator).await;
+        assert_eq!(status, StatusCode::OK, "{empty_roster_view}");
+        assert_eq!(
+            empty_roster_view["result"]["evidence"]["differences"],
+            json!([
+                { "userId": PRIYA, "kind": "unexpected" },
+                { "userId": MARCUS, "kind": "unexpected" },
+            ])
+        );
+
+        // 2. Confirm Priya and NO_ROLE: Priya's Unexpected clears, Marcus stays Unexpected, and
+        //    NO_ROLE surfaces as Removed uniformly.
+        let (status, _) = post_json(
+            &router,
+            &format!("/api/connectors/entra/roster/{PRIYA}"),
+            &operator,
+            json!({ "change": "expected" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, with_no_role) = post_json(
+            &router,
+            &format!("/api/connectors/entra/roster/{NO_ROLE}"),
+            &operator,
+            json!({ "change": "expected" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{with_no_role}");
+        assert_eq!(
+            with_no_role["result"]["evidence"]["differences"],
+            json!([
+                { "userId": MARCUS, "kind": "unexpected" },
+                { "userId": NO_ROLE, "kind": "removed" },
+            ])
+        );
+
+        // 3. Remove NO_ROLE and exclude Marcus with a future expiry: all differences clear.
+        let (status, _) = post_json(
+            &router,
+            &format!("/api/connectors/entra/roster/{NO_ROLE}"),
+            &operator,
+            json!({ "change": "removed" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, reconciled) = post_json(
+            &router,
+            &format!("/api/connectors/entra/roster/{MARCUS}"),
+            &operator,
+            json!({
+                "change": "excluded",
+                "reason": "Break-glass emergency account",
+                "expiresOn": "2999-12-31"
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{reconciled}");
+        assert_eq!(reconciled["result"]["evidence"]["differences"], json!([]));
+
+        // 4. Backdate Marcus's exclusion to simulate expiry: Unexpected reopens automatically.
+        sqlx::query(
+            "UPDATE entra_admin_roster SET expires_on = DATE '2000-01-01'
+             WHERE workspace_id = $1 AND object_id = $2",
+        )
+        .bind(&workspace)
+        .bind(MARCUS)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let (status, reopened) = get_json(&router, "/api/connectors/entra", &operator).await;
+        assert_eq!(status, StatusCode::OK, "{reopened}");
+        assert_eq!(
+            reopened["result"]["evidence"]["differences"],
+            json!([{ "userId": MARCUS, "kind": "unexpected" }])
+        );
+
+        // 5. Unread pre-PR run (empty roles, excluded: null, empty otherHolders, no differences
+        //    key) cleanly returns [].
+        let unread_pre_pr = json!({
+            "capability": { "satisfied": 0, "total": 0 },
+            "enforcement": { "satisfied": 0, "total": 0 },
+            "securityDefaults": null,
+            "eligibleAssignments": "unread",
+            "registrationDetails": "unread",
+            "conditionalAccess": "unread",
+            "accounts": [],
+            "otherHolders": []
+        });
+        sqlx::query("UPDATE entra_runs SET evidence = $1 WHERE workspace_id = $2 AND id = $3")
+            .bind(&unread_pre_pr)
+            .bind(&workspace)
+            .bind(claim.id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let (status, unread_view) = get_json(&router, "/api/connectors/entra", &operator).await;
+        assert_eq!(status, StatusCode::OK, "{unread_view}");
+        assert_eq!(unread_view["result"]["evidence"]["differences"], json!([]));
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn entra_guests_and_service_principals_in_roster_never_count_as_selected_and_keep_coverage_partial()
+    {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = Arc::new(Config::fixture(
+            workspace.clone(),
+            TENANT.to_owned(),
+            Vec::new(),
+            Credentials::ClientSecret {
+                client_id: CLIENT.to_owned(),
+                file: "/nonexistent/entra-secret".into(),
+            },
+        ));
+        let router =
+            crate::app(state.clone(), Path::new("/nonexistent")).layer(Extension(settings.clone()));
+
+        // Confirm Priya (member), Guest (guest), and Automation (service principal) in the roster.
+        for id in [PRIYA, GUEST, AUTOMATION] {
+            let (status, _) = post_json(
+                &router,
+                &format!("/api/connectors/entra/roster/{id}"),
+                &operator,
+                json!({ "change": "expected" }),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+        }
+
+        let mut snapshot = compliant();
+        snapshot.active = observed(vec![
+            Holding {
+                principal_id: PRIYA.into(),
+                kind: PrincipalKind::User,
+                display_name: Some("Priya Shah".into()),
+                role_id: GLOBAL_ADMIN.into(),
+                held: Held::Active,
+                scope: Scope::Tenant,
+                active: true,
+            },
+            Holding {
+                principal_id: GUEST.into(),
+                kind: PrincipalKind::User,
+                display_name: Some("Sam Okafor".into()),
+                role_id: GLOBAL_ADMIN.into(),
+                held: Held::Active,
+                scope: Scope::Tenant,
+                active: true,
+            },
+            Holding {
+                principal_id: AUTOMATION.into(),
+                kind: PrincipalKind::ServicePrincipal,
+                display_name: Some("Northwind deploy".into()),
+                role_id: GLOBAL_ADMIN.into(),
+                held: Held::Active,
+                scope: Scope::Tenant,
+                active: true,
+            },
+        ]);
+        snapshot.users.insert(
+            GUEST.to_owned(),
+            observed(Some(User {
+                display_name: Some("Sam Okafor".into()),
+                user_principal_name: Some("sam.okafor@partner.example".into()),
+                enabled: Some(true),
+                guest: true,
+            })),
+        );
+
+        let decisions = roster::read(&mut *pool.acquire().await.unwrap(), &workspace)
+            .await
+            .unwrap();
+        let now = Utc::now();
+        let evaluated = rules::result_with_roster(&snapshot, &settings, &decisions, now, now);
+        let claim = requested(&pool, &settings).await;
+        run::record_run(&pool, &settings, &claim, &evaluated, None)
+            .await
+            .unwrap();
+
+        let (status, view) = get_json(&router, "/api/connectors/entra", &operator).await;
+        assert_eq!(status, StatusCode::OK, "{view}");
+        assert_eq!(view["selectedAccounts"], 1, "{view}");
+        assert_eq!(view["result"]["result"], "insufficient_evidence", "{view}");
+        assert_eq!(view["result"]["coverage"], "partial", "{view}");
+        assert_eq!(
+            view["result"]["coverageReasons"],
+            json!(["unconfirmed_roster"]),
+            "{view}"
+        );
+        let evaluated_accounts = view["result"]["evidence"]["accounts"].as_array().unwrap();
+        assert_eq!(evaluated_accounts.len(), 1);
+        assert_eq!(evaluated_accounts[0]["objectId"], PRIYA);
+        assert_eq!(
+            view["result"]["evidence"]["differences"],
+            json!([
+                { "userId": GUEST, "kind": "removed" },
+                { "userId": AUTOMATION, "kind": "removed" },
+            ])
+        );
+
+        // Remove both non-members and re-run: coverage turns complete and the check passes.
+        for id in [GUEST, AUTOMATION] {
+            let (status, _) = post_json(
+                &router,
+                &format!("/api/connectors/entra/roster/{id}"),
+                &operator,
+                json!({ "change": "removed" }),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+        }
+        let clean_decisions = roster::read(&mut *pool.acquire().await.unwrap(), &workspace)
+            .await
+            .unwrap();
+        let clean_evaluated =
+            rules::result_with_roster(&snapshot, &settings, &clean_decisions, now, now);
+        let claim = requested(&pool, &settings).await;
+        run::record_run(&pool, &settings, &claim, &clean_evaluated, None)
+            .await
+            .unwrap();
+        let (status, clean_view) = get_json(&router, "/api/connectors/entra", &operator).await;
+        assert_eq!(status, StatusCode::OK, "{clean_view}");
+        assert_eq!(clean_view["selectedAccounts"], 1);
+        assert_eq!(clean_view["result"]["result"], "passed");
+        assert_eq!(clean_view["result"]["coverage"], "complete");
+        assert_eq!(clean_view["result"]["evidence"]["differences"], json!([]));
+
+        // Re-adding Guest via API immediately excludes it from selectedAccounts and surfaces
+        // Removed in evidence.differences even before the next run.
+        let (status, readded) = post_json(
+            &router,
+            &format!("/api/connectors/entra/roster/{GUEST}"),
+            &operator,
+            json!({ "change": "expected" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{readded}");
+        assert_eq!(readded["selectedAccounts"], 1, "{readded}");
+        assert_eq!(
+            readded["result"]["evidence"]["differences"],
+            json!([{ "userId": GUEST, "kind": "removed" }])
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn entra_roster_decide_enforces_body_limit_and_validates_before_locking() {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = settings_for(&workspace);
+        let router =
+            crate::app(state.clone(), Path::new("/nonexistent")).layer(Extension(settings.clone()));
+
+        // Seed and hold a DML-only row lock on entra_roster_state for this unique workspace.
+        sqlx::query(
+            "INSERT INTO entra_roster_state (workspace_id) VALUES ($1) ON CONFLICT DO NOTHING",
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let mut holder = pool.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM entra_roster_state WHERE workspace_id = $1 FOR UPDATE")
+            .bind(&workspace)
+            .execute(&mut *holder)
+            .await
+            .unwrap();
+
+        // 1. Oversized (> 16 KiB) JSON body returns 413 Payload Too Large without blocking on lock.
+        let oversized = serde_json::to_vec(&json!({
+            "change": "expected",
+            "reason": "x".repeat(BODY_LIMIT_16K + 64),
+        }))
+        .unwrap();
+        let (status, _) = tokio::time::timeout(
+            Duration::from_secs(2),
+            post_raw(
+                &router,
+                &format!("/api/connectors/entra/roster/{PRIYA}"),
+                &operator,
+                oversized,
+            ),
+        )
+        .await
+        .expect("oversized request must fail before acquiring entra_roster_state lock");
+        assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+
+        // 2. Invalid 400 requests (malformed GUID, invalid shape, past expiry, > 9999-12-31)
+        //    complete immediately without blocking on the held entra_roster_state FOR UPDATE lock.
+        for (path, payload) in [
+            (
+                "/api/connectors/entra/roster/not-a-guid".to_owned(),
+                json!({ "change": "expected" }),
+            ),
+            (
+                format!("/api/connectors/entra/roster/{PRIYA}"),
+                json!({ "change": "expected", "expiresOn": "2999-01-01" }),
+            ),
+            (
+                format!("/api/connectors/entra/roster/{PRIYA}"),
+                json!({
+                    "change": "excluded",
+                    "reason": "Break-glass",
+                    "expiresOn": "2000-01-01"
+                }),
+            ),
+            (
+                format!("/api/connectors/entra/roster/{PRIYA}"),
+                json!({
+                    "change": "excluded",
+                    "reason": "Break-glass",
+                    "expiresOn": "+10000-01-01"
+                }),
+            ),
+        ] {
+            let (status, body) = tokio::time::timeout(
+                Duration::from_secs(2),
+                post_json(&router, &path, &operator, payload),
+            )
+            .await
+            .unwrap_or_else(|_| {
+                panic!("invalid request {path} must reject before acquiring roster lock")
+            });
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{path}: {body}");
+        }
+
+        // 3. Releasing the lock lets a valid write proceed cleanly.
+        holder.rollback().await.unwrap();
+        let (status, body) = post_json(
+            &router,
+            &format!("/api/connectors/entra/roster/{PRIYA}"),
+            &operator,
+            json!({ "change": "expected" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
     }
 }
