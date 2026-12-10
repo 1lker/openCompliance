@@ -3144,7 +3144,13 @@ mod roster_tests {
     const MARCUS: &str = "0a1b2c3d-2222-4a5b-8c9d-0e1f2a3b4c02";
     const UNOBSERVED: &str = "0a1b2c3d-9999-4a5b-8c9d-0e1f2a3b4c09";
 
-    type DecisionRow = (String, String, Option<String>, Option<NaiveDate>, Option<String>);
+    type DecisionRow = (
+        String,
+        String,
+        Option<String>,
+        Option<NaiveDate>,
+        Option<String>,
+    );
 
     async fn get_json(router: &Router, path: &str, headers: &HeaderMap) -> (StatusCode, Value) {
         let response = router
@@ -3381,8 +3387,8 @@ mod roster_tests {
         let foreign = session(&pool, &other_workspace, "sam", Role::Operator).await;
 
         let settings = settings_for(&workspace);
-        let router = crate::app(state.clone(), Path::new("/nonexistent"))
-            .layer(Extension(settings.clone()));
+        let router =
+            crate::app(state.clone(), Path::new("/nonexistent")).layer(Extension(settings.clone()));
         let unconfigured_router = crate::app(state.clone(), Path::new("/nonexistent"));
 
         // 1. Disallowed roles receive 403 role_not_allowed with no DB mutation.
@@ -3575,8 +3581,8 @@ mod roster_tests {
             .await
             .unwrap();
 
-        let router = crate::app(state.clone(), Path::new("/nonexistent"))
-            .layer(Extension(settings.clone()));
+        let router =
+            crate::app(state.clone(), Path::new("/nonexistent")).layer(Extension(settings.clone()));
 
         // 1. Confirm Priya as priya, 2. exclude Priya as omar, 3. remove Priya as omar.
         let (status, _) = post_json(
@@ -3713,7 +3719,10 @@ mod roster_tests {
         assert_eq!(events[1]["memberId"], "omar");
         assert_eq!(events[1]["entraAdministrator"], "Priya Shah");
         assert_eq!(events[1]["entraRosterDecision"], "removed");
-        assert_eq!(events[1]["entraRosterReason"], "Migration handover finished");
+        assert_eq!(
+            events[1]["entraRosterReason"],
+            "Migration handover finished"
+        );
         assert!(events[1].get("entraRosterExpiresOn").is_none());
 
         assert_eq!(events[2]["memberId"], "omar");
@@ -3863,7 +3872,10 @@ mod roster_tests {
         let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
         let lines: Vec<&str> = logs.lines().collect();
         assert_eq!(lines.len(), 1, "{logs}");
-        assert!(lines[0].contains("OPEN_COMPLIANCE_ENTRA_ACCOUNTS"), "{logs}");
+        assert!(
+            lines[0].contains("OPEN_COMPLIANCE_ENTRA_ACCOUNTS"),
+            "{logs}"
+        );
         assert!(!lines[0].contains(PRIYA), "{logs}");
         assert!(!lines[0].contains(MARCUS), "{logs}");
         assert!(!lines[0].contains(secret_path), "{logs}");
@@ -3945,9 +3957,10 @@ mod roster_tests {
         .await;
         assert_eq!(status, StatusCode::OK);
 
-        let overwritten = roster::carry_over_legacy(&pool, &existing_workspace, &[PRIYA.to_owned()])
-            .await
-            .unwrap();
+        let overwritten =
+            roster::carry_over_legacy(&pool, &existing_workspace, &[PRIYA.to_owned()])
+                .await
+                .unwrap();
         assert!(!overwritten);
         let (status, existing_view) = get_json(
             &existing_router,
@@ -3983,8 +3996,8 @@ mod roster_tests {
                 file: secret_file,
             },
         });
-        let router = crate::app(state.clone(), Path::new("/nonexistent"))
-            .layer(Extension(settings.clone()));
+        let router =
+            crate::app(state.clone(), Path::new("/nonexistent")).layer(Extension(settings.clone()));
 
         // Run 1 (empty roster): Priya is discovered outside the roster -> partial coverage with
         // unconfirmed_roster and insufficient_evidence, while health stays verified.
@@ -4070,7 +4083,10 @@ mod roster_tests {
         let (status, excluded_view) = get_json(&router, "/api/connectors/entra", &operator).await;
         assert_eq!(status, StatusCode::OK, "{excluded_view}");
         assert_eq!(excluded_view["health"], "verified");
-        assert_eq!(excluded_view["result"]["evidence"]["differences"], json!([]));
+        assert_eq!(
+            excluded_view["result"]["evidence"]["differences"],
+            json!([])
+        );
         assert_eq!(
             excluded_view["result"]["evidence"]["otherHolders"][0]["kind"],
             "excluded"

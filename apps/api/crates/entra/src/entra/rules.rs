@@ -924,7 +924,9 @@ pub fn evaluate_with_roster(
         let exclusion = if holding.kind == PrincipalKind::ServicePrincipal || guest {
             None
         } else {
-            active_exclusions.get(holding.principal_id.as_str()).copied()
+            active_exclusions
+                .get(holding.principal_id.as_str())
+                .copied()
         };
         let kind = match holding.kind {
             PrincipalKind::ServicePrincipal => HolderKind::ServicePrincipal,
@@ -1000,7 +1002,10 @@ pub fn evaluate_with_roster(
         );
     }
     fn difference_key(d: &Difference) -> (&str, bool) {
-        (d.user_id.as_str(), matches!(d.kind, DifferenceKind::Removed))
+        (
+            d.user_id.as_str(),
+            matches!(d.kind, DifferenceKind::Removed),
+        )
     }
     differences.sort_by(|a, b| difference_key(a).cmp(&difference_key(b)));
     differences.dedup();
