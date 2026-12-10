@@ -20,6 +20,7 @@ import { setupChecklistKeys } from "../home/setupChecklist";
 import { myWorkKeys } from "../my-work/queries";
 import { MemberPerson } from "../people/useMemberPeople";
 import { useIsNarrow } from "../ui/breakpoints";
+import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
@@ -626,7 +627,7 @@ export default function ControlRegister({
     <PageFailure
       kind="refresh"
       title="The list could not be refreshed"
-      loadedAt={staleSince}
+      description={<>Showing results loaded at <DateText value={staleSince} withTime />.</>}
       isRetrying={relisting}
       onRetry={retryRelist}
     />
