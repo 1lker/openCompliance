@@ -708,7 +708,16 @@ test("capabilities gate both proposing on an open risk and deciding a pending ac
   await expect(page.getByRole("button", { name: "Decide acceptance", exact: true })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Propose acceptance" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Reassess" })).toHaveCount(0);
-  await expect(page.getByRole("tab", { name: "History" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Acceptance", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^History/ })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Risk statement", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Risk ratings", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Treatment plan", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Record details", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "ISO 27001 Annex A references", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Scope entries", exact: true })).toHaveCount(0);
   expect(revisionReads).toBe(0);
 
   // Without program_management, an internal member who neither owns risk 29 nor has an acceptance
@@ -728,11 +737,15 @@ test("capabilities gate both proposing on an open risk and deciding a pending ac
   await expect(page.getByRole("button", { name: "Decide acceptance" })).toHaveCount(0);
   expect(revisionReads).toBe(0);
 
-  // With program_management (and no approval), proposing is offered on an open accept risk.
+  // With program_management (and no approval), proposing is offered on an open accept risk
+  // and empty optional Details regions stay visible for reassessment.
   await page.unrouteAll();
   const section = await openRegister(page, programManager, () => risk);
   await expect(section.getByRole("button", { name: "Propose acceptance", exact: true })).toHaveCount(1);
   await expect(section.getByRole("button", { name: "Decide acceptance", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(page.getByRole("region", { name: "ISO 27001 Annex A references", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Scope entries", exact: true })).toBeVisible();
 });
 
 test("a risk payload with an impossible calendar reviewOn date is rejected cleanly as a scope error", async ({ page }) => {
@@ -749,6 +762,14 @@ test("a control owner who owns a risk opens it from My work, reads what they are
   const ownedRisk: Risk = {
     ...risk,
     annexACodes: ["A.8.24"],
+  };
+  const minimalOwnedRisk: Risk = {
+    ...risk,
+    id: "30",
+    title: "Unscoped legacy archive without treatment",
+    treatment: null,
+    annexACodes: [],
+    scopeEntries: [],
   };
   let currentRisk: Risk | null = ownedRisk;
   let revisionReads = 0;
@@ -794,6 +815,8 @@ test("a control owner who owns a risk opens it from My work, reads what they are
     currentRisk
       ? route.fulfill({ json: { access: controlOwner, risk: currentRisk } })
       : route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route(/\/api\/program\/risks\/30(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: controlOwner, risk: minimalOwnedRisk } }));
   await page.route(/\/api\/program\/risks\/99(?:\?|$)/, (route) =>
     route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/program/risks/29/treatment-controls*", (route) =>
@@ -838,9 +861,9 @@ test("a control owner who owns a risk opens it from My work, reads what they are
 
   const residual = page.getByRole("region", { name: "Residual risk acceptance", exact: true });
   await expect(residual).toContainText(ownedRisk.treatment!.rationale);
-  const governance = page.getByRole("region", { name: "Acceptance", exact: true });
-  await expect(governance.getByRole("button", { name: "Propose acceptance" })).toHaveCount(0);
-  await expect(governance.getByRole("button", { name: "Decide acceptance" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Acceptance", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Propose acceptance" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Decide acceptance" })).toHaveCount(0);
 
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
@@ -861,11 +884,30 @@ test("a control owner who owns a risk opens it from My work, reads what they are
     expectedRevision: ownedRisk.revision,
   }]);
 
-  // 3. Other tabs stay read-only without dead cross-view links, and ?tab=history clamps without calling /revisions.
+  // 3. Other tabs stay read-only without dead cross-view links or empty unactionable Details regions,
+  //    and ?tab=history clamps without calling /revisions.
   await page.getByRole("button", { name: "Treatment controls", exact: true }).click();
   await expect(page.getByRole("button", { name: "Add treatment control" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Add treatment item" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open Statement of Applicability" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Risk statement", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Risk ratings", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "ISO 27001 Annex A references", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Treatment plan", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Record details", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Scope entries", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open Statement of Applicability" })).toHaveCount(0);
+
+  await page.goto("/risk-register?risk=30&tab=details");
+  await expect(page.getByRole("heading", { level: 1, name: minimalOwnedRisk.title })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Risk statement", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Risk ratings", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Record details", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "ISO 27001 Annex A references", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Treatment plan", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Scope entries", exact: true })).toHaveCount(0);
 
   await page.goto("/risk-register?risk=29&tab=history");
   await expect(page.getByRole("heading", { level: 1, name: ownedRisk.title })).toBeVisible();

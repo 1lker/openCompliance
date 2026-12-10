@@ -358,9 +358,9 @@ export function workItemHref(item: WorkItem): string {
     case "control_owner":
       return scopedControlHref(item.id, item.revision ?? 1);
     case "risk_owner":
-    case "risk_acceptance_decision":
     case "risk_acceptance_review":
       return views["risk-register"].href;
+    case "risk_acceptance_decision":
     case "risk_owner_acceptance":
       return riskRecordHref(item.id, "acceptance");
     case "connector_attention": {

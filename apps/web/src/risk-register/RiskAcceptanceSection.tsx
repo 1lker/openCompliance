@@ -133,15 +133,11 @@ export default function RiskAcceptanceSection({ access, risk, host, disabled }: 
           </TightStack>
           {vm.ownerAcceptance ? (
             <OwnerAcceptanceRecord ownerAcceptance={vm.ownerAcceptance} />
-          ) : vm.isOwner ? (
-            <Text as="p" color="secondary">
-              Accept the residual risk for revision {risk.revision} to record your owner sign-off.
-            </Text>
-          ) : (
+          ) : !vm.isOwner ? (
             <Text as="p" color="secondary">
               Only the risk owner ({ownerName}) can accept the residual risk for revision {risk.revision}.
             </Text>
-          )}
+          ) : null}
         </ContentStack>
         {vm.ownerConfirmOpen && (
           <ConfirmDialog
@@ -153,6 +149,7 @@ export default function RiskAcceptanceSection({ access, risk, host, disabled }: 
               : `Records your acceptance as risk owner on revision ${risk.revision} of ${risk.title}.`}
             error={vm.ownerError || undefined}
             actionLabel={vm.ownerConflict ? "Reload risk" : vm.ownerError ? "Retry" : "Accept residual risk"}
+            actionVariant="primary"
             cancelLabel="Cancel"
             isBusy={vm.ownerBusy}
             onConfirm={vm.ownerConflict ? vm.reloadOwner : vm.acceptResidual}
@@ -160,26 +157,28 @@ export default function RiskAcceptanceSection({ access, risk, host, disabled }: 
         )}
       </Region>
 
-      <Region
-        title="Acceptance"
-        description="Independent governance approval with a review date."
-        actions={actionButton}
-      >
-        {acceptance && <LifecycleText kind="risk_acceptance" state={acceptance.state} />}
-        {acceptanceOpen(acceptance) && (
-          <Text as="p" color="secondary">An independent approver must approve this risk, with a date to review it again.</Text>
-        )}
-        {acceptance && <AcceptanceRecord acceptance={acceptance} />}
-        {vm.drawer === "propose" && (
-          <AcceptanceProposalForm risk={risk} busy={vm.busy} error={vm.error} serverProblem={vm.serverProblem}
-            conflict={vm.conflict} onReload={vm.reload} save={vm.propose} cancel={vm.closeDrawer} />
-        )}
-        {vm.drawer === "decide" && (
-          <AcceptanceDecisionForm notIndependent={vm.notIndependent} busy={vm.busy} error={vm.error}
-            approverError={vm.approverError} serverProblem={vm.serverProblem} conflict={vm.conflict}
-            onReload={vm.reload} save={vm.decide} cancel={vm.closeDrawer} />
-        )}
-      </Region>
+      {(acceptance !== null || actionButton !== undefined || vm.drawer !== undefined) && (
+        <Region
+          title="Acceptance"
+          description="Independent governance approval with a review date."
+          actions={actionButton}
+        >
+          {acceptance && <LifecycleText kind="risk_acceptance" state={acceptance.state} />}
+          {acceptanceOpen(acceptance) && (
+            <Text as="p" color="secondary">An independent approver must approve this risk, with a date to review it again.</Text>
+          )}
+          {acceptance && <AcceptanceRecord acceptance={acceptance} />}
+          {vm.drawer === "propose" && (
+            <AcceptanceProposalForm risk={risk} busy={vm.busy} error={vm.error} serverProblem={vm.serverProblem}
+              conflict={vm.conflict} onReload={vm.reload} save={vm.propose} cancel={vm.closeDrawer} />
+          )}
+          {vm.drawer === "decide" && (
+            <AcceptanceDecisionForm notIndependent={vm.notIndependent} busy={vm.busy} error={vm.error}
+              approverError={vm.approverError} serverProblem={vm.serverProblem} conflict={vm.conflict}
+              onReload={vm.reload} save={vm.decide} cancel={vm.closeDrawer} />
+          )}
+        </Region>
+      )}
     </>
   );
 }

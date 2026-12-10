@@ -76,7 +76,7 @@ export default function RiskPeek({
       focusKey={focusKey}
       footer={risk ? (
         <>
-          <Button label="Open full record" variant={canManage ? "secondary" : "primary"} href={riskRecordHref(risk.id)} />
+          <Button label="Open full record" variant="secondary" href={riskRecordHref(risk.id)} />
           {canManage && (
             <Button id={`peek-reassess-${risk.id}`} label="Reassess risk" variant="primary" isDisabled={disabled} onClick={() => onReassess(risk)} />
           )}

@@ -983,7 +983,7 @@ test("only program management holds the capability to bulk reassign control owne
   expect(meets(approverPreset, requirement)).toBe(false);
 });
 
-test("an Approver opens each approval queue item from My work and approves policies, exceptions, risk acceptances and vendors without editing", { tag: "@narrow" }, async ({ page }) => {
+test("an Approver opens each approval queue item from My work and approves policies, exceptions, risk acceptances and vendors without editing", async ({ page }) => {
   const priya = person("priya", "Priya Shah");
   const alex = person("alex", "Alex Approver");
   const digest = `sha256:${"a".repeat(64)}`;
@@ -1220,7 +1220,6 @@ test("an Approver opens each approval queue item from My work and approves polic
   for (const hidden of ["Home", "Controls", "Members", "Connectors", "Frameworks"]) {
     await expect(navigation.getByRole("link", { name: hidden, exact: true }), hidden).toHaveCount(0);
   }
-  if ((page.viewportSize()?.width ?? 1440) < 1024) await page.keyboard.press("Escape");
 
   // 2. Policy approval from My work -> read-only Policy record -> approve revision.
   await page.getByRole("row").filter({ hasText: policySummary.title }).getByRole("link", { name: "Review policy", exact: true }).click();
@@ -1271,13 +1270,11 @@ test("an Approver opens each approval queue item from My work and approves polic
   await expect(excDrawer).toHaveCount(0);
   expect(exceptionDecisions).toHaveLength(1);
 
-  // 4. Risk acceptance decision from My work -> Risk register -> decide without editing/proposing.
+  // 4. Risk acceptance decision from My work -> Acceptance tab directly -> decide without editing/proposing.
   await page.goto("/my-work");
   await page.getByRole("row").filter({ hasText: riskRecord.title }).getByRole("link", { name: "Decide", exact: true }).click();
-  await expect(page).toHaveURL(/\/risk-register/);
-  await expect(page.getByText(riskRecord.title)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add risk" })).toHaveCount(0);
-  await page.goto("/risk-register?risk=29&tab=acceptance");
+  await expect(page).toHaveURL(/\/risk-register\?risk=29&tab=acceptance$/);
+  await expect(page.getByRole("heading", { name: riskRecord.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Decide acceptance", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reassess" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Propose acceptance" })).toHaveCount(0);
@@ -1288,6 +1285,10 @@ test("an Approver opens each approval queue item from My work and approves polic
   await riskDrawer.getByRole("button", { name: "Save acceptance decision", exact: true }).click();
   await expect(riskDrawer).toHaveCount(0);
   expect(riskDecisions).toHaveLength(1);
+  await page.getByRole("navigation", { name: "Risk navigation" }).getByRole("link", { name: "Risk register", exact: true }).click();
+  await expect(page).toHaveURL(/\/risk-register$/);
+  await expect(page.getByRole("table", { name: "Recorded risks" }).getByText(riskRecord.title)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add risk" })).toHaveCount(0);
 
   // 5. Vendors read-only + Approve proposed vendor (even without tier) -> no edit actions.
   await page.goto("/vendors");
