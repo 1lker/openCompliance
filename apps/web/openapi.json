@@ -2296,6 +2296,88 @@
         "x-required-capability": "program_management:workspace | reviewer"
       }
     },
+    "/api/audit-engagements/{id}/export-preview": {
+      "get": {
+        "tags": [
+          "audit_engagement::handoff"
+        ],
+        "operationId": "previewAuditHandoff",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read-only preview of what exporting the handoff package includes, omits, or blocks on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoffPreview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Handoff exceeds 50 selections, 12 MiB of uncompressed PostgreSQL receipt text, or 1,000 feedback events",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Handoff preview or selected evidence unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      }
+    },
     "/api/audit-engagements/{id}/export-restrictions": {
       "put": {
         "tags": [
@@ -90302,6 +90384,206 @@
           "selectedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "HandoffPreview": {
+        "type": "object",
+        "description": "Read-only preview of what `POST /api/audit-engagements/{id}/export` includes, omits, or blocks on.",
+        "required": [
+          "access",
+          "restrictedExportClasses",
+          "sections",
+          "redacted",
+          "omitted",
+          "blocking"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "blocking": {
+            "$ref": "#/components/schemas/HandoffPreviewBlocking",
+            "description": "Records that block the export."
+          },
+          "omitted": {
+            "$ref": "#/components/schemas/HandoffPreviewOmitted",
+            "description": "Records left out of a successful export."
+          },
+          "redacted": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Active checks and document versions included as redacted derivatives.",
+            "minimum": 0
+          },
+          "restrictedExportClasses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestrictedExportClass"
+            },
+            "description": "Record types restricted to redacted derivatives only in this engagement (always serialized,\nincluding `[]`, so loaded preview is strictly authoritative over any prior prop)."
+          },
+          "sections": {
+            "$ref": "#/components/schemas/HandoffPreviewSections"
+          }
+        }
+      },
+      "HandoffPreviewBlocking": {
+        "type": "object",
+        "description": "Selected records that block exporting until redacted copies are prepared (`POST /export` returns 409).",
+        "required": [
+          "awaitingRedaction"
+        ],
+        "properties": {
+          "awaitingRedaction": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Restricted checks and document versions awaiting a redacted copy.",
+            "minimum": 0
+          }
+        }
+      },
+      "HandoffPreviewOmitted": {
+        "type": "object",
+        "description": "Selected records left out of a successful export (payloads/bytes omitted while digest markers stay).",
+        "required": [
+          "withdrawn",
+          "tombstoned"
+        ],
+        "properties": {
+          "tombstoned": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Checks and document versions removed under retention without a redacted copy.",
+            "minimum": 0
+          },
+          "withdrawn": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Withdrawn checks, external reports, and document versions.",
+            "minimum": 0
+          }
+        }
+      },
+      "HandoffPreviewSections": {
+        "type": "object",
+        "description": "Counts of active records included in a handoff package, by section.",
+        "required": [
+          "checks",
+          "reports",
+          "documentVersions",
+          "manualEvidence",
+          "prowlerEvidence",
+          "policies",
+          "policyRosters",
+          "risks",
+          "riskSnapshots",
+          "iso27001Soa",
+          "applicabilityStatement",
+          "githubWindowSample",
+          "githubRepositories",
+          "internalAudits",
+          "managementReviews",
+          "nonconformities",
+          "scopeEntries",
+          "feedback",
+          "auditTeam"
+        ],
+        "properties": {
+          "applicabilityStatement": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "auditTeam": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "checks": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "documentVersions": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "feedback": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "githubRepositories": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "githubWindowSample": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "internalAudits": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "iso27001Soa": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "managementReviews": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "manualEvidence": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "nonconformities": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "policies": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "policyRosters": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "prowlerEvidence": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "reports": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "riskSnapshots": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "risks": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "scopeEntries": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },

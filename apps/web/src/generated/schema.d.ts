@@ -356,6 +356,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/{id}/export-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["previewAuditHandoff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}/export-restrictions": {
         parameters: {
             query?: never;
@@ -17444,6 +17460,87 @@ export interface components {
             /** Format: date-time */
             selectedAt: string;
         };
+        /** @description Read-only preview of what `POST /api/audit-engagements/{id}/export` includes, omits, or blocks on. */
+        HandoffPreview: {
+            access: components["schemas"]["Member"];
+            /** @description Records that block the export. */
+            blocking: components["schemas"]["HandoffPreviewBlocking"];
+            /** @description Records left out of a successful export. */
+            omitted: components["schemas"]["HandoffPreviewOmitted"];
+            /**
+             * Format: int32
+             * @description Active checks and document versions included as redacted derivatives.
+             */
+            redacted: number;
+            /**
+             * @description Record types restricted to redacted derivatives only in this engagement (always serialized,
+             *     including `[]`, so loaded preview is strictly authoritative over any prior prop).
+             */
+            restrictedExportClasses: components["schemas"]["RestrictedExportClass"][];
+            sections: components["schemas"]["HandoffPreviewSections"];
+        };
+        /** @description Selected records that block exporting until redacted copies are prepared (`POST /export` returns 409). */
+        HandoffPreviewBlocking: {
+            /**
+             * Format: int32
+             * @description Restricted checks and document versions awaiting a redacted copy.
+             */
+            awaitingRedaction: number;
+        };
+        /** @description Selected records left out of a successful export (payloads/bytes omitted while digest markers stay). */
+        HandoffPreviewOmitted: {
+            /**
+             * Format: int32
+             * @description Checks and document versions removed under retention without a redacted copy.
+             */
+            tombstoned: number;
+            /**
+             * Format: int32
+             * @description Withdrawn checks, external reports, and document versions.
+             */
+            withdrawn: number;
+        };
+        /** @description Counts of active records included in a handoff package, by section. */
+        HandoffPreviewSections: {
+            /** Format: int32 */
+            applicabilityStatement: number;
+            /** Format: int32 */
+            auditTeam: number;
+            /** Format: int32 */
+            checks: number;
+            /** Format: int32 */
+            documentVersions: number;
+            /** Format: int32 */
+            feedback: number;
+            /** Format: int32 */
+            githubRepositories: number;
+            /** Format: int32 */
+            githubWindowSample: number;
+            /** Format: int32 */
+            internalAudits: number;
+            /** Format: int32 */
+            iso27001Soa: number;
+            /** Format: int32 */
+            managementReviews: number;
+            /** Format: int32 */
+            manualEvidence: number;
+            /** Format: int32 */
+            nonconformities: number;
+            /** Format: int32 */
+            policies: number;
+            /** Format: int32 */
+            policyRosters: number;
+            /** Format: int32 */
+            prowlerEvidence: number;
+            /** Format: int32 */
+            reports: number;
+            /** Format: int32 */
+            riskSnapshots: number;
+            /** Format: int32 */
+            risks: number;
+            /** Format: int32 */
+            scopeEntries: number;
+        };
         /**
          * @description One immutable redacted derivative entry recorded in `handoff.json` and checked offline by
          *     `verify-handoff`.
@@ -31504,6 +31601,74 @@ export interface operations {
                 };
             };
             /** @description Handoff or selected evidence unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    previewAuditHandoff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read-only preview of what exporting the handoff package includes, omits, or blocks on */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoffPreview"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Handoff exceeds 50 selections, 12 MiB of uncompressed PostgreSQL receipt text, or 1,000 feedback events */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Handoff preview or selected evidence unavailable */
             500: {
                 headers: {
                     [name: string]: unknown;
