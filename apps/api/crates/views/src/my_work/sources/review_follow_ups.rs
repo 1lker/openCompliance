@@ -18,6 +18,8 @@ pub(super) const SOURCE: Source = Source {
     asks: MANAGE_PROGRAM,
     grouped: false,
     items,
+    everyone_items: Some(items),
+    no_owner_items: None,
 };
 
 fn items() -> String {
@@ -30,7 +32,10 @@ fn items() -> String {
                 COALESCE(receipt.evidence->>'title', fu.check_id) AS title,
                 fu.prompt AS detail,
                 NULL::date AS due_on,
-                (fu.requested_at AT TIME ZONE 'UTC')::date AS waiting_since
+                (fu.requested_at AT TIME ZONE 'UTC')::date AS waiting_since,
+                NULL::text AS owner_member_id,
+                NULL::boolean AS owner_active,
+                FALSE AS can_move_due_date
          {open}
            AND fu.id <> ALL($12::bigint[])",
         open = open_follow_ups("$10", "$11"),
