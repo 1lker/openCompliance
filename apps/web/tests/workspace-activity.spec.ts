@@ -1828,3 +1828,199 @@ test("rejects Okta roster activity events with invalid decision, expiry or mispl
     await expect(table).not.toContainText("invalid-okta-roster-member");
   }
 });
+
+test("names events from all six registers without raw IDs or dead links, and hides duplicate Audit item on gone incident reads", { tag: "@narrow" }, async ({ page }) => {
+  await mockSession(page, () => operator);
+  const base = {
+    ...first,
+    memberId: operator.memberId,
+    member: person(operator.memberId, "Priya Shah"),
+    actor: null,
+    previousMember: null,
+    reviewer: null,
+  };
+  const events = [
+    { ...base, id: "512", kind: "processing_activity_created", auditItemId: "11" },
+    {
+      ...base,
+      id: "511",
+      kind: "processing_activity_revised",
+      auditItemId: "999",
+      retentionDueAt: "2027-12-03T09:10:00Z",
+    },
+    { ...base, id: "510", kind: "processing_register_exported", auditItemId: "7" },
+    { ...base, id: "509", kind: "dsr_created", auditItemId: "22", dsrRef: "DSR-2026-041" },
+    {
+      ...base,
+      id: "508",
+      kind: "vulnerability_created",
+      vulnerabilityId: "33",
+      vulnerabilityTitle: "Upgrade OpenSSL on billing gateway",
+    },
+    { ...base, id: "507", kind: "change_record_implemented" },
+    { ...base, id: "506", kind: "incident_created", incidentId: "55", incidentTitle: "Export leak" },
+    {
+      ...base,
+      id: "505",
+      kind: "audit_incident_read",
+      incidentId: "55",
+      incidentTitle: "Export leak",
+      auditEngagementId: "eng-1",
+      auditEngagementTitle: "2026 SOC 2",
+      auditItemId: "55",
+    },
+    {
+      ...base,
+      id: "504",
+      kind: "audit_incident_read",
+      incidentId: "55",
+      incidentTitle: null,
+      auditEngagementId: "eng-1",
+      auditEngagementTitle: "2026 SOC 2",
+      auditItemId: "55",
+    },
+    {
+      ...base,
+      id: "503",
+      kind: "internal_audit_created",
+      auditItemId: "61",
+      internalAuditTitle: "Q4 internal ISMS audit",
+    },
+    {
+      ...base,
+      id: "502",
+      kind: "management_review_completed",
+      auditItemId: "62",
+      managementReviewTitle: "Q4 management review",
+    },
+    {
+      ...base,
+      id: "501",
+      kind: "nonconformity_created",
+      auditItemId: "63",
+      nonconformityTitle: "Missing MFA on staging bastion",
+    },
+  ];
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
+
+  await page.goto("/activity?reads=include");
+
+  const table = activityTable(page);
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(events.length);
+
+  // Every event renders a plain label and never exposes raw slugs, generic Audit item, or raw numeric IDs.
+  await expect(table.getByText("Recorded activity")).toHaveCount(0);
+  await expect(table.getByText(/\bAudit item\b/)).toHaveCount(0);
+  for (const event of events) {
+    await expect(table.getByText(event.kind, { exact: true })).toHaveCount(0);
+  }
+  for (const rawIdText of [
+    "Processing activity 11",
+    "Processing activity 999",
+    "Processing register export 7",
+    "Audit item 11",
+    "Audit item 999",
+    "Audit item 7",
+  ]) {
+    await expect(table).not.toContainText(rawIdText);
+  }
+  await expect(table.locator('a[href="/processing-activities/11"]')).toHaveCount(0);
+  await expect(table.locator('a[href="/processing-activities/999"]')).toHaveCount(0);
+
+  const rowById = (id: string) => rows.filter({ has: page.locator(`a[href*="peek=${id}"]`) });
+
+  // Processing activities and exports link to /processing-activities (including with retentionDueAt set).
+  for (const id of ["512", "511", "510"] as const) {
+    await expect(rowById(id).getByRole("link", { name: "Processing activities", exact: true }))
+      .toHaveAttribute("href", "/processing-activities");
+  }
+  await expect(rowById("511").locator('time[datetime="2027-12-03T09:10:00Z"]')).toBeVisible();
+
+  // Change records link to /changes, and live named records link to their exact routes.
+  await expect(rowById("507").getByRole("link", { name: "Change records", exact: true }))
+    .toHaveAttribute("href", "/changes");
+  await expect(rowById("509").locator('a[href="/data-subject-requests?request=22"]')).toBeVisible();
+  await expect(rowById("508").locator('a[href="/vulnerabilities/33"]')).toBeVisible();
+  await expect(rowById("506").locator('a[href="/incidents/55"]')).toBeVisible();
+  await expect(rowById("505").locator('a[href="/incidents/55"]')).toBeVisible();
+  await expect(rowById("505").locator('a[href="/audit-engagements?engagement=eng-1"]')).toBeVisible();
+  await expect(rowById("505")).not.toContainText("Audit item");
+  await expect(rowById("503").locator('a[href="/internal-audits?section=audits&audit=61"]')).toBeVisible();
+  await expect(rowById("502").locator('a[href="/internal-audits?section=reviews&review=62"]')).toBeVisible();
+  await expect(rowById("501").locator('a[href="/internal-audits?section=corrective-actions&nonconformity=63"]'))
+    .toBeVisible();
+
+  // Gone-incident audit_incident_read renders unlinked Incident ID + No longer exists, zero Audit item, zero dead link.
+  const goneIncidentRow = rowById("504");
+  await expect(goneIncidentRow).toContainText("Audit engagement: 2026 SOC 2");
+  await expect(goneIncidentRow.locator('a[href="/audit-engagements?engagement=eng-1"]')).toBeVisible();
+  await expect(goneIncidentRow).toContainText("Incident");
+  await expect(goneIncidentRow).toContainText("55");
+  await expect(goneIncidentRow).toContainText("No longer exists");
+  await expect(goneIncidentRow.getByRole("button", { name: "Copy incident", exact: true })).toBeVisible();
+  await expect(goneIncidentRow.locator('a[href="/incidents/55"]')).toHaveCount(0);
+  await expect(goneIncidentRow).not.toContainText("Audit item");
+
+  // Peek on processing_activity_created opens /processing-activities with zero raw ID or unverified record link.
+  await table.locator('a[href*="peek=512"]').click();
+  const createdPeek = page.getByRole("dialog", { name: "Processing activity created" });
+  await expect(createdPeek).toBeVisible();
+  await expect(createdPeek.getByRole("link", { name: "Processing activities", exact: true }))
+    .toHaveAttribute("href", "/processing-activities");
+  await expect(createdPeek.getByRole("link", { name: "Open processing activities", exact: true }))
+    .toHaveAttribute("href", "/processing-activities");
+  await expect(createdPeek.locator('a[href="/processing-activities/11"]')).toHaveCount(0);
+  await expect(createdPeek).not.toContainText("Processing activity 11");
+  await expect(createdPeek).not.toContainText("Audit item");
+  await page.keyboard.press("Escape");
+  await expect(createdPeek).toHaveCount(0);
+
+  // Peek on processing_activity_revised (missing/unverified ID 999 + retentionDueAt) opens /processing-activities only.
+  await table.locator('a[href*="peek=511"]').click();
+  const revisedPeek = page.getByRole("dialog", { name: "Processing activity revised" });
+  await expect(revisedPeek).toBeVisible();
+  await expect(revisedPeek.getByRole("link", { name: "Processing activities", exact: true }))
+    .toHaveAttribute("href", "/processing-activities");
+  await expect(revisedPeek.getByRole("link", { name: "Open processing activities", exact: true }))
+    .toHaveAttribute("href", "/processing-activities");
+  await expect(revisedPeek.locator('a[href="/processing-activities/999"]')).toHaveCount(0);
+  await expect(revisedPeek).not.toContainText("Processing activity 999");
+  await expect(revisedPeek).not.toContainText("Audit item");
+  await page.keyboard.press("Escape");
+  await expect(revisedPeek).toHaveCount(0);
+
+  // Peek on change_record_implemented opens /changes.
+  await table.locator('a[href*="peek=507"]').click();
+  const changePeek = page.getByRole("dialog", { name: "Change record implemented" });
+  await expect(changePeek).toBeVisible();
+  await expect(changePeek.getByRole("link", { name: "Change records", exact: true }))
+    .toHaveAttribute("href", "/changes");
+  await expect(changePeek.getByRole("link", { name: "Open change records", exact: true }))
+    .toHaveAttribute("href", "/changes");
+  await page.keyboard.press("Escape");
+  await expect(changePeek).toHaveCount(0);
+
+  // Peek on gone-incident audit_incident_read renders unlinked gone incident, zero Audit item, and no Open incident link.
+  await table.locator('a[href*="peek=504"]').click();
+  const goneIncidentPeek = page.getByRole("dialog", { name: "Incident viewed" });
+  await expect(goneIncidentPeek).toBeVisible();
+  await expect(goneIncidentPeek).toContainText("Audit engagement: 2026 SOC 2");
+  await expect(goneIncidentPeek).toContainText("Incident");
+  await expect(goneIncidentPeek).toContainText("55");
+  await expect(goneIncidentPeek).toContainText("No longer exists");
+  await expect(goneIncidentPeek).not.toContainText("Audit item");
+  await expect(goneIncidentPeek.locator('a[href="/incidents/55"]')).toHaveCount(0);
+  await expect(goneIncidentPeek.getByRole("link", { name: "Open incident" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(goneIncidentPeek).toHaveCount(0);
+
+  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]));
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
+});

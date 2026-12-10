@@ -43,6 +43,46 @@ async fn db_now(pool: &PgPool) -> DateTime<Utc> {
         .unwrap()
 }
 
+async fn sign_in_presets(
+    pool: &PgPool,
+    app: &Router,
+    workspace: &str,
+    member: &str,
+    presets: &[Preset],
+) -> String {
+    let cookie = sign_in(pool, app, workspace, member, Role::Operator).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(presets)
+    .execute(pool)
+    .await
+    .unwrap();
+    cookie
+}
+
+async fn seed_incident_settings(
+    pool: &PgPool,
+    workspace: &str,
+    breach_due_soon_hours: Option<i32>,
+    actor: &str,
+) {
+    sqlx::query(
+        "INSERT INTO incident_workspace_settings (
+             workspace_id, breach_due_soon_hours, severity_tiers, updated_by_member_id
+         )
+         VALUES ($1, $2, '[]'::jsonb, $3)",
+    )
+    .bind(workspace)
+    .bind(breach_due_soon_hours)
+    .bind(actor)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn seed_processing_activity(
     pool: &PgPool,
@@ -50,17 +90,21 @@ async fn seed_processing_activity(
     owner: &str,
     name: &str,
     status: &str,
-    last_reviewed_on: NaiveDate,
+    last_reviewed_on: Option<NaiveDate>,
     review_interval_days: i32,
+    created_at: Option<DateTime<Utc>>,
     request_id: &str,
 ) -> i64 {
     let activity_id: i64 = sqlx::query_scalar(
-        "INSERT INTO processing_activities (workspace_id, created_by_member_id, request_id)
-         VALUES ($1, $2, $3)
+        "INSERT INTO processing_activities (
+             workspace_id, created_by_member_id, created_at, request_id
+         )
+         VALUES ($1, $2, COALESCE($3, statement_timestamp()), $4)
          RETURNING id",
     )
     .bind(workspace)
     .bind(owner)
+    .bind(created_at)
     .bind(request_id)
     .fetch_one(pool)
     .await
@@ -389,8 +433,9 @@ async fn processing_activities_due_soon_and_overdue_appear_only_for_owner_in_the
         "priya-shah",
         "Customer billing ledger",
         "active",
-        behind(today, 40),
+        Some(behind(today, 40)),
         30,
+        None,
         "pa-overdue",
     )
     .await;
@@ -400,8 +445,9 @@ async fn processing_activities_due_soon_and_overdue_appear_only_for_owner_in_the
         "priya-shah",
         "Support ticket analytics",
         "active",
-        behind(today, 28),
+        Some(behind(today, 28)),
         30,
+        None,
         "pa-due-soon",
     )
     .await;
@@ -411,8 +457,9 @@ async fn processing_activities_due_soon_and_overdue_appear_only_for_owner_in_the
         "priya-shah",
         "Annual payroll archive",
         "active",
-        today,
+        Some(today),
         90,
+        None,
         "pa-upcoming",
     )
     .await;
@@ -422,8 +469,9 @@ async fn processing_activities_due_soon_and_overdue_appear_only_for_owner_in_the
         "priya-shah",
         "Retired legacy CRM",
         "retired",
-        behind(today, 60),
+        Some(behind(today, 60)),
         30,
+        None,
         "pa-retired",
     )
     .await;
@@ -433,8 +481,9 @@ async fn processing_activities_due_soon_and_overdue_appear_only_for_owner_in_the
         "marcus-lee",
         "Marcus owned pipeline",
         "active",
-        behind(today, 45),
+        Some(behind(today, 45)),
         30,
+        None,
         "pa-marcus",
     )
     .await;
@@ -444,8 +493,9 @@ async fn processing_activities_due_soon_and_overdue_appear_only_for_owner_in_the
         "priya-shah",
         "Other workspace billing",
         "active",
-        behind(today, 45),
+        Some(behind(today, 45)),
         30,
+        None,
         "pa-other-ws",
     )
     .await;
@@ -633,15 +683,7 @@ async fn data_subject_requests_due_soon_and_overdue_respect_clock_and_hide_reque
     );
 
     // Control owners are admitted by DSR_OWNERS and see their own DSRs; contributors are not.
-    let cara = sign_in(&pool, &app, &ws, "cara-diaz", Role::Operator).await;
-    sqlx::query(
-        "UPDATE workspace_members SET presets = ARRAY['control_owner']::member_preset[]
-         WHERE workspace_id = $1 AND member_id = 'cara-diaz'",
-    )
-    .bind(&ws)
-    .execute(&pool)
-    .await
-    .unwrap();
+    let cara = sign_in_presets(&pool, &app, &ws, "cara-diaz", &[Preset::ControlOwner]).await;
     seed_dsr(
         &pool,
         &ws,
@@ -659,6 +701,35 @@ async fn data_subject_requests_due_soon_and_overdue_respect_clock_and_hide_reque
     assert_eq!(
         all_of_kind(&cara_body, "data_subject_request"),
         vec![("overdue".into(), "DSR-2026-0006".into())]
+    );
+
+    let devon = sign_in_presets(&pool, &app, &ws, "devon-cole", &[Preset::Contributor]).await;
+    seed_dsr(
+        &pool,
+        &ws,
+        "devon-cole",
+        "DSR-2026-0007",
+        behind(today, 35),
+        behind(today, 1),
+        "Contributor DSR",
+        None,
+        "dsr-devon",
+    )
+    .await;
+    let (status, devon_body) = call(&app, MY_WORK, Some(&devon), None).await;
+    assert_eq!(status, StatusCode::OK, "{devon_body}");
+    assert!(
+        all_of_kind(&devon_body, "data_subject_request").is_empty(),
+        "Contributor must not see DSRs in My work: {devon_body}"
+    );
+    let devon_member = Member::new(&ws, "devon-cole", Role::Operator, &[Preset::Contributor]);
+    let mut conn = pool.acquire().await.unwrap();
+    let devon_work = due_work(&mut conn, &devon_member, Some(7), None)
+        .await
+        .unwrap();
+    assert!(
+        devon_work.items.is_empty(),
+        "Contributor must not receive DSRs in due_work"
     );
 }
 
@@ -839,7 +910,7 @@ async fn emergency_change_records_due_soon_and_sub_day_overdue_appear_for_reques
         None,
     )
     .await;
-    // Approved, rejected, and unimplemented emergency changes must NOT appear.
+    // Approved, rejected, closed, and unimplemented emergency changes must NOT appear.
     seed_emergency_change(
         &pool,
         &ws,
@@ -862,6 +933,18 @@ async fn emergency_change_records_due_soon_and_sub_day_overdue_appear_for_reques
         Some(now - Duration::hours(6)),
         None,
         Some("marcus-lee"),
+    )
+    .await;
+    seed_emergency_change(
+        &pool,
+        &ws,
+        "priya-shah",
+        "Closed unapproved emergency change",
+        "closed",
+        Some(now - Duration::hours(30)),
+        Some(now - Duration::hours(6)),
+        None,
+        None,
     )
     .await;
     seed_emergency_change(
@@ -925,6 +1008,29 @@ async fn emergency_change_records_due_soon_and_sub_day_overdue_appear_for_reques
     let overdue_item = &items_of_kind(&priya_body, "overdue", "change_record")[0];
     assert_eq!(overdue_item["id"], overdue_id.to_string());
     assert_eq!(overdue_item["primaryAction"], "open_change_record");
+
+    let priya_member = Member::new(
+        &ws,
+        "priya-shah",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    );
+    let mut conn = pool.acquire().await.unwrap();
+    let priya_work = due_work(&mut conn, &priya_member, Some(7), None)
+        .await
+        .unwrap();
+    let priya_titles: Vec<&str> = priya_work
+        .items
+        .iter()
+        .map(|item| item.title.as_str())
+        .collect();
+    assert_eq!(
+        priya_titles,
+        vec![
+            "Emergency firewall rule hotfix",
+            "Emergency IdP cert rotation",
+        ]
+    );
 
     let (status, marcus_body) = call(&app, MY_WORK, Some(&marcus), None).await;
     assert_eq!(status, StatusCode::OK, "{marcus_body}");
@@ -1340,8 +1446,9 @@ async fn daily_digest_includes_all_five_registers_and_incident_follow_ups_withou
         "priya-shah",
         "Billing analytics ROPA",
         "active",
-        behind(today, 28),
+        Some(behind(today, 28)),
         30,
+        None,
         "dig-pa",
     )
     .await;
@@ -1399,7 +1506,8 @@ async fn daily_digest_includes_all_five_registers_and_incident_follow_ups_withou
     )
     .await;
 
-    // 5. Personal data breach (due soon via fallback to due_soon_days when settings row is absent).
+    // 5. Personal data breach (due soon via explicit breach_due_soon_hours = 36 -> 24h left).
+    seed_incident_settings(&pool, &ws, Some(36), "priya-shah").await;
     let breach_inc = seed_incident(
         &pool,
         &ws,
@@ -1434,6 +1542,102 @@ async fn daily_digest_includes_all_five_registers_and_incident_follow_ups_withou
         "Revoke stale export credentials",
         Some(behind(today, 1)),
         false,
+    )
+    .await;
+
+    // Closed, retired, fixed, approved, notified, and completed items owned by Priya must stay out.
+    seed_processing_activity(
+        &pool,
+        &ws,
+        "priya-shah",
+        "Retired digest ROPA",
+        "retired",
+        Some(behind(today, 60)),
+        30,
+        None,
+        "dig-pa-retired",
+    )
+    .await;
+    seed_dsr(
+        &pool,
+        &ws,
+        "priya-shah",
+        "DSR-2026-8888",
+        behind(today, 40),
+        behind(today, 5),
+        "Closed DSR",
+        Some(behind(today, 6)),
+        "dig-dsr-closed",
+    )
+    .await;
+    seed_vulnerability(
+        &pool,
+        &ws,
+        "priya-shah",
+        "Fixed digest vuln",
+        "fixed",
+        behind(today, 35),
+        behind(today, 2),
+        None,
+        None,
+    )
+    .await;
+    seed_emergency_change(
+        &pool,
+        &ws,
+        "priya-shah",
+        "Closed digest emergency change",
+        "closed",
+        Some(now - Duration::hours(30)),
+        Some(now - Duration::hours(6)),
+        None,
+        None,
+    )
+    .await;
+    seed_emergency_change(
+        &pool,
+        &ws,
+        "priya-shah",
+        "Approved digest emergency change",
+        "implemented",
+        Some(now - Duration::hours(30)),
+        Some(now - Duration::hours(6)),
+        Some("marcus-lee"),
+        None,
+    )
+    .await;
+    let notified_inc = seed_incident(
+        &pool,
+        &ws,
+        "priya-shah",
+        "INC-2026-778",
+        "Notified digest breach",
+        "Notified",
+        "personal_data_breach",
+        false,
+        "contained",
+        "dig-inc-notified",
+    )
+    .await;
+    seed_breach_assessment(
+        &pool,
+        &ws,
+        notified_inc,
+        "priya-shah",
+        now - Duration::hours(80),
+        "notify",
+        Some(now - Duration::hours(70)),
+        None,
+    )
+    .await;
+    seed_follow_up(
+        &pool,
+        &ws,
+        breach_inc,
+        "priya-shah",
+        "Completed digest follow-up",
+        Some(behind(today, 2)),
+        true,
     )
     .await;
 
@@ -1495,6 +1699,13 @@ async fn daily_digest_includes_all_five_registers_and_incident_follow_ups_withou
     }
 
     for excluded in [
+        "Retired digest ROPA",
+        "DSR-2026-8888",
+        "Fixed digest vuln",
+        "Closed digest emergency change",
+        "Approved digest emergency change",
+        "Notified digest breach",
+        "Completed digest follow-up",
         "Marcus digest vuln",
         "Other workspace digest vuln",
         "Dana Digestsubject",
@@ -1510,6 +1721,1055 @@ async fn daily_digest_includes_all_five_registers_and_incident_follow_ups_withou
             "digest leaked forbidden text {excluded}"
         );
     }
+
+    // An unauthorized Contributor owning overdue items across all five registers + follow-up gets
+    // an empty due_work queue and no digest message.
+    let _contrib =
+        sign_in_presets(&pool, &app, &ws, "contrib-digest", &[Preset::Contributor]).await;
+    seed_processing_activity(
+        &pool,
+        &ws,
+        "contrib-digest",
+        "Contributor overdue ROPA",
+        "active",
+        Some(behind(today, 45)),
+        30,
+        None,
+        "dig-contrib-pa",
+    )
+    .await;
+    seed_dsr(
+        &pool,
+        &ws,
+        "contrib-digest",
+        "DSR-2026-CONTRIB",
+        behind(today, 35),
+        behind(today, 2),
+        "Contributor overdue DSR",
+        None,
+        "dig-contrib-dsr",
+    )
+    .await;
+    seed_vulnerability(
+        &pool,
+        &ws,
+        "contrib-digest",
+        "Contributor overdue vuln",
+        "open",
+        behind(today, 35),
+        behind(today, 2),
+        None,
+        None,
+    )
+    .await;
+    seed_emergency_change(
+        &pool,
+        &ws,
+        "contrib-digest",
+        "Contributor overdue change",
+        "implemented",
+        Some(now - Duration::hours(30)),
+        Some(now - Duration::hours(6)),
+        None,
+        None,
+    )
+    .await;
+    let contrib_inc = seed_incident(
+        &pool,
+        &ws,
+        "contrib-digest",
+        "INC-2026-CONTRIB",
+        "Contributor overdue breach",
+        "Contributor breach",
+        "personal_data_breach",
+        false,
+        "open",
+        "dig-contrib-inc",
+    )
+    .await;
+    seed_breach_assessment(
+        &pool,
+        &ws,
+        contrib_inc,
+        "contrib-digest",
+        now - Duration::hours(75),
+        "pending",
+        None,
+        None,
+    )
+    .await;
+    seed_follow_up(
+        &pool,
+        &ws,
+        contrib_inc,
+        "contrib-digest",
+        "Contributor overdue follow-up",
+        Some(behind(today, 2)),
+        false,
+    )
+    .await;
+
+    let contrib_member = Member::new(&ws, "contrib-digest", Role::Operator, &[Preset::Contributor]);
+    let contrib_work = due_work(&mut conn, &contrib_member, Some(7), None)
+        .await
+        .unwrap();
+    assert!(
+        contrib_work.items.is_empty(),
+        "Contributor must not receive register items in due_work"
+    );
+    assert!(Message::digest(contrib_work).is_none());
+
+    // A workspace with breach_due_soon_hours unset (NULL) keeps pre-deadline breaches out of the
+    // digest even when due_soon_days = 7.
+    let ws_unset = access::random_token().unwrap();
+    let _unset_priya = sign_in(&pool, &app, &ws_unset, "priya-shah", Role::Operator).await;
+    let unset_inc = seed_incident(
+        &pool,
+        &ws_unset,
+        "priya-shah",
+        "INC-2026-UNSET",
+        "Unset window pre-deadline breach",
+        "Internal details",
+        "personal_data_breach",
+        false,
+        "investigating",
+        "dig-unset-inc",
+    )
+    .await;
+    seed_breach_assessment(
+        &pool,
+        &ws_unset,
+        unset_inc,
+        "priya-shah",
+        now - Duration::hours(48),
+        "pending",
+        None,
+        None,
+    )
+    .await;
+    let unset_member = Member::new(
+        &ws_unset,
+        "priya-shah",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    );
+    let unset_work = due_work(&mut conn, &unset_member, Some(7), None)
+        .await
+        .unwrap();
+    assert!(
+        unset_work.items.is_empty(),
+        "Pre-deadline breach with unset breach_due_soon_hours must stay out of digest"
+    );
+    assert!(Message::digest(unset_work).is_none());
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn processing_activities_without_last_reviewed_on_fall_back_to_created_at_utc() {
+    let pool = pool().await;
+    let app = app(&pool, Some(7));
+    let ws = access::random_token().unwrap();
+    let priya = sign_in(&pool, &app, &ws, "priya-shah", Role::Operator).await;
+    let today = today(&pool).await;
+
+    let overdue_created = behind(today, 35).and_hms_opt(12, 0, 0).unwrap().and_utc();
+    let due_soon_created = behind(today, 27).and_hms_opt(12, 0, 0).unwrap().and_utc();
+    let upcoming_created = today.and_hms_opt(12, 0, 0).unwrap().and_utc();
+
+    seed_processing_activity(
+        &pool,
+        &ws,
+        "priya-shah",
+        "Never reviewed overdue ledger",
+        "active",
+        None,
+        30,
+        Some(overdue_created),
+        "pa-null-overdue",
+    )
+    .await;
+    seed_processing_activity(
+        &pool,
+        &ws,
+        "priya-shah",
+        "Never reviewed due soon ledger",
+        "active",
+        None,
+        30,
+        Some(due_soon_created),
+        "pa-null-due-soon",
+    )
+    .await;
+    seed_processing_activity(
+        &pool,
+        &ws,
+        "priya-shah",
+        "Never reviewed upcoming ledger",
+        "active",
+        None,
+        30,
+        Some(upcoming_created),
+        "pa-null-upcoming",
+    )
+    .await;
+
+    let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        all_of_kind(&body, "processing_activity"),
+        vec![
+            ("overdue".into(), "Never reviewed overdue ledger".into()),
+            ("dueSoon".into(), "Never reviewed due soon ledger".into()),
+            ("upcoming".into(), "Never reviewed upcoming ledger".into()),
+        ]
+    );
+    assert_eq!(
+        items_of_kind(&body, "overdue", "processing_activity")[0]["dueOn"],
+        json!(behind(today, 5))
+    );
+    assert_eq!(
+        items_of_kind(&body, "dueSoon", "processing_activity")[0]["dueOn"],
+        json!(ahead(today, 3))
+    );
+    assert_eq!(
+        items_of_kind(&body, "upcoming", "processing_activity")[0]["dueOn"],
+        json!(ahead(today, 30))
+    );
+
+    let member = Member::new(
+        &ws,
+        "priya-shah",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    );
+    let mut conn = pool.acquire().await.unwrap();
+    let work = due_work(&mut conn, &member, Some(7), None).await.unwrap();
+    let due_summary: Vec<(&str, NaiveDate, bool)> = work
+        .items
+        .iter()
+        .map(|item| (item.title.as_str(), item.due_on, item.overdue))
+        .collect();
+    assert_eq!(
+        due_summary,
+        vec![
+            ("Never reviewed overdue ledger", behind(today, 5), true),
+            ("Never reviewed due soon ledger", ahead(today, 3), false),
+        ]
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn data_subject_requests_apply_extended_due_on_and_completed_clock_pauses() {
+    let pool = pool().await;
+    let app = app(&pool, Some(7));
+    let ws = access::random_token().unwrap();
+    let priya = sign_in(&pool, &app, &ws, "priya-shah", Role::Operator).await;
+    let today = today(&pool).await;
+
+    // Extended deadline (today - 2) + 5 completed pause days => today + 3 (dueSoon).
+    let due_soon_extended = behind(today, 2);
+    let due_soon_dsr_id: i64 = sqlx::query_scalar(&format!(
+        "INSERT INTO data_subject_requests (
+             workspace_id, requester_ref, received_on, intake_channel, processing_role,
+             requester_type, request_types, summary, owner_member_id, initial_due_on,
+             extension_months, extension_reason, extension_notified_on, extended_due_on,
+             created_by_member_id, updated_by_member_id, request_id, request_digest
+         )
+         VALUES (
+             $1, 'DSR-2026-EXT1', $2, 'email', 'controller', 'customer_user',
+             ARRAY['access']::text[], 'Extended request with completed pause', 'priya-shah',
+             $3, 1, 'Complex multi-system retrieval', $4, $5,
+             'priya-shah', 'priya-shah', 'dsr-ext-1', {DIGEST_BYTES_SQL}
+         )
+         RETURNING id"
+    ))
+    .bind(&ws)
+    .bind(behind(today, 40))
+    .bind(behind(today, 10))
+    .bind(behind(today, 12))
+    .bind(due_soon_extended)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        "INSERT INTO dsr_clock_pauses (
+             workspace_id, dsr_id, reason, paused_on, resumed_on,
+             paused_by_member_id, resumed_by_member_id
+         )
+         VALUES ($1, $2, 'identity_verification_wait', $3, $4, 'priya-shah', 'priya-shah')",
+    )
+    .bind(&ws)
+    .bind(due_soon_dsr_id)
+    .bind(behind(today, 15))
+    .bind(behind(today, 10))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Extended deadline (today + 6) + 5 completed pause days => today + 11 (upcoming).
+    let upcoming_extended = ahead(today, 6);
+    let upcoming_dsr_id: i64 = sqlx::query_scalar(&format!(
+        "INSERT INTO data_subject_requests (
+             workspace_id, requester_ref, received_on, intake_channel, processing_role,
+             requester_type, request_types, summary, owner_member_id, initial_due_on,
+             extension_months, extension_reason, extension_notified_on, extended_due_on,
+             created_by_member_id, updated_by_member_id, request_id, request_digest
+         )
+         VALUES (
+             $1, 'DSR-2026-EXT2', $2, 'email', 'controller', 'customer_user',
+             ARRAY['erasure']::text[], 'Extended request pushed to upcoming', 'priya-shah',
+             $3, 1, 'High-volume archive retrieval', $4, $5,
+             'priya-shah', 'priya-shah', 'dsr-ext-2', {DIGEST_BYTES_SQL}
+         )
+         RETURNING id"
+    ))
+    .bind(&ws)
+    .bind(behind(today, 35))
+    .bind(behind(today, 5))
+    .bind(behind(today, 6))
+    .bind(upcoming_extended)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        "INSERT INTO dsr_clock_pauses (
+             workspace_id, dsr_id, reason, paused_on, resumed_on,
+             paused_by_member_id, resumed_by_member_id
+         )
+         VALUES ($1, $2, 'identity_verification_wait', $3, $4, 'priya-shah', 'priya-shah')",
+    )
+    .bind(&ws)
+    .bind(upcoming_dsr_id)
+    .bind(behind(today, 10))
+    .bind(behind(today, 5))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        all_of_kind(&body, "data_subject_request"),
+        vec![
+            ("dueSoon".into(), "DSR-2026-EXT1".into()),
+            ("upcoming".into(), "DSR-2026-EXT2".into()),
+        ]
+    );
+    assert_eq!(
+        items_of_kind(&body, "dueSoon", "data_subject_request")[0]["dueOn"],
+        json!(ahead(due_soon_extended, 5))
+    );
+    assert_eq!(
+        items_of_kind(&body, "upcoming", "data_subject_request")[0]["dueOn"],
+        json!(ahead(upcoming_extended, 5))
+    );
+
+    let member = Member::new(
+        &ws,
+        "priya-shah",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    );
+    let mut conn = pool.acquire().await.unwrap();
+    let work = due_work(&mut conn, &member, Some(7), None).await.unwrap();
+    let due_summary: Vec<(&str, NaiveDate, bool)> = work
+        .items
+        .iter()
+        .map(|item| (item.title.as_str(), item.due_on, item.overdue))
+        .collect();
+    assert_eq!(
+        due_summary,
+        vec![("DSR-2026-EXT1", ahead(due_soon_extended, 5), false)]
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn breach_due_soon_hours_unset_classifies_pre_deadline_breaches_as_upcoming() {
+    let pool = pool().await;
+    let app_with_window = app(&pool, Some(7));
+    let app_no_window = app(&pool, None);
+    let now = db_now(&pool).await;
+
+    // 1. Both absent incident_workspace_settings row and explicit breach_due_soon_hours = NULL
+    //    must classify pre-deadline breaches as `upcoming` (matching Incidents register) and keep
+    //    them out of `due_work`, while past-deadline breaches still enter `overdue` and `due_work`.
+    for (label, insert_null_row) in [("absent", false), ("null", true)] {
+        let ws = access::random_token().unwrap();
+        let priya = sign_in(&pool, &app_with_window, &ws, "priya-shah", Role::Operator).await;
+        if insert_null_row {
+            seed_incident_settings(&pool, &ws, None, "priya-shah").await;
+        }
+
+        let pre_deadline = seed_incident(
+            &pool,
+            &ws,
+            "priya-shah",
+            &format!("INC-{label}-PRE"),
+            "Pre-deadline breach",
+            "Internal details",
+            "personal_data_breach",
+            false,
+            "investigating",
+            &format!("inc-{label}-pre"),
+        )
+        .await;
+        seed_breach_assessment(
+            &pool,
+            &ws,
+            pre_deadline,
+            "priya-shah",
+            now - Duration::hours(48),
+            "pending",
+            None,
+            None,
+        )
+        .await;
+
+        let past_deadline = seed_incident(
+            &pool,
+            &ws,
+            "priya-shah",
+            &format!("INC-{label}-LATE"),
+            "Past-deadline breach",
+            "Internal details",
+            "personal_data_breach",
+            false,
+            "investigating",
+            &format!("inc-{label}-late"),
+        )
+        .await;
+        seed_breach_assessment(
+            &pool,
+            &ws,
+            past_deadline,
+            "priya-shah",
+            now - Duration::hours(73),
+            "notify",
+            None,
+            None,
+        )
+        .await;
+
+        let (status, body) = call(&app_with_window, MY_WORK, Some(&priya), None).await;
+        assert_eq!(status, StatusCode::OK, "{label}: {body}");
+        let expected_late = format!("INC-{label}-LATE · Past-deadline breach");
+        let expected_pre = format!("INC-{label}-PRE · Pre-deadline breach");
+        assert_eq!(
+            all_of_kind(&body, "security_incident"),
+            vec![
+                ("overdue".into(), expected_late.clone()),
+                ("upcoming".into(), expected_pre),
+            ],
+            "{label}: pre-deadline breach must classify as upcoming when breach_due_soon_hours is unset"
+        );
+        assert!(
+            items_of_kind(&body, "dueSoon", "security_incident").is_empty(),
+            "{label}: dueSoon must not contain breach when breach_due_soon_hours is unset"
+        );
+
+        let member = Member::new(
+            &ws,
+            "priya-shah",
+            Role::Operator,
+            &UNCHANGED_INTERNAL_MEMBER,
+        );
+        let mut conn = pool.acquire().await.unwrap();
+        let work = due_work(&mut conn, &member, Some(7), None).await.unwrap();
+        let titles: Vec<(&str, bool)> = work
+            .items
+            .iter()
+            .map(|item| (item.title.as_str(), item.overdue))
+            .collect();
+        assert_eq!(
+            titles,
+            vec![(expected_late.as_str(), true)],
+            "{label}: due_work must include only the past-deadline breach"
+        );
+    }
+
+    // 2. Configured breach_due_soon_hours = 24 enters `dueSoon` and `due_work` even when
+    //    OPEN_COMPLIANCE_DUE_SOON_DAYS is None.
+    let ws_cfg = access::random_token().unwrap();
+    let priya_cfg = sign_in(&pool, &app_no_window, &ws_cfg, "priya-shah", Role::Operator).await;
+    seed_incident_settings(&pool, &ws_cfg, Some(24), "priya-shah").await;
+
+    let inside_window = seed_incident(
+        &pool,
+        &ws_cfg,
+        "priya-shah",
+        "INC-CFG-SOON",
+        "Within 24h breach warning",
+        "Internal details",
+        "personal_data_breach",
+        false,
+        "investigating",
+        "inc-cfg-soon",
+    )
+    .await;
+    seed_breach_assessment(
+        &pool,
+        &ws_cfg,
+        inside_window,
+        "priya-shah",
+        now - Duration::hours(60),
+        "pending",
+        None,
+        None,
+    )
+    .await;
+
+    let outside_window = seed_incident(
+        &pool,
+        &ws_cfg,
+        "priya-shah",
+        "INC-CFG-EARLY",
+        "Outside 24h breach warning",
+        "Internal details",
+        "personal_data_breach",
+        false,
+        "open",
+        "inc-cfg-early",
+    )
+    .await;
+    seed_breach_assessment(
+        &pool,
+        &ws_cfg,
+        outside_window,
+        "priya-shah",
+        now - Duration::hours(10),
+        "pending",
+        None,
+        None,
+    )
+    .await;
+
+    let (status, body) = call(&app_no_window, MY_WORK, Some(&priya_cfg), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        all_of_kind(&body, "security_incident"),
+        vec![
+            (
+                "dueSoon".into(),
+                "INC-CFG-SOON · Within 24h breach warning".into(),
+            ),
+            (
+                "upcoming".into(),
+                "INC-CFG-EARLY · Outside 24h breach warning".into(),
+            ),
+        ]
+    );
+
+    let member = Member::new(
+        &ws_cfg,
+        "priya-shah",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    );
+    let mut conn = pool.acquire().await.unwrap();
+    let work = due_work(&mut conn, &member, None, None).await.unwrap();
+    let titles: Vec<(&str, bool)> = work
+        .items
+        .iter()
+        .map(|item| (item.title.as_str(), item.overdue))
+        .collect();
+    assert_eq!(
+        titles,
+        vec![("INC-CFG-SOON · Within 24h breach warning", false)]
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn members_lacking_register_view_permission_see_zero_register_items() {
+    let pool = pool().await;
+    let app = app(&pool, Some(7));
+    let ws = access::random_token().unwrap();
+    let today = today(&pool).await;
+    let now = db_now(&pool).await;
+
+    let internal_cases: [(&str, Preset, &[&str]); 3] = [
+        (
+            "owner-only",
+            Preset::ControlOwner,
+            &[
+                "processing_activity",
+                "vulnerability",
+                "change_record",
+                "security_incident",
+                "incident_follow_up",
+            ],
+        ),
+        (
+            "admin-only",
+            Preset::Administrator,
+            &[
+                "processing_activity",
+                "vulnerability",
+                "change_record",
+                "security_incident",
+                "incident_follow_up",
+            ],
+        ),
+        (
+            "contrib-only",
+            Preset::Contributor,
+            &[
+                "processing_activity",
+                "data_subject_request",
+                "vulnerability",
+                "change_record",
+                "security_incident",
+                "incident_follow_up",
+            ],
+        ),
+    ];
+
+    let mut conn = pool.acquire().await.unwrap();
+
+    for (index, (member_id, preset, forbidden_kinds)) in internal_cases.iter().enumerate() {
+        let cookie = sign_in_presets(&pool, &app, &ws, member_id, &[*preset]).await;
+
+        seed_processing_activity(
+            &pool,
+            &ws,
+            member_id,
+            &format!("PA {member_id}"),
+            "active",
+            Some(behind(today, 45)),
+            30,
+            None,
+            &format!("neg-pa-{index}"),
+        )
+        .await;
+        if *preset == Preset::Contributor {
+            seed_dsr(
+                &pool,
+                &ws,
+                member_id,
+                &format!("DSR-NEG-{index}"),
+                behind(today, 35),
+                behind(today, 2),
+                "Contributor DSR",
+                None,
+                &format!("neg-dsr-{index}"),
+            )
+            .await;
+        }
+        seed_vulnerability(
+            &pool,
+            &ws,
+            member_id,
+            &format!("Vuln {member_id}"),
+            "open",
+            behind(today, 35),
+            behind(today, 2),
+            None,
+            None,
+        )
+        .await;
+        seed_emergency_change(
+            &pool,
+            &ws,
+            member_id,
+            &format!("Change {member_id}"),
+            "implemented",
+            Some(now - Duration::hours(26)),
+            Some(now - Duration::hours(2)),
+            None,
+            None,
+        )
+        .await;
+        let breach_inc = seed_incident(
+            &pool,
+            &ws,
+            member_id,
+            &format!("INC-NEG-B-{index}"),
+            &format!("Breach {member_id}"),
+            "Internal details",
+            "personal_data_breach",
+            false,
+            "investigating",
+            &format!("neg-inc-b-{index}"),
+        )
+        .await;
+        seed_breach_assessment(
+            &pool,
+            &ws,
+            breach_inc,
+            member_id,
+            now - Duration::hours(73),
+            "pending",
+            None,
+            None,
+        )
+        .await;
+        let closed_inc = seed_incident(
+            &pool,
+            &ws,
+            member_id,
+            &format!("INC-NEG-F-{index}"),
+            &format!("Closed {member_id}"),
+            "Closed incident",
+            "security",
+            false,
+            "closed",
+            &format!("neg-inc-f-{index}"),
+        )
+        .await;
+        seed_follow_up(
+            &pool,
+            &ws,
+            closed_inc,
+            member_id,
+            &format!("Follow-up {member_id}"),
+            Some(behind(today, 2)),
+            false,
+        )
+        .await;
+
+        let (status, body) = call(&app, MY_WORK, Some(&cookie), None).await;
+        assert_eq!(status, StatusCode::OK, "{member_id}: {body}");
+        for kind in *forbidden_kinds {
+            assert!(
+                all_of_kind(&body, kind).is_empty(),
+                "{member_id} ({preset:?}) must see 0 {kind} items in /api/my-work: {body}"
+            );
+        }
+
+        let member = Member::new(&ws, member_id, Role::Operator, &[*preset]);
+        let work = due_work(&mut conn, &member, Some(7), None).await.unwrap();
+        assert!(
+            work.items.is_empty(),
+            "{member_id} ({preset:?}) must receive 0 register items in due_work"
+        );
+    }
+
+    // External Reviewer must see 0 change_record items in /api/my-work and due_work.
+    let reviewer_cookie = sign_in(&pool, &app, &ws, "ext-reviewer", Role::Reviewer).await;
+    seed_emergency_change(
+        &pool,
+        &ws,
+        "ext-reviewer",
+        "Reviewer requested emergency change",
+        "implemented",
+        Some(now - Duration::hours(26)),
+        Some(now - Duration::hours(2)),
+        None,
+        None,
+    )
+    .await;
+    let (status, reviewer_body) = call(&app, MY_WORK, Some(&reviewer_cookie), None).await;
+    assert_eq!(status, StatusCode::OK, "{reviewer_body}");
+    assert!(
+        all_of_kind(&reviewer_body, "change_record").is_empty(),
+        "Reviewer must see 0 change_record items: {reviewer_body}"
+    );
+    let reviewer_member = Member::new(&ws, "ext-reviewer", Role::Reviewer, &[]);
+    let reviewer_work = due_work(&mut conn, &reviewer_member, Some(7), None)
+        .await
+        .unwrap();
+    assert!(reviewer_work.items.is_empty());
+
+    // Emergency changes notify ONLY the requester, never a second Operator.
+    let requester_cookie = sign_in(&pool, &app, &ws, "req-operator", Role::Operator).await;
+    let peer_cookie = sign_in(&pool, &app, &ws, "peer-operator", Role::Operator).await;
+    seed_emergency_change(
+        &pool,
+        &ws,
+        "req-operator",
+        "Requester-only emergency change",
+        "implemented",
+        Some(now - Duration::hours(26)),
+        Some(now - Duration::hours(2)),
+        None,
+        None,
+    )
+    .await;
+
+    let (status, req_body) = call(&app, MY_WORK, Some(&requester_cookie), None).await;
+    assert_eq!(status, StatusCode::OK, "{req_body}");
+    assert_eq!(
+        all_of_kind(&req_body, "change_record"),
+        vec![("overdue".into(), "Requester-only emergency change".into())]
+    );
+
+    let (status, peer_body) = call(&app, MY_WORK, Some(&peer_cookie), None).await;
+    assert_eq!(status, StatusCode::OK, "{peer_body}");
+    assert!(
+        all_of_kind(&peer_body, "change_record").is_empty(),
+        "Non-requester operator must see 0 emergency change items: {peer_body}"
+    );
+    let peer_member = Member::new(
+        &ws,
+        "peer-operator",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    );
+    let peer_work = due_work(&mut conn, &peer_member, Some(7), None)
+        .await
+        .unwrap();
+    assert!(peer_work.items.is_empty());
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn register_partial_indexes_exist_and_are_used_by_planner() {
+    let pool = pool().await;
+    let app = app(&pool, Some(7));
+    let ws = access::random_token().unwrap();
+    let _priya = sign_in(&pool, &app, &ws, "priya-shah", Role::Operator).await;
+    let today = today(&pool).await;
+    let now = db_now(&pool).await;
+
+    let expected_indexes = [
+        "vulnerabilities_workspace_owner_open",
+        "data_subject_requests_workspace_owner_open",
+        "change_records_workspace_requester_emergency_pending",
+        "incidents_workspace_owner_real_breach",
+    ];
+    let present: Vec<String> = sqlx::query_scalar(
+        "SELECT indexname
+         FROM pg_indexes
+         WHERE schemaname = current_schema()
+           AND indexname = ANY($1)
+         ORDER BY indexname",
+    )
+    .bind(expected_indexes.as_slice())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let mut expected_sorted: Vec<String> = expected_indexes
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    expected_sorted.sort();
+    assert_eq!(present, expected_sorted, "all four partial indexes must exist");
+
+    let mut tx = pool.begin().await.unwrap();
+
+    // Seed matching rows for priya-shah plus non-matching/other-owner rows inside a rolled-back tx.
+    sqlx::query(
+        "INSERT INTO vulnerabilities (
+             workspace_id, source, title, severity, severity_scale, found_at, due_date,
+             policy_days_at_recording, owner_member_id, status,
+             created_by_member_id, updated_by_member_id
+         )
+         VALUES (
+             $1, 'manual', 'Indexed open vuln', 'high', 'qualitative', $2, $3, 30,
+             'priya-shah', 'open', 'priya-shah', 'priya-shah'
+         )",
+    )
+    .bind(&ws)
+    .bind(behind(today, 35))
+    .bind(behind(today, 2))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    for i in 0..5_i32 {
+        sqlx::query(
+            "INSERT INTO vulnerabilities (
+                 workspace_id, source, title, severity, severity_scale, found_at, due_date,
+                 policy_days_at_recording, owner_member_id, status, closed_timeliness,
+                 closed_at, closed_by_member_id, closure_evidence_note,
+                 created_by_member_id, updated_by_member_id
+             )
+             VALUES (
+                 $1, 'manual', $2, 'high', 'qualitative', $3, $4, 30,
+                 'priya-shah', 'fixed', 'on_time', $5, 'priya-shah', 'Patched',
+                 'priya-shah', 'priya-shah'
+             )",
+        )
+        .bind(&ws)
+        .bind(format!("Fixed noise vuln {i}"))
+        .bind(behind(today, 35))
+        .bind(behind(today, 2))
+        .bind(now)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    }
+
+    sqlx::query(&format!(
+        "INSERT INTO data_subject_requests (
+             workspace_id, requester_ref, received_on, intake_channel, processing_role,
+             requester_type, request_types, summary, owner_member_id, initial_due_on,
+             created_by_member_id, updated_by_member_id, request_id, request_digest
+         )
+         VALUES (
+             $1, 'DSR-IDX-0', $2, 'email', 'controller', 'customer_user',
+             ARRAY['erasure']::text[], 'Indexed open DSR', 'priya-shah', $3,
+             'priya-shah', 'priya-shah', 'idx-dsr-0', {DIGEST_BYTES_SQL}
+         )"
+    ))
+    .bind(&ws)
+    .bind(behind(today, 35))
+    .bind(behind(today, 2))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    for i in 0..5_i32 {
+        sqlx::query(&format!(
+            "INSERT INTO data_subject_requests (
+                 workspace_id, requester_ref, received_on, intake_channel, processing_role,
+                 requester_type, request_types, summary, owner_member_id, initial_due_on,
+                 outcome, responded_on, effective_due_on_at_close, answered_late,
+                 closed_at, closed_by_member_id, created_by_member_id, updated_by_member_id,
+                 request_id, request_digest
+             )
+             VALUES (
+                 $1, $2, $3, 'email', 'controller', 'customer_user',
+                 ARRAY['erasure']::text[], 'Closed noise DSR', 'priya-shah', $4,
+                 'fulfilled', $5, $4, false, $6, 'priya-shah', 'priya-shah', 'priya-shah',
+                 $7, {DIGEST_BYTES_SQL}
+             )"
+        ))
+        .bind(&ws)
+        .bind(format!("DSR-IDX-C-{i}"))
+        .bind(behind(today, 35))
+        .bind(behind(today, 1))
+        .bind(behind(today, 2))
+        .bind(now)
+        .bind(format!("idx-dsr-c-{i}"))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    }
+
+    sqlx::query(
+        "INSERT INTO change_records (
+             workspace_id, title, category, change_type, state, requester_member_id,
+             implemented_at, implemented_by_member_id,
+             emergency_approval_window_hours, emergency_approval_due_at
+         )
+         VALUES (
+             $1, 'Indexed emergency change', 'cloud-console-and-iam', 'emergency',
+             'implemented', 'priya-shah', $2, 'priya-shah', 24, $3
+         )",
+    )
+    .bind(&ws)
+    .bind(now - Duration::hours(26))
+    .bind(now - Duration::hours(2))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    for i in 0..5_i32 {
+        sqlx::query(
+            "INSERT INTO change_records (
+                 workspace_id, title, category, change_type, state, requester_member_id,
+                 closed_at, closed_by_member_id
+             )
+             VALUES (
+                 $1, $2, 'cloud-console-and-iam', 'normal', 'closed', 'priya-shah',
+                 $3, 'priya-shah'
+             )",
+        )
+        .bind(&ws)
+        .bind(format!("Closed normal change {i}"))
+        .bind(now)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    }
+
+    sqlx::query(&format!(
+        "INSERT INTO incidents (
+             workspace_id, reference, kind, is_exercise, title, description, severity, state,
+             detected_at, reported_at, reporter_member_id, owner_member_id,
+             created_by_member_id, updated_by_member_id, request_id, request_digest
+         )
+         VALUES (
+             $1, 'INC-IDX-0', 'personal_data_breach', false, 'Indexed real breach',
+             'Details', 'high', 'open', $2, $2, 'priya-shah', 'priya-shah',
+             'priya-shah', 'priya-shah', 'idx-inc-0', {DIGEST_BYTES_SQL}
+         )"
+    ))
+    .bind(&ws)
+    .bind(now)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    for i in 0..5_i32 {
+        sqlx::query(&format!(
+            "INSERT INTO incidents (
+                 workspace_id, reference, kind, is_exercise, title, description, severity, state,
+                 detected_at, reported_at, reporter_member_id, owner_member_id,
+                 created_by_member_id, updated_by_member_id, request_id, request_digest
+             )
+             VALUES (
+                 $1, $2, 'security', false, 'Non-breach noise incident',
+                 'Details', 'high', 'open', $3, $3, 'priya-shah', 'priya-shah',
+                 'priya-shah', 'priya-shah', $4, {DIGEST_BYTES_SQL}
+             )"
+        ))
+        .bind(&ws)
+        .bind(format!("INC-IDX-S-{i}"))
+        .bind(now)
+        .bind(format!("idx-inc-s-{i}"))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    }
+
+    sqlx::query("SET LOCAL enable_seqscan = off")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+
+    let source_sql = |kind: WorkKind| -> String {
+        let source = SOURCES
+            .iter()
+            .find(|source| source.kind.as_str() == kind.as_str())
+            .unwrap();
+        (source.items)()
+    };
+
+    for (label, sql, expected_index) in [
+        (
+            "vulnerability",
+            source_sql(WorkKind::Vulnerability),
+            "vulnerabilities_workspace_owner_open",
+        ),
+        (
+            "data_subject_request",
+            source_sql(WorkKind::DataSubjectRequest),
+            "data_subject_requests_workspace_owner_open",
+        ),
+        (
+            "change_record",
+            source_sql(WorkKind::ChangeRecord),
+            "change_records_workspace_requester_emergency_pending",
+        ),
+        (
+            "incidents_real_breach",
+            "SELECT i.id
+             FROM incidents i
+             WHERE i.workspace_id = $1
+               AND NOT i.is_exercise
+               AND i.kind IN ('personal_data_breach', 'both')
+               AND i.owner_member_id = $2"
+                .to_owned(),
+            "incidents_workspace_owner_real_breach",
+        ),
+    ] {
+        let plan_lines: Vec<String> =
+            sqlx::query_scalar(&format!("EXPLAIN (ANALYZE, BUFFERS) {sql}"))
+                .bind(&ws)
+                .bind("priya-shah")
+                .fetch_all(&mut *tx)
+                .await
+                .unwrap();
+        let plan = plan_lines.join("\n");
+        assert!(
+            plan.contains(expected_index),
+            "{label} plan did not use {expected_index}:\n{plan}"
+        );
+    }
+
+    tx.rollback().await.unwrap();
 }
 
 #[test]
