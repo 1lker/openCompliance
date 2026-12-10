@@ -6359,7 +6359,7 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
     let script = std::fs::read_to_string(repo_root.join("deploy/aws/create-read-only-role.sh"))
         .expect("read deploy/aws/create-read-only-role.sh");
     assert!(yaml.contains("arn:${AWS::Partition}:iam::aws:policy/SecurityAudit"));
-    assert!(script.contains("arn:aws:iam::aws:policy/SecurityAudit"));
+    assert!(script.contains("arn:${partition}:iam::aws:policy/SecurityAudit"));
 
     // Extract inline policy actions from CloudFormation template.
     let policies_block = yaml

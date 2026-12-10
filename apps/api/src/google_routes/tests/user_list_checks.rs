@@ -908,6 +908,10 @@ fn person(id: &str, email: &str, left: Option<chrono::NaiveDate>) -> Person {
         manager_id: None,
         department: None,
         title: None,
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
     }
 }
 
@@ -938,21 +942,40 @@ fn leavers_directory() -> [(&'static str, User); 3] {
 }
 
 impl Setup {
-    /// Records `people` as the roster an HR connector read now.
-    async fn record_roster(&self, people: Vec<Person>, complete: bool) {
+    /// Records `people` as the roster an HR connector read at `as_of` for `provider`.
+    async fn record_roster_for(
+        &self,
+        provider: crate::connector_contract::Provider,
+        as_of: chrono::DateTime<chrono::Utc>,
+        people: Vec<Person>,
+        complete: bool,
+    ) {
         let mut connection = self.pool.acquire().await.unwrap();
         hr_roster::record(
             &mut connection,
             &self.workspace,
-            crate::connector_contract::Provider::Rippling,
+            provider,
             &Roster {
-                as_of: chrono::Utc::now(),
+                as_of,
                 complete,
                 people,
+                sources: Vec::new(),
+                conflicts: Vec::new(),
             },
         )
         .await
         .unwrap();
+    }
+
+    /// Records `people` as the roster an HR connector read now.
+    async fn record_roster(&self, people: Vec<Person>, complete: bool) {
+        self.record_roster_for(
+            crate::connector_contract::Provider::Rippling,
+            chrono::Utc::now(),
+            people,
+            complete,
+        )
+        .await;
     }
 }
 
@@ -1039,6 +1062,15 @@ fn grace_days(days: u16) -> TestSetting {
     )
 }
 
+/// The maximum HR roster age set to `days` through the test's page.
+fn max_roster_age_days(days: u16) -> TestSetting {
+    (
+        LEAVERS,
+        "max_roster_age_days",
+        json!({"state": "operator", "value": {"kind": "days", "days": days}}),
+    )
+}
+
 /// Whether the connector coverage view counts the leaver test as covering its requirements.
 async fn leavers_cover(setup: &Setup) -> bool {
     let (status, view) = setup
@@ -1059,7 +1091,7 @@ async fn leavers_cover(setup: &Setup) -> bool {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn the_leaver_check_reads_the_hr_roster_and_unset_grace_days_decide_only_an_active_account() {
-    let setup = setup(Vec::new(), &leavers_directory()).await;
+    let setup = setup(vec![max_roster_age_days(7)], &leavers_directory()).await;
 
     // No HR connector has recorded a roster: insufficient evidence, never a pass.
     let (status, _) = setup.client.consent(&setup.operator).await;
@@ -1119,7 +1151,11 @@ async fn the_leaver_check_reads_the_hr_roster_and_unset_grace_days_decide_only_a
 #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_person_who_left_with_an_active_account_after_the_grace_days_fails_until_a_roster_read_in_part()
  {
-    let setup = setup(vec![grace_days(14)], &leavers_directory()).await;
+    let setup = setup(
+        vec![grace_days(14), max_roster_age_days(7)],
+        &leavers_directory(),
+    )
+    .await;
     setup.record_roster(leavers_roster(), true).await;
     let (status, _) = setup.client.consent(&setup.operator).await;
     assert_eq!(status, StatusCode::OK);
@@ -1176,7 +1212,11 @@ async fn a_person_who_left_is_matched_to_an_account_through_its_alias() {
         aliases: &["Dana@Northwind.example"],
         ..user(true, "/Sales")
     };
-    let setup = setup(vec![grace_days(14)], &[("5010", aliased.clone())]).await;
+    let setup = setup(
+        vec![grace_days(14), max_roster_age_days(7)],
+        &[("5010", aliased.clone())],
+    )
+    .await;
     let left = Some(chrono::Utc::now().date_naive() - chrono::Days::new(30));
     setup
         .record_roster(vec![person("w-dana", "dana@northwind.example", left)], true)
@@ -1207,13 +1247,19 @@ async fn a_person_who_left_is_matched_to_an_account_through_its_alias() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_roster_of_another_workspace_never_decides_this_workspaces_leaver_test() {
-    let setup = setup(vec![grace_days(14)], &leavers_directory()).await;
+    let setup = setup(
+        vec![grace_days(14), max_roster_age_days(7)],
+        &leavers_directory(),
+    )
+    .await;
     // This workspace's own roster, read a day ago: one person who left with no account.
     let left = Some(chrono::Utc::now().date_naive() - chrono::Days::new(30));
     let own = Roster {
         as_of: chrono::Utc::now() - chrono::TimeDelta::days(1),
         complete: true,
         people: vec![person("w-own", "own-leaver@northwind.example", left)],
+        sources: Vec::new(),
+        conflicts: Vec::new(),
     };
     // Another workspace records a newer roster in which 5002, active here, left.
     let other = access::random_token().unwrap()[..32].to_owned();
@@ -1227,6 +1273,8 @@ async fn a_roster_of_another_workspace_never_decides_this_workspaces_leaver_test
             as_of: chrono::Utc::now(),
             complete: true,
             people: leavers_roster(),
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     )
     .await
@@ -1260,6 +1308,237 @@ async fn a_roster_of_another_workspace_never_decides_this_workspaces_leaver_test
         assert!(!lists(&record, id), "{id} of the other workspace is listed");
     }
     assert!(!record.to_string().contains("gone@northwind.example"));
+    setup.assert_no_secret_leaked();
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn stale_complete_hr_roster_and_unset_max_roster_age_read_insufficient_evidence() {
+    let left = Some(chrono::Utc::now().date_naive() - chrono::Days::new(30));
+    let passing_roster = vec![
+        person("w-5001", "admin-5001@northwind.example", None),
+        person("w-5003", "admin-5003@northwind.example", left),
+        person("w-gone", "gone@northwind.example", left),
+    ];
+    let setup = setup(vec![grace_days(14)], &leavers_directory()).await;
+
+    // 0 days is refused by the positive-days validator for max_roster_age_days.
+    let (status, _) = change(
+        &setup,
+        LEAVERS,
+        "max_roster_age_days",
+        json!({"state": "operator", "value": {"kind": "days", "days": 0}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // 1. Fresh complete roster with max_roster_age_days unset -> insufficient_evidence
+    //    (setting_not_set + blockingSettings) even though every leaver passes.
+    let stale_as_of = chrono::Utc::now() - chrono::TimeDelta::days(10);
+    setup
+        .record_roster_for(
+            crate::connector_contract::Provider::Rippling,
+            stale_as_of,
+            passing_roster.clone(),
+            true,
+        )
+        .await;
+    let (status, _) = setup.client.consent(&setup.operator).await;
+    assert_eq!(status, StatusCode::OK);
+    let (unset_check, outcome, record) = setup.latest(LEAVERS).await;
+    assert_eq!(outcome, "insufficient_evidence");
+    assert_eq!(record["coverage"]["state"], "partial");
+    assert_eq!(record["coverage"]["reasons"], json!(["setting_not_set"]));
+    assert_eq!(record["blockingSettings"], json!(["max_roster_age_days"]));
+    assert_eq!(
+        label(&record, "evidence-gap-max-roster-age"),
+        "Evidence gap"
+    );
+    assert_eq!(
+        recorded(&record, "max_roster_age_days")["state"],
+        json!("unset")
+    );
+    assert_eq!(
+        setup.replay(&unset_check).await.outcome.as_str(),
+        "insufficient_evidence"
+    );
+
+    // 2. Configure max_roster_age_days = 7: the 10-day-old complete roster reads
+    //    insufficient_evidence naming source, as_of, and age limit without judging leavers.
+    let (_, key, value) = max_roster_age_days(7);
+    let (status, body) = change(&setup, LEAVERS, key, value).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, _) = setup.client.consent(&setup.operator).await;
+    assert_eq!(status, StatusCode::OK);
+    let (stale_check, outcome, record) = setup.latest(LEAVERS).await;
+    assert_eq!(outcome, "insufficient_evidence");
+    assert_eq!(record["coverage"]["state"], "unknown");
+    assert_eq!(record["coverage"]["reasons"], json!(["source_unavailable"]));
+    let stale_gap = record["observations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|fact| fact["key"] == "evidence-gap-roster-age")
+        .expect("evidence-gap-roster-age observation");
+    let detail = stale_gap["detail"].as_str().unwrap();
+    assert!(detail.contains("Rippling"), "{detail}");
+    assert!(
+        detail.contains(&stale_as_of.format("%-d %b %Y").to_string()),
+        "{detail}"
+    );
+    assert!(detail.contains("7 days"), "{detail}");
+    assert!(!lists(&record, "w-5003"));
+    assert_eq!(
+        setup.replay(&stale_check).await.outcome.as_str(),
+        "insufficient_evidence"
+    );
+
+    // 3. Record a fresh complete roster -> passes and replays cleanly offline.
+    setup.record_roster(passing_roster, true).await;
+    let (status, _) = setup.client.consent(&setup.operator).await;
+    assert_eq!(status, StatusCode::OK);
+    let (fresh_check, outcome, record) = setup.latest(LEAVERS).await;
+    assert_eq!(outcome, "passed");
+    assert_eq!(record["coverage"]["state"], "complete");
+    assert_eq!(leaver(&record, "w-5003"), "Account suspended");
+    assert_eq!(setup.replay(&fresh_check).await.outcome.as_str(), "passed");
+    setup.assert_no_secret_leaked();
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn two_active_hr_systems_bamboohr_and_deel_combine_for_google_workspace_leavers() {
+    let left = Some(chrono::Utc::now().date_naive() - chrono::Days::new(30));
+    let directory = [
+        (
+            "5001",
+            User {
+                suspended: true,
+                ..user(true, "/Sales")
+            },
+        ),
+        (
+            "5002",
+            User {
+                suspended: true,
+                ..user(true, "/Sales")
+            },
+        ),
+        // Contractor who left Deel but is active in BambooHR: active overrides leaver.
+        ("5003", user(true, "/Sales")),
+    ];
+    let setup = setup(vec![grace_days(14), max_roster_age_days(7)], &directory).await;
+
+    let now = chrono::Utc::now();
+    // BambooHR: 5001 left (suspended), 5003 active (overrides Deel leaver).
+    setup
+        .record_roster_for(
+            crate::connector_contract::Provider::Bamboohr,
+            now - chrono::TimeDelta::hours(1),
+            vec![
+                person("bhr-1", "admin-5001@northwind.example", left),
+                person("bhr-conv", "admin-5003@northwind.example", None),
+            ],
+            true,
+        )
+        .await;
+    // Deel: 5002 left (suspended), 5003 left (overridden by BambooHR active).
+    setup
+        .record_roster_for(
+            crate::connector_contract::Provider::Deel,
+            now - chrono::TimeDelta::hours(2),
+            vec![
+                person("deel-2", "admin-5002@northwind.example", left),
+                person("deel-conv", "admin-5003@northwind.example", left),
+            ],
+            true,
+        )
+        .await;
+
+    let (status, _) = setup.client.consent(&setup.operator).await;
+    assert_eq!(status, StatusCode::OK);
+    let (passed_check, outcome, record) = setup.latest(LEAVERS).await;
+    assert_eq!(outcome, "passed");
+    assert_eq!(leaver(&record, "bamboohr:bhr-1"), "Account suspended");
+    assert_eq!(leaver(&record, "deel:deel-2"), "Account suspended");
+    assert!(!lists(&record, "bamboohr:bhr-conv"));
+    assert!(!lists(&record, "deel:deel-conv"));
+    let obs = record["observations"].as_array().unwrap();
+    let roster_detail = obs.iter().find(|f| f["key"] == "roster").unwrap()["detail"]
+        .as_str()
+        .unwrap();
+    assert!(
+        roster_detail.contains("BambooHR and Deel"),
+        "{roster_detail}"
+    );
+    let bhr_source = obs
+        .iter()
+        .find(|f| {
+            f["key"]
+                .as_str()
+                .is_some_and(|k| k.ends_with("-bamboohr:bhr-1"))
+        })
+        .unwrap()["source"]
+        .as_str()
+        .unwrap();
+    assert!(bhr_source.contains("BambooHR"), "{bhr_source}");
+    let deel_source = obs
+        .iter()
+        .find(|f| {
+            f["key"]
+                .as_str()
+                .is_some_and(|k| k.ends_with("-deel:deel-2"))
+        })
+        .unwrap()["source"]
+        .as_str()
+        .unwrap();
+    assert!(deel_source.contains("Deel"), "{deel_source}");
+    assert_eq!(setup.replay(&passed_check).await.outcome.as_str(), "passed");
+
+    // Introduce a cross-source conflict (active in BambooHR vs not_started in Deel) ->
+    // reported as hr-roster-conflict-0 and yields insufficient_evidence (never guessed).
+    let conflict_bhr = person("bhr-conflict", "conflict@northwind.example", None);
+    let mut conflict_deel = person("deel-conflict", "conflict@northwind.example", None);
+    conflict_deel.status = Status::NotStarted;
+    conflict_deel.source_status = "PENDING".to_owned();
+    let later = chrono::Utc::now();
+    setup
+        .record_roster_for(
+            crate::connector_contract::Provider::Bamboohr,
+            later,
+            vec![
+                person("bhr-1", "admin-5001@northwind.example", left),
+                person("bhr-conv", "admin-5003@northwind.example", None),
+                conflict_bhr,
+            ],
+            true,
+        )
+        .await;
+    setup
+        .record_roster_for(
+            crate::connector_contract::Provider::Deel,
+            later,
+            vec![
+                person("deel-2", "admin-5002@northwind.example", left),
+                person("deel-conv", "admin-5003@northwind.example", left),
+                conflict_deel,
+            ],
+            true,
+        )
+        .await;
+
+    let (status, _) = setup.client.consent(&setup.operator).await;
+    assert_eq!(status, StatusCode::OK);
+    let (conflict_check, outcome, record) = setup.latest(LEAVERS).await;
+    assert_eq!(outcome, "insufficient_evidence");
+    assert_eq!(
+        label(&record, "hr-roster-conflict-0"),
+        "Conflicting HR record"
+    );
+    assert_eq!(
+        setup.replay(&conflict_check).await.outcome.as_str(),
+        "insufficient_evidence"
+    );
     setup.assert_no_secret_leaked();
 }
 

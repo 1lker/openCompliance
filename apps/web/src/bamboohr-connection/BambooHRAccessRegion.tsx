@@ -15,7 +15,7 @@ function credentialSourceLabel(source: BamboohrCredentialSource | null): string 
 
 /**
  * The BambooHR scopes, credential modes, read-only user caveat, plan floor note,
- * and single-active-HR-source guidance. Rendered in both not-configured and configured states.
+ * and multi-HR roster composition guidance. Rendered in both not-configured and configured states.
  */
 export default function BambooHRAccessRegion({
   scopes,
@@ -77,7 +77,7 @@ export default function BambooHRAccessRegion({
           Read-only verification caveat: BambooHR&apos;s API documentation still lists the plain employee scope on write endpoints (Update Employee), and an API key inherits its BambooHR user&apos;s access level. Create a dedicated BambooHR user with a custom View-only access level (no Edit permissions on any employee fields) and verify that writes are refused before production use.
         </Text>
         <Text color="secondary">
-          BambooHR offers Core, Pro, and Elite plans (BambooHR does not publish a minimum plan for Open API access). Connect one active HR source per workspace at a time — disconnect any unused HR connector on Connectors so downstream offboarding checks use only the active people roster.
+          BambooHR offers Core, Pro, and Elite plans (BambooHR does not publish a minimum plan for Open API access). Multiple HR connectors (Rippling, BambooHR, and Deel) may be active for the same workspace; Open Compliance composes their rosters and flags conflicting records.
         </Text>
       </ContentStack>
     </Region>

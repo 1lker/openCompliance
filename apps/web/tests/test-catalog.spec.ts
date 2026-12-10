@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import type { PeopleJoinsStatus } from "../src/people-joins/transport";
 import { scanAccessibility } from "./support/accessibility";
 
 type Catalog = components["schemas"]["TestCatalog"];
@@ -852,4 +853,145 @@ test("pages a test record's runs forward and backward, scopes paging errors to t
   await expect(runsSection.getByRole("link", { name: "Pull request #179" })).toBeVisible();
   await previous.click();
   await expect(runsSection.getByRole("link", { name: "Pull request #184" })).toBeVisible();
+});
+
+test("a people-joins test shows API setupNote and setup guide links for admins, and makes zero /api/people-joins requests for reviewer, non-admin operator, and demo sessions", async ({ page }) => {
+  const peopleJoinsGuideHref = "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#people-joins-setup";
+  const setupNote = "No direct pre-employment screening connector exists until a vendor confirms a read-only credential.";
+  const peopleJoinsDisabled: Entry = {
+    ruleId: "people-joins-background-check-before-start",
+    title: "Pre-employment screening before start",
+    provider: "people_joins",
+    version: "people-joins-background-check-before-start@1",
+    permissions: ["HR people roster", "Pre-employment screening import"],
+    resourceScope: "Recent joiners on the composed HR people roster.",
+    cadence: { kind: "on_request" },
+    requirements: [
+      { ...soc2, identifier: "CC1.4", title: "Commitment to competence" },
+    ],
+    howToFix: "Upload a complete screening export and run the people-joins checks.",
+    versions: [{
+      version: "people-joins-background-check-before-start@1",
+      checks: "Checks that every recent joiner completed pre-employment screening with an accepted outcome before starting.",
+      passesWhen: "Every recent joiner has an accepted pre-employment screening completed on or before their start date.",
+      failsWhen: "A recent joiner has a rejected or late screening, or is unmatched within tolerance.",
+      insufficientWhen: "The HR roster or screening import is missing, incomplete, or required test settings are unset.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
+  const peopleJoinsNeverRun: Entry = {
+    ...peopleJoinsDisabled,
+    connectorHealth: "configured",
+    state: "never_run",
+  };
+  const statusFor = (access: WorkspaceAccess): PeopleJoinsStatus => ({
+    access,
+    health: "not_configured",
+    hrRosterSources: null,
+    latestScreeningImport: null,
+    latestTrainingImport: null,
+    apiTrainingSnapshots: [],
+    latestRun: null,
+    setupNote,
+  });
+
+  // 1. Admin operator: disabled state shows setupNote and #people-joins-setup link in list, peek, Runs tab, and Details tab.
+  let adminReads = 0;
+  await mockCatalog(page, operator, [github, peopleJoinsDisabled]);
+  await page.route(/\/api\/people-joins$/, (route) => {
+    adminReads += 1;
+    return route.fulfill({ json: statusFor(operator) });
+  });
+
+  await page.goto("/tests");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  const peopleJoinsRow = testsTable.getByRole("row").filter({
+    has: page.getByRole("link", { name: peopleJoinsDisabled.title }),
+  });
+  await expect(peopleJoinsRow).toContainText("Needs HR roster and imports");
+  await expect(peopleJoinsRow).not.toContainText("People joins is not connected");
+
+  await testsTable.getByRole("link", { name: peopleJoinsDisabled.title }).click();
+  const peek = page.getByRole("dialog", { name: peopleJoinsDisabled.title });
+  await expect(peek).toBeVisible();
+  await expect(peek.getByText(setupNote, { exact: true })).toBeVisible();
+  await expect(peek.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", peopleJoinsGuideHref);
+  await expect(peek.locator('a[href="/connectors"]')).toHaveCount(0);
+
+  await peek.getByRole("link", { name: "Open full record" }).click();
+  await expect(page).toHaveURL(/rule=people-joins-background-check-before-start/);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { name: "Add an HR roster and import records to run this test", level: 2 })).toBeVisible();
+  await expect(main.getByText(setupNote, { exact: true })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", peopleJoinsGuideHref);
+  await expect(main.locator('a[href="/connectors"]')).toHaveCount(0);
+  expect((await scanPage(page)).violations).toEqual([]);
+
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  const setupDetail = main.getByRole("term").filter({ hasText: /^Setup$/ }).locator("+ dd");
+  await expect(setupDetail).toHaveCount(1);
+  await expect(setupDetail).toHaveText(setupNote);
+  await expect(main.getByText(setupNote, { exact: true })).toHaveCount(1);
+  expect(adminReads).toBeGreaterThan(0);
+
+  // 2. Admin operator: never_run state also renders API setupNote and #people-joins-setup link on Runs and Details tabs.
+  await page.unrouteAll({ behavior: "wait" });
+  await mockCatalog(page, operator, [github, peopleJoinsNeverRun]);
+  await page.route(/\/api\/people-joins$/, (route) => route.fulfill({ json: statusFor(operator) }));
+  await page.goto("/tests?rule=people-joins-background-check-before-start");
+  await expect(main.getByRole("heading", { name: "No runs yet", level: 2 })).toBeVisible();
+  await expect(main.getByText(setupNote, { exact: true })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", peopleJoinsGuideHref);
+  await expect(main.locator('a[href="/connectors"]')).toHaveCount(0);
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(main.getByRole("term").filter({ hasText: /^Setup$/ }).locator("+ dd")).toHaveText(setupNote);
+
+  // 3. Reviewer and non-admin operator: test opens cleanly with fallback guidance and makes ZERO /api/people-joins requests.
+  const controlOwner = {
+    ...operator,
+    presets: ["control_owner"],
+    capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  } satisfies WorkspaceAccess;
+  for (const [label, access] of [["reviewer", reviewer], ["non-admin operator", controlOwner]] as const) {
+    await page.unrouteAll({ behavior: "wait" });
+    let forbiddenReads = 0;
+    await mockCatalog(page, access, [peopleJoinsDisabled]);
+    await page.route(/\/api\/people-joins$/, (route) => {
+      forbiddenReads += 1;
+      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+    });
+
+    await page.goto("/tests");
+    await page.getByRole("table", { name: "Tests", exact: true }).getByRole("link", { name: peopleJoinsDisabled.title }).click();
+    const rolePeek = page.getByRole("dialog", { name: peopleJoinsDisabled.title });
+    await expect(rolePeek, label).toBeVisible();
+    await expect(rolePeek.getByRole("link", { name: "Open setup guide" }), label).toHaveAttribute("href", peopleJoinsGuideHref);
+    await expect(rolePeek.locator('a[href="/connectors"]'), label).toHaveCount(0);
+    await expect(rolePeek.getByText(setupNote, { exact: true }), label).toHaveCount(0);
+
+    await rolePeek.getByRole("link", { name: "Open full record" }).click();
+    await expect(main.getByRole("heading", { name: "Add an HR roster and import records to run this test", level: 2 }), label).toBeVisible();
+    await expect(main.getByRole("link", { name: "Open setup guide" }), label).toHaveAttribute("href", peopleJoinsGuideHref);
+    await expect(main.locator('a[href="/connectors"]'), label).toHaveCount(0);
+    await expect(main.getByText(setupNote, { exact: true }), label).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Details", exact: true }).click();
+    await expect(main.getByRole("term").filter({ hasText: /^Setup$/ }), label).toHaveCount(0);
+    expect(forbiddenReads, label).toBe(0);
+  }
+
+  // 4. Demo session: makes ZERO /api/people-joins requests.
+  const demoOperator = { workspaceId: "demo", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
+  await page.unrouteAll({ behavior: "wait" });
+  let demoReads = 0;
+  await mockCatalog(page, demoOperator, [peopleJoinsDisabled]);
+  await page.route(/\/api\/people-joins$/, (route) => {
+    demoReads += 1;
+    return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+  });
+  await page.goto("/tests?rule=people-joins-background-check-before-start");
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
+  expect(demoReads).toBe(0);
 });

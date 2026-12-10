@@ -54,6 +54,7 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
     ("jira", "Jira Cloud"),
     ("linear", "Linear"),
     ("snyk", "Snyk"),
+    ("people_joins", "People joins"),
 ];
 
 fn items() -> String {

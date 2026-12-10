@@ -42,6 +42,8 @@ override=$(mktemp)
 encryption_secret=$(mktemp)
 head -c 32 /dev/urandom | base64 > "$encryption_secret"
 chmod 0644 "$encryption_secret"
+pg_password=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+export OPEN_COMPLIANCE_POSTGRES_PASSWORD="$pg_password"
 export COMPOSE_FILE="compose.yaml:$override"
 cleanup() {
     compose down --volumes >/dev/null && rm "$override" "$encryption_secret"
@@ -53,7 +55,7 @@ services:
   app:
     environment: !override
       APP_ORIGIN: "$origin"
-      DATABASE_URL: postgres://portable:portable@db:5432/portable
+      DATABASE_URL: "postgres://portable:${pg_password}@db:5432/portable"
       OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE: /run/secrets/encryption_secret
     secrets:
       - encryption_secret

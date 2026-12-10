@@ -488,7 +488,7 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         aws,
         entra,
         okta,
-        mut rippling,
+        rippling,
         jumpcloud,
         supabase,
         vercel,
@@ -510,8 +510,8 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         knowbe4,
         onepassword,
         pagerduty,
-        mut bamboohr,
-        mut deel,
+        bamboohr,
+        deel,
         jira,
         linear,
         snyk,
@@ -575,15 +575,6 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         database::active_operator(pool, scope.workspace(), issuer, target.public_demo),
         database::connector_workspaces(pool, target, scope),
     );
-    apply_hr_workspace_conflicts(
-        &target.rippling,
-        &target.bamboohr,
-        &target.deel,
-        scope,
-        &mut rippling,
-        &mut bamboohr,
-        &mut deel,
-    );
     let mut probes = Vec::new();
     probes.extend(oidc);
     probes.push(tls);
@@ -630,76 +621,3 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
 
 const FIX_CONFIGURATION: &str =
     "Fix the configuration problem reported by the offline check, then run this check again.";
-
-const MULTIPLE_HR_RIPPLING_BAMBOOHR_HINT: &str = "Rippling (OPEN_COMPLIANCE_RIPPLING_*) and BambooHR (OPEN_COMPLIANCE_BAMBOOHR_*) are both configured for this workspace. Only one HR connector may be configured per workspace; remove the unused settings and restart.";
-const MULTIPLE_HR_RIPPLING_DEEL_HINT: &str = "Rippling (OPEN_COMPLIANCE_RIPPLING_*) and Deel (OPEN_COMPLIANCE_DEEL_*) are both configured for this workspace. Only one HR connector may be configured per workspace; remove the unused settings and restart.";
-const MULTIPLE_HR_BAMBOOHR_DEEL_HINT: &str = "BambooHR (OPEN_COMPLIANCE_BAMBOOHR_*) and Deel (OPEN_COMPLIANCE_DEEL_*) are both configured for this workspace. Only one HR connector may be configured per workspace; remove the unused settings and restart.";
-const MULTIPLE_HR_ALL_HINT: &str = "Rippling (OPEN_COMPLIANCE_RIPPLING_*), BambooHR (OPEN_COMPLIANCE_BAMBOOHR_*), and Deel (OPEN_COMPLIANCE_DEEL_*) are all configured for this workspace. Only one HR connector may be configured per workspace; remove the unused settings and restart.";
-
-fn multiple_hr_hint(providers: &[crate::connector_contract::Provider]) -> &'static str {
-    use crate::connector_contract::Provider;
-    match providers {
-        [Provider::Rippling, Provider::Bamboohr] => MULTIPLE_HR_RIPPLING_BAMBOOHR_HINT,
-        [Provider::Rippling, Provider::Deel] => MULTIPLE_HR_RIPPLING_DEEL_HINT,
-        [Provider::Bamboohr, Provider::Deel] => MULTIPLE_HR_BAMBOOHR_DEEL_HINT,
-        _ => MULTIPLE_HR_ALL_HINT,
-    }
-}
-
-pub(crate) fn apply_hr_workspace_conflicts(
-    rippling_setup: &ConnectorSetup<Arc<crate::rippling::Config>, rippling::Issue>,
-    bamboohr_setup: &ConnectorSetup<Arc<crate::bamboohr::Config>, bamboohr::Issue>,
-    deel_setup: &ConnectorSetup<Arc<crate::deel::Config>, deel::Issue>,
-    scope: Scope<'_>,
-    rippling_probes: &mut Vec<Probe>,
-    bamboohr_probes: &mut Vec<Probe>,
-    deel_probes: &mut Vec<Probe>,
-) {
-    let rippling_ws = match rippling_setup {
-        ConnectorSetup::Ready(config) => Some(config.workspace()),
-        _ => None,
-    };
-    let bamboohr_ws = match bamboohr_setup {
-        ConnectorSetup::Ready(config) => Some(config.workspace()),
-        _ => None,
-    };
-    let deel_ws = match deel_setup {
-        ConnectorSetup::Ready(config) => Some(config.workspace()),
-        _ => None,
-    };
-    let conflicts = open_compliance_hr::hr_workspace_conflicts(rippling_ws, bamboohr_ws, deel_ws);
-    if conflicts.is_empty() {
-        return;
-    }
-    let conflict_hint = |workspace: Option<&str>| -> Option<&'static str> {
-        let workspace = workspace?;
-        if !scope.includes(workspace) {
-            return None;
-        }
-        conflicts
-            .iter()
-            .find(|(ws, _)| *ws == workspace)
-            .map(|(_, providers)| multiple_hr_hint(providers))
-    };
-    if let Some(hint) = conflict_hint(rippling_ws) {
-        *rippling_probes = vec![Probe::failed(
-            ProbeId::RipplingConnection,
-            "multiple_hr_sources",
-            hint,
-        )];
-    }
-    if let Some(hint) = conflict_hint(bamboohr_ws) {
-        *bamboohr_probes = vec![Probe::failed(
-            ProbeId::BamboohrConnection,
-            "multiple_hr_sources",
-            hint,
-        )];
-    }
-    if let Some(hint) = conflict_hint(deel_ws) {
-        *deel_probes = vec![Probe::failed(
-            ProbeId::DeelConnection,
-            "multiple_hr_sources",
-            hint,
-        )];
-    }
-}

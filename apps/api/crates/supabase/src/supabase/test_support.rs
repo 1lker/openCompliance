@@ -129,6 +129,8 @@ pub fn hr_roster_recorded(people: Vec<Person>, complete: bool) -> Recorded {
             as_of: Utc::now(),
             complete,
             people,
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     }
 }
@@ -155,6 +157,10 @@ pub fn hr_person(
         manager_id: None,
         department: Some("Engineering".to_owned()),
         title: Some("Engineer".to_owned()),
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
     }
 }
 

@@ -1299,7 +1299,10 @@ async fn unset_test_setting_records_setting_not_set_names_setting_and_preserves_
         connector_contract::{
             google_directory::{
                 Run as DirectoryRun,
-                leavers::{self, LEAVER_GRACE_DAYS, LEAVERS_PARAMETERS, LEAVERS_SUSPENDED},
+                leavers::{
+                    self, LEAVER_GRACE_DAYS, LEAVERS_PARAMETERS, LEAVERS_SUSPENDED,
+                    MAX_ROSTER_AGE_DAYS,
+                },
             },
             portable,
         },
@@ -1339,7 +1342,13 @@ async fn unset_test_setting_records_setting_not_set_names_setting_and_preserves_
                 manager_id: None,
                 department: None,
                 title: None,
+                sources: Vec::new(),
+                country: None,
+                candidate_id: None,
+                screening: None,
             }],
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     };
     let ana_user: User = serde_json::from_value(json!({
@@ -1386,7 +1395,7 @@ async fn unset_test_setting_records_setting_not_set_names_setting_and_preserves_
     );
     assert_eq!(
         check_detail["check"]["source"]["unsetSettings"],
-        json!([LEAVER_GRACE_DAYS.label])
+        json!([LEAVER_GRACE_DAYS.label, MAX_ROSTER_AGE_DAYS.label])
     );
 
     let (status, catalog) = get(&app, "/api/test-catalog", &operator).await;
@@ -1395,7 +1404,7 @@ async fn unset_test_setting_records_setting_not_set_names_setting_and_preserves_
     assert_eq!(leaver_scope["coverageReasons"], json!(["setting_not_set"]));
     assert_eq!(
         leaver_scope["unsetSettings"],
-        json!([LEAVER_GRACE_DAYS.label])
+        json!([LEAVER_GRACE_DAYS.label, MAX_ROSTER_AGE_DAYS.label])
     );
 
     let (status, detail) = get(
@@ -1411,7 +1420,7 @@ async fn unset_test_setting_records_setting_not_set_names_setting_and_preserves_
     );
     assert_eq!(
         detail["entry"]["scopes"][0]["unsetSettings"],
-        json!([LEAVER_GRACE_DAYS.label])
+        json!([LEAVER_GRACE_DAYS.label, MAX_ROSTER_AGE_DAYS.label])
     );
     assert_eq!(
         detail["runs"][0]["coverageReasons"],
@@ -1419,7 +1428,7 @@ async fn unset_test_setting_records_setting_not_set_names_setting_and_preserves_
     );
     assert_eq!(
         detail["runs"][0]["unsetSettings"],
-        json!([LEAVER_GRACE_DAYS.label])
+        json!([LEAVER_GRACE_DAYS.label, MAX_ROSTER_AGE_DAYS.label])
     );
 
     // 2. An earlier stored record with `unconfirmed_roster` stays unchanged in PostgreSQL,
@@ -1516,7 +1525,7 @@ async fn unset_test_setting_records_setting_not_set_names_setting_and_preserves_
     assert_eq!(newest_run["coverageReasons"], json!(["setting_not_set"]));
     assert_eq!(
         newest_run["unsetSettings"],
-        json!([LEAVER_GRACE_DAYS.label])
+        json!([LEAVER_GRACE_DAYS.label, MAX_ROSTER_AGE_DAYS.label])
     );
     assert_eq!(older_run["coverageReasons"], json!(["unconfirmed_roster"]));
     assert!(older_run.get("unsetSettings").is_none());
@@ -1626,7 +1635,9 @@ async fn blocking_settings_ignore_optional_params_cover_partial_lists_and_stay_i
                 self, CHROMEOS_MOBILE_OS_EOL, EssentialEightTestSettings, MAX_SYNC_AGE_DAYS,
                 OS_SUPPORT_DATE_OVERRIDES,
             },
-            leavers::{self, LEAVER_GRACE_DAYS, LEAVERS_PARAMETERS, LEAVERS_SUSPENDED},
+            leavers::{
+                self, LEAVER_GRACE_DAYS, LEAVERS_PARAMETERS, LEAVERS_SUSPENDED, MAX_ROSTER_AGE_DAYS,
+            },
         },
         entra::Credentials,
         intune::{
@@ -1991,7 +2002,13 @@ async fn blocking_settings_ignore_optional_params_cover_partial_lists_and_stay_i
                 manager_id: None,
                 department: None,
                 title: None,
+                sources: Vec::new(),
+                country: None,
+                candidate_id: None,
+                screening: None,
             }],
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     };
     let ana_user: User = serde_json::from_value(json!({
@@ -2022,7 +2039,7 @@ async fn blocking_settings_ignore_optional_params_cover_partial_lists_and_stay_i
         &app,
         &operator,
         LEAVERS_SUSPENDED.id,
-        &[LEAVER_GRACE_DAYS.label],
+        &[LEAVER_GRACE_DAYS.label, MAX_ROSTER_AGE_DAYS.label],
     )
     .await;
     assert_eq!(checked, leaver_check_id);
@@ -2053,7 +2070,7 @@ async fn blocking_settings_ignore_optional_params_cover_partial_lists_and_stay_i
         &app,
         &operator,
         LEAVERS_SUSPENDED.id,
-        &[LEAVER_GRACE_DAYS.label],
+        &[LEAVER_GRACE_DAYS.label, MAX_ROSTER_AGE_DAYS.label],
     )
     .await;
     assert_eq!(rechecked, leaver_check_id);

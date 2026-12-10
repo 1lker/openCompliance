@@ -881,3 +881,543 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     .unwrap();
     assert_eq!((drafts_left, events_left), (0, 0));
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn people_joins_and_training_snapshots_retention_legal_holds_and_dsr_erasure() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let pool = test_pool().await;
+    let (_dir, _store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+
+    let kb4_snapshot = json!({
+        "asOf": "2025-12-01T00:00:00Z",
+        "complete": true,
+        "records": [{
+            "workEmail": "alice@northwind.example",
+            "recordId": "kb4-enr-1",
+            "contentName": "Annual Security 2026",
+            "status": "completed",
+            "completedOn": "2025-12-01"
+        }]
+    });
+
+    // 1. Seed expired training_completion_snapshots (PR.10), people_joins_screening_imports (PR.11),
+    //    and people_joins_training_imports (PR.12).
+    sqlx::query(
+        "INSERT INTO training_completion_snapshots (workspace_id, provider, as_of, complete, snapshot)
+         VALUES ($1, 'knowbe4', statement_timestamp() - interval '60 days', true, $2)",
+    )
+    .bind(&workspace)
+    .bind(sqlx::types::Json(&kb4_snapshot))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (st, scr_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/people-joins/screening-imports",
+        &operator,
+        Some(json!({
+            "sourceKind": "screening_csv",
+            "sourceName": "Checkr CSV",
+            "csv": "work_email,record_id,status,outcome_category,completed_on\nalice@northwind.example,chk-101,completed,clear,2025-12-01\n",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{scr_resp}");
+    let scr_id_1: i64 = scr_resp["import"]["id"].as_str().unwrap().parse().unwrap();
+    sqlx::query(
+        "UPDATE people_joins_screening_imports
+         SET imported_at = statement_timestamp() - interval '60 days'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(scr_id_1)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (st, trn_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/people-joins/training-imports",
+        &operator,
+        Some(json!({
+            "sourceKind": "knowbe4_csv",
+            "sourceName": "KnowBe4 CSV",
+            "csv": "work_email,enrollment_id,campaign_name,status,completed_on\nalice@northwind.example,enr-101,Security Onboarding,Completed,2025-12-01\n",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{trn_resp}");
+    let trn_id_1: i64 = trn_resp["import"]["id"].as_str().unwrap().parse().unwrap();
+    sqlx::query(
+        "UPDATE people_joins_training_imports
+         SET imported_at = statement_timestamp() - interval '60 days'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(trn_id_1)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let snapshot_rec_id = "training_snapshot:knowbe4".to_owned();
+    let scr_rec_id_1 = format!("people_joins_screening_import:{scr_id_1}");
+    let trn_rec_id_1 = format!("people_joins_training_import:{trn_id_1}");
+
+    // 2. Place a record-specific legal hold on PR.11 and verify status endpoints for all three.
+    let (st, hold) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/legal-holds",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "pj-hold-scr-1",
+            "evidenceClass": "people_records",
+            "recordId": scr_rec_id_1,
+            "title": "Hold screening import",
+            "reason": "Audit preservation",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{hold}");
+    let hold_id = hold["hold"]["id"].as_str().unwrap().to_owned();
+
+    for (rec_id, expect_hold) in [
+        (&snapshot_rec_id, false),
+        (&scr_rec_id_1, true),
+        (&trn_rec_id_1, false),
+    ] {
+        let (st, status_body) = send_json(
+            &app,
+            Method::GET,
+            &format!("/api/retention/records/people_records/{rec_id}/status"),
+            &operator,
+            None,
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{rec_id}: {status_body}");
+        let has_hold = status_body["blockers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|b| b["kind"] == "legal_hold");
+        assert_eq!(has_hold, expect_hold, "{rec_id}: {status_body}");
+    }
+
+    // 3. Configure 30-day people_records retention: bulk-sets retention_due_at across PR.10..PR.12.
+    let (st, rule) = send_json(
+        &app,
+        Method::PUT,
+        "/api/retention/rules/people_records",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "retentionDays": 30,
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{rule}");
+    assert_eq!(
+        rule["updatedRecordCount"], 3,
+        "expected PR.10..PR.12 rows updated: {rule}"
+    );
+    assert_eq!(
+        rule["rule"]["recordCount"], 3,
+        "expected PR.10..PR.12 rows counted: {rule}"
+    );
+
+    let snap_due: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT retention_due_at FROM training_completion_snapshots
+         WHERE workspace_id = $1 AND provider = 'knowbe4'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let scr_due: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT retention_due_at FROM people_joins_screening_imports
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(scr_id_1)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let trn_due: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT retention_due_at FROM people_joins_training_imports
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(trn_id_1)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(snap_due.is_some(), "PR.10 retention_due_at must be set");
+    assert!(scr_due.is_some(), "PR.11 retention_due_at must be set");
+    assert!(trn_due.is_some(), "PR.12 retention_due_at must be set");
+
+    // 4. Preview separates unheld PR.10 & PR.12 (eligible) from legally held PR.11 (held).
+    let (st, preview) = send_json(
+        &app,
+        Method::GET,
+        "/api/retention/preview?evidenceClass=people_records",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{preview}");
+    let eligible_ids: BTreeSet<&str> = preview["eligible"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["recordId"].as_str())
+        .collect();
+    assert_eq!(
+        eligible_ids,
+        BTreeSet::from([snapshot_rec_id.as_str(), trn_rec_id_1.as_str()]),
+        "{preview}"
+    );
+    let held_ids: BTreeSet<&str> = preview["held"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["recordId"].as_str())
+        .collect();
+    assert_eq!(
+        held_ids,
+        BTreeSet::from([scr_rec_id_1.as_str()]),
+        "{preview}"
+    );
+
+    // 5. Retention run tombstones & deletes PR.10 and PR.12 while preserving held PR.11.
+    let (st, run_1) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/run",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "pj-ret-run-1",
+            "evidenceClass": "people_records",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{run_1}");
+    assert_eq!(run_1["deletedCount"], 2, "{run_1}");
+    assert_eq!(run_1["heldCount"], 1, "{run_1}");
+    let deleted_ids: BTreeSet<&str> = run_1["tombstones"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t["recordId"].as_str())
+        .collect();
+    assert_eq!(
+        deleted_ids,
+        BTreeSet::from([snapshot_rec_id.as_str(), trn_rec_id_1.as_str()]),
+        "{run_1}"
+    );
+    for table in [
+        "training_completion_snapshots",
+        "people_joins_training_imports",
+    ] {
+        let count: i64 = sqlx::query_scalar(&format!(
+            "SELECT count(*) FROM {table} WHERE workspace_id = $1"
+        ))
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(count, 0, "{table} must be emptied by retention run");
+    }
+    let scr_remaining: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM people_joins_screening_imports WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(scr_remaining, 1, "legally held PR.11 row must remain");
+
+    // 6. Release the hold and confirm a second retention run tombstones & deletes PR.11.
+    let (st, released) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/retention/legal-holds/{hold_id}/release"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "pj-hold-scr-1-rel",
+            "reason": "Audit closed",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{released}");
+
+    let (st, run_2) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/run",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "pj-ret-run-2",
+            "evidenceClass": "people_records",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{run_2}");
+    assert_eq!(run_2["deletedCount"], 1, "{run_2}");
+    assert_eq!(run_2["tombstones"][0]["recordId"], scr_rec_id_1, "{run_2}");
+
+    // 7. Fresh inserts under the active 30-day rule must get retention_due_at populated by the
+    //    BEFORE INSERT trigger, and DSR erasure must erase all 3 (PR.10..PR.12) with tombstones.
+    sqlx::query(
+        "INSERT INTO training_completion_snapshots (workspace_id, provider, as_of, complete, snapshot)
+         VALUES ($1, 'knowbe4', statement_timestamp(), true, $2)",
+    )
+    .bind(&workspace)
+    .bind(sqlx::types::Json(&kb4_snapshot))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (st, scr_2_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/people-joins/screening-imports",
+        &operator,
+        Some(json!({
+            "sourceKind": "screening_csv",
+            "sourceName": "Checkr CSV",
+            "csv": "work_email,record_id,status,outcome_category,completed_on\nalice@northwind.example,chk-202,completed,clear,2026-03-01\n",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{scr_2_resp}");
+    let scr_id_2: i64 = scr_2_resp["import"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+
+    let (st, trn_2_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/people-joins/training-imports",
+        &operator,
+        Some(json!({
+            "sourceKind": "knowbe4_csv",
+            "sourceName": "KnowBe4 CSV",
+            "csv": "work_email,enrollment_id,campaign_name,status,completed_on\nalice@northwind.example,enr-202,Security Onboarding,Completed,2026-03-01\n",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{trn_2_resp}");
+    let trn_id_2: i64 = trn_2_resp["import"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+
+    let snap_due_2: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT retention_due_at FROM training_completion_snapshots
+         WHERE workspace_id = $1 AND provider = 'knowbe4'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let scr_due_2: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT retention_due_at FROM people_joins_screening_imports
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(scr_id_2)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let trn_due_2: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT retention_due_at FROM people_joins_training_imports
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(trn_id_2)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(
+        snap_due_2.is_some() && scr_due_2.is_some() && trn_due_2.is_some(),
+        "BEFORE INSERT triggers must populate retention_due_at for PR.10..PR.12"
+    );
+
+    let (st, before_dsr) = send_json(&app, Method::GET, "/api/people-joins", &operator, None).await;
+    assert_eq!(st, StatusCode::OK, "{before_dsr}");
+    assert_eq!(before_dsr["health"], "configured", "{before_dsr}");
+
+    let (st, dsr) = send_json(
+        &app,
+        Method::POST,
+        "/api/data-subject-requests",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "pj-dsr-1",
+            "receivedOn": "2026-03-10",
+            "intakeChannel": "email",
+            "processingRole": "controller",
+            "requesterType": "employee",
+            "requestTypes": ["erasure"],
+            "summary": "Erase training snapshot and people-joins imports",
+            "ownerMemberId": "operator",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{dsr}");
+    let dsr_id = dsr["request"]["id"].as_str().unwrap().to_owned();
+
+    let scr_rec_id_2 = format!("people_joins_screening_import:{scr_id_2}");
+    let trn_rec_id_2 = format!("people_joins_training_import:{trn_id_2}");
+
+    // Verify a legal hold on PR.10 blocks DSR erasure with 409 until released.
+    let (st, snap_hold) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/legal-holds",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "pj-hold-snap-dsr",
+            "evidenceClass": "people_records",
+            "recordId": snapshot_rec_id,
+            "title": "Hold KnowBe4 training snapshot",
+            "reason": "Pending legal review",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{snap_hold}");
+    let snap_hold_id = snap_hold["hold"]["id"].as_str().unwrap().to_owned();
+
+    let (st, blocked) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "pj-dsr-exec-blocked",
+            "targets": [
+                { "evidenceClass": "people_records", "recordId": trn_rec_id_2 },
+                { "evidenceClass": "people_records", "recordId": scr_rec_id_2 },
+                { "evidenceClass": "people_records", "recordId": snapshot_rec_id },
+            ],
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{blocked}");
+    assert_eq!(
+        blocked["error"], "retention_legal_basis_required",
+        "{blocked}"
+    );
+
+    let (st, snap_released) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/retention/legal-holds/{snap_hold_id}/release"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "pj-hold-snap-dsr-rel",
+            "reason": "Legal review complete",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{snap_released}");
+
+    // Submit targets in reverse canonical order (PR.12, PR.11, PR.10) to exercise CanonicalLockKey sorting.
+    let (st, erased) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "pj-dsr-exec-1",
+            "targets": [
+                { "evidenceClass": "people_records", "recordId": trn_rec_id_2 },
+                { "evidenceClass": "people_records", "recordId": scr_rec_id_2 },
+                { "evidenceClass": "people_records", "recordId": snapshot_rec_id },
+            ],
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{erased}");
+    let dsr_tombstones = erased["tombstones"].as_array().unwrap();
+    assert_eq!(dsr_tombstones.len(), 3, "{erased}");
+    let dsr_record_ids: Vec<&str> = dsr_tombstones
+        .iter()
+        .filter_map(|t| t["recordId"].as_str())
+        .collect();
+    assert_eq!(
+        dsr_record_ids,
+        vec![
+            snapshot_rec_id.as_str(),
+            scr_rec_id_2.as_str(),
+            trn_rec_id_2.as_str(),
+        ],
+        "DSR erasure must lock and tombstone PR.10 -> PR.11 -> PR.12 in canonical order: {erased}"
+    );
+    for tombstone in dsr_tombstones {
+        assert_eq!(tombstone["deletionTrigger"], "dsr_erasure", "{tombstone}");
+        assert_eq!(tombstone["dsrRequestId"], dsr_id, "{tombstone}");
+        assert!(
+            tombstone["originalDigest"]
+                .as_str()
+                .is_some_and(|d| d.starts_with("sha256:")),
+            "{tombstone}"
+        );
+    }
+
+    for table in [
+        "training_completion_snapshots",
+        "people_joins_screening_imports",
+        "people_joins_training_imports",
+    ] {
+        let count: i64 = sqlx::query_scalar(&format!(
+            "SELECT count(*) FROM {table} WHERE workspace_id = $1"
+        ))
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(count, 0, "{table} must be emptied after DSR erasure");
+    }
+
+    let (st, after_dsr) = send_json(&app, Method::GET, "/api/people-joins", &operator, None).await;
+    assert_eq!(st, StatusCode::OK, "{after_dsr}");
+    assert_eq!(after_dsr["health"], "not_configured", "{after_dsr}");
+    assert!(after_dsr["latestScreeningImport"].is_null(), "{after_dsr}");
+    assert!(after_dsr["latestTrainingImport"].is_null(), "{after_dsr}");
+    assert!(
+        after_dsr["apiTrainingSnapshots"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
+        "{after_dsr}"
+    );
+}

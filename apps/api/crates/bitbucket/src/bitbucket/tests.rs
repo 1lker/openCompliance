@@ -1072,6 +1072,10 @@ async fn accounts_linked_handles_email_batching_leaver_unmatched_and_immutable_i
             manager_id: None,
             department: Some("Engineering".to_owned()),
             title: Some("Engineer".to_owned()),
+            sources: Vec::new(),
+            country: None,
+            candidate_id: None,
+            screening: None,
         });
     }
     people[0].work_email = Some("ana@northwind.example".to_owned());
@@ -1083,6 +1087,8 @@ async fn accounts_linked_handles_email_batching_leaver_unmatched_and_immutable_i
             as_of: now,
             complete: true,
             people,
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     });
     let batch_run = observe(
@@ -1732,6 +1738,472 @@ fn large_population_exports_stay_under_64_kib_and_replay_across_all_nine_rules()
         replayed[accounts_idx].outcome,
         Outcome::InsufficientEvidence
     );
+}
+
+#[test]
+fn accounts_linked_supports_multi_hr_provenance_conflicts_and_all_conflicting_roster() {
+    let now = ts("2026-12-07T12:00:00Z");
+    let mk_person = |id: &str, status: hr_roster::Status, email: &str| hr_roster::Person {
+        id: id.to_owned(),
+        status,
+        source_status: format!("{status:?}"),
+        start_date: NaiveDate::from_ymd_opt(2024, 1, 1),
+        end_date: None,
+        work_email: Some(email.to_owned()),
+        manager_id: None,
+        department: None,
+        title: None,
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
+    };
+    let mk_member = |uuid: &str, name: &str, email: &str| WorkspaceMember {
+        uuid: uuid.to_owned(),
+        account_id: Some(format!("acct-{name}")),
+        display_name: Some(name.to_owned()),
+        email: Some(email.to_owned()),
+    };
+    let run_with = |members: Vec<WorkspaceMember>, latest: hr_roster::Latest| {
+        let (hr_roster, hr_roster_conflicts) = latest.into_parts();
+        let inputs = RunInputs {
+            bb_workspace: TEST_BB_WORKSPACE.to_owned(),
+            bb_workspace_name: "Northwind".to_owned(),
+            workspace_failure: None,
+            repositories: Vec::new(),
+            repositories_failure: None,
+            stored_repositories: Vec::new(),
+            merged_pr_repositories: Vec::new(),
+            members,
+            members_failure: None,
+            member_emails_failure: None,
+            workspace_permissions: Vec::new(),
+            workspace_permissions_failure: None,
+            repository_permissions: Vec::new(),
+            repository_permissions_failure: None,
+            hr_roster: hr_roster.map(Into::into),
+            hr_roster_conflicts,
+            manual_evidence: Vec::new(),
+        };
+        let evaluated =
+            rules::evaluate_run(TEST_WORKSPACE_ID, inputs, &northwind_settings(), now, now);
+        let round_trip: rules::RunReceipt =
+            serde_json::from_value(serde_json::to_value(&evaluated.receipt).unwrap()).unwrap();
+        round_trip.replay().unwrap();
+        let check = find_checks(&evaluated.results, ACCOUNTS_LINKED_TO_PEOPLE.id)[0].clone();
+        assert_portable_replays(std::slice::from_ref(&check));
+        check
+    };
+
+    // 1. Two active HR sources (BambooHR + Deel): per-person provenance + active-overrides-leaver -> Pass
+    let composed = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            hr_roster::Roster {
+                as_of: now,
+                complete: true,
+                people: vec![
+                    mk_person("b1", hr_roster::Status::Active, "ana@northwind.example"),
+                    mk_person("b2", hr_roster::Status::Active, "overlap@northwind.example"),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            hr_roster::Roster {
+                as_of: now,
+                complete: true,
+                people: vec![
+                    mk_person("d1", hr_roster::Status::Active, "ben@northwind.example"),
+                    mk_person("d2", hr_roster::Status::Leaver, "overlap@northwind.example"),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let pass_check = run_with(
+        vec![
+            mk_member(USER_ANA_UUID, "Ana", "ana@northwind.example"),
+            mk_member(USER_BEN_UUID, "Ben", "ben@northwind.example"),
+            mk_member(
+                "{eeee0009-0000-0000-0000-000000000009}",
+                "Overlap",
+                "overlap@northwind.example",
+            ),
+        ],
+        composed,
+    );
+    assert_eq!(pass_check.outcome(), Outcome::Passed);
+    assert!(
+        pass_check
+            .observations()
+            .iter()
+            .any(|o| o.key == "hr-roster-linkage" && o.detail.contains("BambooHR and Deel"))
+    );
+    assert!(
+        pass_check
+            .observations()
+            .iter()
+            .any(|o| o.detail.contains("Ana") && o.detail.contains("BambooHR"))
+    );
+    assert!(
+        pass_check
+            .observations()
+            .iter()
+            .any(|o| o.detail.contains("Ben") && o.detail.contains("Deel"))
+    );
+    assert!(
+        pass_check
+            .observations()
+            .iter()
+            .any(|o| o.detail.contains("Overlap") && o.detail.contains("BambooHR and Deel"))
+    );
+
+    // 2. Conflicting person between sources emits hr-roster-conflict-0, prevents false Pass ->
+    //    InsufficientEvidence, and preserves Failed when a non-conflicting leaver still has access.
+    let conflicted = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            hr_roster::Roster {
+                as_of: now,
+                complete: true,
+                people: vec![
+                    mk_person("b1", hr_roster::Status::Active, "ana@northwind.example"),
+                    mk_person("b2", hr_roster::Status::Active, "carol@northwind.example"),
+                    mk_person("b3", hr_roster::Status::Leaver, "cleo@northwind.example"),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            hr_roster::Roster {
+                as_of: now,
+                complete: true,
+                people: vec![mk_person(
+                    "d2",
+                    hr_roster::Status::NotStarted,
+                    "carol@northwind.example",
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let conf_check = run_with(
+        vec![
+            mk_member(USER_ANA_UUID, "Ana", "ana@northwind.example"),
+            mk_member(
+                "{eeee0010-0000-0000-0000-000000000010}",
+                "Carol",
+                "carol@northwind.example",
+            ),
+        ],
+        conflicted.clone(),
+    );
+    assert_eq!(conf_check.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        conf_check.observations().iter().any(
+            |o| o.key == "hr-roster-conflict-0" && o.detail.contains("carol@northwind.example")
+        )
+    );
+
+    let fail_check = run_with(
+        vec![
+            mk_member(
+                "{eeee0010-0000-0000-0000-000000000010}",
+                "Carol",
+                "carol@northwind.example",
+            ),
+            mk_member(USER_CLEO_UUID, "Cleo", "cleo@northwind.example"),
+        ],
+        conflicted,
+    );
+    assert_eq!(fail_check.outcome(), Outcome::Failed);
+    assert!(
+        fail_check
+            .observations()
+            .iter()
+            .any(|o| o.key == "hr-roster-conflict-0")
+    );
+
+    // 3. All-conflicting roster (people.is_empty() && !conflicts.is_empty()) reports HR conflicts
+    //    instead of "contains no people".
+    let all_conflicted = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            hr_roster::Roster {
+                as_of: now,
+                complete: true,
+                people: vec![mk_person(
+                    "b1",
+                    hr_roster::Status::Active,
+                    "carol@northwind.example",
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            hr_roster::Roster {
+                as_of: now,
+                complete: true,
+                people: vec![mk_person(
+                    "d1",
+                    hr_roster::Status::NotStarted,
+                    "carol@northwind.example",
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let all_conf_check = run_with(
+        vec![mk_member(
+            "{eeee0010-0000-0000-0000-000000000010}",
+            "Carol",
+            "carol@northwind.example",
+        )],
+        all_conflicted,
+    );
+    assert_eq!(all_conf_check.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        all_conf_check.observations().iter().any(
+            |o| o.key == "hr-roster-conflict-0" && o.detail.contains("carol@northwind.example")
+        )
+    );
+    assert!(
+        !all_conf_check
+            .observations()
+            .iter()
+            .any(|o| o.detail.contains("contains no people"))
+    );
+
+    // 4. Incomplete source in multi-HR composition names the incomplete HR system.
+    let partial = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            hr_roster::Roster {
+                as_of: now,
+                complete: true,
+                people: vec![mk_person(
+                    "b1",
+                    hr_roster::Status::Active,
+                    "ana@northwind.example",
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            false,
+            hr_roster::Roster {
+                as_of: now,
+                complete: false,
+                people: Vec::new(),
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let partial_check = run_with(
+        vec![mk_member(USER_ANA_UUID, "Ana", "ana@northwind.example")],
+        partial,
+    );
+    assert_eq!(partial_check.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        partial_check
+            .observations()
+            .iter()
+            .any(|o| o.key == "hr-roster-linkage"
+                && o.detail.contains("BambooHR and Deel")
+                && o.detail.contains("Deel"))
+    );
+}
+
+#[test]
+fn pre_pr_single_hr_insufficient_evidence_receipts_replay_cleanly() {
+    let now = ts("2026-12-07T12:00:00Z");
+    let mk_person = |id: &str, status: hr_roster::Status, email: &str| hr_roster::Person {
+        id: id.to_owned(),
+        status,
+        source_status: format!("{status:?}"),
+        start_date: NaiveDate::from_ymd_opt(2024, 1, 1),
+        end_date: None,
+        work_email: Some(email.to_owned()),
+        manager_id: None,
+        department: None,
+        title: None,
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
+    };
+    let mk_member = |uuid: &str, name: &str, email: &str| WorkspaceMember {
+        uuid: uuid.to_owned(),
+        account_id: Some(format!("acct-{name}")),
+        display_name: Some(name.to_owned()),
+        email: Some(email.to_owned()),
+    };
+    let build_inputs = |members: Vec<WorkspaceMember>, roster: hr_roster::Roster| RunInputs {
+        bb_workspace: TEST_BB_WORKSPACE.to_owned(),
+        bb_workspace_name: "Northwind".to_owned(),
+        workspace_failure: None,
+        repositories: Vec::new(),
+        repositories_failure: None,
+        stored_repositories: Vec::new(),
+        merged_pr_repositories: Vec::new(),
+        members,
+        members_failure: None,
+        member_emails_failure: None,
+        workspace_permissions: Vec::new(),
+        workspace_permissions_failure: None,
+        repository_permissions: Vec::new(),
+        repository_permissions_failure: None,
+        hr_roster: Some(
+            hr_roster::Recorded {
+                provider: Provider::Rippling,
+                roster,
+            }
+            .into(),
+        ),
+        hr_roster_conflicts: Vec::new(),
+        manual_evidence: Vec::new(),
+    };
+    let assert_replays_pinned_pre_pr =
+        |inputs: RunInputs, settings: &rules::RuleSettings, pinned_pre_pr_description: &str| {
+            let evaluated = rules::evaluate_run(TEST_WORKSPACE_ID, inputs, settings, now, now);
+            let mut receipt_json = serde_json::to_value(&evaluated.receipt).unwrap();
+            let outcomes = receipt_json["outcomes"].as_array_mut().unwrap();
+            let accounts_outcome = outcomes
+                .iter_mut()
+                .find(|entry| entry["ruleId"] == ACCOUNTS_LINKED_TO_PEOPLE.id)
+                .unwrap();
+            assert_eq!(accounts_outcome["outcome"], "insufficient_evidence");
+            // Overwrite with the pinned pre-PR `origin/main` description so any single-HR wording
+            // drift fails `receipt.replay()` with `ReplayError::OutcomeMismatch`.
+            accounts_outcome["description"] =
+                serde_json::Value::String(pinned_pre_pr_description.to_owned());
+            let pre_pr_receipt: rules::RunReceipt = serde_json::from_value(receipt_json).unwrap();
+            let verifications = pre_pr_receipt
+                .replay()
+                .expect("pinned pre-PR single-HR InsufficientEvidence receipt must replay cleanly");
+            assert!(
+                verifications
+                    .iter()
+                    .any(|v| v.outcome == Outcome::InsufficientEvidence)
+            );
+        };
+
+    // 1. Pre-PR single-HR incomplete roster receipt.
+    assert_replays_pinned_pre_pr(
+        build_inputs(
+            vec![mk_member(USER_ANA_UUID, "Ana", "ana@northwind.example")],
+            hr_roster::Roster {
+                as_of: now,
+                complete: false,
+                people: Vec::new(),
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        &northwind_settings(),
+        "Latest HR roster from rippling was not read in full; accounts cannot be judged against a partial roster.",
+    );
+
+    // 2. Pre-PR single-HR empty roster receipt.
+    assert_replays_pinned_pre_pr(
+        build_inputs(
+            vec![mk_member(USER_ANA_UUID, "Ana", "ana@northwind.example")],
+            hr_roster::Roster {
+                as_of: now,
+                complete: true,
+                people: Vec::new(),
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        &northwind_settings(),
+        "Latest HR roster from rippling contains no people.",
+    );
+
+    // 3. Pre-PR single-HR ready roster with unset `approved_service_accounts` receipt.
+    let mut unset_settings = northwind_settings();
+    unset_settings.accounts_linked =
+        Settings::defaults(rules::ACCOUNTS_LINKED_PARAMETERS.parameters);
+    assert_replays_pinned_pre_pr(
+        build_inputs(
+            vec![
+                mk_member(USER_ANA_UUID, "Ana", "ana@northwind.example"),
+                mk_member(USER_BOT_UUID, "CI Bot", "bot@northwind.example"),
+            ],
+            hr_roster::Roster {
+                as_of: now,
+                complete: true,
+                people: vec![mk_person(
+                    "p-ana",
+                    hr_roster::Status::Active,
+                    "ana@northwind.example",
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        &unset_settings,
+        "Matched 2 workspace member(s) against complete HR roster from rippling (1 active, 0 approved service account(s), 0 leaver(s), 0 not started, 0 unmatched, 1 pending/unidentified/ambiguous/other).",
+    );
+
+    // 4. Single-HR passing run keeps exact pre-PR observations (no `active-*` observations,
+    //    provider slug `rippling` in linkage summary).
+    let pass_eval = rules::evaluate_run(
+        TEST_WORKSPACE_ID,
+        build_inputs(
+            vec![mk_member(USER_ANA_UUID, "Ana", "ana@northwind.example")],
+            hr_roster::Roster {
+                as_of: now,
+                complete: true,
+                people: vec![mk_person(
+                    "p-ana",
+                    hr_roster::Status::Active,
+                    "ana@northwind.example",
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        &northwind_settings(),
+        now,
+        now,
+    );
+    let pass_check = find_checks(&pass_eval.results, ACCOUNTS_LINKED_TO_PEOPLE.id)[0];
+    assert_eq!(pass_check.outcome(), Outcome::Passed);
+    assert!(
+        !pass_check
+            .observations()
+            .iter()
+            .any(|o| o.key.starts_with("active-")),
+        "single-HR must not emit multi-HR active-* observations"
+    );
+    assert!(
+        pass_check
+            .observations()
+            .iter()
+            .any(|o| o.key == "hr-roster-linkage" && o.detail.contains("from rippling ("))
+    );
+    pass_eval.receipt.replay().unwrap();
 }
 
 // ============================================================================
@@ -2940,4 +3412,121 @@ fn workspace_2fa_and_admin_catalog_use_accurate_scope_and_access_management_path
             .to_ascii_lowercase()
             .contains("service account")
     );
+}
+
+#[tokio::test]
+async fn observe_looks_up_conflicting_hr_emails_and_classifies_unmatched_members() {
+    let fake = FakeBitbucket::start().await;
+    let now = Utc::now();
+    let alice_uuid = "{eeee0011-0000-0000-0000-000000000011}";
+    let rogue_uuid = "{eeee0012-0000-0000-0000-000000000012}";
+    fake.set_members(
+        TEST_BB_WORKSPACE,
+        vec![
+            FakeMember {
+                uuid: alice_uuid.to_owned(),
+                account_id: "acct-alice".to_owned(),
+                display_name: "Alice Conflict".to_owned(),
+                email: Some("alice@northwind.example".to_owned()),
+            },
+            FakeMember {
+                uuid: rogue_uuid.to_owned(),
+                account_id: "acct-rogue".to_owned(),
+                display_name: "Rogue Member".to_owned(),
+                email: None,
+            },
+        ],
+    );
+
+    let mk_person = |id: &str, status: hr_roster::Status, email: &str| hr_roster::Person {
+        id: id.to_owned(),
+        status,
+        source_status: format!("{status:?}"),
+        start_date: NaiveDate::from_ymd_opt(2024, 1, 1),
+        end_date: None,
+        work_email: Some(email.to_owned()),
+        manager_id: None,
+        department: None,
+        title: None,
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
+    };
+    let composed = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            hr_roster::Roster {
+                as_of: now,
+                complete: true,
+                people: vec![mk_person(
+                    "b-alice",
+                    hr_roster::Status::Active,
+                    "alice@northwind.example",
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            hr_roster::Roster {
+                as_of: now,
+                complete: true,
+                people: vec![mk_person(
+                    "d-alice",
+                    hr_roster::Status::NotStarted,
+                    "alice@northwind.example",
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+
+    let mut ctx = base_context(now);
+    ctx.hr_roster = composed;
+    // Putting Alice's UUID in `approved_service_accounts` must NOT bypass ConflictingHr once
+    // batched `q=user.email IN (...)` resolves her email from `roster.conflicts`.
+    ctx.settings.accounts_linked = with_param(
+        Settings::defaults(rules::ACCOUNTS_LINKED_PARAMETERS.parameters),
+        &APPROVED_SERVICE_ACCOUNTS,
+        SettingValue::Names {
+            names: vec![alice_uuid.to_owned()],
+        },
+    );
+
+    let run = observe(
+        &fake.client(),
+        Some(&fake.token()),
+        None,
+        ctx,
+        Instant::now() + budget(),
+    )
+    .await;
+    assert!(run.failure.is_none());
+
+    let queried_alice = fake.requests().into_iter().any(|req| {
+        req.contains("/members?")
+            && req.contains("q=user.email")
+            && (req.contains("alice%40northwind.example")
+                || req.contains("alice@northwind.example"))
+    });
+    assert!(
+        queried_alice,
+        "batched email lookup must include emails from roster.conflicts"
+    );
+
+    let check = find_checks(&run.evaluated.results, ACCOUNTS_LINKED_TO_PEOPLE.id)[0];
+    assert_eq!(check.outcome(), Outcome::Failed);
+    let judged = serde_json::to_value(check).unwrap()["judged"].clone();
+    assert_eq!(judged["emailLookupComplete"], true, "{judged}");
+    assert_eq!(judged["hrConflictMemberCount"], 1, "{judged}");
+    assert_eq!(judged["serviceAccountCount"], 0, "{judged}");
+    assert_eq!(judged["unmatchedCount"], 1, "{judged}");
+    assert_eq!(judged["noEmailCount"], 0, "{judged}");
+    run.evaluated.receipt.replay().unwrap();
+    assert_portable_replays(std::slice::from_ref(check));
 }

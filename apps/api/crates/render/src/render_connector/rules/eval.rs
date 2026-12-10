@@ -781,8 +781,39 @@ fn postgres_autoscaling_eligible(plan: Option<&str>) -> Option<bool> {
     None
 }
 
-fn hr_provider_label(provider: Option<Provider>) -> &'static str {
-    provider.map_or("HR roster", crate::hr_roster::source_name)
+fn hr_roster_source_label(roster: &crate::hr_roster::Roster, provider: Option<Provider>) -> String {
+    match provider {
+        Some(provider) => roster.source_label(provider),
+        None if !roster.sources.is_empty() => crate::hr_roster::format_provider_names(
+            &roster
+                .sources
+                .iter()
+                .map(|source| source.provider)
+                .collect::<Vec<_>>(),
+        ),
+        None => "HR roster".to_owned(),
+    }
+}
+
+fn hr_person_source_label(person: &crate::hr_roster::Person, provider: Option<Provider>) -> String {
+    match provider {
+        Some(provider) => person.source_label(provider),
+        None if !person.sources.is_empty() => person.source_label(Provider::Rippling),
+        None => "HR roster".to_owned(),
+    }
+}
+
+fn hr_incomplete_detail(roster: &crate::hr_roster::Roster, provider: Option<Provider>) -> String {
+    match provider {
+        Some(provider) => crate::hr_roster::incomplete_roster_detail(&crate::hr_roster::Recorded {
+            provider,
+            roster: roster.clone(),
+        }),
+        None => format!(
+            "The latest HR people roster from {} was read only in part.",
+            hr_roster_source_label(roster, None)
+        ),
+    }
 }
 
 fn check_cidr_list(
@@ -1374,9 +1405,12 @@ fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
     let Some(roster) = ctx.inputs.hr_roster.as_ref().filter(|r| r.complete) else {
         let detail = match &ctx.inputs.hr_roster {
             None => "No HR connector has recorded a people roster in hr_rosters yet.".to_owned(),
-            Some(_) => format!(
+            Some(partial) if !partial.sources.is_empty() => {
+                hr_incomplete_detail(partial, ctx.inputs.hr_roster_provider)
+            }
+            Some(partial) => format!(
                 "The latest HR people roster from {} was read only in part.",
-                hr_provider_label(ctx.inputs.hr_roster_provider)
+                hr_roster_source_label(partial, ctx.inputs.hr_roster_provider)
             ),
         };
         facts.push(
@@ -1416,7 +1450,8 @@ fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
             &["Leaver grace days"],
         );
     };
-    let source = hr_provider_label(ctx.inputs.hr_roster_provider);
+    let is_multi_hr = !roster.sources.is_empty();
+    let source = hr_roster_source_label(roster, ctx.inputs.hr_roster_provider);
     let mut accounts_by_email: BTreeMap<String, Vec<&TeamMember>> = BTreeMap::new();
     for member in &ctx.inputs.members {
         let normalized = member.email.trim().to_ascii_lowercase();
@@ -1437,9 +1472,10 @@ fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
         }
     }
     let today = ctx.finished_at.date_naive();
+    let conflicts = roster.conflicts.len();
     let mut coverage = Coverage::complete();
     let mut failed: usize = 0;
-    let mut undecided: usize = 0;
+    let mut undecided: usize = conflicts;
     let mut passed: usize = 0;
     let mut not_due: usize = 0;
     let mut total_leavers: usize = 0;
@@ -1449,17 +1485,31 @@ fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
         .filter(|p| p.status == HrStatus::Leaver)
     {
         total_leavers = total_leavers.saturating_add(1);
+        let person_source = hr_person_source_label(person, ctx.inputs.hr_roster_provider);
+        let member_source = if is_multi_hr {
+            format!("Render GET /v1/owners/{{ownerId}}/members; {person_source} people roster")
+        } else {
+            "Render GET /v1/owners/{ownerId}/members".to_owned()
+        };
         let Some(email) = person.key(MatchKey::WorkEmail) else {
             undecided = undecided.saturating_add(1);
             coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
-            facts.push_undecided(
-                format!("leaver-{}", person.id),
-                "Undecided leaver (no work email)",
+            let detail = if is_multi_hr {
+                format!(
+                    "Roster person {} ({person_source}) has status Leaver without a work email.",
+                    person.id
+                )
+            } else {
                 format!(
                     "Roster person {} has status Leaver without a work email.",
                     person.id
-                ),
-                format!("{source} people roster"),
+                )
+            };
+            facts.push_undecided(
+                format!("leaver-{}", person.id),
+                "Undecided leaver (no work email)",
+                detail,
+                format!("{person_source} people roster"),
             );
             continue;
         };
@@ -1470,107 +1520,178 @@ fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
         match matched {
             [] => {
                 passed = passed.saturating_add(1);
+                let detail = if is_multi_hr {
+                    format!(
+                        "{email} (from {person_source}) has no Render workspace membership (NoAccount)."
+                    )
+                } else {
+                    format!("{email} has no Render workspace membership (NoAccount).")
+                };
                 facts.push_pass(
                     format!("leaver-{}", person.id),
                     "Leaver removed",
-                    format!("{email} has no Render workspace membership (NoAccount)."),
-                    format!("{source} people roster"),
+                    detail,
+                    format!("{person_source} people roster"),
                 );
             }
             [member] if is_inactive_member(member) => {
                 passed = passed.saturating_add(1);
-                facts.push_pass(
-                    format!("leaver-{}", person.id),
-                    "Leaver inactive",
+                let detail = if is_multi_hr {
+                    format!(
+                        "{email} (from {person_source}) matches Render member {} with status inactive (Inactive).",
+                        member.user_id
+                    )
+                } else {
                     format!(
                         "{email} matches Render member {} with status inactive (Inactive).",
                         member.user_id
-                    ),
-                    "Render GET /v1/owners/{ownerId}/members",
+                    )
+                };
+                facts.push_pass(
+                    format!("leaver-{}", person.id),
+                    "Leaver inactive",
+                    detail,
+                    member_source,
                 );
             }
             [member] if !is_active_member(member) => {
                 undecided = undecided.saturating_add(1);
                 coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-                facts.push_undecided(
-                    format!("leaver-{}", person.id),
-                    "Undecided leaver (unknown status)",
+                let detail = if is_multi_hr {
+                    format!(
+                        "{email} (from {person_source}) matches Render member {} with absent or unknown status.",
+                        member.user_id
+                    )
+                } else {
                     format!(
                         "{email} matches Render member {} with absent or unknown status.",
                         member.user_id
-                    ),
-                    "Render GET /v1/owners/{ownerId}/members",
+                    )
+                };
+                facts.push_undecided(
+                    format!("leaver-{}", person.id),
+                    "Undecided leaver (unknown status)",
+                    detail,
+                    member_source,
                 );
             }
             [member] if holders.get(member.user_id.as_str()).copied().unwrap_or(0) > 1 => {
                 undecided = undecided.saturating_add(1);
                 coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
-                facts.push_undecided(
-                    format!("leaver-{}", person.id),
-                    "Undecided leaver (ambiguous)",
+                let detail = if is_multi_hr {
+                    format!(
+                        "Multiple HR roster entries reach Render member {} ({email}, from {person_source}).",
+                        member.user_id
+                    )
+                } else {
                     format!(
                         "Multiple HR roster entries reach Render member {} ({email}).",
                         member.user_id
-                    ),
-                    "Render GET /v1/owners/{ownerId}/members",
+                    )
+                };
+                facts.push_undecided(
+                    format!("leaver-{}", person.id),
+                    "Undecided leaver (ambiguous)",
+                    detail,
+                    member_source,
                 );
             }
             [member] => match person.end_date {
                 None => {
                     undecided = undecided.saturating_add(1);
                     coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
-                    facts.push_undecided(
-                        format!("leaver-{}", person.id),
-                        "Undecided leaver (no end date)",
+                    let detail = if is_multi_hr {
+                        format!(
+                            "{email} (from {person_source}) is still active in Render ({}, {}) and has no HR end_date.",
+                            member.user_id, member.workspace_role
+                        )
+                    } else {
                         format!(
                             "{email} is still active in Render ({}, {}) and has no HR end_date.",
                             member.user_id, member.workspace_role
-                        ),
-                        format!("{source} people roster"),
+                        )
+                    };
+                    facts.push_undecided(
+                        format!("leaver-{}", person.id),
+                        "Undecided leaver (no end date)",
+                        detail,
+                        format!("{person_source} people roster"),
                     );
                 }
                 Some(end_date) if leaver_due(end_date, grace_days, today) => {
                     failed = failed.saturating_add(1);
-                    facts.push_fail(
-                        format!("leaver-{}", person.id),
-                        "Leaver still active after grace",
+                    let detail = if is_multi_hr {
+                        format!(
+                            "{email} (from {person_source}) left on {end_date} and remains active in Render ({}, {}) past {grace_days} grace days (ActiveAfterGrace).",
+                            member.user_id, member.workspace_role
+                        )
+                    } else {
                         format!(
                             "{email} left on {end_date} and remains active in Render ({}, {}) past {grace_days} grace days (ActiveAfterGrace).",
                             member.user_id, member.workspace_role
-                        ),
-                        "Render GET /v1/owners/{ownerId}/members",
+                        )
+                    };
+                    facts.push_fail(
+                        format!("leaver-{}", person.id),
+                        "Leaver still active after grace",
+                        detail,
+                        member_source,
                     );
                 }
                 Some(end_date) => {
                     not_due = not_due.saturating_add(1);
+                    let detail = if is_multi_hr {
+                        format!(
+                            "{email} (from {person_source}) left on {end_date}; end_date + {grace_days} days has not passed yet (NotDue)."
+                        )
+                    } else {
+                        format!(
+                            "{email} left on {end_date}; end_date + {grace_days} days has not passed yet (NotDue)."
+                        )
+                    };
                     facts.push_pass(
                         format!("leaver-{}", person.id),
                         "Leaver not due yet",
-                        format!(
-                            "{email} left on {end_date}; end_date + {grace_days} days has not passed yet (NotDue)."
-                        ),
-                        "Render GET /v1/owners/{ownerId}/members",
+                        detail,
+                        member_source,
                     );
                 }
             },
             _ => {
                 undecided = undecided.saturating_add(1);
                 coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
+                let detail = if is_multi_hr {
+                    format!(
+                        "Multiple Render members share email {email} (from {person_source}; Ambiguous)."
+                    )
+                } else {
+                    format!("Multiple Render members share email {email} (Ambiguous).")
+                };
                 facts.push_undecided(
                     format!("leaver-{}", person.id),
                     "Undecided leaver (duplicate email)",
-                    format!("Multiple Render members share email {email} (Ambiguous)."),
-                    "Render GET /v1/owners/{ownerId}/members",
+                    detail,
+                    member_source,
                 );
             }
         }
     }
+    for obs in crate::hr_roster::conflict_observations(&roster.conflicts, ctx.finished_at) {
+        facts.push_undecided(obs.key, obs.label, obs.detail, obs.source);
+    }
+    let summary_detail = if conflicts == 0 {
+        format!(
+            "Checked {total_leavers} HR leavers from {source} (grace {grace_days}d): {passed} removed/inactive, {failed} active past grace, {not_due} not due, {undecided} undecided."
+        )
+    } else {
+        format!(
+            "Checked {total_leavers} HR leavers from {source} (grace {grace_days}d): {passed} removed/inactive, {failed} active past grace, {not_due} not due, {undecided} undecided ({conflicts} conflicting HR record(s))."
+        )
+    };
     facts.push(
         "summary",
         "Leaver summary",
-        format!(
-            "Checked {total_leavers} HR leavers from {source} (grace {grace_days}d): {passed} removed/inactive, {failed} active past grace, {not_due} not due, {undecided} undecided."
-        ),
+        summary_detail,
         format!("{source} people roster and Render GET /v1/owners/{{ownerId}}/members"),
     );
     let outcome = if failed > 0 {
@@ -2248,10 +2369,16 @@ fn eval_members_linked_to_people(ctx: &Context<'_>, v1: bool) -> CheckResult {
         );
     }
     let Some(roster) = ctx.inputs.hr_roster.as_ref().filter(|r| r.complete) else {
+        let detail = match &ctx.inputs.hr_roster {
+            Some(partial) if !partial.sources.is_empty() => {
+                hr_incomplete_detail(partial, ctx.inputs.hr_roster_provider)
+            }
+            _ => "No complete HR people roster is available in hr_rosters.".to_owned(),
+        };
         facts.push(
             "hr-roster-gap",
             "Evidence gap",
-            "No complete HR people roster is available in hr_rosters.".to_owned(),
+            detail,
             "Open Compliance HR roster",
         );
         return ctx.finish(
@@ -2265,11 +2392,21 @@ fn eval_members_linked_to_people(ctx: &Context<'_>, v1: bool) -> CheckResult {
             ),
         );
     };
-    let active_hr_emails: BTreeSet<String> = roster
-        .people
+    let is_multi_hr = !roster.sources.is_empty();
+    let source = hr_roster_source_label(roster, ctx.inputs.hr_roster_provider);
+    let mut active_hr_by_email: BTreeMap<String, Vec<&crate::hr_roster::Person>> = BTreeMap::new();
+    for person in &roster.people {
+        if person.status == HrStatus::Active
+            && let Some(email) = person.key(MatchKey::WorkEmail)
+        {
+            active_hr_by_email.entry(email).or_default().push(person);
+        }
+    }
+    let conflicting_hr_emails: BTreeSet<String> = roster
+        .conflicts
         .iter()
-        .filter(|person| person.status == HrStatus::Active)
-        .filter_map(|person| person.key(MatchKey::WorkEmail))
+        .map(|conflict| conflict.work_email.trim().to_ascii_lowercase())
+        .filter(|email| !email.is_empty())
         .collect();
     let approved_external: BTreeSet<&str> = ctx
         .params
@@ -2282,18 +2419,54 @@ fn eval_members_linked_to_people(ctx: &Context<'_>, v1: bool) -> CheckResult {
     let mut coverage = Coverage::complete();
     let mut unmatched: usize = 0;
     let mut matched: usize = 0;
+    let mut conflicting_members: usize = 0;
     for member in &active {
         let email = member.email.trim().to_ascii_lowercase();
-        if active_hr_emails.contains(&email) {
+        if let Some(people) = active_hr_by_email.get(&email) {
             matched = matched.saturating_add(1);
+            let (detail, obs_source) = if is_multi_hr {
+                let mut person_sources: Vec<String> = Vec::new();
+                for person in people {
+                    let label = hr_person_source_label(person, ctx.inputs.hr_roster_provider);
+                    if !person_sources.contains(&label) {
+                        person_sources.push(label);
+                    }
+                }
+                let person_source = person_sources.join(", ");
+                (
+                    format!(
+                        "{} ({}) matches an active HR roster person (from {person_source}).",
+                        member.name, member.email
+                    ),
+                    format!(
+                        "Render GET /v1/owners/{{ownerId}}/members; {person_source} people roster"
+                    ),
+                )
+            } else {
+                (
+                    format!(
+                        "{} ({}) matches an active HR roster person.",
+                        member.name, member.email
+                    ),
+                    "Render GET /v1/owners/{ownerId}/members".to_owned(),
+                )
+            };
             facts.push_pass(
                 format!("member-{}", member.user_id),
                 "Matched to active HR person",
+                detail,
+                obs_source,
+            );
+        } else if conflicting_hr_emails.contains(email.as_str()) {
+            conflicting_members = conflicting_members.saturating_add(1);
+            facts.push_undecided(
+                format!("member-conflict-{}", member.user_id),
+                "Conflicting HR record",
                 format!(
-                    "{} ({}) matches an active HR roster person.",
+                    "{} ({}) matches conflicting HR records across connected HR sources.",
                     member.name, member.email
                 ),
-                "Render GET /v1/owners/{ownerId}/members",
+                "Open Compliance people roster",
             );
         } else if approved_external.contains(email.as_str()) {
             matched = matched.saturating_add(1);
@@ -2332,34 +2505,61 @@ fn eval_members_linked_to_people(ctx: &Context<'_>, v1: bool) -> CheckResult {
             "Render GET /v1/owners/{ownerId}/members",
         );
     }
-    facts.push(
-        "summary",
-        "Member roster linkage summary",
+    let conflicts = roster.conflicts.len();
+    for obs in crate::hr_roster::conflict_observations(&roster.conflicts, ctx.finished_at) {
+        facts.push_undecided(obs.key, obs.label, obs.detail, obs.source);
+    }
+    let summary_detail = if !is_multi_hr {
         format!(
             "Checked {} active members in {}: {matched} matched or approved external, {unmatched} unmatched, {unknown_status} unknown status.",
             active.len(),
             owner.name
-        ),
-        "Render GET /v1/owners/{ownerId}/members",
+        )
+    } else if conflicts == 0 {
+        format!(
+            "Checked {} active members in {} against {source} HR roster: {matched} matched or approved external, {unmatched} unmatched, {unknown_status} unknown status.",
+            active.len(),
+            owner.name
+        )
+    } else {
+        format!(
+            "Checked {} active members in {} against {source} HR roster: {matched} matched or approved external, {unmatched} unmatched, {unknown_status} unknown status, {conflicts} conflicting HR record(s).",
+            active.len(),
+            owner.name
+        )
+    };
+    let summary_source = if is_multi_hr {
+        format!("Render GET /v1/owners/{{ownerId}}/members; {source} people roster")
+    } else {
+        "Render GET /v1/owners/{ownerId}/members".to_owned()
+    };
+    facts.push(
+        "summary",
+        "Member roster linkage summary",
+        summary_detail,
+        summary_source,
     );
     let outcome = if unmatched > 0 {
         Outcome::Failed
-    } else if unknown_status > 0 {
+    } else if unknown_status > 0 || conflicts > 0 || conflicting_members > 0 {
         Outcome::InsufficientEvidence
     } else {
         Outcome::Passed
     };
-    ctx.finish(
-        rule,
-        coverage,
-        outcome,
-        facts,
+    let description = if roster.sources.is_empty() {
         format!(
             "Checked {} active Render members in {} against HR roster ({unmatched} unmatched).",
             active.len(),
             owner.name
-        ),
-    )
+        )
+    } else {
+        format!(
+            "Checked {} active Render members in {} against {source} HR roster ({unmatched} unmatched).",
+            active.len(),
+            owner.name
+        )
+    };
+    ctx.finish(rule, coverage, outcome, facts, description)
 }
 
 // =============================================================================

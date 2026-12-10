@@ -1134,6 +1134,9 @@ pub(crate) async fn sources(
     } else {
         None
     };
+    let people_joins = open_compliance_hr::people_joins::store::health_state(tx, workspace)
+        .await
+        .map_err(errors::database_unavailable)?;
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -1175,6 +1178,7 @@ pub(crate) async fn sources(
             (Provider::Jira, jira),
             (Provider::Linear, linear),
             (Provider::Snyk, snyk),
+            (Provider::PeopleJoins, people_joins),
         ],
         github_installation,
         github_interval_hours,

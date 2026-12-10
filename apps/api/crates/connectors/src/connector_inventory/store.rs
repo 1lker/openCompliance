@@ -213,6 +213,10 @@ pub async fn set_connected(
         "UPDATE connector_inventory
          SET disconnected_at = CASE WHEN $3 THEN NULL ELSE statement_timestamp() END,
              disconnected_by_member_id = CASE WHEN $3 THEN NULL ELSE $4 END,
+             connection_generation = CASE
+                 WHEN NOT $3 AND disconnected_at IS NULL THEN connection_generation + 1
+                 ELSE connection_generation
+             END,
              updated_by_member_id = $4,
              updated_at = GREATEST(statement_timestamp(), updated_at + interval '1 microsecond')
          WHERE workspace_id = $1 AND provider = $2",
@@ -693,6 +697,16 @@ pub(crate) async fn run_times(
                  ORDER BY id DESC LIMIT 1) AS last_run_complete,
                 (SELECT next_due_at FROM snyk_check_schedules
                  WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::PeopleJoins => {
+            "SELECT
+                (SELECT max(finished_at) FROM people_joins_runs
+                 WHERE workspace_id = $1) AS last_attempt_at,
+                (SELECT max(finished_at) FROM people_joins_runs
+                 WHERE workspace_id = $1 AND complete) AS last_complete_run_at,
+                (SELECT complete FROM people_joins_runs
+                 WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                NULL::timestamptz AS next_run_at"
         }
     };
     let query = sqlx::query_as::<_, RunTimes>(query).bind(workspace);

@@ -9,7 +9,7 @@ import type { DeelScope } from "./transport";
 
 /**
  * The Deel Read-only preset scopes, Organization token setup, Customer Due Diligence (CDD) requirement,
- * privacy toggle guidance, 90-day token expiry, and single-active-HR-source guidance.
+ * privacy toggle guidance, 90-day token expiry, and multi-HR roster composition guidance.
  * Rendered in both not-configured and configured states.
  */
 export default function DeelAccessRegion({
@@ -66,7 +66,7 @@ export default function DeelAccessRegion({
           Customer Due Diligence (CDD) requirement: creating Deel API tokens requires a completed Customer Due Diligence (CDD) check for your organization and the <MachineText>developer_center.manage</MachineText> permission. If Deel refuses token creation, contact your Deel representative.
         </Text>
         <Text color="secondary">
-          Privacy and expiry: enable Hide compensation data when generating the token, and do not enable Hide personally identifiable information (hiding work emails makes the roster incomplete). Organization tokens default to 90-day expiry — rotate the server token file before expiry. Connect one active HR source per workspace at a time — disconnect any unused HR connector on Connectors so downstream offboarding checks use only the active people roster.
+          Privacy and expiry: enable Hide compensation data when generating the token, and do not enable Hide personally identifiable information (hiding work emails makes the roster incomplete). Organization tokens default to 90-day expiry — rotate the server token file before expiry. Multiple HR connectors (Rippling, BambooHR, and Deel) may be active for the same workspace; Open Compliance composes their rosters and flags conflicting records.
         </Text>
       </ContentStack>
     </Region>
