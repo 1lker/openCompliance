@@ -13,6 +13,8 @@ pub(super) const FAILED: Source = Source {
     asks: MANAGE_PROGRAM,
     grouped: false,
     items: failed,
+    everyone_items: Some(failed),
+    no_owner_items: None,
 };
 
 /// Checks whose latest result is insufficient evidence and that no one is following yet.
@@ -22,6 +24,8 @@ pub(super) const INSUFFICIENT_EVIDENCE: Source = Source {
     asks: MANAGE_PROGRAM,
     grouped: false,
     items: insufficient_evidence,
+    everyone_items: Some(insufficient_evidence),
+    no_owner_items: None,
 };
 
 fn failed() -> String {
@@ -46,7 +50,9 @@ fn items(status: &str) -> String {
     format!(
         "SELECT recorded.id AS id,NULL::text AS parent_id,NULL::int AS revision,recorded.id AS check_id,
                 NULL::text AS evidence_revision_digest,recorded.title AS title,recorded.repository AS detail,
-                NULL::date AS due_on,(recorded.checked_at AT TIME ZONE 'UTC')::date AS waiting_since
+                NULL::date AS due_on,(recorded.checked_at AT TIME ZONE 'UTC')::date AS waiting_since,
+                NULL::text AS owner_member_id,NULL::boolean AS owner_active,
+                FALSE AS can_move_due_date
          FROM checks recorded
          LEFT JOIN connector_check_records record
            ON (record.workspace_id,record.check_id)=(recorded.workspace_id,recorded.id)

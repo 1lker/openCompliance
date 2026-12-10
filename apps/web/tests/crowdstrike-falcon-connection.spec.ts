@@ -814,3 +814,155 @@ test("enforces 401 session expiry, 403 refusal, and hides the page from non-oper
     expect(reads).toBe(0);
   }
 });
+
+test("scopes managed-computer errors and roster notices to Hosts: READ and lists all six shipped tests", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockCatalog(page, []);
+
+  const multiScopes = (
+    overrides: Partial<Record<string, boolean | null>> = {},
+  ): CrowdstrikeFalconConnection["scopes"] => {
+    const granted = (scope: string, fallback: boolean | null): boolean | null => {
+      const value = overrides[scope];
+      return value === undefined ? fallback : value;
+    };
+    return [
+      { scope: "Hosts: READ", purpose: "List every host in the Falcon tenant.", granted: granted("Hosts: READ", true) },
+      { scope: "Alerts: READ", purpose: "Query non-closed Falcon alerts.", granted: granted("Alerts: READ", true) },
+      { scope: "Assets: READ", purpose: "List Falcon Discover host discovery entities.", granted: granted("Assets: READ", true) },
+      {
+        scope: "Network scanning: READ",
+        purpose: "Optional scope to read Falcon Network Scan configurations and runs.",
+        granted: granted("Network scanning: READ", null),
+      },
+      {
+        scope: "Sensor update policies: READ",
+        purpose: "Read Falcon sensor update policies.",
+        granted: granted("Sensor update policies: READ", true),
+      },
+      {
+        scope: "Vulnerabilities: READ",
+        purpose: "List Falcon Spotlight vulnerability evaluations.",
+        granted: granted("Vulnerabilities: READ", true),
+      },
+    ];
+  };
+
+  // (a) Hosts: READ granted + secondary scope (Vulnerabilities: READ) refused + missing device roster:
+  // Managed computers explains the missing roster rather than blaming a refused host-listing scope,
+  // and the empty catalog fallback still renders links for all six CrowdStrike Falcon rules.
+  let state = completedConnection({
+    health: "degraded",
+    scopes: multiScopes({ "Vulnerabilities: READ": false }),
+    latestRun: {
+      ...completedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      failure: null,
+      assessment: {
+        ...completedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "unknown",
+        coverageReasons: ["source_unavailable"],
+        rosterSource: null,
+        rosterComplete: false,
+        inScope: 0,
+        covered: 0,
+        stale: 0,
+        unmatched: 0,
+        excluded: 0,
+        computers: [],
+        unmatchedComputers: [],
+        unmatchedHosts: [],
+      },
+    },
+  });
+  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
+
+  await page.goto("/crowdstrike-falcon");
+  const computersRegion = page.getByRole("region", { name: "Managed computers" });
+  await expect(computersRegion.locator("dl dt", { hasText: /^Covered$/ })).toHaveCount(0);
+  await expect(computersRegion).toContainText(/no device roster/i);
+  await expect(computersRegion).not.toContainText(/refused.*scope/i);
+  await expect(page.getByRole("main").getByRole("alert").first()).toContainText("Vulnerabilities: READ");
+
+  // (c) Empty catalog fallback lists all six CrowdStrike Falcon rule links.
+  const testsTable = page.getByRole("table", { name: "CrowdStrike Falcon tests" });
+  const expectedRuleIds = [
+    "crowdstrike-falcon-sensor-coverage",
+    "crowdstrike-falcon-alerts-triaged",
+    "crowdstrike-falcon-discover-asset-discovery",
+    "crowdstrike-falcon-edr-telemetry-coverage",
+    "crowdstrike-falcon-sensor-uninstall-protection",
+    "crowdstrike-falcon-spotlight-scanner-active",
+  ];
+  for (const ruleId of expectedRuleIds) {
+    await expect(testsTable.locator(`a[href="/tests?rule=${ruleId}"]`)).toHaveCount(1);
+  }
+
+  // (b1) Hosts: READ granted + degraded health from a secondary endpoint error (coverageReasons: ["source_unavailable"])
+  // + missing roster: top notice links to /connectors rather than claiming hosts could not be read completely.
+  state = completedConnection({
+    health: "degraded",
+    scopes: multiScopes({ "Alerts: READ": null }),
+    latestRun: {
+      ...completedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      failure: null,
+      assessment: {
+        ...completedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "unknown",
+        coverageReasons: ["source_unavailable"],
+        rosterSource: null,
+        rosterComplete: false,
+        inScope: 0,
+        covered: 0,
+        stale: 0,
+        unmatched: 0,
+        excluded: 0,
+        computers: [],
+        unmatchedComputers: [],
+        unmatchedHosts: [],
+      },
+    },
+  });
+  await page.reload();
+  const missingRosterNotice = pageMainStatuses(page).first();
+  await expect(missingRosterNotice.getByRole("link", { name: "Connectors" })).toHaveAttribute("href", "/connectors");
+  await expect(missingRosterNotice).not.toContainText(/hosts could not be read completely/i);
+  await expect(computersRegion).toContainText(/no device roster/i);
+  await expect(computersRegion).not.toContainText(/did not read.*hosts in full/i);
+
+  // (b2) Hosts: READ granted + degraded health + incomplete roster (coverageReasons: []):
+  // top notice links to /connectors and names the incomplete roster provider.
+  state = completedConnection({
+    health: "degraded",
+    scopes: multiScopes({ "Alerts: READ": null }),
+    latestRun: {
+      ...completedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      failure: null,
+      assessment: {
+        ...completedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "unknown",
+        coverageReasons: [],
+        rosterSource: "Microsoft Intune",
+        rosterComplete: false,
+        inScope: 0,
+        covered: 0,
+        stale: 0,
+        unmatched: 0,
+        excluded: 0,
+        computers: [],
+        unmatchedComputers: [],
+        unmatchedHosts: [],
+      },
+    },
+  });
+  await page.reload();
+  const incompleteRosterNotice = pageMainStatuses(page).first();
+  await expect(incompleteRosterNotice.getByRole("link", { name: "Connectors" })).toHaveAttribute("href", "/connectors");
+  await expect(incompleteRosterNotice).toContainText(/Microsoft Intune/i);
+  await expect(computersRegion).toContainText(/Microsoft Intune.*incomplete/i);
+});
