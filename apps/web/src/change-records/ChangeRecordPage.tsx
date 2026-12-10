@@ -790,21 +790,23 @@ export default function ChangeRecordPage({
             )}
           </Region>
 
-          <Region
-            title="Linked evidence"
-            meta={`${evidenceCount} ${evidenceCount === 1 ? "document" : "documents"}`}
-          >
-            {evidenceCount > 0 ? (
-              <EvidenceDocumentsTable documents={detail.evidenceDocuments} />
-            ) : (
-              <EmptyState
-                isCompact
-                headingLevel={3}
-                title="No evidence linked yet"
-                description="Attach evidence documents when recording implementation to document the before and after state."
-              />
-            )}
-          </Region>
+          {(record.implementedAt !== null || evidenceCount > 0) && (
+            <Region
+              title="Linked evidence"
+              meta={`${evidenceCount} ${evidenceCount === 1 ? "document" : "documents"}`}
+            >
+              {evidenceCount > 0 ? (
+                <EvidenceDocumentsTable documents={detail.evidenceDocuments} />
+              ) : (
+                <EmptyState
+                  isCompact
+                  headingLevel={3}
+                  title="No evidence linked"
+                  description="No evidence documents were attached when implementation was recorded."
+                />
+              )}
+            </Region>
+          )}
         </TabPanel>
       )}
 

@@ -569,7 +569,6 @@ export function ChangeRecordFormDrawer({
         />
         <TextInput
           label="Planned time (UTC)"
-          description="24-hour HH:MM."
           placeholder="09:00"
           isOptional
           value={values.plannedTime}
