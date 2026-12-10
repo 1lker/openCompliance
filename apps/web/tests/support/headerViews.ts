@@ -822,9 +822,9 @@ export const connections = {
       health: "not_configured", healthReason: null, healthCoverageReason: null, disconnected: false,
       schedule: null, nextRunAt: null, running: false,
       permissions: [
-        { permission: "View Organization (org.read)", purpose: "List accessible Snyk organizations via GET /orgs (or read a pinned organization via GET /orgs/{org_id}).", granted: null },
-        { permission: "View Projects (org.project.read)", purpose: "Read imported repository targets and active project scan timestamps.", granted: null },
-        { permission: "View Project history (org.project.snapshot.read)", purpose: "Read open project vulnerability issues and ignored triage records.", granted: null },
+        { permission: "View Organization (org.read)", purpose: "List accessible Snyk organizations or read the configured pinned organization.", granted: null },
+        { permission: "View Projects (org.project.read)", purpose: "List imported repository targets and active project scan timestamps.", granted: null },
+        { permission: "View Project history (org.project.snapshot.read)", purpose: "List open project vulnerability findings and Snyk ignore records.", granted: null },
       ],
       parameters: {
         scanWindowDays: null, slaScanWindowDays: null, criticalDays: null, highDays: null,
@@ -836,13 +836,13 @@ export const connections = {
       access: operator, configured: true, region: "SNYK-US-01",
       orgId: "11111111-2222-4333-8444-555555555501",
       scopeId: "SNYK-US-01:11111111-2222-4333-8444-555555555501",
-      credentialSource: "Enterprise Service Account API token file on the server (OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE)",
+      credentialSource: "Snyk Enterprise Service Account API token",
       health: "verified", healthReason: null, healthCoverageReason: null, disconnected: false,
       schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-10T09:00:00Z", running: false,
       permissions: [
-        { permission: "View Organization (org.read)", purpose: "List accessible Snyk organizations via GET /orgs (or read a pinned organization via GET /orgs/{org_id}).", granted: true },
-        { permission: "View Projects (org.project.read)", purpose: "Read imported repository targets and active project scan timestamps.", granted: true },
-        { permission: "View Project history (org.project.snapshot.read)", purpose: "Read open project vulnerability issues and ignored triage records.", granted: true },
+        { permission: "View Organization (org.read)", purpose: "List accessible Snyk organizations or read the configured pinned organization.", granted: true },
+        { permission: "View Projects (org.project.read)", purpose: "List imported repository targets and active project scan timestamps.", granted: true },
+        { permission: "View Project history (org.project.snapshot.read)", purpose: "List open project vulnerability findings and Snyk ignore records.", granted: true },
       ],
       parameters: {
         scanWindowDays: 7, slaScanWindowDays: 7, criticalDays: 14, highDays: 30,
@@ -874,6 +874,7 @@ export const connections = {
             webUrl: "https://github.com/northwind/payments-api", scmProvider: "github",
             targetIds: ["tgt-1"], orgIds: ["11111111-2222-4333-8444-555555555501"],
             activeProjects: 1, inactiveProjects: 0, lastScannedAt: "2026-12-09T08:00:00Z",
+            staleProjects: [],
             openCritical: 0, openHigh: 0, openMedium: 0, openLow: 0, ignoredCount: 0,
             standing: "monitored_recent", outcome: "passed",
             reason: "1 active Snyk project(s); latest scan was 0 day(s) ago (within 7 day window).",
@@ -881,7 +882,7 @@ export const connections = {
         },
         sla: {
           outcome: "passed",
-          reason: "All 1 in-scope repository(ies) have recent active Snyk scans and zero open, unignored critical or high findings exceed the remediation deadline.",
+          reason: "All 1 in-scope repository(ies) have recent active Snyk scans and zero open critical or high findings exceed the remediation deadline.",
           coverage: "complete", coverageReasons: [], missingParameters: [], scopeSource: "scm_connectors",
           inScopeRepositories: 1, monitoredRecentRepositories: 1,
           openCritical: 0, openHigh: 0, openMedium: 0, openLow: 0, openInfo: 0,

@@ -20,7 +20,6 @@ import {
   RegisterTable,
   Rows,
   TightStack,
-  TruncatedMachineValue,
 } from "../ui/layout";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
@@ -61,10 +60,10 @@ type FindingRow = {
   createdAt: string;
   ageDays: number | null;
   deadlineDays: number | null;
-  ignoreId: string | null;
   fixAvailable: boolean;
+  ignoredInSnyk: boolean;
   status: LifecycleState<"snyk_finding">;
-  ignored: boolean;
+  triageRecord: boolean;
 };
 
 const SEVERITY_ORDER: Record<string, number> = {
@@ -110,47 +109,39 @@ function formatProjectLabel(repository: string, projectName: string): string | n
   return trimmed;
 }
 
-function projectCountText(repo: SnykRepositoryStatus, listingUnavailable: boolean): string {
+function projectCountItems(repo: SnykRepositoryStatus, listingUnavailable: boolean): string[] {
   if (repo.activeProjects > 0) {
     const active = repo.activeProjects === 1 ? "1 active project" : `${repo.activeProjects} active projects`;
-    return repo.inactiveProjects > 0 ? `${active} · ${repo.inactiveProjects} inactive` : active;
+    return repo.inactiveProjects > 0 ? [active, `${repo.inactiveProjects} inactive`] : [active];
   }
   if (repo.inactiveProjects > 0) {
-    return repo.inactiveProjects === 1 ? "1 inactive project" : `${repo.inactiveProjects} inactive projects`;
+    return [repo.inactiveProjects === 1 ? "1 inactive project" : `${repo.inactiveProjects} inactive projects`];
   }
-  return listingUnavailable ? "Project status not available" : "No active projects";
+  return [listingUnavailable ? "Project status not available" : "No active projects"];
 }
 
-function narrowProjectCountText(repo: SnykRepositoryStatus, listingUnavailable: boolean): string {
-  if (repo.activeProjects > 0) {
-    return repo.activeProjects === 1 ? "1 active project" : `${repo.activeProjects} active projects`;
-  }
-  if (repo.inactiveProjects > 0) {
-    return repo.inactiveProjects === 1 ? "1 inactive project" : `${repo.inactiveProjects} inactive projects`;
-  }
-  return listingUnavailable ? "Project status not available" : "No active projects";
+function staleProjectsText(repo: SnykRepositoryStatus): string | null {
+  if (repo.standing !== "stale_scan" || repo.staleProjects.length === 0) return null;
+  const labels = repo.staleProjects
+    .map((name) => formatProjectLabel(repo.displayName, name) ?? name.trim())
+    .filter((label) => label.length > 0);
+  if (labels.length === 0) return null;
+  return `Stale: ${labels.join(", ")}`;
 }
 
-function repositoryFindingsText(repo: SnykRepositoryStatus): string | null {
+function repositoryFindingsItems(repo: SnykRepositoryStatus): string[] {
   const parts: string[] = [];
   if (repo.openCritical > 0) parts.push(`${repo.openCritical} critical`);
   if (repo.openHigh > 0) parts.push(`${repo.openHigh} high`);
   if (repo.openMedium > 0) parts.push(`${repo.openMedium} medium`);
   if (repo.openLow > 0) parts.push(`${repo.openLow} low`);
   if (repo.ignoredCount > 0) parts.push(`${repo.ignoredCount} ignored`);
-  return parts.length > 0 ? parts.join(" · ") : null;
+  return parts;
 }
 
-function narrowRepositoryFindingsText(repo: SnykRepositoryStatus, findingsUnavailable: boolean): string | null {
-  const highPriority = repo.openCritical + repo.openHigh;
-  if (highPriority > 0) {
-    if (repo.openCritical > 0 && repo.openHigh > 0) return `${highPriority} critical/high`;
-    return repo.openCritical > 0 ? `${repo.openCritical} critical` : `${repo.openHigh} high`;
-  }
-  const lower = repo.openMedium + repo.openLow;
-  if (lower > 0) return lower === 1 ? "1 medium/low" : `${lower} medium/low`;
-  if (repo.ignoredCount > 0) return `${repo.ignoredCount} ignored`;
-  return findingsUnavailable ? "Findings not available" : null;
+function repositoryFindingsText(repo: SnykRepositoryStatus): string | null {
+  const parts = repositoryFindingsItems(repo);
+  return parts.length > 0 ? parts.join(" · ") : null;
 }
 
 export function syncSummaryText(sync: VulnerabilityFeedSyncSummary): string {
@@ -164,16 +155,13 @@ export function syncSummaryText(sync: VulnerabilityFeedSyncSummary): string {
 
 /** Whether `scan_window_days` was unset during an assessment. */
 export function hasUnsetScanWindow(assessment: { missingParameters: readonly string[] }): boolean {
-  return assessment.missingParameters.includes("scan_window_days")
-    || assessment.missingParameters.includes("scanWindowDays");
+  return assessment.missingParameters.includes("scan_window_days");
 }
 
 /** Whether open critical/high findings could not be judged because a remediation deadline parameter is unset. */
 export function hasUnsetDeadlines(sla: SnykSlaAssessment): boolean {
   return sla.missingParameters.includes("critical_days")
     || sla.missingParameters.includes("high_days")
-    || sla.missingParameters.includes("criticalDays")
-    || sla.missingParameters.includes("highDays")
     || sla.openFindings.some((finding) => finding.deadlineDays === null);
 }
 
@@ -196,7 +184,7 @@ export function isRepositoriesUnreadable(monitored: SnykMonitoredAssessment | nu
  * Whether open findings collection could not establish a clean empty finding list
  * (e.g. when `/issues` lacked `org.project.snapshot.read` or hit a rate limit / pagination gap).
  */
-export function isFindingsUnreadable(sla: SnykSlaAssessment | null): boolean {
+function isFindingsUnreadable(sla: SnykSlaAssessment | null): boolean {
   if (sla === null) return false;
   if (sla.coverage === "unknown") return true;
   return !hasCompleteCollection(sla) && sla.openFindings.length === 0 && sla.ignoredIssues.length === 0;
@@ -300,7 +288,8 @@ function RepositoriesTable({
   );
   const lastScanCell = (item: SnykRepositoryStatus) => {
     if (item.lastScannedAt) return <DateText value={item.lastScannedAt} withTime />;
-    return <Text color="secondary">{isRowUnreadable(item) ? "Not available" : "Never"}</Text>;
+    if (isRowUnreadable(item)) return <Text color="secondary">Not available</Text>;
+    return <Text color="secondary">{item.activeProjects > 0 ? "Missing" : "Never"}</Text>;
   };
   const findingsCell = (item: SnykRepositoryStatus) => {
     const summary = repositoryFindingsText(item);
@@ -320,15 +309,26 @@ function RepositoriesTable({
         ? <>Scanned <DateText value={item.lastScannedAt} withTime /></>
         : rowUnreadable
           ? "Scan time not available"
-          : "Never scanned";
+          : item.activeProjects > 0
+            ? "Scan time missing"
+            : item.standing === "never_scanned"
+              ? null
+              : "No scan recorded";
+      const findingItems = repositoryFindingsItems(item);
+      const findingsPart = findingItems.length > 0
+        ? findingItems
+        : findingsUnavailable
+          ? ["Findings not available"]
+          : [];
       return (
         <TightStack>
           <MachineText><BreakAtSeparators value={item.displayName} /></MachineText>
           <InlineFacts
             items={[
-              narrowProjectCountText(item, rowUnreadable),
+              ...projectCountItems(item, rowUnreadable),
+              staleProjectsText(item),
               scanLabel,
-              narrowRepositoryFindingsText(item, findingsUnavailable),
+              ...findingsPart,
             ]}
           />
           {standingCell(item)}
@@ -345,7 +345,12 @@ function RepositoriesTable({
       renderCell: (item) => (
         <TightStack>
           <MachineText><BreakAtSeparators value={item.displayName} /></MachineText>
-          <Text type="supporting" color="secondary">{projectCountText(item, isRowUnreadable(item))}</Text>
+          <InlineFacts
+            items={[
+              ...projectCountItems(item, isRowUnreadable(item)),
+              staleProjectsText(item),
+            ]}
+          />
         </TightStack>
       ),
     },
@@ -383,18 +388,10 @@ export function SnykRepositoriesRegion({
   const unreadable = isRepositoriesUnreadable(monitored);
   const monitoredIncomplete = monitored !== null && !hasCompleteCollection(monitored);
   const overrideCount = parameters.inScopeRepositories.length;
-  const recentScansFact = monitored && !unreadable && monitored.inScopeRepositories > 0
-    ? hasUnsetScanWindow(monitored)
-      ? "Scan window not set"
-      : monitoredIncomplete && monitored.monitoredRecent === 0 && monitored.notDecided === monitored.inScopeRepositories
-        ? "Not evaluated"
-        : `${monitored.monitoredRecent} of ${monitored.inScopeRepositories}`
-    : null;
 
   return (
     <Region
       title="Scanned repositories"
-      description="In-scope repositories checked for an active Snyk project scanned within the freshness window."
       actions={<Link href={testRecordHref(MONITORED_RULE_ID, "settings")} hasUnderline>Monitoring settings</Link>}
     >
       {!hasRun && (
@@ -416,11 +413,6 @@ export function SnykRepositoriesRegion({
               ? `${overrideCount} configured`
               : "Automatic"}
         </MetadataListItem>
-        {recentScansFact !== null && (
-          <MetadataListItem label="Recent scans">
-            {recentScansFact}
-          </MetadataListItem>
-        )}
         {monitored && !unreadable && monitored.neverScanned > 0 && (
           <MetadataListItem label="Never scanned">
             {String(monitored.neverScanned)}
@@ -432,6 +424,12 @@ export function SnykRepositoriesRegion({
           </MetadataListItem>
         )}
       </Facts>
+
+      {hasRun && monitored === null && (
+        <Text as="p" color="secondary">
+          No repository data was read in the latest run. Resolve the connection error above and run again.
+        </Text>
+      )}
 
       {monitored && (
         unreadable ? (
@@ -468,7 +466,7 @@ function buildFindingRows(openFindings: readonly SnykFindingSummary[], ignoredIs
       if (a.ageDays !== b.ageDays) return b.ageDays - a.ageDays;
       return a.title.localeCompare(b.title);
     })
-    .map((item) => ({
+    .map((item): FindingRow => ({
       rowKey: `open:${item.orgId}:${item.id}`,
       title: item.title,
       severity: item.severity,
@@ -477,10 +475,10 @@ function buildFindingRows(openFindings: readonly SnykFindingSummary[], ignoredIs
       createdAt: item.createdAt,
       ageDays: item.ageDays,
       deadlineDays: item.deadlineDays,
-      ignoreId: null,
       fixAvailable: item.fixAvailable,
+      ignoredInSnyk: item.ignoredInSnyk,
       status: item.overdue ? "overdue" : item.deadlineDays === null ? "deadline_unset" : "within_deadline",
-      ignored: false,
+      triageRecord: false,
     }));
 
   const ignoredRows: FindingRow[] = [...ignoredIssues]
@@ -489,7 +487,7 @@ function buildFindingRows(openFindings: readonly SnykFindingSummary[], ignoredIs
       if (sevDiff !== 0) return sevDiff;
       return a.title.localeCompare(b.title);
     })
-    .map((item) => ({
+    .map((item): FindingRow => ({
       rowKey: `ignored:${item.orgId}:${item.id}`,
       title: item.title,
       severity: item.severity,
@@ -498,10 +496,10 @@ function buildFindingRows(openFindings: readonly SnykFindingSummary[], ignoredIs
       createdAt: item.createdAt,
       ageDays: null,
       deadlineDays: null,
-      ignoreId: item.ignoreId,
       fixAvailable: false,
-      status: "ignored",
-      ignored: true,
+      ignoredInSnyk: true,
+      status: item.disposition ?? "ignored",
+      triageRecord: true,
     }));
 
   return [...openRows, ...ignoredRows];
@@ -511,15 +509,12 @@ function FindingsTable({ rows }: { rows: readonly FindingRow[] }) {
   const statusCell = (row: FindingRow) => <LifecycleText kind="snyk_finding" state={row.status} />;
 
   const timelineCell = (row: FindingRow) => {
-    if (row.ignored) {
+    if (row.triageRecord) {
       return (
         <TightStack>
           <Text>Opened <DateText value={row.createdAt} /></Text>
-          {row.ignoreId && (
-            <InlineRow>
-              <Text type="supporting" color="secondary">Ignore</Text>
-              <TruncatedMachineValue value={row.ignoreId} />
-            </InlineRow>
+          {row.status !== "ignored" && (
+            <Text type="supporting" color="secondary">Ignored in Snyk</Text>
           )}
         </TightStack>
       );
@@ -531,6 +526,7 @@ function FindingsTable({ rows }: { rows: readonly FindingRow[] }) {
           items={[
             row.deadlineDays !== null ? `${daysText(row.deadlineDays)} deadline` : "Deadline not set",
             row.fixAvailable ? "Fix available" : null,
+            row.ignoredInSnyk ? "Ignored in Snyk" : null,
           ]}
         />
       </TightStack>
@@ -545,10 +541,20 @@ function FindingsTable({ rows }: { rows: readonly FindingRow[] }) {
       <TightStack>
         <Text weight="semibold">{row.title}</Text>
         <InlineFacts
-          items={[
+          items={row.triageRecord ? [
             severityLabel(row.severity),
             <MachineText type="supporting" color="secondary"><BreakAtSeparators value={row.repository} /></MachineText>,
-            row.ignored ? <>Opened <DateText value={row.createdAt} /></> : `${daysText(row.ageDays)} open`,
+            row.projectLabel,
+            <>Opened <DateText value={row.createdAt} /></>,
+            row.status !== "ignored" ? "Ignored in Snyk" : null,
+          ] : [
+            severityLabel(row.severity),
+            <MachineText type="supporting" color="secondary"><BreakAtSeparators value={row.repository} /></MachineText>,
+            row.projectLabel,
+            `${daysText(row.ageDays)} open`,
+            row.deadlineDays !== null ? `${daysText(row.deadlineDays)} deadline` : null,
+            row.fixAvailable ? "Fix available" : null,
+            row.ignoredInSnyk ? "Ignored in Snyk" : null,
           ]}
         />
         {statusCell(row)}
@@ -641,7 +647,6 @@ export function SnykFindingsRegion({
   return (
     <Region
       title="Findings and triage"
-      description="Open critical and high findings against remediation deadlines, and ignored issues recorded in the triage trail."
       actions={(
         <>
           <Link href={testRecordHref(SLA_RULE_ID, "settings")} hasUnderline>Deadline settings</Link>
@@ -687,6 +692,12 @@ export function SnykFindingsRegion({
         </Text>
       )}
 
+      {hasRun && sla === null && (
+        <Text as="p" color="secondary">
+          No finding data was read in the latest run. Resolve the connection error above and run again.
+        </Text>
+      )}
+
       {sla && (
         unreadable ? (
           <Text as="p" color="secondary">
@@ -719,23 +730,40 @@ export function SnykFindingsRegion({
   );
 }
 
-const ACCESS_DESCRIPTION_SETUP =
-  "Requires a Snyk Enterprise plan. Create a Group service account with Group Viewer or an organization service account with a custom read-only role granting only the three permissions below. Never assign Organization Collaborator or any write permission.";
+const ACCESS_DESCRIPTION = "Read-only Snyk Enterprise permissions checked on each run.";
 
-const ACCESS_DESCRIPTION_CONNECTED =
-  "The read-only Snyk Enterprise permissions this Service Account token needs, and whether the latest run held each one. Use Group Viewer or a custom read-only organization role; never assign Organization Collaborator.";
+function splitPermissionLabel(permission: string): { name: string; code: string | null } {
+  const trimmed = permission.trim();
+  const match = /^(.*\S)\s+\(([^()]+)\)$/.exec(trimmed);
+  if (!match) return { name: trimmed, code: null };
+  return { name: match[1]!, code: match[2]! };
+}
+
+function renderPermissionLabel(permission: string) {
+  const { name, code } = splitPermissionLabel(permission);
+  if (!code) {
+    return /\s/.test(name)
+      ? <Text as="span">{name}</Text>
+      : <MachineText as="span"><BreakAtSeparators value={name} /></MachineText>;
+  }
+  return (
+    <InlineRow as="span">
+      <Text as="span">{name}</Text>
+      <MachineText as="span" color="secondary"><BreakAtSeparators value={code} /></MachineText>
+    </InlineRow>
+  );
+}
 
 /** Narrow read-only Snyk permissions and whether the latest run held each one. */
-export function SnykAccessRegion({ permissions, configured }: {
+export function SnykAccessRegion({ permissions }: {
   permissions: readonly SnykPermission[];
-  configured: boolean;
 }) {
   const narrow = useIsNarrow();
   return (
     <Region
       title="Access"
       meta={permissions.length === 1 ? "1 permission" : `${permissions.length} permissions`}
-      description={configured ? ACCESS_DESCRIPTION_CONNECTED : ACCESS_DESCRIPTION_SETUP}
+      description={ACCESS_DESCRIPTION}
     >
       <Rows kind="settings" aria-label="Snyk permissions">
         {permissions.map((item) => {
@@ -748,7 +776,7 @@ export function SnykAccessRegion({ permissions, configured }: {
           return (
             <ListItem
               key={item.permission}
-              label={<MachineText>{item.permission}</MachineText>}
+              label={renderPermissionLabel(item.permission)}
               description={(
                 <TightStack>
                   <Text color="secondary">{item.purpose}</Text>

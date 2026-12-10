@@ -22,7 +22,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
 import { snykConnectionKeys, snykConnectionQuery } from "./queries";
-import SnykNotice, { parameterLabel, type RefreshFailure } from "./SnykNotice";
+import SnykNotice, { hasObservedOrgData, parameterLabel, type RefreshFailure } from "./SnykNotice";
 import {
   hasUnsetDeadlines,
   hasUnsetScanWindow,
@@ -84,7 +84,7 @@ function orgScopeText(connection: Connection): string | null {
 
 function testSummaryText(ruleId: string, connection: Connection): string | null {
   const run = connection.latestRun;
-  if (!run || run.failure) return null;
+  if (!run || (run.failure && !hasObservedOrgData(run))) return null;
   if (ruleId === MONITORED_RULE_ID) {
     if (isRepositoriesUnreadable(run.monitored)) return null;
     if (run.monitored.inScopeRepositories === 0) return "No repositories in scope";
@@ -346,11 +346,8 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
           capability="Snyk"
           labelledBy={headingId}
           access={access}
-          consequence="Repository scan coverage and critical or high remediation deadline checks cannot run until the server administrator connects a Snyk Enterprise Service Account API token."
+          consequence="Repository scan coverage and critical or high remediation deadline checks cannot run until Snyk is set up."
         />
-        {connection.permissions.length > 0 && (
-          <SnykAccessRegion permissions={connection.permissions} configured={false} />
-        )}
       </Page>
     );
   }
@@ -409,9 +406,9 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
   );
 
   const run = connection.latestRun;
-  const completedRun = run && !run.failure ? run : null;
-  const vulnerabilitySync = completedRun?.vulnerabilitySync ?? null;
-  const findingsIncomplete = completedRun !== null && !hasCompleteCollection(completedRun.sla);
+  const observedRun = run && (!run.failure || hasObservedOrgData(run)) ? run : null;
+  const vulnerabilitySync = observedRun?.vulnerabilitySync ?? null;
+  const findingsIncomplete = observedRun !== null && !hasCompleteCollection(observedRun.sla);
   const orgScope = orgScopeText(connection);
 
   const refreshFailure: RefreshFailure | null = query.isRefetchError
@@ -497,14 +494,13 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
       <Region
         title="Tests"
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
-        description="Every test that runs on Snyk. Open a test to inspect its history or settings."
       >
         <SnykTestsTable rows={testRows} running={running} />
       </Region>
 
       <SnykRepositoriesRegion
         parameters={connection.parameters}
-        monitored={completedRun?.monitored ?? null}
+        monitored={observedRun?.monitored ?? null}
         findingsIncomplete={findingsIncomplete}
         hasRun={run !== null}
         disconnected={disconnected}
@@ -512,12 +508,12 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
 
       <SnykFindingsRegion
         parameters={connection.parameters}
-        sla={completedRun?.sla ?? null}
+        sla={observedRun?.sla ?? null}
         hasRun={run !== null}
         disconnected={disconnected}
       />
 
-      <SnykAccessRegion permissions={connection.permissions} configured />
+      <SnykAccessRegion permissions={connection.permissions} />
     </Page>
   );
 }

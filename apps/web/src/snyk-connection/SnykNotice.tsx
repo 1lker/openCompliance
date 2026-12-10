@@ -9,6 +9,7 @@ import {
   MONITORED_RULE_ID,
   SLA_RULE_ID,
   type SnykConnection,
+  type SnykRun,
   type SnykRunFailure,
 } from "./transport";
 
@@ -19,16 +20,21 @@ export type RefreshFailure = {
 
 const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
 
+/** Whether a run collected any Snyk organization, repository, finding, or register-sync data before failing. */
+export function hasObservedOrgData(run: SnykRun): boolean {
+  return run.orgs.length > 0
+    || run.monitored.repositories.length > 0
+    || run.sla.openFindings.length > 0
+    || run.sla.ignoredIssues.length > 0
+    || run.vulnerabilitySync !== null;
+}
+
 /** Parameter labels matching `apps/api/crates/snyk/src/snyk/rules.rs`. */
-export const PARAMETER_NAMES: Record<string, string> = {
+const PARAMETER_NAMES: Record<string, string> = {
   scan_window_days: "Scan freshness window",
-  scanWindowDays: "Scan freshness window",
   critical_days: "Days to fix a critical finding",
-  criticalDays: "Days to fix a critical finding",
   high_days: "Days to fix a high finding",
-  highDays: "Days to fix a high finding",
   in_scope_repositories: "In-scope repositories",
-  inScopeRepositories: "In-scope repositories",
 };
 
 export function parameterLabel(name: string): string {
@@ -38,9 +44,9 @@ export function parameterLabel(name: string): string {
 const FAILURES: Record<SnykRunFailure, { status: "error" | "warning"; title: string; description: string }> = {
   secret_unreadable: {
     status: "error",
-    title: "The Snyk API token file could not be read",
+    title: "The Snyk API token could not be read",
     description:
-      "Nothing was read from Snyk. Have the server administrator verify that the Snyk Enterprise Service Account API token file is mounted and readable, then run again.",
+      "Nothing was read from Snyk. Have the server administrator check the Snyk API token setup, then run again.",
   },
   token_refused: {
     status: "error",
@@ -136,12 +142,17 @@ export default function SnykNotice({ connection, refreshFailure }: {
   const run = connection.latestRun;
   if (run?.failure) {
     const notice = FAILURES[run.failure];
+    const description = hasObservedOrgData(run)
+      ? run.failure === "token_refused"
+        ? "Snyk refused the API token partway through collection. Data read before the refusal is shown below."
+        : "Collection stopped partway through. Data read before the interruption is shown below."
+      : notice.description;
     return (
       <Banner
         status={notice.status}
         role={notice.status === "error" ? "alert" : "status"}
         title={notice.title}
-        description={notice.description}
+        description={description}
       />
     );
   }
@@ -166,7 +177,7 @@ export default function SnykNotice({ connection, refreshFailure }: {
         status="warning"
         role="status"
         title="Snyk refused a read permission"
-        description={`Grant ${listFormat.format(missingPermissions)} using Group Viewer or a custom read-only organization role (never Organization Collaborator), then run again.`}
+        description={`Grant ${listFormat.format(missingPermissions)} to the Snyk Service Account, then run again.`}
       />
     );
   }

@@ -21,18 +21,17 @@ export type SnykParametersView = components["schemas"]["SnykParametersView"];
 export type SnykMonitoredAssessment = components["schemas"]["SnykMonitoredAssessment"];
 export type SnykSlaAssessment = components["schemas"]["SnykSlaAssessment"];
 export type SnykRepositoryStatus = components["schemas"]["SnykRepositoryStatus"];
-export type SnykRepositoryStanding = components["schemas"]["SnykRepositoryStanding"];
 export type SnykFindingSummary = components["schemas"]["SnykFindingSummary"];
 export type SnykIgnoredIssue = components["schemas"]["SnykIgnoredIssue"];
 export type SnykOrgSummary = components["schemas"]["SnykOrgSummary"];
 export type SnykTestSummary = components["schemas"]["SnykTestSummary"];
-export type SnykRegion = components["schemas"]["SnykRegion"];
 export type SnykRunFailure = components["schemas"]["SnykRunFailure"];
 export type SnykScopeSource = components["schemas"]["SnykScopeSource"];
 export type SnykOutcome = components["schemas"]["SnykOutcome"];
 export type SnykOperatorRequest = components["schemas"]["SnykOperatorRequest"];
 export type SnykScheduleRequest = components["schemas"]["SnykScheduleRequest"];
 export type VulnerabilityFeedSyncSummary = components["schemas"]["VulnerabilityFeedSyncSummary"];
+type SnykVulnerabilityDisposition = components["schemas"]["SnykVulnerabilityDisposition"];
 
 export const SNYK_PATH = "/api/connectors/snyk";
 export const MONITORED_RULE_ID = "snyk.repositories-monitored";
@@ -45,6 +44,11 @@ const failures = new Set<string>(["secret_unreadable", "token_refused", "org_not
 const coverages = new Set<string>(["complete", "partial", "unknown"]);
 const scopeSources = new Set<string>(["parameter", "scm_connectors", "snyk_targets"]);
 const repositoryStandings = new Set<string>(["monitored_recent", "never_scanned", "stale_scan", "not_decided"]);
+const dispositions = new Set<string>(["accepted", "false_positive"]);
+
+function isNullableDisposition(value: unknown): value is SnykVulnerabilityDisposition | null {
+  return value === null || (typeof value === "string" && dispositions.has(value));
+}
 
 function isOutcome(value: unknown): value is SnykOutcome {
   return typeof value === "string" && outcomes.has(value);
@@ -121,6 +125,7 @@ function isRepositoryStatus(value: unknown): value is SnykRepositoryStatus {
     && isNonNegativeSafeInteger(value.activeProjects)
     && isNonNegativeSafeInteger(value.inactiveProjects)
     && isNullableTimestamp(value.lastScannedAt)
+    && isStringArray(value.staleProjects)
     && isNonNegativeSafeInteger(value.openCritical)
     && isNonNegativeSafeInteger(value.openHigh)
     && isNonNegativeSafeInteger(value.openMedium)
@@ -161,6 +166,8 @@ function isFindingSummary(value: unknown): value is SnykFindingSummary {
     && isNullablePositiveDays(value.deadlineDays)
     && typeof value.overdue === "boolean"
     && typeof value.fixAvailable === "boolean"
+    && typeof value.ignoredInSnyk === "boolean"
+    && isNullableString(value.ignoreId)
     && isStringArray(value.problemIds);
 }
 
@@ -174,6 +181,7 @@ function isIgnoredIssue(value: unknown): value is SnykIgnoredIssue {
     && typeof value.repository === "string"
     && typeof value.projectName === "string"
     && isNullableString(value.ignoreId)
+    && isNullableDisposition(value.disposition)
     && isTimestamp(value.createdAt)
     && isNullableTimestamp(value.updatedAt);
 }

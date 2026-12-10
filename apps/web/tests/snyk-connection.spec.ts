@@ -24,17 +24,17 @@ const orgId = "11111111-2222-3333-4444-555555555555";
 const defaultPermissions: SnykConnection["permissions"] = [
   {
     permission: "View Organization (org.read)",
-    purpose: "List accessible Snyk organizations via GET /orgs. Granted by Group Viewer or a custom read-only org role; never use Organization Collaborator.",
+    purpose: "List accessible Snyk organizations or read the configured pinned organization.",
     granted: true,
   },
   {
     permission: "View Projects (org.project.read)",
-    purpose: "Read imported repository targets and active project scan timestamps.",
+    purpose: "List imported repository targets and active project scan timestamps.",
     granted: true,
   },
   {
     permission: "View Project history (org.project.snapshot.read)",
-    purpose: "Read open project vulnerability issues and ignored triage records alongside org.read and org.project.read.",
+    purpose: "List open project vulnerability findings and Snyk ignore records.",
     granted: true,
   },
 ];
@@ -48,16 +48,17 @@ const repositoriesFixture: SnykRepositoryStatus[] = [
     orgIds: [orgId],
     targetIds: ["tgt-payments"],
     activeProjects: 2,
-    inactiveProjects: 0,
+    inactiveProjects: 1,
     lastScannedAt: "2026-12-09T08:00:00Z",
-    openCritical: 1,
+    staleProjects: [],
+    openCritical: 2,
     openHigh: 1,
     openMedium: 2,
-    openLow: 0,
-    ignoredCount: 1,
+    openLow: 1,
+    ignoredCount: 3,
     standing: "monitored_recent",
     outcome: "passed",
-    reason: "Active Snyk project scanned within scan window.",
+    reason: "Every active Snyk project scanned within scan window.",
   },
   {
     canonicalKey: "northwind/ledger-worker",
@@ -69,6 +70,7 @@ const repositoriesFixture: SnykRepositoryStatus[] = [
     activeProjects: 0,
     inactiveProjects: 0,
     lastScannedAt: null,
+    staleProjects: [],
     openCritical: 0,
     openHigh: 0,
     openMedium: 0,
@@ -85,9 +87,10 @@ const repositoriesFixture: SnykRepositoryStatus[] = [
     scmProvider: "github",
     orgIds: [orgId],
     targetIds: ["tgt-checkout"],
-    activeProjects: 1,
+    activeProjects: 2,
     inactiveProjects: 0,
-    lastScannedAt: "2026-11-15T08:00:00Z",
+    lastScannedAt: null,
+    staleProjects: ["northwind/checkout-web:worker/requirements.txt"],
     openCritical: 0,
     openHigh: 0,
     openMedium: 0,
@@ -95,7 +98,7 @@ const repositoriesFixture: SnykRepositoryStatus[] = [
     ignoredCount: 0,
     standing: "stale_scan",
     outcome: "insufficient_evidence",
-    reason: "Latest scan is older than the scan freshness window.",
+    reason: "Active project worker/requirements.txt has no scan timestamp.",
   },
 ];
 
@@ -113,10 +116,29 @@ const openFindingsFixture: SnykFindingSummary[] = [
     deadlineDays: 7,
     overdue: true,
     fixAvailable: true,
+    ignoredInSnyk: false,
+    ignoreId: null,
     problemIds: ["CVE-2026-10001"],
   },
   {
-    id: "iss-high-02",
+    id: "iss-crit-ign-02",
+    key: "SNYK-JS-SQLBUILDER-9004",
+    title: "SQL injection in legacy query builder",
+    severity: "critical",
+    orgId,
+    repository: "northwind/payments-api",
+    projectName: "northwind/payments-api:api/package.json",
+    createdAt: "2026-11-25T09:00:00Z",
+    ageDays: 14,
+    deadlineDays: 7,
+    overdue: true,
+    fixAvailable: false,
+    ignoredInSnyk: true,
+    ignoreId: "ign-99990000-1111-2222-3333-444455556666",
+    problemIds: ["CVE-2026-10004"],
+  },
+  {
+    id: "iss-high-03",
     key: "SNYK-JS-UNDICI-9002",
     title: "Request smuggling in undici HTTP client",
     severity: "high",
@@ -128,13 +150,15 @@ const openFindingsFixture: SnykFindingSummary[] = [
     deadlineDays: 14,
     overdue: false,
     fixAvailable: true,
+    ignoredInSnyk: false,
+    ignoreId: null,
     problemIds: ["CVE-2026-10002"],
   },
 ];
 
 const ignoredIssuesFixture: SnykIgnoredIssue[] = [
   {
-    id: "iss-ign-03",
+    id: "iss-acc-04",
     key: "SNYK-JS-LODASH-9003",
     title: "Prototype pollution in build-time template helper",
     severity: "critical",
@@ -142,8 +166,22 @@ const ignoredIssuesFixture: SnykIgnoredIssue[] = [
     repository: "northwind/payments-api",
     projectName: "northwind/payments-api:package.json",
     ignoreId: "ign-88442211-aabb-ccdd-eeff-001122334455",
+    disposition: "accepted",
     createdAt: "2026-11-01T09:00:00Z",
     updatedAt: "2026-11-02T09:00:00Z",
+  },
+  {
+    id: "iss-med-05",
+    key: "SNYK-JS-MINIMIST-9005",
+    title: "ReDoS in CLI option parser",
+    severity: "medium",
+    orgId,
+    repository: "northwind/payments-api",
+    projectName: "northwind/payments-api:cli/package.json",
+    ignoreId: "ign-77331100-aabb-ccdd-eeff-001122334455",
+    disposition: null,
+    createdAt: "2026-11-05T09:00:00Z",
+    updatedAt: "2026-11-06T09:00:00Z",
   },
 ];
 
@@ -194,22 +232,22 @@ function makeRun(overrides: Partial<SnykRun> = {}): SnykRun {
     },
     sla: {
       outcome: "failed",
-      reason: "1 open critical finding exceeds the remediation deadline.",
+      reason: "2 open critical findings exceed the remediation deadline.",
       coverage: "complete",
       coverageReasons: [],
       missingParameters: [],
       scopeSource: "scm_connectors",
       inScopeRepositories: 3,
       monitoredRecentRepositories: 1,
-      openCritical: 1,
+      openCritical: 2,
       openHigh: 1,
       openMedium: 2,
-      openLow: 0,
+      openLow: 1,
       openInfo: 0,
-      overdueCritical: 1,
+      overdueCritical: 2,
       overdueHigh: 0,
-      ignoredCount: 1,
-      ignoredCritical: 1,
+      ignoredCount: 3,
+      ignoredCritical: 2,
       ignoredHigh: 0,
       orphanIssueCount: 0,
       openFindings: openFindingsFixture,
@@ -234,7 +272,7 @@ function makeConnection(overrides: Partial<SnykConnection> = {}): SnykConnection
     region: "SNYK-US-01",
     orgId,
     scopeId: `SNYK-US-01:${orgId}`,
-    credentialSource: "Enterprise Service Account API token file on the server (OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE)",
+    credentialSource: "Snyk Enterprise Service Account API token",
     health: "verified",
     healthReason: null,
     healthCoverageReason: null,
@@ -266,7 +304,7 @@ async function openActionsMenu(page: Page) {
   await page.getByRole("button", { name: "Snyk connection actions" }).click();
 }
 
-test("shows not-set-up guidance with narrow read-only permissions and without env vars or HTTP status codes", async ({ page }) => {
+test("shows not-set-up guidance without Access region, env vars, or HTTP status codes", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(connectionPath, (route) => route.fulfill({
     json: makeConnection({
@@ -295,22 +333,16 @@ test("shows not-set-up guidance with narrow read-only permissions and without en
   const group = page.getByRole("group", { name: "Snyk", exact: true });
   await expectNotSetUp(group, { isOperator: true });
   await expect(page.getByRole("button", { name: /Run (now|again)/ })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Access" })).toHaveCount(0);
   await expect(page.getByText(/OPEN_COMPLIANCE_SNYK_/)).toHaveCount(0);
   await expect(page.getByText(/HTTP (401|403|404)/i)).toHaveCount(0);
-
-  const access = page.getByRole("region", { name: "Access" });
-  await expect(access).toContainText("View Organization (org.read)");
-  await expect(access).toContainText("View Projects (org.project.read)");
-  await expect(access).toContainText("View Project history (org.project.snapshot.read)");
-  await expect(access).toContainText(/Enterprise/i);
-  await expect(access).toContainText(/Group Viewer/i);
 
   const results = await scanAccessibility(page, (axe) =>
     axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
   expect(results.violations.map(({ id }) => id)).toEqual([]);
 });
 
-test("renders connected facts, test links, scanned repositories, overdue findings, ignored triage trail, and vulnerabilities link", async ({ page }) => {
+test("renders connected facts, test links, scanned repositories with stale projects, SLA-counted Snyk ignores, dispositions, and clean Access permissions", async ({ page }) => {
   await mockSession(page, operator);
   await setAppearance(page, "light");
   await page.route(connectionPath, (route) => route.fulfill({ json: makeConnection() }));
@@ -335,41 +367,98 @@ test("renders connected facts, test links, scanned repositories, overdue finding
   await expect(repoTable.getByRole("row")).toHaveCount(4);
   await expect(repoTable).toContainText("northwind/payments-api");
   await expect(repoTable).toContainText("Monitored");
-  await expect(repoTable).toContainText("northwind/ledger-worker");
-  await expect(repoTable).toContainText("Never scanned");
-  await expect(repoTable).toContainText("northwind/checkout-web");
-  await expect(repoTable).toContainText("Scan stale");
+  const neverScannedRow = repoTable.getByRole("row").filter({ hasText: "northwind/ledger-worker" });
+  await expect(neverScannedRow.locator('[data-status-form="attention"]')).toContainText("Never scanned");
+  await expect(neverScannedRow).toContainText("Never");
+  const staleRow = repoTable.getByRole("row").filter({ hasText: "northwind/checkout-web" });
+  await expect(staleRow.locator('[data-status-form="attention"]')).toContainText("Scan stale");
+  await expect(staleRow).toContainText("worker/requirements.txt");
+  await expect(staleRow).toContainText("Missing");
 
   const findingsRegion = page.getByRole("region", { name: "Findings and triage" });
   await expect(findingsRegion.locator('a[href="/vulnerabilities"]')).toBeVisible();
   await expect(findingsRegion.locator('a[href="/tests?rule=snyk.critical-high-within-sla&tab=settings"]')).toBeVisible();
   const findingsTable = findingsRegion.getByRole("table", { name: "Snyk findings and triage" });
-  await expect(findingsTable.getByRole("row")).toHaveCount(4);
-  await expect(findingsTable).toContainText("Signature verification bypass in fast-jwt");
-  await expect(findingsTable).toContainText("package.json");
-  await expect(findingsTable).not.toContainText("northwind/payments-api:package.json");
-  await expect(findingsTable).toContainText("Past deadline");
+  await expect(findingsTable.getByRole("row")).toHaveCount(6);
+  const overdueRow = findingsTable.getByRole("row").filter({ hasText: "Signature verification bypass in fast-jwt" });
+  await expect(overdueRow).toContainText("package.json");
+  await expect(overdueRow).not.toContainText("northwind/payments-api:package.json");
+  await expect(overdueRow.locator('[data-status-form="attention"]')).toContainText("Past deadline");
+
+  // Snyk-ignored undisposed critical finding still counts toward SLA and surfaces "Ignored in Snyk" without raw UUID.
+  const snykIgnoredSlaRow = findingsTable.getByRole("row").filter({ hasText: "SQL injection in legacy query builder" });
+  await expect(snykIgnoredSlaRow.locator('[data-status-form="attention"]')).toContainText("Past deadline");
+  await expect(snykIgnoredSlaRow).toContainText("Ignored in Snyk");
+  await expect(snykIgnoredSlaRow).not.toContainText("ign-99990000");
+
   await expect(findingsTable).toContainText("Request smuggling in undici HTTP client");
   await expect(findingsTable).toContainText("Within deadline");
-  await expect(findingsTable).toContainText("Prototype pollution in build-time template helper");
-  await expect(findingsTable).toContainText("Ignored in Snyk");
+
+  // Disposed finding shows Open Compliance disposition ("Accepted") with no raw ignoreId UUID.
+  const acceptedRow = findingsTable.getByRole("row").filter({ hasText: "Prototype pollution in build-time template helper" });
+  await expect(acceptedRow.locator('[data-status-form="done"]')).toContainText("Accepted");
+  await expect(acceptedRow).not.toContainText("ign-88442211");
+
+  // Lower-severity ignored issue shows plain "Ignored in Snyk" with no raw ignoreId UUID.
+  const medIgnoredRow = findingsTable.getByRole("row").filter({ hasText: "ReDoS in CLI option parser" });
+  await expect(medIgnoredRow.locator('[data-status-form="plain"]')).toContainText("Ignored in Snyk");
+  await expect(medIgnoredRow).not.toContainText("ign-77331100");
 
   const accessRegion = page.getByRole("region", { name: "Access" });
-  await expect(accessRegion.getByRole("list", { name: "Snyk permissions" }).getByRole("listitem")).toHaveCount(3);
+  const permItems = accessRegion.getByRole("list", { name: "Snyk permissions" }).getByRole("listitem");
+  await expect(permItems).toHaveCount(3);
+  await expect(permItems.first().locator(".oc-machine-text")).toHaveText("org.read");
+  await expect(permItems.first()).toContainText("View Organization");
+  await expect(accessRegion).not.toContainText("GET /orgs");
 
   const results = await scanAccessibility(page, (axe) =>
     axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
   expect(results.violations.map(({ id }) => id)).toEqual([]);
 });
 
-test("displays plain-English notices for token refusal, missing permission, rate limit, and unset settings", async ({ page }) => {
+test("displays plain-English notices, partial-failure data, failed-run empty states, and unset settings links", async ({ page }) => {
   await mockSession(page, operator);
 
-  // Refused token (wrong region or revoked).
+  const emptyFailedRun = (failure: SnykRun["failure"]): SnykRun => makeRun({
+    outcome: "insufficient_evidence",
+    complete: false,
+    failure,
+    orgs: [],
+    monitored: {
+      ...makeRun().monitored,
+      outcome: "insufficient_evidence",
+      coverage: "unknown",
+      coverageReasons: ["source_unavailable"],
+      inScopeRepositories: 0,
+      monitoredRecent: 0,
+      neverScanned: 0,
+      staleScan: 0,
+      notDecided: 0,
+      repositories: [],
+    },
+    sla: {
+      ...makeRun().sla,
+      outcome: "insufficient_evidence",
+      coverage: "unknown",
+      coverageReasons: ["source_unavailable"],
+      inScopeRepositories: 0,
+      monitoredRecentRepositories: 0,
+      openCritical: 0,
+      openHigh: 0,
+      overdueCritical: 0,
+      overdueHigh: 0,
+      ignoredCount: 0,
+      openFindings: [],
+      ignoredIssues: [],
+    },
+    vulnerabilitySync: null,
+  });
+
+  // Page-1 token refusal: alert banner, zero raw codes, failed-run empty states in both tables.
   let state = makeConnection({
     health: "revoked",
     healthReason: "Snyk refused the token (HTTP 401).",
-    latestRun: makeRun({ outcome: "insufficient_evidence", complete: false, failure: "token_refused" }),
+    latestRun: emptyFailedRun("token_refused"),
   });
   await page.route(connectionPath, (route) => route.fulfill({ json: state }));
 
@@ -378,6 +467,93 @@ test("displays plain-English notices for token refusal, missing permission, rate
   await expect(page.getByText(/OPEN_COMPLIANCE_SNYK_/)).toHaveCount(0);
   await expect(page.getByText(/HTTP 401/i)).toHaveCount(0);
   await expect(page.getByText("token_refused")).toHaveCount(0);
+  const reposRegion = page.getByRole("region", { name: "Scanned repositories" });
+  const findingsRegion = page.getByRole("region", { name: "Findings and triage" });
+  await expect(reposRegion.getByRole("table")).toHaveCount(0);
+  await expect(reposRegion).toContainText(/No repository data was read/i);
+  await expect(findingsRegion.getByRole("table")).toHaveCount(0);
+  await expect(findingsRegion).toContainText(/No finding data was read/i);
+
+  // Mid-run token_refused after Org 1 succeeded: preserves Org 1 repos, overdue findings, sync count, and SLA summary.
+  state = makeConnection({
+    health: "revoked",
+    healthReason: "Snyk refused the token on a second organization.",
+    latestRun: makeRun({
+      outcome: "failed",
+      complete: false,
+      failure: "token_refused",
+      monitored: {
+        ...makeRun().monitored,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["source_unavailable"],
+        inScopeRepositories: 1,
+        monitoredRecent: 1,
+        neverScanned: 0,
+        staleScan: 0,
+        notDecided: 0,
+        repositories: [repositoriesFixture[0]!],
+      },
+      sla: {
+        ...makeRun().sla,
+        outcome: "failed",
+        coverage: "partial",
+        coverageReasons: ["source_unavailable"],
+        inScopeRepositories: 1,
+        monitoredRecentRepositories: 1,
+        openCritical: 1,
+        openHigh: 0,
+        overdueCritical: 1,
+        overdueHigh: 0,
+        ignoredCount: 0,
+        openFindings: [openFindingsFixture[0]!],
+        ignoredIssues: [],
+      },
+      vulnerabilitySync: {
+        batchId: "43",
+        createdCount: 1,
+        updatedCount: 0,
+        unchangedCount: 0,
+        closedAsFixedCount: 0,
+        closeMissingApplied: false,
+      },
+    }),
+  });
+  await page.goto("/snyk");
+  const partialAlert = page.getByRole("alert");
+  await expect(partialAlert).toBeVisible();
+  await expect(partialAlert).not.toContainText("Nothing was read from Snyk.");
+  await expect(page.getByRole("region", { name: "Connection" })).toContainText("1 added");
+  await expect(page.getByRole("region", { name: "Tests" })).toContainText("1 finding past deadline");
+  await expect(reposRegion).toContainText("northwind/payments-api");
+  await expect(findingsRegion).toContainText("Signature verification bypass in fast-jwt");
+
+  // Unreadable secret (page-1 failure): alert banner with zero env var or mount-path prose, and failed-run empty states.
+  state = makeConnection({
+    health: "degraded",
+    healthCoverageReason: "source_unavailable",
+    latestRun: emptyFailedRun("secret_unreadable"),
+  });
+  await page.goto("/snyk");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByText(/OPEN_COMPLIANCE_SNYK_/)).toHaveCount(0);
+  await expect(page.getByText(/mounted/i)).toHaveCount(0);
+  await expect(page.getByText("secret_unreadable")).toHaveCount(0);
+  await expect(reposRegion).toContainText(/No repository data was read/i);
+  await expect(findingsRegion).toContainText(/No finding data was read/i);
+
+  // Unavailable (page-1 failure): warning role="status" banner (never alert), failed-run empty states.
+  state = makeConnection({
+    health: "degraded",
+    healthCoverageReason: "source_unavailable",
+    latestRun: emptyFailedRun("unavailable"),
+  });
+  await page.goto("/snyk");
+  await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("status")).toBeVisible();
+  await expect(reposRegion).toContainText(/No repository data was read/i);
+  await expect(findingsRegion).toContainText(/No finding data was read/i);
 
   // Missing permission (`org.project.snapshot.read` denied on `/issues`).
   state = makeConnection({
@@ -421,6 +597,7 @@ test("displays plain-English notices for token refusal, missing permission, rate
   });
   await page.goto("/snyk");
   await expect(page.getByRole("status").filter({ hasText: /rate-limited/i })).toBeVisible();
+  await expect(page.getByText("rate_limit")).toHaveCount(0);
 
   // Pagination gap.
   state = makeConnection({
@@ -435,7 +612,8 @@ test("displays plain-English notices for token refusal, missing permission, rate
     }),
   });
   await page.goto("/snyk");
-  await expect(page.getByRole("status").filter({ hasText: /before all pages/i })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("status")).toBeVisible();
   await expect(page.getByText("pagination_gap")).toHaveCount(0);
 
   // Source unavailable.
@@ -451,7 +629,8 @@ test("displays plain-English notices for token refusal, missing permission, rate
     }),
   });
   await page.goto("/snyk");
-  await expect(page.getByRole("status").filter({ hasText: /could not be read completely/i })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("status")).toBeVisible();
   await expect(page.getByText("source_unavailable")).toHaveCount(0);
 
   // Unset operator parameters (`scan_window_days`, `critical_days`, `high_days`).
@@ -866,6 +1045,7 @@ test("reports honest unsettled, unscanned, and partial-listing states without fa
     activeProjects: 0,
     inactiveProjects: 0,
     lastScannedAt: null,
+    staleProjects: [],
     openCritical: 0,
     openHigh: 0,
     openMedium: 0,
@@ -936,7 +1116,7 @@ test("reports honest unsettled, unscanned, and partial-listing states without fa
   await page.goto("/snyk");
   await expect(testsRegion).not.toContainText("0 of 2");
   await expect(reposRegion).not.toContainText("0 of 2");
-  await expect(reposRegion).toContainText("Not evaluated");
+  await expect(reposRegion).toContainText("Not decided");
   await expect(repoTable).not.toContainText("No active projects");
   await expect(repoTable.getByText("Never", { exact: true })).toHaveCount(0);
   await expect(repoTable.getByText("None", { exact: true })).toHaveCount(0);
@@ -1017,8 +1197,9 @@ test("reports honest unsettled, unscanned, and partial-listing states without fa
   });
   await page.goto("/snyk");
   await expect(testsRegion).not.toContainText("0 of 1");
+  await expect(testsRegion).toContainText("Scan window not set");
   await expect(reposRegion).not.toContainText("0 of 1");
-  await expect(reposRegion).toContainText("Scan window not set");
+  await expect(reposRegion).toContainText("Not set");
   await expect(findingsRegion).toContainText("Scan freshness window");
   await expect(findingsRegion).toContainText("14 days");
 
@@ -1124,12 +1305,14 @@ test("Run now returns 202 while running, polls until complete, and transitions t
   await expect(page.getByRole("region", { name: "Scanned repositories" })).toContainText("northwind/payments-api");
 });
 
-test("handles 409 conflicts, schedule dialog error recovery, save and disable schedule, and disconnect/reconnect", async ({ page }) => {
+test("handles 409/404/500 run mutations, schedule dialog error recovery, save and disable schedule, and disconnect/reconnect recovery", async ({ page }) => {
   await mockSession(page, operator);
   let state = makeConnection({ schedule: null, nextRunAt: null, latestRun: null });
   const calls: string[] = [];
   let runAttempts = 0;
   let scheduleAttempts = 0;
+  let disconnectAttempts = 0;
+  let reconnectAttempts = 0;
 
   await page.route(connectionPath, (route) => route.fulfill({ json: state }));
   await page.route("**/api/connectors/snyk/runs", (route) => {
@@ -1137,6 +1320,9 @@ test("handles 409 conflicts, schedule dialog error recovery, save and disable sc
     calls.push("POST /api/connectors/snyk/runs");
     if (runAttempts === 1) return route.fulfill({ status: 409, json: { error: "snyk_run_in_progress" } });
     if (runAttempts === 2) return route.fulfill({ status: 409, json: { error: "collection_paused" } });
+    if (runAttempts === 3) return route.fulfill({ status: 409, json: { error: "connector_disconnected" } });
+    if (runAttempts === 4) return route.fulfill({ status: 404, json: { error: "not_found" } });
+    if (runAttempts === 5) return route.fulfill({ status: 500, json: { error: "internal" } });
     state = makeConnection({ schedule: null, nextRunAt: null, running: false, latestRun: makeRun() });
     return route.fulfill({ status: 202, json: state });
   });
@@ -1145,6 +1331,7 @@ test("handles 409 conflicts, schedule dialog error recovery, save and disable sc
     scheduleAttempts += 1;
     if (scheduleAttempts === 1) return route.fulfill({ status: 400, json: { error: "invalid_schedule_interval" } });
     if (scheduleAttempts === 2) return route.fulfill({ status: 409, json: { error: "connector_disconnected" } });
+    if (scheduleAttempts === 3) return route.fulfill({ status: 404, json: { error: "not_found" } });
     calls.push(`POST /api/connectors/snyk/schedule:${body.intervalHours}:${body.enabled}`);
     state = makeConnection({
       schedule: { enabled: body.enabled, intervalHours: body.intervalHours },
@@ -1155,6 +1342,13 @@ test("handles 409 conflicts, schedule dialog error recovery, save and disable sc
   });
   await page.route(/\/api\/connectors\/inventory\/snyk\/(disconnect|reconnect)$/, (route) => {
     const action = route.request().url().endsWith("/disconnect") ? "disconnect" : "reconnect";
+    if (action === "disconnect") {
+      disconnectAttempts += 1;
+      if (disconnectAttempts === 1) return route.fulfill({ status: 500, json: { error: "internal" } });
+    } else {
+      reconnectAttempts += 1;
+      if (reconnectAttempts === 1) return route.fulfill({ status: 500, json: { error: "internal" } });
+    }
     calls.push(`POST /api/connectors/inventory/snyk/${action}`);
     state = makeConnection({
       disconnected: action === "disconnect",
@@ -1202,10 +1396,23 @@ test("handles 409 conflicts, schedule dialog error recovery, save and disable sc
   await dismissToasts(page);
 
   await page.getByRole("button", { name: "Run now" }).click();
+  await expect(notifications(page).getByText(/disconnected/i)).toBeVisible();
+  await expect(page.getByText("connector_disconnected")).toHaveCount(0);
+  await dismissToasts(page);
+
+  await page.getByRole("button", { name: "Run now" }).click();
+  await expect(notifications(page).getByText(/not configured/i)).toBeVisible();
+  await expect(page.getByText("not_found")).toHaveCount(0);
+  await dismissToasts(page);
+
+  // 500 on /runs surfaces a retryable error toast; Retry completes the run.
+  await page.getByRole("button", { name: "Run now" }).click();
+  await expect(notifications(page).getByText(/could not run/i)).toBeVisible();
+  await notifications(page).getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByRole("button", { name: "Run again" })).toBeVisible();
   await dismissToasts(page);
 
-  // Schedule dialog: recover from 400 and 409, then save and disable.
+  // Schedule dialog: recover from 400, 409, and 404, then save and disable.
   await page.getByRole("button", { name: "Enable schedule" }).click();
   const scheduleDialog = page.getByRole("dialog", { name: "Enable schedule" });
   const dialogAlert = scheduleDialog.locator('[role="alert"]:not([data-astryx-modal-live-region])');
@@ -1221,26 +1428,43 @@ test("handles 409 conflicts, schedule dialog error recovery, save and disable sc
   await expect(scheduleDialog).not.toContainText("connector_disconnected");
 
   await scheduleDialog.getByRole("button", { name: "Enable schedule" }).click();
+  await expect(scheduleDialog).toBeVisible();
+  await expect(dialogAlert).toBeVisible();
+  await expect(scheduleDialog).not.toContainText("not_found");
+
+  await scheduleDialog.getByRole("button", { name: "Enable schedule" }).click();
   await expect(scheduleDialog).toBeHidden();
   await expect(page.getByRole("region", { name: "Connection" })).toContainText("Every 12 hours");
+  await dismissToasts(page);
 
   await openActionsMenu(page);
   await page.getByRole("menuitem", { name: "Disable schedule" }).click();
   await expect(page.getByRole("region", { name: "Connection" })).toContainText("Off");
+  await dismissToasts(page);
 
-  // Disconnect and reconnect.
+  // Disconnect dialog recovers from 500 without closing, then succeeds on retry.
   await openActionsMenu(page);
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
   const disconnectDialog = page.getByRole("alertdialog", { name: "Disconnect Snyk?" });
   await disconnectDialog.getByRole("button", { name: "Disconnect" }).click();
+  await expect(disconnectDialog).toBeVisible();
+  await expect(disconnectDialog).toContainText(/could not be disconnected/i);
+  await disconnectDialog.getByRole("button", { name: "Disconnect" }).click();
   await expect(disconnectDialog).toBeHidden();
   await expect(page.getByRole("button", { name: "Run again" })).toBeDisabled();
+  await dismissToasts(page);
 
+  // Reconnect 500 surfaces a retryable toast; Retry reconnects cleanly.
   await openActionsMenu(page);
   await page.getByRole("menuitem", { name: "Reconnect" }).click();
+  await expect(notifications(page).getByText(/could not be reconnected/i)).toBeVisible();
+  await notifications(page).getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByRole("button", { name: "Run again" })).toBeEnabled();
 
   expect(calls).toEqual([
+    "POST /api/connectors/snyk/runs",
+    "POST /api/connectors/snyk/runs",
+    "POST /api/connectors/snyk/runs",
     "POST /api/connectors/snyk/runs",
     "POST /api/connectors/snyk/runs",
     "POST /api/connectors/snyk/runs",
@@ -1251,14 +1475,55 @@ test("handles 409 conflicts, schedule dialog error recovery, save and disable sc
   ]);
 });
 
-test("handles 500 with Retry, refetch 500 retaining data, 403 unavailable with no actions, and 401 session expiry on reads and mutations", async ({ page }) => {
+test("handles malformed payloads fail-closed, 500 with Retry, refetch 500 retaining data, 403 unavailable, and 401 session expiry on reads, runs, and schedule", async ({ page }) => {
   await mockSession(page, operator);
-  let status = 500;
+  let mode: "500" | "malformed-repo" | "malformed-finding" | "malformed-ignored" | "403" | "401" | "200" = "500";
   let runStatus: 202 | 401 | 409 = 202;
+  let scheduleStatus: 200 | 401 = 200;
   await page.route(connectionPath, (route) => {
-    if (status === 500) return route.fulfill({ status: 500, json: { error: "internal" } });
-    if (status === 403) return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
-    if (status === 401) return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    if (mode === "500") return route.fulfill({ status: 500, json: { error: "internal" } });
+    if (mode === "403") return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+    if (mode === "401") return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    if (mode === "malformed-repo") {
+      const broken = makeConnection();
+      const firstRepo = { ...broken.latestRun!.monitored.repositories[0]! } as Record<string, unknown>;
+      delete firstRepo.staleProjects;
+      return route.fulfill({
+        json: {
+          ...broken,
+          latestRun: {
+            ...broken.latestRun!,
+            monitored: { ...broken.latestRun!.monitored, repositories: [firstRepo] },
+          },
+        },
+      });
+    }
+    if (mode === "malformed-finding") {
+      const broken = makeConnection();
+      const firstFinding = { ...broken.latestRun!.sla.openFindings[0]!, ignoredInSnyk: "yes" };
+      return route.fulfill({
+        json: {
+          ...broken,
+          latestRun: {
+            ...broken.latestRun!,
+            sla: { ...broken.latestRun!.sla, openFindings: [firstFinding] },
+          },
+        },
+      });
+    }
+    if (mode === "malformed-ignored") {
+      const broken = makeConnection();
+      const firstIgnored = { ...broken.latestRun!.sla.ignoredIssues[0]!, disposition: "waived" };
+      return route.fulfill({
+        json: {
+          ...broken,
+          latestRun: {
+            ...broken.latestRun!,
+            sla: { ...broken.latestRun!.sla, ignoredIssues: [firstIgnored] },
+          },
+        },
+      });
+    }
     return route.fulfill({ json: makeConnection() });
   });
   await page.route("**/api/connectors/snyk/runs", (route) => {
@@ -1266,17 +1531,29 @@ test("handles 500 with Retry, refetch 500 retaining data, 403 unavailable with n
     if (runStatus === 409) return route.fulfill({ status: 409, json: { error: "snyk_run_in_progress" } });
     return route.fulfill({ status: 202, json: makeConnection({ running: true }) });
   });
+  await page.route("**/api/connectors/snyk/schedule", (route) => {
+    if (scheduleStatus === 401) return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    return route.fulfill({ json: makeConnection() });
+  });
 
   await page.goto("/snyk");
   await expect(page.getByRole("alert").first()).toBeVisible();
   await expect(page.getByRole("region", { name: "Connection" })).toHaveCount(0);
 
-  status = 200;
+  // Fail-closed decoder rejects payloads missing staleProjects or with invalid ignoredInSnyk / disposition.
+  for (const brokenMode of ["malformed-repo", "malformed-finding", "malformed-ignored"] as const) {
+    mode = brokenMode;
+    await page.goto("/snyk");
+    await expect(page.getByRole("alert").first(), brokenMode).toBeVisible();
+    await expect(page.getByRole("region", { name: "Connection" }), brokenMode).toHaveCount(0);
+  }
+
+  mode = "200";
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
 
   // Background refetch failure (500) keeps already-loaded data visible under the warning refresh banner with Retry.
-  status = 500;
+  mode = "500";
   runStatus = 409;
   await page.getByRole("button", { name: "Run again", exact: true }).click();
   await expect(notifications(page).getByText(/already in progress/i)).toBeVisible();
@@ -1286,33 +1563,43 @@ test("handles 500 with Retry, refetch 500 retaining data, 403 unavailable with n
   await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Scanned repositories" })).toContainText("northwind/payments-api");
 
-  status = 200;
+  mode = "200";
   await refreshBanner.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(refreshBanner).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
 
-  // 401 on mutation routes cleanly to sign-in.
+  // 401 on /schedule mutation routes cleanly to sign-in.
+  scheduleStatus = 401;
+  await openActionsMenu(page);
+  await page.getByRole("menuitem", { name: "Disable schedule" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: /^Sign in/ })).toBeVisible();
+
+  // 401 on /runs mutation routes cleanly to sign-in.
+  scheduleStatus = 200;
+  await page.goto("/snyk");
+  await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
   runStatus = 401;
   await page.getByRole("button", { name: "Run again", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: /^Sign in/ })).toBeVisible();
 
   // 403 unavailable: zero Retry and zero action buttons.
   runStatus = 202;
-  status = 403;
+  mode = "403";
   await page.goto("/snyk");
   await expect(page.getByRole("heading", { name: /unavailable/i })).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Run (now|again)$/ })).toHaveCount(0);
 
   // 401 on initial read routes to sign-in.
-  status = 401;
+  mode = "401";
   await page.goto("/snyk");
   await expect(page.getByRole("heading", { level: 1, name: /^Sign in/ })).toBeVisible();
   await expect(page.getByRole("region", { name: "Tests" })).toHaveCount(0);
 });
 
-test("restricts reviewer, tester, and participant from viewing /snyk without requesting its API", async ({ page }) => {
-  for (const denied of [reviewer, tester, participant]) {
+test("restricts reviewer, tester, participant, and demo workspace operator from viewing /snyk without requesting its API", async ({ page }) => {
+  const demoOperator: WorkspaceAccess = { ...operator, workspaceId: "demo" };
+  for (const denied of [reviewer, tester, participant, demoOperator]) {
     await page.unrouteAll({ behavior: "wait" });
     await mockSession(page, denied);
     let reads = 0;
@@ -1322,11 +1609,11 @@ test("restricts reviewer, tester, and participant from viewing /snyk without req
     });
     await page.goto("/snyk");
     await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-    expect(reads, denied.role).toBe(0);
+    expect(reads, `${denied.workspaceId}:${denied.role}`).toBe(0);
   }
 });
 
-test("renders stacked responsive tables and ScheduleDialog cleanly on narrow viewports", { tag: ["@narrow"] }, async ({ page }) => {
+test("renders stacked responsive tables preserving actionable fields and ScheduleDialog cleanly on narrow viewports", { tag: ["@narrow"] }, async ({ page }) => {
   await mockSession(page, operator);
   await setAppearance(page, "light");
   let state = makeConnection();
@@ -1343,8 +1630,39 @@ test("renders stacked responsive tables and ScheduleDialog cleanly on narrow vie
   await page.goto("/snyk");
 
   await expect(page.getByRole("table", { name: "Snyk tests" })).toContainText("In-scope repositories actively scanned by Snyk");
-  await expect(page.getByRole("table", { name: "Snyk scanned repositories" })).toContainText("northwind/payments-api");
-  await expect(page.getByRole("table", { name: "Snyk findings and triage" })).toContainText("Signature verification bypass in fast-jwt");
+
+  const repoTable = page.getByRole("table", { name: "Snyk scanned repositories" });
+  const paymentsRow = repoTable.getByRole("row").filter({ hasText: "northwind/payments-api" });
+  await expect(paymentsRow).toContainText("2 active projects");
+  await expect(paymentsRow).toContainText("1 inactive");
+  await expect(paymentsRow).toContainText("2 critical");
+  await expect(paymentsRow).toContainText("1 high");
+  await expect(paymentsRow).toContainText("2 medium");
+  await expect(paymentsRow).toContainText("1 low");
+  await expect(paymentsRow).toContainText("3 ignored");
+  await expect(paymentsRow).not.toContainText("critical/high");
+
+  const staleRepoRow = repoTable.getByRole("row").filter({ hasText: "northwind/checkout-web" });
+  await expect(staleRepoRow).toContainText("worker/requirements.txt");
+  await expect(staleRepoRow).toContainText("Scan time missing");
+
+  const findingsTable = page.getByRole("table", { name: "Snyk findings and triage" });
+  const overdueFindingRow = findingsTable.getByRole("row").filter({ hasText: "Signature verification bypass in fast-jwt" });
+  await expect(overdueFindingRow).toContainText("package.json");
+  await expect(overdueFindingRow).toContainText("7 days deadline");
+  await expect(overdueFindingRow).toContainText("Fix available");
+  await expect(overdueFindingRow.locator('[data-status-form="attention"]')).toContainText("Past deadline");
+
+  const snykIgnoredFindingRow = findingsTable.getByRole("row").filter({ hasText: "SQL injection in legacy query builder" });
+  await expect(snykIgnoredFindingRow).toContainText("api/package.json");
+  await expect(snykIgnoredFindingRow).toContainText("7 days deadline");
+  await expect(snykIgnoredFindingRow).toContainText("Ignored in Snyk");
+  await expect(snykIgnoredFindingRow.locator('[data-status-form="attention"]')).toContainText("Past deadline");
+  await expect(snykIgnoredFindingRow).not.toContainText("ign-99990000");
+
+  const acceptedFindingRow = findingsTable.getByRole("row").filter({ hasText: "Prototype pollution in build-time template helper" });
+  await expect(acceptedFindingRow.locator('[data-status-form="done"]')).toContainText("Accepted");
+  await expect(acceptedFindingRow).not.toContainText("ign-88442211");
 
   await openActionsMenu(page);
   await page.getByRole("menuitem", { name: "Edit schedule" }).click();

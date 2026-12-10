@@ -367,9 +367,9 @@ const notSetUpConnectors: ReadonlyArray<{
       health: "not_configured", healthReason: null, healthCoverageReason: null, disconnected: false,
       schedule: null, nextRunAt: null, running: false,
       permissions: [
-        { permission: "View Organization (org.read)", purpose: "List accessible Snyk organizations via GET /orgs (or read a pinned organization via GET /orgs/{org_id}).", granted: null },
-        { permission: "View Projects (org.project.read)", purpose: "Read imported repository targets and active project scan timestamps.", granted: null },
-        { permission: "View Project history (org.project.snapshot.read)", purpose: "Read open project vulnerability issues and ignored triage records.", granted: null },
+        { permission: "View Organization (org.read)", purpose: "List accessible Snyk organizations or read the configured pinned organization.", granted: null },
+        { permission: "View Projects (org.project.read)", purpose: "List imported repository targets and active project scan timestamps.", granted: null },
+        { permission: "View Project history (org.project.snapshot.read)", purpose: "List open project vulnerability findings and Snyk ignore records.", granted: null },
       ],
       parameters: {
         scanWindowDays: null, slaScanWindowDays: null, criticalDays: null, highDays: null,
@@ -489,6 +489,9 @@ for (const connector of notSetUpConnectors) {
     await expect(group).toHaveAttribute("aria-labelledby", headingId!);
     await expect(group.getByRole("heading")).toHaveCount(0);
     await expect(group.getByText(connector.name, { exact: true })).toHaveCount(0);
+    if (connector.name === "Snyk") {
+      await expect(page.getByRole("region", { name: "Access" })).toHaveCount(0);
+    }
   });
 }
 

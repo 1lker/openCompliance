@@ -376,14 +376,16 @@ export const LIFECYCLES = {
   },
   snyk_repository: {
     monitored_recent: on("Monitored"),
-    never_scanned: failure("Never scanned"),
+    never_scanned: attention("Never scanned"),
     stale_scan: attention("Scan stale"),
     not_decided: attention("Not decided"),
   },
   snyk_finding: {
-    overdue: failure("Past deadline"),
+    overdue: attention("Past deadline"),
     within_deadline: progress("Within deadline"),
     deadline_unset: attention("Deadline not set"),
+    accepted: done("Accepted"),
+    false_positive: plain("False positive"),
     ignored: plain("Ignored in Snyk"),
   },
   hr_person: { active: on("Active"), not_started: plain("Not started"), leaver: plain("Left"), other: plain("Other status") },
