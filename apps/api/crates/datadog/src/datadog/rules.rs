@@ -20,7 +20,7 @@ use crate::{
         catalog::{CatalogRule, RuleVersion},
         health::{HealthChange, HealthState},
         portable::{self, Judge, Judged},
-        settle,
+        rebuilt_coverage, settle,
     },
     test_settings::{
         self, Bounds, Control, Kind, Parameter, ParameterInput, RuleParameterInput, RuleParameters,
@@ -30,10 +30,10 @@ use crate::{
 
 /// Narrowest read-only Datadog RBAC permissions required by this connector (explicitly omitting
 /// `logs_read_data` and `logs_read_index_data` so raw log contents are never readable).
-pub const PERM_LOGS_READ_CONFIG: &str = "logs_read_config";
-pub const PERM_LOGS_READ_ARCHIVES: &str = "logs_read_archives";
-pub const PERM_SECURITY_RULES_READ: &str = "security_monitoring_rules_read";
-pub const PERM_MONITORS_READ: &str = "monitors_read";
+pub(crate) const PERM_LOGS_READ_CONFIG: &str = "logs_read_config";
+pub(crate) const PERM_LOGS_READ_ARCHIVES: &str = "logs_read_archives";
+pub(crate) const PERM_SECURITY_RULES_READ: &str = "security_monitoring_rules_read";
+pub(crate) const PERM_MONITORS_READ: &str = "monitors_read";
 
 /// Every Datadog RBAC permission the connector reads with; strictly read-only.
 pub const PERMISSIONS: [&str; 4] = [
@@ -49,7 +49,7 @@ pub const SOURCE: &str = "Datadog API";
 pub const COLLECTOR_VERSION: &str = "datadog-collector@1";
 
 /// Parameter name reported in `missing_parameters` and observations.
-pub const MIN_LOG_RETENTION_DAYS_PARAMETER: &str = "minLogRetentionDays";
+pub(crate) const MIN_LOG_RETENTION_DAYS_PARAMETER: &str = "minLogRetentionDays";
 
 /// Maximum source names interpolated into one summary observation detail so `facts` always stays
 /// well within `portable::MAX_BYTES` even for large organizations.
@@ -1125,16 +1125,6 @@ fn blocking_setting_keys(missing_parameters: &[String]) -> Vec<&'static str> {
         .collect()
 }
 
-fn rebuilt_coverage(assessment: &Assessment) -> Coverage {
-    let observed_any = assessment.coverage == CoverageState::Partial;
-    assessment
-        .coverage_reasons
-        .iter()
-        .fold(Coverage::complete(), |coverage, reason| {
-            coverage.and(observed_any, *reason)
-        })
-}
-
 fn source_error_detail(endpoint: &str, permission: &str, error: SourceError) -> String {
     match error {
         SourceError::Authentication => {
@@ -1595,7 +1585,7 @@ pub fn result(
                     started_at,
                     finished_at,
                 },
-                coverage: rebuilt_coverage(assessment),
+                coverage: rebuilt_coverage(assessment.coverage, &assessment.coverage_reasons),
             },
             assessment.outcome.contract(),
             observations,

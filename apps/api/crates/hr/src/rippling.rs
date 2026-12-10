@@ -26,7 +26,7 @@ use self::{
 };
 use crate::{
     access,
-    config::setting,
+    config::{invalid_setting, setting},
     connector_contract::{
         CheckResult, CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
@@ -59,10 +59,6 @@ impl fmt::Debug for Config {
             .field("workspace", &self.workspace)
             .finish_non_exhaustive()
     }
-}
-
-fn invalid(key: &str, problem: &str) -> io::Error {
-    io::Error::other(format!("{key} {problem}"))
 }
 
 impl Config {
@@ -102,12 +98,16 @@ impl Config {
         }
         let workspace = read(WORKSPACE)
             .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
-            .ok_or_else(|| invalid(WORKSPACE, "must name the workspace that owns the connector"))?;
+            .ok_or_else(|| {
+                invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
+            })?;
         let token_file = read(TOKEN_FILE)
             .map(|file| file.trim().to_owned())
             .filter(|file| !file.is_empty())
             .map(PathBuf::from)
-            .ok_or_else(|| invalid(TOKEN_FILE, "must name the API token file on the server"))?;
+            .ok_or_else(|| {
+                invalid_setting(TOKEN_FILE, "must name the API token file on the server")
+            })?;
         let origin = Url::parse(client::API_ORIGIN).map_err(io::Error::other)?;
         let rippling =
             Rippling::new(origin).map_err(|_| io::Error::other("no HTTPS client for Rippling"))?;

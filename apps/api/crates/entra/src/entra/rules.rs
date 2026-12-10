@@ -14,6 +14,7 @@ use utoipa::ToSchema;
 use super::{
     Config,
     collect::{Held, PrincipalKind, Read, Scope, Snapshot},
+    roster::{self, RosterExclusion},
     source::SourceError,
 };
 use crate::connector_contract::{
@@ -243,9 +244,9 @@ pub const CATALOG: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: "microsoft-entra-id-admin-mfa@1",
         checks: "Lists every directory role holder, then reads for each selected holder whether the account is enabled, its registration details and whether security defaults or an enabled Conditional Access policy requires MFA for it.",
-        passes_when: "Every enabled selected member account that holds a role is MFA capable and MFA is enforced for it, and every part was read in full.",
+        passes_when: "Every enabled member account in the confirmed roster that holds a role is MFA capable and MFA is enforced for it, every part was read in full, and no roster difference is open.",
         fails_when: "An enabled selected account that holds a role is not MFA capable, or neither security defaults nor any enabled Conditional Access policy requires MFA for it.",
-        insufficient_when: "A role listing, a group, an account, its registration details or the enforcement data could not be read, for example without the permission or the licence it needs; or no selected account holds a role.",
+        insufficient_when: "A role listing, a group, an account, its registration details or the enforcement data could not be read, for example without the permission or the licence it needs; an undecided roster difference is open; or no roster account holds a role.",
     }],
 };
 
@@ -390,11 +391,14 @@ pub struct AccountEvidence {
 pub enum HolderKind {
     Guest,
     ServicePrincipal,
-    /// A member account the operator has not selected.
+    /// A member account outside the confirmed roster with no exclusion in force.
     NotSelected,
+    /// A member account accepted outside the confirmed roster by an exclusion in force.
+    Excluded,
 }
 
-/// A role holder that is not evaluated: guests, service principals and unselected accounts.
+/// A role holder that is not evaluated: guests, service principals, excluded accounts, and
+/// unselected member accounts.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = EntraRoleHolder)]
@@ -402,8 +406,32 @@ pub struct HolderEvidence {
     pub object_id: String,
     #[schema(required = true)]
     pub display_name: Option<String>,
+    #[serde(default)]
+    #[schema(required = true)]
+    pub user_principal_name: Option<String>,
     pub kind: HolderKind,
     pub roles: Vec<RoleHolding>,
+    #[serde(default)]
+    #[schema(required = true)]
+    pub exclusion: Option<RosterExclusion>,
+}
+
+#[allow(dead_code)]
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = EntraRosterDifferenceKind)]
+enum EntraRosterDifferenceKindSchema {
+    Unexpected,
+    Removed,
+}
+
+#[allow(dead_code)]
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = EntraRosterDifference)]
+struct EntraRosterDifferenceSchema {
+    user_id: String,
+    kind: EntraRosterDifferenceKindSchema,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -434,6 +462,36 @@ pub struct Evidence {
     pub conditional_access: ReadState,
     pub accounts: Vec<AccountEvidence>,
     pub other_holders: Vec<HolderEvidence>,
+    #[serde(default)]
+    #[schema(required = true, value_type = Vec<EntraRosterDifferenceSchema>)]
+    pub differences: Vec<Difference>,
+}
+
+impl Evidence {
+    /// Derives open roster differences from stored evidence that predates the persisted
+    /// `differences` field.
+    pub fn derived_differences(&self) -> Vec<Difference> {
+        let mut derived: Vec<Difference> = self
+            .other_holders
+            .iter()
+            .filter(|holder| holder.kind == HolderKind::NotSelected)
+            .map(|holder| Difference {
+                user_id: holder.object_id.clone(),
+                kind: DifferenceKind::Unexpected,
+            })
+            .chain(
+                self.accounts
+                    .iter()
+                    .filter(|account| account.excluded == Some(Exclusion::NoRole))
+                    .map(|account| Difference {
+                        user_id: account.object_id.clone(),
+                        kind: DifferenceKind::Removed,
+                    }),
+            )
+            .collect();
+        crate::admin_roster::sort_and_dedup_differences(&mut derived);
+        derived
+    }
 }
 
 fn read_state<T>(read: &Read<T>) -> ReadState {
@@ -692,8 +750,41 @@ fn template(snapshot: &Snapshot, role_id: &str) -> String {
         .to_ascii_lowercase()
 }
 
+/// Whether Microsoft Graph answered anything at all: a run that read nothing has unknown
+/// coverage, not partial.
+fn snapshot_observed(snapshot: &Snapshot) -> bool {
+    snapshot.roles.value.is_ok()
+        || snapshot.active.value.is_ok()
+        || snapshot.eligible.value.is_ok()
+        || !snapshot.unfinished.is_empty()
+        || snapshot.security_defaults.value.is_ok()
+        || snapshot.policies.value.is_ok()
+        || snapshot.users.values().any(|read| read.value.is_ok())
+        || snapshot
+            .registration
+            .values()
+            .any(|read| read.value.is_ok())
+}
+
 /// The rule over the snapshot: the evidence and the coverage of the run.
+#[cfg(any(test, feature = "test-support"))]
 pub fn evaluate(snapshot: &Snapshot, config: &Config) -> (Evidence, Coverage, Outcome) {
+    evaluate_with_roster(
+        snapshot,
+        &roster::from_accounts(config.legacy_accounts().unwrap_or(&[])),
+        snapshot.active.observed_at,
+    )
+}
+
+/// The rule over the snapshot evaluated against the confirmed roster and active exclusions.
+pub fn evaluate_with_roster(
+    snapshot: &Snapshot,
+    decisions: &roster::Decisions,
+    as_of: DateTime<Utc>,
+) -> (Evidence, Coverage, Outcome) {
+    let expected = decisions.expected();
+    let excluded_ids = decisions.excluded_ids();
+    let active_exclusions = decisions.active_exclusions(as_of);
     let holdings: Vec<_> = [&snapshot.active, &snapshot.eligible, &snapshot.via_groups]
         .into_iter()
         .filter_map(|read| read.value.as_ref().ok())
@@ -747,7 +838,7 @@ pub fn evaluate(snapshot: &Snapshot, config: &Config) -> (Evidence, Coverage, Ou
     let mut enforced = Part::default();
     let mut accounts = Vec::new();
     let mut unread = false;
-    for id in &config.accounts {
+    for id in &expected {
         if not_member(id.as_str()) {
             continue;
         }
@@ -842,28 +933,42 @@ pub fn evaluate(snapshot: &Snapshot, config: &Config) -> (Evidence, Coverage, Ou
             enforcement_observed_at,
         });
     }
-    // Guests, service principals and unselected member accounts are listed, not evaluated.
+    // Guests, service principals, excluded accounts, and unselected member accounts are listed,
+    // not evaluated.
     let mut others: BTreeMap<String, HolderEvidence> = BTreeMap::new();
     for holding in &holdings {
         if holding.kind == PrincipalKind::Group
-            || (config.accounts.contains(&holding.principal_id)
+            || (expected.contains(&holding.principal_id)
                 && !not_member(holding.principal_id.as_str()))
         {
             continue;
         }
-        let guest = user_of(holding.principal_id.as_str()).is_some_and(|user| user.guest);
+        let user = user_of(holding.principal_id.as_str());
+        let guest = user.is_some_and(|user| user.guest);
+        let exclusion = if holding.kind == PrincipalKind::ServicePrincipal || guest {
+            None
+        } else {
+            active_exclusions
+                .get(holding.principal_id.as_str())
+                .copied()
+        };
         let kind = match holding.kind {
             PrincipalKind::ServicePrincipal => HolderKind::ServicePrincipal,
             _ if guest => HolderKind::Guest,
+            _ if exclusion.is_some() => HolderKind::Excluded,
             _ => HolderKind::NotSelected,
         };
         let holder = others
             .entry(holding.principal_id.clone())
             .or_insert_with(|| HolderEvidence {
                 object_id: holding.principal_id.clone(),
-                display_name: holding.display_name.clone(),
+                display_name: user
+                    .and_then(|user| user.display_name.clone())
+                    .or_else(|| holding.display_name.clone()),
+                user_principal_name: user.and_then(|user| user.user_principal_name.clone()),
                 kind,
                 roles: Vec::new(),
+                exclusion: exclusion.cloned(),
             });
         let role = RoleHolding {
             role: role_name(snapshot, &holding.role_id),
@@ -874,30 +979,73 @@ pub fn evaluate(snapshot: &Snapshot, config: &Config) -> (Evidence, Coverage, Ou
             holder.roles.push(role);
         }
     }
-    // A selected guest that holds no role is still listed apart.
-    for id in &config.accounts {
+    // Every exclusion in force is listed, even when discovery was partial or it holds no role;
+    // guests and service principals stay non-members rather than member exclusions.
+    for exclusion in active_exclusions.values() {
+        if not_member(exclusion.object_id.as_str()) {
+            continue;
+        }
+        let user = user_of(exclusion.object_id.as_str());
+        others
+            .entry(exclusion.object_id.clone())
+            .or_insert_with(|| HolderEvidence {
+                object_id: exclusion.object_id.clone(),
+                display_name: user.and_then(|user| user.display_name.clone()),
+                user_principal_name: user.and_then(|user| user.user_principal_name.clone()),
+                kind: HolderKind::Excluded,
+                roles: Vec::new(),
+                exclusion: Some((*exclusion).clone()),
+            });
+    }
+    // A guest in the roster (expected or excluded, active or expired) that holds no role is still
+    // listed apart so non-member classification never drops when an exclusion expires.
+    for id in expected.iter().chain(&excluded_ids) {
         if let Some(user) = user_of(id.as_str()).filter(|user| user.guest) {
             others.entry(id.clone()).or_insert_with(|| HolderEvidence {
                 object_id: id.clone(),
                 display_name: user.display_name.clone(),
+                user_principal_name: user.user_principal_name.clone(),
                 kind: HolderKind::Guest,
                 roles: Vec::new(),
+                exclusion: None,
             });
         }
     }
-    // Whether Microsoft Graph answered anything at all: a run that read nothing has unknown
-    // coverage, not partial.
-    let observed = snapshot.roles.value.is_ok()
-        || snapshot.active.value.is_ok()
-        || snapshot.eligible.value.is_ok()
-        || !snapshot.unfinished.is_empty()
-        || snapshot.security_defaults.value.is_ok()
-        || snapshot.policies.value.is_ok()
-        || snapshot.users.values().any(|read| read.value.is_ok())
-        || snapshot
-            .registration
-            .values()
-            .any(|read| read.value.is_ok());
+    let active_excluded_ids: BTreeSet<&str> = active_exclusions.keys().copied().collect();
+    let discovered_members = others
+        .values()
+        .filter(|holder| {
+            matches!(holder.kind, HolderKind::NotSelected | HolderKind::Excluded)
+                && !holder.roles.is_empty()
+        })
+        .map(|holder| holder.object_id.as_str())
+        .chain(
+            expected
+                .iter()
+                .filter(|id| !not_member(id.as_str()) && !roles_of(id).is_empty())
+                .map(String::as_str),
+        );
+    let mut differences = crate::admin_roster::timed_differences(
+        expected.iter().map(String::as_str),
+        &active_excluded_ids,
+        discovered_members,
+        roles_read,
+    );
+    // Guests and service principals in the roster (expected or excluded) are never evaluated and
+    // always raise a difference (even when a role listing was incomplete) so coverage stays
+    // partial until removed.
+    differences.extend(
+        expected
+            .iter()
+            .chain(&excluded_ids)
+            .filter(|id| not_member(id.as_str()))
+            .map(|id| Difference {
+                user_id: id.clone(),
+                kind: DifferenceKind::Removed,
+            }),
+    );
+    crate::admin_roster::sort_and_dedup_differences(&mut differences);
+    let observed = snapshot_observed(snapshot);
     let mut coverage = Coverage::complete();
     let refused = |coverage: Coverage, licensed: bool| {
         let coverage = coverage.and(observed, CoverageReason::MissingPermission);
@@ -936,6 +1084,9 @@ pub fn evaluate(snapshot: &Snapshot, config: &Config) -> (Evidence, Coverage, Ou
             Ok(Some(_)) => {}
         }
     }
+    if !differences.is_empty() {
+        coverage = coverage.and(observed, CoverageReason::UnconfirmedRoster);
+    }
     let failed = accounts
         .iter()
         .any(|account| account.outcome == AccountOutcome::Failed);
@@ -965,6 +1116,7 @@ pub fn evaluate(snapshot: &Snapshot, config: &Config) -> (Evidence, Coverage, Ou
             .registration
             .values()
             .any(|read| read.value.is_err())
+            || (snapshot.registration.is_empty() && !observed)
         {
             ReadState::Unread
         } else {
@@ -973,6 +1125,7 @@ pub fn evaluate(snapshot: &Snapshot, config: &Config) -> (Evidence, Coverage, Ou
         conditional_access: read_state(&snapshot.policies),
         accounts,
         other_holders: others.into_values().collect(),
+        differences,
     };
     (evidence, coverage, outcome)
 }
@@ -1035,6 +1188,42 @@ fn refusal(error: Option<SourceError>, permission: &str, licence: Option<&str>) 
 
 /// The receipt's facts: one observation per fact, each with the time it was read.
 fn observations(snapshot: &Snapshot, evidence: &Evidence) -> Vec<Observation> {
+    let observed = snapshot_observed(snapshot);
+    let registration_detail = if snapshot.registration.is_empty() {
+        if observed {
+            "Not requested: no accounts in the roster.".to_owned()
+        } else {
+            match first_error([&snapshot.active]) {
+                Some(SourceError::Refused) => {
+                    "Not requested: no accounts in the roster.".to_owned()
+                }
+                Some(SourceError::NoToken) => {
+                    "Not observed: the app registration had no token, so Microsoft Graph was not asked."
+                        .to_owned()
+                }
+                Some(SourceError::Unauthorized) => {
+                    "Not observed: Microsoft Graph rejected the access token as expired or invalid."
+                        .to_owned()
+                }
+                Some(_) | None => {
+                    "Not observed: Microsoft Graph could not be read in full.".to_owned()
+                }
+            }
+        }
+    } else {
+        refusal(
+            // A refusal of any account names the permission and the licence.
+            first_error(
+                snapshot
+                    .registration
+                    .values()
+                    .filter(|read| read.value == Err(SourceError::Refused)),
+            )
+            .or_else(|| first_error(snapshot.registration.values())),
+            AUDIT_LOG,
+            Some(REGISTRATION_LICENCE),
+        )
+    };
     let mut facts = vec![
         observation(
             "eligible-assignments".into(),
@@ -1049,18 +1238,7 @@ fn observations(snapshot: &Snapshot, evidence: &Evidence) -> Vec<Observation> {
         observation(
             "registration-details".into(),
             "Registration details",
-            refusal(
-                // A refusal of any account names the permission and the licence.
-                first_error(
-                    snapshot
-                        .registration
-                        .values()
-                        .filter(|read| read.value == Err(SourceError::Refused)),
-                )
-                .or_else(|| first_error(snapshot.registration.values())),
-                AUDIT_LOG,
-                Some(REGISTRATION_LICENCE),
-            ),
+            registration_detail,
             snapshot
                 .registration
                 .values()
@@ -1161,36 +1339,50 @@ fn observations(snapshot: &Snapshot, evidence: &Evidence) -> Vec<Observation> {
             HolderKind::Guest => "Guest, not evaluated",
             HolderKind::ServicePrincipal => "Service principal, not evaluated",
             HolderKind::NotSelected => "Not selected, not evaluated",
+            HolderKind::Excluded => "Excluded, not evaluated",
         };
-        // A selected guest that holds no role is listed too; a receipt fact is never empty.
+        // A selected guest or excluded account that holds no role is listed too; a receipt fact
+        // is never empty.
         let roles = holder
             .roles
             .iter()
             .map(|role| format!("{} ({})", role.role, held_text(role)))
             .collect::<Vec<_>>()
             .join(", ");
+        let roles_text = if roles.is_empty() {
+            "None observed".to_owned()
+        } else {
+            roles
+        };
+        let detail = match (&holder.kind, &holder.exclusion) {
+            (HolderKind::Excluded, Some(exclusion)) => {
+                format!(
+                    "Excluded until {}: {}; {roles_text}",
+                    exclusion.expires_on, exclusion.reason
+                )
+            }
+            _ => roles_text,
+        };
         facts.push(observation(
             format!("holder:{}", holder.object_id),
             kind,
-            if roles.is_empty() {
-                "None observed".into()
-            } else {
-                roles
-            },
+            detail,
             snapshot.active.observed_at,
         ));
     }
     facts
 }
 
-/// The run's one check for the tenant, with the evidence it was decided on.
-pub fn result(
+/// The run's one check for the tenant, with the evidence it was decided on, evaluated against the
+/// workspace's confirmed roster and exclusions.
+pub fn result_with_roster(
     snapshot: &Snapshot,
     config: &Config,
+    decisions: &roster::Decisions,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> (CheckResult, Evidence) {
-    let (evidence, coverage, outcome) = evaluate(snapshot, config);
+    let (evidence, coverage, outcome) = evaluate_with_roster(snapshot, decisions, finished_at);
     // The description says what the stored result says: a pass on partial coverage is stored
     // as insufficient evidence.
     let description = match settle(&coverage, outcome) {
@@ -1198,6 +1390,9 @@ pub fn result(
         Outcome::Failed => FAILED,
         _ => INSUFFICIENT,
     };
+    let requested_scope = std::iter::once(config.tenant_id.clone())
+        .chain(decisions.expected())
+        .collect();
     let collection = Collection {
         rule: RULE,
         target: Target {
@@ -1205,7 +1400,7 @@ pub fn result(
             name: config.tenant_id.clone(),
         },
         run: CollectionRun {
-            requested_scope: config.accounts.clone(),
+            requested_scope,
             window_from: None,
             as_of: finished_at,
             collector_version: COLLECTOR_VERSION,
@@ -1221,6 +1416,23 @@ pub fn result(
         description.to_owned(),
     );
     (check, evidence)
+}
+
+/// The run's one check for the tenant, with the evidence it was decided on.
+#[cfg(any(test, feature = "test-support"))]
+pub fn result(
+    snapshot: &Snapshot,
+    config: &Config,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+) -> (CheckResult, Evidence) {
+    result_with_roster(
+        snapshot,
+        config,
+        &roster::from_accounts(config.legacy_accounts().unwrap_or(&[])),
+        started_at,
+        finished_at,
+    )
 }
 
 /// Persisted Entra run metadata (`checks` + `connector_check_records`) paired with
@@ -1301,7 +1513,9 @@ impl IdentityEvidence for StoredReceipt<'_> {
             .chain(self.evidence.other_holders.iter().map(|holder| {
                 let standing = match holder.kind {
                     HolderKind::NotSelected => AccountStanding::OutsideRoster,
-                    HolderKind::Guest | HolderKind::ServicePrincipal => AccountStanding::Excluded,
+                    HolderKind::Guest | HolderKind::ServicePrincipal | HolderKind::Excluded => {
+                        AccountStanding::Excluded
+                    }
                 };
                 let roles = holder
                     .roles
@@ -1312,7 +1526,7 @@ impl IdentityEvidence for StoredReceipt<'_> {
                     .collect();
                 AccountObservation {
                     account_id: holder.object_id.clone(),
-                    login: None,
+                    login: holder.user_principal_name.clone(),
                     display_name: holder.display_name.clone(),
                     active: None,
                     standing,
@@ -1327,27 +1541,11 @@ impl IdentityEvidence for StoredReceipt<'_> {
             .collect();
         accounts.sort_by(|a, b| a.account_id.cmp(&b.account_id));
 
-        let mut differences: Vec<Difference> = self
-            .evidence
-            .other_holders
-            .iter()
-            .filter(|holder| holder.kind == HolderKind::NotSelected)
-            .map(|holder| Difference {
-                user_id: holder.object_id.clone(),
-                kind: DifferenceKind::Unexpected,
-            })
-            .chain(
-                self.evidence
-                    .accounts
-                    .iter()
-                    .filter(|account| account.excluded == Some(Exclusion::NoRole))
-                    .map(|account| Difference {
-                        user_id: account.object_id.clone(),
-                        kind: DifferenceKind::Removed,
-                    }),
-            )
-            .collect();
-        differences.sort_by(|a, b| a.user_id.cmp(&b.user_id));
+        let differences: Vec<Difference> = if !self.evidence.differences.is_empty() {
+            self.evidence.differences.clone()
+        } else {
+            self.evidence.derived_differences()
+        };
 
         IdentityReceipt {
             provider: Provider::Entra,

@@ -3,9 +3,14 @@
 //! Every probe is one function in its own file and returns a [`Probe`]. Reasons and hints are
 //! static strings, so a probe cannot echo a secret, a token or a provider response.
 
-use std::{io, path::PathBuf, sync::Arc};
+use std::{
+    io,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use chrono::{DateTime, Utc};
+use open_compliance_connectors::secret_file;
 use serde::Serialize;
 use sqlx::PgPool;
 use utoipa::ToSchema;
@@ -424,6 +429,34 @@ pub(super) fn paused_probe(id: ProbeId) -> Probe {
         crate::installation_identity::COLLECTION_PAUSED_ERROR,
         COLLECTION_PAUSED_HINT,
     )
+}
+
+pub(super) fn has_setting_prefix(message: &str, key: &str) -> bool {
+    message
+        .strip_prefix(key)
+        .is_some_and(|rest| rest.starts_with(' '))
+}
+
+pub(super) async fn text_file_parses<T>(
+    path: &Path,
+    parse: impl FnOnce(&str) -> Option<T>,
+) -> bool {
+    tokio::fs::read_to_string(path)
+        .await
+        .ok()
+        .and_then(|value| parse(&value))
+        .is_some()
+}
+
+pub(super) async fn secret_file_parses<T>(
+    path: &Path,
+    parse: impl FnOnce(&str) -> Option<T>,
+) -> bool {
+    secret_file::read(path)
+        .await
+        .ok()
+        .and_then(|secret| parse(secret.as_str()))
+        .is_some()
 }
 
 /// Runs every probe once, concurrently, and returns them in a fixed order.

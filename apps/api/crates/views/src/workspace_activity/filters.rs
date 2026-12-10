@@ -578,6 +578,10 @@ const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "COALESCE(okta_account.login, okta_decision.user_id)",
     "okta_decision.user_id",
     "okta_decision.reason",
+    "COALESCE(entra_account.display_name, entra_account.user_principal_name, entra_decision.object_id)",
+    "entra_account.user_principal_name",
+    "entra_decision.object_id",
+    "entra_decision.reason",
     "restore_drill.notes",
 ];
 

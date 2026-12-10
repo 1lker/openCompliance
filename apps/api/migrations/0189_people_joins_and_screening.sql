@@ -204,7 +204,7 @@ CREATE TRIGGER people_joins_training_imports_set_retention_due_at
     BEFORE INSERT OR UPDATE OF imported_at ON people_joins_training_imports
     FOR EACH ROW EXECUTE FUNCTION set_evidence_retention_due_at('people_records');
 
--- Restate access_events_kind_check (from 0178) with every kind on main plus people-joins import
+-- Restate access_events_kind_check (from 0187) with every kind on main plus people-joins import
 -- and collection events.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
@@ -238,7 +238,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'google_cloud_schedule_configured', 'email_domain_added', 'email_domain_removed',
     'email_domain_schedule_changed', 'audit_engagement_assurance_set', 'azure_schedule_configured',
     'policy_control_linked', 'policy_control_unlinked', 'aws_schedule_configured',
-    'entra_schedule_configured', 'okta_collected', 'okta_roster_changed',
+    'entra_schedule_configured', 'entra_roster_changed', 'okta_collected', 'okta_roster_changed',
     'okta_schedule_configured', 'api_token_created', 'api_token_revoked', 'api_token_refused',
     'api_token_status_read', 'rippling_collected', 'rippling_schedule_configured',
     'audit_engagement_evidence_added', 'control_evidence_request_due_date_changed',

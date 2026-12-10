@@ -1,12 +1,14 @@
 //! Shared enums, limits, request/response DTOs, and canonical digest helpers for evidence
 //! retention, legal holds, redaction, and restricted export (IAN-75).
 
-use std::fmt::Write as _;
-
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
+
+pub use open_compliance_core::canonical_json::{
+    canonical_sha256_prefixed, sha256_hex, sha256_prefixed,
+};
 
 use super::redactions::PROTECTED_CHECK_FIELDS;
 use crate::{
@@ -515,14 +517,6 @@ pub fn bind_actor(member: &Member, workspace_id: &str, member_id: &str) -> Resul
     Ok(())
 }
 
-/// Computes `sha256:<64-lowercase-hex>` over canonical key-sorted JSON bytes.
-pub fn canonical_sha256_prefixed(value: &serde_json::Value) -> String {
-    let mut sorted = value.clone();
-    sorted.sort_all_objects();
-    let bytes = serde_json::to_vec(&sorted).expect("JSON value serializes deterministically");
-    sha256_prefixed(&bytes)
-}
-
 /// Computes a 32-byte domain-separated SHA-256 digest over canonical key-sorted JSON bytes for
 /// `requestId` idempotency verification.
 pub fn canonical_request_digest(domain: &str, value: &serde_json::Value) -> [u8; 32] {
@@ -534,21 +528,6 @@ pub fn canonical_request_digest(domain: &str, value: &serde_json::Value) -> [u8;
     hasher.update(b"\0");
     hasher.update(&bytes);
     hasher.finalize().into()
-}
-
-/// Computes `sha256:<64-lowercase-hex>` over raw bytes.
-pub fn sha256_prefixed(bytes: &[u8]) -> String {
-    format!("sha256:{}", sha256_hex(bytes))
-}
-
-/// Computes lowercase 64-char hex SHA-256 over raw bytes.
-pub fn sha256_hex(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
-    let mut out = String::with_capacity(64);
-    for byte in digest {
-        let _ = write!(out, "{byte:02x}");
-    }
-    out
 }
 
 /// Configured retention schedule and summary metrics for one evidence class.

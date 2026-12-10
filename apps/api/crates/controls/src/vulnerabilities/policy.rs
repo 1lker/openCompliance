@@ -39,7 +39,7 @@ struct StoredPolicyRow {
 }
 
 /// Returns the workspace's active vulnerability policy, falling back to documented FedRAMP POA&M defaults.
-pub async fn effective_policy(
+pub(crate) async fn effective_policy(
     connection: &mut PgConnection,
     workspace_id: &str,
 ) -> Result<VulnerabilityPolicy, AppError> {

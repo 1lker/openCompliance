@@ -2688,3 +2688,55 @@ async fn security_advisor_critical_v2_fails_no_backup_admin_on_free_plan_and_rep
     );
     verify_all_portable(&unknown_plan.results);
 }
+
+#[tokio::test]
+async fn security_advisor_rls_title_updated_for_v2_and_pinned_for_v1() {
+    let v2_title = SECURITY_ADVISOR_RLS_PROTECTED.title;
+    let v1_title = SECURITY_ADVISOR_RLS_PROTECTED_V1.title;
+
+    assert_eq!(
+        v2_title,
+        "Row Level Security and Data API exposure checks have no ERROR or always-true policy findings"
+    );
+    assert_eq!(
+        v1_title,
+        "Row Level Security and Data API exposure checks have no ERROR findings"
+    );
+    assert_eq!(rules::CATALOG[6].rule.title, v2_title);
+
+    let fake = FakeSupabase::start().await;
+    let (_dir, file) = token_file();
+    let config = Config::fixture(WORKSPACE, ORG_SLUG, fake.origin.clone(), file);
+
+    let run = observe(&config, None, &RunSettings::defaults(), super::deadline()).await;
+    let rls_v2 = by_rule(&run.results)[SECURITY_ADVISOR_RLS_PROTECTED.id];
+    assert_eq!(rls_v2.collection().rule.title, v2_title);
+    assert_eq!(
+        rls_v2.collection().rule.version,
+        SECURITY_ADVISOR_RLS_PROTECTED.version
+    );
+    let summary_v2 = run
+        .receipt
+        .checks
+        .iter()
+        .find(|check| check.rule_id == SECURITY_ADVISOR_RLS_PROTECTED.id)
+        .expect("RLS check summary must be recorded in receipt");
+    assert_eq!(summary_v2.title, v2_title);
+    verify_portable_with_v1(rls_v2, SECURITY_ADVISOR_RLS_PROTECTED.version);
+
+    let mut v1_receipt = run.receipt.clone();
+    v1_receipt.rule_versions.insert(
+        SECURITY_ADVISOR_RLS_PROTECTED.id.to_owned(),
+        SECURITY_ADVISOR_RLS_PROTECTED_V1.version.to_owned(),
+    );
+    let replayed_v1 = v1_receipt
+        .replay(WORKSPACE)
+        .expect("@1 RLS receipt must replay");
+    let rls_v1 = by_rule(&replayed_v1)[SECURITY_ADVISOR_RLS_PROTECTED.id];
+    assert_eq!(rls_v1.collection().rule.title, v1_title);
+    assert_eq!(
+        rls_v1.collection().rule.version,
+        SECURITY_ADVISOR_RLS_PROTECTED_V1.version
+    );
+    verify_portable_with_v1(rls_v1, SECURITY_ADVISOR_RLS_PROTECTED_V1.version);
+}

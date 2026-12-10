@@ -34,7 +34,7 @@ use self::{
 };
 use crate::{
     access,
-    config::setting,
+    config::{invalid_setting, setting},
     connector_contract::{
         CheckResult, CoverageReason, CoverageState, Provider,
         health::{self, HealthChange, HealthState},
@@ -84,10 +84,6 @@ impl fmt::Debug for Config {
             .field("auth_mode", &self.credentials.mode())
             .finish_non_exhaustive()
     }
-}
-
-fn invalid(key: &str, problem: &str) -> io::Error {
-    io::Error::other(format!("{key} {problem}"))
 }
 
 impl Config {
@@ -161,12 +157,14 @@ impl Config {
         }
         let workspace = read(WORKSPACE)
             .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
-            .ok_or_else(|| invalid(WORKSPACE, "must name the workspace that owns the connector"))?;
+            .ok_or_else(|| {
+                invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
+            })?;
 
         let region = match read(REGION) {
             None => Region::Us,
             Some(raw) => Region::parse(&raw)
-                .ok_or_else(|| invalid(REGION, "must be either \"us\" or \"eu\""))?,
+                .ok_or_else(|| invalid_setting(REGION, "must be either \"us\" or \"eu\""))?,
         };
 
         let subdomain = match read(SUBDOMAIN) {
@@ -174,7 +172,7 @@ impl Config {
             Some(raw) => {
                 let normalized = raw.trim().to_ascii_lowercase();
                 if !valid_subdomain(&normalized) {
-                    return Err(invalid(
+                    return Err(invalid_setting(
                         SUBDOMAIN,
                         "must be a valid PagerDuty account subdomain (lowercase letters, digits and hyphens)",
                     ));
@@ -204,7 +202,7 @@ impl Config {
         let credentials = if let Some(raw_file) = api_key_raw {
             let file = raw_file.trim().to_owned();
             if file.is_empty() {
-                return Err(invalid(
+                return Err(invalid_setting(
                     API_KEY_FILE,
                     "must name the PagerDuty Read-only API key file on the server",
                 ));
@@ -214,7 +212,7 @@ impl Config {
             }
         } else {
             let oauth_subdomain = subdomain.clone().ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     SUBDOMAIN,
                     "is required when authenticating PagerDuty with Scoped OAuth",
                 )
@@ -223,7 +221,7 @@ impl Config {
                 .map(|id| id.trim().to_owned())
                 .filter(|id| valid_client_id(id))
                 .ok_or_else(|| {
-                    invalid(
+                    invalid_setting(
                         CLIENT_ID,
                         "must be the PagerDuty Scoped OAuth app client ID with no whitespace",
                     )
@@ -233,7 +231,7 @@ impl Config {
                 .filter(|file| !file.is_empty())
                 .map(PathBuf::from)
                 .ok_or_else(|| {
-                    invalid(
+                    invalid_setting(
                         CLIENT_SECRET_FILE,
                         "must name the PagerDuty OAuth client secret file on the server",
                     )

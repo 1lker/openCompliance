@@ -799,7 +799,7 @@ test("restores focus to RiskPeek's Reassess risk button when the reassessment dr
   await expect(reassess).toBeFocused();
 });
 
-test("risk scope picker searches past page 1 on the server and submits both page-1 and searched scope entries", { tag: "@matrix" }, async ({ page }) => {
+test("risk scope picker searches past page 1 on the server and submits both page-1 and searched scope entries", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   const totalEntries = 35;
   const catalog: ScopeEntry[] = Array.from({ length: totalEntries }, (_, index) => {

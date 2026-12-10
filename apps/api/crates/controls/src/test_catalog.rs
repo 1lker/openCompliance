@@ -625,7 +625,9 @@ pub const SHIPPED: &[CatalogRule] = &[
     bamboohr::CATALOG,
     deel::CATALOG,
     jira::CATALOG,
+    jira::ACCESS_CATALOG,
     linear::CATALOG,
+    linear::ACCESS_CATALOG,
     people_joins::CATALOG[0],
     people_joins::CATALOG[1],
     people_joins::CATALOG[2],
@@ -681,7 +683,11 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::bamboohr::RULE,
         crate::deel::RULE,
         crate::jira::RULE,
+        crate::jira::RULE_V1,
+        crate::jira::ACCESS_RULE,
         crate::linear::RULE,
+        crate::linear::RULE_V1,
+        crate::linear::ACCESS_RULE,
     ])
     .chain(crate::microsoft_defender_endpoint::ALL_RULES)
     .chain(pagerduty_connector::RULES)
@@ -728,7 +734,9 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
             crate::datadog::PARAMETERS,
             crate::knowbe4::PARAMETERS,
             crate::jira::PARAMETERS,
+            crate::jira::ACCESS_PARAMETERS,
             crate::linear::PARAMETERS,
+            crate::linear::ACCESS_PARAMETERS,
             crate::okta_connector::log_streams::PARAMETERS,
             slack::LEAVERS_PARAMETERS,
         ])
@@ -818,7 +826,11 @@ pub fn replay_judges() -> Vec<Judge> {
             crate::datadog::JUDGE,
             crate::knowbe4::JUDGE,
             crate::jira::JUDGE,
+            crate::jira::JUDGE_V1,
+            crate::jira::ACCESS_JUDGE,
             crate::linear::JUDGE,
+            crate::linear::JUDGE_V1,
+            crate::linear::ACCESS_JUDGE,
             crate::okta_connector::log_streams::JUDGE,
             slack::LEAVERS_JUDGE,
         ])

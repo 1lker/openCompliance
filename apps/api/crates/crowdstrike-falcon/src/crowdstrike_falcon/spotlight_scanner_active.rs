@@ -13,18 +13,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
+use super::rule_support::{self, checked_inc};
 use super::rules::{
     COLLECTOR_VERSION, HOSTS_SCOPE, Host, Inputs, MAX_CLOCK_SKEW, Outcome, SOURCE, SourceError,
     SpotlightExposureClaim, SpotlightHostExposure, SpotlightSummary, VULNERABILITIES_SCOPE,
     coverage_reason, latest_by_id, rebuilt_coverage, source_error_detail, summarize_spotlight,
-    when,
 };
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
-        portable::{self, Judge, Judged},
+        format_when,
+        portable::{Judge, Judged},
     },
     device_roster,
     test_settings::{
@@ -545,16 +546,6 @@ impl RuleReceipt {
     pub fn replay_recorded(&self, inputs: &Inputs) -> Option<Outcome> {
         (self.rule_version == RULE_VERSION)
             .then(|| assess_parameters(inputs, &self.parameters).outcome)
-    }
-}
-
-fn checked_inc(counter: &mut u32) -> bool {
-    match counter.checked_add(1) {
-        Some(next) => {
-            *counter = next;
-            true
-        }
-        None => false,
     }
 }
 
@@ -1176,8 +1167,8 @@ fn spotlight_status_summary(assessment: &Assessment, inputs: &Inputs) -> String 
             "Spotlight vulnerabilities",
         );
     }
-    let newest_updated = when(assessment.newest_updated_timestamp);
-    let newest_created = when(assessment.newest_created_timestamp);
+    let newest_updated = format_when(assessment.newest_updated_timestamp, "never");
+    let newest_created = format_when(assessment.newest_created_timestamp, "never");
     match assessment.spotlight_api_status {
         SpotlightApiStatus::Active => format!(
             "Spotlight API active: {} evaluated vulnerability records ({} open/reopened); newest updated {newest_updated}; newest created {newest_created}.",
@@ -1241,7 +1232,7 @@ fn host_observation(host: &HostEvaluation, observed_at: DateTime<Utc>) -> Observ
                 .as_deref()
                 .filter(|s| !s.trim().is_empty())
                 .unwrap_or("unknown"),
-            when(host.last_seen),
+            format_when(host.last_seen, "never"),
             host.reason,
         ),
         source: format!("{SOURCE}, host {}", host.device_id),
@@ -1420,29 +1411,12 @@ pub fn result(
         .with_blocking_settings(blocking_settings.iter().copied())
     };
 
-    let whole = keeping(listed.len());
-    if listed.is_empty() || portable::fits(workspace, &whole) {
-        return whole;
-    }
-    let (mut fitting, mut over) = (0, listed.len());
-    while over - fitting > 1 {
-        let middle = fitting + (over - fitting) / 2;
-        if portable::fits(workspace, &keeping(middle)) {
-            fitting = middle;
-        } else {
-            over = middle;
-        }
-    }
-    keeping(fitting)
+    rule_support::fitting_result(workspace, listed.len(), keeping)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        io::Write,
-        sync::{Arc, Mutex},
-        time::Duration as StdDuration,
-    };
+    use std::time::Duration as StdDuration;
 
     use axum::http::StatusCode;
     use chrono::TimeZone;
@@ -1465,6 +1439,7 @@ mod tests {
         },
         test_settings::Value as SettingValue,
     };
+    use crate::{connector_contract::portable, crowdstrike_falcon::test_support::CapturedLogs};
 
     const WORKSPACE: &str = "workspace-spotlight-test";
     const FAST_BACKOFF: StdDuration = StdDuration::from_millis(5);
@@ -2965,29 +2940,9 @@ mod tests {
         assert!(listed_hosts < 400);
     }
 
-    #[derive(Clone, Default)]
-    struct Captured(Arc<Mutex<Vec<u8>>>);
-
-    impl Write for Captured {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(bytes);
-            Ok(bytes.len())
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
     #[tokio::test]
     async fn no_secrets_appear_in_logs_receipt_or_spotlight_portable_record() {
-        let captured = Captured::default();
-        let writer = captured.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::TRACE)
-            .with_writer(move || writer.clone())
-            .finish();
-        let _guard = tracing::subscriber::set_default(subscriber);
+        let (captured, _guard) = CapturedLogs::start();
 
         let now = Utc::now();
         let fake = FakeFalcon::start().await;
@@ -3063,7 +3018,7 @@ mod tests {
         let config_debug = format!("{config:?}");
         let secret_debug = format!("{secret:?}");
         let token_debug = format!("{token:?}");
-        let logs = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
+        let logs = captured.text();
 
         assert!(fake.secrets().iter().any(|s| s == CLIENT_SECRET));
         assert!(fake.secrets().iter().any(|s| s == ACCESS_TOKEN));

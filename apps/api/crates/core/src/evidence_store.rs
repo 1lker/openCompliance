@@ -311,7 +311,7 @@ pub fn validate_digest(digest: &str) -> io::Result<()> {
 }
 
 pub fn sha256(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    crate::canonical_json::sha256_hex(bytes)
 }
 
 fn is_private(metadata: &Metadata) -> bool {

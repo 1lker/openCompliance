@@ -27,13 +27,13 @@ use crate::{
 /// Audit Logs v2.
 pub const ACCOUNT_SETTINGS_READ: &str = "Account Settings Read";
 /// Zone-scoped read-only permission covering zone listing and zone entitlements.
-pub const ZONE_READ: &str = "Zone Read";
+pub(crate) const ZONE_READ: &str = "Zone Read";
 /// Zone-scoped read-only permission covering per-zone SSL/TLS settings.
-pub const ZONE_SETTINGS_READ: &str = "Zone Settings Read";
+pub(crate) const ZONE_SETTINGS_READ: &str = "Zone Settings Read";
 /// Zone-scoped read-only permission covering zone WAF managed rulesets in the Ruleset Engine.
 pub const ZONE_WAF_READ: &str = "Zone WAF Read";
 /// Optional account-scoped read-only permission for Enterprise account-level WAF managed rulesets.
-pub const ACCOUNT_WAF_READ: &str = "Account WAF Read";
+pub(crate) const ACCOUNT_WAF_READ: &str = "Account WAF Read";
 
 /// The four core read-only permissions the connector uses.
 pub const PERMISSIONS: [&str; 4] = [
@@ -44,19 +44,19 @@ pub const PERMISSIONS: [&str; 4] = [
 ];
 
 /// Cloudflare Managed Ruleset ID in the Ruleset Engine (`http_request_firewall_managed` phase).
-pub const CLOUDFLARE_MANAGED_RULESET_ID: &str = "efb7b8c949ac4650a09736fc376e9aee";
+pub(crate) const CLOUDFLARE_MANAGED_RULESET_ID: &str = "efb7b8c949ac4650a09736fc376e9aee";
 /// Cloudflare OWASP Core Ruleset ID in the Ruleset Engine (`http_request_firewall_managed` phase).
-pub const CLOUDFLARE_OWASP_RULESET_ID: &str = "4814384a9e5d4991b9815dcfc25d2f1f";
+pub(crate) const CLOUDFLARE_OWASP_RULESET_ID: &str = "4814384a9e5d4991b9815dcfc25d2f1f";
 /// Cloudflare OWASP Core Ruleset scoring rule ID (`949110: Inbound Anomaly Score Exceeded`)
 /// whose `overrides.rules[]` entry controls OWASP enforcement action
 /// (`https://developers.cloudflare.com/waf/managed-rules/reference/owasp-core-ruleset/configure-api/`).
-pub const CLOUDFLARE_OWASP_SCORING_RULE_ID: &str = "6179ae15870a4bb7b2d480d4843b323c";
+pub(crate) const CLOUDFLARE_OWASP_SCORING_RULE_ID: &str = "6179ae15870a4bb7b2d480d4843b323c";
 /// Suffix of Cloudflare's Free Managed Ruleset (not a paid WAF managed ruleset).
 const FREE_MANAGED_RULESET_SUFFIX: &str = "dfb893ba";
 
 pub const SOURCE: &str = "Cloudflare Client API v4";
 pub const COLLECTOR_VERSION: &str = "cloudflare-collector@1";
-pub const RECEIPT_VERSION_V1: &str = "cloudflare-receipt@1";
+pub(crate) const RECEIPT_VERSION_V1: &str = "cloudflare-receipt@1";
 pub const RECEIPT_VERSION: &str = "cloudflare-receipt@2";
 const SETTINGS_SOURCE: &str = "Open Compliance test settings";
 

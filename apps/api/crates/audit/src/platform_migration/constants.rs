@@ -7,16 +7,16 @@ use crate::{
 };
 
 /// Source platform identifier for CISO Assistant `clica.py backup-full` archives.
-pub const SOURCE_PLATFORM_CISO_ASSISTANT: &str = "ciso_assistant";
+pub(crate) const SOURCE_PLATFORM_CISO_ASSISTANT: &str = "ciso_assistant";
 
 /// Source platform identifier for Drata API v2 snapshot exports.
-pub const SOURCE_PLATFORM_DRATA: &str = "drata";
+pub(crate) const SOURCE_PLATFORM_DRATA: &str = "drata";
 
 /// Largest compressed migration archive accepted in a single HTTP request (and largest single chunk
 /// accepted by the chunked upload endpoint), in bytes.
 /// Reuses `evidence_store::MAX_OBJECT_BYTES` (8 MiB), matching `deploy/nginx/open-compliance.conf.template`
 /// `client_max_body_size 8388608`.
-pub const MAX_ARCHIVE_UPLOAD_BYTES: usize = evidence_store::MAX_OBJECT_BYTES;
+pub(crate) const MAX_ARCHIVE_UPLOAD_BYTES: usize = evidence_store::MAX_OBJECT_BYTES;
 
 /// Largest decompressed tar stream accepted from a single-request migration archive (and maximum
 /// per-entry tar read guard for staged multi-part uploads), in bytes.
@@ -27,7 +27,7 @@ pub const MAX_ARCHIVE_TAR_BYTES: usize = 16 * 1024 * 1024;
 
 /// Lifetime of an idle staged chunked upload session before automatic cleanup, in seconds.
 /// Reuses `access::SESSION_MAX_AGE_SECONDS` (8 hours).
-pub const UPLOAD_SESSION_TTL_SECONDS: i64 = access::SESSION_MAX_AGE_SECONDS as i64;
+pub(crate) const UPLOAD_SESSION_TTL_SECONDS: i64 = access::SESSION_MAX_AGE_SECONDS as i64;
 
 /// Largest decompressed `backup.json.gz` or `drata-snapshot.json` payload accepted from a
 /// migration archive, in bytes. Reuses `evidence_store::MAX_OBJECT_BYTES` (8 MiB), matching
@@ -39,16 +39,16 @@ pub const MAX_BACKUP_JSON_BYTES: usize = evidence_store::MAX_OBJECT_BYTES;
 pub const MAX_MANIFEST_BYTES: usize = evidence_store::MAX_OBJECT_BYTES;
 
 /// Default page size for `GET /api/migrations`. Reuses `control_register::PAGE_SIZE` (30).
-pub const DEFAULT_LIST_PAGE_SIZE: usize = control_register::PAGE_SIZE;
+pub(crate) const DEFAULT_LIST_PAGE_SIZE: usize = control_register::PAGE_SIZE;
 
 /// Maximum page size for `GET /api/migrations`. Reuses `checks::MAX_PAGE_SIZE` (100).
-pub const MAX_LIST_PAGE_SIZE: usize = 100;
+pub(crate) const MAX_LIST_PAGE_SIZE: usize = 100;
 
 /// Default page size for report lists (`sourceLinks` / `unresolvedItems`) on `GET /api/migrations/{id}`.
-pub const DEFAULT_REPORT_PAGE_SIZE: usize = 200;
+pub(crate) const DEFAULT_REPORT_PAGE_SIZE: usize = 200;
 
 /// Maximum page size for report lists on `GET /api/migrations/{id}`.
-pub const MAX_REPORT_PAGE_SIZE: usize = 500;
+pub(crate) const MAX_REPORT_PAGE_SIZE: usize = 500;
 
 /// Control and document title character limit. Reuses `limits::TITLE_MAX` (160).
 pub const TITLE_MAX: usize = limits::TITLE_MAX;
@@ -57,20 +57,20 @@ pub const TITLE_MAX: usize = limits::TITLE_MAX;
 pub const TEXT_MAX: usize = limits::TEXT_MAX;
 
 /// Plain-text policy character limit. Reuses `control_register::policies::CONTENT_MAX` (16,000).
-pub const POLICY_CONTENT_MAX: usize = policies::CONTENT_MAX;
+pub(crate) const POLICY_CONTENT_MAX: usize = policies::CONTENT_MAX;
 
 /// Optional external control code character limit. Reuses `limits::EXTERNAL_CODE_MAX` (64).
 pub const EXTERNAL_CODE_MAX: usize = limits::EXTERNAL_CODE_MAX;
 
 /// Evidence file name character limit. Reuses `evidence_documents::FILE_NAME_LIMIT` (255).
-pub const FILE_NAME_MAX: usize = evidence_documents::FILE_NAME_LIMIT;
+pub(crate) const FILE_NAME_MAX: usize = evidence_documents::FILE_NAME_LIMIT;
 
 /// Source ID and label storage limit in `migration_source_links` and `migration_unresolved_items`.
-pub const SOURCE_ID_MAX: usize = 512;
+pub(crate) const SOURCE_ID_MAX: usize = 512;
 
 /// Fallback workspace identifier when a source export carries no workspace identifier.
-pub const DEFAULT_SOURCE_WORKSPACE_ID: &str = "default";
+pub(crate) const DEFAULT_SOURCE_WORKSPACE_ID: &str = "default";
 
 /// Prefix for `request_id` values written by migrations, used by the partial unique dedup indexes
 /// for platform migrations.
-pub const MIGRATION_REQUEST_PREFIX: &str = "migration:";
+pub(crate) const MIGRATION_REQUEST_PREFIX: &str = "migration:";

@@ -97,7 +97,7 @@ function RunResult({ run }: { run: TestRun }) {
     <TightStack>
       <CheckResultBadge result={run.result} />
       {run.result === "insufficient_evidence" && run.coverageReasons.length > 0 && (
-        <Text color="secondary">{reasonText(run.coverageReasons, run.unsetSettings)}</Text>
+        <Text color="secondary">{reasonText(run.coverageReasons, run.unsetSettings, run.overlappingSettings)}</Text>
       )}
     </TightStack>
   );

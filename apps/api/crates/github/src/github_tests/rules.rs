@@ -10,7 +10,7 @@ use crate::{
 /// GitHub App permission keys, as the installation token request and the installation's
 /// accepted permissions name them:
 /// https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps
-pub const METADATA: &str = "metadata";
+pub(crate) const METADATA: &str = "metadata";
 pub const ADMINISTRATION: &str = "administration";
 pub const CONTENTS: &str = "contents";
 pub const ORGANIZATION_ADMINISTRATION: &str = "organization_administration";
@@ -26,7 +26,7 @@ pub const SECRET_SCANNING_ALERTS: &str = "secret_scanning_alerts";
 pub const ISSUES: &str = "issues";
 
 /// Repository permissions a repository token asks for, when the installation has accepted them.
-pub const REPOSITORY_PERMISSIONS: [&str; 7] = [
+pub(crate) const REPOSITORY_PERMISSIONS: [&str; 7] = [
     METADATA,
     ADMINISTRATION,
     CONTENTS,
@@ -67,7 +67,7 @@ pub const BRANCH_PROTECTED: RuleIdentity = rule(
     "The default branch of every selected repository is protected by branch protection or an active ruleset.",
 );
 
-pub const APPROVING_REVIEWS: RuleIdentity = rule(
+pub(crate) const APPROVING_REVIEWS: RuleIdentity = rule(
     "github.required-approving-reviews",
     "github.required-approving-reviews@1",
     &["metadata:read", "administration:read"],
@@ -75,7 +75,7 @@ pub const APPROVING_REVIEWS: RuleIdentity = rule(
     "Merging to the default branch requires at least one approving review.",
 );
 
-pub const STALE_APPROVALS: RuleIdentity = rule(
+pub(crate) const STALE_APPROVALS: RuleIdentity = rule(
     "github.stale-approvals-dismissed",
     "github.stale-approvals-dismissed@1",
     &["metadata:read", "administration:read"],
@@ -83,7 +83,7 @@ pub const STALE_APPROVALS: RuleIdentity = rule(
     "New commits pushed after an approval need a new approval before merge.",
 );
 
-pub const FORCE_PUSH_AND_DELETION: RuleIdentity = rule(
+pub(crate) const FORCE_PUSH_AND_DELETION: RuleIdentity = rule(
     "github.force-push-and-deletion-blocked",
     "github.force-push-and-deletion-blocked@1",
     &["metadata:read", "administration:read"],
@@ -91,7 +91,7 @@ pub const FORCE_PUSH_AND_DELETION: RuleIdentity = rule(
     "The default branch cannot be force-pushed or deleted.",
 );
 
-pub const STATUS_CHECKS: RuleIdentity = rule(
+pub(crate) const STATUS_CHECKS: RuleIdentity = rule(
     "github.required-status-checks",
     "github.required-status-checks@1",
     &["metadata:read", "administration:read"],

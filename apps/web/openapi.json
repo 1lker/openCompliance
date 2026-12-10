@@ -2296,6 +2296,88 @@
         "x-required-capability": "program_management:workspace | reviewer"
       }
     },
+    "/api/audit-engagements/{id}/export-preview": {
+      "get": {
+        "tags": [
+          "audit_engagement::handoff"
+        ],
+        "operationId": "previewAuditHandoff",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read-only preview of what exporting the handoff package includes, omits, or blocks on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoffPreview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Handoff exceeds 50 selections, 12 MiB of uncompressed PostgreSQL receipt text, or 1,000 feedback events",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Handoff preview or selected evidence unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      }
+    },
     "/api/audit-engagements/{id}/export-restrictions": {
       "put": {
         "tags": [
@@ -12387,6 +12469,108 @@
           },
           "404": {
             "description": "The public demo has no Microsoft Entra ID connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/entra/roster/{objectId}": {
+      "post": {
+        "tags": [
+          "entra::routes"
+        ],
+        "operationId": "decideEntraRoster",
+        "parameters": [
+          {
+            "name": "objectId",
+            "in": "path",
+            "description": "The Microsoft Entra object ID (GUID) of the account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntraRosterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The decision is recorded; the next run evaluates the roster as it now stands",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntraConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid object ID, reason or expiry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The connector is not configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The account has no roster entry to remove",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The decision could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -59716,6 +59900,35 @@
             "format": "date",
             "description": "The due date an evidence request was given by a due date change."
           },
+          "entraAdministrator": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Microsoft Entra ID administrator a roster decision is about: the display name, else\nUPN, else the object ID."
+          },
+          "entraRosterDecision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Microsoft Entra ID roster decision: expected, excluded or removed."
+          },
+          "entraRosterExpiresOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last UTC date a Microsoft Entra ID roster exclusion covers."
+          },
+          "entraRosterReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reason the operator gave for the Microsoft Entra ID roster decision."
+          },
           "evidenceRequestPrompt": {
             "type": [
               "string",
@@ -68545,6 +68758,13 @@
               }
             ]
           },
+          "overlappingSettings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of test settings recorded as overlapping when `overlapping_settings` is among the\ncoverage reasons."
+          },
           "provider": {
             "$ref": "#/components/schemas/ConnectorProvider"
           },
@@ -69617,7 +69837,8 @@
           "source_unavailable",
           "out_of_licence",
           "unconfirmed_roster",
-          "setting_not_set"
+          "setting_not_set",
+          "overlapping_settings"
         ]
       },
       "ConnectorCoverageView": {
@@ -69891,6 +70112,13 @@
           "kind": {
             "$ref": "#/components/schemas/ConnectorCoverageViewScopeKind",
             "description": "What kind of scope this is."
+          },
+          "overlappingSettings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of test settings recorded as overlapping when `overlapping_settings` is among\n`reasons`."
           },
           "reasons": {
             "type": "array",
@@ -82786,7 +83014,8 @@
           "disconnected",
           "lastRun",
           "nextRunAt",
-          "result"
+          "result",
+          "roster"
         ],
         "properties": {
           "access": {
@@ -82857,6 +83086,12 @@
               }
             ]
           },
+          "roster": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntraRosterEntry"
+            }
+          },
           "schedule": {
             "oneOf": [
               {
@@ -82870,7 +83105,7 @@
           },
           "selectedAccounts": {
             "type": "integer",
-            "description": "How many accounts the server's settings select.",
+            "description": "How many accounts are confirmed in the administrator roster.",
             "minimum": 0
           },
           "tenantId": {
@@ -82917,7 +83152,8 @@
           "registrationDetails",
           "conditionalAccess",
           "accounts",
-          "otherHolders"
+          "otherHolders",
+          "differences"
         ],
         "properties": {
           "accounts": {
@@ -82931,6 +83167,12 @@
           },
           "conditionalAccess": {
             "$ref": "#/components/schemas/EntraReadState"
+          },
+          "differences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntraRosterDifference"
+            }
           },
           "eligibleAssignments": {
             "$ref": "#/components/schemas/EntraReadState"
@@ -82968,7 +83210,8 @@
         "enum": [
           "guest",
           "service_principal",
-          "not_selected"
+          "not_selected",
+          "excluded"
         ]
       },
       "EntraPart": {
@@ -83074,18 +83317,30 @@
       },
       "EntraRoleHolder": {
         "type": "object",
-        "description": "A role holder that is not evaluated: guests, service principals and unselected accounts.",
+        "description": "A role holder that is not evaluated: guests, service principals, excluded accounts, and\nunselected member accounts.",
         "required": [
           "objectId",
           "displayName",
+          "userPrincipalName",
           "kind",
-          "roles"
+          "roles",
+          "exclusion"
         ],
         "properties": {
           "displayName": {
             "type": [
               "string",
               "null"
+            ]
+          },
+          "exclusion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EntraRosterExclusion"
+              }
             ]
           },
           "kind": {
@@ -83099,6 +83354,12 @@
             "items": {
               "$ref": "#/components/schemas/EntraRoleHolding"
             }
+          },
+          "userPrincipalName": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -83131,6 +83392,156 @@
           "object",
           "other"
         ]
+      },
+      "EntraRosterChange": {
+        "type": "string",
+        "description": "A roster decision for one account.",
+        "enum": [
+          "expected",
+          "excluded",
+          "removed"
+        ]
+      },
+      "EntraRosterDecision": {
+        "type": "string",
+        "enum": [
+          "expected",
+          "excluded"
+        ]
+      },
+      "EntraRosterDifference": {
+        "type": "object",
+        "required": [
+          "userId",
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/EntraRosterDifferenceKind"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "EntraRosterDifferenceKind": {
+        "type": "string",
+        "enum": [
+          "unexpected",
+          "removed"
+        ]
+      },
+      "EntraRosterEntry": {
+        "type": "object",
+        "description": "One roster entry as the connection screen shows it.",
+        "required": [
+          "objectId",
+          "displayName",
+          "userPrincipalName",
+          "decision",
+          "reason",
+          "expiresOn",
+          "decidedBy",
+          "decidedAt"
+        ],
+        "properties": {
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "decision": {
+            "$ref": "#/components/schemas/EntraRosterDecision"
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expiresOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "objectId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "userPrincipalName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EntraRosterExclusion": {
+        "type": "object",
+        "description": "An administrator the operator accepted outside the roster, until it expires.",
+        "required": [
+          "objectId",
+          "reason",
+          "expiresOn"
+        ],
+        "properties": {
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The last day, in UTC, the exclusion covers."
+          },
+          "objectId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "EntraRosterRequest": {
+        "type": "object",
+        "required": [
+          "change"
+        ],
+        "properties": {
+          "change": {
+            "$ref": "#/components/schemas/EntraRosterChange"
+          },
+          "expiresOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day an exclusion covers, today or later. Required for an exclusion."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required for an exclusion."
+          }
+        },
+        "additionalProperties": false
       },
       "EntraRun": {
         "type": "object",
@@ -90796,6 +91207,206 @@
           }
         }
       },
+      "HandoffPreview": {
+        "type": "object",
+        "description": "Read-only preview of what `POST /api/audit-engagements/{id}/export` includes, omits, or blocks on.",
+        "required": [
+          "access",
+          "restrictedExportClasses",
+          "sections",
+          "redacted",
+          "omitted",
+          "blocking"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "blocking": {
+            "$ref": "#/components/schemas/HandoffPreviewBlocking",
+            "description": "Records that block the export."
+          },
+          "omitted": {
+            "$ref": "#/components/schemas/HandoffPreviewOmitted",
+            "description": "Records left out of a successful export."
+          },
+          "redacted": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Active checks and document versions included as redacted derivatives.",
+            "minimum": 0
+          },
+          "restrictedExportClasses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestrictedExportClass"
+            },
+            "description": "Record types restricted to redacted derivatives only in this engagement (always serialized,\nincluding `[]`, so loaded preview is strictly authoritative over any prior prop)."
+          },
+          "sections": {
+            "$ref": "#/components/schemas/HandoffPreviewSections"
+          }
+        }
+      },
+      "HandoffPreviewBlocking": {
+        "type": "object",
+        "description": "Selected records that block exporting until redacted copies are prepared (`POST /export` returns 409).",
+        "required": [
+          "awaitingRedaction"
+        ],
+        "properties": {
+          "awaitingRedaction": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Restricted checks and document versions awaiting a redacted copy.",
+            "minimum": 0
+          }
+        }
+      },
+      "HandoffPreviewOmitted": {
+        "type": "object",
+        "description": "Selected records left out of a successful export (payloads/bytes omitted while digest markers stay).",
+        "required": [
+          "withdrawn",
+          "tombstoned"
+        ],
+        "properties": {
+          "tombstoned": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Checks and document versions removed under retention without a redacted copy.",
+            "minimum": 0
+          },
+          "withdrawn": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Withdrawn checks, external reports, and document versions.",
+            "minimum": 0
+          }
+        }
+      },
+      "HandoffPreviewSections": {
+        "type": "object",
+        "description": "Counts of active records included in a handoff package, by section.",
+        "required": [
+          "checks",
+          "reports",
+          "documentVersions",
+          "manualEvidence",
+          "prowlerEvidence",
+          "policies",
+          "policyRosters",
+          "risks",
+          "riskSnapshots",
+          "iso27001Soa",
+          "applicabilityStatement",
+          "githubWindowSample",
+          "githubRepositories",
+          "internalAudits",
+          "managementReviews",
+          "nonconformities",
+          "scopeEntries",
+          "feedback",
+          "auditTeam"
+        ],
+        "properties": {
+          "applicabilityStatement": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "auditTeam": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "checks": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "documentVersions": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "feedback": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "githubRepositories": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "githubWindowSample": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "internalAudits": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "iso27001Soa": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "managementReviews": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "manualEvidence": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "nonconformities": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "policies": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "policyRosters": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "prowlerEvidence": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "reports": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "riskSnapshots": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "risks": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "scopeEntries": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "HandoffRedactionEntry": {
         "type": "object",
         "description": "One immutable redacted derivative entry recorded in `handoff.json` and checked offline by\n`verify-handoff`.",
@@ -96709,6 +97320,88 @@
         },
         "additionalProperties": false
       },
+      "JiraAccessParameters": {
+        "type": "object",
+        "description": "Normalized operator parameters for the separate Jira Cloud access-request approval rule\n(`jira.access-request-approvals`).",
+        "required": [
+          "projectKeys",
+          "issueTypes",
+          "approvedStatuses",
+          "grantedStatuses",
+          "lookbackDays"
+        ],
+        "properties": {
+          "approvedStatuses": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "grantedStatuses": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "issueTypes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "lookbackDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "projectKeys": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "JiraAccessRequestRun": {
+        "type": "object",
+        "description": "Result of the separate Jira Cloud access-request approval check recorded during one run.",
+        "required": [
+          "outcome",
+          "checkId",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/JiraAssessment"
+          },
+          "checkId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Contract check ID for `jira.access-request-approvals`; null only on legacy runs stored\nbefore separate access-request checks existed."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/JiraOutcome"
+          }
+        }
+      },
       "JiraActor": {
         "type": "object",
         "description": "An Atlassian user account identity (immutable `accountId` plus display name).",
@@ -96760,6 +97453,12 @@
             "format": "int32",
             "minimum": 0
           },
+          "approvedAfterGrant": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sampled access requests approved by an independent approver only after access was granted.",
+            "minimum": 0
+          },
           "approvedAfterImplementation": {
             "type": "integer",
             "format": "int32",
@@ -96774,6 +97473,12 @@
               "$ref": "#/components/schemas/ConnectorCoverageReason"
             }
           },
+          "emergencyPending": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sampled emergency tickets still inside their retrospective approval window.",
+            "minimum": 0
+          },
           "issueLinkingDisabled": {
             "type": "boolean",
             "description": "True when Jira Cloud returned HTTP 403 on `/remotelink` because global Issue Linking is\ndisabled on the site."
@@ -96787,6 +97492,12 @@
           },
           "outcome": {
             "$ref": "#/components/schemas/JiraOutcome"
+          },
+          "retrospectivelyApproved": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sampled emergency tickets that passed only through retrospective approval.",
+            "minimum": 0
           },
           "sampledTickets": {
             "type": "integer",
@@ -96803,6 +97514,13 @@
             "items": {
               "$ref": "#/components/schemas/JiraTicketResult"
             }
+          },
+          "ticketsRetrospectivelyApproved": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sorted keys of sampled emergency tickets that passed only through retrospective approval."
           },
           "ticketsWithoutApproval": {
             "type": "array",
@@ -96847,11 +97565,16 @@
           "running",
           "scopes",
           "parameters",
+          "accessRequestParameters",
           "latestRun"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "accessRequestParameters": {
+            "$ref": "#/components/schemas/JiraAccessParameters",
+            "description": "Current operator parameters resolved from the access-request approval test's settings; null\nwhere unset."
           },
           "authMode": {
             "oneOf": [
@@ -96902,7 +97625,7 @@
           },
           "parameters": {
             "$ref": "#/components/schemas/JiraParameters",
-            "description": "Current operator parameters resolved from the test's settings; null where unset."
+            "description": "Current operator parameters resolved from the change-approval test's settings; null where\nunset."
           },
           "running": {
             "type": "boolean",
@@ -96987,7 +97710,9 @@
           "issueTypes",
           "approvedStatuses",
           "implementedStatuses",
-          "lookbackDays"
+          "lookbackDays",
+          "emergencyLabel",
+          "retrospectiveApprovalDays"
         ],
         "properties": {
           "approvedStatuses": {
@@ -96999,6 +97724,13 @@
               "type": "string"
             },
             "description": "Normalized lowercase approved workflow statuses for non-Service Management projects\n(`None` while unset; must be disjoint from `implemented_statuses`)."
+          },
+          "emergencyLabel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Normalized lowercase Jira issue label marking an emergency change eligible for\nretrospective approval (`None` while unset)."
           },
           "implementedStatuses": {
             "type": [
@@ -97038,6 +97770,15 @@
               "type": "string"
             },
             "description": "Normalized lowercase Jira project keys (`None` while unset)."
+          },
+          "retrospectiveApprovalDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Whole days after implementation in which a labeled emergency ticket must receive\nindependent retrospective approval (`0..=65535`); null while unset.",
+            "minimum": 0
           }
         },
         "additionalProperties": false
@@ -97051,9 +97792,21 @@
           "outcome",
           "failure",
           "checkId",
-          "assessment"
+          "assessment",
+          "accessRequests"
         ],
         "properties": {
+          "accessRequests": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JiraAccessRequestRun",
+                "description": "Result of the separate access-request approval check (`jira.access-request-approvals`), or\nnull on legacy runs stored before separate access-request checks existed."
+              }
+            ]
+          },
           "assessment": {
             "$ref": "#/components/schemas/JiraAssessment"
           },
@@ -97225,6 +97978,8 @@
           "approver",
           "approvalAt",
           "implementedAt",
+          "emergencyLabelMatched",
+          "retrospectiveDeadline",
           "transitions",
           "linkedPullRequests",
           "standing",
@@ -97261,6 +98016,13 @@
           "currentStatus": {
             "type": "string"
           },
+          "emergencyLabelMatched": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Configured emergency label matched on this ticket, if any."
+          },
           "implementedAt": {
             "type": [
               "string",
@@ -97276,6 +98038,12 @@
           },
           "key": {
             "type": "string"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "linkedPullRequests": {
             "type": "array",
@@ -97299,6 +98067,14 @@
               }
             ]
           },
+          "retrospectiveDeadline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Retrospective approval deadline applied to this emergency ticket, if any."
+          },
           "standing": {
             "$ref": "#/components/schemas/JiraTicketStanding"
           },
@@ -97319,9 +98095,12 @@
         "description": "What the rule established for one sampled ticket.",
         "enum": [
           "approved",
+          "retrospectively_approved",
           "self_approved",
           "unapproved",
           "approved_after_implementation",
+          "approved_after_grant",
+          "emergency_approval_pending",
           "approval_record_unavailable",
           "unreadable_history",
           "unreadable_approval",
@@ -100153,6 +100932,88 @@
           }
         }
       },
+      "LinearAccessParameters": {
+        "type": "object",
+        "description": "Normalized operator parameters for the separate Linear access-request approval rule\n(`linear.access-request-approvals`).",
+        "required": [
+          "teamKeys",
+          "ticketLabels",
+          "approvedStates",
+          "grantedStates",
+          "lookbackDays"
+        ],
+        "properties": {
+          "approvedStates": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "grantedStates": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "lookbackDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "teamKeys": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "ticketLabels": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "LinearAccessRequestRun": {
+        "type": "object",
+        "description": "Result of the separate Linear access-request approval check recorded during one run.",
+        "required": [
+          "outcome",
+          "checkId",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/LinearAssessment"
+          },
+          "checkId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Contract check ID for `linear.access-request-approvals`; null only on legacy runs stored\nbefore separate access-request checks existed."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/LinearOutcome"
+          }
+        }
+      },
       "LinearActor": {
         "type": "object",
         "description": "A Linear user account identity (immutable `id` plus display `name`; email is never stored).",
@@ -100196,6 +101057,12 @@
             "format": "int32",
             "minimum": 0
           },
+          "approvedAfterGrant": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sampled access requests approved by an independent actor only after access was granted.",
+            "minimum": 0
+          },
           "approvedAfterImplementation": {
             "type": "integer",
             "format": "int32",
@@ -100210,6 +101077,12 @@
               "$ref": "#/components/schemas/ConnectorCoverageReason"
             }
           },
+          "emergencyPending": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sampled emergency issues still inside their retrospective approval window.",
+            "minimum": 0
+          },
           "missingParameters": {
             "type": "array",
             "items": {
@@ -100219,6 +101092,12 @@
           },
           "outcome": {
             "$ref": "#/components/schemas/LinearOutcome"
+          },
+          "retrospectivelyApproved": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sampled emergency issues that passed only through retrospective approval.",
+            "minimum": 0
           },
           "sampledTickets": {
             "type": "integer",
@@ -100235,6 +101114,13 @@
             "items": {
               "$ref": "#/components/schemas/LinearTicketResult"
             }
+          },
+          "ticketsRetrospectivelyApproved": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sorted identifiers of sampled emergency issues that passed only through retrospective\napproval."
           },
           "ticketsWithoutApproval": {
             "type": "array",
@@ -100256,12 +101142,22 @@
         },
         "additionalProperties": false
       },
+      "LinearAuthMode": {
+        "type": "string",
+        "description": "Which server-side credential mode authenticates Linear GraphQL API calls.",
+        "enum": [
+          "token_file",
+          "oauth_app"
+        ]
+      },
       "LinearConnection": {
         "type": "object",
         "required": [
           "access",
           "configured",
           "organization",
+          "authMode",
+          "credentialSource",
           "health",
           "disconnected",
           "schedule",
@@ -100269,15 +101165,38 @@
           "running",
           "scopes",
           "parameters",
+          "accessRequestParameters",
           "latestRun"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
           },
+          "accessRequestParameters": {
+            "$ref": "#/components/schemas/LinearAccessParameters",
+            "description": "Current operator parameters resolved from the access-request approval test's settings; null\nwhere unset."
+          },
+          "authMode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LinearAuthMode",
+                "description": "Server-side authentication mode (`token_file` or `oauth_app`); null while unconfigured."
+              }
+            ]
+          },
           "configured": {
             "type": "boolean",
             "description": "Whether this workspace has a Linear organization connected in deployment settings."
+          },
+          "credentialSource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Static display hint describing the authentication mode; never a raw host filesystem path\nor secret value."
           },
           "disconnected": {
             "type": "boolean",
@@ -100313,7 +101232,7 @@
           },
           "parameters": {
             "$ref": "#/components/schemas/LinearParameters",
-            "description": "Current operator parameters resolved from the test's settings; null where unset."
+            "description": "Current operator parameters resolved from the change-approval test's settings; null where\nunset."
           },
           "running": {
             "type": "boolean",
@@ -100391,7 +101310,9 @@
           "ticketLabels",
           "approvedStates",
           "implementedStates",
-          "lookbackDays"
+          "lookbackDays",
+          "emergencyLabel",
+          "retrospectiveApprovalDays"
         ],
         "properties": {
           "approvedStates": {
@@ -100403,6 +101324,13 @@
               "type": "string"
             },
             "description": "Normalized lowercase approved workflow states (`None` while unset)."
+          },
+          "emergencyLabel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Normalized lowercase Linear issue label marking an emergency change eligible for\nretrospective approval (`None` while unset)."
           },
           "implementedStates": {
             "type": [
@@ -100421,6 +101349,15 @@
             ],
             "format": "int32",
             "description": "Audit period in positive whole days (`1..=65535`); null while unset.",
+            "minimum": 0
+          },
+          "retrospectiveApprovalDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Whole days after implementation in which a labeled emergency issue must receive independent\nretrospective approval (`0..=65535`); null while unset.",
             "minimum": 0
           },
           "teamKeys": {
@@ -100455,9 +101392,21 @@
           "outcome",
           "failure",
           "checkId",
-          "assessment"
+          "assessment",
+          "accessRequests"
         ],
         "properties": {
+          "accessRequests": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LinearAccessRequestRun",
+                "description": "Result of the separate access-request approval check (`linear.access-request-approvals`),\nor null on legacy runs stored before separate access-request checks existed."
+              }
+            ]
+          },
           "assessment": {
             "$ref": "#/components/schemas/LinearAssessment"
           },
@@ -100628,6 +101577,8 @@
           "approver",
           "approvalAt",
           "implementedAt",
+          "emergencyLabelMatched",
+          "retrospectiveDeadline",
           "transitions",
           "linkedPullRequests",
           "standing",
@@ -100653,6 +101604,13 @@
           },
           "currentState": {
             "type": "string"
+          },
+          "emergencyLabelMatched": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Configured emergency label matched on this issue, if any."
           },
           "identifier": {
             "type": "string"
@@ -100692,6 +101650,14 @@
               }
             ]
           },
+          "retrospectiveDeadline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Retrospective approval deadline applied to this emergency issue, if any."
+          },
           "standing": {
             "$ref": "#/components/schemas/LinearTicketStanding"
           },
@@ -100715,12 +101681,16 @@
         "description": "What the rule established for one sampled Linear issue.",
         "enum": [
           "approved",
+          "retrospectively_approved",
           "self_approved",
           "unapproved",
           "approved_after_implementation",
+          "approved_after_grant",
+          "emergency_approval_pending",
           "unreadable_history",
           "missing_requester",
-          "approver_identity_missing"
+          "approver_identity_missing",
+          "setting_not_set"
         ]
       },
       "LinkItemDocument": {
@@ -131210,6 +132180,13 @@
               "$ref": "#/components/schemas/ConnectorCoverageReason"
             }
           },
+          "overlappingSettings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of test settings recorded as overlapping when `overlapping_settings` is among the\ncoverage reasons."
+          },
           "pullRequest": {
             "type": [
               "integer",
@@ -131288,6 +132265,13 @@
             ],
             "format": "date-time",
             "description": "The most recent run that read its full scope, whatever its outcome."
+          },
+          "overlappingSettings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of test settings recorded as overlapping when `overlapping_settings` is among the\ncoverage reasons."
           },
           "result": {
             "$ref": "#/components/schemas/CheckStatus"

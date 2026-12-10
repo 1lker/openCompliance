@@ -9,7 +9,7 @@ use open_compliance_google_workspace::portable::digest as content_digest;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use super::{PRIYA, Recorded, TENANT, config, tenant};
+use super::{PRIYA, Recorded, TENANT, config, single_admin_tenant, tenant};
 use crate::{
     connector_contract::{CheckResult, CoverageReason, CoverageState, Outcome, portable},
     entra::{
@@ -460,7 +460,7 @@ async fn forbidden_missing_p2_or_permission_degrades_only_this_rule_and_401_stay
 
     // 1. 403 Refused (missing IdentityRiskEvent.Read.All or missing Entra ID P2):
     //    degrades ONLY risk detections rule; primary Admin MFA remains Passed and Complete.
-    let mut isolated = tenant();
+    let mut isolated = single_admin_tenant();
     isolated.set(collect::risk_detections_url(), Err(SourceError::Refused));
     let all = run::collect_all_rules(
         &isolated,

@@ -1,0 +1,422 @@
+use std::io;
+
+use axum::{
+    Extension, Json,
+    extract::{State, rejection::JsonRejection},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+};
+use serde::Deserialize;
+use sqlx::PgConnection;
+use utoipa::ToSchema;
+
+use super::{
+    Role, SESSION_MAX_AGE_SECONDS, digest_token,
+    ended::{self, AccessEndedRefusal},
+    event, random_token, unauthorized,
+};
+use crate::{
+    ApiError, AppError, AppState, ErrorCode, errors, oidc_store,
+    signin_throttle::{self, MemberTarget, PeerAddr, SignInThrottle},
+    valid_id,
+};
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SignIn {
+    code: String,
+    /// Optional workspace target for per-member sign-in throttling.
+    #[serde(default)]
+    #[schema(required = false)]
+    workspace_id: Option<String>,
+    /// Optional member target for per-member sign-in throttling.
+    #[serde(default)]
+    #[schema(required = false)]
+    member_id: Option<String>,
+}
+
+impl SignIn {
+    fn explicit_target(&self) -> Result<Option<MemberTarget>, AppError> {
+        match (self.workspace_id.as_deref(), self.member_id.as_deref()) {
+            (None, None) => Ok(None),
+            (Some(workspace_id), Some(member_id))
+                if valid_id(workspace_id) && valid_id(member_id) =>
+            {
+                Ok(Some(MemberTarget {
+                    workspace_id: workspace_id.to_owned(),
+                    member_id: member_id.to_owned(),
+                }))
+            }
+            _ => Err(errors::invalid()),
+        }
+    }
+}
+
+/// Refuses a reviewer whose audit access has ended, with the explanation, after ending their sessions.
+pub(super) async fn refuse_ended_access(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<(), AppError> {
+    match ended::explanation(connection, workspace, member)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
+        Some(explanation) => {
+            ended::end_sessions(connection, workspace, member)
+                .await
+                .map_err(errors::database_unavailable)?;
+            Err(ended::access_ended_error(explanation))
+        }
+        None => Ok(()),
+    }
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/session",
+    request_body = SignIn,
+    responses(
+        (status = 204, description = "Session cookie issued"),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "Code is invalid, expired, or already used, or the reviewer's audit access has ended: then the explanation is included and no session starts", body = AccessEndedRefusal),
+        (status = 403, description = "Request origin is not allowed", body = ApiError),
+        (status = 404, description = "Access-code sign-in is unavailable in this mode", body = ApiError),
+        (status = 429, description = "Too many failed sign-in attempts; Retry-After says when to try again", body = ApiError),
+        (status = 500, description = "Session could not be created", body = ApiError)
+    )
+)]
+pub async fn sign_in(
+    State(state): State<AppState>,
+    peer: PeerAddr,
+    throttle: Option<Extension<SignInThrottle>>,
+    headers: HeaderMap,
+    payload: Result<Json<SignIn>, JsonRejection>,
+) -> Result<(StatusCode, [(header::HeaderName, HeaderValue); 1]), AppError> {
+    state.access.require_private_mode()?;
+    if state.access.oidc.is_some() {
+        return Err(errors::not_found());
+    }
+    state.access.require_origin(&headers)?;
+
+    let throttle = throttle.map(|Extension(throttle)| throttle);
+    let source_ip = throttle
+        .as_ref()
+        .map(|throttle| throttle.source_ip(peer, &headers));
+    if let (Some(throttle), Some(source)) = (throttle.as_ref(), source_ip)
+        && let Some(retry_after) = throttle.check_source(source)
+    {
+        return Err(ended::rate_limited_error(retry_after));
+    }
+
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
+    let explicit_target = payload.explicit_target()?;
+    if let (Some(throttle), Some(target)) = (throttle.as_ref(), explicit_target.as_ref())
+        && let Some(retry_after) = throttle.check_member(target)
+    {
+        return Err(ended::rate_limited_error(retry_after));
+    }
+
+    let record_failure = |target: Option<&MemberTarget>| {
+        throttle
+            .as_ref()
+            .zip(source_ip)
+            .and_then(|(throttle, source)| throttle.record_failure(source, target))
+    };
+
+    let Some(code) = digest_token(&payload.code) else {
+        if let Some(summary) = record_failure(explicit_target.as_ref()) {
+            signin_throttle::record_throttled_event(&state.pool, &summary).await;
+        }
+        return Err(unauthorized());
+    };
+    let token = random_token().map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+    let digest = digest_token(&token).expect("Generated token is valid");
+
+    let mut transaction = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    if !oidc_store::require_preview_policy(&mut transaction)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
+        return Err(errors::not_found());
+    }
+    // Issuance and revocation lock the membership before the dependent rows.
+    let matched = sqlx::query_as::<_, (String, String, bool)>(
+        "SELECT c.workspace_id, c.member_id, c.expires_at > statement_timestamp()
+         FROM access_codes c
+         JOIN workspace_members m USING (workspace_id, member_id)
+         WHERE c.digest = $1
+         FOR SHARE OF m",
+    )
+    .bind(code.as_slice())
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    let Some((workspace_id, member_id, active)) = matched else {
+        transaction
+            .rollback()
+            .await
+            .map_err(errors::database_unavailable)?;
+        if let Some(summary) = record_failure(explicit_target.as_ref()) {
+            signin_throttle::record_throttled_event(&state.pool, &summary).await;
+        }
+        return Err(unauthorized());
+    };
+
+    let matched_target = MemberTarget {
+        workspace_id,
+        member_id,
+    };
+
+    // If the caller named a different member, refuse without consuming the code and attribute
+    // the failure to the claimed target.
+    if let Some(claimed) = explicit_target.as_ref()
+        && claimed != &matched_target
+    {
+        transaction
+            .rollback()
+            .await
+            .map_err(errors::database_unavailable)?;
+        if let Some(summary) = record_failure(Some(claimed)) {
+            signin_throttle::record_throttled_event(&state.pool, &summary).await;
+        }
+        return Err(unauthorized());
+    }
+
+    // Check the per-member limit before consuming a valid code (or rejecting an expired one),
+    // so a legitimate code still works once the throttle window expires.
+    if let Some(throttle) = throttle.as_ref()
+        && let Some(retry_after) = throttle.check_member(&matched_target)
+    {
+        transaction
+            .rollback()
+            .await
+            .map_err(errors::database_unavailable)?;
+        return Err(ended::rate_limited_error(retry_after));
+    }
+
+    if !active {
+        transaction
+            .rollback()
+            .await
+            .map_err(errors::database_unavailable)?;
+        if let Some(summary) = record_failure(Some(&matched_target)) {
+            signin_throttle::record_throttled_event(&state.pool, &summary).await;
+        }
+        return Err(unauthorized());
+    }
+
+    let member = sqlx::query_as::<_, (String, String)>(
+        "WITH consumed AS (
+            DELETE FROM access_codes WHERE digest = $1 AND expires_at > statement_timestamp()
+            RETURNING workspace_id, member_id
+         )
+         INSERT INTO sessions (digest, workspace_id, member_id)
+         SELECT $2, workspace_id, member_id FROM consumed
+         RETURNING workspace_id, member_id",
+    )
+    .bind(code.as_slice())
+    .bind(digest.as_slice())
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    let Some(member) = member else {
+        transaction
+            .rollback()
+            .await
+            .map_err(errors::database_unavailable)?;
+        if let Some(summary) = record_failure(Some(&matched_target)) {
+            signin_throttle::record_throttled_event(&state.pool, &summary).await;
+        }
+        return Err(unauthorized());
+    };
+
+    if let Some(explanation) = ended::explanation(&mut transaction, &member.0, &member.1)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
+        transaction
+            .rollback()
+            .await
+            .map_err(errors::database_unavailable)?;
+        if let Some(summary) = record_failure(Some(&matched_target)) {
+            signin_throttle::record_throttled_event(&state.pool, &summary).await;
+        }
+        return Err(ended::access_ended_error(explanation));
+    }
+    if let Some(previous) = state.access.session_digest(&headers) {
+        end_session(&mut transaction, &previous)
+            .await
+            .map_err(errors::database_unavailable)?;
+    }
+    event(&mut transaction, &member.0, &member.1, "signed_in", None)
+        .await
+        .map_err(errors::database_unavailable)?;
+    // After the previous session has ended with its own record, and under the membership
+    // lock, the same order as a role change or a deactivation of this member.
+    oidc_store::purge_expired_member_credentials(&mut transaction, &member.0, &member.1)
+        .await
+        .map_err(errors::database_unavailable)?;
+    transaction
+        .commit()
+        .await
+        .map_err(errors::database_unavailable)?;
+
+    if let Some(throttle) = throttle.as_ref() {
+        throttle.clear_member(&matched_target);
+    }
+
+    Ok((
+        StatusCode::NO_CONTENT,
+        state.access.cookie(&token, SESSION_MAX_AGE_SECONDS),
+    ))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/session",
+    responses(
+        (status = 204, description = "Session ended"),
+        (status = 403, description = "Request origin is not allowed", body = ApiError),
+        (status = 404, description = "Sessions are unavailable in demo mode", body = ApiError),
+        (status = 500, description = "Session could not be ended", body = ApiError)
+    )
+)]
+pub async fn sign_out(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<(StatusCode, [(header::HeaderName, HeaderValue); 1]), AppError> {
+    state.access.require_private_mode()?;
+    state.access.require_origin(&headers)?;
+    if let Some(digest) = state.access.session_digest(&headers) {
+        let mut transaction = state
+            .pool
+            .begin()
+            .await
+            .map_err(errors::database_unavailable)?;
+        end_session(&mut transaction, &digest)
+            .await
+            .map_err(errors::database_unavailable)?;
+        transaction
+            .commit()
+            .await
+            .map_err(errors::database_unavailable)?;
+    }
+    Ok((StatusCode::NO_CONTENT, state.access.cookie("", 0)))
+}
+
+#[derive(Debug)]
+pub enum SessionError {
+    Token,
+    Database(sqlx::Error),
+}
+
+impl From<sqlx::Error> for SessionError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Database(error)
+    }
+}
+
+impl std::fmt::Display for SessionError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Token => "could not generate a session token",
+            Self::Database(_) => "could not open a session",
+        })
+    }
+}
+
+impl std::error::Error for SessionError {}
+
+/// Opens a preview session for an existing member and returns its bearer token.
+/// Returns `None` when the member does not exist.
+pub async fn open_preview_session(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<Option<String>, SessionError> {
+    let token = random_token().map_err(|_| SessionError::Token)?;
+    let digest = digest_token(&token).ok_or(SessionError::Token)?;
+    let opened = sqlx::query(
+        "INSERT INTO sessions (digest, workspace_id, member_id)
+         SELECT $1, workspace_id, member_id FROM workspace_members
+         WHERE workspace_id = $2 AND member_id = $3",
+    )
+    .bind(digest.as_slice())
+    .bind(workspace)
+    .bind(member)
+    .execute(connection)
+    .await?;
+    Ok((opened.rows_affected() == 1).then_some(token))
+}
+
+/// Ends a session and returns the workspace and member it belonged to.
+pub async fn end_session(
+    connection: &mut PgConnection,
+    digest: &[u8; 32],
+) -> Result<Option<(String, String)>, sqlx::Error> {
+    let ended = sqlx::query_as::<_, (String, String)>(
+        "DELETE FROM sessions WHERE digest = $1 RETURNING workspace_id, member_id",
+    )
+    .bind(digest.as_slice())
+    .fetch_optional(&mut *connection)
+    .await?;
+    if let Some((workspace, member)) = &ended {
+        event(connection, workspace, member, "signed_out", None).await?;
+    }
+    Ok(ended)
+}
+
+pub async fn grant(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    role: Role,
+    check: Option<&str>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    if check.is_some() && role != Role::Reviewer {
+        return Err(io::Error::other("only reviewers can receive a check grant").into());
+    }
+    sqlx::query("INSERT INTO workspaces (id) VALUES ($1) ON CONFLICT DO NOTHING")
+        .bind(workspace)
+        .execute(&mut *connection)
+        .await?;
+    sqlx::query(
+        "INSERT INTO workspace_members (workspace_id, member_id, role) VALUES ($1, $2, $3)
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(role)
+    .execute(&mut *connection)
+    .await?;
+    let current = sqlx::query_scalar::<_, Role>(
+        "SELECT role FROM workspace_members WHERE workspace_id = $1 AND member_id = $2 FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_optional(&mut *connection)
+    .await?;
+    if current != Some(role) {
+        return Err(
+            io::Error::other("existing membership has a different role; revoke it first").into(),
+        );
+    }
+    if let Some(check_id) = check {
+        sqlx::query(
+            "INSERT INTO review_grants (workspace_id, member_id, check_id)
+             VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+        )
+        .bind(workspace)
+        .bind(member)
+        .bind(check_id)
+        .execute(&mut *connection)
+        .await?;
+    }
+    Ok(())
+}

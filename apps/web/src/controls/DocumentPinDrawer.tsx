@@ -1,10 +1,11 @@
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { Selector } from "@astryxdesign/core/Selector";
+import { Selector, SelectorOption, type SelectorOptionData } from "@astryxdesign/core/Selector";
 import type { ElementSize } from "@astryxdesign/core/SizeContext";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import { listDocuments, loadDocument, type DocumentVersion, type EvidenceDocument } from "../evidence-documents/transport";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateField } from "../ui/DateField";
 import { formatDate } from "../ui/format";
 import { Actions } from "../ui/layout";
@@ -34,6 +35,14 @@ type DocumentPinDrawerProps = {
   | { evidenceDate?: true; onPin: (choice: PinChoice) => void }
   | { evidenceDate: false; onPin: (choice: DocumentVersionChoice) => void }
 );
+
+function renderWrappedValue(option: SelectorOptionData) {
+  return <BreakAtSeparators value={option.label ?? option.value} />;
+}
+
+function renderWrappedOption(option: SelectorOptionData) {
+  return <SelectorOption label={renderWrappedValue(option)} />;
+}
 
 /**
  * Chooses one exact document version, with paged documents and paged versions. By default it pins
@@ -181,6 +190,8 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
         value={documentId ?? ""}
         onChange={(value) => { if (value) chooseDocument(value); }}
         options={documentOptions}
+        renderOption={renderWrappedOption}
+        renderValue={renderWrappedValue}
         status={submitted && !documentId ? { type: "error", message: "Choose a document." } : undefined}
         isDisabled={busy || documentOptions.length === 0}
       />
@@ -199,6 +210,8 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
           label: `Version ${item.version}, uploaded ${formatDate(item.uploadedAt)}${
             item.uploadedThrough ? ` through the API token ${item.uploadedThrough}` : ""}`,
         }))}
+        renderOption={renderWrappedOption}
+        renderValue={renderWrappedValue}
         isDisabled={busy || !versions}
       />
       {documentId && olderVersions && (

@@ -23,6 +23,7 @@ const PAGING_PARAMETER = /^(limit|before|after[A-Za-z]*)$/;
 const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/audit-engagements/{id}": "an engagement pins at most 50 selections, its scope entries included; a pinned policy lists only its revisions in force on the engagement's dates; each scope entry carries its 30 newest in-scope periods; its fieldwork changes are the engagement's own record, which the handoff carries in full",
   "/api/audit-engagements/{id}/continuity": "every GitHub repository selected during the engagement's period, which the auditor reads in full, and the other connectors from the fixed set the release supports",
+  "/api/audit-engagements/{id}/export-preview": "returns fixed section, redaction, omission and blocking counts plus the engagement's restricted export classes from the fixed set of two classes",
   "/api/audit-engagements/{id}/iso-27001-soa": "the engagement's selected approved Statement of Applicability returns the fixed set of 93 ISO/IEC 27001:2022 Annex A control entries",
   "/api/checks/{id}/exceptions": "a check returns the newest page of the earlier exceptions of its rule and target; older ones page through /exceptions/earlier",
   "/api/connector-coverage": "the connectors and the tests of each are the fixed set the release ships; a framework appears once per active pack",
@@ -50,7 +51,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/connectors/bitbucket": "the required scopes and not-covered items are fixed; the repositories, manual evidence and retrospective approvals belong to the connected workspace",
   "/api/connectors/gitlab": "the required scopes are the fixed read-only set the release asks for; the projects are the connected instance's discovered projects read for selection",
   "/api/connectors/azure": "the tests are the shipped Azure set; the subscriptions are the ones the server's settings name, which every run reads in full; results are the latest result of each test per configured subscription",
-  "/api/connectors/entra": "the permissions are the fixed set the release reads with; the accounts are the ones the server's settings select, which every run reads in full; the other holders are the tenant's directory role holders, which every run reads in full",
+  "/api/connectors/entra": "the permissions are the fixed set the release reads with; the roster holds the operator's decisions for the tenant's administrators, and the latest run lists the evaluated accounts and other directory role holders, which every run reads in full",
   "/api/connectors/intune": "the tests and permissions are the fixed shipped Microsoft Intune set; the latest run lists the tenant's managed devices, which every run reads in full",
   "/api/connectors/jamf-pro": "the privileges are the fixed shipped Jamf Pro set; the latest run lists the server's managed Macs, which every run reads in full",
   "/api/connectors/kandji": "the permissions are the fixed shipped Kandji (Iru) set; the latest run lists the tenant's managed Macs, which every run reads in full",

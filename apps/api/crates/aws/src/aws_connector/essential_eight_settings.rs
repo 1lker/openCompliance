@@ -61,7 +61,7 @@ pub(crate) const ALL_POLICY_ADMIN_MASK: u8 = 0x03;
 /// characters.
 ///
 /// Source: https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_identifiers.html
-pub fn valid_aws_iam_principal(value: &str) -> bool {
+pub(crate) fn valid_aws_iam_principal(value: &str) -> bool {
     let len = value.chars().count();
     (1..=2048).contains(&len)
         && !value
@@ -73,7 +73,7 @@ pub fn valid_aws_iam_principal(value: &str) -> bool {
 /// pattern `^([A-Za-z0-9_\-]\w+|Custom:[a-zA-Z0-9_\-]\w+)$` (ASCII `\w` = `[A-Za-z0-9_]`).
 ///
 /// Source: https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_PutComplianceItems.html
-pub fn valid_ssm_compliance_type(value: &str) -> bool {
+pub(crate) fn valid_ssm_compliance_type(value: &str) -> bool {
     if value.is_empty() || value.len() > 100 {
         return false;
     }
@@ -90,7 +90,7 @@ pub fn valid_ssm_compliance_type(value: &str) -> bool {
 /// `[A-Za-z0-9_.-]` (rejects ARNs so they cannot silently fail name matching at runtime).
 ///
 /// Source: https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_CreateDocument.html
-pub fn valid_ssm_document_name(value: &str) -> bool {
+pub(crate) fn valid_ssm_document_name(value: &str) -> bool {
     (3..=128).contains(&value.len())
         && value
             .bytes()
@@ -98,7 +98,7 @@ pub fn valid_ssm_document_name(value: &str) -> bool {
 }
 
 /// Validates one AWS SSM OS support-date override entry: `<PlatformName>:<PlatformVersion>=<YYYY-MM-DD>`.
-pub fn valid_aws_ssm_override_entry(value: &str) -> bool {
+pub(crate) fn valid_aws_ssm_override_entry(value: &str) -> bool {
     let Some((key, _date)) = test_settings::parse_override_entry(value) else {
         return false;
     };
@@ -109,7 +109,7 @@ pub fn valid_aws_ssm_override_entry(value: &str) -> bool {
 }
 
 /// Validates one AWS SSM OS release-currency override entry: `<PlatformName>:<PlatformVersion>=<latest|previous|older>`.
-pub fn valid_aws_ssm_currency_override_entry(value: &str) -> bool {
+pub(crate) fn valid_aws_ssm_currency_override_entry(value: &str) -> bool {
     let Some((key, _currency)) = test_settings::parse_currency_override_entry(value) else {
         return false;
     };
@@ -121,7 +121,7 @@ pub fn valid_aws_ssm_currency_override_entry(value: &str) -> bool {
 
 /// Validates one of the four canonical hyphenated backup resilience modes (ASCII
 /// case-insensitive). Underscore variants are rejected so each mode has one canonical stored form.
-pub fn valid_backup_resilience_mode(value: &str) -> bool {
+pub(crate) fn valid_backup_resilience_mode(value: &str) -> bool {
     value.trim() == value && BackupResilienceMode::parse(value).is_some()
 }
 
@@ -157,7 +157,7 @@ fn valid_ssm_parameter_name(name: &str) -> bool {
 /// Sources:
 /// - https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_PutParameter.html
 /// - https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_GetParameter.html
-pub fn valid_ssm_parameter_name_or_arn(value: &str) -> bool {
+pub(crate) fn valid_ssm_parameter_name_or_arn(value: &str) -> bool {
     if let Some(rest) = value.strip_prefix("arn:") {
         if value.len() > 2048 {
             return false;
@@ -219,7 +219,7 @@ fn looks_like_ipv4(value: &str) -> bool {
 /// IPv4 address.
 ///
 /// Source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucketnamingrules.html
-pub fn valid_s3_bucket_name(value: &str) -> bool {
+pub(crate) fn valid_s3_bucket_name(value: &str) -> bool {
     let bytes = value.as_bytes();
     (3..=63).contains(&bytes.len())
         && bytes

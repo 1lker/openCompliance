@@ -18,13 +18,13 @@ use crate::{
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         health::{HealthChange, HealthState},
-        portable,
+        portable, rebuilt_coverage,
     },
     hr_roster::{Person, Roster, Status},
 };
 
 /// OAuth scope required to read `GET /api/v1/employees`.
-pub const EMPLOYEE_SCOPE: &str = "employee";
+pub(crate) const EMPLOYEE_SCOPE: &str = "employee";
 /// Every scope the connector uses today.
 pub const SCOPES: [&str; 1] = [EMPLOYEE_SCOPE];
 
@@ -471,16 +471,6 @@ pub fn granted(inputs: &Inputs) -> [(&'static str, Option<bool>); 1] {
     [(EMPLOYEE_SCOPE, state)]
 }
 
-fn rebuilt_coverage(assessment: &Assessment) -> Coverage {
-    let observed_any = assessment.coverage == CoverageState::Partial;
-    assessment
-        .coverage_reasons
-        .iter()
-        .fold(Coverage::complete(), |coverage, reason| {
-            coverage.and(observed_any, *reason)
-        })
-}
-
 fn day(value: NaiveDate) -> String {
     value.format("%-d %b %Y").to_string()
 }
@@ -725,7 +715,7 @@ pub fn result(
                     started_at,
                     finished_at,
                 },
-                coverage: rebuilt_coverage(assessment),
+                coverage: rebuilt_coverage(assessment.coverage, &assessment.coverage_reasons),
             },
             assessment.outcome.contract(),
             observations,

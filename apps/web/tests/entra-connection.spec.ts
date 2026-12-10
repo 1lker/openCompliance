@@ -114,15 +114,19 @@ const unreadAccount = account("11111111-aaaa-4aaa-8aaa-000000000006", {
 const unnamedHolder: Holder = {
   objectId: "22222222-bbbb-4bbb-8bbb-000000000004",
   displayName: null,
+  userPrincipalName: null,
   kind: "service_principal",
   roles: [{ role: "Application Administrator", held: "active", scope: "tenant" }],
+  exclusion: null,
 };
 
 const guest: Holder = {
   objectId: "22222222-bbbb-4bbb-8bbb-000000000001",
   displayName: "Jordan Ellis",
+  userPrincipalName: null,
   kind: "guest",
   roles: [{ role: "Security Reader", held: "active", scope: "tenant" }],
+  exclusion: null,
 };
 
 const otherHolders: Holder[] = [
@@ -130,14 +134,18 @@ const otherHolders: Holder[] = [
   {
     objectId: "22222222-bbbb-4bbb-8bbb-000000000002",
     displayName: "Northwind Provisioning",
+    userPrincipalName: null,
     kind: "service_principal",
     roles: [{ role: "User Administrator", held: "active", scope: "tenant" }],
+    exclusion: null,
   },
   {
     objectId: "22222222-bbbb-4bbb-8bbb-000000000003",
     displayName: "Chloe Martin",
+    userPrincipalName: null,
     kind: "not_selected",
     roles: [{ role: "Reports Reader", held: "group", scope: "tenant" }],
+    exclusion: null,
   },
 ];
 
@@ -150,6 +158,7 @@ const evidence: Evidence = {
   conditionalAccess: "read",
   accounts: [priya, marcus, elif, hannah, samir],
   otherHolders,
+  differences: [],
 };
 
 const configured: Connection = {
@@ -162,6 +171,7 @@ const configured: Connection = {
   clientId: "12345678-90ab-cdef-1234-567890abcdef",
   credentialSource: "client_secret",
   selectedAccounts: 5,
+  roster: [],
   schedule: { enabled: true, intervalHours: 24 },
   health: "degraded",
   disconnected: false,
@@ -610,7 +620,6 @@ test("shows the connection health in the header and the facts in the strip and A
   await expect(connection).toContainText("Every 24 hours");
   await expect(connection.locator("time").first()).toHaveAttribute("datetime", readAt);
   await expect(connection.locator('[data-status-form="attention"]')).toHaveCount(1);
-  await expect(connection).toContainText("5 accounts");
   const access = section(page, "Access");
   await expect(access).toContainText("Client secret file");
   await expect(access.getByRole("button", { name: "Copy application client ID" })).toBeVisible();
@@ -619,7 +628,7 @@ test("shows the connection health in the header and the facts in the strip and A
 test("every region's facts are one list of at most five", async ({ page }) => {
   await openConnection(page, configured);
   expect(await factLabels(connectionRegion(page))).toEqual([
-    "Tenant", "Schedule", "Latest run", "Next run", "Accounts selected",
+    "Tenant", "Schedule", "Latest run", "Next run",
   ]);
   expect(await factLabels(section(page, "Selected accounts"))).toEqual(["MFA capable", "MFA enforced"]);
   expect(await factLabels(section(page, "Access"))).toEqual(["Application", "Signs in with"]);

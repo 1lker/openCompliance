@@ -17,6 +17,7 @@ const REASON_LABELS: Record<CoverageReason, string> = {
   out_of_licence: "Outside the provider licence",
   unconfirmed_roster: "A roster difference is not yet decided",
   setting_not_set: "A test setting is not set",
+  overlapping_settings: "Test settings overlap",
 };
 
 const settingListFormat = new Intl.ListFormat("en", { type: "conjunction" });
@@ -25,6 +26,12 @@ function settingNotSetText(unsetSettings?: readonly string[]): string {
   if (!unsetSettings || unsetSettings.length === 0) return REASON_LABELS.setting_not_set;
   if (unsetSettings.length === 1) return `${unsetSettings[0]} is not set`;
   return `${settingListFormat.format(unsetSettings)} are not set`;
+}
+
+function overlappingSettingsText(overlappingSettings?: readonly string[]): string {
+  if (!overlappingSettings || overlappingSettings.length === 0) return REASON_LABELS.overlapping_settings;
+  if (overlappingSettings.length === 1) return `${overlappingSettings[0]} has overlapping values`;
+  return `${settingListFormat.format(overlappingSettings)} overlap`;
 }
 
 export function testHref(ruleId?: string) {
@@ -42,9 +49,17 @@ export function cadenceText(cadence: TestCadence) {
   return cadence.intervalHours === 1 ? "Every hour" : `Every ${cadence.intervalHours} hours`;
 }
 
-export function reasonText(reasons: CoverageReason[], unsetSettings?: readonly string[]) {
+export function reasonText(
+  reasons: CoverageReason[],
+  unsetSettings?: readonly string[],
+  overlappingSettings?: readonly string[],
+) {
   return reasons
-    .map((reason) => (reason === "setting_not_set" ? settingNotSetText(unsetSettings) : REASON_LABELS[reason]))
+    .map((reason) => {
+      if (reason === "setting_not_set") return settingNotSetText(unsetSettings);
+      if (reason === "overlapping_settings") return overlappingSettingsText(overlappingSettings);
+      return REASON_LABELS[reason];
+    })
     .join(", ");
 }
 
@@ -53,15 +68,16 @@ export function partialReadReason(
   runReason: string | null,
   coverageReasons: CoverageReason[],
   unsetSettings?: readonly string[],
+  overlappingSettings?: readonly string[],
 ) {
   const scheduled = runReason ? RUN_REASONS.get(runReason) : undefined;
   if (scheduled) return scheduled;
-  return coverageReasons.length > 0 ? reasonText(coverageReasons, unsetSettings) : undefined;
+  return coverageReasons.length > 0 ? reasonText(coverageReasons, unsetSettings, overlappingSettings) : undefined;
 }
 
 /** Why a scope's latest run could not decide, in the same words as the GitHub schedule. */
 function scopeReason(scope: TestScopeState) {
-  const reason = partialReadReason(scope.runReason, scope.coverageReasons, scope.unsetSettings);
+  const reason = partialReadReason(scope.runReason, scope.coverageReasons, scope.unsetSettings, scope.overlappingSettings);
   if (reason) return reason;
   return scope.coverage === "complete" ? undefined : "Coverage incomplete";
 }
@@ -114,7 +130,8 @@ export function EntryState({ entry, settingsHref }: { entry: TestCatalogEntry; s
     );
   }
   if (entry.state === "never_run" || entry.scopes.length === 0) return <CheckResultBadge result="not_run" />;
-  const settingsLink = settingsHref && entry.scopes.some((scope) => scope.coverageReasons.includes("setting_not_set"))
+  const settingsLink = settingsHref && entry.scopes.some((scope) =>
+    scope.coverageReasons.includes("setting_not_set") || scope.coverageReasons.includes("overlapping_settings"))
     ? settingsHref
     : undefined;
   return (

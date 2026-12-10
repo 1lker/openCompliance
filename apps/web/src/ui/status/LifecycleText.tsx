@@ -364,9 +364,12 @@ export const LIFECYCLES = {
   },
   ticketing_approval: {
     approved: done("Approved"),
+    retrospectively_approved: done("Retrospectively approved"),
     self_approved: failure("Self-approved"),
     unapproved: failure("Unapproved"),
     approved_after_implementation: failure("Approved after implementation"),
+    approved_after_grant: failure("Approved after grant"),
+    emergency_approval_pending: progress("Awaiting retrospective approval"),
     approval_record_unavailable: attention("Approval record unavailable"),
     unreadable_history: attention("History unreadable"),
     unreadable_approval: attention("Approval unreadable"),

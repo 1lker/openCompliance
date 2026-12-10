@@ -32,8 +32,10 @@ export const markOf = (name: Locator) => name.locator("xpath=ancestor::*[@data-m
 
 /** A name and its mark lie inside the cell or the page they sit in, and the page does not scroll sideways. */
 export async function expectContained(name: Locator) {
+  await expect(name).toBeVisible();
   const mark = markOf(name);
-  const fit = await mark.evaluate((element) => {
+  await expect.poll(() => mark.evaluate(async (element) => {
+    await document.fonts.ready;
     const root = document.documentElement;
     const container = element.closest("td, [role='cell'], main")?.getBoundingClientRect();
     const label = element.querySelector(".oc-mark-name");
@@ -44,6 +46,5 @@ export async function expectContained(name: Locator) {
       nameFits: label ? label.scrollWidth <= label.clientWidth + 0.5 : true,
       pageFits: root.scrollWidth <= root.clientWidth,
     };
-  });
-  expect(fit).toEqual({ insideContainer: true, insideViewport: true, nameFits: true, pageFits: true });
+  })).toEqual({ insideContainer: true, insideViewport: true, nameFits: true, pageFits: true });
 }

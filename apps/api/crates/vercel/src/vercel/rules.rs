@@ -22,23 +22,23 @@ use crate::{
 };
 
 /// Reads team plan, SAML state, default deployment protection and production secret policy.
-pub const TEAM_READ: &str = "team:read";
+pub(crate) const TEAM_READ: &str = "team:read";
 /// Lists confirmed team members and pending invitations.
-pub const TEAM_MEMBERS_LIST: &str = "teamFellowMembership:list";
+pub(crate) const TEAM_MEMBERS_LIST: &str = "teamFellowMembership:list";
 /// Reads SAML SSO configuration and enforcement state on the team object.
-pub const SAML_CONFIG_READ: &str = "samlConfig:read";
+pub(crate) const SAML_CONFIG_READ: &str = "samlConfig:read";
 /// Lists Enterprise Audit Log Drains and their delivery health.
-pub const DRAIN_READ: &str = "drain:list,read";
+pub(crate) const DRAIN_READ: &str = "drain:list,read";
 /// Lists projects, Git Fork Protection and Deployment Protection settings.
-pub const PROJECT_READ: &str = "project:list,read";
+pub(crate) const PROJECT_READ: &str = "project:list,read";
 /// Reads each project's active Vercel WAF firewall configuration.
 pub const IP_BLOCKING_READ: &str = "ipBlocking:list,read";
 /// Reads team default Deployment Protection settings.
-pub const DEFAULT_PROTECTION_READ: &str = "defaultDeploymentProtection:read";
+pub(crate) const DEFAULT_PROTECTION_READ: &str = "defaultDeploymentProtection:read";
 /// Lists TLS certificates issued for or uploaded to the team.
-pub const DOMAIN_CERT_READ: &str = "domainCertificate:list,read";
+pub(crate) const DOMAIN_CERT_READ: &str = "domainCertificate:list,read";
 /// Lists custom domains verified on each project.
-pub const PROJECT_DOMAIN_READ: &str = "projectDomain:list,read";
+pub(crate) const PROJECT_DOMAIN_READ: &str = "projectDomain:list,read";
 /// Lists project environment variable metadata (metadata-only decoding, never values).
 pub const PROJECT_ENV_READ: &str = "projectEnvVars:list,read";
 /// Lists team shared environment variable metadata (never values).
@@ -46,7 +46,7 @@ pub const SHARED_ENV_READ: &str = "sharedEnvVars:list,read";
 
 pub const SOURCE: &str = "Vercel REST API";
 pub const COLLECTOR_VERSION: &str = "vercel-collector@2";
-pub const COLLECTOR_VERSION_V1: &str = "vercel-collector@1";
+pub(crate) const COLLECTOR_VERSION_V1: &str = "vercel-collector@1";
 
 const OWNER_COUNT_PERMISSIONS: [&str; 2] = [TEAM_READ, TEAM_MEMBERS_LIST];
 const LEAVERS_PERMISSIONS: [&str; 2] = [TEAM_READ, TEAM_MEMBERS_LIST];
@@ -1062,7 +1062,7 @@ pub(crate) fn evaluate_all_v1(
 }
 
 /// Whether each permission the Vercel connector reads with was granted on the latest run.
-pub fn permission_states(inputs: &Inputs) -> Vec<(&'static str, Option<bool>)> {
+pub(crate) fn permission_states(inputs: &Inputs) -> Vec<(&'static str, Option<bool>)> {
     let team_granted = match inputs.team_error {
         None if inputs.team.is_some() => Some(true),
         Some(SourceError::PermissionDenied) => Some(false),

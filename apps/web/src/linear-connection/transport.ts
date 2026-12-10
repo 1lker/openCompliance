@@ -11,11 +11,14 @@ import {
   isTimestamp,
 } from "../shared/decoders";
 
+export type LinearAuthMode = components["schemas"]["LinearAuthMode"];
 export type LinearConnection = components["schemas"]["LinearConnection"];
 export type LinearRun = NonNullable<LinearConnection["latestRun"]>;
 export type LinearSchedule = NonNullable<LinearConnection["schedule"]>;
 export type LinearScope = LinearConnection["scopes"][number];
 export type LinearParameters = LinearConnection["parameters"];
+export type LinearAccessParameters = LinearConnection["accessRequestParameters"];
+export type LinearAccessRequestRun = NonNullable<LinearRun["accessRequests"]>;
 export type LinearAssessment = LinearRun["assessment"];
 export type LinearTicketResult = LinearAssessment["tickets"][number];
 export type LinearActor = NonNullable<LinearTicketResult["requester"]>;
@@ -26,19 +29,25 @@ export type LinearTicketStanding = LinearTicketResult["standing"];
 
 export const LINEAR_PATH = "/api/connectors/linear";
 export const LINEAR_RULE_ID = "linear.change-and-access-approvals";
+export const LINEAR_ACCESS_RULE_ID = "linear.access-request-approvals";
 
 const healthStates = new Set(["not_configured", "configured", "verified", "degraded", "revoked"]);
+const authModes = new Set(["token_file", "oauth_app"]);
 const outcomes = new Set(["passed", "failed", "insufficient_evidence"]);
 const failures = new Set(["token_unreadable", "token_refused", "rate_limited", "unavailable"]);
 const coverages = new Set(["complete", "partial", "unknown"]);
 const standings = new Set([
   "approved",
+  "retrospectively_approved",
   "self_approved",
   "unapproved",
   "approved_after_implementation",
+  "approved_after_grant",
+  "emergency_approval_pending",
   "unreadable_history",
   "missing_requester",
   "approver_identity_missing",
+  "setting_not_set",
 ]);
 
 function isNullableCount(value: unknown): value is number | null {
@@ -72,6 +81,17 @@ function isParameters(value: unknown): value is LinearParameters {
     && (value.ticketLabels === null || isStringArray(value.ticketLabels))
     && (value.approvedStates === null || isStringArray(value.approvedStates))
     && (value.implementedStates === null || isStringArray(value.implementedStates))
+    && isNullableCount(value.lookbackDays)
+    && isNullableString(value.emergencyLabel)
+    && isNullableCount(value.retrospectiveApprovalDays);
+}
+
+function isAccessParameters(value: unknown): value is LinearAccessParameters {
+  return isRecord(value)
+    && (value.teamKeys === null || isStringArray(value.teamKeys))
+    && (value.ticketLabels === null || isStringArray(value.ticketLabels))
+    && (value.approvedStates === null || isStringArray(value.approvedStates))
+    && (value.grantedStates === null || isStringArray(value.grantedStates))
     && isNullableCount(value.lookbackDays);
 }
 
@@ -109,6 +129,8 @@ function isTicketResult(value: unknown): value is LinearTicketResult {
     && isNullableTimestamp(value.implementedAt)
     && Array.isArray(value.transitions) && value.transitions.every(isStateTransition)
     && Array.isArray(value.linkedPullRequests) && value.linkedPullRequests.every(isLinkedPullRequest)
+    && isNullableString(value.emergencyLabelMatched)
+    && isNullableTimestamp(value.retrospectiveDeadline)
     && typeof value.standing === "string" && standings.has(value.standing)
     && typeof value.reason === "string";
 }
@@ -121,12 +143,23 @@ function isAssessment(value: unknown): value is LinearAssessment {
     && isStringArray(value.missingParameters)
     && isNonNegativeSafeInteger(value.sampledTickets)
     && isNonNegativeSafeInteger(value.approved)
+    && (value.retrospectivelyApproved === undefined || isNonNegativeSafeInteger(value.retrospectivelyApproved))
     && isNonNegativeSafeInteger(value.selfApproved)
     && isNonNegativeSafeInteger(value.unapproved)
     && isNonNegativeSafeInteger(value.approvedAfterImplementation)
+    && (value.approvedAfterGrant === undefined || isNonNegativeSafeInteger(value.approvedAfterGrant))
+    && (value.emergencyPending === undefined || isNonNegativeSafeInteger(value.emergencyPending))
     && isNonNegativeSafeInteger(value.undecided)
     && Array.isArray(value.tickets) && value.tickets.every(isTicketResult)
-    && isStringArray(value.ticketsWithoutApproval);
+    && isStringArray(value.ticketsWithoutApproval)
+    && (value.ticketsRetrospectivelyApproved === undefined || isStringArray(value.ticketsRetrospectivelyApproved));
+}
+
+function isAccessRequestRun(value: unknown): value is LinearAccessRequestRun {
+  return isRecord(value)
+    && isOutcome(value.outcome)
+    && isNullableString(value.checkId)
+    && isAssessment(value.assessment);
 }
 
 function isRun(value: unknown): value is LinearRun {
@@ -137,7 +170,18 @@ function isRun(value: unknown): value is LinearRun {
     && isOutcome(value.outcome)
     && (value.failure === null || (typeof value.failure === "string" && failures.has(value.failure)))
     && typeof value.checkId === "string"
-    && isAssessment(value.assessment);
+    && isAssessment(value.assessment)
+    && (value.accessRequests === null || isAccessRequestRun(value.accessRequests));
+}
+
+function normalizeAssessment(assessment: LinearAssessment): LinearAssessment {
+  return {
+    ...assessment,
+    retrospectivelyApproved: assessment.retrospectivelyApproved ?? 0,
+    approvedAfterGrant: assessment.approvedAfterGrant ?? 0,
+    emergencyPending: assessment.emergencyPending ?? 0,
+    ticketsRetrospectivelyApproved: assessment.ticketsRetrospectivelyApproved ?? [],
+  };
 }
 
 function decodeConnection(payload: unknown): LinearConnection {
@@ -145,6 +189,8 @@ function decodeConnection(payload: unknown): LinearConnection {
     !isRecord(payload)
     || typeof payload.configured !== "boolean"
     || !isNullableString(payload.organization)
+    || (payload.authMode !== null && (typeof payload.authMode !== "string" || !authModes.has(payload.authMode)))
+    || !isNullableString(payload.credentialSource)
     || typeof payload.health !== "string" || !healthStates.has(payload.health)
     || typeof payload.disconnected !== "boolean"
     || !isSchedule(payload.schedule)
@@ -152,11 +198,26 @@ function decodeConnection(payload: unknown): LinearConnection {
     || typeof payload.running !== "boolean"
     || !Array.isArray(payload.scopes) || !payload.scopes.every(isScope)
     || !isParameters(payload.parameters)
+    || !isAccessParameters(payload.accessRequestParameters)
     || !(payload.latestRun === null || isRun(payload.latestRun))
   ) {
     throw new Error("Invalid Linear connection");
   }
-  return payload as unknown as LinearConnection;
+  const connection = payload as unknown as LinearConnection;
+  if (!connection.latestRun) return connection;
+  return {
+    ...connection,
+    latestRun: {
+      ...connection.latestRun,
+      assessment: normalizeAssessment(connection.latestRun.assessment),
+      accessRequests: connection.latestRun.accessRequests
+        ? {
+          ...connection.latestRun.accessRequests,
+          assessment: normalizeAssessment(connection.latestRun.accessRequests.assessment),
+        }
+        : null,
+    },
+  };
 }
 
 function post(access: WorkspaceAccess, path: string, body: object) {

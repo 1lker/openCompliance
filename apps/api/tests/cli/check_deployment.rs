@@ -792,6 +792,68 @@ async fn live_preflight_is_green_on_a_working_install_and_names_each_broken_depe
         assert_eq!(probe(&report, id)["status"], status, "{id}");
     }
 
+    // Retired OPEN_COMPLIANCE_ENTRA_ACCOUNTS (valid, malformed, or standalone) emits a warning
+    // without echoing the value and keeps exit == 0 and live.ready == true.
+    let entra_dir = tempfile::tempdir().unwrap();
+    let entra_secret_path = entra_dir.path().join("entra-secret");
+    fs::write(&entra_secret_path, "live-entra-secret-sentinel\n").unwrap();
+    let entra_secret_str = entra_secret_path.to_str().unwrap().to_owned();
+    for (configured_entra, retired_value, expected_offline) in [
+        (true, "33333333-3333-3333-3333-333333333333", "configured"),
+        (true, "not-a-guid-live-token", "configured"),
+        (false, "not-a-guid-standalone-live-token", "disabled"),
+    ] {
+        let (base, store_s, db_url, secret_s) = (
+            working.base.clone(),
+            store_path.clone(),
+            url.clone(),
+            entra_secret_str.clone(),
+        );
+        let (exit, stdout, stderr) = tokio::task::spawn_blocking(move || {
+            let mut settings = oidc_settings(&base, &store_s, "fixture-acr");
+            settings.push(("OPEN_COMPLIANCE_ENTRA_ACCOUNTS", retired_value));
+            if configured_entra {
+                settings.extend([
+                    ("OPEN_COMPLIANCE_ENTRA_WORKSPACE", "northwind"),
+                    (
+                        "OPEN_COMPLIANCE_ENTRA_TENANT_ID",
+                        "11111111-1111-1111-1111-111111111111",
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_ENTRA_CLIENT_ID",
+                        "22222222-2222-2222-2222-222222222222",
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE",
+                        secret_s.as_str(),
+                    ),
+                ]);
+            }
+            run(&["check-deployment", "--live"], Some(&db_url), &settings)
+        })
+        .await
+        .unwrap();
+        assert_eq!(stderr, "");
+        assert!(!stdout.contains(retired_value), "{stdout}");
+        assert!(!stdout.contains("live-entra-secret-sentinel"), "{stdout}");
+        let report: Value = serde_json::from_str(&stdout).unwrap();
+        assert_eq!(exit, 0, "{retired_value}: {report}");
+        assert_eq!(report["entra"], expected_offline, "{report}");
+        assert_eq!(report["live"]["ready"], true, "{report}");
+        assert_eq!(probe(&report, "entra_connection")["status"], "warning");
+        assert_eq!(
+            probe(&report, "entra_connection")["code"],
+            "retired_accounts_setting"
+        );
+        assert!(
+            probe(&report, "entra_connection")["hint"]
+                .as_str()
+                .unwrap()
+                .contains("OPEN_COMPLIANCE_ENTRA_ACCOUNTS"),
+            "{report}"
+        );
+    }
+
     // The offline check follows the GitHub key the server signs with: the environment key,
     // or the inventory's reference once a rotation stored one.
     let secrets = tempfile::tempdir().unwrap();
@@ -962,10 +1024,6 @@ fn rippling_entra_and_okta_deployment_checks_report_states_without_leaking_secre
             "11111111-1111-1111-1111-111111111111",
         ),
         (
-            "OPEN_COMPLIANCE_ENTRA_ACCOUNTS",
-            "33333333-3333-3333-3333-333333333333",
-        ),
-        (
             "OPEN_COMPLIANCE_ENTRA_CLIENT_ID",
             "22222222-2222-2222-2222-222222222222",
         ),
@@ -1009,6 +1067,36 @@ fn rippling_entra_and_okta_deployment_checks_report_states_without_leaking_secre
     assert_eq!(probe(&configured, "rippling_connection")["status"], "ok");
     assert_eq!(probe(&configured, "entra_connection")["status"], "ok");
     assert_eq!(probe(&configured, "okta_connection")["status"], "ok");
+
+    // Retired OPEN_COMPLIANCE_ENTRA_ACCOUNTS (valid, malformed, or standalone) reports a warning
+    // naming only the setting without echoing its value.
+    for (include_entra, retired_value, expected_offline) in [
+        (true, "33333333-3333-3333-3333-333333333333", "configured"),
+        (true, "not-a-guid-cli-token", "configured"),
+        (false, "not-a-guid-standalone-token", "disabled"),
+    ] {
+        let mut settings: Vec<(&str, &str)> =
+            vec![("OPEN_COMPLIANCE_ENTRA_ACCOUNTS", retired_value)];
+        if include_entra {
+            settings.extend_from_slice(&full);
+        }
+        let (_, report) = run_live(&settings);
+        let serialized = report.to_string();
+        assert!(!serialized.contains(retired_value), "{serialized}");
+        assert_eq!(report["entra"], expected_offline, "{report}");
+        assert_eq!(probe(&report, "entra_connection")["status"], "warning");
+        assert_eq!(
+            probe(&report, "entra_connection")["code"],
+            "retired_accounts_setting"
+        );
+        assert!(
+            probe(&report, "entra_connection")["hint"]
+                .as_str()
+                .unwrap()
+                .contains("OPEN_COMPLIANCE_ENTRA_ACCOUNTS"),
+            "{report}"
+        );
+    }
 }
 
 #[test]

@@ -356,6 +356,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/{id}/export-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["previewAuditHandoff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}/export-restrictions": {
         parameters: {
             query?: never;
@@ -1998,6 +2014,22 @@ export interface paths {
         get: operations["getEntraConnection"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/entra/roster/{objectId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decideEntraRoster"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8894,6 +8926,20 @@ export interface components {
              * @description The due date an evidence request was given by a due date change.
              */
             dueOn?: string | null;
+            /**
+             * @description The Microsoft Entra ID administrator a roster decision is about: the display name, else
+             *     UPN, else the object ID.
+             */
+            entraAdministrator?: string | null;
+            /** @description The Microsoft Entra ID roster decision: expected, excluded or removed. */
+            entraRosterDecision?: string | null;
+            /**
+             * Format: date
+             * @description The last UTC date a Microsoft Entra ID roster exclusion covers.
+             */
+            entraRosterExpiresOn?: string | null;
+            /** @description The reason the operator gave for the Microsoft Entra ID roster decision. */
+            entraRosterReason?: string | null;
             /** @description What the evidence request a due date change is about asks for. */
             evidenceRequestPrompt?: string | null;
             exceptionDecision?: null | components["schemas"]["ActivityExceptionDecision"];
@@ -11395,6 +11441,11 @@ export interface components {
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
             health: null | components["schemas"]["ConnectorHealth"];
+            /**
+             * @description Labels of test settings recorded as overlapping when `overlapping_settings` is among the
+             *     coverage reasons.
+             */
+            overlappingSettings?: string[];
             provider: components["schemas"]["ConnectorProvider"];
             ruleId?: string | null;
             targetName: string;
@@ -11711,7 +11762,7 @@ export interface components {
         /** @enum {string} */
         ConnectorCoverage: "complete" | "partial" | "unknown";
         /** @enum {string} */
-        ConnectorCoverageReason: "missing_permission" | "pagination_gap" | "rate_limit" | "source_unavailable" | "out_of_licence" | "unconfirmed_roster" | "setting_not_set";
+        ConnectorCoverageReason: "missing_permission" | "pagination_gap" | "rate_limit" | "source_unavailable" | "out_of_licence" | "unconfirmed_roster" | "setting_not_set" | "overlapping_settings";
         ConnectorCoverageView: {
             access: components["schemas"]["Member"];
             /** @description Every connector the release supports, in catalog order. */
@@ -11828,6 +11879,11 @@ export interface components {
             hasRun: boolean;
             /** @description What kind of scope this is. */
             kind: components["schemas"]["ConnectorCoverageViewScopeKind"];
+            /**
+             * @description Labels of test settings recorded as overlapping when `overlapping_settings` is among
+             *     `reasons`.
+             */
+            overlappingSettings?: string[];
             /**
              * @description Why the latest run of this scope read only part of it. Empty when no run has read it yet,
              *     or when no reason was recorded.
@@ -15346,8 +15402,9 @@ export interface components {
              */
             registrationLagHours: number;
             result: null | components["schemas"]["EntraResult"];
+            roster: components["schemas"]["EntraRosterEntry"][];
             schedule: null | components["schemas"]["EntraSchedule"];
-            /** @description How many accounts the server's settings select. */
+            /** @description How many accounts are confirmed in the administrator roster. */
             selectedAccounts: number;
             tenantId: string | null;
             test: components["schemas"]["EntraTest"];
@@ -15363,6 +15420,7 @@ export interface components {
             accounts: components["schemas"]["EntraAccount"][];
             capability: components["schemas"]["EntraPart"];
             conditionalAccess: components["schemas"]["EntraReadState"];
+            differences: components["schemas"]["EntraRosterDifference"][];
             eligibleAssignments: components["schemas"]["EntraReadState"];
             enforcement: components["schemas"]["EntraPart"];
             otherHolders: components["schemas"]["EntraRoleHolder"][];
@@ -15373,7 +15431,7 @@ export interface components {
         /** @enum {string} */
         EntraExclusion: "disabled" | "no_role";
         /** @enum {string} */
-        EntraHolderKind: "guest" | "service_principal" | "not_selected";
+        EntraHolderKind: "guest" | "service_principal" | "not_selected" | "excluded";
         /** @description How many of the evaluated accounts satisfy one part of the rule. */
         EntraPart: {
             satisfied: number;
@@ -15405,12 +15463,17 @@ export interface components {
          * @enum {string}
          */
         EntraRoleHeld: "active" | "eligible" | "group";
-        /** @description A role holder that is not evaluated: guests, service principals and unselected accounts. */
+        /**
+         * @description A role holder that is not evaluated: guests, service principals, excluded accounts, and
+         *     unselected member accounts.
+         */
         EntraRoleHolder: {
             displayName: string | null;
+            exclusion: null | components["schemas"]["EntraRosterExclusion"];
             kind: components["schemas"]["EntraHolderKind"];
             objectId: string;
             roles: components["schemas"]["EntraRoleHolding"][];
+            userPrincipalName: string | null;
         };
         EntraRoleHolding: {
             held: components["schemas"]["EntraRoleHeld"];
@@ -15424,6 +15487,52 @@ export interface components {
          * @enum {string}
          */
         EntraRoleScope: "tenant" | "administrative_unit" | "object" | "other";
+        /**
+         * @description A roster decision for one account.
+         * @enum {string}
+         */
+        EntraRosterChange: "expected" | "excluded" | "removed";
+        /** @enum {string} */
+        EntraRosterDecision: "expected" | "excluded";
+        EntraRosterDifference: {
+            kind: components["schemas"]["EntraRosterDifferenceKind"];
+            userId: string;
+        };
+        /** @enum {string} */
+        EntraRosterDifferenceKind: "unexpected" | "removed";
+        /** @description One roster entry as the connection screen shows it. */
+        EntraRosterEntry: {
+            /** Format: date-time */
+            decidedAt: string;
+            decidedBy: null | components["schemas"]["PersonRef"];
+            decision: components["schemas"]["EntraRosterDecision"];
+            displayName: string | null;
+            /** Format: date */
+            expiresOn: string | null;
+            objectId: string;
+            reason: string | null;
+            userPrincipalName: string | null;
+        };
+        /** @description An administrator the operator accepted outside the roster, until it expires. */
+        EntraRosterExclusion: {
+            /**
+             * Format: date
+             * @description The last day, in UTC, the exclusion covers.
+             */
+            expiresOn: string;
+            objectId: string;
+            reason: string;
+        };
+        EntraRosterRequest: {
+            change: components["schemas"]["EntraRosterChange"];
+            /**
+             * Format: date
+             * @description The last day an exclusion covers, today or later. Required for an exclusion.
+             */
+            expiresOn?: string | null;
+            /** @description Required for an exclusion. */
+            reason?: string | null;
+        };
         EntraRun: {
             /** @description Whether every part of the tenant was read in full. Empty while running. */
             complete: boolean | null;
@@ -17528,6 +17637,87 @@ export interface components {
             /** Format: date-time */
             selectedAt: string;
         };
+        /** @description Read-only preview of what `POST /api/audit-engagements/{id}/export` includes, omits, or blocks on. */
+        HandoffPreview: {
+            access: components["schemas"]["Member"];
+            /** @description Records that block the export. */
+            blocking: components["schemas"]["HandoffPreviewBlocking"];
+            /** @description Records left out of a successful export. */
+            omitted: components["schemas"]["HandoffPreviewOmitted"];
+            /**
+             * Format: int32
+             * @description Active checks and document versions included as redacted derivatives.
+             */
+            redacted: number;
+            /**
+             * @description Record types restricted to redacted derivatives only in this engagement (always serialized,
+             *     including `[]`, so loaded preview is strictly authoritative over any prior prop).
+             */
+            restrictedExportClasses: components["schemas"]["RestrictedExportClass"][];
+            sections: components["schemas"]["HandoffPreviewSections"];
+        };
+        /** @description Selected records that block exporting until redacted copies are prepared (`POST /export` returns 409). */
+        HandoffPreviewBlocking: {
+            /**
+             * Format: int32
+             * @description Restricted checks and document versions awaiting a redacted copy.
+             */
+            awaitingRedaction: number;
+        };
+        /** @description Selected records left out of a successful export (payloads/bytes omitted while digest markers stay). */
+        HandoffPreviewOmitted: {
+            /**
+             * Format: int32
+             * @description Checks and document versions removed under retention without a redacted copy.
+             */
+            tombstoned: number;
+            /**
+             * Format: int32
+             * @description Withdrawn checks, external reports, and document versions.
+             */
+            withdrawn: number;
+        };
+        /** @description Counts of active records included in a handoff package, by section. */
+        HandoffPreviewSections: {
+            /** Format: int32 */
+            applicabilityStatement: number;
+            /** Format: int32 */
+            auditTeam: number;
+            /** Format: int32 */
+            checks: number;
+            /** Format: int32 */
+            documentVersions: number;
+            /** Format: int32 */
+            feedback: number;
+            /** Format: int32 */
+            githubRepositories: number;
+            /** Format: int32 */
+            githubWindowSample: number;
+            /** Format: int32 */
+            internalAudits: number;
+            /** Format: int32 */
+            iso27001Soa: number;
+            /** Format: int32 */
+            managementReviews: number;
+            /** Format: int32 */
+            manualEvidence: number;
+            /** Format: int32 */
+            nonconformities: number;
+            /** Format: int32 */
+            policies: number;
+            /** Format: int32 */
+            policyRosters: number;
+            /** Format: int32 */
+            prowlerEvidence: number;
+            /** Format: int32 */
+            reports: number;
+            /** Format: int32 */
+            riskSnapshots: number;
+            /** Format: int32 */
+            risks: number;
+            /** Format: int32 */
+            scopeEntries: number;
+        };
         /**
          * @description One immutable redacted derivative entry recorded in `handoff.json` and checked offline by
          *     `verify-handoff`.
@@ -19050,6 +19240,28 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        /**
+         * @description Normalized operator parameters for the separate Jira Cloud access-request approval rule
+         *     (`jira.access-request-approvals`).
+         */
+        JiraAccessParameters: {
+            approvedStatuses: string[] | null;
+            grantedStatuses: string[] | null;
+            issueTypes: string[] | null;
+            /** Format: int32 */
+            lookbackDays: number | null;
+            projectKeys: string[] | null;
+        };
+        /** @description Result of the separate Jira Cloud access-request approval check recorded during one run. */
+        JiraAccessRequestRun: {
+            assessment: components["schemas"]["JiraAssessment"];
+            /**
+             * @description Contract check ID for `jira.access-request-approvals`; null only on legacy runs stored
+             *     before separate access-request checks existed.
+             */
+            checkId: string | null;
+            outcome: components["schemas"]["JiraOutcome"];
+        };
         /** @description An Atlassian user account identity (immutable `accountId` plus display name). */
         JiraActor: {
             accountId: string;
@@ -19065,10 +19277,20 @@ export interface components {
         JiraAssessment: {
             /** Format: int32 */
             approved: number;
+            /**
+             * Format: int32
+             * @description Sampled access requests approved by an independent approver only after access was granted.
+             */
+            approvedAfterGrant?: number;
             /** Format: int32 */
             approvedAfterImplementation: number;
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /**
+             * Format: int32
+             * @description Sampled emergency tickets still inside their retrospective approval window.
+             */
+            emergencyPending?: number;
             /**
              * @description True when Jira Cloud returned HTTP 403 on `/remotelink` because global Issue Linking is
              *     disabled on the site.
@@ -19077,11 +19299,18 @@ export interface components {
             /** @description Parameter keys of unset or invalid settings blocking deciding. */
             missingParameters: string[];
             outcome: components["schemas"]["JiraOutcome"];
+            /**
+             * Format: int32
+             * @description Sampled emergency tickets that passed only through retrospective approval.
+             */
+            retrospectivelyApproved?: number;
             /** Format: int32 */
             sampledTickets: number;
             /** Format: int32 */
             selfApproved: number;
             tickets: components["schemas"]["JiraTicketResult"][];
+            /** @description Sorted keys of sampled emergency tickets that passed only through retrospective approval. */
+            ticketsRetrospectivelyApproved?: string[];
             /** @description Sorted keys of sampled tickets that failed approval checks. */
             ticketsWithoutApproval: string[];
             /** Format: int32 */
@@ -19096,6 +19325,11 @@ export interface components {
         JiraAuthMode: "scoped_api_token" | "oauth_bearer";
         JiraConnection: {
             access: components["schemas"]["Member"];
+            /**
+             * @description Current operator parameters resolved from the access-request approval test's settings; null
+             *     where unset.
+             */
+            accessRequestParameters: components["schemas"]["JiraAccessParameters"];
             authMode: null | components["schemas"]["JiraAuthMode"];
             /** @description Canonical lowercase Atlassian Cloud ID UUID. */
             cloudId: string | null;
@@ -19110,7 +19344,10 @@ export interface components {
              * @description Null while the schedule is off or the connector is disconnected.
              */
             nextRunAt: string | null;
-            /** @description Current operator parameters resolved from the test's settings; null where unset. */
+            /**
+             * @description Current operator parameters resolved from the change-approval test's settings; null where
+             *     unset.
+             */
             parameters: components["schemas"]["JiraParameters"];
             /** @description Whether a run currently holds the schedule lease. */
             running: boolean;
@@ -19140,6 +19377,11 @@ export interface components {
              *     (`None` while unset; must be disjoint from `implemented_statuses`).
              */
             approvedStatuses: string[] | null;
+            /**
+             * @description Normalized lowercase Jira issue label marking an emergency change eligible for
+             *     retrospective approval (`None` while unset).
+             */
+            emergencyLabel: string | null;
             /** @description Normalized lowercase implemented workflow statuses (`None` while unset). */
             implementedStatuses: string[] | null;
             /** @description Normalized lowercase issue type names (`None` while unset; `Some([])` includes all types). */
@@ -19151,8 +19393,15 @@ export interface components {
             lookbackDays: number | null;
             /** @description Normalized lowercase Jira project keys (`None` while unset). */
             projectKeys: string[] | null;
+            /**
+             * Format: int32
+             * @description Whole days after implementation in which a labeled emergency ticket must receive
+             *     independent retrospective approval (`0..=65535`); null while unset.
+             */
+            retrospectiveApprovalDays: number | null;
         };
         JiraRun: {
+            accessRequests: null | components["schemas"]["JiraAccessRequestRun"];
             assessment: components["schemas"]["JiraAssessment"];
             checkId: string;
             failure: null | components["schemas"]["JiraRunFailure"];
@@ -19213,15 +19462,23 @@ export interface components {
             approvalRule: null | components["schemas"]["JiraApprovalRule"];
             approver: null | components["schemas"]["JiraActor"];
             currentStatus: string;
+            /** @description Configured emergency label matched on this ticket, if any. */
+            emergencyLabelMatched: string | null;
             /** Format: date-time */
             implementedAt: string | null;
             issueId: string;
             issueType: string;
             key: string;
+            labels?: string[];
             linkedPullRequests: components["schemas"]["JiraLinkedPullRequest"][];
             projectKey: string;
             reason: string;
             requester: null | components["schemas"]["JiraActor"];
+            /**
+             * Format: date-time
+             * @description Retrospective approval deadline applied to this emergency ticket, if any.
+             */
+            retrospectiveDeadline: string | null;
             standing: components["schemas"]["JiraTicketStanding"];
             title: string;
             transitions: components["schemas"]["JiraStatusTransition"][];
@@ -19230,7 +19487,7 @@ export interface components {
          * @description What the rule established for one sampled ticket.
          * @enum {string}
          */
-        JiraTicketStanding: "approved" | "self_approved" | "unapproved" | "approved_after_implementation" | "approval_record_unavailable" | "unreadable_history" | "unreadable_approval" | "missing_requester" | "approver_identity_missing" | "setting_not_set";
+        JiraTicketStanding: "approved" | "retrospectively_approved" | "self_approved" | "unapproved" | "approved_after_implementation" | "approved_after_grant" | "emergency_approval_pending" | "approval_record_unavailable" | "unreadable_history" | "unreadable_approval" | "missing_requester" | "approver_identity_missing" | "setting_not_set";
         /** @description One administrator returned by `GET /api/v2/providers/{provider_id}/administrators`. */
         JumpcloudAdministrator: {
             email: string | null;
@@ -19984,6 +20241,28 @@ export interface components {
             targetKind?: string | null;
             targetRef?: string | null;
         };
+        /**
+         * @description Normalized operator parameters for the separate Linear access-request approval rule
+         *     (`linear.access-request-approvals`).
+         */
+        LinearAccessParameters: {
+            approvedStates: string[] | null;
+            grantedStates: string[] | null;
+            /** Format: int32 */
+            lookbackDays: number | null;
+            teamKeys: string[] | null;
+            ticketLabels: string[] | null;
+        };
+        /** @description Result of the separate Linear access-request approval check recorded during one run. */
+        LinearAccessRequestRun: {
+            assessment: components["schemas"]["LinearAssessment"];
+            /**
+             * @description Contract check ID for `linear.access-request-approvals`; null only on legacy runs stored
+             *     before separate access-request checks existed.
+             */
+            checkId: string | null;
+            outcome: components["schemas"]["LinearOutcome"];
+        };
         /** @description A Linear user account identity (immutable `id` plus display `name`; email is never stored). */
         LinearActor: {
             id: string;
@@ -19993,18 +20272,38 @@ export interface components {
         LinearAssessment: {
             /** Format: int32 */
             approved: number;
+            /**
+             * Format: int32
+             * @description Sampled access requests approved by an independent actor only after access was granted.
+             */
+            approvedAfterGrant?: number;
             /** Format: int32 */
             approvedAfterImplementation: number;
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /**
+             * Format: int32
+             * @description Sampled emergency issues still inside their retrospective approval window.
+             */
+            emergencyPending?: number;
             /** @description Parameter keys of unset or invalid settings blocking deciding. */
             missingParameters: string[];
             outcome: components["schemas"]["LinearOutcome"];
+            /**
+             * Format: int32
+             * @description Sampled emergency issues that passed only through retrospective approval.
+             */
+            retrospectivelyApproved?: number;
             /** Format: int32 */
             sampledTickets: number;
             /** Format: int32 */
             selfApproved: number;
             tickets: components["schemas"]["LinearTicketResult"][];
+            /**
+             * @description Sorted identifiers of sampled emergency issues that passed only through retrospective
+             *     approval.
+             */
+            ticketsRetrospectivelyApproved?: string[];
             /** @description Sorted identifiers of sampled issues that failed approval checks. */
             ticketsWithoutApproval: string[];
             /** Format: int32 */
@@ -20012,10 +20311,26 @@ export interface components {
             /** Format: int32 */
             undecided: number;
         };
+        /**
+         * @description Which server-side credential mode authenticates Linear GraphQL API calls.
+         * @enum {string}
+         */
+        LinearAuthMode: "token_file" | "oauth_app";
         LinearConnection: {
             access: components["schemas"]["Member"];
+            /**
+             * @description Current operator parameters resolved from the access-request approval test's settings; null
+             *     where unset.
+             */
+            accessRequestParameters: components["schemas"]["LinearAccessParameters"];
+            authMode: null | components["schemas"]["LinearAuthMode"];
             /** @description Whether this workspace has a Linear organization connected in deployment settings. */
             configured: boolean;
+            /**
+             * @description Static display hint describing the authentication mode; never a raw host filesystem path
+             *     or secret value.
+             */
+            credentialSource: string | null;
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
@@ -20027,7 +20342,10 @@ export interface components {
             nextRunAt: string | null;
             /** @description Canonical lowercase Linear organization `urlKey` slug; null while unconfigured. */
             organization: string | null;
-            /** @description Current operator parameters resolved from the test's settings; null where unset. */
+            /**
+             * @description Current operator parameters resolved from the change-approval test's settings; null where
+             *     unset.
+             */
             parameters: components["schemas"]["LinearParameters"];
             /** @description Whether a run currently holds the schedule lease. */
             running: boolean;
@@ -20052,6 +20370,11 @@ export interface components {
         LinearParameters: {
             /** @description Normalized lowercase approved workflow states (`None` while unset). */
             approvedStates: string[] | null;
+            /**
+             * @description Normalized lowercase Linear issue label marking an emergency change eligible for
+             *     retrospective approval (`None` while unset).
+             */
+            emergencyLabel: string | null;
             /** @description Normalized lowercase implemented workflow states (`None` while unset). */
             implementedStates: string[] | null;
             /**
@@ -20059,12 +20382,19 @@ export interface components {
              * @description Audit period in positive whole days (`1..=65535`); null while unset.
              */
             lookbackDays: number | null;
+            /**
+             * Format: int32
+             * @description Whole days after implementation in which a labeled emergency issue must receive independent
+             *     retrospective approval (`0..=65535`); null while unset.
+             */
+            retrospectiveApprovalDays: number | null;
             /** @description Normalized lowercase Linear team keys (`None` while unset). */
             teamKeys: string[] | null;
             /** @description Normalized lowercase issue label names (`None` while unset; `Some([])` includes all issues). */
             ticketLabels: string[] | null;
         };
         LinearRun: {
+            accessRequests: null | components["schemas"]["LinearAccessRequestRun"];
             assessment: components["schemas"]["LinearAssessment"];
             checkId: string;
             failure: null | components["schemas"]["LinearRunFailure"];
@@ -20124,6 +20454,8 @@ export interface components {
             approvalAt: string | null;
             approver: null | components["schemas"]["LinearActor"];
             currentState: string;
+            /** @description Configured emergency label matched on this issue, if any. */
+            emergencyLabelMatched: string | null;
             identifier: string;
             /** Format: date-time */
             implementedAt: string | null;
@@ -20132,6 +20464,11 @@ export interface components {
             linkedPullRequests: components["schemas"]["LinearLinkedPullRequest"][];
             reason: string;
             requester: null | components["schemas"]["LinearActor"];
+            /**
+             * Format: date-time
+             * @description Retrospective approval deadline applied to this emergency issue, if any.
+             */
+            retrospectiveDeadline: string | null;
             standing: components["schemas"]["LinearTicketStanding"];
             teamKey: string;
             title: string;
@@ -20141,7 +20478,7 @@ export interface components {
          * @description What the rule established for one sampled Linear issue.
          * @enum {string}
          */
-        LinearTicketStanding: "approved" | "self_approved" | "unapproved" | "approved_after_implementation" | "unreadable_history" | "missing_requester" | "approver_identity_missing";
+        LinearTicketStanding: "approved" | "retrospectively_approved" | "self_approved" | "unapproved" | "approved_after_implementation" | "approved_after_grant" | "emergency_approval_pending" | "unreadable_history" | "missing_requester" | "approver_identity_missing" | "setting_not_set";
         LinkItemDocument: components["schemas"]["WriteBinding"] & {
             documentId: string;
             /**
@@ -28543,6 +28880,11 @@ export interface components {
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
             /**
+             * @description Labels of test settings recorded as overlapping when `overlapping_settings` is among the
+             *     coverage reasons.
+             */
+            overlappingSettings?: string[];
+            /**
              * Format: int64
              * @description The pull request a GitHub run captured.
              */
@@ -28575,6 +28917,11 @@ export interface components {
              * @description The most recent run that read its full scope, whatever its outcome.
              */
             lastCompleteRunAt: string | null;
+            /**
+             * @description Labels of test settings recorded as overlapping when `overlapping_settings` is among the
+             *     coverage reasons.
+             */
+            overlappingSettings?: string[];
             result: components["schemas"]["CheckStatus"];
             ruleVersion: string;
             /**
@@ -31883,6 +32230,74 @@ export interface operations {
                 };
             };
             /** @description Handoff or selected evidence unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    previewAuditHandoff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read-only preview of what exporting the handoff package includes, omits, or blocks on */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoffPreview"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Handoff exceeds 50 selections, 12 MiB of uncompressed PostgreSQL receipt text, or 1,000 feedback events */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Handoff preview or selected evidence unavailable */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -40033,6 +40448,87 @@ export interface operations {
             };
             /** @description The public demo has no Microsoft Entra ID connection */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    decideEntraRoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The Microsoft Entra object ID (GUID) of the account */
+                objectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntraRosterRequest"];
+            };
+        };
+        responses: {
+            /** @description The decision is recorded; the next run evaluates the roster as it now stands */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntraConnection"];
+                };
+            };
+            /** @description Invalid object ID, reason or expiry */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is not configured for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The account has no roster entry to remove */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The decision could not be recorded */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -9,7 +9,6 @@ use axum::{
     http::{Method, Request, StatusCode, header},
 };
 use serde_json::{Value, json};
-use sha2::{Digest as _, Sha256};
 use sqlx::{PgPool, migrate::Migrator, postgres::PgPoolOptions};
 use tower::ServiceExt;
 
@@ -345,6 +344,10 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/entra"),
         (Method::POST, "/api/connectors/entra/runs"),
         (Method::PUT, "/api/connectors/entra/schedule"),
+        (
+            Method::POST,
+            "/api/connectors/entra/roster/0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01",
+        ),
         (Method::GET, "/api/connectors/okta"),
         (Method::POST, "/api/connectors/okta/runs"),
         (Method::POST, "/api/connectors/okta/schedule"),
@@ -1765,7 +1768,7 @@ async fn a_contributor_reads_their_task_uploads_its_fix_document_and_records_the
 
     // The fix document is uploaded to the task and named in the fix.
     let bytes = b"%PDF-1.7 synthetic branch protection settings export";
-    let sha256 = format!("sha256:{:x}", Sha256::digest(bytes));
+    let sha256 = open_compliance_core::canonical_json::sha256_prefixed(bytes);
     let upload = |task: &str, request: &str| {
         format!(
             "/api/remediations/{task}/documents?workspaceId={workspace}&memberId=cara\

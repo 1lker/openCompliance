@@ -27,7 +27,7 @@ pub use self::{
 };
 use crate::{
     access,
-    config::setting,
+    config::{invalid_setting, setting},
     connector_contract::{
         CheckResult, Provider,
         health::{self, HealthChange},
@@ -80,10 +80,6 @@ impl fmt::Debug for Config {
     }
 }
 
-fn config_error(key: &str, problem: &str) -> io::Error {
-    io::Error::other(format!("{key} {problem}"))
-}
-
 fn build_credentials(
     api_key_file: Option<String>,
     access_token_file: Option<String>,
@@ -92,10 +88,10 @@ fn build_credentials(
         let trimmed = value.trim();
         (!trimmed.is_empty())
             .then(|| PathBuf::from(trimmed))
-            .ok_or_else(|| config_error(key, "must name a credential file on the server"))
+            .ok_or_else(|| invalid_setting(key, "must name a credential file on the server"))
     };
     match (api_key_file, access_token_file) {
-        (Some(_), Some(_)) => Err(config_error(
+        (Some(_), Some(_)) => Err(invalid_setting(
             API_KEY_FILE,
             "and OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE are both set; set only one",
         )),
@@ -104,7 +100,7 @@ fn build_credentials(
             ACCESS_TOKEN_FILE,
             path,
         )?)),
-        (None, None) => Err(config_error(
+        (None, None) => Err(invalid_setting(
             API_KEY_FILE,
             "or OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE must name a credential file on the server",
         )),
@@ -164,13 +160,13 @@ impl Config {
         let workspace = read(WORKSPACE)
             .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
             .ok_or_else(|| {
-                config_error(WORKSPACE, "must name the workspace that owns the connector")
+                invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
             })?;
         let subdomain = read(SUBDOMAIN)
             .as_deref()
             .and_then(valid_subdomain)
             .ok_or_else(|| {
-                config_error(
+                invalid_setting(
                     SUBDOMAIN,
                     "must be a valid BambooHR company subdomain (letters, digits, and hyphens)",
                 )

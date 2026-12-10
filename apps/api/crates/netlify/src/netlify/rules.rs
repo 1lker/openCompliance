@@ -17,6 +17,7 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
+        format_when,
         portable::{self, Judge, Judged},
     },
     hr_roster::{self, MatchKey, Person, Status},
@@ -27,13 +28,14 @@ pub(crate) const SOURCE: &str = "Netlify REST API";
 pub(crate) const COLLECTOR_VERSION: &str = "netlify-collector@1";
 
 /// Role-based access labels: Netlify offers no OAuth/PAT scopes and no read-only admin role.
-pub const PERM_ACCOUNT_READ: &str = "Team Owner or Developer role (account read)";
+pub(crate) const PERM_ACCOUNT_READ: &str = "Team Owner or Developer role (account read)";
 pub const PERM_MEMBERS_READ: &str = "Team Owner role (members read)";
 pub const PERM_AUDIT_READ: &str = "Team Owner role (audit log read)";
-pub const PERM_SITES_READ: &str = "Team Owner or Developer role (sites read)";
-pub const PERM_TLS_READ: &str = "Team Owner or Developer role (TLS certificates read)";
+pub(crate) const PERM_SITES_READ: &str = "Team Owner or Developer role (sites read)";
+pub(crate) const PERM_TLS_READ: &str = "Team Owner or Developer role (TLS certificates read)";
 pub const PERM_ENV_READ: &str = "Team Owner role (env vars read)";
-pub const PERM_DB_SNAPSHOTS_READ: &str = "Team Owner or Developer role (database snapshots read)";
+pub(crate) const PERM_DB_SNAPSHOTS_READ: &str =
+    "Team Owner or Developer role (database snapshots read)";
 
 /// Sensitive environment variable key patterns inspected by the secret-marking and isolation rules.
 /// Netlify's built-in `SECRETS_SCAN_*` configuration flags and Netlify-documented browser-bundled
@@ -1515,13 +1517,6 @@ fn error_text(error: SourceError) -> &'static str {
     }
 }
 
-fn when(value: Option<DateTime<Utc>>) -> String {
-    value.map_or_else(
-        || "unknown".to_owned(),
-        |at| at.format("%-d %b %Y, %H:%M UTC").to_string(),
-    )
-}
-
 fn day(value: NaiveDate) -> String {
     value.format("%-d %b %Y").to_string()
 }
@@ -2190,14 +2185,14 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
                 if hr.roster.conflicts.is_empty() {
                     format!(
                         "Read from {source} on {}: {} people, {leavers} recorded as having left.",
-                        when(Some(hr.roster.as_of)),
+                        format_when(Some(hr.roster.as_of), "unknown"),
                         hr.roster.people.len(),
                     )
                 } else {
                     let conflicts = hr.roster.conflicts.len();
                     format!(
                         "Read from {source} on {}: {} people, {leavers} recorded as having left, and {conflicts} conflicting HR {}.",
-                        when(Some(hr.roster.as_of)),
+                        format_when(Some(hr.roster.as_of), "unknown"),
                         hr.roster.people.len(),
                         if conflicts == 1 { "record" } else { "records" },
                     )
@@ -2207,12 +2202,12 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
                     hr_roster::format_provider_names(&hr.roster.incomplete_providers(hr.provider));
                 format!(
                     "Read from {source} on {}, not in full (incomplete: {incomplete}).",
-                    when(Some(hr.roster.as_of)),
+                    format_when(Some(hr.roster.as_of), "unknown"),
                 )
             } else {
                 format!(
                     "Read from {source} on {}, not in full.",
-                    when(Some(hr.roster.as_of)),
+                    format_when(Some(hr.roster.as_of), "unknown"),
                 )
             };
             facts.push(obs(
@@ -2302,7 +2297,7 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
             Some(recorded) => format!(
                 "The latest people roster from {} on {} was not read in full, so it lists nobody. Run {} again once it reads the complete roster.",
                 hr_roster::source_name(recorded.provider),
-                when(Some(recorded.roster.as_of)),
+                format_when(Some(recorded.roster.as_of), "unknown"),
                 hr_roster::source_name(recorded.provider),
             ),
         };
@@ -2489,13 +2484,13 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
     let roster_detail = if conflicts == 0 {
         format!(
             "Read from {source} on {}: {} people, {total} recorded as having left.",
-            when(Some(hr.roster.as_of)),
+            format_when(Some(hr.roster.as_of), "unknown"),
             hr.roster.people.len(),
         )
     } else {
         format!(
             "Read from {source} on {}: {} people, {total} recorded as having left, and {conflicts} conflicting HR {}.",
-            when(Some(hr.roster.as_of)),
+            format_when(Some(hr.roster.as_of), "unknown"),
             hr.roster.people.len(),
             if conflicts == 1 { "record" } else { "records" },
         )
@@ -2896,8 +2891,8 @@ fn evaluate_audit_log(inputs: &Inputs, started_at: DateTime<Utc>) -> CheckResult
             valid_event_count,
             inputs.account_slug,
             plan.label(),
-            when(newest_event_at),
-            when(oldest_event_at),
+            format_when(newest_event_at, "unknown"),
+            format_when(oldest_event_at, "unknown"),
             if log_types.is_empty() {
                 "none".to_owned()
             } else {
@@ -3328,7 +3323,7 @@ fn evaluate_tls_certs(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc
                             site.display_name(),
                             site.id,
                             state.as_deref().unwrap_or("unknown"),
-                            when(certificate.expires_at),
+                            format_when(certificate.expires_at, "unknown"),
                         ),
                     });
                 } else if !missing_domains.is_empty() {
@@ -3370,7 +3365,7 @@ fn evaluate_tls_certs(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc
                                 site.id,
                                 required_domains.join(", "),
                                 state_label,
-                                when(Some(expires_at)),
+                                format_when(Some(expires_at), "unknown"),
                             ),
                         });
                     } else if remaining <= threshold {
@@ -3384,7 +3379,7 @@ fn evaluate_tls_certs(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc
                                 site.id,
                                 required_domains.join(", "),
                                 state_label,
-                                when(Some(expires_at)),
+                                format_when(Some(expires_at), "unknown"),
                             ),
                         });
                     } else if !active_state {
@@ -3397,7 +3392,7 @@ fn evaluate_tls_certs(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc
                                 site.display_name(),
                                 site.id,
                                 state_label,
-                                when(Some(expires_at)),
+                                format_when(Some(expires_at), "unknown"),
                             ),
                         });
                     } else {
@@ -3411,7 +3406,7 @@ fn evaluate_tls_certs(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc
                                 site.id,
                                 state_label,
                                 required_domains.join(", "),
-                                when(Some(expires_at)),
+                                format_when(Some(expires_at), "unknown"),
                             ),
                         });
                     }
@@ -4604,8 +4599,8 @@ fn evaluate_database_backups(
                         site.id,
                         valid.len(),
                         latest_snap.id,
-                        when(Some(latest_at)),
-                        when(latest_snap.expires_at),
+                        format_when(Some(latest_at), "unknown"),
+                        format_when(latest_snap.expires_at, "unknown"),
                         given(&latest_snap.metadata_source).unwrap_or("unspecified"),
                     ),
                 });

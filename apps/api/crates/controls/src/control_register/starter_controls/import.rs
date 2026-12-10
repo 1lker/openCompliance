@@ -23,7 +23,7 @@ use super::{
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::Member,
-    config::setting,
+    config::{invalid_setting, setting},
     control_register::{TEXT_MAX, TITLE_MAX, evidence_schedule::EvidenceSchedule, invalid, text},
     errors,
     framework_packs::{
@@ -59,9 +59,10 @@ pub(crate) fn configure() -> io::Result<Option<ImportBodyLimit>> {
                 .filter(|bytes| *bytes > 0)
                 .map(ImportBodyLimit)
                 .ok_or_else(|| {
-                    io::Error::other(format!(
-                        "{BODY_LIMIT_SETTING} must be a whole number of bytes greater than zero"
-                    ))
+                    invalid_setting(
+                        BODY_LIMIT_SETTING,
+                        "must be a whole number of bytes greater than zero",
+                    )
                 })
         })
         .transpose()

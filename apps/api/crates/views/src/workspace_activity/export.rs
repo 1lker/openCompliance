@@ -5,10 +5,13 @@ use std::{
     io::{self, Write},
 };
 
+use chrono::NaiveDate;
 use open_compliance_audit::evidence_retention::SYSTEM_RETENTION_ACTOR;
-use open_compliance_core::{AppError, ErrorCode, errors::unprocessable};
+use open_compliance_connectors::admin_roster::timed_decision_label;
+use open_compliance_core::{
+    AppError, ErrorCode, canonical_json::sha256_prefixed, errors::unprocessable,
+};
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 
 use super::{
     ActivityEvent,
@@ -316,18 +319,12 @@ impl<'a> ActivityExportEncoder<'a> {
             }
         };
 
-        let digest = Sha256::digest(&bytes);
-        let mut hex = String::with_capacity(7 + 64);
-        hex.push_str("sha256:");
-        for byte in digest {
-            use std::fmt::Write as _;
-            let _ = write!(hex, "{byte:02x}");
-        }
+        let content_digest = sha256_prefixed(&bytes);
 
         let filename = export_filename(self.format, self.filters);
         Ok(RenderedActivityExport {
             bytes,
-            content_digest: hex,
+            content_digest,
             filename,
         })
     }
@@ -370,11 +367,21 @@ fn csv_person_name<'a>(id: &str, display_name: &'a str) -> &'a str {
     }
 }
 
+/// The action an event records, as Activity and Home name it: a member's first sign-in to the
+/// example workspace is an `example_role_switched` event with no previous member, and it reads
+/// "Signed in" (`actionLabel` in `apps/web/src/activity/eventLabels.ts`).
+fn event_action(event: &ActivityEvent) -> &'static str {
+    if event.kind == "example_role_switched" && event.previous_member_id.is_none() {
+        return event_label("signed_in");
+    }
+    event_label(&event.kind)
+}
+
 fn write_csv_event(out: &mut impl Write, event: &ActivityEvent) -> io::Result<()> {
     let recorded_at = event
         .recorded_at
         .to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true);
-    let action = event_label(&event.kind);
+    let action = event_action(event);
     let (actor_id, raw_actor_name) = match (&event.actor_member_id, &event.actor) {
         (Some(id), Some(person)) => (id.as_str(), person.display_name.as_str()),
         (Some(id), None) => (id.as_str(), ""),
@@ -578,7 +585,11 @@ fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
     if let Some(repo) = &event.github_repository_name {
         return ("connector", String::new(), repo.clone());
     }
-    if let Some(admin) = &event.okta_administrator {
+    if let Some(admin) = event
+        .okta_administrator
+        .as_ref()
+        .or(event.entra_administrator.as_ref())
+    {
         return ("connector", String::new(), admin.clone());
     }
     if let Some(drill) = &event.restore_drill {
@@ -651,25 +662,39 @@ fn event_summary(event: &ActivityEvent) -> String {
         }
         (None, None) => {}
     }
-    if let Some(decision) = &event.okta_roster_decision {
-        let label = match decision.as_str() {
-            "expected" => "Added to the roster",
-            "excluded" => "Excluded from the check",
-            "removed" => "Removed from the roster",
-            other => other,
-        };
-        parts.push(format!("Decision: {label}"));
-    }
-    if let Some(expires_on) = event.okta_roster_expires_on {
-        parts.push(format!("Excluded until {expires_on}"));
-    }
-    if let Some(reason) = &event.okta_roster_reason {
-        parts.push(format!("Reason: {reason}"));
-    }
+    push_timed_roster_summary(
+        &mut parts,
+        event.okta_roster_decision.as_deref(),
+        event.okta_roster_expires_on,
+        event.okta_roster_reason.as_deref(),
+    );
+    push_timed_roster_summary(
+        &mut parts,
+        event.entra_roster_decision.as_deref(),
+        event.entra_roster_expires_on,
+        event.entra_roster_reason.as_deref(),
+    );
     if let Some(refusal) = &event.api_token_refusal {
         parts.push(format!("Refusal: {refusal}"));
     }
     parts.join("; ")
+}
+
+fn push_timed_roster_summary(
+    parts: &mut Vec<String>,
+    decision: Option<&str>,
+    expires_on: Option<NaiveDate>,
+    reason: Option<&str>,
+) {
+    if let Some(decision) = decision {
+        parts.push(format!("Decision: {}", timed_decision_label(decision)));
+    }
+    if let Some(expires_on) = expires_on {
+        parts.push(format!("Excluded until {expires_on}"));
+    }
+    if let Some(reason) = reason {
+        parts.push(format!("Reason: {reason}"));
+    }
 }
 
 fn format_window(seconds: i32) -> String {
@@ -775,6 +800,10 @@ mod tests {
             okta_roster_decision: None,
             okta_roster_reason: None,
             okta_roster_expires_on: None,
+            entra_administrator: None,
+            entra_roster_decision: None,
+            entra_roster_reason: None,
+            entra_roster_expires_on: None,
             check_title: None,
             external_finding_title: None,
             control_title: None,
@@ -936,12 +965,8 @@ mod tests {
                 std::str::from_utf8(&rendered.bytes).unwrap(),
                 std::str::from_utf8(&expected).unwrap()
             );
-            let digest = Sha256::digest(&rendered.bytes);
-            let mut expected_digest = String::from("sha256:");
-            for byte in digest {
-                use std::fmt::Write as _;
-                let _ = write!(expected_digest, "{byte:02x}");
-            }
+            let expected_digest =
+                open_compliance_core::canonical_json::sha256_prefixed(&rendered.bytes);
             assert_eq!(rendered.content_digest, expected_digest);
         }
     }
@@ -1042,6 +1067,34 @@ mod tests {
     }
 
     #[test]
+    fn csv_export_labels_a_first_example_sign_in_as_signed_in_and_keeps_role_switches() {
+        let filters = ParsedActivityFilters::parse(RawActivityFilterParams::default()).unwrap();
+        let first_sign_in = sample_event("31", "example_role_switched", "priya", "Priya Shah");
+        let mut role_switch = sample_event("32", "example_role_switched", "daniel", "Daniel Ortiz");
+        role_switch.previous_member_id = Some("priya".to_owned());
+
+        let rendered = render_export_with_limit(
+            "ws-1",
+            ActivityExportFormat::Csv,
+            &filters,
+            &[first_sign_in, role_switch],
+            64 * 1024,
+        )
+        .unwrap();
+        let csv = String::from_utf8(rendered.bytes).unwrap();
+        let rows: Vec<Vec<&str>> = csv
+            .lines()
+            .skip(1)
+            .map(|line| line.split(',').collect())
+            .collect();
+        assert_eq!(rows.len(), 2, "{csv}");
+        assert_eq!(rows[0][2], "example_role_switched", "{csv}");
+        assert_eq!(rows[0][3], "Signed in", "{csv}");
+        assert_eq!(rows[1][2], "example_role_switched", "{csv}");
+        assert_eq!(rows[1][3], "Example role switched", "{csv}");
+    }
+
+    #[test]
     fn primary_record_and_summary_cover_scope_entry_first_day_corrected() {
         let filters = ParsedActivityFilters::parse(RawActivityFilterParams::default()).unwrap();
         let mut corrected = sample_event(
@@ -1090,6 +1143,42 @@ mod tests {
                 "\"In scope from 2026-06-01, now 2025-01-01; Reason: Recorded after FY25 audit period started.\""
             ),
             "{csv}"
+        );
+    }
+
+    #[test]
+    fn primary_record_and_summary_format_okta_and_entra_timed_roster_decisions() {
+        let mut okta = sample_event("30", "okta_roster_changed", "owner", "Priya Shah");
+        okta.okta_administrator = Some("lena.novak@northwind.example".to_owned());
+        okta.okta_roster_decision = Some("excluded".to_owned());
+        okta.okta_roster_expires_on = chrono::NaiveDate::from_ymd_opt(2027, 1, 31);
+        okta.okta_roster_reason = Some("Support cover".to_owned());
+
+        assert_eq!(
+            primary_record(&okta),
+            (
+                "connector",
+                String::new(),
+                "lena.novak@northwind.example".to_owned(),
+            )
+        );
+        assert_eq!(
+            event_summary(&okta),
+            "Decision: Excluded from the check; Excluded until 2027-01-31; Reason: Support cover"
+        );
+
+        let mut entra = sample_event("31", "entra_roster_changed", "owner", "Priya Shah");
+        entra.entra_administrator = Some("Marcus Lee".to_owned());
+        entra.entra_roster_decision = Some("expected".to_owned());
+        entra.entra_roster_reason = Some("Confirmed admin".to_owned());
+
+        assert_eq!(
+            primary_record(&entra),
+            ("connector", String::new(), "Marcus Lee".to_owned())
+        );
+        assert_eq!(
+            event_summary(&entra),
+            "Decision: Added to the roster; Reason: Confirmed admin"
         );
     }
 }

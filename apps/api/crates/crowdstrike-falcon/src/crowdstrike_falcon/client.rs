@@ -9,7 +9,8 @@ use std::{
     time::Duration,
 };
 
-use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
+use chrono::{DateTime, Datelike, Utc};
+use open_compliance_connectors::http::retry_after_header;
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Deserializer, Serialize, de};
@@ -21,8 +22,11 @@ use super::rules::{
     SensorUpdatePolicy, SourceError, SpotlightAccumulator, SpotlightSummary,
 };
 
+#[cfg(test)]
+pub(crate) use open_compliance_connectors::http::retry_after;
+
 /// Official CrowdStrike Falcon cloud API origins and their region labels.
-pub const CLOUD_ORIGINS: [(&str, &str); 4] = [
+pub(crate) const CLOUD_ORIGINS: [(&str, &str); 4] = [
     ("https://api.crowdstrike.com", "us-1"),
     ("https://api.us-2.crowdstrike.com", "us-2"),
     ("https://api.eu-1.crowdstrike.com", "eu-1"),
@@ -86,12 +90,9 @@ pub(crate) const SPOTLIGHT_PAGE_LIMIT: usize = 5_000;
 /// Bounded single-page limit for the newest-first closed Spotlight probe (`100`).
 pub(crate) const SPOTLIGHT_CLOSED_PROBE_LIMIT: usize = 100;
 
-/// Documented lifetime of a Falcon OAuth2 bearer token, in minutes (CrowdStrike reference).
-pub const TOKEN_LIFETIME_MINUTES: u32 = 30;
-
 /// Returns the CrowdStrike cloud label if `origin` matches one of the four official cloud base
 /// URLs.
-pub fn cloud_label(origin: &Url) -> Option<&'static str> {
+pub(crate) fn cloud_label(origin: &Url) -> Option<&'static str> {
     let serialized = origin.origin().ascii_serialization();
     CLOUD_ORIGINS
         .iter()
@@ -106,7 +107,7 @@ pub fn canonical_base_url(origin: &Url) -> String {
 
 /// Validates an operator-configured CrowdStrike Falcon cloud base URL: must be one of the four
 /// official HTTPS origins with no path, query, fragment, userinfo or explicit port.
-pub fn parse_cloud_origin(value: &str) -> Option<(Url, &'static str)> {
+pub(crate) fn parse_cloud_origin(value: &str) -> Option<(Url, &'static str)> {
     let url = Url::parse(value.trim()).ok()?;
     if url.scheme() != "https"
         || !url.username().is_empty()
@@ -541,32 +542,6 @@ where
     }))
 }
 
-/// Parses a `Retry-After` header value: delay-seconds or an RFC 9110 HTTP-date. A date already in
-/// the past returns `Some(Duration::ZERO)`. Returns `None` if neither format matches.
-pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
-    let value = value.trim();
-    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return value.parse::<u64>().ok().map(Duration::from_secs);
-    }
-    let at = http_date(value, now)?;
-    Some((at - now).to_std().unwrap_or(Duration::ZERO))
-}
-
-fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
-        return Some(at.and_utc());
-    }
-    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
-        return Some(at.and_utc());
-    }
-    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
-    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
-    if year > now.year() + 50 {
-        year -= 100;
-    }
-    at.with_year(year).map(|at| at.and_utc())
-}
-
 fn classify_api_errors(errors: &[ApiErrorItem]) -> SourceError {
     if errors.iter().any(|item| item.code == Some(401)) {
         SourceError::Authentication
@@ -592,6 +567,62 @@ fn page_error(error: SourceError, first: bool) -> SourceError {
     } else {
         SourceError::PaginationGap
     }
+}
+
+/// Decodes one response envelope, refusing a body that does not parse, that carries API errors or
+/// that has no `resources`, and returns its resources with its pagination metadata, if any.
+fn decode_page<T: de::DeserializeOwned>(
+    bytes: &[u8],
+    first: bool,
+) -> Result<(Vec<T>, Option<Pagination>), SourceError> {
+    let page: Envelope<T> = serde_json::from_slice(bytes)
+        .map_err(|_| page_error(SourceError::InvalidResponse, first))?;
+    if let Some(errors) = page.errors.as_deref()
+        && !errors.is_empty()
+    {
+        return Err(page_error(classify_api_errors(errors), first));
+    }
+    let resources = page
+        .resources
+        .ok_or_else(|| page_error(SourceError::InvalidResponse, first))?;
+    Ok((resources, page.meta.and_then(|meta| meta.pagination)))
+}
+
+/// Reads the entities behind `ids` in batches of `batch` IDs, one `fetch` per batch, and appends
+/// what `entity` makes of each to `items`, keeping what earlier batches returned when one fails.
+/// A batch that cannot be read or decoded, or that returns an entity without an ID, stops the read
+/// with its `page_error`; a batch that leaves out one of its IDs stops it with `PaginationGap`.
+async fn read_entities<'a, R: de::DeserializeOwned, T, F>(
+    ids: &'a [String],
+    batch: usize,
+    fetch: impl Fn(&'a [String]) -> F,
+    id_of: impl Fn(&R) -> &str,
+    mut entity: impl FnMut(String, R) -> T,
+    items: &mut Vec<T>,
+) -> Result<(), SourceError>
+where
+    F: Future<Output = Result<Vec<u8>, SourceError>>,
+{
+    for (chunk_idx, chunk) in ids.chunks(batch).enumerate() {
+        let first = chunk_idx == 0;
+        let bytes = fetch(chunk)
+            .await
+            .map_err(|error| page_error(error, first))?;
+        let (resources, _) = decode_page::<R>(&bytes, first)?;
+        let mut returned_ids = HashSet::with_capacity(resources.len());
+        for resource in resources {
+            let id = id_of(&resource).trim().to_owned();
+            if id.is_empty() {
+                return Err(page_error(SourceError::InvalidResponse, first));
+            }
+            returned_ids.insert(id.clone());
+            items.push(entity(id, resource));
+        }
+        if !chunk.iter().all(|id| returned_ids.contains(id)) {
+            return Err(SourceError::PaginationGap);
+        }
+    }
+    Ok(())
 }
 
 fn body_mentions_scope(body: &TokenErrorBody) -> bool {
@@ -697,10 +728,7 @@ impl Falcon {
     }
 
     fn wait_for_retry(&self, headers: &header::HeaderMap, retries: u32) -> Duration {
-        headers
-            .get(header::RETRY_AFTER)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| retry_after(value, Utc::now()))
+        retry_after_header(headers, Utc::now())
             .filter(|wait| !wait.is_zero())
             .unwrap_or_else(|| self.backoff_unit * 2u32.pow(retries))
     }
@@ -881,21 +909,17 @@ impl Falcon {
         }
     }
 
-    async fn fetch_get(
+    /// Sends the request `request` builds, building and sending it again after each `429` while the
+    /// retry budget and `deadline` allow, and returns the body of a `200`.
+    async fn send(
         &self,
-        url: Url,
-        token: &AccessToken,
+        request: impl Fn() -> reqwest::RequestBuilder,
         deadline: Instant,
     ) -> Result<Vec<u8>, SourceError> {
         let mut rate_limited = false;
         let mut retries = 0u32;
         loop {
-            let request = self
-                .client
-                .get(url.clone())
-                .header(header::ACCEPT, "application/json")
-                .header(header::AUTHORIZATION, token.0.clone());
-            let response = match tokio::time::timeout_at(deadline, request.send()).await {
+            let response = match tokio::time::timeout_at(deadline, request().send()).await {
                 Ok(Ok(response)) => response,
                 Ok(Err(_)) => return Err(SourceError::Unavailable),
                 Err(_) if rate_limited => return Err(SourceError::RateLimited),
@@ -928,6 +952,24 @@ impl Falcon {
         }
     }
 
+    async fn fetch_get(
+        &self,
+        url: Url,
+        token: &AccessToken,
+        deadline: Instant,
+    ) -> Result<Vec<u8>, SourceError> {
+        self.send(
+            || {
+                self.client
+                    .get(url.clone())
+                    .header(header::ACCEPT, "application/json")
+                    .header(header::AUTHORIZATION, token.0.clone())
+            },
+            deadline,
+        )
+        .await
+    }
+
     async fn fetch_post_json<B: Serialize>(
         &self,
         url: Url,
@@ -936,47 +978,18 @@ impl Falcon {
         deadline: Instant,
     ) -> Result<Vec<u8>, SourceError> {
         let payload = serde_json::to_vec(body).map_err(|_| SourceError::InvalidResponse)?;
-        let mut rate_limited = false;
-        let mut retries = 0u32;
-        loop {
-            let request = self
-                .client
-                .post(url.clone())
-                .header(header::ACCEPT, "application/json")
-                .header(header::CONTENT_TYPE, "application/json")
-                .header(header::AUTHORIZATION, token.0.clone())
-                .body(payload.clone());
-            let response = match tokio::time::timeout_at(deadline, request.send()).await {
-                Ok(Ok(response)) => response,
-                Ok(Err(_)) => return Err(SourceError::Unavailable),
-                Err(_) if rate_limited => return Err(SourceError::RateLimited),
-                Err(_) => return Err(SourceError::Unavailable),
-            };
-            match response.status() {
-                StatusCode::OK => {
-                    return match tokio::time::timeout_at(deadline, response.bytes()).await {
-                        Ok(Ok(bytes)) => Ok(bytes.to_vec()),
-                        Err(_) if rate_limited => Err(SourceError::RateLimited),
-                        Ok(Err(_)) | Err(_) => Err(SourceError::Unavailable),
-                    };
-                }
-                StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
-                StatusCode::FORBIDDEN => return Err(SourceError::ScopeDenied),
-                StatusCode::TOO_MANY_REQUESTS => {
-                    rate_limited = true;
-                    if retries > BACKOFF_DOUBLINGS {
-                        return Err(SourceError::RateLimited);
-                    }
-                    let wait = self.wait_for_retry(response.headers(), retries);
-                    if wait >= deadline.saturating_duration_since(Instant::now()) {
-                        return Err(SourceError::RateLimited);
-                    }
-                    tokio::time::sleep(wait).await;
-                    retries += 1;
-                }
-                _ => return Err(SourceError::Unavailable),
-            }
-        }
+        self.send(
+            || {
+                self.client
+                    .post(url.clone())
+                    .header(header::ACCEPT, "application/json")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, token.0.clone())
+                    .body(payload.clone())
+            },
+            deadline,
+        )
+        .await
     }
 
     /// Lists every host in the tenant through `GET /devices/combined/devices/v1?limit=10000`,
@@ -1003,35 +1016,17 @@ impl Falcon {
                 }
             };
 
-            let page: Envelope<RawHost> = match serde_json::from_slice(&bytes) {
+            let (resources, pagination) = match decode_page::<RawHost>(&bytes, first) {
                 Ok(page) => page,
-                Err(_) => {
+                Err(error) => {
                     return Listing {
                         items,
-                        error: Some(page_error(SourceError::InvalidResponse, first)),
+                        error: Some(error),
                     };
                 }
             };
 
-            if let Some(errors) = page.errors.as_deref()
-                && !errors.is_empty()
-            {
-                let classified = classify_api_errors(errors);
-                return Listing {
-                    items,
-                    error: Some(page_error(classified, first)),
-                };
-            }
-
-            let Some(resources) = page.resources else {
-                return Listing {
-                    items,
-                    error: Some(page_error(SourceError::InvalidResponse, first)),
-                };
-            };
-
-            let Some(pagination) = page.meta.as_ref().and_then(|meta| meta.pagination.as_ref())
-            else {
+            let Some(pagination) = pagination else {
                 return Listing {
                     items,
                     error: Some(SourceError::PaginationGap),
@@ -1154,21 +1149,8 @@ impl Falcon {
                 .fetch_get(url, token, deadline)
                 .await
                 .map_err(|error| page_error(error, first))?;
-            let page: Envelope<R> = serde_json::from_slice(&bytes)
-                .map_err(|_| page_error(SourceError::InvalidResponse, first))?;
-            if let Some(errors) = page.errors.as_deref()
-                && !errors.is_empty()
-            {
-                return Err(page_error(classify_api_errors(errors), first));
-            }
-            let resources = page
-                .resources
-                .ok_or_else(|| page_error(SourceError::InvalidResponse, first))?;
-            let pagination = page
-                .meta
-                .as_ref()
-                .and_then(|meta| meta.pagination.as_ref())
-                .ok_or(SourceError::PaginationGap)?;
+            let (resources, pagination) = decode_page::<R>(&bytes, first)?;
+            let pagination = pagination.ok_or(SourceError::PaginationGap)?;
 
             let page_len = resources.len();
             let before_seen = seen_ids.len();
@@ -1255,21 +1237,8 @@ impl Falcon {
                 .fetch_get(url, token, deadline)
                 .await
                 .map_err(|error| page_error(error, first))?;
-            let page: Envelope<String> = serde_json::from_slice(&bytes)
-                .map_err(|_| page_error(SourceError::InvalidResponse, first))?;
-            if let Some(errors) = page.errors.as_deref()
-                && !errors.is_empty()
-            {
-                return Err(page_error(classify_api_errors(errors), first));
-            }
-            let resources = page
-                .resources
-                .ok_or_else(|| page_error(SourceError::InvalidResponse, first))?;
-            let pagination = page
-                .meta
-                .as_ref()
-                .and_then(|meta| meta.pagination.as_ref())
-                .ok_or(SourceError::PaginationGap)?;
+            let (resources, pagination) = decode_page::<String>(&bytes, first)?;
+            let pagination = pagination.ok_or(SourceError::PaginationGap)?;
 
             let page_len = resources.len();
             let before_seen = seen_ids.len();
@@ -1365,56 +1334,18 @@ impl Falcon {
 
         let url = self.endpoint_url(ALERTS_ENTITIES_PATH);
         let mut items = Vec::with_capacity(ids.len());
-        for (chunk_idx, chunk) in ids.chunks(ALERTS_ENTITY_BATCH_SIZE).enumerate() {
-            let first_chunk = chunk_idx == 0;
-            let body = AlertsEntitiesRequest {
-                composite_ids: chunk,
-            };
-            let bytes = match self
-                .fetch_post_json(url.clone(), &body, token, deadline)
-                .await
-            {
-                Ok(bytes) => bytes,
-                Err(error) => {
-                    return Listing {
-                        items,
-                        error: Some(page_error(error, first_chunk)),
-                    };
-                }
-            };
-            let page: Envelope<RawAlert> = match serde_json::from_slice(&bytes) {
-                Ok(page) => page,
-                Err(_) => {
-                    return Listing {
-                        items,
-                        error: Some(page_error(SourceError::InvalidResponse, first_chunk)),
-                    };
-                }
-            };
-            if let Some(errors) = page.errors.as_deref()
-                && !errors.is_empty()
-            {
-                return Listing {
-                    items,
-                    error: Some(page_error(classify_api_errors(errors), first_chunk)),
+        let error = read_entities(
+            &ids,
+            ALERTS_ENTITY_BATCH_SIZE,
+            |chunk| {
+                let body = AlertsEntitiesRequest {
+                    composite_ids: chunk,
                 };
-            }
-            let Some(resources) = page.resources else {
-                return Listing {
-                    items,
-                    error: Some(page_error(SourceError::InvalidResponse, first_chunk)),
-                };
-            };
-            let mut returned_ids = HashSet::with_capacity(resources.len());
-            for alert in resources {
-                let composite_id = alert.composite_id.trim().to_owned();
-                if composite_id.is_empty() {
-                    return Listing {
-                        items,
-                        error: Some(page_error(SourceError::InvalidResponse, first_chunk)),
-                    };
-                }
-                returned_ids.insert(composite_id.clone());
+                let url = url.clone();
+                async move { self.fetch_post_json(url, &body, token, deadline).await }
+            },
+            |alert: &RawAlert| alert.composite_id.as_str(),
+            |composite_id, alert| {
                 let (device_device_id, hostname) = match alert.device {
                     Some(device) => (device.device_id, device.hostname),
                     None => (None, None),
@@ -1431,7 +1362,7 @@ impl Falcon {
                             .filter(|id| !id.is_empty())
                     })
                     .map(str::to_owned);
-                items.push(Alert {
+                Alert {
                     composite_id,
                     severity: alert.severity,
                     severity_name: alert.severity_name,
@@ -1443,16 +1374,13 @@ impl Falcon {
                     hostname,
                     created_timestamp: alert.created_timestamp,
                     updated_timestamp: alert.updated_timestamp,
-                });
-            }
-            if !chunk.iter().all(|id| returned_ids.contains(id)) {
-                return Listing {
-                    items,
-                    error: Some(SourceError::PaginationGap),
-                };
-            }
-        }
-        Listing { items, error: None }
+                }
+            },
+            &mut items,
+        )
+        .await
+        .err();
+        Listing { items, error }
     }
 
     /// Lists Falcon Discover host discovery entities via `GET /discover/combined/hosts/v1` using
@@ -1527,61 +1455,23 @@ impl Falcon {
         };
 
         let mut scans = Vec::with_capacity(scan_ids.len());
-        for (chunk_idx, chunk) in scan_ids.chunks(NETSCAN_PAGE_LIMIT).enumerate() {
-            let first = chunk_idx == 0;
-            let url = self.netscan_entities_url(NETSCAN_SCANS_ENTITIES_PATH, chunk);
-            let bytes = match self.fetch_get(url, token, deadline).await {
-                Ok(bytes) => bytes,
-                Err(error) => {
-                    return NetscanListing {
-                        scans,
-                        runs: Vec::new(),
-                        error: Some(page_error(error, first)),
-                    };
-                }
-            };
-            let page: Envelope<RawNetworkScan> = match serde_json::from_slice(&bytes) {
-                Ok(page) => page,
-                Err(_) => {
-                    return NetscanListing {
-                        scans,
-                        runs: Vec::new(),
-                        error: Some(page_error(SourceError::InvalidResponse, first)),
-                    };
-                }
-            };
-            if let Some(errors) = page.errors.as_deref()
-                && !errors.is_empty()
-            {
-                return NetscanListing {
-                    scans,
-                    runs: Vec::new(),
-                    error: Some(page_error(classify_api_errors(errors), first)),
-                };
-            }
-            let Some(resources) = page.resources else {
-                return NetscanListing {
-                    scans,
-                    runs: Vec::new(),
-                    error: Some(page_error(SourceError::InvalidResponse, first)),
-                };
-            };
-            let mut returned_ids = HashSet::with_capacity(resources.len());
-            for scan in resources {
-                let id = scan.id.trim().to_owned();
-                if id.is_empty() {
-                    return NetscanListing {
-                        scans,
-                        runs: Vec::new(),
-                        error: Some(page_error(SourceError::InvalidResponse, first)),
-                    };
-                }
-                returned_ids.insert(id.clone());
+        if let Err(error) = read_entities(
+            &scan_ids,
+            NETSCAN_PAGE_LIMIT,
+            |chunk| {
+                self.fetch_get(
+                    self.netscan_entities_url(NETSCAN_SCANS_ENTITIES_PATH, chunk),
+                    token,
+                    deadline,
+                )
+            },
+            |scan: &RawNetworkScan| scan.id.as_str(),
+            |id, scan| {
                 let (scheduling_frequency, scheduling_end_date) = match scan.scheduling {
                     Some(scheduling) => (scheduling.frequency, scheduling.end_date),
                     None => (None, None),
                 };
-                scans.push(NetworkScan {
+                NetworkScan {
                     id,
                     name: scan.name,
                     frequency: scan.frequency,
@@ -1589,15 +1479,17 @@ impl Falcon {
                     scheduling_frequency,
                     scheduling_end_date,
                     next_run_timestamp: scan.next_run_timestamp,
-                });
-            }
-            if !chunk.iter().all(|id| returned_ids.contains(id)) {
-                return NetscanListing {
-                    scans,
-                    runs: Vec::new(),
-                    error: Some(SourceError::PaginationGap),
-                };
-            }
+                }
+            },
+            &mut scans,
+        )
+        .await
+        {
+            return NetscanListing {
+                scans,
+                runs: Vec::new(),
+                error: Some(error),
+            };
         }
 
         let run_ids = match self
@@ -1621,73 +1513,35 @@ impl Falcon {
         };
 
         let mut runs = Vec::with_capacity(run_ids.len());
-        for (chunk_idx, chunk) in run_ids.chunks(NETSCAN_PAGE_LIMIT).enumerate() {
-            let first = chunk_idx == 0;
-            let url = self.netscan_entities_url(NETSCAN_RUNS_ENTITIES_PATH, chunk);
-            let bytes = match self.fetch_get(url, token, deadline).await {
-                Ok(bytes) => bytes,
-                Err(error) => {
-                    return NetscanListing {
-                        scans,
-                        runs,
-                        error: Some(page_error(error, first)),
-                    };
-                }
+        if let Err(error) = read_entities(
+            &run_ids,
+            NETSCAN_PAGE_LIMIT,
+            |chunk| {
+                self.fetch_get(
+                    self.netscan_entities_url(NETSCAN_RUNS_ENTITIES_PATH, chunk),
+                    token,
+                    deadline,
+                )
+            },
+            |run: &RawNetworkScanRun| run.id.as_str(),
+            |id, run| NetworkScanRun {
+                id,
+                scan_id: run.scan_id,
+                status: run.status,
+                trigger_type: run.trigger_type,
+                has_config: run.config.is_some(),
+                started_at: run.start_timestamp,
+                completed_at: run.end_timestamp,
+            },
+            &mut runs,
+        )
+        .await
+        {
+            return NetscanListing {
+                scans,
+                runs,
+                error: Some(error),
             };
-            let page: Envelope<RawNetworkScanRun> = match serde_json::from_slice(&bytes) {
-                Ok(page) => page,
-                Err(_) => {
-                    return NetscanListing {
-                        scans,
-                        runs,
-                        error: Some(page_error(SourceError::InvalidResponse, first)),
-                    };
-                }
-            };
-            if let Some(errors) = page.errors.as_deref()
-                && !errors.is_empty()
-            {
-                return NetscanListing {
-                    scans,
-                    runs,
-                    error: Some(page_error(classify_api_errors(errors), first)),
-                };
-            }
-            let Some(resources) = page.resources else {
-                return NetscanListing {
-                    scans,
-                    runs,
-                    error: Some(page_error(SourceError::InvalidResponse, first)),
-                };
-            };
-            let mut returned_ids = HashSet::with_capacity(resources.len());
-            for run in resources {
-                let id = run.id.trim().to_owned();
-                if id.is_empty() {
-                    return NetscanListing {
-                        scans,
-                        runs,
-                        error: Some(page_error(SourceError::InvalidResponse, first)),
-                    };
-                }
-                returned_ids.insert(id.clone());
-                runs.push(NetworkScanRun {
-                    id,
-                    scan_id: run.scan_id,
-                    status: run.status,
-                    trigger_type: run.trigger_type,
-                    has_config: run.config.is_some(),
-                    started_at: run.start_timestamp,
-                    completed_at: run.end_timestamp,
-                });
-            }
-            if !chunk.iter().all(|id| returned_ids.contains(id)) {
-                return NetscanListing {
-                    scans,
-                    runs,
-                    error: Some(SourceError::PaginationGap),
-                };
-            }
         }
 
         NetscanListing {
@@ -1728,31 +1582,17 @@ impl Falcon {
                     };
                 }
             };
-            let page: Envelope<RawSensorUpdatePolicy> = match serde_json::from_slice(&bytes) {
+            let (resources, pagination) = match decode_page::<RawSensorUpdatePolicy>(&bytes, first)
+            {
                 Ok(page) => page,
-                Err(_) => {
+                Err(error) => {
                     return Listing {
                         items,
-                        error: Some(page_error(SourceError::InvalidResponse, first)),
+                        error: Some(error),
                     };
                 }
             };
-            if let Some(errors) = page.errors.as_deref()
-                && !errors.is_empty()
-            {
-                return Listing {
-                    items,
-                    error: Some(page_error(classify_api_errors(errors), first)),
-                };
-            }
-            let Some(resources) = page.resources else {
-                return Listing {
-                    items,
-                    error: Some(page_error(SourceError::InvalidResponse, first)),
-                };
-            };
-            let Some(pagination) = page.meta.as_ref().and_then(|meta| meta.pagination.as_ref())
-            else {
+            let Some(pagination) = pagination else {
                 return Listing {
                     items,
                     error: Some(SourceError::PaginationGap),
@@ -1936,35 +1776,17 @@ impl Falcon {
                 };
             }
         };
-        let page: Envelope<RawSpotlightVulnerability> = match serde_json::from_slice(&bytes) {
+        let (resources, pagination) = match decode_page::<RawSpotlightVulnerability>(&bytes, false)
+        {
             Ok(page) => page,
-            Err(_) => {
+            Err(error) => {
                 return SpotlightListing {
                     summary: acc.has_records().then(|| acc.finish()),
-                    error: Some(page_error(SourceError::InvalidResponse, false)),
+                    error: Some(error),
                 };
             }
         };
-        if let Some(errors) = page.errors.as_deref()
-            && !errors.is_empty()
-        {
-            return SpotlightListing {
-                summary: acc.has_records().then(|| acc.finish()),
-                error: Some(page_error(classify_api_errors(errors), false)),
-            };
-        }
-        let Some(resources) = page.resources else {
-            return SpotlightListing {
-                summary: acc.has_records().then(|| acc.finish()),
-                error: Some(page_error(SourceError::InvalidResponse, false)),
-            };
-        };
-        if page
-            .meta
-            .as_ref()
-            .and_then(|meta| meta.pagination.as_ref())
-            .is_none()
-        {
+        if pagination.is_none() {
             return SpotlightListing {
                 summary: acc.has_records().then(|| acc.finish()),
                 error: Some(SourceError::PaginationGap),

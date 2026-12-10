@@ -98,15 +98,15 @@ fn entra_read_ok<T>(value: T) -> EntraRead<T> {
 fn entra_config(accounts: &[&str]) -> EntraConfig {
     let mut accounts: Vec<String> = accounts.iter().map(|id| (*id).to_owned()).collect();
     accounts.sort();
-    EntraConfig {
-        workspace: "northwind".to_owned(),
-        tenant_id: ENTRA_TENANT.to_owned(),
+    EntraConfig::fixture(
+        "northwind".to_owned(),
+        ENTRA_TENANT.to_owned(),
         accounts,
-        credentials: EntraCredentials::ClientSecret {
+        EntraCredentials::ClientSecret {
             client_id: ENTRA_CLIENT.to_owned(),
             file: PathBuf::from("/nonexistent/entra-cross-connector-secret"),
         },
-    }
+    )
 }
 
 fn entra_roles_map() -> BTreeMap<String, EntraRoleDefinition> {
@@ -990,10 +990,16 @@ fn same_account_outcomes_read_identically_from_okta_and_entra_without_connector_
     }
     assert_eq!(
         holders_from_owned.differences,
-        vec![Difference {
-            user_id: ENTRA_NORA.to_owned(),
-            kind: DifferenceKind::Unexpected,
-        }]
+        vec![
+            Difference {
+                user_id: ENTRA_NORA.to_owned(),
+                kind: DifferenceKind::Unexpected,
+            },
+            Difference {
+                user_id: ENTRA_GUEST_SELECTED.to_owned(),
+                kind: DifferenceKind::Removed,
+            },
+        ]
     );
 
     // 6. Okta phone-only Identity Engine enrollment + sorted/deduplicated roles on both connectors.

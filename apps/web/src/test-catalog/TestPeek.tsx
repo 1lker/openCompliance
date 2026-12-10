@@ -76,7 +76,7 @@ function PeekRunItem({ run, href }: { run: TestRun; href?: string }) {
           <InlineRow>
             <CheckResultBadge result={run.result} />
             {run.result === "insufficient_evidence" && run.coverageReasons.length > 0 && (
-              <Text color="secondary">{reasonText(run.coverageReasons, run.unsetSettings)}</Text>
+              <Text color="secondary">{reasonText(run.coverageReasons, run.unsetSettings, run.overlappingSettings)}</Text>
             )}
           </InlineRow>
         </TightStack>

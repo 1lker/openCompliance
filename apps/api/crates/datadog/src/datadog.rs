@@ -24,7 +24,7 @@ use self::{
 };
 use crate::{
     access,
-    config::setting,
+    config::{invalid_setting, setting},
     connector_contract::{
         CheckResult, Provider,
         health::{self, HealthChange, HealthState},
@@ -73,10 +73,6 @@ impl fmt::Debug for Config {
             .field("site", &self.site)
             .finish_non_exhaustive()
     }
-}
-
-fn invalid(key: &str, problem: &str) -> io::Error {
-    io::Error::other(format!("{key} {problem}"))
 }
 
 impl Config {
@@ -140,12 +136,14 @@ impl Config {
         }
         let workspace = read(WORKSPACE)
             .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
-            .ok_or_else(|| invalid(WORKSPACE, "must name the workspace that owns the connector"))?;
+            .ok_or_else(|| {
+                invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
+            })?;
         let (site, site_label, origin) = read(SITE)
             .as_deref()
             .and_then(client::parse_site)
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     SITE,
                     "must be one of the nine official Datadog site parameters (for example datadoghq.com or datadoghq.eu)",
                 )
@@ -154,13 +152,15 @@ impl Config {
             .map(|file| file.trim().to_owned())
             .filter(|file| !file.is_empty())
             .map(PathBuf::from)
-            .ok_or_else(|| invalid(API_KEY_FILE, "must name the API key file on the server"))?;
+            .ok_or_else(|| {
+                invalid_setting(API_KEY_FILE, "must name the API key file on the server")
+            })?;
         let app_key_file = read(APP_KEY_FILE)
             .map(|file| file.trim().to_owned())
             .filter(|file| !file.is_empty())
             .map(PathBuf::from)
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     APP_KEY_FILE,
                     "must name the Application key file on the server",
                 )

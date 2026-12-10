@@ -129,6 +129,23 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(crate) okta_roster_expires_on: Option<NaiveDate>,
+    /// The Microsoft Entra ID administrator a roster decision is about: the display name, else
+    /// UPN, else the object ID.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) entra_administrator: Option<String>,
+    /// The Microsoft Entra ID roster decision: expected, excluded or removed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) entra_roster_decision: Option<String>,
+    /// The reason the operator gave for the Microsoft Entra ID roster decision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) entra_roster_reason: Option<String>,
+    /// The last UTC date a Microsoft Entra ID roster exclusion covers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) entra_roster_expires_on: Option<NaiveDate>,
     /// Title of the check the event is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) check_title: Option<String>,
@@ -462,6 +479,14 @@ fn select_prefix() -> String {
                 okta_decision.decision AS okta_roster_decision,
                 okta_decision.reason AS okta_roster_reason,
                 okta_decision.expires_on AS okta_roster_expires_on,
+                COALESCE(
+                    NULLIF(btrim(entra_account.display_name), ''),
+                    NULLIF(btrim(entra_account.user_principal_name), ''),
+                    entra_decision.object_id
+                ) AS entra_administrator,
+                entra_decision.decision AS entra_roster_decision,
+                entra_decision.reason AS entra_roster_reason,
+                entra_decision.expires_on AS entra_roster_expires_on,
                 check_record.title AS check_title,
                 finding.title AS external_finding_title,
                 CASE WHEN a.control_revision = 1 THEN control.title
@@ -564,6 +589,13 @@ fn select_prefix() -> String {
          LEFT JOIN okta_admin_accounts okta_account
            ON (okta_account.workspace_id, okta_account.user_id)
             = (okta_decision.workspace_id, okta_decision.user_id)
+         LEFT JOIN entra_roster_decisions entra_decision
+           ON a.kind = 'entra_roster_changed'
+          AND (entra_decision.workspace_id, entra_decision.id::text)
+            = (a.workspace_id, a.audit_item_id)
+         LEFT JOIN entra_admin_accounts entra_account
+           ON (entra_account.workspace_id, entra_account.object_id)
+            = (entra_decision.workspace_id, entra_decision.object_id)
          LEFT JOIN api_tokens api_token
            ON (api_token.workspace_id, api_token.id) = (a.workspace_id, a.api_token_id)
          LEFT JOIN custom_rules custom_rule
@@ -961,6 +993,10 @@ mod tests {
             okta_roster_decision: None,
             okta_roster_reason: None,
             okta_roster_expires_on: None,
+            entra_administrator: None,
+            entra_roster_decision: None,
+            entra_roster_reason: None,
+            entra_roster_expires_on: None,
             check_title: None,
             external_finding_title: None,
             control_title: None,

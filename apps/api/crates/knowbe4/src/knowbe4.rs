@@ -26,7 +26,7 @@ use self::{
 };
 use crate::{
     access,
-    config::setting,
+    config::{invalid_setting, setting},
     connector_contract::{
         CheckResult, Provider,
         health::{self, HealthChange, HealthState},
@@ -75,10 +75,6 @@ impl fmt::Debug for Config {
             .field("region_label", &self.region_label)
             .finish_non_exhaustive()
     }
-}
-
-fn invalid(key: &str, problem: &str) -> io::Error {
-    io::Error::other(format!("{key} {problem}"))
 }
 
 impl Config {
@@ -138,12 +134,14 @@ impl Config {
         }
         let workspace = read(WORKSPACE)
             .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
-            .ok_or_else(|| invalid(WORKSPACE, "must name the workspace that owns the connector"))?;
+            .ok_or_else(|| {
+                invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
+            })?;
         let (origin, label) = read(BASE_URL)
             .as_deref()
             .and_then(client::parse_region_origin)
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     BASE_URL,
                     "must be one of the five official KnowBe4 HTTPS regional base URLs with no path",
                 )
@@ -153,7 +151,7 @@ impl Config {
             .filter(|file| !file.is_empty())
             .map(PathBuf::from)
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     API_KEY_FILE,
                     "must name the KnowBe4 Reporting API key file on the server",
                 )

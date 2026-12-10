@@ -417,6 +417,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "entra_schedule_configured",
         "Microsoft Entra ID schedule updated",
     ),
+    (
+        "entra_roster_changed",
+        "Microsoft Entra ID roster decision recorded",
+    ),
     ("okta_collected", "Okta check run"),
     ("okta_roster_changed", "Okta roster decision recorded"),
     ("okta_schedule_configured", "Okta schedule updated"),

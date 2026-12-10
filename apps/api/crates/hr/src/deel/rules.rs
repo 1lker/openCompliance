@@ -18,14 +18,14 @@ use crate::{
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         health::{HealthChange, HealthState},
-        portable,
+        portable, rebuilt_coverage,
     },
     hr_roster::{Person, Roster, Status},
 };
 
 /// Scopes required by `GET /rest/people` (`get-people.md`).
-pub const PEOPLE_READ_SCOPE: &str = "people:read";
-pub const WORKER_READ_SCOPE: &str = "worker:read";
+pub(crate) const PEOPLE_READ_SCOPE: &str = "people:read";
+pub(crate) const WORKER_READ_SCOPE: &str = "worker:read";
 /// Every scope the connector uses today.
 pub const SCOPES: [&str; 2] = [PEOPLE_READ_SCOPE, WORKER_READ_SCOPE];
 
@@ -507,16 +507,6 @@ pub fn granted(inputs: &Inputs) -> [(&'static str, Option<bool>); 2] {
     [(PEOPLE_READ_SCOPE, state), (WORKER_READ_SCOPE, state)]
 }
 
-fn rebuilt_coverage(assessment: &Assessment) -> Coverage {
-    let observed_any = assessment.coverage == CoverageState::Partial;
-    assessment
-        .coverage_reasons
-        .iter()
-        .fold(Coverage::complete(), |coverage, reason| {
-            coverage.and(observed_any, *reason)
-        })
-}
-
 fn day(value: NaiveDate) -> String {
     value.format("%-d %b %Y").to_string()
 }
@@ -767,7 +757,7 @@ pub fn result(
                     started_at,
                     finished_at,
                 },
-                coverage: rebuilt_coverage(assessment),
+                coverage: rebuilt_coverage(assessment.coverage, &assessment.coverage_reasons),
             },
             assessment.outcome.contract(),
             observations,

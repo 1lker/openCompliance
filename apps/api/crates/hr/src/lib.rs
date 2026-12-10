@@ -5,6 +5,7 @@ pub mod bamboohr;
 pub mod deel;
 pub mod people_joins;
 pub mod rippling;
+mod routes;
 
 use std::{io, sync::Arc};
 
@@ -15,6 +16,8 @@ use open_compliance_connectors::{
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, config, errors, limits, valid_id, validation,
 };
+
+pub use routes::routes;
 
 /// Loaded HR connector configurations for a deployment. Two or more HR connectors may target the
 /// same workspace; [`hr_roster::latest`] composes their rosters into one people list.

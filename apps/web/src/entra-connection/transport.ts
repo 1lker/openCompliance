@@ -12,6 +12,21 @@ import {
   isStringArray,
   isTimestamp,
 } from "../shared/decoders";
+import { isDifference, isRosterEntry, isRosterExclusion } from "./rosterTransport";
+
+export {
+  decideEntraRoster,
+  isDifference,
+  isRosterEntry,
+  isRosterExclusion,
+  isValidEntraObjectId,
+  type EntraRosterChange,
+  type EntraRosterDecision,
+  type EntraRosterDifference,
+  type EntraRosterEntry,
+  type EntraRosterExclusion,
+  type EntraRosterRequest,
+} from "./rosterTransport";
 
 type Schemas = components["schemas"];
 
@@ -44,7 +59,7 @@ const ENFORCEMENTS: readonly EntraEnforcement[] = ["enforced", "not_enforced", "
 const ENFORCEMENT_SOURCES: readonly EntraEnforcementSource[] = ["security_defaults", "conditional_access"];
 const ACCOUNT_OUTCOMES = ["passed", "failed", "insufficient_evidence", "excluded"] as const;
 const EXCLUSIONS = ["disabled", "no_role"] as const;
-const HOLDER_KINDS: readonly EntraHolderKind[] = ["guest", "service_principal", "not_selected"];
+const HOLDER_KINDS: readonly EntraHolderKind[] = ["guest", "service_principal", "not_selected", "excluded"];
 const READ_STATES: readonly EntraReadState[] = ["read", "refused", "unread"];
 const ROLE_HELD: readonly EntraRoleHeld[] = ["active", "eligible", "group"];
 const ROLE_SCOPES: readonly EntraRoleScope[] = ["tenant", "administrative_unit", "object", "other"];
@@ -72,8 +87,11 @@ function isAccount(value: unknown): value is EntraAccount {
 }
 
 function isHolder(value: unknown): value is EntraRoleHolder {
-  return isRecord(value) && typeof value.objectId === "string" && isNullableString(value.displayName)
-    && isOneOf(HOLDER_KINDS, value.kind) && Array.isArray(value.roles) && value.roles.every(isRoleHolding);
+  return isRecord(value) && typeof value.objectId === "string"
+    && isNullableString(value.displayName)
+    && isNullableString(value.userPrincipalName)
+    && isOneOf(HOLDER_KINDS, value.kind) && Array.isArray(value.roles) && value.roles.every(isRoleHolding)
+    && (value.exclusion === null || isRosterExclusion(value.exclusion));
 }
 
 function isEvidence(value: unknown): value is EntraEvidence {
@@ -82,7 +100,8 @@ function isEvidence(value: unknown): value is EntraEvidence {
     && isOneOf(READ_STATES, value.eligibleAssignments) && isOneOf(READ_STATES, value.registrationDetails)
     && isOneOf(READ_STATES, value.conditionalAccess)
     && Array.isArray(value.accounts) && value.accounts.every(isAccount)
-    && Array.isArray(value.otherHolders) && value.otherHolders.every(isHolder);
+    && Array.isArray(value.otherHolders) && value.otherHolders.every(isHolder)
+    && Array.isArray(value.differences) && value.differences.every(isDifference);
 }
 
 function isResultRecord(value: unknown): value is EntraResult {
@@ -96,7 +115,7 @@ function isPermission(value: unknown): value is EntraPermission {
     && isNullableString(value.licence);
 }
 
-function isConnection(value: unknown): value is EntraConnection {
+export function isConnection(value: unknown): value is EntraConnection {
   return isRecord(value) && typeof value.configured === "boolean"
     && isRecord(value.test) && typeof value.test.ruleId === "string" && typeof value.test.title === "string"
     && Array.isArray(value.permissions) && value.permissions.every(isPermission)
@@ -104,6 +123,7 @@ function isConnection(value: unknown): value is EntraConnection {
     && isNullableString(value.tenantId) && isNullableString(value.clientId)
     && (value.credentialSource === null || isOneOf(CREDENTIAL_SOURCES, value.credentialSource))
     && isNonNegativeSafeInteger(value.selectedAccounts)
+    && Array.isArray(value.roster) && value.roster.every(isRosterEntry)
     && (value.schedule === null || (isRecord(value.schedule) && typeof value.schedule.enabled === "boolean"
       && isInterval(value.schedule.intervalHours)))
     && isConnectorHealth(value.health) && typeof value.disconnected === "boolean"

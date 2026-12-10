@@ -15,7 +15,9 @@ use serde_json::Value;
 
 use super::{
     PORT_BEARING_FIREWALL_PROTOCOLS, Parameters,
-    collect::{InheritedPolicy, Project, ResourceGap, ResourcePolicy, Snapshot},
+    collect::{
+        BackingCloudRunService, InheritedPolicy, Project, ResourceGap, ResourcePolicy, Snapshot,
+    },
     essential_eight_constants::{
         normalize_enum_upper, normalize_list_lower, normalize_token_lower, resource_location,
     },
@@ -420,6 +422,65 @@ fn find_project_resource_policy<'a>(
         }
     }
     first_ok
+}
+
+/// The backing Cloud Run service reads of one 2nd gen Cloud Function.
+struct BackingReads<'a> {
+    service_name: &'a str,
+    service: &'a Result<Value, SourceError>,
+    policy: &'a Result<Value, SourceError>,
+}
+
+/// What the snapshot holds for the backing Cloud Run service of one 2nd gen Cloud Function.
+enum BackingLookup<'a> {
+    /// No entry: the backing service was not read.
+    Missing,
+    /// Every entry names the same backing service.
+    Read(BackingReads<'a>),
+    /// The entries name different backing services, so which one serves the function is not
+    /// known. Holds every entry for the function, in snapshot order.
+    Conflicting(Vec<&'a BackingCloudRunService>),
+}
+
+/// Finds the backing Cloud Run service reads of a 2nd gen Cloud Function. When the snapshot holds
+/// more than one entry for the function and they name the same service, a failed service read and
+/// a failed policy read are each chosen over a successful one, as in
+/// [`find_project_resource_policy`], so another entry for the same function never hides a
+/// failure. Entries that name different services are returned as conflicting.
+fn find_backing_reads<'a>(
+    entries: &'a [BackingCloudRunService],
+    function: &str,
+    project: &Project,
+) -> BackingLookup<'a> {
+    let target = canonical_project_resource(function, project);
+    let matching: Vec<&'a BackingCloudRunService> = entries
+        .iter()
+        .filter(|entry| canonical_project_resource(&entry.function, project) == target)
+        .collect();
+    let Some((first, rest)) = matching.split_first() else {
+        return BackingLookup::Missing;
+    };
+    let service = canonical_project_resource(&first.service_name, project);
+    if rest
+        .iter()
+        .any(|entry| canonical_project_resource(&entry.service_name, project) != service)
+    {
+        return BackingLookup::Conflicting(matching);
+    }
+    let mut reads = BackingReads {
+        service_name: &first.service_name,
+        service: &first.service,
+        policy: &first.policy,
+    };
+    for entry in rest {
+        if reads.service.is_ok() && entry.service.is_err() {
+            reads.service = &entry.service;
+        }
+        if reads.policy.is_ok() && entry.policy.is_err() {
+            reads.policy = &entry.policy;
+        }
+    }
+    BackingLookup::Read(reads)
 }
 
 fn matches_named_resource(
@@ -1931,9 +1992,9 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
             }
         }
 
-        let mut backing_invoker_iam_disabled = false;
+        // Set only from a backing Cloud Run service that was read.
+        let mut backing_invoker_iam_disabled: Option<bool> = None;
         let mut backing_ingress: Option<String> = None;
-        let mut backing_ingress_unspecified = false;
         let mut backing_service_name = v2_opt
             .and_then(|f| f["serviceConfig"]["service"].as_str())
             .map(str::trim)
@@ -1941,14 +2002,12 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
             .map(str::to_owned);
 
         if generation == "GEN_2" {
-            let backing = snapshot
-                .cloud_function_backing_services
-                .iter()
-                .find(|entry| {
-                    canonical_project_resource(&entry.function, &snapshot.project) == *name
-                });
-            match backing {
-                None => {
+            match find_backing_reads(
+                &snapshot.cloud_function_backing_services,
+                name,
+                &snapshot.project,
+            ) {
+                BackingLookup::Missing => {
                     all_policies_read = false;
                     push_unique_gap(&mut gaps, SourceError::Unavailable);
                     facts.push(Fact {
@@ -1963,17 +2022,56 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
                         source: CLOUD_FUNCTIONS_SOURCE,
                     });
                 }
-                Some(entry) => {
-                    if !entry.service_name.trim().is_empty() {
-                        backing_service_name = Some(entry.service_name.trim().to_owned());
+                BackingLookup::Conflicting(entries) => {
+                    // The function cannot be judged on a backing service that may not be its
+                    // own, so record none of their facts; keep each failed read's reason.
+                    all_policies_read = false;
+                    backing_service_name = None;
+                    push_unique_gap(&mut gaps, SourceError::Unavailable);
+                    let mut named = Vec::new();
+                    for entry in entries {
+                        let trimmed = entry.service_name.trim();
+                        let svc_label = if trimmed.is_empty() {
+                            "unspecified backing service"
+                        } else {
+                            trimmed
+                        };
+                        let state = match (&entry.service, &entry.policy) {
+                            (Err(error), _) => format!("not read: {}", error.describe()),
+                            (Ok(_), Err(error)) => {
+                                format!("policy not read: {}", error.describe())
+                            }
+                            (Ok(_), Ok(_)) => "read".to_owned(),
+                        };
+                        for error in [&entry.service, &entry.policy]
+                            .into_iter()
+                            .filter_map(|read| read.as_ref().err())
+                        {
+                            push_unique_gap(&mut gaps, *error);
+                        }
+                        named.push(format!("{svc_label} ({state})"));
+                    }
+                    facts.push(Fact {
+                        key: format!("function-backing-conflict-{index}"),
+                        label: "Backing Cloud Run services disagree",
+                        detail: format!(
+                            "The Cloud Functions v2 listing named more than one backing Cloud Run service for 2nd gen Cloud Function {name}, so which one serves it is not known: {}.",
+                            named.join("; ")
+                        ),
+                        source: CLOUD_FUNCTIONS_SOURCE,
+                    });
+                }
+                BackingLookup::Read(reads) => {
+                    if !reads.service_name.trim().is_empty() {
+                        backing_service_name = Some(reads.service_name.trim().to_owned());
                     }
                     let svc_label = backing_service_name
                         .as_deref()
                         .unwrap_or("unspecified backing service");
-                    match &entry.service {
+                    match reads.service {
                         Ok(svc) => {
                             backing_invoker_iam_disabled =
-                                svc["invokerIamDisabled"] == Value::Bool(true);
+                                Some(svc["invokerIamDisabled"] == Value::Bool(true));
                             // 2nd gen HTTP functions enforce runtime ingress on their backing
                             // Cloud Run v2 service; evaluate it against
                             // `cloud_run_non_public_ingress` and fail closed on
@@ -1985,7 +2083,6 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
                                 .and_then(normalize_enum_upper)
                                 .unwrap_or_else(|| "INGRESS_TRAFFIC_UNSPECIFIED".to_owned());
                             if parsed_backing_ingress == "INGRESS_TRAFFIC_UNSPECIFIED" {
-                                backing_ingress_unspecified = true;
                                 all_policies_read = false;
                                 push_unique_gap(&mut gaps, SourceError::Unavailable);
                                 facts.push(Fact {
@@ -2013,7 +2110,7 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
                             });
                         }
                     }
-                    match &entry.policy {
+                    match reads.policy {
                         Ok(policy) => {
                             if let Some(etag) = policy["etag"]
                                 .as_str()
@@ -2042,7 +2139,8 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
             }
         }
 
-        let publicly_invokable = !public_bindings.is_empty() || backing_invoker_iam_disabled;
+        let publicly_invokable =
+            !public_bindings.is_empty() || backing_invoker_iam_disabled == Some(true);
         let fn_exposed = !non_public_ingress.contains(&ingress);
         let backing_exposed = backing_ingress.as_deref().is_some_and(|value| {
             value != "INGRESS_TRAFFIC_UNSPECIFIED"
@@ -2051,6 +2149,16 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
                     .any(|allowed| allowed == value)
         });
         let exposed = fn_exposed || backing_exposed;
+        // A 2nd gen function's runtime ingress is its backing service's, so its ingress is known
+        // to be internal only when that service was read and reported an ingress that is neither
+        // public nor unspecified.
+        let ingress_known_internal = generation != "GEN_2"
+            || backing_ingress.as_deref().is_some_and(|value| {
+                value != "INGRESS_TRAFFIC_UNSPECIFIED"
+                    && cloud_run_non_public_ingress
+                        .iter()
+                        .any(|allowed| allowed == value)
+            });
 
         let mut meta = vec![
             format!("location={}", location.as_deref().unwrap_or("unknown")),
@@ -2065,7 +2173,9 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
             if let Some(bi) = &backing_ingress {
                 meta.push(format!("backingIngress={bi}"));
             }
-            meta.push(format!("invokerIamDisabled={backing_invoker_iam_disabled}"));
+            if let Some(disabled) = backing_invoker_iam_disabled {
+                meta.push(format!("invokerIamDisabled={disabled}"));
+            }
         }
         if !public_bindings.is_empty() {
             meta.push(format!(
@@ -2102,7 +2212,7 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
                     source: CLOUD_FUNCTIONS_SOURCE,
                 });
             }
-        } else if publicly_invokable && !backing_ingress_unspecified {
+        } else if publicly_invokable && ingress_known_internal {
             facts.push(Fact {
                 key: format!("function-{index}"),
                 label: "Public invoker with internal ingress",
@@ -3029,6 +3139,517 @@ mod tests {
             Some("europe-west1"),
             "health-check"
         ));
+    }
+
+    /// The backing Cloud Run service reads of 2nd gen Cloud Functions in
+    /// `google-cloud.functions-no-public-invoker`, collected from hand-written Google responses.
+    mod function_backing_reads {
+        use std::{
+            collections::{HashMap, VecDeque},
+            sync::Mutex,
+        };
+
+        use chrono::{TimeZone, Utc};
+        use serde_json::{Value, json};
+
+        use super::super::{BackingCloudRunService, functions_no_public_invoker};
+        use crate::{
+            connector_contract::{CoverageReason, CoverageState, Outcome},
+            google_cloud::{
+                Parameters,
+                collect::{self, AncestorPolicies, Project, Snapshot},
+                rules::Evaluation,
+                source::{
+                    CLOUD_FUNCTIONS, CLOUD_RUN_V2, Fetch, Request, SERVICE_USAGE, SourceError,
+                },
+            },
+        };
+
+        const PROJECT: &str = "northwind-prod-421";
+        const LOCATION: &str = "australia-southeast1";
+
+        /// Answers each scripted URL with its responses in order, repeating the last one, and
+        /// every other read with an empty object.
+        #[derive(Default)]
+        struct Scripted {
+            responses: Mutex<HashMap<String, VecDeque<Result<Value, SourceError>>>>,
+            requests: Mutex<Vec<String>>,
+        }
+
+        impl Scripted {
+            fn set(&self, url: &str, responses: Vec<Result<Value, SourceError>>) {
+                self.responses
+                    .lock()
+                    .unwrap()
+                    .insert(sent_form(url), responses.into());
+            }
+
+            fn sent_urls(&self) -> Vec<String> {
+                self.requests.lock().unwrap().clone()
+            }
+
+            fn sent_to(&self, url: &str) -> usize {
+                let url = sent_form(url);
+                self.requests
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|sent| **sent == url)
+                    .count()
+            }
+        }
+
+        impl Fetch for Scripted {
+            async fn fetch(&self, request: Request) -> Result<Value, SourceError> {
+                let url = request.url().to_owned();
+                let response = match self.responses.lock().unwrap().get_mut(&url) {
+                    Some(queue) if queue.len() > 1 => queue.pop_front().unwrap(),
+                    Some(queue) => queue.front().cloned().unwrap_or_else(|| Ok(json!({}))),
+                    None => Ok(json!({})),
+                };
+                self.requests.lock().unwrap().push(url);
+                response
+            }
+        }
+
+        /// A URL as the listing reads send it, after parsing.
+        fn sent_form(url: &str) -> String {
+            reqwest::Url::parse(url).map_or_else(|_| url.to_owned(), String::from)
+        }
+
+        fn function_name() -> String {
+            format!("projects/{PROJECT}/locations/{LOCATION}/functions/invoice-fn")
+        }
+
+        fn service_name() -> String {
+            format!("projects/{PROJECT}/locations/{LOCATION}/services/invoice-fn")
+        }
+
+        fn functions_url() -> String {
+            format!("{CLOUD_FUNCTIONS}/projects/{PROJECT}/locations/-/functions")
+        }
+
+        fn function_policy_url() -> String {
+            format!(
+                "{CLOUD_FUNCTIONS}/{}:getIamPolicy?options.requestedPolicyVersion=3",
+                function_name()
+            )
+        }
+
+        fn region_services_url() -> String {
+            format!("{CLOUD_RUN_V2}/projects/{PROJECT}/locations/{LOCATION}/services")
+        }
+
+        fn backing_policy_url() -> String {
+            format!(
+                "{CLOUD_RUN_V2}/{}:getIamPolicy?options.requestedPolicyVersion=3",
+                service_name()
+            )
+        }
+
+        fn function(ingress: &str) -> Value {
+            function_backed_by(ingress, &service_name())
+        }
+
+        fn function_backed_by(ingress: &str, service: &str) -> Value {
+            json!({
+                "name": function_name(),
+                "environment": "GEN_2",
+                "serviceConfig": { "service": service, "ingressSettings": ingress }
+            })
+        }
+
+        fn no_bindings(etag: &str) -> Result<Value, SourceError> {
+            Ok(json!({ "etag": etag, "bindings": [] }))
+        }
+
+        fn all_users(role: &str) -> Result<Value, SourceError> {
+            Ok(json!({
+                "etag": "public",
+                "bindings": [{ "role": role, "members": ["allUsers"] }]
+            }))
+        }
+
+        /// A project with the Cloud Functions API on and one 2nd gen HTTP function whose backing
+        /// Cloud Run service is found by listing its region, as when the Cloud Run listing did not
+        /// return it. No policy grants anyone public access.
+        fn one_function(ingress: &str, backing_ingress: &str) -> Scripted {
+            let source = Scripted::default();
+            source.set(
+                &format!("{SERVICE_USAGE}/projects/{PROJECT}/services?filter=state:ENABLED"),
+                vec![Ok(json!({ "services": [{
+                    "name": format!("projects/{PROJECT}/services/cloudfunctions.googleapis.com"),
+                    "state": "ENABLED"
+                }] }))],
+            );
+            source.set(
+                &functions_url(),
+                vec![Ok(json!({ "functions": [function(ingress)] }))],
+            );
+            source.set(&function_policy_url(), vec![no_bindings("fn-etag")]);
+            source.set(
+                &region_services_url(),
+                vec![Ok(json!({ "services": [{
+                    "name": service_name(),
+                    "ingress": backing_ingress,
+                    "invokerIamDisabled": false
+                }] }))],
+            );
+            source.set(&backing_policy_url(), vec![no_bindings("run-etag")]);
+            source
+        }
+
+        async fn collect(source: &Scripted) -> Snapshot {
+            let project = Project {
+                id: PROJECT.to_owned(),
+                name: "Northwind production".to_owned(),
+                number: None,
+                ancestors: None,
+            };
+            let now = Utc.with_ymd_and_hms(2026, 12, 8, 12, 0, 0).unwrap();
+            collect::snapshot(source, project, &mut AncestorPolicies::default(), None, now).await
+        }
+
+        fn evaluate(snapshot: &Snapshot) -> Evaluation {
+            functions_no_public_invoker(snapshot, &Parameters::default())
+        }
+
+        fn fact_labels(evaluation: &Evaluation) -> Vec<&'static str> {
+            evaluation.facts.iter().map(|fact| fact.label).collect()
+        }
+
+        #[tokio::test]
+        async fn a_function_listed_twice_reads_its_backing_service_once() {
+            // IAN-534 (review finding 313-18): the listing repeats the function on an overlapping
+            // page, and a second read of the backing service policy would fail. Before the fix,
+            // both reads were recorded and the test judged the first.
+            let source = one_function("ALLOW_ALL", "INGRESS_TRAFFIC_ALL");
+            source.set(
+                &functions_url(),
+                vec![Ok(json!({
+                    "functions": [function("ALLOW_ALL")],
+                    "nextPageToken": "page-2"
+                }))],
+            );
+            source.set(
+                &format!("{}?pageToken=page-2", functions_url()),
+                vec![Ok(json!({ "functions": [function("ALLOW_ALL")] }))],
+            );
+            source.set(
+                &backing_policy_url(),
+                vec![no_bindings("run-etag"), Err(SourceError::RateLimited)],
+            );
+
+            let snapshot = collect(&source).await;
+            assert_eq!(snapshot.cloud_functions.items.len(), 2);
+            assert_eq!(
+                source.sent_to(&backing_policy_url()),
+                1,
+                "a function listed twice must read its backing service policy once"
+            );
+            assert_eq!(snapshot.cloud_function_backing_services.len(), 1);
+
+            let evaluation = evaluate(&snapshot);
+            assert_eq!(
+                (evaluation.outcome, evaluation.coverage.state()),
+                (Outcome::Passed, CoverageState::Complete)
+            );
+        }
+
+        #[tokio::test]
+        async fn a_repeat_that_names_another_backing_service_is_kept_and_never_passes() {
+            // Review of IAN-534: the repeat names a missing, malformed, foreign or different
+            // backing service. The first entry's service is private, so dropping the repeat would
+            // pass the test with complete coverage.
+            let other = |service: &str| {
+                format!("projects/{PROJECT}/locations/{LOCATION}/services/{service}")
+            };
+            let foreign =
+                format!("projects/other-project/locations/{LOCATION}/services/invoice-fn");
+            let cases = [
+                ("missing", String::new(), None),
+                ("malformed", "invoice-fn".to_owned(), None),
+                ("foreign", foreign, None),
+                ("public", other("invoice-fn-public"), None),
+                (
+                    "unreadable",
+                    other("invoice-fn-denied"),
+                    Some(CoverageReason::MissingPermission),
+                ),
+            ];
+            for (case, repeat_service, reason) in cases {
+                for repeat_first in [false, true] {
+                    let source = one_function("ALLOW_ALL", "INGRESS_TRAFFIC_ALL");
+                    let own_service = service_name();
+                    let (first, second) = if repeat_first {
+                        (&repeat_service, &own_service)
+                    } else {
+                        (&own_service, &repeat_service)
+                    };
+                    source.set(
+                        &functions_url(),
+                        vec![Ok(json!({
+                            "functions": [function_backed_by("ALLOW_ALL", first)],
+                            "nextPageToken": "page-2"
+                        }))],
+                    );
+                    source.set(
+                        &format!("{}?pageToken=page-2", functions_url()),
+                        vec![Ok(json!({
+                            "functions": [function_backed_by("ALLOW_ALL", second)]
+                        }))],
+                    );
+                    source.set(
+                        &region_services_url(),
+                        vec![Ok(json!({ "services": [
+                            { "name": service_name(), "ingress": "INGRESS_TRAFFIC_ALL" },
+                            { "name": other("invoice-fn-public"), "ingress": "INGRESS_TRAFFIC_ALL" },
+                            { "name": other("invoice-fn-denied"), "ingress": "INGRESS_TRAFFIC_ALL" }
+                        ] }))],
+                    );
+                    source.set(
+                        &format!(
+                            "{CLOUD_RUN_V2}/{}:getIamPolicy?options.requestedPolicyVersion=3",
+                            other("invoice-fn-public")
+                        ),
+                        vec![all_users("roles/run.invoker")],
+                    );
+                    source.set(
+                        &format!(
+                            "{CLOUD_RUN_V2}/{}:getIamPolicy?options.requestedPolicyVersion=3",
+                            other("invoice-fn-denied")
+                        ),
+                        vec![Err(SourceError::PermissionDenied)],
+                    );
+
+                    let snapshot = collect(&source).await;
+                    assert_eq!(
+                        snapshot.cloud_function_backing_services.len(),
+                        2,
+                        "{case} (repeat first: {repeat_first}): both backing services are kept"
+                    );
+                    let evaluation = evaluate(&snapshot);
+                    assert_eq!(
+                        evaluation.outcome,
+                        Outcome::InsufficientEvidence,
+                        "{case} (repeat first: {repeat_first})"
+                    );
+                    assert_ne!(evaluation.coverage.state(), CoverageState::Complete);
+                    let labels = fact_labels(&evaluation);
+                    assert!(
+                        labels.contains(&"Backing Cloud Run services disagree"),
+                        "{case} (repeat first: {repeat_first}): {labels:?}"
+                    );
+                    assert!(!labels.contains(&"Private Cloud Function"), "{labels:?}");
+                    if let Some(reason) = reason {
+                        assert!(
+                            evaluation.coverage.reasons().contains(&reason),
+                            "{case}: {:?}",
+                            evaluation.coverage.reasons()
+                        );
+                    }
+                    assert_eq!(source.sent_to(&backing_policy_url()), 1, "{case}");
+                    assert!(
+                        source
+                            .sent_urls()
+                            .iter()
+                            .all(|url| !url.contains("other-project")),
+                        "{case}: a foreign backing service is never read"
+                    );
+                }
+            }
+        }
+
+        #[tokio::test]
+        async fn a_failed_backing_read_is_never_hidden_by_another_entry_for_the_function() {
+            // IAN-534 (review finding 313-18): whatever the order of the entries, a failed backing
+            // service or policy read of the function decides its coverage.
+            let read = collect(&one_function("ALLOW_ALL", "INGRESS_TRAFFIC_ALL")).await;
+            let evaluation = evaluate(&read);
+            assert_eq!(
+                (evaluation.outcome, evaluation.coverage.state()),
+                (Outcome::Passed, CoverageState::Complete)
+            );
+            assert_eq!(fact_labels(&evaluation), ["Private Cloud Function"]);
+
+            let entry = read.cloud_function_backing_services[0].clone();
+            let failed_entries = [
+                (
+                    BackingCloudRunService {
+                        service: Err(SourceError::RateLimited),
+                        ..entry.clone()
+                    },
+                    "Backing Cloud Run service not read",
+                ),
+                (
+                    BackingCloudRunService {
+                        policy: Err(SourceError::RateLimited),
+                        ..entry.clone()
+                    },
+                    "Backing Cloud Run policy not read",
+                ),
+            ];
+            for (failed, label) in failed_entries {
+                for failed_first in [false, true] {
+                    let mut snapshot = read.clone();
+                    if failed_first {
+                        snapshot
+                            .cloud_function_backing_services
+                            .insert(0, failed.clone());
+                    } else {
+                        snapshot
+                            .cloud_function_backing_services
+                            .push(failed.clone());
+                    }
+                    let evaluation = evaluate(&snapshot);
+                    assert_eq!(
+                        evaluation.outcome,
+                        Outcome::InsufficientEvidence,
+                        "{label} must not be hidden (failed entry first: {failed_first})"
+                    );
+                    assert_ne!(evaluation.coverage.state(), CoverageState::Complete);
+                    let labels = fact_labels(&evaluation);
+                    assert!(labels.contains(&label), "{label} missing from {labels:?}");
+                    assert!(!labels.contains(&"Private Cloud Function"));
+                }
+            }
+
+            // A failed service read in one entry and a failed policy read in the other, with
+            // different errors: both are recorded, with both coverage reasons, in either order.
+            let service_failed = BackingCloudRunService {
+                service: Err(SourceError::RateLimited),
+                ..entry.clone()
+            };
+            let policy_failed = BackingCloudRunService {
+                policy: Err(SourceError::PermissionDenied),
+                ..entry.clone()
+            };
+            for pair in [
+                [service_failed.clone(), policy_failed.clone()],
+                [policy_failed, service_failed],
+            ] {
+                let mut snapshot = read.clone();
+                snapshot.cloud_function_backing_services = pair.to_vec();
+                let evaluation = evaluate(&snapshot);
+                assert_eq!(evaluation.outcome, Outcome::InsufficientEvidence);
+                let labels = fact_labels(&evaluation);
+                for label in [
+                    "Backing Cloud Run service not read",
+                    "Backing Cloud Run policy not read",
+                ] {
+                    assert!(labels.contains(&label), "{label} missing from {labels:?}");
+                }
+                for reason in [CoverageReason::RateLimit, CoverageReason::MissingPermission] {
+                    assert!(
+                        evaluation.coverage.reasons().contains(&reason),
+                        "{reason:?} missing from {:?}",
+                        evaluation.coverage.reasons()
+                    );
+                }
+            }
+        }
+
+        #[tokio::test]
+        async fn backing_service_facts_are_recorded_only_when_the_service_was_read() {
+            // IAN-535 (review finding 313-19): a publicly invokable function on internal-only
+            // ingress, with its backing service read, not read, and read without an ingress.
+            let read = one_function("ALLOW_INTERNAL_ONLY", "INGRESS_TRAFFIC_INTERNAL_ONLY");
+            read.set(
+                &function_policy_url(),
+                vec![all_users("roles/cloudfunctions.invoker")],
+            );
+            let evaluation = evaluate(&collect(&read).await);
+            assert_eq!(
+                (evaluation.outcome, evaluation.coverage.state()),
+                (Outcome::Passed, CoverageState::Complete)
+            );
+            let observed = evaluation
+                .facts
+                .iter()
+                .find(|fact| fact.label == "Public invoker with internal ingress")
+                .expect("a read internal backing service records the public invoker");
+            assert!(
+                observed
+                    .detail
+                    .contains("backingIngress=INGRESS_TRAFFIC_INTERNAL_ONLY")
+                    && observed.detail.contains("invokerIamDisabled=false"),
+                "{}",
+                observed.detail
+            );
+
+            let unread = one_function("ALLOW_INTERNAL_ONLY", "INGRESS_TRAFFIC_INTERNAL_ONLY");
+            unread.set(
+                &function_policy_url(),
+                vec![all_users("roles/cloudfunctions.invoker")],
+            );
+            unread.set(
+                &region_services_url(),
+                vec![Err(SourceError::PermissionDenied)],
+            );
+            let snapshot = collect(&unread).await;
+            assert_eq!(
+                snapshot.cloud_function_backing_services[0].service,
+                Err(SourceError::PermissionDenied)
+            );
+            let evaluation = evaluate(&snapshot);
+            assert_eq!(evaluation.outcome, Outcome::InsufficientEvidence);
+            let labels = fact_labels(&evaluation);
+            assert!(labels.contains(&"Backing Cloud Run service not read"));
+            assert!(
+                !labels.contains(&"Public invoker with internal ingress"),
+                "{labels:?}"
+            );
+            for fact in &evaluation.facts {
+                assert!(
+                    !fact.detail.contains("invokerIamDisabled")
+                        && !fact.detail.contains("backingIngress"),
+                    "unread backing service recorded in {:?}: {}",
+                    fact.label,
+                    fact.detail
+                );
+            }
+
+            // On public ingress the function fails on its own policy, and the record still states
+            // nothing about the backing service it could not read.
+            let exposed_unread = one_function("ALLOW_ALL", "INGRESS_TRAFFIC_ALL");
+            exposed_unread.set(
+                &function_policy_url(),
+                vec![all_users("roles/cloudfunctions.invoker")],
+            );
+            exposed_unread.set(
+                &region_services_url(),
+                vec![Err(SourceError::PermissionDenied)],
+            );
+            let evaluation = evaluate(&collect(&exposed_unread).await);
+            assert_eq!(evaluation.outcome, Outcome::Failed);
+            let public = evaluation
+                .facts
+                .iter()
+                .find(|fact| fact.label == "Public Cloud Function")
+                .expect("the function's own public policy on public ingress fails");
+            assert!(
+                public.detail.contains("publicBindings=")
+                    && !public.detail.contains("invokerIamDisabled")
+                    && !public.detail.contains("backingIngress"),
+                "{}",
+                public.detail
+            );
+            assert!(fact_labels(&evaluation).contains(&"Backing Cloud Run service not read"));
+
+            let unspecified = one_function("ALLOW_INTERNAL_ONLY", "INGRESS_TRAFFIC_UNSPECIFIED");
+            unspecified.set(
+                &function_policy_url(),
+                vec![all_users("roles/cloudfunctions.invoker")],
+            );
+            let evaluation = evaluate(&collect(&unspecified).await);
+            assert_eq!(evaluation.outcome, Outcome::InsufficientEvidence);
+            let labels = fact_labels(&evaluation);
+            assert!(labels.contains(&"Backing Cloud Run ingress unspecified"));
+            assert!(
+                !labels.contains(&"Public invoker with internal ingress"),
+                "{labels:?}"
+            );
+        }
     }
 
     #[test]

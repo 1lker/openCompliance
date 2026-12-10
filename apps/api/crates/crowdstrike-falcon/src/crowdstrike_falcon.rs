@@ -7,7 +7,9 @@ pub mod alerts_triaged;
 pub mod client;
 pub mod discover_asset_discovery;
 pub mod edr_telemetry_coverage;
+mod roster_join;
 pub mod routes;
+mod rule_support;
 pub mod rules;
 pub mod sensor_uninstall_protection;
 pub mod spotlight_scanner_active;
@@ -28,7 +30,7 @@ use self::{
 };
 use crate::{
     access,
-    config::setting,
+    config::{invalid_setting, setting},
     connector_contract::{
         CheckResult, Provider,
         health::{self, HealthChange, HealthState},
@@ -82,10 +84,6 @@ impl fmt::Debug for Config {
             .field("client_id", &self.client_id)
             .finish_non_exhaustive()
     }
-}
-
-fn invalid(key: &str, problem: &str) -> io::Error {
-    io::Error::other(format!("{key} {problem}"))
 }
 
 fn valid_client_id(value: &str) -> bool {
@@ -153,12 +151,14 @@ impl Config {
         }
         let workspace = read(WORKSPACE)
             .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
-            .ok_or_else(|| invalid(WORKSPACE, "must name the workspace that owns the connector"))?;
+            .ok_or_else(|| {
+                invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
+            })?;
         let (origin, label) = read(BASE_URL)
             .as_deref()
             .and_then(client::parse_cloud_origin)
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     BASE_URL,
                     "must be one of the official CrowdStrike Falcon HTTPS cloud base URLs with no path",
                 )
@@ -167,7 +167,7 @@ impl Config {
             .map(|id| id.trim().to_owned())
             .filter(|id| valid_client_id(id))
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     CLIENT_ID,
                     "must be the CrowdStrike Falcon API client ID with no whitespace",
                 )
@@ -177,7 +177,7 @@ impl Config {
             .filter(|file| !file.is_empty())
             .map(PathBuf::from)
             .ok_or_else(|| {
-                invalid(
+                invalid_setting(
                     CLIENT_SECRET_FILE,
                     "must name the client secret file on the server",
                 )
