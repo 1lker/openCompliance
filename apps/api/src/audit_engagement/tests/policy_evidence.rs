@@ -73,13 +73,7 @@ struct PolicyFixture {
 
 impl PolicyFixture {
     async fn new() -> Self {
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         let workspace = access::random_token().unwrap();
         let foreign_workspace = access::random_token().unwrap();
         let app = signed_app(app_state(&pool), Path::new("unused"));

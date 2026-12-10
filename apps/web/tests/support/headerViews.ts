@@ -262,6 +262,7 @@ export const connections = {
         { ruleId: "microsoft-intune.disk-encryption", title: "Disk encryption on Intune managed devices", permissions: ["DeviceManagementManagedDevices.Read.All"] },
         { ruleId: "microsoft-intune.antimalware-policy", title: "Anti-malware compliance policy on Intune Windows devices", permissions: ["DeviceManagementManagedDevices.Read.All", "DeviceManagementConfiguration.Read.All"] },
         { ruleId: "microsoft-intune.defender-protection-state", title: "Microsoft Defender protection state on Intune Windows devices", permissions: ["DeviceManagementManagedDevices.Read.All"] },
+        { ruleId: "microsoft-intune.defender-tamper-protection", title: "Microsoft Defender Tamper Protection on Intune Windows devices", permissions: ["DeviceManagementManagedDevices.Read.All"] },
       ],
       permissions: [
         { permission: "DeviceManagementManagedDevices.Read.All", unlocks: "Managed devices, disk encryption state and Windows Defender protection state", licence: "Microsoft Intune", granted: null },
@@ -271,6 +272,7 @@ export const connections = {
         diskEncryption: { excludedDeviceIds: [], includedOwnerTypes: null, includedPlatforms: null, maxDaysSinceLastSync: null },
         antimalwarePolicy: { excludedDeviceIds: [], includedOwnerTypes: null, maxDaysSinceLastSync: null, selectedCompliancePolicyIds: null },
         defenderProtectionState: { excludedDeviceIds: [], includedOwnerTypes: null, maxDaysSinceLastSync: null },
+        defenderTamperProtection: { excludedDeviceIds: [], includedOwnerTypes: null, maxDaysSinceLastSync: null },
       },
       latestRun: null,
     },
@@ -285,6 +287,7 @@ export const connections = {
         { ruleId: "microsoft-intune.disk-encryption", title: "Disk encryption on Intune managed devices", permissions: ["DeviceManagementManagedDevices.Read.All"] },
         { ruleId: "microsoft-intune.antimalware-policy", title: "Anti-malware compliance policy on Intune Windows devices", permissions: ["DeviceManagementManagedDevices.Read.All", "DeviceManagementConfiguration.Read.All"] },
         { ruleId: "microsoft-intune.defender-protection-state", title: "Microsoft Defender protection state on Intune Windows devices", permissions: ["DeviceManagementManagedDevices.Read.All"] },
+        { ruleId: "microsoft-intune.defender-tamper-protection", title: "Microsoft Defender Tamper Protection on Intune Windows devices", permissions: ["DeviceManagementManagedDevices.Read.All"] },
       ],
       permissions: [
         { permission: "DeviceManagementManagedDevices.Read.All", unlocks: "Managed devices, disk encryption state and Windows Defender protection state", licence: "Microsoft Intune", granted: true },
@@ -294,6 +297,7 @@ export const connections = {
         diskEncryption: { excludedDeviceIds: [], includedOwnerTypes: ["company"], includedPlatforms: ["windows", "macos"], maxDaysSinceLastSync: 7 },
         antimalwarePolicy: { excludedDeviceIds: [], includedOwnerTypes: ["company"], maxDaysSinceLastSync: 7, selectedCompliancePolicyIds: ["policy-av-1"] },
         defenderProtectionState: { excludedDeviceIds: [], includedOwnerTypes: ["company"], maxDaysSinceLastSync: 7 },
+        defenderTamperProtection: { excludedDeviceIds: [], includedOwnerTypes: ["company"], maxDaysSinceLastSync: 7 },
       },
       latestRun: {
         checkId: "check-intune-disk-encryption",
@@ -316,6 +320,11 @@ export const connections = {
         defenderProtectionState: {
           outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
           inScope: 1, protected: 1, unprotected: 0, undecided: 0, reason: "All in-scope devices are protected.",
+          devices: [],
+        },
+        defenderTamperProtection: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          inScope: 1, protected: 1, unprotected: 0, undecided: 0, reason: "All in-scope devices have Tamper Protection enabled.",
           devices: [],
         },
       },
@@ -424,7 +433,7 @@ export const connections = {
     notSetUp: {
       access: operator, configured: false, tenantId: null, clientId: null, credentialSource: null,
       health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
-      permissions: [{ permission: "Machine.Read.All", purpose: "List every Defender for Endpoint machine with its onboarding state, health status, Entra device ID and lastSeen timestamp.", granted: null }],
+      permissions: [{ permission: "Machine.Read.All", purpose: "List every Defender for Endpoint machine with its onboarding state, health status, Entra device ID and lastSeen timestamp.", optional: false, granted: null }],
       settings: { maxDaysSinceLastSeen: 7, excludedDeviceNames: null },
       latestRun: null,
     },
@@ -432,11 +441,11 @@ export const connections = {
       access: operator, configured: true, tenantId: "bbbbbbbb-cccc-dddd-eeee-ffffffffffff", clientId: "11111111-2222-3333-4444-555555555555",
       credentialSource: "client_secret", health: "verified", disconnected: false,
       schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
-      permissions: [{ permission: "Machine.Read.All", purpose: "List every Defender for Endpoint machine with its onboarding state, health status, Entra device ID and lastSeen timestamp.", granted: true }],
+      permissions: [{ permission: "Machine.Read.All", purpose: "List every Defender for Endpoint machine with its onboarding state, health status, Entra device ID and lastSeen timestamp.", optional: false, granted: true }],
       settings: { maxDaysSinceLastSeen: 7, excludedDeviceNames: [] },
       latestRun: {
         trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
-        outcome: "passed", failure: null, checkId: "check-defender-endpoint-1",
+        outcome: "passed", failure: null, graphFailure: null, machinesError: null, checkId: "check-defender-endpoint-1",
         assessment: {
           outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
           rosterSource: "Microsoft Intune", rosterAsOf: "2026-12-05T08:00:00Z",

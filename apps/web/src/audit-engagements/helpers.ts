@@ -262,6 +262,7 @@ export function isAuditEngagement(value: unknown): value is AuditEngagement {
     && isNonNegativeSafeInteger(value.removedReviewers)
     && isNonNegativeSafeInteger(value.reviewItems)
     && isNonNegativeSafeInteger(value.itemsToReview)
+    && (value.openFollowUps === undefined || value.openFollowUps === null || isNonNegativeSafeInteger(value.openFollowUps))
     && isNullableString(value.invitedByDisplayName)
     && (value.createdByDisplayName === undefined || isNullableString(value.createdByDisplayName))
     && (value.revokedByDisplayName === undefined || isNullableString(value.revokedByDisplayName))

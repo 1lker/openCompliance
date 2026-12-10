@@ -10,7 +10,7 @@ import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
 import { chooseAuditType } from "./support/engagementAssurance";
-import { checkCandidate, routeEvidenceCandidates, trayCount } from "./support/engagementPicker";
+import { checkCandidate, routeEvidenceCandidates, showTrayItems, trayCount } from "./support/engagementPicker";
 
 const operator = { workspaceId: "sample-fixture", memberId: "operator", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfies WorkspaceAccess;
@@ -145,6 +145,13 @@ test("manually samples exact checks, deduplicates existing pins, and releases sa
   await reviewWindow(picker, "18");
   await preview.getByRole("button", { name: `Select PR #${maxGitHubId}`, exact: true }).click();
   await pin.click();
+  await expect(trayCount(form)).toHaveText("3 of 50 selected");
+  await showTrayItems(form);
+  const selectedItems = form.getByLabel("Selected items", { exact: true }).getByRole("listitem");
+  await expect(selectedItems).toHaveCount(3);
+  const windowChip = selectedItems.filter({ hasText: "GitHub collection window" });
+  await expect(windowChip).toHaveCount(1);
+  await expect(windowChip.getByRole("button")).toBeVisible();
   const create = form.getByRole("button", { name: "Create engagement" });
   await create.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not create the audit engagement" })).toBeVisible();

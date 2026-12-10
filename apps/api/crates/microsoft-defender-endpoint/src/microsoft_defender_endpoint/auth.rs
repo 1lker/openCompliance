@@ -30,8 +30,12 @@ use super::client::retry_after;
 
 /// The Microsoft Entra ID sign-in origin of the public cloud.
 pub const LOGIN_ORIGIN: &str = "https://login.microsoftonline.com";
-/// The OAuth 2.0 scope for WindowsDefenderATP application permissions (`Machine.Read.All`).
+/// The OAuth 2.0 scope for WindowsDefenderATP application permissions
+/// (`Machine.Read.All`, `Vulnerability.Read.All`).
 pub const DEFENDER_SCOPE: &str = "https://api.securitycenter.microsoft.com/.default";
+/// The OAuth 2.0 scope for Microsoft Graph Security application permissions
+/// (`SecurityAlert.Read.All`, `SecurityIncident.Read.All`, optional `ThreatHunting.Read.All`).
+pub const GRAPH_SCOPE: &str = "https://graph.microsoft.com/.default";
 const ASSERTION_TYPE: &str = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 /// Lifetime of a signed client assertion: the ten minutes MSAL gives the assertions it signs.
 const ASSERTION_LIFETIME_MINUTES: i64 = 10;
@@ -368,13 +372,14 @@ async fn post_client_credentials(
     }
 }
 
-/// Acquires a fresh bearer token scoped to Microsoft Defender for Endpoint
-/// (`https://api.securitycenter.microsoft.com/.default`).
-pub async fn acquire_token(
+/// Acquires a fresh bearer token scoped to `scope` (for example [`DEFENDER_SCOPE`] or
+/// [`GRAPH_SCOPE`]).
+pub async fn acquire_token_for_scope(
     client: &reqwest::Client,
     login_origin: &Url,
     tenant_id: &str,
     credentials: &Credentials,
+    scope: &str,
     backoff_unit: Duration,
     deadline: Instant,
 ) -> Result<AccessToken, AuthError> {
@@ -389,7 +394,7 @@ pub async fn acquire_token(
                     ("grant_type", "client_credentials"),
                     ("client_id", client_id),
                     ("client_secret", &secret),
-                    ("scope", DEFENDER_SCOPE),
+                    ("scope", scope),
                 ],
                 backoff_unit,
                 deadline,
@@ -407,7 +412,7 @@ pub async fn acquire_token(
                     ("client_id", client_id),
                     ("client_assertion_type", ASSERTION_TYPE),
                     ("client_assertion", &assertion),
-                    ("scope", DEFENDER_SCOPE),
+                    ("scope", scope),
                 ],
                 backoff_unit,
                 deadline,
@@ -415,4 +420,26 @@ pub async fn acquire_token(
             .await
         }
     }
+}
+
+/// Acquires a fresh bearer token scoped to Microsoft Defender for Endpoint
+/// (`https://api.securitycenter.microsoft.com/.default`).
+pub async fn acquire_token(
+    client: &reqwest::Client,
+    login_origin: &Url,
+    tenant_id: &str,
+    credentials: &Credentials,
+    backoff_unit: Duration,
+    deadline: Instant,
+) -> Result<AccessToken, AuthError> {
+    acquire_token_for_scope(
+        client,
+        login_origin,
+        tenant_id,
+        credentials,
+        DEFENDER_SCOPE,
+        backoff_unit,
+        deadline,
+    )
+    .await
 }

@@ -18,7 +18,8 @@ use super::{
     COLLECTOR_VERSION, EXCLUDED_DEVICE_IDS, INCLUDED_OWNER_TYPES,
     INCLUDED_OWNER_TYPES_RESEARCH_NAME, MAX_DAYS_SINCE_LAST_SYNC,
     MAX_DAYS_SINCE_LAST_SYNC_RESEARCH_NAME, Outcome, SOURCE, checked_increment, fit_check_result,
-    is_within_window, missing_parameter_observation, normalized_ids, rebuilt_coverage,
+    is_within_window, missing_parameter_observation, normalized_ids,
+    protection_state_error_observation, rebuilt_coverage, scoped_protection_state_errors,
     source_error_observation, when,
 };
 use crate::{
@@ -479,17 +480,6 @@ fn assess_with(
     parameters: &DefenderProtectionParameters,
     check_product_status: bool,
 ) -> DefenderProtectionAssessment {
-    let mut coverage = Coverage::complete();
-    if let Some(error) = inputs.managed_devices_error {
-        coverage = coverage.and(!inputs.managed_devices.is_empty(), error.coverage_reason());
-    }
-    if let Some(error) = inputs.protection_states_error {
-        coverage = coverage.and(
-            !inputs.protection_states.is_empty() || !inputs.managed_devices.is_empty(),
-            error.coverage_reason(),
-        );
-    }
-
     let excluded: BTreeSet<String> = normalized_ids(&parameters.excluded_device_ids)
         .into_iter()
         .collect();
@@ -535,6 +525,25 @@ fn assess_with(
         })
         .collect();
     devices.sort_by(|a, b| (&a.serial_number, &a.id).cmp(&(&b.serial_number, &b.id)));
+
+    let in_scope_ids: BTreeSet<&str> = devices
+        .iter()
+        .filter(|device| device.standing != DefenderStanding::OutOfScope)
+        .map(|device| device.id.as_str())
+        .collect();
+    let scoped_errors = scoped_protection_state_errors(
+        inputs,
+        parameters.included_owner_types.as_deref(),
+        &in_scope_ids,
+    );
+    let mut coverage = Coverage::complete();
+    if let Some(error) = inputs.managed_devices_error {
+        coverage = coverage.and(!inputs.managed_devices.is_empty(), error.coverage_reason());
+    }
+    let observed_any = !inputs.protection_states.is_empty() || !inputs.managed_devices.is_empty();
+    for reason in &scoped_errors.reasons {
+        coverage = coverage.and(observed_any, *reason);
+    }
 
     let mut protected: u32 = 0;
     let mut unprotected: u32 = 0;
@@ -910,34 +919,19 @@ pub fn result(
             finished_at,
         ));
     }
-    if let Some(error) = inputs.protection_states_error {
-        let endpoint = if inputs.protection_state_errors.is_empty() {
-            "GET /v1.0/deviceManagement/managedDevices/{id}/windowsProtectionState".to_owned()
-        } else {
-            let total = inputs.protection_state_errors.len();
-            let sample: Vec<&str> = inputs
-                .protection_state_errors
-                .keys()
-                .take(5)
-                .map(String::as_str)
-                .collect();
-            let suffix = if total > sample.len() {
-                format!(", and {} more", total - sample.len())
-            } else {
-                String::new()
-            };
-            format!(
-                "GET /v1.0/deviceManagement/managedDevices/{{id}}/windowsProtectionState ({total} device(s) not read: {}{suffix})",
-                sample.join(", ")
-            )
-        };
-        facts.push(source_error_observation(
-            "source-windows-protection-state".to_owned(),
-            &endpoint,
-            MANAGED_DEVICES_READ,
-            error,
-            finished_at,
-        ));
+    let in_scope_ids: BTreeSet<&str> = assessment
+        .devices
+        .iter()
+        .filter(|device| device.standing != DefenderStanding::OutOfScope)
+        .map(|device| device.id.as_str())
+        .collect();
+    let scoped_errors = scoped_protection_state_errors(
+        inputs,
+        parameters.included_owner_types.as_deref(),
+        &in_scope_ids,
+    );
+    if let Some(observation) = protection_state_error_observation(&scoped_errors, finished_at) {
+        facts.push(observation);
     }
     for name in &assessment.missing_parameters {
         facts.push(missing_parameter_observation(name, finished_at));

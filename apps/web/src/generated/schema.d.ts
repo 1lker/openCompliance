@@ -8952,12 +8952,16 @@ export interface components {
         };
         /** @description Evidence to add to an engagement. Items it already holds are left as they are. */
         AddEngagementEvidence: components["schemas"]["EngagementActor"] & {
+            /** @description Optional saved applicability statement, counted as one selection. */
+            applicabilityStatementId?: string | null;
             /** @description Document versions pinned to controls, dated inside the engagement's period. */
             documentVersionSelections?: components["schemas"]["DocumentVersionSelection"][];
             /** @description Internal audits pinned at their current revision. */
             internalAuditIds?: string[];
             /** @description Management reviews pinned at their current revision. */
             managementReviewIds?: string[];
+            /** @description Manual metadata selections dated inside the engagement's period. */
+            manualEvidenceSelections?: components["schemas"]["ManualEvidenceSelection"][];
             /** @description Nonconformities and corrective actions pinned at their current revision. */
             nonconformityIds?: string[];
             /** @description Policies with a published revision in force in the engagement's period or on its as-of date. */
@@ -8967,10 +8971,17 @@ export interface components {
             /** @description Published policy revisions frozen immediately at selection. */
             policyVersionSelections?: components["schemas"]["PolicyVersionSelection"][];
             /**
+             * @description Retained Prowler results, selected by exact control revision and dated inside the
+             *     engagement's period.
+             */
+            prowlerEvidenceSelections?: components["schemas"]["ProwlerEvidenceSelection"][];
+            /**
              * @description Risks of the register, each pinned at its current revision; the audit team reads them with
              *     their acceptance.
              */
             riskIds?: string[];
+            /** @description Selected check revisions and external reports, dated inside the engagement's period. */
+            selections?: components["schemas"]["AuditSelection"][];
         };
         AddEvidenceItem: components["schemas"]["WriteBinding"] & components["schemas"]["EvidenceItemDefinition"];
         AddMember: {
@@ -9650,6 +9661,12 @@ export interface components {
              */
             itemsToReview: number;
             lifecycle?: null | components["schemas"]["Lifecycle"];
+            /**
+             * Format: int64
+             * @description Follow-up threads on this engagement that have not been resolved yet. Left out of the
+             *     handoff export, which keeps its format.
+             */
+            openFollowUps?: number | null;
             /** Format: date */
             periodFrom: string;
             /** @description Whether the period has not started, is in progress or has ended, judged on the server's UTC date. Independent of revocation. */
@@ -18119,12 +18136,13 @@ export interface components {
             title: string;
         };
         /**
-         * @description The parsed operator parameters for all three Intune checks, recorded on each receipt and shown
+         * @description The parsed operator parameters for all four Intune checks, recorded on each receipt and shown
          *     on the Intune connection view.
          */
         IntuneAllParameters: {
             antimalwarePolicy: components["schemas"]["IntuneAntimalwarePolicyParameters"];
             defenderProtectionState: components["schemas"]["IntuneDefenderProtectionParameters"];
+            defenderTamperProtection?: components["schemas"]["IntuneDefenderTamperParameters"];
             diskEncryption: components["schemas"]["IntuneDiskEncryptionParameters"];
         };
         IntuneAntimalwareDeviceResult: {
@@ -18243,6 +18261,50 @@ export interface components {
          * @enum {string}
          */
         IntuneDefenderStanding: "protected" | "protection_off" | "protection_state_missing" | "protection_fields_unknown" | "report_stale" | "owner_type_unknown" | "platform_unknown" | "not_decided" | "out_of_scope";
+        /** @description Overall assessment of `microsoft-intune.defender-tamper-protection@1`. */
+        IntuneDefenderTamperAssessment: {
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            devices: components["schemas"]["IntuneDefenderTamperDeviceResult"][];
+            /** Format: int32 */
+            inScope: number;
+            missingParameters: string[];
+            outcome: components["schemas"]["IntuneOutcome"];
+            /** Format: int32 */
+            protected: number;
+            reason: string;
+            /** Format: int32 */
+            undecided: number;
+            /** Format: int32 */
+            unprotected: number;
+        };
+        /**
+         * @description Per-device Defender Tamper Protection evidence entry (`id`, `deviceName`, `serialNumber`,
+         *     `osVersion`, `lastSyncDateTime`, `lastReportedDateTime`, `tamperProtectionEnabled`).
+         */
+        IntuneDefenderTamperDeviceResult: {
+            deviceName: string | null;
+            id: string;
+            /** Format: date-time */
+            lastReportedDateTime: string | null;
+            /** Format: date-time */
+            lastSyncDateTime: string | null;
+            operatingSystem: string | null;
+            osVersion: string | null;
+            outcome: null | components["schemas"]["IntuneOutcome"];
+            reason: string;
+            serialNumber: string | null;
+            standing: components["schemas"]["IntuneDefenderStanding"];
+            tamperProtectionEnabled: boolean | null;
+            userPrincipalName: string | null;
+        };
+        /** @description Operator parameters resolved for `microsoft-intune.defender-tamper-protection`. */
+        IntuneDefenderTamperParameters: {
+            excludedDeviceIds: string[];
+            includedOwnerTypes: components["schemas"]["IntuneOwnerType"][] | null;
+            /** Format: int32 */
+            maxDaysSinceLastSync: number | null;
+        };
         /** @description Overall assessment of `microsoft-intune.disk-encryption`. */
         IntuneDiskEncryptionAssessment: {
             coverage: components["schemas"]["ConnectorCoverage"];
@@ -18328,6 +18390,7 @@ export interface components {
             checkId: string;
             complete: boolean;
             defenderProtectionState: components["schemas"]["IntuneDefenderProtectionAssessment"];
+            defenderTamperProtection: null | components["schemas"]["IntuneDefenderTamperAssessment"];
             diskEncryption: components["schemas"]["IntuneDiskEncryptionAssessment"];
             failure: null | components["schemas"]["IntuneRunFailure"];
             /** Format: date-time */
@@ -20514,6 +20577,11 @@ export interface components {
         MicrosoftDefenderEndpointPermission: {
             /** @description Whether the latest run was allowed under this permission; null before Defender has answered. */
             granted: boolean | null;
+            /**
+             * @description Whether this permission is optional; an ungranted optional permission never degrades
+             *     connection health or blocks checks.
+             */
+            optional: boolean;
             permission: string;
             purpose: string;
         };
@@ -20523,6 +20591,8 @@ export interface components {
             failure: null | components["schemas"]["MicrosoftDefenderEndpointRunFailure"];
             /** Format: date-time */
             finishedAt: string;
+            graphFailure: null | components["schemas"]["MicrosoftDefenderEndpointRunFailure"];
+            machinesError: null | components["schemas"]["MicrosoftDefenderEndpointSourceError"];
             outcome: components["schemas"]["MicrosoftDefenderEndpointOutcome"];
             /** Format: date-time */
             startedAt: string;
@@ -20567,6 +20637,11 @@ export interface components {
              */
             maxDaysSinceLastSeen: number;
         };
+        /**
+         * @description Why the Defender machines listing could not be read in full.
+         * @enum {string}
+         */
+        MicrosoftDefenderEndpointSourceError: "authentication" | "consent_missing" | "unauthorized" | "permission_denied" | "wrong_audience" | "no_machines_in_retention" | "out_of_licence" | "endpoint_not_found" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response";
         /** @description A managed computer on the device roster with no matching Defender machine. */
         MicrosoftDefenderEndpointUnmatchedComputer: {
             deviceId: string;
@@ -31392,7 +31467,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The engagement is unavailable in this scope */
+            /** @description The engagement or selected applicability statement is unavailable in this scope */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -31401,7 +31476,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), the engagement is completed or revoked, or it would hold more than 50 records */
+            /** @description An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), an item was tombstoned under retention (evidence_tombstoned), the engagement is completed or revoked, or it would hold more than 50 records */
             409: {
                 headers: {
                     [name: string]: unknown;
