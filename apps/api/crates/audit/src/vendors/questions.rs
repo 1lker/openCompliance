@@ -845,7 +845,8 @@ mod tests {
 
     #[test]
     fn a_question_set_for_another_tiering_version_stops_startup() {
-        let problems = problems_after(|set| set["tieringRuleVersion"] = json!(2));
+        let wrong_version = tiering::shipped().as_ref().unwrap().format_version() + 1;
+        let problems = problems_after(|set| set["tieringRuleVersion"] = json!(wrong_version));
         assert_refused_naming(&problems, "tieringRuleVersion");
     }
 

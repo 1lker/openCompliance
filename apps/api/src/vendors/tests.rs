@@ -2590,6 +2590,38 @@ async fn list_filters_by_status_tier_and_owner_and_scopes_owners_by_role() {
     }
 }
 
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn tiering_questions_serve_plain_help_alongside_framework_sources() {
+    let fx = fixture(None).await;
+    let vendor = fx.create("Help Host", "Cloud hosting", "none", "none").await;
+
+    for path in [VENDORS.to_owned(), format!("{VENDORS}/{}", vendor["id"].as_str().unwrap())] {
+        let (status, body) = call(&fx.app, &path, Some(&fx.operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
+        assert_eq!(body["tiering"]["formatVersion"], 2, "{path}");
+        let questions = body["tiering"]["questions"]
+            .as_array()
+            .expect("tiering questions array");
+        assert!(!questions.is_empty(), "{path}");
+        for question in questions {
+            let help = question["help"]
+                .as_str()
+                .expect("tier question plain help string");
+            let source = question["source"]
+                .as_str()
+                .expect("tier question source string");
+            assert!(!help.trim().is_empty(), "{path}: empty help on {question}");
+            assert!(!source.trim().is_empty(), "{path}: empty source on {question}");
+            assert_ne!(
+                help.trim(),
+                source.trim(),
+                "{path}: plain help must not just repeat framework references"
+            );
+        }
+    }
+}
+
 mod catalog;
 mod offboarding;
 mod questions;
