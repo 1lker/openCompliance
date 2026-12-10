@@ -3314,16 +3314,55 @@ mod tests {
             .is_some_and(|rest| !rest.trim_matches('/').is_empty())
     }
 
-    fn check_deprecated_csa_star_rows(catalog: &VendorCatalog) -> Result<(), String> {
+    fn is_csa_star_registry_site(source_url: &str) -> bool {
+        let Ok(url) = Url::parse(source_url) else {
+            return false;
+        };
+        let Some(host) = url.host_str() else {
+            return false;
+        };
+        let lower = host.to_ascii_lowercase();
+        lower
+            .strip_suffix(CSA_STAR_REGISTRY)
+            .is_some_and(|prefix| prefix.is_empty() || prefix.ends_with('.'))
+    }
+
+    fn has_search_query(source_url: &str) -> bool {
+        Url::parse(source_url).is_ok_and(|url| {
+            url.query_pairs()
+                .any(|(key, _)| key.eq_ignore_ascii_case("search"))
+        })
+    }
+
+    fn check_csa_star_rows(catalog: &VendorCatalog) -> Result<(), String> {
         let (exception_vendor, exception_kind, exception_url) =
             DEPRECATED_CSA_STAR_NON_REGISTRY_EXCEPTION;
         let mut saw_exception = false;
+        let mut errors = Vec::new();
 
         for vendor in &catalog.vendors {
             for cert in &vendor.certifications {
                 if !cert.kind.to_ascii_lowercase().starts_with("csa star") {
                     continue;
                 }
+
+                let mut flagged_url = false;
+                if is_csa_star_registry_site(&cert.source_url)
+                    && !is_direct_csa_star_registry_page(&cert.source_url)
+                {
+                    errors.push(format!(
+                        "{}: {} must cite a direct CSA STAR Registry page, got {}",
+                        vendor.id, cert.kind, cert.source_url
+                    ));
+                    flagged_url = true;
+                } else if has_search_query(&cert.source_url) {
+                    errors.push(format!(
+                        "{}: {} must not cite a search URL, got {}",
+                        vendor.id, cert.kind, cert.source_url
+                    ));
+                    flagged_url = true;
+                }
+
                 let period_deprecated = cert
                     .period_or_expiry
                     .as_deref()
@@ -3338,7 +3377,7 @@ mod tests {
                     .contains("deprecated");
 
                 if period_deprecated && !scope_deprecated {
-                    return Err(format!(
+                    errors.push(format!(
                         "{}: {} notes deprecated in periodOrExpiry but omits deprecated from scope",
                         vendor.id, cert.kind
                     ));
@@ -3358,7 +3397,7 @@ mod tests {
                         .to_ascii_lowercase()
                         .contains("okta")
                     {
-                        return Err(format!(
+                        errors.push(format!(
                             "{}: {} exception must note parent Okta context in scope",
                             vendor.id, cert.kind
                         ));
@@ -3367,14 +3406,14 @@ mod tests {
                     continue;
                 }
 
-                if !is_direct_csa_star_registry_page(&cert.source_url) {
-                    return Err(format!(
+                if !flagged_url && !is_direct_csa_star_registry_page(&cert.source_url) {
+                    errors.push(format!(
                         "{}: deprecated {} row must cite a direct CSA STAR Registry page, got {}",
                         vendor.id, cert.kind, cert.source_url
                     ));
                 }
                 if cert.access != Some(CertificationAccess::Public) {
-                    return Err(format!(
+                    errors.push(format!(
                         "{}: deprecated {} row must have public access, got {:?}",
                         vendor.id, cert.kind, cert.access
                     ));
@@ -3383,22 +3422,28 @@ mod tests {
         }
 
         if !saw_exception {
-            return Err(format!(
+            errors.push(format!(
                 "{exception_vendor}: documented non-registry CSA STAR exception ({exception_kind}) is no longer matched; remove it"
             ));
         }
 
-        Ok(())
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors.join("\n"))
+        }
     }
 
     #[test]
     fn deprecated_csa_star_level_1_rows_mark_deprecated_in_scope_and_cite_registry() {
         let catalog = parse(SHIPPED).unwrap();
 
-        // Catalog-wide invariant: every deprecated CSA STAR row marks deprecated in scope, cites
-        // a direct CSA STAR Registry page (no ?search=), and has public access, except the one
-        // documented Auth0 row pinned in `verified_csa_star_rows_cite_registry_status`.
-        if let Err(err) = check_deprecated_csa_star_rows(&catalog) {
+        // Catalog-wide invariant: every CSA STAR row (active or deprecated) refuses registry
+        // search links and non-direct cloudsecurityalliance.org URLs, and every deprecated CSA
+        // STAR row marks deprecated in scope, cites a direct CSA STAR Registry page, and has
+        // public access, except the one documented Auth0 row pinned in
+        // `verified_csa_star_rows_cite_registry_status`.
+        if let Err(err) = check_csa_star_rows(&catalog) {
             panic!("{err}");
         }
 
@@ -3644,9 +3689,9 @@ mod tests {
     }
 
     #[test]
-    fn deprecated_csa_star_catalogue_check_refuses_search_urls_and_non_public_access() {
+    fn csa_star_catalogue_check_refuses_search_urls_and_non_public_access() {
         let base = parse(SHIPPED).unwrap();
-        assert_eq!(check_deprecated_csa_star_rows(&base), Ok(()));
+        assert_eq!(check_csa_star_rows(&base), Ok(()));
 
         type Case = (
             &'static str,
@@ -3655,6 +3700,71 @@ mod tests {
             fn(&mut CatalogCertification),
         );
         let cases: &[Case] = &[
+            (
+                "search URL on active row",
+                "datadog",
+                "CSA STAR (Level 1)",
+                |cert| {
+                    cert.source_url =
+                        format!("https://{CSA_STAR_REGISTRY}/star/registry?search=datadog");
+                },
+            ),
+            (
+                "search URL with trailing slash on active row",
+                "datadog",
+                "CSA STAR (Level 1)",
+                |cert| {
+                    cert.source_url =
+                        format!("https://{CSA_STAR_REGISTRY}/star/registry/?search=datadog");
+                },
+            ),
+            (
+                "registry root without listing slug on active row",
+                "datadog",
+                "CSA STAR (Level 1)",
+                |cert| {
+                    cert.source_url = format!("https://{CSA_STAR_REGISTRY}/star/registry/");
+                },
+            ),
+            (
+                "non-canonical registry subdomain on active row",
+                "datadog",
+                "CSA STAR (Level 1)",
+                |cert| {
+                    cert.source_url = format!(
+                        "https://www.{CSA_STAR_REGISTRY}/star/registry/datadog/services/datadog"
+                    );
+                },
+            ),
+            (
+                "registry URL with query on active row",
+                "datadog",
+                "CSA STAR (Level 1)",
+                |cert| {
+                    cert.source_url = format!(
+                        "https://{CSA_STAR_REGISTRY}/star/registry/datadog/services/datadog?tab=1"
+                    );
+                },
+            ),
+            (
+                "registry URL with fragment on active row",
+                "datadog",
+                "CSA STAR (Level 1)",
+                |cert| {
+                    cert.source_url = format!(
+                        "https://{CSA_STAR_REGISTRY}/star/registry/datadog/services/datadog#listings"
+                    );
+                },
+            ),
+            (
+                "search query on active vendor compliance URL",
+                "amazon-ses",
+                "CSA STAR (Level 1 and Level 2)",
+                |cert| {
+                    cert.source_url =
+                        "https://aws.amazon.com/compliance/csa/?search=aws".to_owned();
+                },
+            ),
             (
                 "search URL on unlisted deprecated row",
                 "confluent-cloud",
@@ -3738,9 +3848,125 @@ mod tests {
                 .unwrap_or_else(|| panic!("{vendor_id}: missing certification {kind}"));
             edit(cert);
             assert!(
-                check_deprecated_csa_star_rows(&mutated).is_err(),
+                check_csa_star_rows(&mutated).is_err(),
                 "catalogue-wide check must refuse: {label}"
             );
+        }
+
+        // Active CSA STAR rows citing a vendor's own compliance page remain valid.
+        let mut vendor_page = base;
+        let datadog = vendor_page
+            .vendors
+            .iter_mut()
+            .find(|vendor| vendor.id == "datadog")
+            .expect("missing vendor datadog");
+        let datadog_csa = datadog
+            .certifications
+            .iter_mut()
+            .find(|cert| cert.kind == "CSA STAR (Level 1)")
+            .expect("datadog: missing certification CSA STAR (Level 1)");
+        datadog_csa.source_url = "https://www.datadoghq.com/trust/".to_owned();
+        assert_eq!(check_csa_star_rows(&vendor_page), Ok(()));
+    }
+
+    #[test]
+    fn active_csa_star_rows_cite_direct_registry_pages_and_knowbe4_is_current() {
+        let catalog = parse(SHIPPED).unwrap();
+        assert_eq!(check_csa_star_rows(&catalog), Ok(()));
+        let audit_date = NaiveDate::from_ymd_opt(2026, 12, 10).unwrap();
+
+        for (vendor_id, expected_kind, expected_url) in [
+            (
+                "amazon-web-services",
+                "CSA STAR (Level 1 and Level 2)",
+                "https://cloudsecurityalliance.org/star/registry/amazon/services/amazon-web-services",
+            ),
+            (
+                "anthropic",
+                "CSA STAR",
+                "https://cloudsecurityalliance.org/star/registry/anthropic/services/anthropic",
+            ),
+            (
+                "bugcrowd",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/bugcrowd-inc/services/bugcrowd-inc",
+            ),
+            (
+                "crowdstrike",
+                "CSA STAR (Level 1 and Level 2)",
+                "https://cloudsecurityalliance.org/star/registry/crowdstrike-inc/services/falcon-platform",
+            ),
+            (
+                "github",
+                "CSA STAR (Level 1 and Level 2)",
+                "https://cloudsecurityalliance.org/star/registry/github-inc/services/github",
+            ),
+            (
+                "gitlab",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/gitlab",
+            ),
+            (
+                "jfrog",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/jfrog/services/jfrog",
+            ),
+            (
+                "knowbe4",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/knowbe4-inc/services/knowbe4-platform",
+            ),
+            (
+                "rapid7",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/rapid7/services/the-command-platform",
+            ),
+            (
+                "sentinelone",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/sentinelone/services/sentinelone-singularity-platform",
+            ),
+            (
+                "sophos",
+                "CSA STAR (Level 1 and Level 2)",
+                "https://cloudsecurityalliance.org/star/registry/sophos/services/sophos-central",
+            ),
+            (
+                "tenable",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/tenable-inc",
+            ),
+        ] {
+            let vendor = shipped_vendor(&catalog, vendor_id);
+            let cert = cert_by_kind(vendor, expected_kind);
+            assert_eq!(cert.source_url, expected_url, "{vendor_id}");
+            assert_eq!(
+                cert.access,
+                Some(CertificationAccess::Public),
+                "{vendor_id}"
+            );
+            assert_eq!(cert.date_read, audit_date, "{vendor_id}");
+            assert!(
+                vendor.last_checked >= cert.date_read,
+                "{vendor_id}: lastChecked {} must be on or after dateRead {}",
+                vendor.last_checked,
+                cert.date_read
+            );
+        }
+
+        // KnowBe4 renewed its CAIQ v4.1.0 listing on 2026-12-09; stale expiry status is removed.
+        let knowbe4 = cert_by_kind(shipped_vendor(&catalog, "knowbe4"), "CSA STAR (Level 1)");
+        for text in [
+            knowbe4.scope.as_deref().unwrap_or_default(),
+            knowbe4.period_or_expiry.as_deref().unwrap_or_default(),
+        ] {
+            let lower = text.to_ascii_lowercase();
+            for stale in ["nearing expiration", "expiring", "deprecated"] {
+                assert!(
+                    !lower.contains(stale),
+                    "knowbe4 CSA STAR must not retain stale status {stale:?}"
+                );
+            }
         }
     }
 
@@ -3750,7 +3976,8 @@ mod tests {
         // current CCM STAR Level 1 CAIQ, a deprecated STAR for AI Level 1 self-assessment,
         // and STAR for AI Level 2 with an ISO/IEC 42001 partner entry. Neither lists a CCM
         // STAR Level 2 certification or attestation, and STAR for AI Level 2 is a different
-        // programme, so both carry the same Level 1 type.
+        // programme, so both carry the same Level 1 type. Anthropic's registry page holds
+        // only an ISO/IEC 42001 Partner Entry with no CCM STAR Level 1 or Level 2 listing.
         let catalog = parse(SHIPPED).unwrap();
         let csa_kinds = |vendor_id: &str| -> Vec<String> {
             shipped_vendor(&catalog, vendor_id)
@@ -3763,5 +3990,6 @@ mod tests {
         let expected = vec!["CSA STAR (Level 1)".to_owned()];
         assert_eq!(csa_kinds("microsoft-365"), expected);
         assert_eq!(csa_kinds("zendesk"), expected);
+        assert_eq!(csa_kinds("anthropic"), vec!["CSA STAR".to_owned()]);
     }
 }

@@ -8,7 +8,7 @@ import type {
   SelectedNonconformity,
 } from "../internal-audits/types";
 import type { OptionalPeople } from "../people/personRecord";
-import type { RiskAcceptance } from "../risk-register/acceptance";
+import type { RiskAcceptance, RiskOwnerAcceptance } from "../risk-register/acceptance";
 import type { Risk } from "../risk-register/transport";
 import { ApiError } from "../shared/apiError";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -72,11 +72,12 @@ export type AuditEngagementPolicyRosterResponse =
   paths["/api/audit-engagements/{id}/policy-rosters/{roster_id}"]["get"]["responses"][200]["content"]["application/json"];
 /**
  * A risk the engagement selected, as the detail reads it back: the risk at the revision it was selected, with the
- * newest acceptance at or before that revision. The auditor reads it; no one changes it from the engagement.
+ * newest independent acceptance at or before that revision and the risk owner's residual-risk acceptance for that
+ * revision. The auditor reads it; no one changes it from the engagement.
  */
 export type SelectedRisk =
   Pick<Risk, "id" | "title" | "riskStatement" | "revision" | "ownerMemberId" | "owner" | "likelihood" | "impact" | "treatment">
-  & { acceptance: RiskAcceptance | null };
+  & { acceptance: RiskAcceptance | null; ownerAcceptance: RiskOwnerAcceptance | null };
 /** The selected checks and reports counted by the reviewer's latest disposition on each. */
 export type ReviewSummary = components["schemas"]["ReviewSummary"];
 export type AuditSelection = components["schemas"]["AuditSelection"];

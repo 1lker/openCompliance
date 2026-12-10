@@ -25,7 +25,7 @@ use crate::{
 use super::{
     Config, DEFAULT_MAX_SUBSCRIPTION_OWNERS, Parameters,
     auth::{AuthError, classify_token_error},
-    collect, constants,
+    collect, collect_immutability, constants,
     groups::{
         BoxFuture, GroupContext, GroupDirectory, GroupMember, GroupMemberKind, GroupMembers,
         GroupResolutionError,
@@ -797,6 +797,37 @@ fn compliant_mock(now: DateTime<Utc>) -> MockFetch {
             "properties": { "currentKubernetesVersion": "1.35.1" }
         }]),
     );
+    mock.list(
+        "Microsoft.Security/alerts",
+        rules::defender_alerts::SECURITY_ALERTS_API,
+        json!([]),
+    );
+    mock.list(
+        "Microsoft.Insights/scheduledQueryRules",
+        rules::server_log_alerts::SCHEDULED_QUERY_RULES_API,
+        json!([]),
+    );
+    mock.list(
+        "Microsoft.OperationalInsights/workspaces",
+        collect_immutability::LOG_ANALYTICS_API,
+        json!([{
+            "id": LAW_ID,
+            "name": "nw-logs",
+            "properties": {
+                "retentionInDays": 90,
+                "features": { "immediatePurgeDataOn30Days": false }
+            }
+        }]),
+    );
+    mock.list(
+        "Microsoft.Authorization/locks",
+        collect_immutability::LOCKS_API,
+        json!([{
+            "id": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/locks/keep-logs"),
+            "name": "keep-logs",
+            "properties": { "level": "CanNotDelete" }
+        }]),
+    );
     mock
 }
 
@@ -853,12 +884,18 @@ fn ism_constants_match_documented_values_and_non_ism_parameters_default_unset() 
     assert_eq!(constants::DAILY_SCAN_INTERVAL_HOURS, 24);
     assert_eq!(constants::FORTNIGHTLY_SCAN_INTERVAL_DAYS, 14);
 
-    let total_params: usize = essential_eight::PARAMETERS
+    let e8_total_params: usize = essential_eight::PARAMETERS
         .iter()
         .map(|rule| rule.parameters.len())
         .sum();
-    assert_eq!(total_params, 12);
-    for rule in &essential_eight::PARAMETERS {
+    assert_eq!(e8_total_params, 12);
+    assert_eq!(rules::PARAMETERS.len(), 12);
+    let total_params: usize = rules::PARAMETERS
+        .iter()
+        .map(|rule| rule.parameters.len())
+        .sum();
+    assert_eq!(total_params, 24);
+    for rule in &rules::PARAMETERS {
         for parameter in rule.parameters {
             assert!(
                 parameter.default.is_none(),
@@ -872,11 +909,15 @@ fn ism_constants_match_documented_values_and_non_ism_parameters_default_unset() 
         &defaults.backup_vault_rbac,
         &defaults.machine_config,
         &defaults.vm_os,
+        &defaults.vm_os_currency,
         &defaults.backup_coverage,
         &defaults.backup_restore,
         &defaults.backup_immutability,
         &defaults.backup_resilience,
         &defaults.online_runtimes,
+        &defaults.defender_alerts,
+        &defaults.event_log_immutability,
+        &defaults.server_log_alerts,
     ] {
         for setting in settings.all() {
             assert_eq!(
@@ -888,6 +929,7 @@ fn ism_constants_match_documented_values_and_non_ism_parameters_default_unset() 
         }
     }
     assert!(!defaults.approved_backup_admins_configured());
+    assert!(!defaults.approved_log_admins_configured());
     assert!(defaults.backup_restore_test_interval_days().is_none());
 }
 
@@ -1449,8 +1491,8 @@ async fn all_11_essential_eight_rules_pass_on_compliant_fixture() {
     let mock = compliant_mock(now);
     let results = evaluate_all(&mock, &configured_params(), now).await;
     assert_eq!(results.len(), rules::RULES.len());
-    assert_eq!(rules::RULES.len(), 29);
-    assert_eq!(rules::CATALOG.len(), 29);
+    assert_eq!(rules::RULES.len(), 32);
+    assert_eq!(rules::CATALOG.len(), 32);
     for rule in essential_eight::RULES {
         let res = find_rule(&results, rule);
         assert_eq!(res.outcome(), Outcome::Passed, "{}", rule.id);
@@ -1463,6 +1505,94 @@ async fn all_11_essential_eight_rules_pass_on_compliant_fixture() {
             .iter()
             .all(|body| body["subscriptions"] == json!([SUBSCRIPTION]))
     );
+
+    // Configure the 3 new Essential Eight rules too (keeping shared `configured_params()`
+    // unchanged), add `"Security!*"` to `DCR_ID` and a matching Scheduled Query Rule, and
+    // verify every Essential Eight rule (including the 3 new rules) passes with Complete coverage.
+    let mut full_mock = compliant_mock(now);
+    full_mock.list(
+        "Microsoft.Insights/dataCollectionRules",
+        collect::MONITOR_DCR_API,
+        json!([
+            {
+                "id": DCR_ID,
+                "name": "nw-e8-dcr",
+                "properties": {
+                    "dataSources": {
+                        "windowsEventLogs": [{
+                            "name": "e8-events",
+                            "streams": ["Microsoft-Event"],
+                            "xPathQueries": [
+                                "Microsoft-Windows-CodeIntegrity/Operational!*",
+                                "Microsoft-Windows-AppLocker/EXE and DLL!*",
+                                "Microsoft-Windows-AppLocker/MSI and Script!*",
+                                "Microsoft-Windows-AppLocker/Packaged app-Execution!*",
+                                "Microsoft-Windows-PowerShell/Operational!*",
+                                "Security!*",
+                                "Security!*[System[(EventID=4688)]]"
+                            ]
+                        }],
+                        "logFiles": [{
+                            "name": "powershell-transcripts",
+                            "streams": ["Custom-PowerShellTranscripts_CL"],
+                            "filePatterns": ["C:\\ProgramData\\PowerShellTranscripts\\*.txt"]
+                        }]
+                    },
+                    "destinations": {
+                        "logAnalytics": [{ "name": "central-law", "workspaceResourceId": LAW_ID }]
+                    },
+                    "dataFlows": [
+                        {
+                            "streams": ["Microsoft-Event"],
+                            "destinations": ["central-law"]
+                        },
+                        {
+                            "streams": ["Custom-PowerShellTranscripts_CL"],
+                            "destinations": ["central-law"]
+                        }
+                    ]
+                }
+            }
+        ]),
+    );
+    full_mock.list(
+        "Microsoft.Insights/scheduledQueryRules",
+        rules::server_log_alerts::SCHEDULED_QUERY_RULES_API,
+        json!([{
+            "id": format!(
+                "/subscriptions/{SUBSCRIPTION}/resourceGroups/nw-ops/providers/Microsoft.Insights/scheduledQueryRules/nw-server-security-alerts"
+            ),
+            "name": "nw-server-security-alerts",
+            "properties": {
+                "enabled": true,
+                "scopes": [LAW_ID],
+                "evaluationFrequency": "PT5M",
+                "windowSize": "PT15M",
+                "actions": {
+                    "actionGroups": [format!(
+                        "/subscriptions/{SUBSCRIPTION}/resourceGroups/nw-ops/providers/Microsoft.Insights/actionGroups/secops"
+                    )]
+                }
+            }
+        }]),
+    );
+    let full_params = configured_params()
+        .with_defender_alert_slas("High", "24", None, None, None)
+        .with_event_log_min_retention_days(90)
+        .with_approved_log_admins(&[ADMIN_PRINCIPAL])
+        .with_server_log_alert_rules(&["nw-server-security-alerts"]);
+    let full_results = evaluate_all(&full_mock, &full_params, now).await;
+    assert_eq!(full_results.len(), rules::RULES.len());
+    let extra_e8_rules = [
+        rules::DEFENDER_ALERTS_TIMELY_TRIAGE,
+        rules::EVENT_LOG_IMMUTABILITY_AND_ACCESS_PROTECTION,
+        rules::MONITOR_SERVER_LOG_COLLECTION_AND_ALERTS,
+    ];
+    for rule in essential_eight::RULES.into_iter().chain(extra_e8_rules) {
+        let res = find_rule(&full_results, rule);
+        assert_eq!(res.outcome(), Outcome::Passed, "{}", rule.id);
+        assert_eq!(res.collection().coverage.state(), CoverageState::Complete);
+    }
 }
 
 #[tokio::test]
@@ -9555,6 +9685,106 @@ async fn b219c_312_6_backup_vault_rbac_mixed_direct_and_group_coverage_partial_v
 }
 
 #[tokio::test]
+async fn backup_vault_rbac_coverage_stays_unknown_when_only_log_immutability_group_resolves() {
+    const GROUP_2: &str = "77777777-7777-4777-8777-777777777777";
+    const DATA_PURGER_GUID: &str = "150f5e0c-0603-4f03-8c7f-cf70034c4e90";
+
+    let now = fixed_now();
+    let recent = (now - Duration::hours(2)).to_rfc3339();
+    let params = configured_params()
+        .with_event_log_min_retention_days(90)
+        .with_approved_log_admins(&[ADMIN_PRINCIPAL]);
+
+    let mut mock = compliant_mock(now);
+    // Single RSV with only a failing Group assignment (0 direct vault assignments).
+    mock.list(
+        "Microsoft.DataProtection/backupVaults",
+        collect::DATA_PROTECTION_API,
+        json!([]),
+    );
+    mock.set(
+        collect::vault_role_assignments_url(RSV_ID),
+        Ok(json!({
+            "value": [{
+                "name": "vault-group-only",
+                "properties": {
+                    "principalId": GROUP_1,
+                    "principalType": "Group",
+                    "roleDefinitionId": role_def_id(BACKUP_OPERATOR_ROLE_GUID),
+                    "scope": RSV_ID
+                }
+            }]
+        })),
+    );
+    // Compliant Log Analytics workspace via active diagnostic setting + subscription lock, with
+    // a separate privileged log-admin Group whose Entra read succeeds.
+    mock.list(
+        "Microsoft.Insights/diagnosticSettings",
+        collect::DIAGNOSTIC_SETTINGS_API,
+        json!([{
+            "name": "logs-to-law",
+            "properties": {
+                "workspaceId": LAW_ID,
+                "logs": [{ "categoryGroup": "allLogs", "enabled": true }]
+            }
+        }]),
+    );
+    mock.set(
+        collect::subscription_all_role_assignments_url(SUBSCRIPTION),
+        Ok(json!({
+            "value": [role_assignment(
+                "law-purger-group",
+                GROUP_2,
+                "Group",
+                DATA_PURGER_GUID,
+                LAW_ID,
+                &recent,
+            )]
+        })),
+    );
+
+    let mut dir = MockGroupDirectory::for_workspace("northwind", TENANT);
+    dir.set_group(
+        GROUP_1,
+        GroupMembers::failed(GroupResolutionError::ReadFailed(
+            SourceError::PermissionDenied,
+        )),
+    );
+    dir.set_group(
+        GROUP_2,
+        GroupMembers::resolved(vec![GroupMember {
+            id: ADMIN_PRINCIPAL.to_owned(),
+            kind: GroupMemberKind::User,
+            display_name: Some("Approved Log Admin".to_owned()),
+        }]),
+    );
+
+    let res = evaluate_all_with_groups(
+        &mock,
+        &params,
+        now,
+        GroupContext::Connected {
+            directory: &dir,
+            workspace: "northwind",
+        },
+    )
+    .await;
+    assert_eq!(dir.calls(), 1);
+
+    let rbac = find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
+    assert_eq!(rbac.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(rbac.collection().coverage.state(), CoverageState::Unknown);
+    assert_eq!(
+        rbac.collection().coverage.reasons(),
+        [CoverageReason::MissingPermission]
+    );
+
+    let logs = find_rule(&res, rules::EVENT_LOG_IMMUTABILITY_AND_ACCESS_PROTECTION);
+    assert_eq!(logs.outcome(), Outcome::Passed);
+    assert_eq!(logs.collection().coverage.state(), CoverageState::Complete);
+}
+
+#[tokio::test]
 async fn b219c_312_10_vault_rbac_trims_principal_type_and_handles_empty_group_id() {
     let now = fixed_now();
     let params = configured_params();
@@ -9751,6 +9981,48 @@ async fn ian_441_all_8_parameterized_e8_rules_version_catalog_and_unset_semantic
             assert_eq!(catalog.versions.len(), 2, "{} must keep @2 and @1", rule.id);
             assert_eq!(catalog.versions[1].version, v1.version);
         }
+        for text in [
+            catalog.how_to_fix,
+            catalog.versions[0].checks,
+            catalog.versions[0].passes_when,
+            catalog.versions[0].fails_when,
+            catalog.versions[0].insufficient_when,
+        ] {
+            assert!(
+                !text.contains("OPEN_COMPLIANCE_AZURE_"),
+                "{} catalog text must not reference removed env vars: {text}",
+                rule.id
+            );
+        }
+    }
+
+    let all_parameterized_rules: [RuleIdentity; 12] = [
+        essential_eight::BACKUP_VAULT_RBAC_CONTROLS,
+        essential_eight::MACHINE_CONFIG_WINDOWS_HARDENING,
+        essential_eight::VM_OS_VERSION_AND_EOL,
+        essential_eight::BACKUP_COVERAGE_AND_JOBS,
+        essential_eight::BACKUP_RESTORE_JOBS,
+        essential_eight::BACKUP_VAULT_IMMUTABILITY_LOCK,
+        essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+        essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+        essential_eight::VM_OS_RELEASE_CURRENCY,
+        rules::DEFENDER_ALERTS_TIMELY_TRIAGE,
+        rules::EVENT_LOG_IMMUTABILITY_AND_ACCESS_PROTECTION,
+        rules::MONITOR_SERVER_LOG_COLLECTION_AND_ALERTS,
+    ];
+    assert_eq!(rules::PARAMETERS.len(), 12);
+    assert_eq!(rules::JUDGES.len(), 12);
+    assert_eq!(rules::PARAMETER_INPUTS.len(), 16);
+    for (idx, rule) in all_parameterized_rules.iter().enumerate() {
+        assert_eq!(rules::PARAMETERS[idx].rule_id, rule.id);
+        assert_eq!(rules::JUDGES[idx].rule_id, rule.id);
+        assert_eq!(rules::JUDGES[idx].rule_version, rule.version);
+
+        let catalog = rules::CATALOG
+            .iter()
+            .find(|entry| entry.rule.id == rule.id)
+            .expect("missing catalog entry in rules::CATALOG");
+        assert_eq!(catalog.versions[0].version, rule.version);
         for text in [
             catalog.how_to_fix,
             catalog.versions[0].checks,
