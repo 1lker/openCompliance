@@ -265,22 +265,36 @@ export default function JiraNotice({ connection, dataFailure }: {
     }
   }
 
-  if (assessment && (assessment.missingParameters.length > 0 || assessment.coverageReasons.includes("setting_not_set"))) {
+  const hasUnset = assessment
+    ? assessment.missingParameters.length > 0 || assessment.coverageReasons.includes("setting_not_set")
+    : false;
+  const hasOverlap = assessment
+    ? assessment.coverageReasons.includes("overlapping_settings")
+    : false;
+  if (assessment && (hasUnset || hasOverlap)) {
     const overlapping = overlappingJiraStatuses(connection.parameters);
-    if (
-      assessment.coverageReasons.includes("setting_not_set")
+    const legacyOverlapOnly = !hasOverlap
+      && assessment.coverageReasons.includes("setting_not_set")
       && assessment.missingParameters.length === 0
-      && overlapping.length > 0
-    ) {
+      && overlapping.length > 0;
+    if ((hasOverlap && !hasUnset) || legacyOverlapOnly) {
       return (
         <Banner
           status="warning"
           role="status"
-          title="Approved and implemented statuses overlap"
-          description={(
+          title={overlapping.length > 0
+            ? "Approved and implemented statuses overlap"
+            : "Approved and implemented statuses overlapped in the latest run"}
+          description={overlapping.length > 0 ? (
             <>
               {listFormat.format(overlapping)} {overlapping.length === 1 ? "appears" : "appear"} in both approved and
               implemented statuses. Make them disjoint on{" "}
+              <Link href={testRecordHref(JIRA_RULE_ID, "settings")} hasUnderline>the test&apos;s Settings page</Link>,
+              then run again.
+            </>
+          ) : (
+            <>
+              Approved and implemented statuses overlapped during the latest run. Confirm they are disjoint on{" "}
               <Link href={testRecordHref(JIRA_RULE_ID, "settings")} hasUnderline>the test&apos;s Settings page</Link>,
               then run again.
             </>
@@ -299,7 +313,8 @@ export default function JiraNotice({ connection, dataFailure }: {
         description={(
           <>
             Configure the Jira projects, issue types, approved statuses for non-Service Management projects, implemented
-            statuses, and audit period on{" "}
+            statuses, and audit period
+            {hasOverlap ? ", and make approved and implemented statuses disjoint," : ""} on{" "}
             <Link href={testRecordHref(JIRA_RULE_ID, "settings")} hasUnderline>the test&apos;s Settings page</Link>,
             then run again.
           </>

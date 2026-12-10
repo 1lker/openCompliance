@@ -8,7 +8,11 @@ import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { hasCompleteCollection, resolveRunUnsetSettings } from "../connectors/runCoverage";
+import {
+  hasCompleteCollection,
+  resolveRunOverlappingSettings,
+  resolveRunUnsetSettings,
+} from "../connectors/runCoverage";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -79,6 +83,7 @@ type LinearTestRow = {
   coverage: Coverage | null;
   coverageReasons: CoverageReason[];
   unsetSettings?: readonly string[];
+  overlappingSettings?: readonly string[];
   checkedAt: string | null;
   checkId: string | null;
 };
@@ -145,6 +150,13 @@ function buildTestRows(
           run.assessment.missingParameters,
           (name) => PARAMETER_LABELS[name] ?? name,
         ),
+        overlappingSettings: resolveRunOverlappingSettings(
+          run.assessment.coverageReasons,
+          scope,
+          scopeMatchesRun,
+          ["approved_states", "implemented_states"],
+          (name) => PARAMETER_LABELS[name] ?? name,
+        ),
         checkedAt: run.finishedAt,
         checkId: run.checkId || null,
       };
@@ -160,6 +172,7 @@ function buildTestRows(
         coverage: COVERAGE_KINDS[scope.coverage],
         coverageReasons: scope.coverageReasons,
         unsetSettings: scope.unsetSettings,
+        overlappingSettings: scope.overlappingSettings,
         checkedAt: scope.checkedAt,
         checkId: scope.checkId,
       };
@@ -215,7 +228,9 @@ function LinearTestsTable({ rows, running }: { rows: readonly LinearTestRow[]; r
         {row.coverage && (
           <CoverageText
             coverage={row.coverage}
-            detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons, row.unsetSettings) : undefined}
+            detail={row.coverageReasons.length > 0
+              ? reasonText(row.coverageReasons, row.unsetSettings, row.overlappingSettings)
+              : undefined}
           />
         )}
       </TightStack>

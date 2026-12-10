@@ -64,6 +64,8 @@ function makeTicket(overrides: Partial<LinearTicketResult> = {}): LinearTicketRe
         title: "Rotate webhook secret #512",
       },
     ],
+    emergencyLabelMatched: null,
+    retrospectiveDeadline: null,
     standing: "approved",
     reason: "Transitioned to an approved state by Daniel Okafor before implementation.",
     ...overrides,
@@ -75,6 +77,8 @@ function baseConnection(overrides: Partial<LinearConnection> = {}): LinearConnec
     access: operator,
     configured: true,
     organization: ORGANIZATION,
+    authMode: "token_file",
+    credentialSource: "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE",
     health: "configured",
     disconnected: false,
     schedule: null,
@@ -87,6 +91,15 @@ function baseConnection(overrides: Partial<LinearConnection> = {}): LinearConnec
       approvedStates: ["approved"],
       implementedStates: ["done"],
       lookbackDays: 30,
+      emergencyLabel: null,
+      retrospectiveApprovalDays: null,
+    },
+    accessRequestParameters: {
+      teamKeys: null,
+      ticketLabels: null,
+      approvedStates: null,
+      grantedStates: null,
+      lookbackDays: null,
     },
     latestRun: null,
     ...overrides,
@@ -106,6 +119,7 @@ function passedConnection(overrides: Partial<LinearConnection> = {}): LinearConn
       outcome: "passed",
       failure: null,
       checkId: "chk-linear-passed",
+      accessRequests: null,
       assessment: {
         outcome: "passed",
         coverage: "complete",
@@ -175,6 +189,7 @@ function failedConnection(overrides: Partial<LinearConnection> = {}): LinearConn
       outcome: "failed",
       failure: null,
       checkId: "chk-linear-failed",
+      accessRequests: null,
       assessment: {
         outcome: "failed",
         coverage: "complete",
@@ -223,6 +238,8 @@ test("shows the not-configured state with read scope and never asks for credenti
     json: baseConnection({
       configured: false,
       organization: null,
+      authMode: null,
+      credentialSource: null,
       health: "not_configured",
       parameters: {
         teamKeys: null,
@@ -230,6 +247,8 @@ test("shows the not-configured state with read scope and never asks for credenti
         approvedStates: null,
         implementedStates: null,
         lookbackDays: null,
+        emergencyLabel: null,
+        retrospectiveApprovalDays: null,
       },
     }),
   }));
@@ -564,6 +583,8 @@ test("surfaces load error retry, token failure, missing scope or private team, u
       approvedStates: null,
       implementedStates: null,
       lookbackDays: null,
+      emergencyLabel: null,
+      retrospectiveApprovalDays: null,
     },
     latestRun: {
       ...passedConnection().latestRun!,
@@ -586,7 +607,7 @@ test("surfaces load error retry, token failure, missing scope or private team, u
   await expect(page.getByRole("link", { name: "the test's Settings page" })).toHaveAttribute("href", SETTINGS_HREF);
   await expect(testsTable).toContainText("Linear team keys");
 
-  // Overlapping approved and implemented workflow states -> overlap notice (never "Set test settings") linking to settings, plus plain Not available fallback.
+  // Overlapping approved and implemented workflow states with empty catalog (fallback) -> overlap notice and Tests row never read as "not set", plus plain Not available fallback.
   state = passedConnection({
     organization: null,
     health: "configured",
@@ -596,6 +617,8 @@ test("surfaces load error retry, token failure, missing scope or private team, u
       approvedStates: ["Approved", "Done"],
       implementedStates: ["done"],
       lookbackDays: 30,
+      emergencyLabel: null,
+      retrospectiveApprovalDays: null,
     },
     latestRun: {
       ...passedConnection().latestRun!,
@@ -605,7 +628,7 @@ test("surfaces load error retry, token failure, missing scope or private team, u
         ...passedConnection().latestRun!.assessment,
         outcome: "insufficient_evidence",
         coverage: "partial",
-        coverageReasons: ["setting_not_set"],
+        coverageReasons: ["overlapping_settings"],
         missingParameters: [],
         sampledTickets: 0,
         approved: 0,
@@ -614,13 +637,158 @@ test("surfaces load error retry, token failure, missing scope or private team, u
     },
   });
   await page.reload();
+  await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
+  await expect(testsTable).toContainText("Approved workflow states and Implemented workflow states overlap");
+  await expect(testsTable).not.toContainText(/not set/i);
   await expect(pageMainStatuses(page).first()).toContainText(/overlap/i);
   await expect(pageMainStatuses(page).first()).toContainText("Done");
   await expect(pageMainStatuses(page).first()).not.toContainText("Set test settings");
   await expect(page.getByRole("link", { name: "the test's Settings page" })).toHaveAttribute("href", SETTINGS_HREF);
-  await expect(page.getByRole("region", { name: "Sampled tickets" })).toContainText(/overlap/i);
+  const ticketsRegion = page.getByRole("region", { name: "Sampled tickets" });
+  await expect(ticketsRegion).toContainText(/overlap/i);
+  await expect(ticketsRegion).not.toContainText(/are not set/i);
   const connectionFacts = page.locator('section[aria-label="Connection"]');
   await expect(connectionFacts).toContainText("Not available");
+});
+
+test("shows overlapping approved and implemented workflow states as overlapping rather than unset on the Linear tests row", async ({ page }) => {
+  await mockSession(page, operator);
+
+  const overlapCatalogEntry = (
+    coverageReasons: string[],
+    opts: { unsetSettings?: string[]; overlappingSettings?: string[] },
+  ) => [{
+    ruleId: RULE_ID,
+    title: RULE_TITLE,
+    provider: "linear",
+    version: `${RULE_ID}@1`,
+    permissions: ["read"],
+    resourceScope: "Implemented change and access issues in configured Linear teams.",
+    cadence: { kind: "scheduled", intervalHours: 24 },
+    requirements: [],
+    howToFix: "Choose disjoint approved and implemented workflow states.",
+    versions: [{ version: `${RULE_ID}@1`, checks: "-", passesWhen: "-", failsWhen: "-", insufficientWhen: "-" }],
+    connectorHealth: "verified",
+    state: "run",
+    scopes: [{
+      targetId: ORGANIZATION,
+      targetName: `Linear (${ORGANIZATION})`,
+      result: "insufficient_evidence",
+      ruleVersion: `${RULE_ID}@1`,
+      versionKnown: true,
+      coverage: "partial",
+      coverageReasons,
+      ...(opts.unsetSettings ? { unsetSettings: opts.unsetSettings } : {}),
+      ...(opts.overlappingSettings ? { overlappingSettings: opts.overlappingSettings } : {}),
+      checkedAt: "2026-12-08T09:00:00Z",
+      checkId: "chk-linear-overlap",
+      runReason: null,
+      lastCompleteRunAt: null,
+    }],
+  }];
+
+  let catalogEntries = overlapCatalogEntry(["overlapping_settings"], {
+    overlappingSettings: ["Approved workflow states", "Implemented workflow states"],
+  });
+  let state = passedConnection({
+    health: "verified",
+    parameters: {
+      teamKeys: ["chg"],
+      ticketLabels: ["change"],
+      approvedStates: ["Approved", "Done"],
+      implementedStates: ["Done"],
+      lookbackDays: 30,
+      emergencyLabel: null,
+      retrospectiveApprovalDays: null,
+    },
+    latestRun: {
+      ...passedConnection().latestRun!,
+      checkId: "chk-linear-overlap",
+      outcome: "insufficient_evidence",
+      failure: null,
+      assessment: {
+        ...passedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["overlapping_settings"],
+        missingParameters: [],
+        sampledTickets: 0,
+        approved: 0,
+        tickets: [],
+      },
+    },
+  });
+
+  await page.route(catalogPath, (route) => route.fulfill({
+    json: { access: operator, entries: catalogEntries, unknown: [] },
+  }));
+  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
+
+  await page.goto("/linear");
+  const testsTable = page.getByRole("table", { name: "Linear tests" });
+  const ticketsRegion = page.getByRole("region", { name: "Sampled tickets" });
+  await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
+  await expect(testsTable).toContainText("Approved workflow states and Implemented workflow states overlap");
+  await expect(testsTable).not.toContainText(/not set/i);
+  await expect(pageMainStatuses(page).first()).toContainText(/overlap/i);
+  await expect(pageMainStatuses(page).first()).toContainText("Done");
+  await expect(pageMainStatuses(page).first()).not.toContainText("Set test settings");
+  await expect(ticketsRegion).toContainText(/overlap/i);
+  await expectAccessible(page);
+
+  // If the operator makes the settings disjoint before re-running, the latest run still reads as overlapping rather than unset.
+  state = {
+    ...state,
+    parameters: {
+      ...state.parameters,
+      approvedStates: ["Approved"],
+      implementedStates: ["Done"],
+    },
+  };
+  await page.reload();
+  await expect(testsTable).toContainText("Approved workflow states and Implemented workflow states overlap");
+  await expect(testsTable).not.toContainText(/not set/i);
+  await expect(pageMainStatuses(page).first()).toContainText(/overlapped/i);
+  await expect(pageMainStatuses(page).first()).not.toContainText("Set test settings");
+  await expect(ticketsRegion).toContainText(/overlapped/i);
+
+  // When one setting is unset and workflow states also overlap, both reasons stay distinct on the Tests row.
+  catalogEntries = overlapCatalogEntry(["setting_not_set", "overlapping_settings"], {
+    unsetSettings: ["Linear team keys"],
+    overlappingSettings: ["Approved workflow states", "Implemented workflow states"],
+  });
+  state = passedConnection({
+    health: "configured",
+    parameters: {
+      teamKeys: null,
+      ticketLabels: ["change"],
+      approvedStates: ["Approved", "Done"],
+      implementedStates: ["Done"],
+      lookbackDays: 30,
+      emergencyLabel: null,
+      retrospectiveApprovalDays: null,
+    },
+    latestRun: {
+      ...passedConnection().latestRun!,
+      checkId: "chk-linear-overlap",
+      outcome: "insufficient_evidence",
+      failure: null,
+      assessment: {
+        ...passedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set", "overlapping_settings"],
+        missingParameters: ["team_keys"],
+        sampledTickets: 0,
+        approved: 0,
+        tickets: [],
+      },
+    },
+  });
+  await page.reload();
+  await expect(testsTable).toContainText("Linear team keys is not set");
+  await expect(testsTable).toContainText("Approved workflow states and Implemented workflow states overlap");
+  await expect(testsTable).not.toContainText("Approved workflow states and Implemented workflow states are not set");
 });
 
 test("starts a manual run and handles 409 conflict, 404, and 500 errors", async ({ page }) => {

@@ -83,14 +83,24 @@ function emptyReason(connection: LinearConnection): string {
     return "The latest run could not read issues from Linear, so no issues were evaluated. Fix the connection issue above and run again.";
   }
   const overlapping = overlappingLinearStates(connection.parameters);
-  if (
-    run.assessment.coverageReasons.includes("setting_not_set")
+  const hasUnset = run.assessment.missingParameters.length > 0
+    || run.assessment.coverageReasons.includes("setting_not_set");
+  const hasOverlap = run.assessment.coverageReasons.includes("overlapping_settings");
+  const legacyOverlapOnly = !hasOverlap
+    && run.assessment.coverageReasons.includes("setting_not_set")
     && run.assessment.missingParameters.length === 0
-    && overlapping.length > 0
-  ) {
-    return `Approved and implemented workflow states overlap (${overlapping.join(", ")}). Make them disjoint on the test's Settings page, then run again.`;
+    && overlapping.length > 0;
+  if ((hasOverlap && !hasUnset) || legacyOverlapOnly) {
+    return overlapping.length > 0
+      ? `Approved and implemented workflow states overlap (${overlapping.join(", ")}). Make them disjoint on the test's Settings page, then run again.`
+      : "Approved and implemented workflow states overlapped during the latest run. Confirm they are disjoint on the test's Settings page, then run again.";
   }
-  if (run.assessment.missingParameters.length > 0 || run.assessment.coverageReasons.includes("setting_not_set")) {
+  if (hasUnset && hasOverlap) {
+    return overlapping.length > 0
+      ? `Set the missing Linear test settings and make approved and implemented workflow states disjoint (${overlapping.join(", ")}) on the test's Settings page, then run again.`
+      : "Set the missing Linear test settings and confirm approved and implemented workflow states are disjoint on the test's Settings page, then run again.";
+  }
+  if (hasUnset) {
     return "Set Linear team keys, issue labels, approved workflow states, implemented workflow states, and the audit period on the test's Settings page, then run again.";
   }
   if (connection.scopes.some((scope) => scope.granted === false) || run.assessment.coverageReasons.includes("missing_permission")) {

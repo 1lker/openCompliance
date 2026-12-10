@@ -50,6 +50,7 @@ const COVERAGE_REASONS = new Set<string>([
   "out_of_licence",
   "unconfirmed_roster",
   "setting_not_set",
+  "overlapping_settings",
 ]);
 const SOURCE_ERRORS = new Set<string>([
   "authentication",

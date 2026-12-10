@@ -261,22 +261,36 @@ export default function LinearNotice({ connection, dataFailure }: {
     }
   }
 
-  if (assessment && (assessment.missingParameters.length > 0 || assessment.coverageReasons.includes("setting_not_set"))) {
+  const hasUnset = assessment
+    ? assessment.missingParameters.length > 0 || assessment.coverageReasons.includes("setting_not_set")
+    : false;
+  const hasOverlap = assessment
+    ? assessment.coverageReasons.includes("overlapping_settings")
+    : false;
+  if (assessment && (hasUnset || hasOverlap)) {
     const overlapping = overlappingLinearStates(connection.parameters);
-    if (
-      assessment.coverageReasons.includes("setting_not_set")
+    const legacyOverlapOnly = !hasOverlap
+      && assessment.coverageReasons.includes("setting_not_set")
       && assessment.missingParameters.length === 0
-      && overlapping.length > 0
-    ) {
+      && overlapping.length > 0;
+    if ((hasOverlap && !hasUnset) || legacyOverlapOnly) {
       return (
         <Banner
           status="warning"
           role="status"
-          title="Approved and implemented workflow states overlap"
-          description={(
+          title={overlapping.length > 0
+            ? "Approved and implemented workflow states overlap"
+            : "Approved and implemented workflow states overlapped in the latest run"}
+          description={overlapping.length > 0 ? (
             <>
               {listFormat.format(overlapping)} {overlapping.length === 1 ? "appears" : "appear"} in both approved and
               implemented workflow states. Make them disjoint on{" "}
+              <Link href={testRecordHref(LINEAR_RULE_ID, "settings")} hasUnderline>the test&apos;s Settings page</Link>,
+              then run again.
+            </>
+          ) : (
+            <>
+              Approved and implemented workflow states overlapped during the latest run. Confirm they are disjoint on{" "}
               <Link href={testRecordHref(LINEAR_RULE_ID, "settings")} hasUnderline>the test&apos;s Settings page</Link>,
               then run again.
             </>
@@ -295,7 +309,8 @@ export default function LinearNotice({ connection, dataFailure }: {
         description={(
           <>
             Configure the Linear teams, issue labels, approved workflow states, implemented workflow states, and audit
-            period on <Link href={testRecordHref(LINEAR_RULE_ID, "settings")} hasUnderline>the test&apos;s Settings page</Link>,
+            period{hasOverlap ? ", and make approved and implemented workflow states disjoint," : ""} on{" "}
+            <Link href={testRecordHref(LINEAR_RULE_ID, "settings")} hasUnderline>the test&apos;s Settings page</Link>,
             then run again.
           </>
         )}

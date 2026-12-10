@@ -69,6 +69,8 @@ function makeTicket(overrides: Partial<JiraTicketResult> = {}): JiraTicketResult
         title: "Rotate signing key #412",
       },
     ],
+    emergencyLabelMatched: null,
+    retrospectiveDeadline: null,
     approvalRule: "jsm_approval_record",
     standing: "approved",
     reason: "Approved by Daniel Okafor before implementation.",
@@ -95,6 +97,15 @@ function baseConnection(overrides: Partial<JiraConnection> = {}): JiraConnection
       approvedStatuses: null,
       implementedStatuses: ["done", "implemented"],
       lookbackDays: 30,
+      emergencyLabel: null,
+      retrospectiveApprovalDays: null,
+    },
+    accessRequestParameters: {
+      projectKeys: null,
+      issueTypes: null,
+      approvedStatuses: null,
+      grantedStatuses: null,
+      lookbackDays: null,
     },
     latestRun: null,
     ...overrides,
@@ -114,6 +125,7 @@ function passedConnection(overrides: Partial<JiraConnection> = {}): JiraConnecti
       outcome: "passed",
       failure: null,
       checkId: "chk-jira-passed",
+      accessRequests: null,
       assessment: {
         outcome: "passed",
         coverage: "complete",
@@ -184,6 +196,7 @@ function failedConnection(overrides: Partial<JiraConnection> = {}): JiraConnecti
       outcome: "failed",
       failure: null,
       checkId: "chk-jira-failed",
+      accessRequests: null,
       assessment: {
         outcome: "failed",
         coverage: "complete",
@@ -242,6 +255,8 @@ test("shows the not-configured state with every required scope and reason and ne
         approvedStatuses: null,
         implementedStatuses: null,
         lookbackDays: null,
+        emergencyLabel: null,
+        retrospectiveApprovalDays: null,
       },
     }),
   }));
@@ -578,6 +593,8 @@ test("surfaces load error retry, token failure, missing scope, unreadable listin
       approvedStatuses: null,
       implementedStatuses: null,
       lookbackDays: null,
+      emergencyLabel: null,
+      retrospectiveApprovalDays: null,
     },
     latestRun: {
       ...passedConnection().latestRun!,
@@ -613,6 +630,8 @@ test("surfaces load error retry, token failure, missing scope, unreadable listin
       approvedStatuses: null,
       implementedStatuses: ["done"],
       lookbackDays: 30,
+      emergencyLabel: null,
+      retrospectiveApprovalDays: null,
     },
     latestRun: {
       ...passedConnection().latestRun!,
@@ -664,6 +683,8 @@ test("surfaces load error retry, token failure, missing scope, unreadable listin
       approvedStatuses: ["approved"],
       implementedStatuses: ["done"],
       lookbackDays: 30,
+      emergencyLabel: null,
+      retrospectiveApprovalDays: null,
     },
     latestRun: {
       ...passedConnection().latestRun!,
@@ -707,7 +728,7 @@ test("surfaces load error retry, token failure, missing scope, unreadable listin
   const jsmScopeItem = accessRegion.getByRole("listitem").filter({ hasText: "read:servicedesk-request" });
   await expect(jsmScopeItem.locator('[data-status-form="plain"]')).toHaveCount(1);
 
-  // Overlapping approved and implemented statuses -> overlap notice (never "Set test settings") linking to settings, plus plain Not available fallback.
+  // Overlapping approved and implemented statuses with empty catalog (fallback) -> overlap notice and Tests row never read as "not set", plus plain Not available fallback.
   state = passedConnection({
     siteUrl: null,
     cloudId: null,
@@ -718,6 +739,8 @@ test("surfaces load error retry, token failure, missing scope, unreadable listin
       approvedStatuses: ["Approved", "Done"],
       implementedStatuses: ["done"],
       lookbackDays: 30,
+      emergencyLabel: null,
+      retrospectiveApprovalDays: null,
     },
     latestRun: {
       ...passedConnection().latestRun!,
@@ -727,7 +750,7 @@ test("surfaces load error retry, token failure, missing scope, unreadable listin
         ...passedConnection().latestRun!.assessment,
         outcome: "insufficient_evidence",
         coverage: "partial",
-        coverageReasons: ["setting_not_set"],
+        coverageReasons: ["overlapping_settings"],
         missingParameters: [],
         sampledTickets: 0,
         approved: 0,
@@ -736,13 +759,157 @@ test("surfaces load error retry, token failure, missing scope, unreadable listin
     },
   });
   await page.reload();
+  await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
+  await expect(testsTable).toContainText("Approved statuses and Implemented statuses overlap");
+  await expect(testsTable).not.toContainText(/not set/i);
   await expect(pageMainStatuses(page).first()).toContainText(/overlap/i);
   await expect(pageMainStatuses(page).first()).toContainText("Done");
   await expect(pageMainStatuses(page).first()).not.toContainText("Set test settings");
   await expect(page.getByRole("link", { name: "the test's Settings page" })).toHaveAttribute("href", SETTINGS_HREF);
   await expect(ticketsRegion).toContainText(/overlap/i);
+  await expect(ticketsRegion).not.toContainText(/are not set/i);
   await expect(connectionFacts).toContainText("Not available");
   await expect(connectionFacts.getByRole("button", { name: "Copy cloud ID" })).toHaveCount(0);
+});
+
+test("shows overlapping approved and implemented statuses as overlapping rather than unset on the Jira tests row", async ({ page }) => {
+  await mockSession(page, operator);
+
+  const overlapCatalogEntry = (
+    coverageReasons: string[],
+    opts: { unsetSettings?: string[]; overlappingSettings?: string[] },
+  ) => [{
+    ruleId: RULE_ID,
+    title: RULE_TITLE,
+    provider: "jira",
+    version: `${RULE_ID}@1`,
+    permissions: defaultScopes.map((item) => item.scope),
+    resourceScope: "Implemented change and access tickets in configured Jira Cloud projects.",
+    cadence: { kind: "scheduled", intervalHours: 24 },
+    requirements: [],
+    howToFix: "Choose disjoint approved and implemented statuses.",
+    versions: [{ version: `${RULE_ID}@1`, checks: "-", passesWhen: "-", failsWhen: "-", insufficientWhen: "-" }],
+    connectorHealth: "verified",
+    state: "run",
+    scopes: [{
+      targetId: CLOUD_ID,
+      targetName: "Jira Cloud (northwind.atlassian.net)",
+      result: "insufficient_evidence",
+      ruleVersion: `${RULE_ID}@1`,
+      versionKnown: true,
+      coverage: "partial",
+      coverageReasons,
+      ...(opts.unsetSettings ? { unsetSettings: opts.unsetSettings } : {}),
+      ...(opts.overlappingSettings ? { overlappingSettings: opts.overlappingSettings } : {}),
+      checkedAt: "2026-12-08T09:00:00Z",
+      checkId: "chk-jira-overlap",
+      runReason: null,
+      lastCompleteRunAt: null,
+    }],
+  }];
+
+  let catalogEntries = overlapCatalogEntry(["overlapping_settings"], {
+    overlappingSettings: ["Approved statuses", "Implemented statuses"],
+  });
+  let state = passedConnection({
+    health: "verified",
+    parameters: {
+      projectKeys: ["eng"],
+      issueTypes: ["story"],
+      approvedStatuses: ["Approved", "Done"],
+      implementedStatuses: ["Done"],
+      lookbackDays: 30,
+      emergencyLabel: null,
+      retrospectiveApprovalDays: null,
+    },
+    latestRun: {
+      ...passedConnection().latestRun!,
+      checkId: "chk-jira-overlap",
+      outcome: "insufficient_evidence",
+      failure: null,
+      assessment: {
+        ...passedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["overlapping_settings"],
+        missingParameters: [],
+        sampledTickets: 0,
+        approved: 0,
+        tickets: [],
+      },
+    },
+  });
+
+  await page.route(catalogPath, (route) => route.fulfill({
+    json: { access: operator, entries: catalogEntries, unknown: [] },
+  }));
+  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
+
+  await page.goto("/jira");
+  const testsTable = page.getByRole("table", { name: "Jira Cloud tests" });
+  const ticketsRegion = page.getByRole("region", { name: "Sampled tickets" });
+  await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
+  await expect(testsTable).toContainText("Approved statuses and Implemented statuses overlap");
+  await expect(testsTable).not.toContainText(/not set/i);
+  await expect(pageMainStatuses(page).first()).toContainText(/overlap/i);
+  await expect(pageMainStatuses(page).first()).toContainText("Done");
+  await expect(pageMainStatuses(page).first()).not.toContainText("Set test settings");
+  await expect(ticketsRegion).toContainText(/overlap/i);
+  await expectAccessible(page);
+
+  // If the operator makes the settings disjoint before re-running, the latest run still reads as overlapping rather than unset.
+  state = {
+    ...state,
+    parameters: {
+      ...state.parameters,
+      approvedStatuses: ["Approved"],
+      implementedStatuses: ["Done"],
+    },
+  };
+  await page.reload();
+  await expect(testsTable).toContainText("Approved statuses and Implemented statuses overlap");
+  await expect(testsTable).not.toContainText(/not set/i);
+  await expect(pageMainStatuses(page).first()).toContainText(/overlapped/i);
+  await expect(pageMainStatuses(page).first()).not.toContainText("Set test settings");
+  await expect(ticketsRegion).toContainText(/overlapped/i);
+
+  // When one setting is unset and statuses also overlap, both reasons stay distinct on the Tests row.
+  catalogEntries = overlapCatalogEntry(["setting_not_set", "overlapping_settings"], {
+    unsetSettings: ["Jira project keys"],
+    overlappingSettings: ["Approved statuses", "Implemented statuses"],
+  });
+  state = passedConnection({
+    health: "configured",
+    parameters: {
+      projectKeys: null,
+      issueTypes: ["story"],
+      approvedStatuses: ["Approved", "Done"],
+      implementedStatuses: ["Done"],
+      lookbackDays: 30,
+      emergencyLabel: null,
+      retrospectiveApprovalDays: null,
+    },
+    latestRun: {
+      ...passedConnection().latestRun!,
+      checkId: "chk-jira-overlap",
+      outcome: "insufficient_evidence",
+      failure: null,
+      assessment: {
+        ...passedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set", "overlapping_settings"],
+        missingParameters: ["project_keys"],
+        sampledTickets: 0,
+        approved: 0,
+        tickets: [],
+      },
+    },
+  });
+  await page.reload();
+  await expect(testsTable).toContainText("Jira project keys is not set");
+  await expect(testsTable).toContainText("Approved statuses and Implemented statuses overlap");
+  await expect(testsTable).not.toContainText("Approved statuses and Implemented statuses are not set");
 });
 
 test("starts a manual run and handles 409 conflict, 404, and 500 errors", async ({ page }) => {
