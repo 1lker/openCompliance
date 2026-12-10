@@ -615,6 +615,18 @@ test.describe("shared web helpers structural and contract guards", () => {
     ]);
   });
 
+  test("page and SplitView scroll restoration share one settle time, time bound and user-scroll rule", () => {
+    const sourceFiles = getSourceFiles();
+    assertScanCoverage(sourceFiles);
+
+    // The shared names, and the names the two local copies had before they were merged.
+    const scrollRestoreNames = new Set([
+      "SCROLL_RESTORE_SETTLE_MS", "SCROLL_RESTORE_TIMEOUT_MS", "SCROLL_EPSILON_PX", "USER_SCROLL_KEYS",
+      "RESTORE_SETTLE_MS", "RESTORE_TIMEOUT_MS", "SHRUNK_SETTLE_MS",
+    ]);
+    expect(filesDefiningName(sourceFiles, scrollRestoreNames)).toEqual(["src/ui/scrollRestore.ts"]);
+  });
+
   test("zero AbortSignal.timeout(...) literals or inline request-ID generators remain outside shared helpers", () => {
     const sourceFiles = getSourceFiles();
     assertScanCoverage(sourceFiles);
