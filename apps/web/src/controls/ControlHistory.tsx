@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -18,6 +17,7 @@ import {
   Facts,
   InlineRow,
   MachineText,
+  PageFailure,
   Region,
   TightStack,
 } from "../ui/layout";
@@ -419,11 +419,10 @@ export default function ControlHistory({
         <RegionSkeleton label="Loading revision history" rows={2} />
       )}
       {state.kind === "error" && (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load revision history."
-          endContent={<Button label="Retry" variant="secondary" onClick={retry} />}
+          onRetry={retry}
         />
       )}
       {state.kind === "ready" && (
@@ -448,11 +447,10 @@ export default function ControlHistory({
             </DividerRows>
           )}
           {paging === "error" && (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind="load"
               title="Could not load older revisions."
-              endContent={<Button label="Retry" variant="secondary" onClick={() => void loadOlder()} />}
+              onRetry={() => void loadOlder()}
             />
           )}
           {state.nextBefore && paging !== "error" && (

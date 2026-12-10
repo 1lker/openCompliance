@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -15,6 +14,7 @@ import {
   InlineFact,
   InlineFacts,
   ItemLines,
+  PageFailure,
   Region,
   RegisterTable,
   TightStack,
@@ -345,11 +345,10 @@ export default function ClausesSection({
         {objectivesQuery.isLoading && !objectivesQuery.data ? (
           <RegionSkeleton label="Loading ISMS objectives" rows={3} />
         ) : objectivesQuery.isError && !objectivesQuery.data ? (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title="Could not load ISMS objectives"
-            endContent={<Button label="Retry" variant="secondary" onClick={() => void objectivesQuery.refetch()} />}
+            onRetry={() => void objectivesQuery.refetch()}
           />
         ) : (
           <RegisterTable<IsmsObjective>

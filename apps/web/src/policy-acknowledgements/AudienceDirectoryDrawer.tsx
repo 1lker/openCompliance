@@ -1,5 +1,4 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
@@ -28,6 +27,7 @@ import {
   FilterBar,
   InlineFacts,
   ItemLines,
+  PageFailure,
   Rows,
   TightStack,
   TokenList,
@@ -873,20 +873,13 @@ export default function AudienceDirectoryDrawer({
           {tab === "groups" && (
             <ContentStack>
               {groupsError && (
-                <Banner
-                  status="error"
-                  role="alert"
+                <PageFailure
+                  kind="load"
                   title={groupsError}
-                  endContent={
-                    <Button
-                      label="Retry"
-                      variant="secondary"
-                      onClick={() => {
-                        const last = lastGroupsRequestRef.current;
-                        loadGroupsPage(last.before, last.targetPage, last.nextCursors);
-                      }}
-                    />
-                  }
+                  onRetry={() => {
+                    const last = lastGroupsRequestRef.current;
+                    loadGroupsPage(last.before, last.targetPage, last.nextCursors);
+                  }}
                 />
               )}
 
@@ -1026,20 +1019,13 @@ export default function AudienceDirectoryDrawer({
                 />
               </FilterBar>
               {peopleError && (
-                <Banner
-                  status="error"
-                  role="alert"
+                <PageFailure
+                  kind="load"
                   title={peopleError}
-                  endContent={
-                    <Button
-                      label="Retry"
-                      variant="secondary"
-                      onClick={() => {
-                        const last = lastPeopleRequestRef.current;
-                        loadPeoplePage(last.query, last.before, last.targetPage, last.nextCursors);
-                      }}
-                    />
-                  }
+                  onRetry={() => {
+                    const last = lastPeopleRequestRef.current;
+                    loadPeoplePage(last.query, last.before, last.targetPage, last.nextCursors);
+                  }}
                 />
               )}
               {peopleLoading && !peopleHasLoaded && !peopleError && (
@@ -1137,20 +1123,13 @@ export default function AudienceDirectoryDrawer({
           {tab === "exclusions" && (
             <ContentStack>
               {exclusionsError && (
-                <Banner
-                  status="error"
-                  role="alert"
+                <PageFailure
+                  kind="load"
                   title={exclusionsError}
-                  endContent={
-                    <Button
-                      label="Retry"
-                      variant="secondary"
-                      onClick={() => {
-                        const last = lastExclusionsRequestRef.current;
-                        loadExclusionsPage(last.before, last.targetPage, last.nextCursors);
-                      }}
-                    />
-                  }
+                  onRetry={() => {
+                    const last = lastExclusionsRequestRef.current;
+                    loadExclusionsPage(last.before, last.targetPage, last.nextCursors);
+                  }}
                 />
               )}
 
@@ -1307,13 +1286,10 @@ export default function AudienceDirectoryDrawer({
               isDisabled={dialogSubmitting}
             />
             {dialogPeoplePicker.error && (
-              <Banner
-                status="error"
-                role="alert"
+              <PageFailure
+                kind="load"
                 title={dialogPeoplePicker.error}
-                endContent={
-                  <Button type="button" label="Retry" variant="secondary" onClick={dialogPeoplePicker.retry} />
-                }
+                onRetry={dialogPeoplePicker.retry}
               />
             )}
             {dialogPeoplePicker.hasMore && (
@@ -1380,13 +1356,10 @@ export default function AudienceDirectoryDrawer({
                 isDisabled={dialogSubmitting}
               />
               {dialogPeoplePicker.error && (
-                <Banner
-                  status="error"
-                  role="alert"
+                <PageFailure
+                  kind="load"
                   title={dialogPeoplePicker.error}
-                  endContent={
-                    <Button type="button" label="Retry" variant="secondary" onClick={dialogPeoplePicker.retry} />
-                  }
+                  onRetry={dialogPeoplePicker.retry}
                 />
               )}
               {dialogPeoplePicker.hasMore && (
@@ -1553,13 +1526,10 @@ export default function AudienceDirectoryDrawer({
               isDisabled={dialogSubmitting}
             />
             {dialogPeoplePicker.error && (
-              <Banner
-                status="error"
-                role="alert"
+              <PageFailure
+                kind="load"
                 title={dialogPeoplePicker.error}
-                endContent={
-                  <Button type="button" label="Retry" variant="secondary" onClick={dialogPeoplePicker.retry} />
-                }
+                onRetry={dialogPeoplePicker.retry}
               />
             )}
             {dialogPeoplePicker.hasMore && (

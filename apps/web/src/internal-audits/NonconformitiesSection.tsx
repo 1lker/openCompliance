@@ -21,6 +21,7 @@ import {
   InlineFacts,
   InlineRow,
   ItemLines,
+  PageFailure,
   RegisterTable,
   TightStack,
 } from "../ui/layout";
@@ -123,12 +124,11 @@ function NonconformityPeek({
       {detailQuery.isLoading && !detail ? (
         <PeekSkeleton label="Loading corrective action" />
       ) : detailQuery.isError && !detail ? (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load corrective action"
           description="It may not exist or may not be shared with you."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
+          onRetry={() => void detailQuery.refetch()}
         />
       ) : detail && nc ? (
         <>
@@ -408,12 +408,12 @@ export default function NonconformitiesSection({
       ) : (
         <>
           {list.status === "error" && (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind={list.loaded ? "refresh" : "load"}
+              announcement="alert"
               title="Corrective actions could not be loaded"
               description={list.loaded ? "Showing the last loaded list." : undefined}
-              endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
+              onRetry={list.retry}
             />
           )}
 

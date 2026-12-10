@@ -6,7 +6,6 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import type { Ref } from "react";
 import { CoveredBy } from "../check-exceptions/ExceptionCoverage";
@@ -19,8 +18,9 @@ import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, InlineFacts, InlineRow, MachineText, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, InlineRow, MachineText, PageFailure, Rows, TightStack } from "../ui/layout";
 import { personName, personStatus } from "../ui/Person";
+import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
@@ -177,16 +177,15 @@ export function PinnedEvidencePanel({
   }
 
   if (loading) {
-    return <Spinner label="Loading pinned evidence" />;
+    return <PeekSkeleton label="Loading pinned evidence" />;
   }
 
   if (error) {
     return (
-      <Banner
-        status="error"
-        role="alert"
+      <PageFailure
+        kind="load"
         title={error}
-        endContent={<Button label="Retry" onClick={onRetry} />}
+        onRetry={onRetry}
       />
     );
   }

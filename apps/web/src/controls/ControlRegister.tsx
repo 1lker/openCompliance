@@ -20,7 +20,6 @@ import { setupChecklistKeys } from "../home/setupChecklist";
 import { myWorkKeys } from "../my-work/queries";
 import { MemberPerson } from "../people/useMemberPeople";
 import { useIsNarrow } from "../ui/breakpoints";
-import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
@@ -29,6 +28,7 @@ import {
   InlineRow,
   ItemLines,
   Page,
+  PageFailure,
   RegisterTable,
   SelectionToolbarFrame,
   SelectionToolbarSlot,
@@ -423,7 +423,7 @@ export default function ControlRegister({
     return (
       <>
         <Page type="register">
-          <Banner status="error" role="alert" title="Could not load controls" endContent={<Button label="Retry" variant="secondary" onClick={retry} />} />
+          <PageFailure kind="load" title="Could not load controls" onRetry={retry} />
         </Page>
         {formDrawer}
       </>
@@ -623,12 +623,12 @@ export default function ControlRegister({
   ) : undefined;
 
   const staleBanner = staleSince ? (
-    <Banner
-      status="warning"
-      role="status"
+    <PageFailure
+      kind="refresh"
       title="The list could not be refreshed"
-      description={<>Showing results loaded at <DateText value={staleSince} withTime />.</>}
-      endContent={<Button label="Retry" variant="secondary" isLoading={relisting} onClick={retryRelist} />}
+      loadedAt={staleSince}
+      isRetrying={relisting}
+      onRetry={retryRelist}
     />
   ) : undefined;
 

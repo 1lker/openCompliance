@@ -17,6 +17,7 @@ import {
   Facts,
   InlineFacts,
   InlineRow,
+  PageFailure,
   Region,
   Rows,
   RowWithAction,
@@ -194,17 +195,10 @@ export default function ControlEvidence({
         <RegionSkeleton label="Loading linked evidence" rows={2} />
       )}
       {vm.listError && (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load linked evidence."
-          endContent={(
-            <Button
-              label="Retry"
-              variant="secondary"
-              onClick={() => void vm.loadLinks()}
-            />
-          )}
+          onRetry={() => void vm.loadLinks()}
         />
       )}
       {vm.page?.links.length ? (

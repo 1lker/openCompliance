@@ -1,5 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -11,7 +9,7 @@ import type { ApiError } from "../shared/apiError";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
-import { Facts } from "../ui/layout";
+import { Facts, PageFailure } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { severities, type DueDateDefaults, type RemediationTask, type Severity } from "./transport";
@@ -156,9 +154,11 @@ export default function AssignTaskDrawer({
       ) : (
         <>
           {defaults.phase === "error" && (
-            <Banner status="error" role="alert" title="Could not load the default due dates."
-              endContent={<Button label="Retry" variant="secondary"
-                onClick={() => readDefaults(new AbortController().signal)} />} />
+            <PageFailure
+              kind="load"
+              title="Could not load the default due dates."
+              onRetry={() => readDefaults(new AbortController().signal)}
+            />
           )}
           <RadioList label="Severity" value={severity ?? ""} isRequired isDisabled={busy || !ready}
             description={copy.severityDescription}

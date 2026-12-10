@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -24,6 +23,7 @@ import {
   InlineFact,
   InlineFacts,
   ItemLines,
+  PageFailure,
   ProseMeasure,
   Region,
   RegisterTable,
@@ -486,11 +486,10 @@ export default function RisksSection({
         {methodQuery.isLoading && !methodQuery.data ? (
           <RegionSkeleton label="Loading risk assessment method" rows={2} />
         ) : methodQuery.isError && !methodQuery.data ? (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title="Could not load the risk assessment method"
-            endContent={<Button label="Retry" variant="secondary" onClick={() => void methodQuery.refetch()} />}
+            onRetry={() => void methodQuery.refetch()}
           />
         ) : !method ? (
           <EmptyState
@@ -547,11 +546,10 @@ export default function RisksSection({
         {snapshotsQuery.isLoading && !snapshotsQuery.data ? (
           <RegionSkeleton label="Loading frozen risk assessment snapshots" rows={3} />
         ) : snapshotsQuery.isError && !snapshotsQuery.data ? (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title="Could not load frozen risk assessment snapshots"
-            endContent={<Button label="Retry" variant="secondary" onClick={() => void snapshotsQuery.refetch()} />}
+            onRetry={() => void snapshotsQuery.refetch()}
           />
         ) : (
           <RegisterTable<RiskAssessmentSnapshotHeader>

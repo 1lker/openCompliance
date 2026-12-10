@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useActionToast } from "../ui/feedback";
 import { formatDateTime } from "../ui/format";
-import { ContentStack, DividerRows, InlineRow, Region, TightStack } from "../ui/layout";
+import { ContentStack, DividerRows, InlineRow, PageFailure, Region, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -174,8 +174,11 @@ export function FollowUpDraft({
       )}
 
       {load.kind === "failed" && (
-        <Banner status="error" role="alert" title="Could not load the follow-up request."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void retry()} />} />
+        <PageFailure
+          kind="load"
+          title="Could not load the follow-up request."
+          onRetry={() => void retry()}
+        />
       )}
 
       {generationFailed && failure && (

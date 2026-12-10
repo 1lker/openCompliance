@@ -11,7 +11,7 @@ import { listControls } from "../../controls/transport";
 import { classificationLabels, listDocuments } from "../../evidence-documents/transport";
 import { listScopeEntries, scopeKinds } from "../../program-scope/transport";
 import { listRisks } from "../../risk-register/transport";
-import { Actions, InlineRow, ItemLines, TightStack } from "../../ui/layout";
+import { Actions, InlineRow, ItemLines, PageFailure, TightStack } from "../../ui/layout";
 import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { MAX_LINKED_SELECTIONS } from "./formHelpers";
 
@@ -182,11 +182,10 @@ function LinkedRecordPicker({
             />
           )}
           {loadError && (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind="load"
               title={loadError}
-              endContent={(
+              action={(
                 <Button
                   type="button"
                   label="Retry"

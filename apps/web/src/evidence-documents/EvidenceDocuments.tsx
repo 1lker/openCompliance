@@ -1,7 +1,5 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -14,7 +12,7 @@ import { personInSentence } from "../program-scope/ScopeRecords";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Actions, ContentStack, FilterBar, Page, RegisterTable, TightStack } from "../ui/layout";
+import { Actions, ContentStack, FilterBar, Page, PageFailure, RegisterTable, TightStack } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { NotSetUp } from "../ui/NotSetUp";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -166,12 +164,12 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
     body = <PageSkeleton kind="register" label="Loading documents" rows={3} />;
   } else if (list.kind === "error") {
     body = (
-      <Banner
-        status="error"
-        role="alert"
-        title={<Heading level={2}>Could not load documents</Heading>}
+      <PageFailure
+        kind="load"
+        headingLevel={2}
+        title="Could not load documents"
         description="The documents could not be retrieved. Try again."
-        endContent={<Button label="Retry" variant="secondary" onClick={vm.reload} />}
+        onRetry={vm.reload}
       />
     );
   } else if (list.value.total === 0 && !filtered) {
@@ -236,12 +234,12 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   }
 
   const notice = !documentUnavailable && list.kind === "ready" && list.stale ? (
-    <Banner
-      status="warning"
-      role="status"
-      title={<Heading level={2}>Documents could not be refreshed</Heading>}
-      description={<>Showing results loaded at <DateText value={list.loadedAt} withTime />.</>}
-      endContent={<Button label="Retry" variant="secondary" onClick={vm.reload} />}
+    <PageFailure
+      kind="refresh"
+      headingLevel={2}
+      title="Documents could not be refreshed"
+      loadedAt={list.loadedAt || undefined}
+      onRetry={vm.reload}
     />
   ) : undefined;
 

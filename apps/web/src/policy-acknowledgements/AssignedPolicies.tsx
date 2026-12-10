@@ -10,7 +10,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineFacts, Page, Rows, TableRowButton, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, Page, PageFailure, Rows, TableRowButton, TightStack } from "../ui/layout";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -213,13 +213,12 @@ export default function AssignedPolicies({
   if (screen.kind === "error" || screen.kind === "unavailable") {
     return (
       <Page type="register">
-        <Banner
-          role="alert"
-          status="error"
+        <PageFailure
+          kind="load"
           title={
             screen.kind === "error" ? "Could not load assigned policies." : "Assigned policies are unavailable."
           }
-          endContent={<Button label="Retry" onClick={model.retry} />}
+          onRetry={model.retry}
         />
       </Page>
     );
@@ -278,12 +277,16 @@ export default function AssignedPolicies({
             />
           )}
           {model.paging === "error" && (
-            <Banner status="error" role="alert" title="Could not load older assignments." />
+            <PageFailure
+              kind="load"
+              title="Could not load older assignments."
+              onRetry={model.loadOlder}
+            />
           )}
-          {screen.page.nextBefore !== null && (
+          {screen.page.nextBefore !== null && model.paging !== "error" && (
             <Actions>
               <Button
-                label={model.paging === "error" ? "Retry" : "Load older assignments"}
+                label="Load older assignments"
                 variant="secondary"
                 isLoading={model.paging === "loading"}
                 onClick={model.loadOlder}
@@ -303,11 +306,10 @@ export default function AssignedPolicies({
         </Actions>
         {screen.kind === "opening" && <RegionSkeleton label="Loading assigned policy revision" />}
         {screen.kind === "reading-error" && (
-          <Banner
-            role="alert"
-            status="error"
+          <PageFailure
+            kind="load"
             title="Could not load the assigned revision."
-            endContent={<Button label="Retry" onClick={model.retryDetail} />}
+            onRetry={model.retryDetail}
           />
         )}
         {screen.kind === "detail" && (

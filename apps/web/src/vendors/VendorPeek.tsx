@@ -1,11 +1,10 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import type { MouseEvent } from "react";
-import { ContentStack, Facts, NavigationRoot, Rows } from "../ui/layout";
+import { ContentStack, Facts, NavigationRoot, PageFailure, Rows } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
@@ -104,11 +103,10 @@ export function VendorPeek({
           description="It may not exist, or it may not be shared with you."
         />
       ) : !vendor && state.status === "failed" ? (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="The vendor could not be loaded."
-          endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />}
+          onRetry={onRetry}
         />
       ) : !vendor ? (
         <PeekSkeleton label="Loading vendor" />
@@ -117,11 +115,11 @@ export function VendorPeek({
           <PeekBlock>
             <ContentStack>
               {state.status === "failed" && (
-                <Banner
-                  status="error"
-                  role="alert"
+                <PageFailure
+                  kind="refresh"
+                  announcement="alert"
                   title="The vendor details could not be loaded."
-                  endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />}
+                  onRetry={onRetry}
                 />
               )}
               <VendorStatusText status={vendor.status} />

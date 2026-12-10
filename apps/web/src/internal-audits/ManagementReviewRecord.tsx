@@ -23,6 +23,7 @@ import {
   InlineFacts,
   InlineRow,
   Page,
+  PageFailure,
   Rows,
   TightStack,
 } from "../ui/layout";
@@ -116,12 +117,12 @@ function ManagementReviewHistory({
       ) : (
         <ContentStack>
           {revisions.status === "error" && (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind={revisions.loaded ? "refresh" : "load"}
+              announcement="alert"
               title="Could not load revision history"
               description={revisions.loaded ? "Showing loaded revisions." : undefined}
-              endContent={<Button label="Retry" variant="secondary" onClick={revisions.retry} />}
+              onRetry={revisions.retry}
             />
           )}
           {(!revisions.loaded && revisions.busy) || (revisions.isDraining && revisions.revisions.length === 0) ? (
@@ -355,11 +356,10 @@ export default function ManagementReviewRecord({
         <ContentStack>
           {crumbs}
           {detailQuery.isError ? (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind="load"
               title="Could not load management review"
-              endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
+              onRetry={() => void detailQuery.refetch()}
             />
           ) : (
             <PageSkeleton kind="record" label="Loading management review" />
@@ -393,13 +393,12 @@ export default function ManagementReviewRecord({
       />
     ) : null,
     detailQuery.isError ? (
-      <Banner
+      <PageFailure
         key="refresh"
-        status="warning"
-        role="status"
+        kind="refresh"
         title="Management review could not be refreshed"
         description="Showing the last loaded revision."
-        endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
+        onRetry={() => void detailQuery.refetch()}
       />
     ) : null,
   ].filter(Boolean);

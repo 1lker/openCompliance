@@ -37,6 +37,7 @@ import {
   InlineRow,
   ItemLines,
   MachineText,
+  PageFailure,
   Region,
   RegisterTable,
   TightStack,
@@ -1553,11 +1554,10 @@ export default function PolicyAcknowledgements({
         )}
 
         {overviewStatus === "error" && (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title="Could not load policy distribution rounds."
-            endContent={<Button label="Retry" variant="secondary" onClick={loadOverview} />}
+            onRetry={loadOverview}
           />
         )}
 
@@ -1752,13 +1752,10 @@ export default function PolicyAcknowledgements({
             )}
 
             {!isLegacyView && roundStatus === "error" && selectedRoundId && (
-              <Banner
-                status="error"
-                role="alert"
+              <PageFailure
+                kind="load"
                 title="Could not load recipients for this round."
-                endContent={
-                  <Button label="Retry" variant="secondary" onClick={() => loadRound(selectedRoundId)} />
-                }
+                onRetry={() => loadRound(selectedRoundId)}
               />
             )}
 
@@ -1818,11 +1815,10 @@ export default function PolicyAcknowledgements({
               <RegionSkeleton label="Loading legacy assignments" rows={3} />
             )}
             {isLegacyView && legacyStatus === "error" && (
-              <Banner
-                status="error"
-                role="alert"
+              <PageFailure
+                kind="load"
                 title="Could not load legacy assignments."
-                endContent={<Button label="Retry" variant="secondary" onClick={() => loadLegacy(null)} />}
+                onRetry={() => loadLegacy(null)}
               />
             )}
             {isLegacyView && legacyStatus === "ready" && (
@@ -2010,13 +2006,10 @@ export default function PolicyAcknowledgements({
                 isDisabled={addBusy}
               />
               {addPeoplePicker.error && (
-                <Banner
-                  status="error"
-                  role="alert"
+                <PageFailure
+                  kind="load"
                   title={addPeoplePicker.error}
-                  endContent={
-                    <Button type="button" label="Retry" variant="secondary" onClick={addPeoplePicker.retry} />
-                  }
+                  onRetry={addPeoplePicker.retry}
                 />
               )}
               {addPeoplePicker.hasMore && (

@@ -1,6 +1,4 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { useCallback, useId, useLayoutEffect, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -8,7 +6,7 @@ import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { apiErrorCode, type ApiError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { useActionToast } from "../ui/feedback";
-import { Page, TabPanel } from "../ui/layout";
+import { Page, PageFailure, TabPanel } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ReasonDialog } from "../ui/overlay/Dialogs";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -227,12 +225,12 @@ export default function EvidenceRetentionPage({
         title="Evidence retention"
         description={EVIDENCE_RETENTION_DESCRIPTION}
       >
-        <Banner
-          status="warning"
-          role="alert"
-          title={<Heading level={2}>Evidence retention unavailable</Heading>}
+        <PageFailure
+          kind="denied"
+          headingLevel={2}
+          title="Evidence retention unavailable"
           description="Could not confirm access to evidence retention in this workspace."
-          endContent={onAccessChange
+          action={onAccessChange
             ? <Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />
             : undefined}
         />
@@ -327,12 +325,13 @@ export default function EvidenceRetentionPage({
   );
 
   const notice = overviewQuery.isError ? (
-    <Banner
-      status="error"
-      role="alert"
-      title={<Heading level={2}>Could not load evidence retention</Heading>}
+    <PageFailure
+      kind={overview ? "refresh" : "load"}
+      announcement="alert"
+      headingLevel={2}
+      title="Could not load evidence retention"
       description={overview ? "Showing the last loaded retention summary." : "Try loading evidence retention again."}
-      endContent={<Button label="Retry" variant="secondary" onClick={() => void overviewQuery.refetch()} />}
+      onRetry={() => void overviewQuery.refetch()}
     />
   ) : undefined;
 

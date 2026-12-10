@@ -3,7 +3,6 @@ import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useState } from "react";
@@ -13,6 +12,7 @@ import { DateField } from "../ui/DateField";
 import { formatDate } from "../ui/format";
 import { ContentStack, Rows } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { ScopeDay } from "./ScopeStatus";
 import { isScopeDay, type ScopeOpenWork, type ScopeRegisterEntry } from "./transport";
 
@@ -83,7 +83,7 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
       </FormLayout>
       <ContentStack as="section" aria-labelledby="retire-scope-open-work-heading">
         <Heading level={3} id="retire-scope-open-work-heading">Open evidence requests on assigned controls</Heading>
-        {openWork === "loading" && <Spinner label="Loading open evidence requests" />}
+        {openWork === "loading" && <RegionSkeleton label="Loading open evidence requests" rows={2} />}
         {openWork === "error" && <Text color="secondary">Open evidence requests are not available right now.</Text>}
         {typeof openWork === "object" && (openWork.total === 0
           ? <Text color="secondary">None. Nothing else needs closing.</Text>

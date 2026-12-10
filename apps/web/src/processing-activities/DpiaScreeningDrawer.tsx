@@ -1,5 +1,4 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -11,7 +10,7 @@ import type { WorkspaceAccess } from "../api";
 import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack } from "../ui/layout";
+import { ContentStack, PageFailure } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DpiaApproverPicker, type DpiaApproverEligibility } from "./ProcessingActivityLinksPicker";
@@ -345,20 +344,12 @@ export function DpiaScreeningDrawer({
             description="It may not exist in this workspace or may have been removed from view."
           />
         ) : detailQuery.isError ? (
-          <Banner
-            status="error"
-            role="alert"
-            collapsible={false}
+          <PageFailure
+            kind="load"
             title="Could not load the current DPIA screening."
             description="Try again before updating the DPIA screening."
-            endContent={(
-              <Button
-                label="Retry"
-                variant="secondary"
-                isLoading={detailQuery.isFetching}
-                onClick={detailQuery.refetch}
-              />
-            )}
+            isRetrying={detailQuery.isFetching}
+            onRetry={detailQuery.refetch}
           />
         ) : (
           <RegionSkeleton label="Loading DPIA screening" rows={4} />
@@ -366,20 +357,13 @@ export function DpiaScreeningDrawer({
       ) : (
         <>
           {needsDetail && detailQuery.isError && (
-            <Banner
-              status="error"
-              role="alert"
-              collapsible={false}
+            <PageFailure
+              kind="refresh"
+              announcement="alert"
               title="Could not refresh the current DPIA screening."
               description="Showing the last loaded screening."
-              endContent={(
-                <Button
-                  label="Retry"
-                  variant="secondary"
-                  isLoading={detailQuery.isFetching}
-                  onClick={detailQuery.refetch}
-                />
-              )}
+              isRetrying={detailQuery.isFetching}
+              onRetry={detailQuery.refetch}
             />
           )}
 

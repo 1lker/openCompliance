@@ -1,7 +1,5 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -13,7 +11,7 @@ import { listDocuments, loadDocument, type EvidenceDocument } from "../../eviden
 import { workspaceHref } from "../../routes/paths";
 import { fieldStatus, useServerError, type FieldProblem } from "../../ui/feedback";
 import { formatDate } from "../../ui/format";
-import { Actions } from "../../ui/layout";
+import { Actions, PageFailure } from "../../ui/layout";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { reachesSection } from "../../workspace-session/capabilities";
@@ -210,10 +208,11 @@ export default function PublishDocumentDrawer({
       onSubmit={submit}
     >
       {!canReadDocuments ? (
-        <Banner
-          status="warning"
-          role="status"
-          title={<Heading level={3}>Evidence documents cannot be listed</Heading>}
+        <PageFailure
+          kind="denied"
+          headingLevel={3}
+          announcement="status"
+          title="Evidence documents cannot be listed"
           description="Reading Evidence documents requires contribution access. Ask a workspace administrator to update your presets."
         />
       ) : (
@@ -229,11 +228,11 @@ export default function PublishDocumentDrawer({
           {documentsQuery.isPending ? (
             <RegionSkeleton label="Loading evidence documents" rows={2} />
           ) : documentsQuery.isError && documents.length === 0 ? (
-            <Banner
-              status="error"
-              role="alert"
-              title={<Heading level={3}>Could not load Evidence documents</Heading>}
-              endContent={<Button label="Retry" variant="secondary" onClick={() => void documentsQuery.refetch()} />}
+            <PageFailure
+              kind="load"
+              headingLevel={3}
+              title="Could not load Evidence documents"
+              onRetry={() => void documentsQuery.refetch()}
             />
           ) : noDocumentsInWorkspace ? (
             <EmptyState
@@ -271,11 +270,11 @@ export default function PublishDocumentDrawer({
               )}
               {chosen && (
                 versionsQuery.isError && versions.length === 0 ? (
-                  <Banner
-                    status="error"
-                    role="alert"
-                    title={<Heading level={3}>Could not load document versions</Heading>}
-                    endContent={<Button label="Retry" variant="secondary" onClick={() => void versionsQuery.refetch()} />}
+                  <PageFailure
+                    kind="load"
+                    headingLevel={3}
+                    title="Could not load document versions"
+                    onRetry={() => void versionsQuery.refetch()}
                   />
                 ) : (
                   <>

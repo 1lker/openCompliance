@@ -24,6 +24,7 @@ import {
   InlineFacts,
   InlineRow,
   Page,
+  PageFailure,
   Rows,
   TightStack,
 } from "../ui/layout";
@@ -106,12 +107,12 @@ function NonconformityHistory({
       ) : (
         <ContentStack>
           {revisions.status === "error" && (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind={revisions.loaded ? "refresh" : "load"}
+              announcement="alert"
               title="Could not load revision history"
               description={revisions.loaded ? "Showing loaded revisions." : undefined}
-              endContent={<Button label="Retry" variant="secondary" onClick={revisions.retry} />}
+              onRetry={revisions.retry}
             />
           )}
           {(!revisions.loaded && revisions.busy) || (revisions.isDraining && revisions.revisions.length === 0) ? (
@@ -244,11 +245,10 @@ export default function NonconformityRecord({
         <ContentStack>
           {crumbs}
           {detailQuery.isError ? (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind="load"
               title="Could not load corrective action"
-              endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
+              onRetry={() => void detailQuery.refetch()}
             />
           ) : (
             <PageSkeleton kind="record" label="Loading corrective action" />
@@ -276,13 +276,12 @@ export default function NonconformityRecord({
       </InlineRow>
     ) : null,
     detailQuery.isError ? (
-      <Banner
+      <PageFailure
         key="refresh"
-        status="warning"
-        role="status"
+        kind="refresh"
         title="Corrective action could not be refreshed"
         description="Showing the last loaded revision."
-        endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
+        onRetry={() => void detailQuery.refetch()}
       />
     ) : null,
   ].filter(Boolean);

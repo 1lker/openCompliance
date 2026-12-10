@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -8,7 +7,7 @@ import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, ItemLines, Rows } from "../ui/layout";
+import { ContentStack, Facts, ItemLines, PageFailure, Rows } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
@@ -156,11 +155,10 @@ export function ChangeRecordPeek({
       ) : !record && loading ? (
         <PeekSkeleton label="Loading change record" />
       ) : !record && error ? (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load this change record."
-          endContent={<Button label="Retry" variant="secondary" onClick={retry} />}
+          onRetry={retry}
         />
       ) : record && (
         <>
@@ -171,12 +169,11 @@ export function ChangeRecordPeek({
             />
 
             {error && (
-              <Banner
-                status="warning"
-                role="status"
+              <PageFailure
+                kind="refresh"
                 title="Could not refresh full record details."
                 description="Showing the summary from the register."
-                endContent={<Button label="Retry" variant="secondary" onClick={retry} />}
+                onRetry={retry}
               />
             )}
 

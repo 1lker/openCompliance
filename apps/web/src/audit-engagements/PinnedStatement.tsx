@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useRef, useState } from "react";
@@ -8,7 +7,7 @@ import type { Statement } from "../applicability-statements/transport";
 import { useStatementControls } from "../applicability-statements/useStatementControls";
 import { ScopePageActions, ScopeRecordTime } from "../program-scope/ScopeRecords";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
-import { ContentStack, TightStack } from "../ui/layout";
+import { ContentStack, PageFailure, TightStack } from "../ui/layout";
 import { Region } from "../ui/Region";
 import { readAuditStatement } from "./transport";
 
@@ -41,8 +40,12 @@ function StatementReader({ access, engagementId, statement, onAuthFailure, onEng
 
   if (controls.status === "unavailable") {
     return (
-      <Banner status="warning" role="alert" title="Pinned statement unavailable"
-        endContent={<Button label="Retry" variant="secondary" onClick={retry} />} />
+      <PageFailure
+        kind="refresh"
+        announcement="alert"
+        title="Pinned statement unavailable"
+        onRetry={retry}
+      />
     );
   }
   return (

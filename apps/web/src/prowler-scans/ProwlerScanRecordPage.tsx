@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -12,7 +11,7 @@ import { prowlerScanRecordHref } from "../routes/paths";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
-import { ContentStack, Facts, MachineText, Page, TightStack } from "../ui/layout";
+import { ContentStack, Facts, MachineText, Page, PageFailure, TightStack } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -273,12 +272,12 @@ export function ProwlerScanRecordPage({
       <Page type="record" hideHeader id="prowler-scan-record">
         <ContentStack>
           {breadcrumbs}
-          <Banner
-            status="error"
-            role="alert"
-            title={<Heading level={2}>Sign-in required</Heading>}
+          <PageFailure
+            kind="load"
+            headingLevel={2}
+            title="Sign-in required"
             description="Your session could not be verified for this Prowler scan."
-            endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+            action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
           />
         </ContentStack>
       </Page>
@@ -290,10 +289,10 @@ export function ProwlerScanRecordPage({
       <Page type="record" hideHeader id="prowler-scan-record">
         <ContentStack>
           {breadcrumbs}
-          <Banner
-            status="warning"
-            role="alert"
-            title={<Heading level={2}>Prowler scan unavailable</Heading>}
+          <PageFailure
+            kind="denied"
+            headingLevel={2}
+            title="Prowler scan unavailable"
             description="Your workspace role is not permitted to view imported Prowler scans."
           />
         </ContentStack>
@@ -333,12 +332,13 @@ export function ProwlerScanRecordPage({
       <Page type="record" hideHeader id="prowler-scan-record">
         <ContentStack>
           {breadcrumbs}
-          <Banner
-            status={record.state.kind === "conflict" ? "warning" : "error"}
-            role="alert"
-            title={<Heading level={2}>Could not load Prowler scan</Heading>}
+          <PageFailure
+            kind={record.state.kind === "conflict" ? "refresh" : "load"}
+            headingLevel={2}
+            announcement="alert"
+            title="Could not load Prowler scan"
             description={record.state.message}
-            endContent={<Button label="Retry" variant="secondary" onClick={record.retry} />}
+            onRetry={record.retry}
           />
         </ContentStack>
       </Page>
@@ -363,16 +363,16 @@ export function ProwlerScanRecordPage({
   const description = `Imported AWS JSON-OCSF scan for account ${scan.accountId}, covering expected scope, findings, framework suggestions, and the stored source report.`;
 
   const notice = record.refreshError ? (
-    <Banner
-      status="warning"
-      role="alert"
+    <PageFailure
+      kind="refresh"
+      announcement="alert"
       title="Could not refresh this Prowler scan"
       description={
         record.refreshError.kind === "conflict" || record.refreshError.kind === "error"
           ? record.refreshError.message
           : "The previously loaded scan record remains visible."
       }
-      endContent={<Button label="Retry" variant="secondary" onClick={record.retry} />}
+      onRetry={record.retry}
     />
   ) : !scan.isLatestByObservationTime && scan.supersededByScanId ? (
     <Banner

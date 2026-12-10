@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
@@ -12,7 +11,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { clearToasts } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { Actions, Facts, InlineFacts, Rows, TightStack } from "../ui/layout";
+import { Actions, Facts, InlineFacts, PageFailure, Rows, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
@@ -211,17 +210,10 @@ export default function PolicyInspectDrawer({
       )}
 
       {load.status === "error" && load.key === requestKey && (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title={load.message}
-          endContent={
-            <Button
-              label="Retry"
-              variant="secondary"
-              onClick={() => setAttempt((value) => value + 1)}
-            />
-          }
+          onRetry={() => setAttempt((value) => value + 1)}
         />
       )}
 

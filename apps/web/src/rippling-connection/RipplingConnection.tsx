@@ -29,6 +29,7 @@ import {
   InlineRow,
   MachineText,
   Page,
+  PageFailure,
   PageHeaderMenu,
   Region,
   RegisterTable,
@@ -275,45 +276,58 @@ function PageNotice({ connection, dataFailure }: {
   if (dataFailure) {
     if (dataFailure.connectionRefetchFailed && dataFailure.testsLoadFailed) {
       return (
-        <Banner status="error" role="alert"
+        <PageFailure
+          kind="load"
           title="Rippling data could not be refreshed and the tests catalog could not be loaded"
           description={dataFailure.connectionLoadedAt
             ? <>Showing connection results loaded at <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
             : "Try again."}
-          endContent={<Button label="Retry" onClick={dataFailure.retry} />} />
+          onRetry={dataFailure.retry}
+        />
       );
     }
     if (dataFailure.connectionRefetchFailed && dataFailure.testsRefetchFailed) {
       const loadedAt = dataFailure.connectionLoadedAt ?? dataFailure.testsLoadedAt;
       return (
-        <Banner status="warning" role="status" title="Rippling data and the tests catalog could not be refreshed"
-          description={loadedAt ? <>Showing results loaded at <DateText value={loadedAt} withTime />.</> : "Try again."}
-          endContent={<Button label="Retry" onClick={dataFailure.retry} />} />
+        <PageFailure
+          kind="refresh"
+          title="Rippling data and the tests catalog could not be refreshed"
+          loadedAt={loadedAt ?? undefined}
+          description={loadedAt ? undefined : "Try again."}
+          onRetry={dataFailure.retry}
+        />
       );
     }
     if (dataFailure.connectionRefetchFailed) {
       return (
-        <Banner status="warning" role="status" title="Rippling data could not be refreshed"
-          description={dataFailure.connectionLoadedAt
-            ? <>Showing results loaded at <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
-            : "Try again."}
-          endContent={<Button label="Retry" onClick={dataFailure.retry} />} />
+        <PageFailure
+          kind="refresh"
+          title="Rippling data could not be refreshed"
+          loadedAt={dataFailure.connectionLoadedAt ?? undefined}
+          description={dataFailure.connectionLoadedAt ? undefined : "Try again."}
+          onRetry={dataFailure.retry}
+        />
       );
     }
     if (dataFailure.testsRefetchFailed) {
       return (
-        <Banner status="warning" role="status" title="The tests catalog could not be refreshed"
-          description={dataFailure.testsLoadedAt
-            ? <>Showing test results loaded at <DateText value={dataFailure.testsLoadedAt} withTime />.</>
-            : "Try again."}
-          endContent={<Button label="Retry" onClick={dataFailure.retry} />} />
+        <PageFailure
+          kind="refresh"
+          title="The tests catalog could not be refreshed"
+          loadedAt={dataFailure.testsLoadedAt ?? undefined}
+          description={dataFailure.testsLoadedAt ? undefined : "Try again."}
+          onRetry={dataFailure.retry}
+        />
       );
     }
     if (dataFailure.testsLoadFailed) {
       return (
-        <Banner status="error" role="alert" title="The tests catalog could not be loaded"
+        <PageFailure
+          kind="load"
+          title="The tests catalog could not be loaded"
           description="Results for tests that read Rippling could not be loaded. Try again."
-          endContent={<Button label="Retry" onClick={dataFailure.retry} />} />
+          onRetry={dataFailure.retry}
+        />
       );
     }
   }
@@ -573,8 +587,11 @@ function JoinersAndLeavers({ access, asOf, complete }: { access: WorkspaceAccess
     result = <Text as="p" color="secondary">The latest roster was not read in full, so it lists nobody.</Text>;
   } else if (shown && query.isError) {
     result = (
-      <Banner status="error" role="alert" title="Joiners and leavers could not be listed"
-        endContent={<Button label="Retry" onClick={() => void query.refetch()} />} />
+      <PageFailure
+        kind="load"
+        title="Joiners and leavers could not be listed"
+        onRetry={() => void query.refetch()}
+      />
     );
   } else if (shown && query.data) {
     result = (
@@ -738,9 +755,13 @@ export default function RipplingConnection({ access }: {
   if (load.kind === "error") {
     return (
       <Page type="connection" mark={RIPPLING_MARK} actions={null}>
-        <Banner status="error" role="alert" title={<Heading level={2}>Could not load the Rippling connection</Heading>}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load the Rippling connection"
           description="The connection and the latest result could not be read. Try again."
-          endContent={<Button label="Retry" onClick={() => refresh()} />} />
+          onRetry={() => refresh()}
+        />
       </Page>
     );
   }
