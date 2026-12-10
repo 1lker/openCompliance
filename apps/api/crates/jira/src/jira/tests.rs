@@ -8540,7 +8540,7 @@ fn emergency_retrospective_approvals_jira_software_boundary_and_standing_matrix(
             created_at: impl_at + ChronoDuration::hours(1),
             from_status: Some("Done".to_owned()),
             to_status: Some("Approved".to_owned()),
-            author: Some(alice),
+            author: Some(alice.clone()),
         },
     ];
     let self_in = eval_sw(deadline, self_transitions.clone());

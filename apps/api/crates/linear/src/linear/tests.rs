@@ -5800,7 +5800,7 @@ fn emergency_retrospective_days_exceeding_lookback_linear() {
                 created_at: t0,
                 from_state: Some("In Progress".to_owned()),
                 to_state: Some("Deployed".to_owned()),
-                actor: Some(alice),
+                actor: Some(alice.clone()),
             },
             StateTransition {
                 // Approved at t0 + 2d >= standard_window_start (t0 + 1d)
