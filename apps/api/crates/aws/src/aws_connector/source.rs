@@ -767,6 +767,48 @@ pub(crate) enum S3BucketPolicyRead {
 }
 
 
+/// One metric transformation declared by a CloudWatch Logs metric filter.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct MetricTransformation {
+    pub(crate) metric_name: String,
+    pub(crate) metric_namespace: String,
+}
+
+/// One CloudWatch Logs metric filter (`logs:DescribeMetricFilters`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LogMetricFilter {
+    pub(crate) filter_name: String,
+    pub(crate) log_group_name: String,
+    pub(crate) filter_pattern: Option<String>,
+    pub(crate) metric_transformations: Vec<MetricTransformation>,
+}
+
+/// One CloudWatch Logs subscription filter (`logs:DescribeSubscriptionFilters`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LogSubscriptionFilter {
+    pub(crate) filter_name: String,
+    pub(crate) log_group_name: String,
+    pub(crate) filter_pattern: Option<String>,
+    pub(crate) destination_arn: String,
+}
+
+/// One metric referenced by a CloudWatch metric alarm.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct AlarmMetricRef {
+    pub(crate) metric_name: String,
+    pub(crate) namespace: String,
+}
+
+/// One CloudWatch metric alarm (`cloudwatch:DescribeAlarms`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CloudWatchMetricAlarm {
+    pub(crate) alarm_name: String,
+    pub(crate) actions_enabled: Option<bool>,
+    pub(crate) alarm_actions: Vec<String>,
+    pub(crate) metrics: Vec<AlarmMetricRef>,
+}
+
+
 /// Every read the shipped AWS tests make. Methods named per Region take that Region.
 pub(crate) trait Source: Sync {
     fn public_access_block(
@@ -1202,6 +1244,26 @@ pub(crate) trait Source: Sync {
         bucket: &str,
         bucket_region: Option<&str>,
     ) -> impl Future<Output = Result<S3BucketPolicyRead, CallError>> + Send;
+    /// One page of CloudWatch Logs metric filters for a log group (`logs:DescribeMetricFilters`).
+    fn log_metric_filters(
+        &self,
+        region: &str,
+        log_group: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<LogMetricFilter>, CallError>> + Send;
+    /// One page of CloudWatch Logs subscription filters for a log group (`logs:DescribeSubscriptionFilters`).
+    fn log_subscription_filters(
+        &self,
+        region: &str,
+        log_group: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<LogSubscriptionFilter>, CallError>> + Send;
+    /// One page of CloudWatch metric alarms (`cloudwatch:DescribeAlarms`).
+    fn cloudwatch_metric_alarms(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<CloudWatchMetricAlarm>, CallError>> + Send;
     /// The connected AWS account ID, used when inspecting cross-account Backup CopyActions.
     fn account_id(&self) -> &str;
     /// Wall-clock UTC time used for SLA, scan-recency, and lock-expiry comparisons.

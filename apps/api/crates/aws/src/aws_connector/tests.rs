@@ -15,13 +15,12 @@ use super::{
     essential_eight_settings::EssentialEightSettings,
     rules::{self},
     source::{
-        AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization, BackupJob,
-        BackupPlan, BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError,
-        ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster,
+        AccountSummary, AlarmMetricRef, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization, BackupJob,
+        BackupPlan, BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError, CloudWatchMetricAlarm, ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster,
         DbInstance, DbResource, Domain, Ec2Instance, FileSystem, FunctionUrl, InlinePolicy,
         InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
-        LogEventsPage, LogGroup, ManagedInstance, ManagedPolicy, ManagementEvents,
-        NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource, Principal,
+        LogEventsPage, LogGroup, LogMetricFilter, LogSubscriptionFilter,
+        ManagedInstance, ManagedPolicy, ManagementEvents, MetricTransformation, NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource, Principal,
         ProtectedResource, PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster,
         ReplicationGroup, RestoreJob, S3Bucket, S3BucketPolicyRead, S3BucketPolicyStatusRead,
         S3BucketPublicAccessBlockRead, S3BucketVersioning, S3BucketVersioningRead, S3ObjectLock,
@@ -34,6 +33,7 @@ use super::{
 mod account_security_contact;
 mod cloudtrail_log_protection;
 mod cloudwatch_log_group_protection;
+mod cloudwatch_server_logs;
 mod essential_eight;
 mod essential_eight_backup_r2;
 mod inspector_hybrid;
@@ -167,6 +167,10 @@ struct Fake {
     s3_bucket_public_access_block: HashMap<String, Answer<S3BucketPublicAccessBlockRead>>,
     s3_bucket_policy_status: HashMap<String, Answer<S3BucketPolicyStatusRead>>,
     s3_bucket_policy: HashMap<String, Answer<S3BucketPolicyRead>>,
+    log_metric_filters: HashMap<(String, String, Option<String>), Answer<Page<LogMetricFilter>>>,
+    log_subscription_filters:
+        HashMap<(String, String, Option<String>), Answer<Page<LogSubscriptionFilter>>>,
+    cloudwatch_metric_alarms: HashMap<(String, Option<String>), Answer<Page<CloudWatchMetricAlarm>>>,
 }
 
 fn regions() -> Vec<String> {
@@ -179,6 +183,7 @@ fn page<T>(items: Vec<T>) -> Answer<Page<T>> {
 
 const CLOUDTRAIL_BUCKET: &str = "northwind-cloudtrail-logs";
 const CLOUDTRAIL_LOG_GROUP: &str = "/aws/cloudtrail/audit";
+const SERVER_LOG_GROUP: &str = "/aws/ec2/server-events";
 
 fn multi_region_trail() -> Trail {
     Trail {
@@ -567,6 +572,9 @@ fn healthy() -> Fake {
             CLOUDTRAIL_BUCKET.to_owned(),
             Ok(S3BucketPolicyRead::NoPolicy),
         )]),
+        log_metric_filters: HashMap::new(),
+        log_subscription_filters: HashMap::new(),
+        cloudwatch_metric_alarms: HashMap::new(),
     };
     essential_eight::healthy_account(&mut fake);
     fake.s3_object_lock.insert(
@@ -586,6 +594,23 @@ fn healthy() -> Fake {
         fake.detectors
             .insert((region.clone(), None), page(vec![detector.clone()]));
         fake.detector_enabled.insert(detector, Ok(true));
+            .insert((region.clone(), None), page(Vec::new()));
+        fake.log_subscription_filters.insert(
+            (region.clone(), SERVER_LOG_GROUP.to_owned(), None),
+            page(vec![LogSubscriptionFilter {
+                filter_name: "siem-forward".to_owned(),
+                log_group_name: SERVER_LOG_GROUP.to_owned(),
+                filter_pattern: Some(String::new()),
+                destination_arn: format!(
+                    "arn:aws:firehose:{region}:{ACCOUNT}:deliverystream/central-siem"
+                ),
+            }]),
+        );
+        fake.log_metric_filters.insert(
+            (region.clone(), SERVER_LOG_GROUP.to_owned(), None),
+            page(Vec::new()),
+        );
+        fake.cloudwatch_metric_alarms
         fake.ebs.insert(region.clone(), Ok(true));
         fake.analyzers.insert(
             (region.clone(), None),
@@ -1116,6 +1141,35 @@ impl Source for Fake {
         _bucket_region: Option<&str>,
     ) -> Answer<S3BucketPolicyRead> {
         get(&self.s3_bucket_policy, &bucket.to_owned())
+    }
+    async fn log_metric_filters(
+        &self,
+        region: &str,
+        log_group: &str,
+        token: Option<String>,
+    ) -> Answer<Page<LogMetricFilter>> {
+        get(
+            &self.log_metric_filters,
+            &(region.to_owned(), log_group.to_owned(), token),
+        )
+    }
+    async fn log_subscription_filters(
+        &self,
+        region: &str,
+        log_group: &str,
+        token: Option<String>,
+    ) -> Answer<Page<LogSubscriptionFilter>> {
+        get(
+            &self.log_subscription_filters,
+            &(region.to_owned(), log_group.to_owned(), token),
+        )
+    }
+    async fn cloudwatch_metric_alarms(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<CloudWatchMetricAlarm>> {
+        get(&self.cloudwatch_metric_alarms, &(region.to_owned(), token))
     }
     fn account_id(&self) -> &str {
         ACCOUNT
@@ -4391,6 +4445,10 @@ fn failing() -> Fake {
     storage::failing_account(&mut fake);
     essential_eight::failing_account(&mut fake);
     fake.security_alternate_contact = Ok(None);
+    fake.log_subscription_filters.insert(
+        (US.to_owned(), SERVER_LOG_GROUP.to_owned(), None),
+        page(Vec::new()),
+    );
     fake
 }
 
@@ -4410,6 +4468,17 @@ fn denied() -> Fake {
         .insert(CLOUDTRAIL_BUCKET.to_owned(), Err(CallError::Denied));
     essential_eight::denied_account(&mut fake);
     for region in regions() {
+        fake.log_subscription_filters.insert(
+            (region.clone(), SERVER_LOG_GROUP.to_owned(), None),
+            Err(CallError::Denied),
+        );
+        fake.log_metric_filters.insert(
+            (region.clone(), SERVER_LOG_GROUP.to_owned(), None),
+            Err(CallError::Denied),
+        );
+        fake.cloudwatch_metric_alarms
+            .insert((region.clone(), None), Err(CallError::Denied));
+        fake.guardduty_detector
         fake.group_rules
             .insert((region.clone(), None), Err(CallError::Denied));
         fake.volumes
@@ -4963,6 +5032,31 @@ impl Source for Hanging {
     ) -> Answer<S3BucketPolicyRead> {
         self.0.s3_bucket_policy(bucket, bucket_region).await
     }
+    async fn log_metric_filters(
+        &self,
+        region: &str,
+        log_group: &str,
+        token: Option<String>,
+    ) -> Answer<Page<LogMetricFilter>> {
+        self.0.log_metric_filters(region, log_group, token).await
+    }
+    async fn log_subscription_filters(
+        &self,
+        region: &str,
+        log_group: &str,
+        token: Option<String>,
+    ) -> Answer<Page<LogSubscriptionFilter>> {
+        self.0
+            .log_subscription_filters(region, log_group, token)
+            .await
+    }
+    async fn cloudwatch_metric_alarms(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<CloudWatchMetricAlarm>> {
+        self.0.cloudwatch_metric_alarms(region, token).await
+    }
     fn account_id(&self) -> &str {
         self.0.account_id()
     }
@@ -5327,6 +5421,7 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
         "cloudtrail:DescribeTrails",
         "cloudtrail:GetEventSelectors",
         "cloudtrail:GetTrailStatus",
+        "cloudwatch:DescribeAlarms",
         "config:DescribeConfigurationRecorderStatus",
         "config:DescribeConfigurationRecorders",
         "config:DescribeDeliveryChannels",
@@ -5365,6 +5460,8 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
         "lambda:ListFunctionUrlConfigs",
         "lambda:ListFunctions",
         "logs:DescribeLogGroups",
+        "logs:DescribeMetricFilters",
+        "logs:DescribeSubscriptionFilters",
         "rds:DescribeDBClusterSnapshotAttributes",
         "rds:DescribeDBClusterSnapshots",
         "rds:DescribeDBClusters",

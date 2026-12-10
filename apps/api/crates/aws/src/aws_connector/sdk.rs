@@ -35,10 +35,10 @@ use super::{
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization, BackupJob,
         BackupPlan, BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError,
-        ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster,
+        CloudWatchMetricAlarm, ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster,
         DbInstance, DbResource, Domain, Ec2Instance, FileSystem, FunctionUrl, InlinePolicy,
         InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
-        LogEventsPage, LogGroup, ManagedInstance, ManagedPolicy, ManagementEvents,
+        LogEventsPage, LogGroup, LogMetricFilter, LogSubscriptionFilter, ManagedInstance, ManagedPolicy, ManagementEvents,
         NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource, Principal,
         ProtectedResource, PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster,
         ReplicationGroup, RestoreJob, S3Bucket, S3BucketPolicyRead, S3BucketPolicyStatusRead,
@@ -50,6 +50,7 @@ use super::{
 use crate::oidc_provider::REQUEST_TIMEOUT;
 
 mod account;
+mod cloudwatch_server_logs;
 mod essential_eight;
 mod log_protection;
 mod resources;
@@ -451,6 +452,15 @@ impl Session {
                 log_protection::probe_s3_bucket_policy_status(self, region).await
             }
             Probe::S3BucketPolicy => log_protection::probe_s3_bucket_policy(self, region).await,
+            Probe::LogMetricFilters => {
+                cloudwatch_server_logs::probe_log_metric_filters(self, region).await
+            }
+            Probe::LogSubscriptionFilters => {
+                cloudwatch_server_logs::probe_log_subscription_filters(self, region).await
+            }
+            Probe::CloudWatchAlarms => {
+                cloudwatch_server_logs::probe_cloudwatch_metric_alarms(self, region).await
+            }
         };
         result.err()
     }
@@ -527,6 +537,9 @@ enum Probe {
     S3BucketPublicAccessBlock,
     S3BucketPolicyStatus,
     S3BucketPolicy,
+    LogMetricFilters,
+    LogSubscriptionFilters,
+    CloudWatchAlarms,
 }
 
 impl Probe {
@@ -571,6 +584,9 @@ impl Probe {
             "s3:GetBucketPublicAccessBlock" => Self::S3BucketPublicAccessBlock,
             "s3:GetBucketPolicyStatus" => Self::S3BucketPolicyStatus,
             "s3:GetBucketPolicy" => Self::S3BucketPolicy,
+            "logs:DescribeMetricFilters" => Self::LogMetricFilters,
+            "logs:DescribeSubscriptionFilters" => Self::LogSubscriptionFilters,
+            "cloudwatch:DescribeAlarms" => Self::CloudWatchAlarms,
             _ => {
                 return resources::ResourceProbe::of(action)
                     .map(Self::Resource)
@@ -2228,6 +2244,33 @@ impl Source for Session {
         bucket_region: Option<&str>,
     ) -> Result<S3BucketPolicyRead, CallError> {
         log_protection::s3_bucket_policy(self, bucket, bucket_region).await
+    }
+
+
+    async fn log_metric_filters(
+        &self,
+        region: &str,
+        log_group: &str,
+        token: Option<String>,
+    ) -> Result<Page<LogMetricFilter>, CallError> {
+        cloudwatch_server_logs::log_metric_filters(self, region, log_group, token).await
+    }
+
+    async fn log_subscription_filters(
+        &self,
+        region: &str,
+        log_group: &str,
+        token: Option<String>,
+    ) -> Result<Page<LogSubscriptionFilter>, CallError> {
+        cloudwatch_server_logs::log_subscription_filters(self, region, log_group, token).await
+    }
+
+    async fn cloudwatch_metric_alarms(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<CloudWatchMetricAlarm>, CallError> {
+        cloudwatch_server_logs::cloudwatch_metric_alarms(self, region, token).await
     }
 
 

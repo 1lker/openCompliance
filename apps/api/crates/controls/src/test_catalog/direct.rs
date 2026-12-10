@@ -1910,7 +1910,7 @@ mod tests {
         // be directly mapped by any shipped test.
         let forbidden: BTreeSet<&str> = [
             "ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703", "ISM-0109", "ISM-0123",
-            "ISM-0140", "ISM-1228", "ISM-1819", "ISM-1906", "ISM-1907",
+            "ISM-0140", "ISM-1228", "ISM-1819",
         ]
         .into_iter()
         .collect();
@@ -1928,7 +1928,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(e8_covered.len(), 46, "{e8_covered:?}");
+        assert_eq!(e8_covered.len(), 48, "{e8_covered:?}");
 
         // Keep requirements.json strictly ordered by rule identifier so each connector's entries
         // remain within its own block for clean merges.
@@ -1978,6 +1978,10 @@ mod tests {
             ("aws-unsupported-online-service-runtimes", &["ISM-1905"]),
             ("aws-cloudtrail-log-protection", &["ISM-1815"]),
             ("aws-cloudwatch-log-group-protection", &["ISM-1815"]),
+            (
+                "aws-cloudwatch-server-log-forwarding-and-alerts",
+                &["ISM-1906", "ISM-1907"],
+            ),
             (
                 "google-cloud.backupdr-vault-iam-controls",
                 &[
@@ -2049,7 +2053,7 @@ mod tests {
             assert_eq!(actual, want, "{rule}");
             aws_gcp_e8.extend(actual);
         }
-        assert_eq!(aws_gcp_e8.len(), 34, "{aws_gcp_e8:?}");
+        assert_eq!(aws_gcp_e8.len(), 36, "{aws_gcp_e8:?}");
 
         // GCP OS Config inventory does not expose Windows Optional Features like PowerShell 2.0.
         assert!(
@@ -2065,14 +2069,13 @@ mod tests {
             .filter(|supported| supported.framework == E8)
             .map(|supported| supported.identifier.to_owned())
             .collect();
-        assert_eq!(tested_e8.len(), 46, "{tested_e8:?}");
+        assert_eq!(tested_e8.len(), 48, "{tested_e8:?}");
 
         // Manual-only and out-of-scope controls (ISM-1810, ISM-1582, ISM-1676, ISM-1890,
         // ISM-1703, and E8-CC) remain unmapped.
         for excluded in [
             "ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703", "ISM-0109", "ISM-0123",
-            "ISM-0140", "ISM-1228", "ISM-1819", "ISM-1906",
-            "ISM-1907",
+            "ISM-0140", "ISM-1228", "ISM-1819",
         ] {
             assert!(!tested_e8.contains(excluded), "{excluded} must stay manual");
         }

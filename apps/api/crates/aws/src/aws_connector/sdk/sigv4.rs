@@ -39,7 +39,6 @@ pub(super) fn retry_backoff(retry: u32) -> Duration {
     ceiling.mul_f64(fraction)
 }
 
-
 pub(super) fn is_valid_aws_region(region: &str) -> bool {
     let bytes = region.as_bytes();
     !bytes.is_empty()
@@ -62,8 +61,6 @@ pub(super) fn is_valid_s3_bucket_name(bucket: &str) -> bool {
             .iter()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-' || *b == b'.')
 }
-
-type HmacSha256 = Hmac<Sha256>;
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -541,6 +538,51 @@ pub(super) async fn get_text(
         .map_err(|(err, _)| err)
 }
 
+/// Sends a signed AWS Query `POST` request (`application/x-www-form-urlencoded; charset=utf-8`)
+/// and returns the raw XML response body (for services such as CloudWatch `DescribeAlarms`).
+pub(super) async fn post_form(
+    client: &reqwest::Client,
+    url: &Url,
+    region: &str,
+    service: &str,
+    form_body: &str,
+    creds: &SigningCredentials,
+) -> Result<String, AwsHttpError> {
+    let payload = form_body.as_bytes();
+    let extra = [(
+        CONTENT_TYPE.as_str(),
+        "application/x-www-form-urlencoded; charset=utf-8",
+    )];
+    let sign_input = SignInput {
+        method: "POST",
+        url,
+        region,
+        service,
+        body: payload,
+        extra_headers: &extra,
+    };
+    let headers = sign_headers(&sign_input, creds, Utc::now()).map_err(|_| AwsHttpError {
+        status: 0,
+        code: None,
+    })?;
+    let response = client
+        .post(url.clone())
+        .headers(headers)
+        .body(payload.to_vec())
+        .send()
+        .await
+        .map_err(|_| AwsHttpError {
+            status: 0,
+            code: None,
+        })?;
+    let status = response.status().as_u16();
+    let resp_headers = response.headers().clone();
+    let text = response
+        .text()
+        .await
+        .map_err(|_| AwsHttpError { status, code: None })?;
+    if !(200..300).contains(&status) {
+        return Err(AwsHttpError {
             status,
             code: extract_error_code(&resp_headers, &text),
         });
@@ -559,7 +601,7 @@ fn xml_unescape(text: &str) -> String {
 
 /// Finds all inner slices bounded by `<tag ...>...</tag>` (ignoring optional namespace
 /// prefixes such as `<s3:Bucket>`). Returns `Err(())` if an opening tag is never closed.
-fn xml_blocks<'a>(xml: &'a str, tag: &str) -> Result<Vec<&'a str>, ()> {
+pub(super) fn xml_blocks<'a>(xml: &'a str, tag: &str) -> Result<Vec<&'a str>, ()> {
     let mut blocks = Vec::new();
     let mut cursor = 0;
     let bytes = xml.as_bytes();

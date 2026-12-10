@@ -91,6 +91,11 @@ pub(super) fn healthy_settings() -> EssentialEightSettings {
         .with_cw_log_group_min_retention_days(90)
         .with_cw_log_group_allow_never_expire(false)
         .with_cw_log_admin_principals(&[&admin_arn])
+        .with_server_log_groups(&[super::SERVER_LOG_GROUP])
+        .with_siem_destination_arns(&[
+            "arn:aws:firehose:us-east-1:111122223333:deliverystream/central-siem*",
+            "arn:aws:firehose:eu-west-1:111122223333:deliverystream/central-siem*",
+        ])
 }
 
 async fn evaluated_with(
@@ -432,6 +437,16 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
                 arn: Some(format!(
                     "arn:aws:logs:{r}:{ACCOUNT}:log-group:{}:*",
                     super::CLOUDTRAIL_LOG_GROUP
+                )),
+                retention_days: Some(90),
+                deletion_protection_enabled: Some(true),
+                kms_key_id: Some(KMS_KEY_ARN.to_owned()),
+            },
+            LogGroup {
+                name: super::SERVER_LOG_GROUP.to_owned(),
+                arn: Some(format!(
+                    "arn:aws:logs:{r}:{ACCOUNT}:log-group:{}:*",
+                    super::SERVER_LOG_GROUP
                 )),
                 retention_days: Some(90),
                 deletion_protection_enabled: Some(true),
@@ -1206,7 +1221,7 @@ fn removed_essential_eight_env_vars_are_ignored_while_baseline_password_policy_e
 
 #[test]
 fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
-    assert_eq!(rules::ALL.len(), 59);
+    assert_eq!(rules::ALL.len(), 60);
     let v1_only = [
         rules::CATALOG_INSPECTOR_VULNERABILITY_SLA,
         rules::CATALOG_SSM_WINDOWS_FEATURE_INVENTORY,
@@ -1215,6 +1230,7 @@ fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
         rules::CATALOG_ACCOUNT_SECURITY_CONTACT,
         rules::CATALOG_CLOUDTRAIL_LOG_PROTECTION,
         rules::CATALOG_CLOUDWATCH_LOG_GROUP_PROTECTION,
+        rules::CATALOG_CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
     ];
     let parameterized = [
         rules::CATALOG_BACKUP_VAULT_ACCESS_CONTROLS,
@@ -1278,8 +1294,8 @@ fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
     }
 
     assert_eq!(replayable_v1_rules().len(), 10);
-    assert_eq!(rule_parameters().len(), 14);
-    assert_eq!(replay_judges().len(), 14);
+    assert_eq!(rule_parameters().len(), 15);
+    assert_eq!(replay_judges().len(), 15);
     for exported in parameterized {
         assert!(
             replayable_v1_rules()
@@ -4021,6 +4037,7 @@ async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export
         rules::ACCOUNT_SECURITY_CONTACT,
         rules::CLOUDTRAIL_LOG_PROTECTION,
         rules::CLOUDWATCH_LOG_GROUP_PROTECTION,
+        rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
     ];
     let region_list = regions();
     let healthy_cfg = healthy_settings();

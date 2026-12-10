@@ -25,7 +25,7 @@ use super::{
         ACCOUNT_SECURITY_CONTACT, BACKUP_PLAN_COVERAGE_AND_JOBS, BACKUP_RESTORE_TESTING, BACKUP_VAULT_ACCESS_CONTROLS,
         BACKUP_VAULT_LOCK_IMMUTABILITY, BACKUP_VAULT_SECURITY_AND_RESILIENCE, CLOUDTRAIL_LOG_PROTECTION,
         CLOUDWATCH_APP_CONTROL_EVENT_LOGGING, CLOUDWATCH_LOG_GROUP_PROTECTION,
-        INSPECTOR_SCANNING_COVERAGE,
+        CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS, INSPECTOR_SCANNING_COVERAGE,
         S3_OBJECT_LOCK_COMPLIANCE,
         SSM_APP_CONTROL_COMPLIANCE, SSM_OS_RELEASE_CURRENCY, SSM_OS_VERSION_AND_EOL,
     },
@@ -311,6 +311,68 @@ pub fn valid_cw_log_group_name_or_prefix(value: &str) -> bool {
 
 /// Validates a CloudWatch Logs subscription filter destination ARN or ARN prefix ending in `*`:
 
+/// 1 to 2048 chars, no whitespace/control chars, `arn:aws...:<service>:<region>:<account>:<resource>`.
+///
+/// Source: https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutSubscriptionFilter.html
+pub fn valid_siem_destination_arn_pattern(value: &str) -> bool {
+    if value.is_empty()
+        || value.len() > 2048
+        || value
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch.is_control() || ch == '?')
+    {
+        return false;
+    }
+    let stripped = value.strip_suffix('*').unwrap_or(value);
+    if stripped.contains('*') {
+        return false;
+    }
+    let Some(rest) = stripped.strip_prefix("arn:") else {
+        return false;
+    };
+    let mut parts = rest.splitn(5, ':');
+    let (Some(partition), Some(service), Some(region), Some(account), Some(resource)) = (
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+    ) else {
+        return false;
+    };
+    let partition_ok = partition.starts_with("aws")
+        && partition
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+    let service_ok = !service.is_empty()
+        && service
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+    let region_ok = !region.is_empty()
+        && !region.starts_with('-')
+        && !region.ends_with('-')
+        && region
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+    let account_ok = account.len() == 12 && account.bytes().all(|b| b.is_ascii_digit());
+    let resource_ok = !resource.is_empty() || value.ends_with('*');
+    partition_ok && service_ok && region_ok && account_ok && resource_ok
+}
+
+/// Validates a CloudWatch Logs metric filter name or CloudWatch alarm name: 1 to 512 chars, no
+/// control characters, colons, or asterisks.
+///
+/// Source: https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutMetricFilter.html
+pub fn valid_cw_filter_or_alarm_name(value: &str) -> bool {
+    let len = value.chars().count();
+    (1..=512).contains(&len)
+        && !value
+            .chars()
+            .any(|ch| ch.is_control() || matches!(ch, ':' | '*'))
+}
+
+/// Validates one canonical threat severity choice (`low`, `medium`, `high`, or `critical`,
+
 // ---------------------------------------------------------------------------
 // Parameter definitions (all default: None)
 // ---------------------------------------------------------------------------
@@ -549,6 +611,51 @@ pub const CW_APPROVED_LOG_ADMIN_PRINCIPALS: Parameter = Parameter {
 };
 
 
+pub const SERVER_LOG_GROUPS: Parameter = Parameter {
+    key: "server_log_groups",
+    label: "Server log groups",
+    description: "CloudWatch log group names or prefixes receiving central server OS and application logs. Confirm none only if zero EC2 servers run in this account.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_cw_log_group_name_or_prefix,
+    name_hint: "CloudWatch log group name or prefix (1 to 512 chars: letters, digits, ., -, _, /, #)",
+    ignore_case: false,
+};
+
+pub const SIEM_DESTINATION_ARNS: Parameter = Parameter {
+    key: "siem_destination_arns",
+    label: "SIEM subscription destination ARNs",
+    description: "Approved CloudWatch Logs subscription filter destination ARNs (or ARN prefixes ending with *) forwarding server logs to a SIEM or central log pipeline. Confirm none if relying on metric-filter alarms instead.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_siem_destination_arn_pattern,
+    name_hint: "AWS ARN or prefix ending with * (1 to 2048 chars, e.g. arn:aws:firehose:us-east-1:111122223333:deliverystream/siem*)",
+    ignore_case: false,
+};
+
+pub const REQUIRED_METRIC_FILTER_ALARMS: Parameter = Parameter {
+    key: "required_metric_filter_alarms",
+    label: "Required metric filter or alarm names",
+    description: "CloudWatch Logs metric filter names or CloudWatch alarm names that must be active with actions enabled on each server log group. Confirm none if relying on SIEM subscription forwarding instead.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_cw_filter_or_alarm_name,
+    name_hint: "CloudWatch metric filter or alarm name (1 to 512 chars, no : or *)",
+    ignore_case: false,
+};
+
+pub const VERIFY_SSM_MANAGE_AGENT: Parameter = Parameter {
+    key: "verify_ssm_manage_agent",
+    label: "Verify SSM CloudWatch Agent association",
+    description: "Whether Regions with running EC2 servers must have an active SSM State Manager association for AmazonCloudWatch-ManageAgent (true or false). Leave unset to verify by default.",
+    kind: Kind::Label,
+    default: None,
+    valid_name: test_settings::valid_bool_label,
+    name_hint: "true or false",
+    ignore_case: true,
+};
+
+
 pub const REQUIRE_EC2_HYBRID_DISCOVERY: Parameter = Parameter {
     key: "require_ec2_hybrid_discovery",
     label: "Require EC2 hybrid discovery",
@@ -643,6 +750,17 @@ pub const CW_LOG_GROUP_PROTECTION_PARAMS: RuleParameters = RuleParameters {
 };
 
 
+pub const CW_SERVER_LOG_FORWARDING_PARAMS: RuleParameters = RuleParameters {
+    rule_id: CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS.id,
+    parameters: &[
+        SERVER_LOG_GROUPS,
+        SIEM_DESTINATION_ARNS,
+        REQUIRED_METRIC_FILTER_ALARMS,
+        VERIFY_SSM_MANAGE_AGENT,
+    ],
+};
+
+
 pub const INSPECTOR_SCANNING_COVERAGE_PARAMS: RuleParameters = RuleParameters {
     rule_id: INSPECTOR_SCANNING_COVERAGE.id,
     parameters: &[REQUIRE_EC2_HYBRID_DISCOVERY],
@@ -655,7 +773,7 @@ pub const S3_OBJECT_LOCK_PARAMS: RuleParameters = RuleParameters {
 };
 
 /// Parameter definitions for all ten parameterized AWS Essential Eight rules.
-pub const PARAMETERS: [RuleParameters; 14] = [
+pub const PARAMETERS: [RuleParameters; 15] = [
     BACKUP_VAULT_ACCESS_PARAMS,
     INSPECTOR_SCANNING_COVERAGE_PARAMS,
     SSM_APP_CONTROL_PARAMS,
@@ -670,6 +788,7 @@ pub const PARAMETERS: [RuleParameters; 14] = [
     ACCOUNT_SECURITY_CONTACT_PARAMS,
     CLOUDTRAIL_LOG_PROTECTION_PARAMS,
     CW_LOG_GROUP_PROTECTION_PARAMS,
+    CW_SERVER_LOG_FORWARDING_PARAMS,
 ];
 
 /// Input control metadata, provider-documented numeric bounds, and allowed options for
@@ -813,10 +932,19 @@ pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
             options: &[],
         },
     },
+    RuleParameterInput {
+        rule_id: CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS.id,
+        key: VERIFY_SSM_MANAGE_AGENT.key,
+        input: ParameterInput {
+            control: Control::Boolean,
+            bounds: None,
+            options: &[],
+        },
+    },
 ];
 
 /// Offline replay judges for all ten judged AWS Essential Eight rules.
-pub const JUDGES: [Judge; 14] = [
+pub const JUDGES: [Judge; 15] = [
     Judge {
         rule_id: BACKUP_VAULT_ACCESS_CONTROLS.id,
         rule_version: BACKUP_VAULT_ACCESS_CONTROLS.version,
@@ -887,6 +1015,11 @@ pub const JUDGES: [Judge; 14] = [
         rule_version: CLOUDWATCH_LOG_GROUP_PROTECTION.version,
         judge: judge_cw_log_group_protection,
     },
+    Judge {
+        rule_id: CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS.id,
+        rule_version: CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS.version,
+        judge: judge_cw_server_logs,
+    },
 ];
 
 // ---------------------------------------------------------------------------
@@ -910,6 +1043,7 @@ pub(crate) struct EssentialEightSettings {
     pub(crate) account_security_contact: Settings,
     pub(crate) cloudtrail_log_protection: Settings,
     pub(crate) cw_log_group_protection: Settings,
+    pub(crate) cw_server_log_forwarding: Settings,
 }
 
 impl EssentialEightSettings {
@@ -938,6 +1072,9 @@ impl EssentialEightSettings {
             ),
             cw_log_group_protection: Settings::defaults(
                 CW_LOG_GROUP_PROTECTION_PARAMS.parameters,
+            ),
+            cw_server_log_forwarding: Settings::defaults(
+                CW_SERVER_LOG_FORWARDING_PARAMS.parameters,
             ),
         }
     }
@@ -1029,6 +1166,12 @@ impl EssentialEightSettings {
                 &CW_LOG_GROUP_PROTECTION_PARAMS,
             )
             .await?,
+            cw_server_log_forwarding: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &CW_SERVER_LOG_FORWARDING_PARAMS,
+            )
+            .await?,
         })
     }
 
@@ -1054,6 +1197,9 @@ impl EssentialEightSettings {
             id if id == ACCOUNT_SECURITY_CONTACT.id => Some(&self.account_security_contact),
             id if id == CLOUDTRAIL_LOG_PROTECTION.id => Some(&self.cloudtrail_log_protection),
             id if id == CLOUDWATCH_LOG_GROUP_PROTECTION.id => Some(&self.cw_log_group_protection),
+            id if id == CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS.id => {
+                Some(&self.cw_server_log_forwarding)
+            }
             _ => None,
         }
     }
@@ -1366,6 +1512,85 @@ impl EssentialEightSettings {
             CW_LOG_GROUP_PROTECTION_PARAMS.parameters,
             CW_APPROVED_LOG_ADMIN_PRINCIPALS.key,
             SettingValue::Names { names: Vec::new() },
+        );
+        self
+    }
+
+
+    #[cfg(test)]
+    pub(crate) fn with_server_log_groups(mut self, groups: &[&str]) -> Self {
+        self.cw_server_log_forwarding = self.cw_server_log_forwarding.with_for(
+            CW_SERVER_LOG_FORWARDING_PARAMS.parameters,
+            SERVER_LOG_GROUPS.key,
+            SettingValue::Names {
+                names: groups.iter().map(|s| (*s).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_no_server_log_groups(mut self) -> Self {
+        self.cw_server_log_forwarding = self.cw_server_log_forwarding.with_for(
+            CW_SERVER_LOG_FORWARDING_PARAMS.parameters,
+            SERVER_LOG_GROUPS.key,
+            SettingValue::Names { names: Vec::new() },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_siem_destination_arns(mut self, arns: &[&str]) -> Self {
+        self.cw_server_log_forwarding = self.cw_server_log_forwarding.with_for(
+            CW_SERVER_LOG_FORWARDING_PARAMS.parameters,
+            SIEM_DESTINATION_ARNS.key,
+            SettingValue::Names {
+                names: arns.iter().map(|s| (*s).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_no_siem_destination_arns(mut self) -> Self {
+        self.cw_server_log_forwarding = self.cw_server_log_forwarding.with_for(
+            CW_SERVER_LOG_FORWARDING_PARAMS.parameters,
+            SIEM_DESTINATION_ARNS.key,
+            SettingValue::Names { names: Vec::new() },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_required_metric_filter_alarms(mut self, names: &[&str]) -> Self {
+        self.cw_server_log_forwarding = self.cw_server_log_forwarding.with_for(
+            CW_SERVER_LOG_FORWARDING_PARAMS.parameters,
+            REQUIRED_METRIC_FILTER_ALARMS.key,
+            SettingValue::Names {
+                names: names.iter().map(|s| (*s).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_no_required_metric_filter_alarms(mut self) -> Self {
+        self.cw_server_log_forwarding = self.cw_server_log_forwarding.with_for(
+            CW_SERVER_LOG_FORWARDING_PARAMS.parameters,
+            REQUIRED_METRIC_FILTER_ALARMS.key,
+            SettingValue::Names { names: Vec::new() },
+        );
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_verify_ssm_manage_agent(mut self, verify: bool) -> Self {
+        self.cw_server_log_forwarding = self.cw_server_log_forwarding.with_for(
+            CW_SERVER_LOG_FORWARDING_PARAMS.parameters,
+            VERIFY_SSM_MANAGE_AGENT.key,
+            SettingValue::Label {
+                label: if verify { "true" } else { "false" }.to_owned(),
+            },
         );
         self
     }
@@ -3250,5 +3475,111 @@ fn judge_cw_log_group_protection(judged: &Judged<'_>) -> Option<Outcome> {
         JudgedPayload::Evaluated(inputs) => inputs
             .consistent(&judged.settings)
             .then(|| cw_log_group_protection_outcome(&inputs, &judged.settings)),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 13. aws-cloudwatch-server-log-forwarding-and-alerts@1 (IAN-498)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct CloudWatchServerLogsInputs {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) queried_server_log_groups: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) queried_siem_destinations: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) queried_required_alarms: Vec<String>,
+    pub(crate) queried_verify_ssm_manage_agent: bool,
+    pub(crate) region_count: usize,
+    pub(crate) regions_with_gaps: usize,
+    pub(crate) running_internet_facing_ec2: usize,
+    pub(crate) running_non_internet_facing_ec2: usize,
+    pub(crate) failures: usize,
+    pub(crate) unproven: usize,
+}
+
+impl CloudWatchServerLogsInputs {
+    fn consistent(&self, settings: &Settings) -> bool {
+        let expected_groups = settings.names(SERVER_LOG_GROUPS.key).unwrap_or_default();
+        let expected_siem = settings.names(SIEM_DESTINATION_ARNS.key).unwrap_or_default();
+        let expected_alarms = settings
+            .names(REQUIRED_METRIC_FILTER_ALARMS.key)
+            .unwrap_or_default();
+        let expected_verify_ssm =
+            test_settings::parse_bool_setting(settings, VERIFY_SSM_MANAGE_AGENT.key)
+                .unwrap_or(true);
+        self.queried_server_log_groups == expected_groups
+            && self.queried_siem_destinations == expected_siem
+            && self.queried_required_alarms == expected_alarms
+            && self.queried_verify_ssm_manage_agent == expected_verify_ssm
+            && self.regions_with_gaps <= self.region_count
+    }
+}
+
+pub(crate) fn cw_server_logs_outcome(
+    inputs: &CloudWatchServerLogsInputs,
+    settings: &Settings,
+) -> Outcome {
+    match settings.get(SERVER_LOG_GROUPS.key).map(|s| &s.state) {
+        None | Some(State::Unset) => {
+            if inputs.failures > 0 {
+                Outcome::Failed
+            } else {
+                Outcome::InsufficientEvidence
+            }
+        }
+        Some(State::None) => {
+            if inputs.failures > 0 {
+                Outcome::Failed
+            } else if inputs.region_count == 0
+                || inputs.regions_with_gaps > 0
+                || inputs.unproven > 0
+            {
+                Outcome::InsufficientEvidence
+            } else if inputs.running_internet_facing_ec2 == 0
+                && inputs.running_non_internet_facing_ec2 == 0
+            {
+                Outcome::NotApplicable
+            } else {
+                Outcome::Failed
+            }
+        }
+        Some(State::Operator { .. }) => {
+            let missing_routing_target = inputs.queried_siem_destinations.is_empty()
+                && inputs.queried_required_alarms.is_empty();
+            if inputs.failures > 0 {
+                Outcome::Failed
+            } else if inputs.region_count == 0
+                || inputs.regions_with_gaps > 0
+                || inputs.unproven > 0
+                || missing_routing_target
+            {
+                Outcome::InsufficientEvidence
+            } else {
+                Outcome::Passed
+            }
+        }
+        Some(State::Default { .. }) => Outcome::InsufficientEvidence,
+    }
+}
+
+fn judge_cw_server_logs(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged
+        .settings
+        .conforms(CW_SERVER_LOG_FORWARDING_PARAMS.parameters)
+    {
+        return None;
+    }
+    match serde_json::from_value::<JudgedPayload<CloudWatchServerLogsInputs>>(judged.judged.clone())
+        .ok()?
+    {
+        JudgedPayload::Unreadable { call } => {
+            (!call.is_empty()).then_some(Outcome::InsufficientEvidence)
+        }
+        JudgedPayload::Evaluated(inputs) => inputs
+            .consistent(&judged.settings)
+            .then(|| cw_server_logs_outcome(&inputs, &judged.settings)),
     }
 }

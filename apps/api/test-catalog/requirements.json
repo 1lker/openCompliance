@@ -1186,6 +1186,24 @@
       ]
     },
     {
+      "rule": "aws-cloudwatch-server-log-forwarding-and-alerts",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-cloudwatch-server-log-forwarding-and-alerts"
+      },
+      "review": "Provides partial automated AWS evidence for ISM-1906 (internet-facing servers) and ISM-1907 (non-internet-facing servers) by verifying that running EC2 server populations ship logs to retained CloudWatch Log Groups via healthy AmazonCloudWatch-ManageAgent SSM associations (unless an alternate shipper is declared) and wire each log group either to an approved SIEM subscription filter destination or to enabled CloudWatch metric-filter security alarms. External SIEM correlation quality and human SOC response remain outside automated connector scope.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1906",
+            "ISM-1907"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-config-recorder-enabled",
       "source": {
         "file": "tests-aws.json",

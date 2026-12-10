@@ -25,7 +25,7 @@ use crate::{
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const ORIGIN: &str = "http://localhost:3000";
 const ACCOUNT: &str = "111122223333";
-const RULES: usize = 59;
+const RULES: usize = 60;
 
 /// A run reaches no AWS endpoint only when the test process names no Region or profile, reads
 /// no AWS file and never asks instance metadata. `scripts/test-database.sh` runs it so.

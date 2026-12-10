@@ -915,8 +915,25 @@ pub(crate) const CLOUDWATCH_LOG_GROUP_PROTECTION: RuleIdentity = identity(
     "Security CloudWatch Log Groups enforce deletion protection, meet the configured retention policy, and restrict log-deletion and deletion-protection modification permissions to approved log administrators.",
 );
 
+pub(crate) const CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS: RuleIdentity = identity(
+    "aws-cloudwatch-server-log-forwarding-and-alerts",
+    "aws-cloudwatch-server-log-forwarding-and-alerts@1",
+    "aws-cloudwatch-server-log-forwarding-and-alerts",
+    &[
+        "ec2:DescribeRegions",
+        "ec2:DescribeInstances",
+        "logs:DescribeLogGroups",
+        "logs:DescribeMetricFilters",
+        "logs:DescribeSubscriptionFilters",
+        "cloudwatch:DescribeAlarms",
+        "ssm:ListAssociations",
+    ],
+    "CloudWatch server log forwarding and security alert wiring",
+    "Configured server CloudWatch Log Groups retain logs, ship via healthy CloudWatch Agent associations where required, and export to an approved SIEM pipeline or enabled CloudWatch metric-filter security alarms.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 59] = [
+pub const ALL: [RuleIdentity; 60] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -976,6 +993,7 @@ pub const ALL: [RuleIdentity; 59] = [
     ACCOUNT_SECURITY_CONTACT,
     CLOUDTRAIL_LOG_PROTECTION,
     CLOUDWATCH_LOG_GROUP_PROTECTION,
+    CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
 ];
 
 /// Historical `@1` versions of the nine parameterized AWS Essential Eight rules, kept so older
@@ -1934,5 +1952,18 @@ pub const CATALOG_CLOUDWATCH_LOG_GROUP_PROTECTION: CatalogRule = catalog(
         passes_when: "approved_log_admin_principals and min_retention_days are set on this test's Settings page, at least one in-scope security log group is found, every in-scope log group has deletionProtectionEnabled true and compliant retentionInDays (or never-expire when allow_never_expire is true), and no IAM principal outside approved_log_admin_principals holds logs:DeleteLogGroup, logs:DeleteLogStream, logs:PutLogGroupDeletionProtection, or logs:PutRetentionPolicy.",
         fails_when: "Any in-scope security log group has deletionProtectionEnabled false or omitted, has retentionInDays below min_retention_days (or never-expire when allow_never_expire is false), or any IAM principal outside approved_log_admin_principals holds CloudWatch Logs deletion, retention-modification, or deletion-protection-modification permissions.",
         insufficient_when: "No security_log_group_prefixes are configured and no CloudTrail-linked log group is found, approved_log_admin_principals or min_retention_days is unset (or allow_never_expire is unset while an in-scope log group omits retentionInDays), an IAM policy cannot be parsed, or any CloudWatch Logs, CloudTrail, or IAM call failed or truncated pagination.",
+    }],
+);
+
+pub const CATALOG_CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS: CatalogRule = catalog(
+    CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
+    REGION_SCOPE,
+    "Set server_log_groups and either siem_destination_arns or required_metric_filter_alarms on this test's Settings page, retain each configured server log group, keep AmazonCloudWatch-ManageAgent healthy (or set verify_ssm_manage_agent to false for an alternate shipper), and wire every log group to an approved SIEM subscription filter or enabled metric-filter CloudWatch alarms.",
+    &[RuleVersion {
+        version: "aws-cloudwatch-server-log-forwarding-and-alerts@1",
+        checks: "Operator-designated server CloudWatch Log Groups (retentionInDays), their subscription filters (destinationArn) and metric filters linked to CloudWatch Alarms (ActionsEnabled, AlarmActions), AmazonCloudWatch-ManageAgent SSM associations, and running EC2 server populations split by internet-facing (ISM-1906) vs non-internet-facing (ISM-1907) exposure.",
+        passes_when: "server_log_groups and at least one of siem_destination_arns or required_metric_filter_alarms are set on this test's Settings page, every configured server log group exists with positive retentionInDays, SSM ManageAgent association is healthy in every Region with running EC2 servers (unless verify_ssm_manage_agent is false), and each log group has an approved SIEM subscription filter or all required metric filters wired to enabled CloudWatch Alarms with non-empty AlarmActions.",
+        fails_when: "Any configured server log group is missing or has no retentionInDays, SSM ManageAgent association is missing or failed in a Region with running EC2 servers (when verified), or a log group lacks both an approved SIEM subscription filter and enabled metric-filter CloudWatch Alarms with non-empty AlarmActions.",
+        insufficient_when: "server_log_groups is unset or both siem_destination_arns and required_metric_filter_alarms are unset on this test's Settings page (while no unconditional failure is found), or any CloudWatch Logs, CloudWatch Alarms, SSM, or EC2 call failed, throttled past retry budget, or truncated pagination.",
     }],
 );

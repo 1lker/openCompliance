@@ -17,7 +17,7 @@ use super::{
     rules::{self},
     source::{
         AccountSummary, AnalyzerKind, AnalyzerStatus, CallError, ConfigState, ConsolePasswords,
-        CredentialReport, LogGroup, Page, PasswordPolicy, RecorderLastStatus, Source, StandardStatus, Trail,
+        CredentialReport, Ec2Instance, LogGroup, Page, PasswordPolicy, RecorderLastStatus, Source, StandardStatus, Trail,
         TrailStatus,
     },
 };
@@ -32,6 +32,7 @@ use crate::{
 mod account_security_contact;
 mod cloudtrail_log_protection;
 mod cloudwatch_log_group_protection;
+mod cloudwatch_server_logs;
 mod ec2;
 mod essential_eight;
 mod essential_eight_backup;
@@ -45,6 +46,36 @@ mod storage;
 
 pub(crate) use essential_eight::cloudwatch_app_control_log_groups;
 use iam::Authorizations;
+
+/// Exposure classification for a running EC2 server (`ISM-1906` internet-facing vs `ISM-1907`
+/// non-internet-facing), derived from `ec2:DescribeInstances` `public_ip`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ec2Exposure {
+    InternetFacing,
+    NonInternetFacing,
+}
+
+/// Classifies one EC2 instance's exposure from `DescribeInstances`.
+pub(crate) fn classify_ec2_exposure(instance: &Ec2Instance) -> Ec2Exposure {
+    if instance.public_ip {
+        Ec2Exposure::InternetFacing
+    } else {
+        Ec2Exposure::NonInternetFacing
+    }
+}
+
+/// Counts running `(internet_facing, non_internet_facing)` EC2 instances in one Region.
+pub(crate) fn count_running_ec2_by_exposure(instances: &[Ec2Instance]) -> (usize, usize) {
+    let mut internet_facing = 0usize;
+    let mut non_internet_facing = 0usize;
+    for inst in instances.iter().filter(|i| i.running) {
+        match classify_ec2_exposure(inst) {
+            Ec2Exposure::InternetFacing => internet_facing += 1,
+            Ec2Exposure::NonInternetFacing => non_internet_facing += 1,
+        }
+    }
+    (internet_facing, non_internet_facing)
+}
 
 pub(crate) type RegionalTrails = Vec<(String, Result<Vec<Trail>, CallError>)>;
 pub(crate) type RegionalLogGroups = Vec<(String, Result<Vec<LogGroup>, CallError>)>;
@@ -1259,6 +1290,15 @@ pub(crate) async fn run_all<S: Source>(
         deadline,
     )
     .await;
+    let cw_server_log_forwarding_eval =
+        cloudwatch_server_logs::cloudwatch_server_log_forwarding_and_alerts(
+            source,
+            &ec2_instances,
+            &regional_log_groups,
+            &essential_eight.cw_server_log_forwarding,
+            deadline,
+        )
+        .await;
     let iam = IamFacts {
         report: report_when_ready(source, requested, deadline).await,
         summary,
@@ -1400,6 +1440,10 @@ pub(crate) async fn run_all<S: Source>(
             (
                 rules::CLOUDWATCH_LOG_GROUP_PROTECTION,
                 cw_log_group_protection_eval,
+            ),
+            (
+                rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
+                cw_server_log_forwarding_eval,
             ),
         ],
         finished_at,

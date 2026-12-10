@@ -5545,6 +5545,7 @@
         "google-cloud.cloud-logging-app-control-events@2",
         "aws-cloudwatch-app-control-event-logging@2",
         "aws-cloudwatch-log-group-protection@1",
+        "aws-cloudwatch-server-log-forwarding-and-alerts@1",
         "azure-monitor-dcr-windows-event-logging@1",
         "google-cloud.audit-logs-data-access@1",
         "azure-sql-auditing-enabled@1",
