@@ -1937,12 +1937,15 @@ test("directory sync surfaces skipped multi-HR conflicts and clears them on a cl
   const summary = makeRoundSummary("801", 1, recipients, "initial");
   const detail: RoundDetail = {
     access: operator,
+    policyId: POLICY_ID,
+    policyTitle: POLICY_TITLE,
     round: summary,
+    counts: summary.counts,
     recipients,
-    events: [],
+    nextBefore: null,
     snapshotHistory: [],
-    snapshotHistoryTotal: 0,
     nextHistoryBefore: null,
+    snapshotHistoryTotal: 0,
   };
   await page.route(/\/api\/program\/policy-audience\/exclusions(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, exclusions: [], nextBefore: null } }),
@@ -2012,9 +2015,11 @@ test("directory sync surfaces skipped multi-HR conflicts and clears them on a cl
     });
   });
 
-  await page.goto(`/policies/${POLICY_ID}`);
-  await page.getByRole("button", { name: "Acknowledgements", exact: true }).click();
+  await page.goto(`/policies?policy=${POLICY_ID}&tab=acknowledgements`);
   const ackRegion = page.getByRole("region", { name: "Acknowledgements", exact: true });
+  await expect(ackRegion.getByRole("table", { name: "Policy acknowledgement recipients" })).toContainText(
+    "Elena Rostova",
+  );
   await ackRegion.getByRole("button", { name: "More acknowledgement actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Audience directory & exclusions" }).click();
 
