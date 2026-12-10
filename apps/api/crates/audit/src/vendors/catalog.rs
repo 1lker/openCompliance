@@ -3315,16 +3315,20 @@ mod tests {
     }
 
     fn is_csa_star_registry_site(source_url: &str) -> bool {
-        Url::parse(source_url)
-            .ok()
-            .and_then(|url| url.host_str().map(str::to_ascii_lowercase))
-            .is_some_and(|host| {
-                host == CSA_STAR_REGISTRY || host.ends_with(&format!(".{CSA_STAR_REGISTRY}"))
-            })
+        let Ok(url) = Url::parse(source_url) else {
+            return false;
+        };
+        let Some(host) = url.host_str() else {
+            return false;
+        };
+        let lower = host.to_ascii_lowercase();
+        lower
+            .strip_suffix(CSA_STAR_REGISTRY)
+            .is_some_and(|prefix| prefix.is_empty() || prefix.ends_with('.'))
     }
 
     fn has_search_query(source_url: &str) -> bool {
-        Url::parse(source_url).ok().is_some_and(|url| {
+        Url::parse(source_url).is_ok_and(|url| {
             url.query_pairs()
                 .any(|(key, _)| key.eq_ignore_ascii_case("search"))
         })
@@ -3861,12 +3865,114 @@ mod tests {
     }
 
     #[test]
+    fn active_csa_star_rows_cite_direct_registry_pages_and_knowbe4_is_current() {
+        let catalog = parse(SHIPPED).unwrap();
+        assert_eq!(check_csa_star_rows(&catalog), Ok(()));
+        let audit_date = NaiveDate::from_ymd_opt(2026, 12, 10).unwrap();
+
+        for (vendor_id, expected_kind, expected_url) in [
+            (
+                "amazon-web-services",
+                "CSA STAR (Level 1 and Level 2)",
+                "https://cloudsecurityalliance.org/star/registry/amazon/services/amazon-web-services",
+            ),
+            (
+                "anthropic",
+                "CSA STAR",
+                "https://cloudsecurityalliance.org/star/registry/anthropic/services/anthropic",
+            ),
+            (
+                "bugcrowd",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/bugcrowd-inc/services/bugcrowd-inc",
+            ),
+            (
+                "crowdstrike",
+                "CSA STAR (Level 1 and Level 2)",
+                "https://cloudsecurityalliance.org/star/registry/crowdstrike-inc/services/falcon-platform",
+            ),
+            (
+                "github",
+                "CSA STAR (Level 1 and Level 2)",
+                "https://cloudsecurityalliance.org/star/registry/github-inc/services/github",
+            ),
+            (
+                "gitlab",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/gitlab",
+            ),
+            (
+                "jfrog",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/jfrog/services/jfrog",
+            ),
+            (
+                "knowbe4",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/knowbe4-inc/services/knowbe4-platform",
+            ),
+            (
+                "rapid7",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/rapid7/services/the-command-platform",
+            ),
+            (
+                "sentinelone",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/sentinelone/services/sentinelone-singularity-platform",
+            ),
+            (
+                "sophos",
+                "CSA STAR (Level 1 and Level 2)",
+                "https://cloudsecurityalliance.org/star/registry/sophos/services/sophos-central",
+            ),
+            (
+                "tenable",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/tenable-inc",
+            ),
+        ] {
+            let vendor = shipped_vendor(&catalog, vendor_id);
+            let cert = cert_by_kind(vendor, expected_kind);
+            assert_eq!(cert.source_url, expected_url, "{vendor_id}");
+            assert_eq!(
+                cert.access,
+                Some(CertificationAccess::Public),
+                "{vendor_id}"
+            );
+            assert_eq!(cert.date_read, audit_date, "{vendor_id}");
+            assert!(
+                vendor.last_checked >= cert.date_read,
+                "{vendor_id}: lastChecked {} must be on or after dateRead {}",
+                vendor.last_checked,
+                cert.date_read
+            );
+        }
+
+        // KnowBe4 renewed its CAIQ v4.1.0 listing on 2026-12-09; stale expiry status is removed.
+        let knowbe4 = cert_by_kind(shipped_vendor(&catalog, "knowbe4"), "CSA STAR (Level 1)");
+        for text in [
+            knowbe4.scope.as_deref().unwrap_or_default(),
+            knowbe4.period_or_expiry.as_deref().unwrap_or_default(),
+        ] {
+            let lower = text.to_ascii_lowercase();
+            for stale in ["nearing expiration", "expiring", "deprecated"] {
+                assert!(
+                    !lower.contains(stale),
+                    "knowbe4 CSA STAR must not retain stale status {stale:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn csa_star_level_2_in_type_is_reserved_for_ccm_star_level_2_listings() {
         // The CSA STAR Registry pages of microsoft-365 and zendesk hold the same tiers: a
         // current CCM STAR Level 1 CAIQ, a deprecated STAR for AI Level 1 self-assessment,
         // and STAR for AI Level 2 with an ISO/IEC 42001 partner entry. Neither lists a CCM
         // STAR Level 2 certification or attestation, and STAR for AI Level 2 is a different
-        // programme, so both carry the same Level 1 type.
+        // programme, so both carry the same Level 1 type. Anthropic's registry page holds
+        // only an ISO/IEC 42001 Partner Entry with no CCM STAR Level 1 or Level 2 listing.
         let catalog = parse(SHIPPED).unwrap();
         let csa_kinds = |vendor_id: &str| -> Vec<String> {
             shipped_vendor(&catalog, vendor_id)
@@ -3879,5 +3985,6 @@ mod tests {
         let expected = vec!["CSA STAR (Level 1)".to_owned()];
         assert_eq!(csa_kinds("microsoft-365"), expected);
         assert_eq!(csa_kinds("zendesk"), expected);
+        assert_eq!(csa_kinds("anthropic"), vec!["CSA STAR".to_owned()]);
     }
 }
