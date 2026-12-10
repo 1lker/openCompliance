@@ -30,14 +30,7 @@ import {
   withNumber,
   type NamedTarget,
 } from "./eventLabels";
-import {
-  isChangeEventKind,
-  isProcessingActivityEventKind,
-  isProcessingEventKind,
-  isProcessingExportEventKind,
-  recordLinkFor,
-  type ActivityRecordLink,
-} from "./recordLinks";
+import { isChangeEventKind, isProcessingEventKind, recordLinkFor } from "./recordLinks";
 import { oktaRosterDecisionLabels, reviewerEventKinds, scopeFirstDayCorrected, type ActivityEvent } from "./transport";
 
 export type InlinePersonRenderer = (member: PersonRecord | string, relationship?: string) => ReactNode;
@@ -64,13 +57,6 @@ function numberedIdContent(
     ? <>{label}: <bdi>{value}</bdi></>
     : <>{label} <bdi>{value}</bdi></>;
   return missingRecord ? <>{base}{` · ${MISSING_RECORD_TEXT}`}</> : base;
-}
-
-function numberedIdLink(event: ActivityEvent, field: string, value: string): ActivityRecordLink | null {
-  if (field !== "auditItemId") return null;
-  if (isProcessingActivityEventKind(event.kind)) return recordLinkFor("processing", value, event);
-  if (isProcessingExportEventKind(event.kind)) return recordLinkFor("processing", null, event);
-  return null;
 }
 
 function registerFallbackLink(event: ActivityEvent): { href: string; label: string } | null {
@@ -530,6 +516,7 @@ export function ActivityRecordDetails({
   const throttleText = signInThrottleSummary(event);
   const oidcText = oidcPolicySummary(event);
   const drillText = restoreDrillSummary(event);
+  const fallbackLink = named.length === 0 && ids.length === 0 ? registerFallbackLink(event) : null;
   const hasContent = named.length > 0
     || ids.length > 0
     || hasSetting
@@ -553,7 +540,6 @@ export function ActivityRecordDetails({
     || event.retentionDueAt !== null;
 
   if (!hasContent) {
-    const fallbackLink = registerFallbackLink(event);
     if (fallbackLink) {
       return (
         <WrittenText>
@@ -566,6 +552,12 @@ export function ActivityRecordDetails({
 
   if (compact) {
     const primaryFacts: CompactFact[] = [];
+    if (fallbackLink) {
+      primaryFacts.push({
+        key: "register-fallback",
+        content: <Link href={fallbackLink.href} hasUnderline>{fallbackLink.label}</Link>,
+      });
+    }
     const setting = settingParts(event);
     if (setting) {
       const testLink = event.testRuleId ? recordLinkFor("test", event.testRuleId, event) : null;
@@ -730,12 +722,10 @@ export function ActivityRecordDetails({
     const copyableIds: Array<{ field: string; label: string; value: string; missingRecord: boolean }> = [];
     for (const target of ids) {
       if (isNumberedId(target.field, target.value)) {
-        const content = numberedIdContent(target.field, target.label, target.value, target.missingRecord);
-        const link = numberedIdLink(event, target.field, target.value);
         numberedIdFacts.push({
           key: `id-${target.field}`,
-          content: link ? <Link href={link.href} hasUnderline>{content}</Link> : content,
-          supporting: !link,
+          content: numberedIdContent(target.field, target.label, target.value, target.missingRecord),
+          supporting: true,
         });
       } else {
         copyableIds.push(target);
@@ -808,6 +798,11 @@ export function ActivityRecordDetails({
       {throttleText !== null && <WrittenText><bdi>{throttleText}</bdi></WrittenText>}
       {oidcText !== null && <WrittenText color="secondary"><bdi>{oidcText}</bdi></WrittenText>}
       {drillText !== null && <WrittenText><bdi>{drillText}</bdi></WrittenText>}
+      {fallbackLink && (
+        <WrittenText>
+          <Link href={fallbackLink.href} hasUnderline>{fallbackLink.label}</Link>
+        </WrittenText>
+      )}
       {event.lifecycleEvent !== null ? (
         <LifecycleNamedTargets named={named} retentionDueAt={event.retentionDueAt} />
       ) : named.map((target, index) => (
@@ -875,22 +870,13 @@ export function ActivityRecordDetails({
       )}
       {ids.length > 0 && (
         <InlineRow>
-          {ids.map(({ field, label, value, missingRecord }) => {
-            if (!isNumberedId(field, value)) {
-              return <ActivityId key={field} label={label} value={value} missingRecord={missingRecord} />;
-            }
-            const content = numberedIdContent(field, label, value, missingRecord);
-            const link = numberedIdLink(event, field, value);
-            return link ? (
-              <WrittenText key={field}>
-                <Link href={link.href} hasUnderline>{content}</Link>
-              </WrittenText>
-            ) : (
+          {ids.map(({ field, label, value, missingRecord }) => isNumberedId(field, value)
+            ? (
               <WrittenText key={field} type="supporting" color="secondary">
-                {content}
+                {numberedIdContent(field, label, value, missingRecord)}
               </WrittenText>
-            );
-          })}
+            )
+            : <ActivityId key={field} label={label} value={value} missingRecord={missingRecord} />)}
         </InlineRow>
       )}
       {event.accessEndsOn !== null && (

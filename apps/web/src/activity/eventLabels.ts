@@ -14,8 +14,7 @@ import {
   isInternalAuditEventKind,
   isManagementReviewEventKind,
   isNonconformityEventKind,
-  isProcessingActivityEventKind,
-  isProcessingExportEventKind,
+  isProcessingEventKind,
   recordLinkFor,
   type ActivityRecordLink,
 } from "./recordLinks";
@@ -851,7 +850,7 @@ export function idTargets(event: ActivityEvent): IdTarget[] {
     if (field === "auditItemId") {
       if (auditItemNamed) return [];
       if (event.kind === "audit_policy_roster_read" && event.policyTitle !== null) return [];
-      if (event.kind === "audit_incident_read" && event.incidentTitle !== null) return [];
+      if (event.kind === "audit_incident_read" && event.incidentId !== null) return [];
       if (changeRecordEvents.has(event.kind)) return [];
       if (reviewerEventKinds.has(event.kind)) return [];
       if (event.kind === rosterDecisionKind) return [];
@@ -874,12 +873,7 @@ export function idTargets(event: ActivityEvent): IdTarget[] {
       if (isNonconformityEventKind(event.kind)) {
         return [{ field, label: "Nonconformity", value: String(value), missingRecord: true }];
       }
-      if (isProcessingActivityEventKind(event.kind)) {
-        return [{ field, label: "Processing activity", value: String(value), missingRecord: false }];
-      }
-      if (isProcessingExportEventKind(event.kind)) {
-        return [{ field, label: "Processing register export", value: String(value), missingRecord: false }];
-      }
+      if (isProcessingEventKind(event.kind)) return [];
     }
     return [{ field, label, value: String(value), missingRecord: isPrimaryRecord }];
   });

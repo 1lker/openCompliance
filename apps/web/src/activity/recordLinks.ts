@@ -1,9 +1,4 @@
-import {
-  processingActivityRecordHref,
-  viewPaths,
-  vulnerabilityRecordHref,
-  workspaceHref,
-} from "../routes/paths";
+import { viewPaths, vulnerabilityRecordHref, workspaceHref } from "../routes/paths";
 import { activityRecordTypeSingular, type ActivityRecordType } from "./filters";
 import type { ActivityEvent } from "./transport";
 import { vendorReadEventLabels } from "./vendorEventLabels";
@@ -72,24 +67,8 @@ export function isNonconformityEventKind(kind: string): boolean {
   return kind.startsWith("nonconformity_") || kind === "audit_nonconformity_read";
 }
 
-const PROCESSING_ACTIVITY_EVENT_KINDS: ReadonlySet<string> = new Set([
-  "processing_activity_created",
-  "processing_activity_revised",
-  "processing_activity_reviewed",
-  "processing_dpia_screened",
-  "processing_dpia_recorded",
-]);
-
 export function isChangeEventKind(kind: string): boolean {
   return kind.startsWith("change_record_") || kind === "api_token_change_recorded";
-}
-
-export function isProcessingActivityEventKind(kind: string): boolean {
-  return PROCESSING_ACTIVITY_EVENT_KINDS.has(kind);
-}
-
-export function isProcessingExportEventKind(kind: string): boolean {
-  return kind === "processing_register_exported" || kind.startsWith("audit_processing_export_");
 }
 
 export function isProcessingEventKind(kind: string): boolean {
@@ -192,9 +171,7 @@ export function recordLinkFor(
     case "change":
       return { href: workspaceHref("changes"), recordType, recordId: null };
     case "processing":
-      return recordId
-        ? { href: processingActivityRecordHref(recordId), recordType, recordId }
-        : { href: workspaceHref("processing-activities"), recordType, recordId: null };
+      return { href: workspaceHref("processing-activities"), recordType, recordId: null };
     case "connector":
       return { href: workspaceHref("connectors"), recordType, recordId: null };
     case "member":
@@ -463,9 +440,6 @@ export function primaryRecordOpenLink(event: ActivityEvent): ActivityRecordOpenL
     return openLinkFor("change", null, "Open change records");
   }
   if (isProcessingEventKind(event.kind)) {
-    if (isProcessingActivityEventKind(event.kind) && event.auditItemId !== null) {
-      return openLinkFor("processing", event.auditItemId);
-    }
     return openLinkFor("processing", null, "Open processing activities");
   }
   if (isConnectorEvent(event)) {
