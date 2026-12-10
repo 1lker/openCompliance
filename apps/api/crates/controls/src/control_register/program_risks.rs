@@ -1,7 +1,7 @@
 use axum::{
     Json,
     extract::{
-        Query, State,
+        Path, Query, State,
         rejection::{JsonRejection, QueryRejection},
     },
     http::{HeaderMap, StatusCode},
@@ -18,7 +18,7 @@ use super::{
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
-    access::{self, Member, Role},
+    access::{self, Member, RiskReadScope, Role},
     check_review::exceptions::{
         ExceptionState,
         undecidable::{Listed, settle},
@@ -356,9 +356,10 @@ pub struct ProgramRiskPage {
     get, path = "/api/program/risks", operation_id = "listProgramRisks",
     params(("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")),
     responses(
-        (status = 200, description = "Up to 30 retained risks in the active operator workspace, newest first", body = ProgramRiskPage),
+        (status = 200, description = "Up to 30 retained risks readable by the active member, newest first (all workspace risks with program management; owned risks and risks with acceptance proposals with approval; owned risks for other internal members)", body = ProgramRiskPage),
         (status = 400, description = "Invalid page cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Role not allowed", body = ApiError),
         (status = 404, description = "Program risks unavailable for this role", body = ApiError),
         (status = 500, description = "Program risks could not be read", body = ApiError)
     )
@@ -369,14 +370,37 @@ pub async fn list(
     query: Result<Query<ControlQuery>, QueryRejection>,
 ) -> Result<Json<ProgramRiskPage>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+    let scope = member.risk_read_scope()?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
+    let (owner_scope, include_acceptances) = match scope {
+        RiskReadScope::Workspace => (None, false),
+        RiskReadScope::OwnedOrAcceptance(owner) => (Some(owner), true),
+        RiskReadScope::Owned(owner) => (Some(owner), false),
+    };
     let mut risks = sqlx::query_as::<_, ProgramRisk>(&format!(
         "SELECT {FIELDS} FROM (
-             SELECT * FROM program_risks
-             WHERE workspace_id=$1 AND ($2::bigint IS NULL OR id < $2)
-             ORDER BY id DESC LIMIT $3
-         ) risk
+             SELECT risk.id
+             FROM program_risks risk
+             JOIN LATERAL (
+                 SELECT owner_member_id FROM program_risk_snapshots
+                 WHERE (workspace_id,risk_id)=(risk.workspace_id,risk.id)
+                 ORDER BY revision DESC LIMIT 1
+             ) head ON TRUE
+             WHERE risk.workspace_id=$1
+               AND ($2::bigint IS NULL OR risk.id < $2)
+               AND (
+                   $4::text IS NULL
+                   OR head.owner_member_id = $4
+                   OR ($5 AND EXISTS (
+                       SELECT 1 FROM program_risk_acceptances acceptance
+                       WHERE (acceptance.workspace_id, acceptance.risk_id)
+                           = (risk.workspace_id, risk.id)
+                   ))
+               )
+             ORDER BY risk.id DESC LIMIT $3
+         ) page
+         JOIN program_risks risk ON (risk.workspace_id,risk.id)=($1,page.id)
          JOIN LATERAL (
              SELECT * FROM program_risk_snapshots
              WHERE (workspace_id,risk_id)=(risk.workspace_id,risk.id)
@@ -387,6 +411,8 @@ pub async fn list(
     .bind(&member.workspace_id)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
+    .bind(owner_scope)
+    .bind(include_acceptances)
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -402,6 +428,72 @@ pub async fn list(
         access: member,
         risks,
         next_before,
+    }))
+}
+
+#[utoipa::path(
+    get, path = "/api/program/risks/{id}", operation_id = "readProgramRisk",
+    params(("id" = String, Path, description = "Risk ID")),
+    responses(
+        (status = 200, description = "Latest revision of one retained risk readable by the active member", body = ProgramRiskResponse),
+        (status = 400, description = "Invalid risk ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Role not allowed", body = ApiError),
+        (status = 404, description = "Risk unavailable in this scope", body = ApiError),
+        (status = 500, description = "Program risk could not be read", body = ApiError)
+    )
+)]
+pub async fn read(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<ProgramRiskResponse>, AppError> {
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+    let scope = member.risk_read_scope()?;
+    let id = positive_id(&id)?;
+    let (owner_scope, include_acceptances) = match scope {
+        RiskReadScope::Workspace => (None, false),
+        RiskReadScope::OwnedOrAcceptance(owner) => (Some(owner), true),
+        RiskReadScope::Owned(owner) => (Some(owner), false),
+    };
+    let mut risk = sqlx::query_as::<_, ProgramRisk>(&format!(
+        "SELECT {FIELDS} FROM program_risks risk
+         JOIN LATERAL (
+             SELECT * FROM program_risk_snapshots
+             WHERE (workspace_id,risk_id)=(risk.workspace_id,risk.id)
+             ORDER BY revision DESC LIMIT 1
+         ) snapshot ON TRUE
+         {SCOPE_JOIN}
+         WHERE risk.workspace_id=$1 AND risk.id=$2
+           AND (
+               $3::text IS NULL
+               OR snapshot.owner_member_id = $3
+               OR ($4 AND EXISTS (
+                   SELECT 1 FROM program_risk_acceptances acceptance
+                   WHERE (acceptance.workspace_id, acceptance.risk_id)
+                       = (risk.workspace_id, risk.id)
+               ))
+           )"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(owner_scope)
+    .bind(include_acceptances)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+    settle_exceptions(
+        &state,
+        &mut tx,
+        &member.workspace_id,
+        std::slice::from_mut(&mut risk),
+    )
+    .await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(ProgramRiskResponse {
+        access: member,
+        risk,
     }))
 }
 

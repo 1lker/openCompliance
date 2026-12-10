@@ -13,6 +13,7 @@ import PolicyDistributionSettingsDialog from "../policy-acknowledgements/PolicyD
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, Page, PageHeaderMenu } from "../ui/layout";
+import { reachesSection } from "../workspace-session/capabilities";
 import { PolicyDate } from "./dates";
 import PlaceholderRefusal from "./PlaceholderRefusal";
 import PolicyComparison from "./PolicyComparison";
@@ -38,14 +39,25 @@ type RosterTarget = {
   initialAsOf?: string;
 };
 
-function mainAction(detail: PolicyDetail): Main {
+type PolicyCapabilities = {
+  canManage: boolean;
+  canReview: boolean;
+  canPublish: boolean;
+};
+
+function mainAction(detail: PolicyDetail, { canManage, canReview, canPublish }: PolicyCapabilities): Main | undefined {
   const { currentRevision } = detail;
-  if (currentRevision.state === "in_review") return { label: "Review revision", action: "review" };
-  if (currentRevision.state === "draft") return { label: "Submit for review", action: "submit" };
-  if (currentRevision.state === "approved" && !currentRevision.publication) {
-    return { label: "Schedule revision", action: "publish" };
+  if (currentRevision.state === "in_review") {
+    return canReview ? { label: "Review revision", action: "review" } : undefined;
   }
-  return { label: "New draft revision", action: "revise" };
+  if (currentRevision.state === "draft") {
+    return canManage ? { label: "Submit for review", action: "submit" } : undefined;
+  }
+  if (currentRevision.state === "approved" && !currentRevision.publication) {
+    if (canPublish) return { label: "Schedule revision", action: "publish" };
+    return canManage ? { label: "New draft revision", action: "revise" } : undefined;
+  }
+  return canManage ? { label: "New draft revision", action: "revise" } : undefined;
 }
 
 export default function PolicyRecord({
@@ -138,8 +150,11 @@ export default function PolicyRecord({
     wasOverlayOpen.current = anyOverlayOpen;
   }, [action, anyOverlayOpen]);
 
+  const canManage = reachesSection(access, "managePolicies");
+  const canReview = reachesSection(access, "reviewPolicy");
+  const canPublish = reachesSection(access, "publishPolicy");
   const approved = currentRevision.review?.decision === "approved";
-  const main = mainAction(detail);
+  const main = mainAction(detail, { canManage, canReview, canPublish });
   const disabled = !vm.canChoose;
   const retired = policy.retiredAt !== null;
 
@@ -194,35 +209,37 @@ export default function PolicyRecord({
   }
 
   const items: DropdownMenuOption[] = [];
-  if (main.action !== "review" && currentRevision.state === "draft") {
+  if (canReview && main?.action !== "review" && currentRevision.state === "draft") {
     items.push({ label: "Review revision", isDisabled: disabled, onClick: () => run("review") });
   }
-  if (main.action !== "revise") {
+  if (canManage && main?.action !== "revise") {
     items.push({ label: "New draft revision", isDisabled: disabled || retired, onClick: () => run("revise") });
   }
   if (approved) {
     items.push({ label: `Export revision ${currentRevision.revision}`, href: policyExportPath(currentRevision) });
   }
-  items.push(
-    {
-      label: "Distribution settings",
-      isDisabled: disabled || retired,
-      onClick: () => {
-        clearOverlays();
-        overlayOpener.current = captureOverlayTrigger(headerMenuButton());
-        setSettingsOpen(true);
+  if (canManage) {
+    items.push(
+      {
+        label: "Distribution settings",
+        isDisabled: disabled || retired,
+        onClick: () => {
+          clearOverlays();
+          overlayOpener.current = captureOverlayTrigger(headerMenuButton());
+          setSettingsOpen(true);
+        },
       },
-    },
-    {
-      label: "Audience directory & exclusions",
-      isDisabled: disabled,
-      onClick: () => {
-        clearOverlays();
-        overlayOpener.current = captureOverlayTrigger(headerMenuButton());
-        setDirectoryOpen(true);
+      {
+        label: "Audience directory & exclusions",
+        isDisabled: disabled,
+        onClick: () => {
+          clearOverlays();
+          overlayOpener.current = captureOverlayTrigger(headerMenuButton());
+          setDirectoryOpen(true);
+        },
       },
-    },
-  );
+    );
+  }
 
   const sameAsInForce = policy.inForceRevision !== null && policy.inForceRevision === currentRevision.revision;
   const facts = (
@@ -300,42 +317,46 @@ export default function PolicyRecord({
             isOpen
             description="It cannot be submitted for review until each one is replaced in a new draft revision."
             endContent={
-              <Button
-                label="New draft revision"
-                variant="secondary"
-                isDisabled={disabled || retired}
-                onClick={(event) => run("revise", event)}
-              />
+              canManage ? (
+                <Button
+                  label="New draft revision"
+                  variant="secondary"
+                  isDisabled={disabled || retired}
+                  onClick={(event) => run("revise", event)}
+                />
+              ) : undefined
             }
           />
         )}
       </>
     ) : undefined;
 
-  const secondaryHeaderActions = (
-    <>
-      {inForceRevision && !retired && (
-        <Button
-          label="Assign"
-          variant="secondary"
-          isDisabled={disabled}
-          onClick={(event) => {
-            // WebKit does not focus a clicked button, and the drawer returns focus to what had it.
-            event.currentTarget.focus();
-            clearOverlays();
-            overlayOpener.current = event.currentTarget;
-            setAssignOpen(true);
-          }}
-        />
-      )}
-      {items.length > 0 && <PageHeaderMenu label="More policy actions" items={items} />}
-    </>
-  );
+  const showAssign = canManage && Boolean(inForceRevision) && !retired;
+  const secondaryHeaderActions =
+    showAssign || items.length > 0 ? (
+      <>
+        {showAssign && (
+          <Button
+            label="Assign"
+            variant="secondary"
+            isDisabled={disabled}
+            onClick={(event) => {
+              // WebKit does not focus a clicked button, and the drawer returns focus to what had it.
+              event.currentTarget.focus();
+              clearOverlays();
+              overlayOpener.current = event.currentTarget;
+              setAssignOpen(true);
+            }}
+          />
+        )}
+        {items.length > 0 && <PageHeaderMenu label="More policy actions" items={items} />}
+      </>
+    ) : undefined;
 
   const overlays = (
     <>
       <PolicyFormDrawers access={access} detail={detail} vm={vm} />
-      {inForceRevision && !retired && assignOpen && (
+      {showAssign && inForceRevision && assignOpen && (
         <PolicyAssignDrawer
           access={access}
           policy={policy}
@@ -351,24 +372,28 @@ export default function PolicyRecord({
           onScopeError={vm.rejectScope}
         />
       )}
-      <PolicyDistributionSettingsDialog
-        access={access}
-        policyId={policy.id}
-        policyTitle={policy.title}
-        isOpen={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        onSaved={() => setDistributionVersion((version) => version + 1)}
-        onScopeError={vm.rejectScope}
-      />
-      <AudienceDirectoryDrawer
-        access={access}
-        policyId={policy.id}
-        policyTitle={policy.title}
-        isOpen={directoryOpen}
-        onClose={() => setDirectoryOpen(false)}
-        onChanged={() => setDistributionVersion((version) => version + 1)}
-        onScopeError={vm.rejectScope}
-      />
+      {canManage && (
+        <>
+          <PolicyDistributionSettingsDialog
+            access={access}
+            policyId={policy.id}
+            policyTitle={policy.title}
+            isOpen={settingsOpen}
+            onClose={() => setSettingsOpen(false)}
+            onSaved={() => setDistributionVersion((version) => version + 1)}
+            onScopeError={vm.rejectScope}
+          />
+          <AudienceDirectoryDrawer
+            access={access}
+            policyId={policy.id}
+            policyTitle={policy.title}
+            isOpen={directoryOpen}
+            onClose={() => setDirectoryOpen(false)}
+            onChanged={() => setDistributionVersion((version) => version + 1)}
+            onScopeError={vm.rejectScope}
+          />
+        </>
+      )}
       {rosterTarget && (
         <PolicyRosterDrawer
           access={access}
@@ -392,12 +417,14 @@ export default function PolicyRecord({
       title={policy.title}
       headingRef={heading}
       primaryAction={
-        <Button
-          label={main.label}
-          variant="primary"
-          isDisabled={disabled || (main.action === "revise" && retired)}
-          onClick={(event) => run(main.action, event)}
-        />
+        main ? (
+          <Button
+            label={main.label}
+            variant="primary"
+            isDisabled={disabled || (main.action === "revise" && retired)}
+            onClick={(event) => run(main.action, event)}
+          />
+        ) : undefined
       }
       secondaryActions={secondaryHeaderActions}
       tabs={tabs}
@@ -430,16 +457,25 @@ export default function PolicyRecord({
             setStatusFilter(nextStatus);
             onRouteChange?.({ tab: "acknowledgements", status: nextStatus });
           }}
-          onOpenSettings={(trigger) => {
-            clearOverlays();
-            overlayOpener.current = captureOverlayTrigger(trigger);
-            setSettingsOpen(true);
-          }}
-          onOpenDirectory={(trigger) => {
-            clearOverlays();
-            overlayOpener.current = captureOverlayTrigger(trigger);
-            setDirectoryOpen(true);
-          }}
+          canManage={canManage}
+          onOpenSettings={
+            canManage
+              ? (trigger) => {
+                  clearOverlays();
+                  overlayOpener.current = captureOverlayTrigger(trigger);
+                  setSettingsOpen(true);
+                }
+              : undefined
+          }
+          onOpenDirectory={
+            canManage
+              ? (trigger) => {
+                  clearOverlays();
+                  overlayOpener.current = captureOverlayTrigger(trigger);
+                  setDirectoryOpen(true);
+                }
+              : undefined
+          }
           refreshKey={distributionVersion}
           preferredRoundId={preferredRoundId}
           onPreferredRoundApplied={() => setPreferredRoundId(undefined)}
@@ -460,7 +496,12 @@ export default function PolicyRecord({
         />
       )}
       {tab === "controls" && (
-        <PolicyControls access={access} policy={policy} canWrite={!disabled} />
+        <PolicyControls
+          access={access}
+          policy={policy}
+          canWrite={!disabled}
+          canManage={canManage}
+        />
       )}
       {tab === "history" && (
         <PolicyHistory

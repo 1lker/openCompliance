@@ -337,15 +337,16 @@ export function listRisks(access: WorkspaceAccess, before: string | null, signal
   return listProgramRecords(risksPath, "risks", decodeRisk, access, before, signal);
 }
 
-/** Reads a single risk's latest revision directly by ID (used when deep-linking to a risk off page 1). */
+function riskPath(id: string) {
+  return `${risksPath}/${encodeURIComponent(id)}`;
+}
+
+/** Reads a single risk's latest revision directly by ID. */
 export async function readRisk(access: WorkspaceAccess, riskId: string, signal: AbortSignal): Promise<Risk> {
   if (!isProgramRecordId(riskId)) throw new ControlScopeError();
-  const { payload, status } = await requestControlResponse(revisionsPath(riskId), access, { signal });
-  const { revisions } = payload;
-  if (status !== 200 || !Array.isArray(revisions) || revisions.length === 0 || revisions.length > REGISTER_PAGE_SIZE) {
-    throw new ControlScopeError();
-  }
-  const latest = decodeRisk(revisions[0]);
+  const { payload, status } = await requestControlResponse(riskPath(riskId), access, { signal });
+  if (status !== 200) throw new ControlScopeError();
+  const latest = decodeRisk(payload.risk);
   if (latest.id !== riskId) throw new ControlScopeError();
   return latest;
 }

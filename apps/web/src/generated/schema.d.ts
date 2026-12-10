@@ -7002,6 +7002,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/risks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readProgramRisk"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/risks/{id}/acceptances": {
         parameters: {
             query?: never;
@@ -9713,7 +9729,10 @@ export interface components {
             reviewers: components["schemas"]["EngagementReviewer"][];
             /** @description Selected frozen Risk Assessment Snapshot headers, newest first. */
             riskSnapshots?: components["schemas"]["RiskAssessmentSnapshotHeader"][];
-            /** @description Risks at the revision pinned when each was added, with their acceptance, by risk ID. */
+            /**
+             * @description Risks at the revision pinned when each was added, with their independent acceptance and
+             *     owner residual-risk acceptance, by risk ID.
+             */
             risks?: components["schemas"]["SelectedRisk"][];
             selections: components["schemas"]["PinnedSelection"][];
             vendorIds?: string[];
@@ -17293,9 +17312,11 @@ export interface components {
              */
             riskSnapshots?: components["schemas"]["RiskAssessmentSnapshot"][];
             /**
-             * @description Selected risks at their pinned revisions with their acceptance: proposer, reason code,
-             *     rationale and review date, and once decided the approver and whether they approved it
-             *     without an independent approver. People are named without their membership status.
+             * @description Selected risks at their pinned revisions with their independent acceptance (proposer, reason
+             *     code, rationale, review date, and once decided the approver and whether they approved it
+             *     without an independent approver) and the risk owner's residual-risk acceptance for that
+             *     pinned revision (who accepted it and when). People are named without their membership
+             *     status.
              */
             risks?: components["schemas"]["SelectedRisk"][];
             /** @description Frozen links on the selected statement whose exact receipt this engagement also selects. */
@@ -23563,7 +23584,7 @@ export interface components {
          * @description A named set of capabilities an internal member holds. A member may hold several.
          * @enum {string}
          */
-        Preset: "administrator" | "compliance_manager" | "control_owner" | "contributor";
+        Preset: "administrator" | "compliance_manager" | "control_owner" | "contributor" | "approver";
         PreviewCsvImportRequest: {
             csvText: string;
             sourceName: string;
@@ -27193,8 +27214,8 @@ export interface components {
             evidence: components["schemas"]["ProwlerEvidence"];
         };
         /**
-         * @description A selected risk at its pinned revision, with the newest acceptance of that revision or an
-         *     earlier one.
+         * @description A selected risk at its pinned revision, with the newest independent acceptance of that revision
+         *     or an earlier one and the risk owner's residual-risk acceptance for that pinned revision.
          */
         SelectedRisk: {
             acceptance: null | components["schemas"]["RiskAcceptance"];
@@ -27202,6 +27223,7 @@ export interface components {
             impact: null | components["schemas"]["RiskLevel"];
             likelihood: null | components["schemas"]["RiskLevel"];
             owner: components["schemas"]["PersonRef"];
+            ownerAcceptance: null | components["schemas"]["RiskOwnerAcceptance"];
             ownerMemberId: string;
             /**
              * Format: int32
@@ -29463,7 +29485,7 @@ export interface components {
          * @description What the member does to complete one kind of work. The web renders it as the row's button.
          * @enum {string}
          */
-        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "review_audit" | "record_vendor_review" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up";
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "review_audit" | "record_vendor_review" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up";
         WorkGroup: {
             /** @description One page of items in the group's order, at most 30. */
             items: components["schemas"]["WorkItem"][];
@@ -29536,7 +29558,7 @@ export interface components {
          * @description The kinds of work a member can be asked to do. Each kind has one module under `sources`.
          * @enum {string}
          */
-        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_follow_up";
+        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_follow_up";
         /**
          * @description The groups of the queue, by the time state of their work.
          * @enum {string}
@@ -66243,7 +66265,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 retained risks in the active operator workspace, newest first */
+            /** @description Up to 30 retained risks readable by the active member, newest first (all workspace risks with program management; owned risks and risks with acceptance proposals with approval; owned risks for other internal members) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -66270,7 +66292,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The route does not admit the member's role */
+            /** @description Role not allowed; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -66819,6 +66841,74 @@ export interface operations {
             };
         };
     };
+    readProgramRisk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Latest revision of one retained risk readable by the active member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRiskResponse"];
+                };
+            };
+            /** @description Invalid risk ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program risk could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     proposeRiskAcceptance: {
         parameters: {
             query?: never;
@@ -67285,7 +67375,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The route does not admit the member's role */
+            /** @description Role not allowed; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;

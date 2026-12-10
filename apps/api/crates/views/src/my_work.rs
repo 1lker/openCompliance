@@ -55,6 +55,7 @@ pub enum WorkKind {
     ConnectorAttention,
     RiskAcceptanceDecision,
     RiskAcceptanceReview,
+    RiskOwnerAcceptance,
     ManagementReview,
     InternalAudit,
     CorrectiveAction,
@@ -71,7 +72,7 @@ pub enum WorkKind {
 }
 
 impl WorkKind {
-    const ALL: [Self; 31] = [
+    const ALL: [Self; 32] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -90,6 +91,7 @@ impl WorkKind {
         Self::ConnectorAttention,
         Self::RiskAcceptanceDecision,
         Self::RiskAcceptanceReview,
+        Self::RiskOwnerAcceptance,
         Self::ManagementReview,
         Self::InternalAudit,
         Self::CorrectiveAction,
@@ -125,6 +127,7 @@ impl WorkKind {
             Self::ConnectorAttention => "connector_attention",
             Self::RiskAcceptanceDecision => "risk_acceptance_decision",
             Self::RiskAcceptanceReview => "risk_acceptance_review",
+            Self::RiskOwnerAcceptance => "risk_owner_acceptance",
             Self::ManagementReview => "management_review",
             Self::InternalAudit => "internal_audit",
             Self::CorrectiveAction => "corrective_action",
@@ -165,6 +168,7 @@ pub(crate) enum WorkAction {
     VerifyFix,
     DecideRiskAcceptance,
     ReviewRiskAcceptance,
+    AcceptResidualRisk,
     OpenManagementReview,
     OpenInternalAudit,
     OpenCorrectiveAction,
@@ -197,6 +201,7 @@ impl WorkAction {
             Self::VerifyFix => "verify_fix",
             Self::DecideRiskAcceptance => "decide_risk_acceptance",
             Self::ReviewRiskAcceptance => "review_risk_acceptance",
+            Self::AcceptResidualRisk => "accept_residual_risk",
             Self::OpenManagementReview => "open_management_review",
             Self::OpenInternalAudit => "open_internal_audit",
             Self::OpenCorrectiveAction => "open_corrective_action",
