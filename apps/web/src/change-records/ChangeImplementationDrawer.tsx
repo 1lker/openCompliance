@@ -464,7 +464,7 @@ export function ChangeImplementationDrawer({
       <ContentStack>
         <TextInput
           label="Search evidence documents"
-          description="Optional. Link existing Evidence documents such as before/after screenshots, audit logs, or config exports."
+          description="Link before/after screenshots, audit logs or config exports."
           type="search"
           startIcon="search"
           hasClear

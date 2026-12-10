@@ -311,6 +311,7 @@ test("persists period and facet filters in the URL across reload and clears them
   await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
 
   await page.getByLabel("Search changes").fill("firewall");
+  await page.getByRole("button", { name: /Filter by period/i }).click();
   await page.getByLabel("Period from (UTC)").fill("2026-12-01");
   await page.getByLabel("Period to (UTC)").fill("2026-12-31");
 
@@ -800,6 +801,28 @@ test("retries transient 503 detail responses once automatically while 404 fails 
   await page.goto("/changes/999");
   await expect(page.getByRole("heading", { level: 1, name: "Change record not found" })).toBeVisible();
   expect(notFoundAttempts).toBe(1);
+});
+
+test("hides filters and count on an empty register, keeps one New change button, and keeps one Record implementation button on an empty Implementation tab", { tag: "@narrow" }, async ({ page }) => {
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    pages: () => ({ changes: [], total: 0, nextAfter: null }),
+    details: {
+      "102": { change: awaitingApprovalOtherRequester, evidenceDocuments: [], history: [] },
+    },
+  });
+
+  await page.goto("/changes");
+  await expect(page.getByRole("heading", { level: 1, name: "Changes" })).toBeVisible();
+  await expect(page.getByRole("search", { name: "Filter changes" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New change", exact: true })).toHaveCount(1);
+  await expect(page.getByText(/\b0 of 0\b/)).toHaveCount(0);
+
+  // Empty Implementation tab offers a single Record implementation button (not duplicated in region header + empty state).
+  await page.goto("/changes/102?tab=implementation");
+  const implPanel = page.getByRole("tabpanel", { name: "Implementation" });
+  await expect(implPanel).toBeVisible();
+  await expect(implPanel.getByRole("button", { name: "Record implementation", exact: true })).toHaveCount(1);
 });
 
 function detailFactValue(region: Locator, label: string) {

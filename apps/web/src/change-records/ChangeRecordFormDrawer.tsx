@@ -17,6 +17,8 @@ import {
   CHANGE_CATEGORIES,
   CHANGE_CATEGORY_LABELS,
   CHANGE_CHECKLIST_STEPS,
+  CHANGE_DRAFT_CHECKLIST_COUNT,
+  CHANGE_DRAFT_CHECKLIST_STEPS,
   CHANGE_SYSTEM_KIND_LABELS,
   CHANGE_TEXT_MAX,
   CHANGE_TICKET_MAX,
@@ -24,7 +26,6 @@ import {
   CHANGE_TYPES,
   CHANGE_TYPE_DESCRIPTIONS,
   CHANGE_TYPE_LABELS,
-  emptyChecklist,
 } from "./constants";
 import { useChangeSystemsQuery } from "./queries";
 import {
@@ -75,7 +76,7 @@ const CATEGORY_OPTIONS = CHANGE_CATEGORIES.map((value) => ({
   label: CHANGE_CATEGORY_LABELS[value],
 }));
 
-const CHECKLIST_INDICES = CHANGE_CHECKLIST_STEPS.map((_, index) => String(index));
+const DRAFT_CHECKLIST_INDICES = CHANGE_DRAFT_CHECKLIST_STEPS.map((_, index) => String(index));
 
 function isValidIsoCalendarDate(value: string): boolean {
   const match = ISO_DATE_PATTERN.exec(value);
@@ -107,9 +108,7 @@ function combineUtcTimestamp(date: string, time: string): string | null {
 
 function initialValues(record: ChangeRecord | null | undefined): FormValues {
   const planned = splitUtcTimestamp(record?.plannedAt);
-  const checklist = record?.checklist && record.checklist.length === CHANGE_CHECKLIST_STEPS.length
-    ? [...record.checklist]
-    : emptyChecklist();
+  const checklist = CHANGE_DRAFT_CHECKLIST_STEPS.map((_, index) => Boolean(record?.checklist[index]));
   return {
     title: record?.title ?? "",
     description: record?.description ?? "",
@@ -359,6 +358,9 @@ export function ChangeRecordFormDrawer({
     controllerRef.current = controller;
 
     const plannedAt = combineUtcTimestamp(values.plannedDate, values.plannedTime);
+    const fullChecklist = CHANGE_CHECKLIST_STEPS.map((_, index) =>
+      index < CHANGE_DRAFT_CHECKLIST_COUNT ? Boolean(values.checklist[index]) : false,
+    );
     const sharedPayload = {
       title: values.title.trim(),
       description: values.description.trim(),
@@ -370,7 +372,7 @@ export function ChangeRecordFormDrawer({
       testingNote: values.testingNote.trim() || null,
       rollbackPlan: values.rollbackPlan.trim() || null,
       linkedTicketRef: values.linkedTicketRef.trim() || null,
-      checklist: values.checklist,
+      checklist: fullChecklist,
     };
 
     try {
@@ -421,15 +423,15 @@ export function ChangeRecordFormDrawer({
     }
   }
 
-  const selectedChecklistValues = CHECKLIST_INDICES.filter((_, index) => values.checklist[index]);
+  const selectedChecklistValues = DRAFT_CHECKLIST_INDICES.filter((_, index) => values.checklist[index]);
 
   const systemDescription = systemsQuery.isPending
     ? "Loading systems from Program scope."
     : systemsQuery.isError
-      ? "Program scope systems could not be loaded. You can continue without selecting a system."
+      ? "Program scope systems could not be loaded."
       : systemOptions.length === 0
-        ? "No systems are recorded in Program scope yet. You can still save this change without selecting one."
-        : "System or environment from Program scope affected by this change.";
+        ? "No systems are recorded in Program scope yet."
+        : undefined;
 
   return (
     <FormDrawer
@@ -463,7 +465,6 @@ export function ChangeRecordFormDrawer({
     >
       <TextInput
         label="Title"
-        description="Short plain-language summary of the change."
         value={values.title}
         hasAutoFocus
         isDisabled={busy}
@@ -477,7 +478,7 @@ export function ChangeRecordFormDrawer({
 
       <TextArea
         label="Description"
-        description="What is changing and why it is made outside a code host."
+        description="What is changing and why."
         value={values.description}
         rows={3}
         isDisabled={busy}
@@ -517,8 +518,8 @@ export function ChangeRecordFormDrawer({
       <RadioList
         label="Change type"
         description={isEmergencyLocked
-          ? "Emergency changes stay marked emergency permanently and cannot be changed to another type."
-          : "Choose whether this change is pre-approved standard, requires pre-approval, or is an urgent emergency."}
+          ? "Emergency changes remain marked emergency permanently."
+          : undefined}
         value={values.changeType}
         isDisabled={busy || isEmergencyLocked}
         status={fieldStatus(problem, "changeType")}
@@ -544,7 +545,6 @@ export function ChangeRecordFormDrawer({
       <FormRow>
         <DateField
           label="Planned date (UTC)"
-          description="Scheduled execution day."
           isOptional
           value={toDateFieldValue(values.plannedDate)}
           isDisabled={busy}
@@ -569,7 +569,7 @@ export function ChangeRecordFormDrawer({
         />
         <TextInput
           label="Planned time (UTC)"
-          description="24-hour HH:MM (e.g. 14:30)."
+          description="24-hour HH:MM."
           placeholder="09:00"
           isOptional
           value={values.plannedTime}
@@ -636,7 +636,7 @@ export function ChangeRecordFormDrawer({
 
       <TextInput
         label="Linked ticket reference"
-        description="External ticket ID or URL reference, such as OPS-412."
+        description="External ticket ID or URL, such as OPS-412."
         isOptional
         value={values.linkedTicketRef}
         isDisabled={busy}
@@ -650,16 +650,16 @@ export function ChangeRecordFormDrawer({
 
       <CheckboxList
         label="Approval and rollback checklist"
-        description="Optional six-step non-code change management checklist."
+        isOptional
         value={selectedChecklistValues}
         hasDividers
         isDisabled={busy}
         onChange={(checkedIndices) => {
           const selected = new Set(checkedIndices);
-          updateField("checklist", CHECKLIST_INDICES.map((index) => selected.has(index)));
+          updateField("checklist", DRAFT_CHECKLIST_INDICES.map((index) => selected.has(index)));
         }}
       >
-        {CHANGE_CHECKLIST_STEPS.map((step, index) => (
+        {CHANGE_DRAFT_CHECKLIST_STEPS.map((step, index) => (
           <CheckboxListItem
             key={step}
             value={String(index)}

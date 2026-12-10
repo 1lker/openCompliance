@@ -26,6 +26,7 @@ import {
   PageHeaderMenu,
   Region,
   RegisterTable,
+  TightStack,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { Person, personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
@@ -38,6 +39,7 @@ import {
   CloseChangeDialog,
   EmergencyWindowSettingDialog,
   RejectChangeDialog,
+  ReturnToDraftDialog,
   SubmitForApprovalDialog,
 } from "./ChangeApprovalDialogs";
 import { ChangeCsvImportDrawer } from "./ChangeCsvImportDrawer";
@@ -421,16 +423,20 @@ export default function ChangeRegisterView({
       },
     ];
 
-  const countText = list.items
+  const isEmptyRegister = Boolean(
+    list.items && !filtered && route.page === 1 && list.total === 0 && rows.length === 0,
+  );
+  const showFilters = filtered || route.page > 1 || Boolean(list.items && (list.total > 0 || rows.length > 0));
+  const countText = list.items && !isEmptyRegister
     ? `${rows.length} of ${list.total} ${list.total === 1 ? "change" : "changes"} · newest first`
     : undefined;
 
   const windowDescription = list.settings
     ? list.settings.emergencyApprovalWindowHours !== null
-      ? `Emergency review window: ${list.settings.emergencyApprovalWindowHours.toLocaleString("en")} ${
+      ? `Emergency approval window: ${list.settings.emergencyApprovalWindowHours.toLocaleString("en")} ${
         list.settings.emergencyApprovalWindowHours === 1 ? "hour" : "hours"
       }.`
-      : "Emergency review window: Not configured."
+      : "Emergency approval window: Not configured."
     : undefined;
 
   const stateOptions = CHANGE_STATES.map((state) => ({ value: state, label: CHANGE_STATE_LABELS[state] }));
@@ -441,6 +447,7 @@ export default function ChangeRegisterView({
   }));
   const sourceOptions = CHANGE_SOURCES.map((source) => ({ value: source, label: CHANGE_SOURCE_LABELS[source] }));
 
+  const hasPeriodFilter = Boolean(route.from || route.to);
   const activeSecondaryFilterCount = [
     route.from,
     route.to,
@@ -450,20 +457,24 @@ export default function ChangeRegisterView({
     route.source,
   ].filter(Boolean).length;
 
-  const secondaryFilters = (
+  const searchInput = (
+    <TextInput
+      label="Search changes"
+      isLabelHidden
+      placeholder="Title, ticket or system"
+      type="search"
+      startIcon="search"
+      hasClear
+      value={route.q}
+      onChange={(value) => updateFilters({ q: value })}
+    />
+  );
+
+  const facetSelectors = (
     <>
-      <DateField
-        label="Period from (UTC)"
-        value={dateValue(route.from)}
-        onChange={(value) => updateFilters({ from: value ?? "" })}
-      />
-      <DateField
-        label="Period to (UTC)"
-        value={dateValue(route.to)}
-        onChange={(value) => updateFilters({ to: value ?? "" })}
-      />
       <Selector
         label="State"
+        isLabelHidden
         placeholder="Any state"
         hasClear
         value={route.state ?? null}
@@ -472,6 +483,7 @@ export default function ChangeRegisterView({
       />
       <Selector
         label="Type"
+        isLabelHidden
         placeholder="Any type"
         hasClear
         value={route.type ?? null}
@@ -480,6 +492,7 @@ export default function ChangeRegisterView({
       />
       <Selector
         label="Category"
+        isLabelHidden
         placeholder="Any category"
         hasClear
         value={route.category ?? null}
@@ -488,11 +501,33 @@ export default function ChangeRegisterView({
       />
       <Selector
         label="Source"
+        isLabelHidden
         placeholder="Any source"
         hasClear
         value={route.source ?? null}
         options={sourceOptions}
         onChange={(value) => updateFilters({ source: (value as ChangeSource | null) ?? null })}
+      />
+    </>
+  );
+
+  const periodFilters = (
+    <>
+      <DateField
+        label="Period from (UTC)"
+        isLabelHidden={!narrow}
+        placeholder="Period from (UTC)"
+        hasClear
+        value={dateValue(route.from)}
+        onChange={(value) => updateFilters({ from: value ?? "" })}
+      />
+      <DateField
+        label="Period to (UTC)"
+        isLabelHidden={!narrow}
+        placeholder="Period to (UTC)"
+        hasClear
+        value={dateValue(route.to)}
+        onChange={(value) => updateFilters({ to: value ?? "" })}
       />
     </>
   );
@@ -580,6 +615,14 @@ export default function ChangeRegisterView({
         onSaved={handleRecordSaved}
         onAccessChange={onAccessChange}
       />
+      <ReturnToDraftDialog
+        isOpen={activeAction?.kind === "return_to_draft"}
+        access={access}
+        record={activeAction?.kind === "return_to_draft" ? activeAction.record : null}
+        onClose={() => setActiveAction(null)}
+        onSaved={handleRecordSaved}
+        onAccessChange={onAccessChange}
+      />
       <ApproveChangeDialog
         isOpen={activeAction?.kind === "approve"}
         access={access}
@@ -633,39 +676,45 @@ export default function ChangeRegisterView({
         ) : undefined}
       >
         <ContentStack>
-          {narrow ? (
-            <FilterBar label="Filter changes">
-              <TextInput
-                label="Search changes"
-                placeholder="Title, ticket or system"
-                type="search"
-                value={route.q}
-                onChange={(value) => updateFilters({ q: value })}
-              />
-              <Collapsible
-                defaultIsOpen={false}
-                trigger={(
-                  <Text as="span" type="label">
-                    {activeSecondaryFilterCount > 0 ? `Filters (${activeSecondaryFilterCount})` : "Filters"}
-                  </Text>
-                )}
-              >
-                <FilterBar>
-                  {secondaryFilters}
+          {showFilters && (
+            narrow ? (
+              <FilterBar label="Filter changes">
+                {searchInput}
+                <Collapsible
+                  defaultIsOpen={false}
+                  trigger={(
+                    <Text as="span" type="label">
+                      {activeSecondaryFilterCount > 0 ? `Filters (${activeSecondaryFilterCount})` : "Filters"}
+                    </Text>
+                  )}
+                >
+                  <FilterBar>
+                    {periodFilters}
+                    {facetSelectors}
+                  </FilterBar>
+                </Collapsible>
+              </FilterBar>
+            ) : (
+              <TightStack>
+                <FilterBar label="Filter changes">
+                  {searchInput}
+                  {facetSelectors}
                 </FilterBar>
-              </Collapsible>
-            </FilterBar>
-          ) : (
-            <FilterBar label="Filter changes">
-              <TextInput
-                label="Search changes"
-                placeholder="Title, ticket or system"
-                type="search"
-                value={route.q}
-                onChange={(value) => updateFilters({ q: value })}
-              />
-              {secondaryFilters}
-            </FilterBar>
+                <Collapsible
+                  key={hasPeriodFilter ? "period-open" : "period-closed"}
+                  defaultIsOpen={hasPeriodFilter}
+                  trigger={(
+                    <Text as="span" type="supporting" color="secondary">
+                      {hasPeriodFilter ? "Period filter (active)" : "Filter by period"}
+                    </Text>
+                  )}
+                >
+                  <InlineRow vAlign="end">
+                    {periodFilters}
+                  </InlineRow>
+                </Collapsible>
+              </TightStack>
+            )
           )}
 
           {list.status === "error" && list.items && (
@@ -726,9 +775,6 @@ export default function ChangeRegisterView({
               description={canCreate
                 ? "Record a non-code change such as an infrastructure, firewall, database or SaaS configuration update."
                 : "Changes sampled for your audit engagements appear here."}
-              actions={canCreate ? (
-                <Button label="New change" variant="secondary" onClick={() => setCreating(true)} />
-              ) : undefined}
             />
           )}
         </ContentStack>

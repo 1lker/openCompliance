@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -36,11 +37,14 @@ import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import {
   canApproveChangeIndependently,
+  canApproveChanges,
   canCloseChange,
   canEditChange,
   canImplementChange,
   canRejectChange,
+  canReturnToDraft,
   canSubmitChange,
+  isAwaitingOtherApprover,
   isBlockedSelfApproval,
   resolveChangePrimaryAction,
   type ChangeActionKind,
@@ -49,6 +53,7 @@ import {
   ApproveChangeDialog,
   CloseChangeDialog,
   RejectChangeDialog,
+  ReturnToDraftDialog,
   SubmitForApprovalDialog,
 } from "./ChangeApprovalDialogs";
 import { ChangeImplementationDrawer } from "./ChangeImplementationDrawer";
@@ -62,6 +67,7 @@ import {
   CHANGE_SOURCE_LABELS,
   CHANGE_STATE_LABELS,
   CHANGE_TYPE_LABELS,
+  effectiveChecklist,
 } from "./constants";
 import { useChangeMutationsSync, useChangeRecordQuery } from "./queries";
 import {
@@ -162,13 +168,13 @@ function renderApprovalDetail(record: ChangeRecord, blockedSelfApproval: boolean
           dueAt={record.emergencyApprovalDueAt}
         />
         {blockedSelfApproval && (
-          <Text color="secondary">You requested this change. Another approver must approve it.</Text>
+          <Text color="secondary">Waiting for another approver</Text>
         )}
       </ItemLines>
     );
   }
   if (blockedSelfApproval) {
-    return <Text color="secondary">You requested this change. Another approver must approve it.</Text>;
+    return <Text color="secondary">Waiting for another approver</Text>;
   }
   return <Text color="secondary">Not approved yet</Text>;
 }
@@ -391,7 +397,10 @@ export default function ChangeRecordPage({
   const primary = resolveChangePrimaryAction(access, record);
   const canEdit = canEditChange(access, record);
   const canImplement = canImplementChange(access, record);
+  const canApprove = canApproveChanges(access);
+  const canReturn = canReturnToDraft(access, record);
   const blockedSelfApproval = isBlockedSelfApproval(access, record);
+  const awaitingOtherApprover = isAwaitingOtherApprover(access, record);
 
   const menuItems: MoreMenuProps["items"] = [];
   if (canEdit) {
@@ -399,6 +408,9 @@ export default function ChangeRecordPage({
   }
   if (canSubmitChange(access, record) && primary?.kind !== "submit") {
     menuItems.push({ label: "Submit for approval", onClick: () => setActiveAction("submit") });
+  }
+  if (canReturn && !awaitingOtherApprover) {
+    menuItems.push({ label: "Return to draft", onClick: () => setActiveAction("return_to_draft") });
   }
   if (canApproveChangeIndependently(access, record) && primary?.kind !== "approve") {
     menuItems.push({
@@ -423,7 +435,8 @@ export default function ChangeRecordPage({
     });
   }
 
-  const completedChecklist = record.checklist.filter(Boolean).length;
+  const checklist = effectiveChecklist(record);
+  const completedChecklist = checklist.filter(Boolean).length;
   const evidenceCount = detail.evidenceDocuments.length;
   const historyCount = detail.history.length;
   const historyPaginated = historyPage > 1 || detail.nextHistoryBefore !== null;
@@ -460,6 +473,14 @@ export default function ChangeRecordPage({
         onSaved={handleSaved}
         onAccessChange={onAccessChange}
       />
+      <ReturnToDraftDialog
+        isOpen={activeAction === "return_to_draft"}
+        access={access}
+        record={record}
+        onClose={() => setActiveAction(null)}
+        onSaved={handleSaved}
+        onAccessChange={onAccessChange}
+      />
       <ApproveChangeDialog
         isOpen={activeAction === "approve"}
         access={access}
@@ -487,6 +508,43 @@ export default function ChangeRecordPage({
     </>
   );
 
+  const refreshNotice = error ? (
+    <PageFailure
+      kind="refresh"
+      title="Could not refresh this change record."
+      description={loadedAt ? undefined : "Showing the last loaded record."}
+      loadedAt={loadedAt || undefined}
+      onRetry={retry}
+    />
+  ) : undefined;
+
+  const awaitingNotice = awaitingOtherApprover ? (
+    <Banner
+      status="info"
+      role="status"
+      title={canApprove ? "Waiting for another operator to approve" : "Waiting for an operator to approve"}
+      description={record.state === "awaiting_approval"
+        ? (canApprove
+          ? "You requested this change, so another operator must approve it. Return it to draft if you need to edit details."
+          : "An operator with approval rights must approve this change. Return it to draft if you need to edit details.")
+        : "You requested this emergency change, so another operator must record post-hoc approval."}
+      endContent={canReturn ? (
+        <Button
+          label="Return to draft"
+          variant="secondary"
+          onClick={() => setActiveAction("return_to_draft")}
+        />
+      ) : undefined}
+    />
+  ) : undefined;
+
+  const pageNotice = refreshNotice && awaitingNotice ? (
+    <ContentStack>
+      {refreshNotice}
+      {awaitingNotice}
+    </ContentStack>
+  ) : (refreshNotice ?? awaitingNotice);
+
   return (
     <Page
       type="record"
@@ -504,15 +562,7 @@ export default function ChangeRecordPage({
           items={menuItems}
         />
       ) : undefined}
-      notice={error ? (
-        <PageFailure
-          kind="refresh"
-          title="Could not refresh this change record."
-          description={loadedAt ? undefined : "Showing the last loaded record."}
-          loadedAt={loadedAt || undefined}
-          onRetry={retry}
-        />
-      ) : undefined}
+      notice={pageNotice}
       tabs={(
         <TabList role="tablist" value={tab} onChange={handleTabChange} aria-label="Change record sections">
           <Tab value="overview" label="Overview" panelId="change-tab-overview" />
@@ -643,7 +693,7 @@ export default function ChangeRecordPage({
           >
             <Rows aria-label="Approval and rollback checklist">
               {CHANGE_CHECKLIST_STEPS.map((stepText, index) => {
-                const checked = Boolean(record.checklist[index]);
+                const checked = Boolean(checklist[index]);
                 const status = (
                   <StatusMark
                     form={checked ? "on" : "plain"}
@@ -666,12 +716,7 @@ export default function ChangeRecordPage({
 
       {tab === "implementation" && (
         <TabPanel id="change-tab-implementation" aria-label="Implementation">
-          <Region
-            title="Implementation record"
-            actions={canImplement && !record.implementedAt ? (
-              <Button label="Record implementation" variant="secondary" onClick={() => setActiveAction("implement")} />
-            ) : undefined}
-          >
+          <Region title="Implementation record">
             {record.implementedAt ? (
               <Facts placement="peek">
                 <MetadataListItem label="Outcome">
