@@ -6071,15 +6071,11 @@ mod lease {
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn a_run_that_outlives_its_lease_records_nothing_once_another_run_claims() {
-        let url = std::env::var(DATABASE).unwrap();
-        let pool = PgPool::connect(&url).await.unwrap();
-        open_compliance_core::test_support::migrate_once(
-            &url,
-            &pool,
+        let pool = open_compliance_core::test_support::connect_and_migrate_env(
+            DATABASE,
             &open_compliance_migrations::MIGRATOR,
         )
-        .await
-        .unwrap();
+        .await;
         let workspace = access::random_token().unwrap();
         sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
             .bind(&workspace)
@@ -6159,15 +6155,11 @@ mod lease {
             test_settings::{self, Change, Value as SettingValue},
         };
 
-        let url = std::env::var(DATABASE).unwrap();
-        let pool = PgPool::connect(&url).await.unwrap();
-        open_compliance_core::test_support::migrate_once(
-            &url,
-            &pool,
+        let pool = open_compliance_core::test_support::connect_and_migrate_env(
+            DATABASE,
             &open_compliance_migrations::MIGRATOR,
         )
-        .await
-        .unwrap();
+        .await;
 
         let ws_a = access::random_token().unwrap();
         let ws_b = access::random_token().unwrap();
@@ -6453,15 +6445,11 @@ mod lease {
             }
         }
 
-        let url = std::env::var(DATABASE).unwrap();
-        let pool = PgPool::connect(&url).await.unwrap();
-        open_compliance_core::test_support::migrate_once(
-            &url,
-            &pool,
+        let pool = open_compliance_core::test_support::connect_and_migrate_env(
+            DATABASE,
             &open_compliance_migrations::MIGRATOR,
         )
-        .await
-        .unwrap();
+        .await;
 
         let ws_configured = access::random_token().unwrap();
         let ws_partial = access::random_token().unwrap();
@@ -6606,13 +6594,11 @@ mod lease {
             connector_contract::{Provider, health},
         };
 
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = open_compliance_core::test_support::connect_and_migrate_env(
+            DATABASE,
+            &open_compliance_migrations::MIGRATOR,
+        )
+        .await;
 
         let workspace = access::random_token().unwrap();
         sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")

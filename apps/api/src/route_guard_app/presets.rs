@@ -787,7 +787,7 @@ async fn the_upgrade_keeps_every_operator_able_to_call_every_route_with_their_se
     // A schema of its own, migrated to the release before presets.
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
     let schema = format!("upgrade_{}", &access::random_token().unwrap()[..16]);
-    let admin = PgPool::connect(&url).await.unwrap();
+    let admin = crate::test_support::connect_test_pool(&url).await;
     sqlx::query(&format!("CREATE SCHEMA {schema}"))
         .execute(&admin)
         .await
@@ -802,10 +802,11 @@ async fn the_upgrade_keeps_every_operator_able_to_call_every_route_with_their_se
                 Ok(())
             })
         })
-        .connect(&url)
+        .connect_with(crate::test_support::test_connect_options(&url))
         .await
         .unwrap();
-    migrator_before(PRESETS_MIGRATION).run(&pool).await.unwrap();
+    let before = migrator_before(PRESETS_MIGRATION);
+    crate::test_support::run_migrations_without_lock_timeout(&pool, &before).await;
 
     let workspace = access::random_token().unwrap();
     let mut connection = pool.acquire().await.unwrap();
@@ -827,10 +828,11 @@ async fn the_upgrade_keeps_every_operator_able_to_call_every_route_with_their_se
         .unwrap();
     drop(connection);
 
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    crate::test_support::run_migrations_without_lock_timeout(
+        &pool,
+        &open_compliance_migrations::MIGRATOR,
+    )
+    .await;
     let presets: Vec<Preset> = sqlx::query_scalar(
         "SELECT presets FROM workspace_members WHERE workspace_id = $1 AND member_id = 'priya'",
     )
@@ -2251,7 +2253,7 @@ async fn a_fix_recorded_before_the_split_keeps_its_task_closed() {
     // A schema of its own, migrated to the release before fixes were verified separately.
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
     let schema = format!("fixsplit_{}", &access::random_token().unwrap()[..16]);
-    let admin = PgPool::connect(&url).await.unwrap();
+    let admin = crate::test_support::connect_test_pool(&url).await;
     sqlx::query(&format!("CREATE SCHEMA {schema}"))
         .execute(&admin)
         .await
@@ -2266,13 +2268,11 @@ async fn a_fix_recorded_before_the_split_keeps_its_task_closed() {
                 Ok(())
             })
         })
-        .connect(&url)
+        .connect_with(crate::test_support::test_connect_options(&url))
         .await
         .unwrap();
-    migrator_before(FIX_VERIFICATION_MIGRATION)
-        .run(&pool)
-        .await
-        .unwrap();
+    let before = migrator_before(FIX_VERIFICATION_MIGRATION);
+    crate::test_support::run_migrations_without_lock_timeout(&pool, &before).await;
     let workspace = access::random_token().unwrap();
     sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
         .bind(&workspace)
@@ -2302,10 +2302,11 @@ async fn a_fix_recorded_before_the_split_keeps_its_task_closed() {
     .await
     .unwrap();
 
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    crate::test_support::run_migrations_without_lock_timeout(
+        &pool,
+        &open_compliance_migrations::MIGRATOR,
+    )
+    .await;
     // The task reads back through the API as closed by its evidence.
     let app = crate::app(state(pool.clone()), Path::new("unused"));
     let priya = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
