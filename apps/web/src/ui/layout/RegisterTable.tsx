@@ -1,7 +1,7 @@
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { pixel, Table, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useMemo, type HTMLAttributes, type ReactNode, type Ref } from "react";
+import { useEffect, useMemo, useRef, type HTMLAttributes, type ReactNode, type Ref } from "react";
 import { useIsNarrow } from "../breakpoints";
 import "../ui.css";
 
@@ -85,6 +85,63 @@ export function RegisterTable<T extends Record<string, unknown>>({
   const density = kind === "log" ? "compact" : "balanced";
   const controlSize = kind === "log" ? "sm" : null;
   const selectionWidth = kind === "log" ? 52 : 56;
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mountedRef = useRef(false);
+  const seenSavedIdRef = useRef<string | number | null>(null);
+  const onRecentlySavedEndRef = useRef(onRecentlySavedEnd);
+  onRecentlySavedEndRef.current = onRecentlySavedEnd;
+
+  const hasSavedRow =
+    recentlySavedRowId !== undefined
+    && recentlySavedRowId !== null
+    && data.some((item) => getRowId(item, idKey) === recentlySavedRowId);
+
+  useEffect(() => {
+    if (recentlySavedRowId === undefined || recentlySavedRowId === null) {
+      seenSavedIdRef.current = null;
+      return;
+    }
+    if (hasSavedRow) {
+      seenSavedIdRef.current = recentlySavedRowId;
+    } else if (seenSavedIdRef.current === recentlySavedRowId) {
+      seenSavedIdRef.current = null;
+      onRecentlySavedEndRef.current?.();
+    }
+  }, [recentlySavedRowId, hasSavedRow]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (seenSavedIdRef.current !== null) {
+        queueMicrotask(() => {
+          if (!mountedRef.current) {
+            seenSavedIdRef.current = null;
+            onRecentlySavedEndRef.current?.();
+          }
+        });
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (recentlySavedRowId === undefined || recentlySavedRowId === null) return;
+    const container = containerRef.current;
+    if (!container) return;
+    const handleAnimationCancel = (event: AnimationEvent) => {
+      if (
+        event.animationName === "oc-row-saved-highlight"
+        && event.target instanceof HTMLTableRowElement
+        && event.target.hasAttribute("data-oc-recently-saved")
+      ) {
+        onRecentlySavedEndRef.current?.();
+      }
+    };
+    container.addEventListener("animationcancel", handleAnimationCancel);
+    return () => {
+      container.removeEventListener("animationcancel", handleAnimationCancel);
+    };
+  }, [recentlySavedRowId]);
   const resolvedPlugins = useMemo<Record<string, TablePlugin<T>> | undefined>(() => {
     const nextPlugins: Record<string, TablePlugin<T>> = plugins ? { ...plugins } : {};
     if (plugins) {
@@ -134,7 +191,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
               ? (event) => {
                 prevOnAnimationEnd?.(event);
                 if (event.target === event.currentTarget && event.animationName === "oc-row-saved-highlight") {
-                  onRecentlySavedEnd();
+                  onRecentlySavedEndRef.current?.();
                 }
               }
               : prevOnAnimationEnd,
@@ -152,7 +209,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
 
   const table = (
     <SizeProvider value={controlSize}>
-      <div className="oc-whole-times oc-register-table">
+      <div ref={containerRef} className="oc-whole-times oc-register-table">
         <Table<T>
           ref={tableRef}
           tabIndex={tableRef ? -1 : undefined}

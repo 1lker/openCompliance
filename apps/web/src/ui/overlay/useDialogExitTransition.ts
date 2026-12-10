@@ -25,12 +25,14 @@ export function useDialogExitTransition(
   isOpenRef.current = isOpen;
   const onExitedRef = useRef(onExited);
   onExitedRef.current = onExited;
-  const wasOpenRef = useRef(isOpen);
+  const pendingExitRef = useRef(false);
 
   if (isOpen && (!renderedOpen || isClosing)) {
+    pendingExitRef.current = false;
     setRenderedOpen(true);
     setIsClosing(false);
   } else if (!isOpen && renderedOpen && !isClosing) {
+    pendingExitRef.current = true;
     if (prefersReducedMotion()) {
       setRenderedOpen(false);
     } else {
@@ -39,9 +41,12 @@ export function useDialogExitTransition(
   }
 
   useEffect(() => {
-    const wasOpen = wasOpenRef.current;
-    wasOpenRef.current = isOpen;
-    if (wasOpen && !isOpen && !renderedOpen && !isClosing) {
+    if (isOpen) {
+      pendingExitRef.current = false;
+      return;
+    }
+    if (!renderedOpen && !isClosing && pendingExitRef.current) {
+      pendingExitRef.current = false;
       onExitedRef.current?.();
     }
   }, [isOpen, renderedOpen, isClosing]);
@@ -61,12 +66,18 @@ export function useDialogExitTransition(
     const dialog = dialogRef.current;
     if (!dialog || !dialog.isConnected || !dialog.open || prefersReducedMotion()) {
       if (dialog) {
+        if (dialog.open) {
+          try {
+            dialog.close();
+          } catch {
+            // Ignore if already closed or detached.
+          }
+        }
         dialog.removeAttribute(DIALOG_CLOSING_ATTR);
         dialog.inert = false;
       }
       setIsClosing(false);
       setRenderedOpen(false);
-      onExitedRef.current?.();
       return;
     }
 
@@ -99,9 +110,19 @@ export function useDialogExitTransition(
       }
     }
 
+    let restored = false;
     const restoreElement = (reopenModalIfActive: boolean) => {
-      dialog.removeAttribute(DIALOG_CLOSING_ATTR);
-      dialog.inert = false;
+      if (restored) {
+        if (reopenModalIfActive && isOpenRef.current && dialog.isConnected && !dialog.open) {
+          try {
+            dialog.showModal();
+          } catch {
+            // Astryx will reconcile on the next commit if showModal cannot run yet.
+          }
+        }
+        return;
+      }
+      restored = true;
       if (usedPopover) {
         try {
           if (dialog.matches(":popover-open")) dialog.hidePopover();
@@ -111,6 +132,8 @@ export function useDialogExitTransition(
         if (prevPopover === null) dialog.removeAttribute("popover");
         else dialog.setAttribute("popover", prevPopover);
         dialog.style.display = prevInlineDisplay;
+        dialog.removeAttribute(DIALOG_CLOSING_ATTR);
+        dialog.inert = false;
         if (reopenModalIfActive && isOpenRef.current && dialog.isConnected && !dialog.open) {
           try {
             dialog.showModal();
@@ -118,6 +141,16 @@ export function useDialogExitTransition(
             // Astryx will reconcile on the next commit if showModal cannot run yet.
           }
         }
+      } else {
+        if (!reopenModalIfActive || !isOpenRef.current) {
+          try {
+            if (dialog.open) dialog.close();
+          } catch {
+            // Ignore if already closed or detached.
+          }
+        }
+        dialog.removeAttribute(DIALOG_CLOSING_ATTR);
+        dialog.inert = false;
       }
     };
 
@@ -127,10 +160,9 @@ export function useDialogExitTransition(
     const names = style.animationName.split(",").map((name) => name.trim());
     const durationMs = parseCssDurationMs(style.animationDuration);
     if (!names.includes(DIALOG_EXIT_ANIMATION) || durationMs <= 1) {
-      restoreElement(true);
+      restoreElement(false);
       setIsClosing(false);
       setRenderedOpen(false);
-      onExitedRef.current?.();
       return;
     }
 
@@ -141,7 +173,6 @@ export function useDialogExitTransition(
       restoreElement(false);
       setIsClosing(false);
       setRenderedOpen(false);
-      onExitedRef.current?.();
     };
 
     const handleAnimationEnd = (event: AnimationEvent) => {
@@ -163,7 +194,10 @@ export function useDialogExitTransition(
     } else {
       dialog.addEventListener("close", handleClose);
     }
-    const backstop = window.setTimeout(finish, Math.ceil(durationMs * 2));
+    const backstop = window.setTimeout(
+      finish,
+      Math.max(Math.ceil(durationMs * 3), durationMs + 350),
+    );
 
     return () => {
       done = true;

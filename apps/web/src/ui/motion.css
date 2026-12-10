@@ -21,9 +21,13 @@ dialog[data-oc-dialog-closing="true"]::backdrop {
   animation: oc-dialog-exit var(--duration-exit) var(--ease-exit) forwards;
 }
 
+dialog[data-oc-drawer-closing="true"] {
+  pointer-events: none;
+}
+
 @keyframes oc-row-saved-highlight {
   from {
-    background-color: var(--color-accent-muted);
+    background-color: var(--oc-row-saved-bg, var(--color-accent-muted));
   }
 }
 

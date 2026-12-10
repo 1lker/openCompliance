@@ -14,25 +14,23 @@ import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
 import "../ui.css";
 import {
+  ACTIVE_MODAL_SELECTOR,
   getOverlayPortalContainer,
+  hasOpenMenuOrListbox,
   isDialogElementOpen,
   OverlayPresenceReset,
   raiseToastViewport,
+  useDrawerClosingState,
   useDrawerPresenceSync,
   useOverlayPresence,
   useRetainedWhileOpen,
   watchDialogClose,
 } from "./OverlayPresence";
-import { DIALOG_CLOSING_ATTR } from "./useDialogExitTransition";
 import { WIDE_DRAWER_MIN_WIDTH_REM } from "./widths";
 
 const MENU_OR_LISTBOX_SELECTOR =
   '[role="menu"], [role="menubar"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="listbox"], [role="option"]';
 const TRANSIENT_OPENER_SELECTOR = `dialog, [popover], ${MENU_OR_LISTBOX_SELECTOR}`;
-const EXPANDED_POPUP_TRIGGER_SELECTOR =
-  '[aria-expanded="true"][aria-haspopup="menu"], [aria-expanded="true"][aria-haspopup="listbox"], [aria-expanded="true"][role="combobox"]';
-const ACTIVE_MODAL_SELECTOR =
-  `dialog[aria-modal="true"][open]:not([${DIALOG_CLOSING_ATTR}="true"]):not([data-oc-drawer-closing="true"])`;
 
 function isEditableTarget(target: EventTarget | null, isComposing = false) {
   if (isComposing) return true;
@@ -41,27 +39,6 @@ function isEditableTarget(target: EventTarget | null, isComposing = false) {
   return target.closest(
     'input, textarea, select, [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"], [role="textbox"], [role="searchbox"], [role="combobox"]',
   ) !== null;
-}
-
-function isOpenMenuOrListboxElement(element: Element): boolean {
-  if (element.closest('[hidden], [aria-hidden="true"], [inert]')) return false;
-  const popover = element.closest("[popover]");
-  if (popover) {
-    try {
-      return popover.matches(":popover-open");
-    } catch {
-      return popover.getClientRects().length > 0;
-    }
-  }
-  return element.getClientRects().length > 0;
-}
-
-function hasOpenMenuOrListbox(): boolean {
-  if (document.querySelector(EXPANDED_POPUP_TRIGGER_SELECTOR) !== null) return true;
-  for (const popup of document.querySelectorAll('[role="menu"], [role="listbox"]')) {
-    if (isOpenMenuOrListboxElement(popup)) return true;
-  }
-  return false;
 }
 
 export type PeekPanelProps = {
@@ -128,24 +105,30 @@ export function PeekPanel({
   const mountedRef = useRef(false);
   const wasOpenRef = useRef(false);
   const pendingRestoreRef = useRef(false);
+  const staleOpenerRef = useRef<HTMLElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const openerTableRef = useRef<HTMLElement | null>(null);
   const syncDrawerDialog = useDrawerPresenceSync(effectiveOpen, presence, dialogElRef);
+  const isClosing = useDrawerClosingState(effectiveOpen, dialogElRef);
 
-  const retained = useRetainedWhileOpen(effectiveOpen, {
-    title,
-    titleContent,
-    mark,
-    subtitle,
-    size,
-    wholeTimes,
-    hasNavigation,
-    hasHeaderEndContent: Boolean(headerEndContent),
-    footer,
-    hasPrevious: onPrevious !== undefined,
-    hasNext: onNext !== undefined,
-    children,
-  });
+  const retained = useRetainedWhileOpen(
+    effectiveOpen,
+    {
+      title,
+      titleContent,
+      mark,
+      subtitle,
+      size,
+      wholeTimes,
+      hasNavigation,
+      hasHeaderEndContent: Boolean(headerEndContent),
+      footer,
+      hasPrevious: onPrevious !== undefined,
+      hasNext: onNext !== undefined,
+      children,
+    },
+    isClosing,
+  );
 
   // Never retain live `headerEndContent` (`MoreMenu` / tooltip triggers) while closing: an open
   // depth-1 tooltip or menu inside an exiting peek stays registered in Astryx's layerStack and
@@ -171,6 +154,7 @@ export function PeekPanel({
   // or transient `[role="menu"]` / `[role="listbox"]` popups (e.g. a row `MoreMenu` item).
   if (effectiveOpen && !wasOpenRef.current && typeof document !== "undefined") {
     if (pendingRestoreRef.current) {
+      staleOpenerRef.current ??= openerRef.current;
       openerRef.current = null;
       openerTableRef.current = null;
     }
@@ -192,9 +176,11 @@ export function PeekPanel({
     if (mountedRef.current && wasOpenRef.current) return;
     pendingRestoreRef.current = false;
     const opener = openerRef.current;
+    const staleOpener = staleOpenerRef.current;
     const openerTable = openerTableRef.current;
     const dialog = dialogElRef.current ?? headingElRef.current?.closest<HTMLDialogElement>("dialog") ?? null;
     openerRef.current = null;
+    staleOpenerRef.current = null;
     openerTableRef.current = null;
     if (!mountedRef.current || !dialog?.isConnected) {
       dialogElRef.current = null;
@@ -208,8 +194,14 @@ export function PeekPanel({
       !active
       || active === document.body
       || active === document.documentElement
+      || !active.isConnected
       || Boolean(dialog?.contains(active));
-    if (!focusIsOrphaned) return;
+    // When a kept-mounted peek reopens mid-exit, Astryx's internal trigger ref stays stuck on the
+    // earlier trigger (`staleOpener`) and focuses it synchronously on close; override only that
+    // exact stale trigger so programmatic caller focus is never stolen.
+    const focusIsStaleAstryxTrigger =
+      staleOpener !== null && active === staleOpener && staleOpener !== opener;
+    if (!focusIsOrphaned && !focusIsStaleAstryxTrigger) return;
     if (opener.isConnected) {
       opener.focus({ preventScroll: true });
       return;

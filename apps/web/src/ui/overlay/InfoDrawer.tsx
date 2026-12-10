@@ -14,6 +14,7 @@ import {
   isDialogElementOpen,
   OverlayPresenceReset,
   raiseToastViewport,
+  useDrawerClosingState,
   useDrawerPresenceSync,
   useOverlayPresence,
   useRetainedWhileOpen,
@@ -54,11 +55,12 @@ export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClo
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const syncDrawerDialog = useDrawerPresenceSync(effectiveOpen, presence, dialogElRef);
+  const isClosing = useDrawerClosingState(effectiveOpen, dialogElRef);
   useRestoreOverlayFocus(effectiveOpen, returnFocusFallbackRef, dialogElRef);
 
   // Keep Astryx's top-layer ToastViewport above this non-modal InfoDrawer both on open and once
-  // any sibling closing modal finishes exiting, and recover focus to this drawer's heading once
-  // a closing sibling modal releases inertness.
+  // any sibling or child modal finishes exiting, and recover focus to this drawer's heading once
+  // a closing modal releases inertness.
   useEffect(() => {
     if (!effectiveOpen) return;
     let cancelled = false;
@@ -83,19 +85,29 @@ export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClo
       target.focus({ preventScroll: true });
     };
     let frame = window.requestAnimationFrame(raiseToastViewport);
+    const scheduleRaiseAndRecover = () => {
+      if (cancelled) return;
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        raiseToastViewport();
+        focusHeadingIfOrphaned();
+      });
+    };
     const cleanups: Array<() => void> = [];
     for (const modal of document.querySelectorAll<HTMLDialogElement>('dialog[aria-modal="true"][open]')) {
-      cleanups.push(watchDialogClose(modal, () => {
-        window.cancelAnimationFrame(frame);
-        frame = window.requestAnimationFrame(() => {
-          raiseToastViewport();
-          focusHeadingIfOrphaned();
-        });
-      }));
+      if (modal !== dialogElRef.current) {
+        cleanups.push(watchDialogClose(modal, scheduleRaiseAndRecover));
+      }
     }
+    const onModalClose = (event: Event) => {
+      if (!(event.target instanceof HTMLDialogElement) || event.target === dialogElRef.current) return;
+      scheduleRaiseAndRecover();
+    };
+    document.addEventListener("close", onModalClose, true);
     return () => {
       cancelled = true;
       window.cancelAnimationFrame(frame);
+      document.removeEventListener("close", onModalClose, true);
       for (const cleanup of cleanups) cleanup();
     };
   }, [effectiveOpen]);
@@ -134,15 +146,19 @@ export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClo
     }
   }, [syncDrawerDialog]);
 
-  const retained = useRetainedWhileOpen(effectiveOpen, {
-    title,
-    mark,
-    subtitle,
-    size,
-    wholeTimes,
-    footer,
-    children,
-  });
+  const retained = useRetainedWhileOpen(
+    effectiveOpen,
+    {
+      title,
+      mark,
+      subtitle,
+      size,
+      wholeTimes,
+      footer,
+      children,
+    },
+    isClosing,
+  );
 
   const titleNode = retained.mark ? <Mark {...retained.mark} size="lg" inline>{retained.title}</Mark> : retained.title;
 

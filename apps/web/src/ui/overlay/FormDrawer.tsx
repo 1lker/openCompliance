@@ -7,7 +7,7 @@ import { SizeProvider, type ElementSize } from "@astryxdesign/core/SizeContext";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import {
-  createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject, type SyntheticEvent,
+  createContext, useCallback, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject, type SyntheticEvent,
 } from "react";
 import { createPortal } from "react-dom";
 import { UNSAVED_MANAGED_ATTR, useTrackUnsavedChanges } from "../../shared/unsavedChanges";
@@ -20,6 +20,7 @@ import {
   getOverlayPortalContainer,
   hasOpenMenuOrListbox,
   OverlayPresenceReset,
+  useDrawerClosingState,
   useDrawerPresenceSync,
   useOverlayPresence,
   useRetainedWhileOpen,
@@ -27,7 +28,7 @@ import {
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 import { WIDE_DRAWER_MIN_WIDTH_REM } from "./widths";
 
-export const DRAWER_CLOSING_ATTR = "data-oc-drawer-closing";
+export { DRAWER_CLOSING_ATTR } from "./OverlayPresence";
 
 /** Our own checks and messages run on submit, so the browser's native bubbles stay out of the way. VStack types no form attributes. */
 const noValidate: Record<string, unknown> = { noValidate: true, [UNSAVED_MANAGED_ATTR]: "true" };
@@ -93,6 +94,7 @@ export function FormDrawer({
   const dialogElRef = useRef<HTMLDialogElement | null>(null);
   const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null);
   const syncDrawerDialog = useDrawerPresenceSync(effectiveOpen, presence, dialogElRef);
+  const isClosing = useDrawerClosingState(effectiveOpen, dialogElRef);
   useRestoreOverlayFocus(effectiveOpen, returnFocusFallbackRef, dialogElRef);
   useTrackUnsavedChanges(effectiveOpen && isDirty, title);
   const setFormNode = useCallback((node: HTMLElement | null) => {
@@ -107,35 +109,23 @@ export function FormDrawer({
     else setConfirming(false);
   }, [effectiveOpen]);
 
-  useLayoutEffect(() => {
-    if (effectiveOpen) {
-      dialogElRef.current?.removeAttribute(DRAWER_CLOSING_ATTR);
-      return;
-    }
-    const dialog = dialogElRef.current;
-    if (!dialog || !dialog.isConnected || !dialog.open) return;
-    dialog.setAttribute(DRAWER_CLOSING_ATTR, "true");
-    const clear = () => dialog.removeAttribute(DRAWER_CLOSING_ATTR);
-    dialog.addEventListener("close", clear, { once: true });
-    return () => {
-      dialog.removeEventListener("close", clear);
-      dialog.removeAttribute(DRAWER_CLOSING_ATTR);
-    };
-  }, [effectiveOpen]);
-
-  const retained = useRetainedWhileOpen(effectiveOpen, {
-    title,
-    subtitle,
-    size,
-    submitLabel,
-    cancelLabel,
-    error,
-    disabledReason,
-    secondaryActions,
-    controlSize,
-    hasSubmit: Boolean(onSubmit),
-    children,
-  });
+  const retained = useRetainedWhileOpen(
+    effectiveOpen,
+    {
+      title,
+      subtitle,
+      size,
+      submitLabel,
+      cancelLabel,
+      error,
+      disabledReason,
+      secondaryActions,
+      controlSize,
+      hasSubmit: Boolean(onSubmit),
+      children,
+    },
+    isClosing,
+  );
 
   const blocked = Boolean(retained.disabledReason) || isSubmitDisabled;
 

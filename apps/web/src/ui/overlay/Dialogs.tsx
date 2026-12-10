@@ -113,8 +113,11 @@ export function FormDialog({
 }: FormDialogProps) {
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
   const dialogElRef = useRef<HTMLDialogElement | null>(null);
+  const lastRegisteredDialogRef = useRef<HTMLDialogElement | null>(null);
   const handleExited = useCallback(() => {
-    presence?.notifyClosed(dialogElRef.current);
+    const dialog = dialogElRef.current ?? lastRegisteredDialogRef.current;
+    lastRegisteredDialogRef.current = null;
+    presence?.notifyClosed(dialog);
   }, [presence]);
   const { renderedOpen, isClosing } = useDialogExitTransition(effectiveOpen, dialogElRef, handleExited);
   useRestoreOverlayFocus(effectiveOpen, returnFocusFallbackRef, dialogElRef);
@@ -127,7 +130,8 @@ export function FormDialog({
     }
     dialogElRef.current = dialog;
     if (dialog) {
-      presence?.registerDialog(dialog);
+      lastRegisteredDialogRef.current = dialog;
+      presence?.registerDialog(dialog, { managedExit: true });
     }
   }, [presence]);
 
@@ -138,9 +142,11 @@ export function FormDialog({
 
   useEffect(() => {
     return () => {
-      if (dialogElRef.current) {
-        presence?.unregisterDialog(dialogElRef.current);
+      const dialog = dialogElRef.current ?? lastRegisteredDialogRef.current;
+      if (dialog) {
+        presence?.unregisterDialog(dialog);
       }
+      lastRegisteredDialogRef.current = null;
     };
   }, [presence]);
 
@@ -275,9 +281,12 @@ export function ConfirmDialog({
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
   const anchorRef = useRef<HTMLSpanElement | null>(null);
   const dialogElRef = useRef<HTMLDialogElement | null>(null);
+  const lastRegisteredDialogRef = useRef<HTMLDialogElement | null>(null);
 
   const handleExited = useCallback(() => {
-    presence?.notifyClosed(dialogElRef.current);
+    const dialog = dialogElRef.current ?? lastRegisteredDialogRef.current;
+    lastRegisteredDialogRef.current = null;
+    presence?.notifyClosed(dialog);
   }, [presence]);
   const { renderedOpen, isClosing } = useDialogExitTransition(effectiveOpen, dialogElRef, handleExited);
 
@@ -307,17 +316,20 @@ export function ConfirmDialog({
       }
       claimedAlertDialogs.add(dialog);
       dialogElRef.current = dialog;
-      presence?.registerDialog(dialog);
+      lastRegisteredDialogRef.current = dialog;
+      presence?.registerDialog(dialog, { managedExit: true });
     }
   }, [renderedOpen, retained.title, presence]);
 
   useEffect(() => {
     return () => {
-      if (dialogElRef.current) {
-        claimedAlertDialogs.delete(dialogElRef.current);
-        presence?.unregisterDialog(dialogElRef.current);
-        dialogElRef.current = null;
+      const dialog = dialogElRef.current ?? lastRegisteredDialogRef.current;
+      if (dialog) {
+        claimedAlertDialogs.delete(dialog);
+        presence?.unregisterDialog(dialog);
       }
+      dialogElRef.current = null;
+      lastRegisteredDialogRef.current = null;
     };
   }, [presence]);
 
@@ -461,8 +473,11 @@ export function InfoDialog({
 }: InfoDialogProps) {
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
   const dialogElRef = useRef<HTMLDialogElement | null>(null);
+  const lastRegisteredDialogRef = useRef<HTMLDialogElement | null>(null);
   const handleExited = useCallback(() => {
-    presence?.notifyClosed(dialogElRef.current);
+    const dialog = dialogElRef.current ?? lastRegisteredDialogRef.current;
+    lastRegisteredDialogRef.current = null;
+    presence?.notifyClosed(dialog);
   }, [presence]);
   const { renderedOpen, isClosing } = useDialogExitTransition(effectiveOpen, dialogElRef, handleExited);
   useRestoreOverlayFocus(effectiveOpen, returnFocusFallbackRef, dialogElRef);
@@ -475,15 +490,18 @@ export function InfoDialog({
     }
     dialogElRef.current = dialog;
     if (dialog) {
-      presence?.registerDialog(dialog);
+      lastRegisteredDialogRef.current = dialog;
+      presence?.registerDialog(dialog, { managedExit: true });
     }
   }, [presence]);
 
   useEffect(() => {
     return () => {
-      if (dialogElRef.current) {
-        presence?.unregisterDialog(dialogElRef.current);
+      const dialog = dialogElRef.current ?? lastRegisteredDialogRef.current;
+      if (dialog) {
+        presence?.unregisterDialog(dialog);
       }
+      lastRegisteredDialogRef.current = null;
     };
   }, [presence]);
 

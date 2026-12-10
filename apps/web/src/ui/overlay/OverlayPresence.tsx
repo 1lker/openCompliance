@@ -4,14 +4,17 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react";
 
+export const DRAWER_CLOSING_ATTR = "data-oc-drawer-closing";
+
 export type OverlayPresenceRegistry = {
-  registerDialog: (dialog: HTMLDialogElement) => void;
+  registerDialog: (dialog: HTMLDialogElement, options?: { managedExit?: boolean }) => void;
   unregisterDialog: (dialog: HTMLDialogElement) => void;
   notifyClosed: (dialog?: HTMLDialogElement | null) => void;
 };
@@ -141,18 +144,19 @@ export function watchDialogClose(dialog: HTMLDialogElement, onClosed: () => void
 }
 
 /**
- * Returns the root theme container (`[data-astryx-theme]`, falling back to `document.body`) for
- * portaling shared overlays so exiting/closed drawers and dialogs never pollute `<Region>` DOM
- * subtrees while still inheriting every Astryx theme radius, colour, and motion token.
+ * Returns a body-scoped theme container (`document.body.querySelector("[data-astryx-theme]")`,
+ * falling back to `document.body`) for portaling shared overlays so exiting/closed drawers and
+ * dialogs stay inside `document.body` (valid HTML and observable by `watchDialogClose`) while
+ * still inheriting every Astryx theme radius, colour, and motion token from `<html>`.
  */
 export function getOverlayPortalContainer(): HTMLElement | null {
-  if (typeof document === "undefined") return null;
-  return document.querySelector<HTMLElement>("[data-astryx-theme]") ?? document.body;
+  if (typeof document === "undefined" || !document.body) return null;
+  return document.body.querySelector<HTMLElement>("[data-astryx-theme]") ?? document.body;
 }
 
 /** Selector matching any currently open, non-exiting modal `<dialog>` (`FormDrawer`, `FormDialog`, `ConfirmDialog`, etc.). */
 export const ACTIVE_MODAL_SELECTOR =
-  'dialog[aria-modal="true"][open]:not([data-oc-dialog-closing="true"]):not([data-oc-drawer-closing="true"])';
+  `dialog[aria-modal="true"][open]:not([data-oc-dialog-closing="true"]):not([${DRAWER_CLOSING_ATTR}="true"])`;
 
 const EXPANDED_POPUP_TRIGGER_SELECTOR =
   '[aria-expanded="true"][aria-haspopup="menu"], [aria-expanded="true"][aria-haspopup="listbox"], [aria-expanded="true"][role="combobox"]';
@@ -289,6 +293,53 @@ export function useRetainedWhileOpen<T>(isOpen: boolean, value: T, keepWhileClos
 }
 
 /**
+ * Marks a Drawer-backed overlay (`FormDrawer`, `InfoDrawer`, `PeekPanel`) as closing and inert
+ * throughout its slide-out transition (`data-oc-drawer-closing="true"` + `dialog.inert = true`),
+ * cleaning up on `watchDialogClose` or during React's mutation phase before child `<Drawer>`
+ * layout effects run on a mid-exit reopen. Returns `effectiveClosing` synchronously on the
+ * `true -> false` render so `useRetainedWhileOpen` never drops content for one frame.
+ */
+export function useDrawerClosingState(
+  isOpen: boolean,
+  dialogElRef: { readonly current: HTMLDialogElement | null },
+): boolean {
+  const [isClosing, setIsClosing] = useState(false);
+  const wasOpenRef = useRef(isOpen);
+  const effectiveClosing = !isOpen && (isClosing || wasOpenRef.current);
+
+  useLayoutEffect(() => {
+    wasOpenRef.current = isOpen;
+    const dialog = dialogElRef.current;
+    if (isOpen || !dialog || !isDialogElementOpen(dialog)) {
+      if (dialog) {
+        dialog.removeAttribute(DRAWER_CLOSING_ATTR);
+        dialog.inert = false;
+      }
+      setIsClosing(false);
+      return;
+    }
+
+    dialog.setAttribute(DRAWER_CLOSING_ATTR, "true");
+    dialog.inert = true;
+    setIsClosing(true);
+
+    const stopWatching = watchDialogClose(dialog, () => {
+      dialog.removeAttribute(DRAWER_CLOSING_ATTR);
+      dialog.inert = false;
+      setIsClosing(false);
+    });
+
+    return () => {
+      stopWatching();
+      dialog.removeAttribute(DRAWER_CLOSING_ATTR);
+      dialog.inert = false;
+    };
+  }, [isOpen, dialogElRef]);
+
+  return effectiveClosing;
+}
+
+/**
  * Registers a Drawer-backed overlay (`FormDrawer`, `InfoDrawer`, `PeekPanel`) with any enclosing
  * `OverlayPresence` so the presence waits for Astryx's exit transition (`transitionend` -> `close`/`toggle`
  * or `<dialog>` removal) before unmounting the caller's subtree.
@@ -381,11 +432,13 @@ export function OverlayPresence<T>({
   const isActiveRef = useRef(isActive);
   isActiveRef.current = isActive;
   const dialogsRef = useRef(new Set<HTMLDialogElement>());
+  const managedDialogsRef = useRef(new Set<HTMLDialogElement>());
 
   if (isActive) {
     const nextValue = value as ActiveValue<T>;
     if (!wasActive) {
       dialogsRef.current.clear();
+      managedDialogsRef.current.clear();
       setWasActive(true);
       setMounted(true);
       setRetained(nextValue);
@@ -400,17 +453,31 @@ export function OverlayPresence<T>({
   const finishClose = useCallback(() => {
     if (isActiveRef.current) return;
     dialogsRef.current.clear();
+    managedDialogsRef.current.clear();
     setMounted(false);
     setRetained(null);
   }, []);
 
-  const registerDialog = useCallback((dialog: HTMLDialogElement) => {
-    dialogsRef.current.add(dialog);
-  }, []);
+  const registerDialog = useCallback(
+    (dialog: HTMLDialogElement, options?: { managedExit?: boolean }) => {
+      dialogsRef.current.add(dialog);
+      if (options?.managedExit) {
+        managedDialogsRef.current.add(dialog);
+      }
+    },
+    [],
+  );
 
   const unregisterDialog = useCallback((dialog: HTMLDialogElement) => {
     dialogsRef.current.delete(dialog);
-    if (!isActiveRef.current && dialogsRef.current.size === 0) {
+    if (isActiveRef.current) {
+      managedDialogsRef.current.delete(dialog);
+      return;
+    }
+    if (managedDialogsRef.current.has(dialog)) {
+      return;
+    }
+    if (dialogsRef.current.size === 0 && managedDialogsRef.current.size === 0) {
       finishClose();
     }
   }, [finishClose]);
@@ -419,10 +486,12 @@ export function OverlayPresence<T>({
     if (isActiveRef.current) return;
     if (dialog) {
       dialogsRef.current.delete(dialog);
+      managedDialogsRef.current.delete(dialog);
     } else {
       dialogsRef.current.clear();
+      managedDialogsRef.current.clear();
     }
-    if (dialogsRef.current.size === 0) {
+    if (dialogsRef.current.size === 0 && managedDialogsRef.current.size === 0) {
       finishClose();
     }
   }, [finishClose]);
@@ -441,11 +510,11 @@ export function OverlayPresence<T>({
     const checkAllClosed = () => {
       if (cancelled || isActiveRef.current) return;
       for (const dialog of [...dialogsRef.current]) {
-        if (!isDialogElementOpen(dialog)) {
+        if (!managedDialogsRef.current.has(dialog) && !isDialogElementOpen(dialog)) {
           dialogsRef.current.delete(dialog);
         }
       }
-      if (dialogsRef.current.size === 0) {
+      if (dialogsRef.current.size === 0 && managedDialogsRef.current.size === 0) {
         finishClose();
       }
     };
@@ -453,7 +522,7 @@ export function OverlayPresence<T>({
     const scheduleCheck = () => {
       if (cancelled || isActiveRef.current) return;
       const openDialogs = [...dialogsRef.current].filter((dialog) => isDialogElementOpen(dialog));
-      if (openDialogs.length === 0) {
+      if (openDialogs.length === 0 && managedDialogsRef.current.size === 0) {
         finishClose();
         return;
       }
@@ -467,11 +536,18 @@ export function OverlayPresence<T>({
         );
         if (durationMs > maxDurationMs) maxDurationMs = durationMs;
 
-        cleanups.push(watchDialogClose(dialog, checkAllClosed));
+        if (!managedDialogsRef.current.has(dialog)) {
+          cleanups.push(watchDialogClose(dialog, checkAllClosed));
+        }
       }
 
       if (maxDurationMs > 0) {
-        backstop = window.setTimeout(finishClose, Math.ceil(maxDurationMs * 2));
+        backstop = window.setTimeout(
+          finishClose,
+          Math.max(Math.ceil(maxDurationMs * 3), maxDurationMs + 350),
+        );
+      } else if (managedDialogsRef.current.size > 0) {
+        backstop = window.setTimeout(finishClose, 1_000);
       } else {
         // Reduced motion or zero computed duration: verify on the next paint frame.
         frame2 = window.requestAnimationFrame(checkAllClosed);
