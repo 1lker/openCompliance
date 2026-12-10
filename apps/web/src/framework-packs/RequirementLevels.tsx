@@ -2,6 +2,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
 import { Facts, type FactItem } from "../ui/layout";
 import {
+  formatAmendedBy,
   formatDetailValue,
   requirementAmendedBy,
   requirementAmendedFrom,
@@ -75,7 +76,7 @@ function requirementDetailFacts(requirement: Requirement): FactItem[] {
     facts.push({ label: "Mandatory from", value: <Text><DateText value={effectiveMandatoryFrom} /></Text> });
   }
   if (amendedBy) {
-    facts.push({ label: "Amended by", value: <Text>{amendedBy}</Text> });
+    facts.push({ label: "Amended by", value: <Text>{formatAmendedBy(amendedBy)}</Text> });
   }
   if (amendedFrom) {
     facts.push({ label: "Amended from", value: <Text><DateText value={amendedFrom} /></Text> });
@@ -88,7 +89,7 @@ export default function RequirementLevels({ requirement }: { requirement: Requir
   if (facts.length === 0) return null;
   return (
     <Facts
-      placement="stack"
+      placement="pane"
       aria-label="Requirement levels"
       items={facts}
     />

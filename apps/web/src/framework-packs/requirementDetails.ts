@@ -189,6 +189,28 @@ export function requirementEffectiveMandatoryFrom(requirement: Pick<Requirement,
   return cleanControlDate(detailsRecord(requirement).effectiveMandatoryFrom);
 }
 
+const EUR_LEX_ACT_TYPES: Record<string, string> = {
+  R: "Regulation",
+  L: "Directive",
+  D: "Decision",
+};
+
+/**
+ * Formats a Sector-3 EUR-Lex CELEX act code from 2015 onward (such as `32026R1744` or `32025R0327`)
+ * into the plain citation used in pack attributions (`Regulation (EU) 2026/1744`). Non-CELEX values
+ * from custom packs are returned verbatim.
+ */
+export function formatAmendedBy(raw: string): string {
+  const trimmed = raw.trim();
+  const match = /^3(\d{4})([RLD])(\d{4})$/.exec(trimmed);
+  if (!match) return trimmed;
+  const year = Number(match[1]);
+  const actType = EUR_LEX_ACT_TYPES[match[2]];
+  const actNumber = Number(match[3]);
+  if (year < 2015 || !actType || actNumber <= 0) return trimmed;
+  return `${actType} (EU) ${year}/${actNumber}`;
+}
+
 export function requirementAmendedBy(requirement: Pick<Requirement, "details">): string | null {
   return cleanString(detailsRecord(requirement).amendedBy);
 }

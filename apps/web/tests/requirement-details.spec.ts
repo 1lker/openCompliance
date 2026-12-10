@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { UNAVAILABLE_DATE_TEXT } from "../src/ui/format";
@@ -80,6 +80,17 @@ async function mockPackPage(page: Page, view: Gaps) {
   );
 }
 
+function factValue(levels: Locator, label: string): Locator {
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return levels.locator("dt").filter({ hasText: new RegExp(`^${escaped}$`) }).locator("xpath=following-sibling::dd[1]");
+}
+
+async function expectDateFact(levels: Locator, label: string, iso: string) {
+  const value = factValue(levels, label);
+  await expect(value.locator(`time[datetime="${iso}"]`)).toBeVisible();
+  await expect(value).not.toContainText(iso);
+}
+
 test(
   "requirement detail renders all populated EU AI Act dates, amendment, role and risk class, hides unset fields, and stays accessible without overflow",
   { tag: "@narrow" },
@@ -107,18 +118,18 @@ test(
 
     await page.goto("/frameworks?pack=shipped%2Feu-ai-act%2F2024-1689-2026-07-27");
 
-    // ART-72(3): shows formatted dates via <time datetime=...>, amendment act, role, and risk class; omits unset fields.
+    // ART-72(3): binds each formatted date, amendment act, role, and risk class to its own fact label; omits unset fields.
     await page.getByRole("treeitem", { name: /^ART-72\(3\) / }).click();
     const art72Detail = page.getByRole("region", { name: /ART-72\(3\) Post-market monitoring plan/ });
     const art72Levels = art72Detail.getByLabel("Requirement levels");
     await expect(art72Levels).toBeVisible();
-    for (const iso of ["2026-08-02", "2028-08-02", "2027-12-02"]) {
-      await expect(art72Levels.locator(`time[datetime="${iso}"]`)).toBeVisible();
-      await expect(art72Levels).not.toContainText(iso);
-    }
-    await expect(art72Levels).toContainText("32026R1744");
-    await expect(art72Levels).toContainText("Provider");
-    await expect(art72Levels).toContainText("High risk");
+    await expect(factValue(art72Levels, "Risk class")).toHaveText("High risk");
+    await expect(factValue(art72Levels, "Role")).toHaveText("Provider");
+    await expectDateFact(art72Levels, "Applies from", "2026-08-02");
+    await expectDateFact(art72Levels, "Annex I applies from", "2028-08-02");
+    await expectDateFact(art72Levels, "Mandatory from", "2027-12-02");
+    await expect(factValue(art72Levels, "Amended by")).toHaveText("Regulation (EU) 2026/1744");
+    await expect(art72Levels).not.toContainText("32026R1744");
     for (const omitted of ["Entity scope", "Amended from", "Baselines", "Not set"]) {
       await expect(art72Levels).not.toContainText(omitted);
     }
@@ -131,18 +142,17 @@ test(
     }));
     expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
 
-    // ART-4(1): shows applies-from, amended-by, amended-from, multi-role, and risk class; omits unset date/scope fields.
+    // ART-4(1): binds applies-from, amended-by, amended-from, multi-role, and risk class to their labels; omits unset fields.
     await page.getByRole("treeitem", { name: /^ART-4\(1\) / }).click();
     const art4Detail = page.getByRole("region", { name: /ART-4\(1\) AI literacy/ });
     const art4Levels = art4Detail.getByLabel("Requirement levels");
     await expect(art4Levels).toBeVisible();
-    for (const iso of ["2025-02-02", "2026-07-27"]) {
-      await expect(art4Levels.locator(`time[datetime="${iso}"]`)).toBeVisible();
-      await expect(art4Levels).not.toContainText(iso);
-    }
-    await expect(art4Levels).toContainText("32026R1744");
-    await expect(art4Levels).toContainText("Provider, Deployer");
-    await expect(art4Levels).toContainText("General");
+    await expect(factValue(art4Levels, "Risk class")).toHaveText("General");
+    await expect(factValue(art4Levels, "Role")).toHaveText("Provider, Deployer");
+    await expectDateFact(art4Levels, "Applies from", "2025-02-02");
+    await expect(factValue(art4Levels, "Amended by")).toHaveText("Regulation (EU) 2026/1744");
+    await expect(art4Levels).not.toContainText("32026R1744");
+    await expectDateFact(art4Levels, "Amended from", "2026-07-27");
     for (const omitted of ["Annex I applies from", "Mandatory from", "Entity scope", "Not set"]) {
       await expect(art4Levels).not.toContainText(omitted);
     }
@@ -155,7 +165,7 @@ test(
   },
 );
 
-test("requirement detail formats EU NIS2 entityScope acronyms, renders scope-only requirements, and hides malformed or blank values", async ({ page }) => {
+test("requirement detail formats EU NIS2 entityScope acronyms, formats CELEX and preserves custom amendedBy values, and hides malformed or blank values", async ({ page }) => {
   const view = packView("eu-nis2", "2022-2555-2024-2690", "EU NIS2", [
     requirement("CH-4", "Cybersecurity risk-management measures", null, "section"),
     requirement("ART-20", "Governance", "CH-4", "no_control", {
@@ -170,6 +180,10 @@ test("requirement detail formats EU NIS2 entityScope acronyms, renders scope-onl
     }),
     requirement("ART-MSP", "Managed service provider incidents", "CH-4", "no_control", {
       entityScope: "msp_mssp",
+      amendedBy: "32025R0327",
+    }),
+    requirement("ART-CUSTOM-AMEND", "Custom amendment reference", "CH-4", "no_control", {
+      amendedBy: "Amendment 2026-B",
     }),
     requirement("ART-MALFORMED", "Malformed metadata", "CH-4", "no_control", {
       appliesFrom: "not-a-date",
@@ -189,27 +203,33 @@ test("requirement detail formats EU NIS2 entityScope acronyms, renders scope-onl
   await page.getByRole("treeitem", { name: /^ART-20 / }).click();
   const art20Levels = page.getByRole("region", { name: /ART-20 Governance/ }).getByLabel("Requirement levels");
   await expect(art20Levels).toBeVisible();
-  await expect(art20Levels.locator('time[datetime="2024-10-18"]')).toBeVisible();
-  await expect(art20Levels).not.toContainText("2024-10-18");
-  await expect(art20Levels).toContainText("Essential and important");
+  await expectDateFact(art20Levels, "Applies from", "2024-10-18");
+  await expect(factValue(art20Levels, "Entity scope")).toHaveText("Essential and important");
   await expect(art20Levels).not.toContainText("Not set");
 
   await page.getByRole("treeitem", { name: /^ART-21-DNS / }).click();
   const dnsLevels = page.getByRole("region", { name: /ART-21-DNS DNS provider incident reporting/ }).getByLabel("Requirement levels");
   await expect(dnsLevels).toBeVisible();
-  await expect(dnsLevels).toContainText("DNS service providers");
+  await expect(factValue(dnsLevels, "Entity scope")).toHaveText("DNS service providers");
   await expect(dnsLevels).not.toContainText("Applies from");
   await expect(dnsLevels).not.toContainText("Not set");
 
   await page.getByRole("treeitem", { name: /^ART-26-NONEU / }).click();
   const nonEuLevels = page.getByRole("region", { name: /ART-26-NONEU Jurisdiction for non-EU digital entities/ }).getByLabel("Requirement levels");
   await expect(nonEuLevels).toBeVisible();
-  await expect(nonEuLevels).toContainText("Relevant digital entities (non-EU)");
+  await expect(factValue(nonEuLevels, "Entity scope")).toHaveText("Relevant digital entities (non-EU)");
 
   await page.getByRole("treeitem", { name: /^ART-MSP / }).click();
   const mspLevels = page.getByRole("region", { name: /ART-MSP Managed service provider incidents/ }).getByLabel("Requirement levels");
   await expect(mspLevels).toBeVisible();
-  await expect(mspLevels).toContainText("MSP and MSSP");
+  await expect(factValue(mspLevels, "Entity scope")).toHaveText("MSP and MSSP");
+  await expect(factValue(mspLevels, "Amended by")).toHaveText("Regulation (EU) 2025/327");
+  await expect(mspLevels).not.toContainText("32025R0327");
+
+  await page.getByRole("treeitem", { name: /^ART-CUSTOM-AMEND / }).click();
+  const customAmendLevels = page.getByRole("region", { name: /ART-CUSTOM-AMEND Custom amendment reference/ }).getByLabel("Requirement levels");
+  await expect(customAmendLevels).toBeVisible();
+  await expect(factValue(customAmendLevels, "Amended by")).toHaveText("Amendment 2026-B");
 
   await page.getByRole("treeitem", { name: /^ART-MALFORMED / }).click();
   const malformedDetail = page.getByRole("region", { name: /ART-MALFORMED Malformed metadata/ });

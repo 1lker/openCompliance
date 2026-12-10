@@ -10,11 +10,14 @@ export type FactItem = {
 export type FactsProps = {
   /**
    * `"page"` (default): multi-column vertical MetadataList with top labels ([T:table-page:899-903]), no frame.
+   * `"pane"`: auto-reflowing multi-column vertical MetadataList with top labels ([T:table-page:899-903],
+   * `columns="multi"`), for split-view detail panes where fixed 4–5 equal columns would cramp labels and values;
+   * stacks below 640 px.
    * `"peek"`: single-column MetadataList with start labels at width 96 ([T:incident-console:461]), stacking below 640 px.
    * `"stack"`: single-column vertical MetadataList with top labels at every width, for narrow panes, drawers, dialogs,
    * and wide multi-line detail facts.
    */
-  placement?: "page" | "peek" | "stack";
+  placement?: "page" | "pane" | "peek" | "stack";
   "aria-label"?: string;
   items?: readonly FactItem[];
   children?: ReactNode;
@@ -70,6 +73,20 @@ export function Facts({
     return (
       <MetadataList
         columns="single"
+        orientation="vertical"
+        label={{ position: "top" }}
+        aria-label={ariaLabel}
+      >
+        {content}
+      </MetadataList>
+    );
+  }
+
+  if (placement === "pane") {
+    const itemCount = items ? items.length : countFactChildren(children);
+    return (
+      <MetadataList
+        columns={narrow || itemCount <= 1 ? "single" : "multi"}
         orientation="vertical"
         label={{ position: "top" }}
         aria-label={ariaLabel}
