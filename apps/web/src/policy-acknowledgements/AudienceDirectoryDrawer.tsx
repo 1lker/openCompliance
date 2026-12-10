@@ -1,5 +1,6 @@
-import type { ISODateString } from "@astryxdesign/core/Calendar";
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -54,6 +55,7 @@ import {
   syncAudiencePeople,
   type PolicyAudienceGroup,
   type PolicyDirectoryExclusion,
+  type PolicyDirectoryHrConflict,
   type PolicyDirectoryPerson,
 } from "./transport";
 import { useAudiencePeoplePicker } from "./useAudiencePeoplePicker";
@@ -120,6 +122,7 @@ export default function AudienceDirectoryDrawer({
   const [exclusionsError, setExclusionsError] = useState("");
 
   const [actionBusy, setActionBusy] = useState(false);
+  const [syncHrConflicts, setSyncHrConflicts] = useState<PolicyDirectoryHrConflict[]>([]);
 
   const [dialog, setDialog] = useState<ActiveDialog | null>(null);
   const [dialogError, setDialogError] = useState("");
@@ -364,6 +367,7 @@ export default function AudienceDirectoryDrawer({
       endExclusionRequestRef.current = undefined;
       dialogRequestRef.current = undefined;
       setActionBusy(false);
+      setSyncHrConflicts([]);
       setDialogSubmitting(false);
       setDialog(null);
       setDialogError("");
@@ -618,8 +622,13 @@ export default function AudienceDirectoryDrawer({
       const result = await syncAudiencePeople(access, requestId, withRequestTimeout(controller.signal));
       if (controller.signal.aborted) return;
       syncRequestIdRef.current = undefined;
+      setSyncHrConflicts(result.hrConflicts);
+      const conflictSuffix =
+        result.hrConflictCount > 0
+          ? ` ${result.hrConflictCount} HR ${result.hrConflictCount === 1 ? "conflict" : "conflicts"} skipped.`
+          : "";
       toast.done(
-        `Synced directory: ${result.addedCount} added, ${result.updatedCount} updated, ${result.joinersPropagatedCount} joiners propagated, ${result.leaversClosedCount} leavers closed.`,
+        `Synced directory: ${result.addedCount} added, ${result.updatedCount} updated, ${result.joinersPropagatedCount} joiners propagated, ${result.leaversClosedCount} leavers closed.${conflictSuffix}`,
       );
       reloadAll();
       onChanged();
@@ -1018,6 +1027,34 @@ export default function AudienceDirectoryDrawer({
                   onChange={setPeopleQuery}
                 />
               </FilterBar>
+              {syncHrConflicts.length > 0 && (
+                <Banner
+                  status="warning"
+                  role="status"
+                  collapsible={false}
+                  isDismissable
+                  onDismiss={() => setSyncHrConflicts([])}
+                  title={`${syncHrConflicts.length} HR ${syncHrConflicts.length === 1 ? "conflict was" : "conflicts were"} skipped during sync`}
+                  description={(
+                    <TightStack>
+                      {syncHrConflicts.slice(0, 5).map((conflict) => (
+                        <Text key={`${conflict.workEmail}:${conflict.kind}`} type="supporting">
+                          {conflict.workEmail}: {conflict.detail}
+                        </Text>
+                      ))}
+                      {syncHrConflicts.length > 5 && (
+                        <Text type="supporting">
+                          {syncHrConflicts.length - 5} more conflicting HR{" "}
+                          {syncHrConflicts.length - 5 === 1 ? "record" : "records"} skipped.
+                        </Text>
+                      )}
+                      <Text type="supporting">
+                        Resolve the conflicting HR records and sync again.
+                      </Text>
+                    </TightStack>
+                  )}
+                />
+              )}
               {peopleError && (
                 <PageFailure
                   kind="load"

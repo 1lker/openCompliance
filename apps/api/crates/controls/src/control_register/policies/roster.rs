@@ -9,7 +9,8 @@ use std::collections::{HashMap, HashSet};
 use axum::{
     Json,
     extract::{Path, Query, State, rejection::QueryRejection},
-    http::{HeaderMap, HeaderValue, header},
+    http::HeaderMap,
+    response::Response,
 };
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
@@ -1055,8 +1056,8 @@ pub(crate) async fn snapshot_for_round_live(
     })
 }
 
-/// Downloadable CSV or JSON export response with `Content-Type` and `Content-Disposition`.
-pub type PolicyExportResponse = ([(header::HeaderName, HeaderValue); 2], Vec<u8>);
+/// Downloadable CSV or JSON export response with attachment, `nosniff`, and sandbox CSP headers.
+pub type PolicyExportResponse = Response;
 
 pub(crate) fn export_response(
     format: PolicyExportFormat,
@@ -1071,14 +1072,10 @@ pub(crate) fn export_response(
             render_json(snapshot)?,
         ),
     };
-    let disposition =
-        HeaderValue::from_str(&format!("attachment; filename=\"{filename_stem}.{ext}\""))
-            .map_err(|_| invalid())?;
-    Ok((
-        [
-            (header::CONTENT_TYPE, HeaderValue::from_static(content_type)),
-            (header::CONTENT_DISPOSITION, disposition),
-        ],
+    let file_name = format!("{filename_stem}.{ext}");
+    Ok(open_compliance_core::attachment::response(
+        content_type,
+        &file_name,
         bytes,
     ))
 }

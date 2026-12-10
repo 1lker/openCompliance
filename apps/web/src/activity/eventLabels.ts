@@ -175,6 +175,9 @@ const labels = new Map<string, string>([
   ["bamboohr_schedule_configured", "BambooHR schedule updated"],
   ["deel_collected", "Deel check run"],
   ["deel_schedule_configured", "Deel schedule updated"],
+  ["people_joins_screening_imported", "Pre-employment screening import recorded"],
+  ["people_joins_training_imported", "Training completion import recorded"],
+  ["people_joins_collected", "People joins check run"],
   ["supabase_collected", "Supabase check run"],
   ["supabase_schedule_configured", "Supabase schedule updated"],
   ["vercel_collected", "Vercel check run"],
@@ -864,7 +867,6 @@ export function idTargets(event: ActivityEvent): IdTarget[] {
       if (event.kind === oktaRosterDecisionKind) return [];
       if (event.kind === entraRosterDecisionKind) return [];
       if (checkExceptionEventLabels.has(event.kind)) return [];
-      if (riskAcceptanceEventLabels.has(event.kind)) return [];
       if (REVISION_FINGERPRINT.test(String(value))) return [];
       if (vendorReadEventLabels.has(event.kind)) {
         return [{ field, label: "Vendor", value: String(value), missingRecord: true }];

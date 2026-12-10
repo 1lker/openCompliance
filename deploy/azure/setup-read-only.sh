@@ -29,7 +29,7 @@ graph_api_id="00000003-0000-0000-c000-000000000000"
 graph_user_read_all_role_id="df021288-bdef-4463-88db-98f22de89214"
 
 usage() {
-  sed -n '4,4p' "$0" | sed 's/^#   /usage: /' >&2
+  sed -n '4s/^#   /usage: /p' "$0" >&2
   exit 2
 }
 
@@ -72,7 +72,8 @@ else
   fi
   app_id="$found"
   me="$(az ad signed-in-user show --query id --output tsv)"
-  if ! az ad app owner list --id "$app_id" --query '[].id' --output tsv | grep -qxF "$me"; then
+  owners="$(az ad app owner list --id "$app_id" --query '[].id' --output tsv)"
+  if ! grep -qxF -- "$me" <<< "$owners"; then
     echo "The app registration $name ($app_id) exists and you do not own it. Choose a new --name." >&2
     exit 1
   fi

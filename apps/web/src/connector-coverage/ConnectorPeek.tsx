@@ -133,7 +133,7 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
       onNext={onNext}
       hasNavigation={hasNavigation}
       focusKey={connector.provider}
-      footer={administers ? <Link href={setup.href} hasUnderline>Open connection</Link> : undefined}
+      footer={administers && setup.href !== null ? <Link href={setup.href} hasUnderline>Open connection</Link> : undefined}
     >
       <Facts placement="peek">
         <MetadataListItem label="Connection">

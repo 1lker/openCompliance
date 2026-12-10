@@ -1,8 +1,17 @@
 services:
   app:
     build: .
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: "${OPEN_COMPLIANCE_APP_MEM_LIMIT:-0}"
+    pids_limit: "${OPEN_COMPLIANCE_APP_PIDS_LIMIT:-0}"
+    volumes:
+      - app-tmp:/tmp
     environment:
-      DATABASE_URL: ${OPEN_COMPLIANCE_DATABASE_URL:-postgres://portable:portable@db:5432/portable}
+      DATABASE_URL: "${OPEN_COMPLIANCE_DATABASE_URL:-${OPEN_COMPLIANCE_POSTGRES_PASSWORD:+postgres://portable:${OPEN_COMPLIANCE_POSTGRES_PASSWORD:-}@db:5432/portable}}"
       APP_ORIGIN: "${OPEN_COMPLIANCE_ORIGIN:-http://127.0.0.1:${OPEN_COMPLIANCE_PORT:-${PORTABLE_COMPLIANCE_PORT:-3000}}}"
       OPEN_COMPLIANCE_AUTH_MODE:
       OPEN_COMPLIANCE_OIDC_ISSUER: "${OPEN_COMPLIANCE_OIDC_ISSUER:-}"
@@ -112,13 +121,38 @@ services:
       test: ["CMD", "open-compliance-api", "healthcheck"]
     ports:
       - "127.0.0.1:${OPEN_COMPLIANCE_PORT:-${PORTABLE_COMPLIANCE_PORT:-3000}}:3000"
+    networks:
+      - frontend
+      - backend
 
   db:
     image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
+    user: "70:70"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: "${OPEN_COMPLIANCE_DB_MEM_LIMIT:-0}"
+    pids_limit: "${OPEN_COMPLIANCE_DB_PIDS_LIMIT:-0}"
+    tmpfs:
+      - /var/run/postgresql:rw,noexec,nosuid,nodev,uid=70,gid=70,mode=0775
+      - /tmp:rw,noexec,nosuid,nodev
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        if [ -z "$${POSTGRES_PASSWORD:-}" ] && [ -z "$${POSTGRES_PASSWORD_FILE:-}" ]; then
+          printf '%s\n' 'Set OPEN_COMPLIANCE_POSTGRES_PASSWORD (or mount POSTGRES_PASSWORD_FILE) before starting the bundled PostgreSQL service.' >&2
+          exit 1
+        fi
+        exec docker-entrypoint.sh "$$@"
+      - --
+    command: ["postgres"]
     environment:
       POSTGRES_DB: portable
       POSTGRES_USER: portable
-      POSTGRES_PASSWORD: portable
+      POSTGRES_PASSWORD: "${OPEN_COMPLIANCE_POSTGRES_PASSWORD:-}"
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "portable", "-d", "portable"]
       interval: 2s
@@ -126,6 +160,14 @@ services:
       retries: 15
     volumes:
       - db-data:/var/lib/postgresql/data
+    networks:
+      - backend
+
+networks:
+  frontend:
+  backend:
+    internal: true
 
 volumes:
+  app-tmp:
   db-data:

@@ -1522,3 +1522,59 @@ async fn bamboohr_and_deel_metrics_report_schedule_lag_complete_runs_failures_an
 
     scratch.cleanup().await;
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn ops_metrics_report_people_joins_runs() {
+    let scratch = ScratchSchema::open().await;
+    let workspace = access::random_token().unwrap();
+    sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+        .bind(&workspace)
+        .execute(&scratch.pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO people_joins_runs
+             (workspace_id, requested_by_member_id, started_at, finished_at, complete, receipt)
+         VALUES
+             ($1, 'ops', statement_timestamp() - interval '1 hour', statement_timestamp() - interval '59 minutes', true, '{}'::jsonb),
+             ($1, 'ops', statement_timestamp() - interval '10 minutes', statement_timestamp() - interval '9 minutes', false, '{}'::jsonb)",
+    )
+    .bind(&workspace)
+    .execute(&scratch.pool)
+    .await
+    .unwrap();
+
+    let state = AppState {
+        pool: scratch.pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let snapshot = collect(&state).await.unwrap();
+    let parsed = parse_metrics(&render(&snapshot));
+
+    assert_eq!(
+        metric(
+            &parsed,
+            "open_compliance_scheduler_lag_seconds{connector=\"people_joins\"}"
+        ),
+        0.0
+    );
+    assert!(
+        metric(
+            &parsed,
+            "open_compliance_connector_last_complete_collection_timestamp_seconds{connector=\"people_joins\"}"
+        ) > 0.0
+    );
+    assert_eq!(
+        metric(
+            &parsed,
+            "open_compliance_connector_failed_runs_total{connector=\"people_joins\"}"
+        ),
+        1.0
+    );
+
+    scratch.cleanup().await;
+}

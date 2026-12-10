@@ -42,7 +42,7 @@ use crate::{
         health::{HealthChange, HealthState},
         portable,
     },
-    hr_roster::Status as HrStatus,
+    hr_roster::{self, Roster, Status as HrStatus},
     test_settings::{Control, Settings, Value as SettingValue},
 };
 
@@ -2087,6 +2087,408 @@ fn hr_matching_edge_cases() {
     let bundle = portable::export("northwind", &check).unwrap();
     let verified = bundle.replay_judged([RULE], &[JUDGE]).unwrap();
     assert_eq!(verified.outcome, ContractOutcome::InsufficientEvidence);
+}
+
+#[test]
+fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conflicts() {
+    let now = fixed_time();
+    let settings = settings_with_approved(Some(14), Some(&[]));
+    let clean_users = vec![
+        simple_user("U-BHR", "bhr@northwind.example", VaultState::Active),
+        simple_user(
+            "U-DEEL",
+            "deel-left@northwind.example",
+            VaultState::Suspended,
+        ),
+        simple_user("U-CONV", "converted@northwind.example", VaultState::Active),
+    ];
+    let conflict_users = vec![
+        simple_user("U-BHR", "bhr@northwind.example", VaultState::Active),
+        simple_user("U-CONF", "conflict@northwind.example", VaultState::Active),
+    ];
+    let conflict_only_users = vec![simple_user(
+        "U-CONF",
+        "conflict@northwind.example",
+        VaultState::Active,
+    )];
+
+    let evaluate_and_replay = |inputs: &Inputs| {
+        let assessment = assess(inputs, &settings);
+        let check = result(
+            "northwind",
+            ACCOUNT_ID,
+            "1Password (1Password.com (US))",
+            inputs,
+            &assessment,
+            &settings,
+            now - chrono::Duration::seconds(5),
+        );
+        let verified = portable::export("northwind", &check)
+            .unwrap()
+            .replay_judged([RULE], &[JUDGE])
+            .unwrap();
+        let receipt = Receipt::new(inputs.clone(), &settings);
+        assert_eq!(receipt.replay_recorded(), Some(assessment.outcome));
+        assert_eq!(verified.outcome, assessment.outcome.contract());
+        (assessment, check)
+    };
+
+    // 1. Two active HR sources (BambooHR + Deel): disjoint people + active-overrides-leaver
+    //    combine with per-person source provenance -> Passed + offline replay.
+    let composed_clean = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: now - chrono::Duration::hours(1),
+                complete: true,
+                people: vec![
+                    hr_person("b-1", HrStatus::Active, Some("bhr@northwind.example"), None),
+                    hr_person(
+                        "b-conv",
+                        HrStatus::Active,
+                        Some("converted@northwind.example"),
+                        None,
+                    ),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: now - chrono::Duration::hours(2),
+                complete: true,
+                people: vec![
+                    hr_person(
+                        "d-left",
+                        HrStatus::Leaver,
+                        Some("deel-left@northwind.example"),
+                        Some(day("2026-11-01")),
+                    ),
+                    hr_person(
+                        "d-conv",
+                        HrStatus::Leaver,
+                        Some("converted@northwind.example"),
+                        Some(day("2026-10-01")),
+                    ),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let clean_inputs = base_inputs(
+        now,
+        clean_users.clone(),
+        Some(RosterSnapshot::from_recorded(
+            composed_clean.single().unwrap().clone(),
+        )),
+    );
+    let (clean_assessment, clean_check) = evaluate_and_replay(&clean_inputs);
+    assert_eq!(clean_assessment.outcome, Outcome::Passed);
+    assert_eq!(
+        clean_assessment.roster_source.as_deref(),
+        Some("BambooHR and Deel")
+    );
+    assert_eq!(clean_assessment.active_people, 2);
+    assert_eq!(clean_assessment.active_enrolled, 2);
+    assert_eq!(clean_assessment.leavers_total, 1);
+    assert_eq!(clean_assessment.leavers_satisfied, 1);
+    let roster_obs = clean_check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "roster")
+        .unwrap();
+    assert!(
+        roster_obs.detail.contains("BambooHR and Deel"),
+        "{roster_obs:?}"
+    );
+    let bhr_obs = clean_check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "person-bamboohr:b-1")
+        .unwrap();
+    assert!(
+        bhr_obs.source.contains("BambooHR") && !bhr_obs.source.contains("Deel"),
+        "{bhr_obs:?}"
+    );
+    let deel_obs = clean_check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "person-deel:d-left")
+        .unwrap();
+    assert!(
+        deel_obs.source.contains("Deel") && !deel_obs.source.contains("BambooHR"),
+        "{deel_obs:?}"
+    );
+    let conv_obs = clean_check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "person-bamboohr:b-conv")
+        .unwrap();
+    assert!(
+        conv_obs.source.contains("BambooHR and Deel"),
+        "{conv_obs:?}"
+    );
+    assert_eq!(
+        clean_assessment
+            .people
+            .iter()
+            .find(|p| p.person_id == "bamboohr:b-conv")
+            .unwrap()
+            .standing,
+        PersonStanding::ActiveEnrolled
+    );
+
+    // 2. Incomplete second HR source fails closed naming the incomplete HR source.
+    let incomplete_multi = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: now - chrono::Duration::hours(1),
+                complete: true,
+                people: vec![hr_person(
+                    "b-1",
+                    HrStatus::Active,
+                    Some("bhr@northwind.example"),
+                    None,
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            false,
+            Roster {
+                as_of: now - chrono::Duration::hours(2),
+                complete: false,
+                people: Vec::new(),
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let inc_inputs = base_inputs(
+        now,
+        clean_users,
+        Some(RosterSnapshot::from_recorded(
+            incomplete_multi.single().unwrap().clone(),
+        )),
+    );
+    let (inc_assessment, inc_check) = evaluate_and_replay(&inc_inputs);
+    assert_eq!(inc_assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        inc_assessment.roster_source.as_deref(),
+        Some("BambooHR and Deel")
+    );
+    let gap_obs = inc_check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "evidence-gap-roster")
+        .unwrap();
+    assert!(
+        gap_obs.detail.contains("BambooHR and Deel") && gap_obs.detail.contains("Deel"),
+        "{gap_obs:?}"
+    );
+
+    // 3. Conflicting person between sources alongside enrolled active people prevents false Pass ->
+    //    InsufficientEvidence with `hr-roster-conflict-0` and offline replay parity (and excludes
+    //    the conflicting HR email from unmatched accounts so confirmed-none does not falsely fail).
+    let conflict_with_pass = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: now - chrono::Duration::hours(1),
+                complete: true,
+                people: vec![
+                    hr_person("b-1", HrStatus::Active, Some("bhr@northwind.example"), None),
+                    hr_person(
+                        "b-c",
+                        HrStatus::Active,
+                        Some("conflict@northwind.example"),
+                        None,
+                    ),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: now - chrono::Duration::hours(2),
+                complete: true,
+                people: vec![hr_person(
+                    "d-c",
+                    HrStatus::NotStarted,
+                    Some("conflict@northwind.example"),
+                    None,
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let conf_inputs = base_inputs(
+        now,
+        conflict_users,
+        Some(RosterSnapshot::from_recorded(
+            conflict_with_pass.single().unwrap().clone(),
+        )),
+    );
+    let (conf_assessment, conf_check) = evaluate_and_replay(&conf_inputs);
+    assert_eq!(conf_assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(conf_assessment.undecided, 1);
+    assert!(
+        conf_assessment
+            .unmatched_accounts
+            .iter()
+            .all(|account| account.email != "conflict@northwind.example"),
+        "conflicting HR person must not be mislabeled as unmatched 1Password account"
+    );
+    let conflict_obs = conf_check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "hr-roster-conflict-0")
+        .expect("missing hr-roster-conflict-0");
+    assert_eq!(conflict_obs.label, "Conflicting HR record");
+    assert!(
+        conflict_obs.detail.contains("conflict@northwind.example"),
+        "{conflict_obs:?}"
+    );
+
+    // 4. Conflicting person alongside an unenrolled active person preserves Failed and replays.
+    let conflict_with_fail = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: now - chrono::Duration::hours(1),
+                complete: true,
+                people: vec![
+                    hr_person(
+                        "b-missing",
+                        HrStatus::Active,
+                        Some("missing@northwind.example"),
+                        None,
+                    ),
+                    hr_person(
+                        "b-c",
+                        HrStatus::Active,
+                        Some("conflict@northwind.example"),
+                        None,
+                    ),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: now - chrono::Duration::hours(2),
+                complete: true,
+                people: vec![hr_person(
+                    "d-c",
+                    HrStatus::NotStarted,
+                    Some("conflict@northwind.example"),
+                    None,
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let fail_inputs = base_inputs(
+        now,
+        conflict_only_users.clone(),
+        Some(RosterSnapshot::from_recorded(
+            conflict_with_fail.single().unwrap().clone(),
+        )),
+    );
+    let (fail_assessment, fail_check) = evaluate_and_replay(&fail_inputs);
+    assert_eq!(fail_assessment.outcome, Outcome::Failed);
+    assert_eq!(fail_assessment.active_missing_or_suspended, 1);
+    assert!(fail_assessment.unmatched_accounts.is_empty());
+    assert!(
+        fail_check
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "hr-roster-conflict-0")
+    );
+
+    // 5. All-conflicting composed roster (`people.is_empty() && !conflicts.is_empty()`) reports
+    //    HR conflicts with InsufficientEvidence rather than empty roster.
+    let all_conflicting = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: now - chrono::Duration::hours(1),
+                complete: true,
+                people: vec![hr_person(
+                    "b-c",
+                    HrStatus::Active,
+                    Some("conflict@northwind.example"),
+                    None,
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: now - chrono::Duration::hours(2),
+                complete: true,
+                people: vec![hr_person(
+                    "d-c",
+                    HrStatus::NotStarted,
+                    Some("conflict@northwind.example"),
+                    None,
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let all_conf_inputs = base_inputs(
+        now,
+        conflict_only_users,
+        Some(RosterSnapshot::from_recorded(
+            all_conflicting.single().unwrap().clone(),
+        )),
+    );
+    let (all_conf_assessment, all_conf_check) = evaluate_and_replay(&all_conf_inputs);
+    assert_eq!(all_conf_assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(all_conf_assessment.undecided, 1);
+    assert!(all_conf_assessment.unmatched_accounts.is_empty());
+    let summary_obs = all_conf_check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "summary")
+        .unwrap();
+    assert!(
+        !summary_obs
+            .detail
+            .contains("zero active people and zero leavers"),
+        "all-conflicting roster must not report empty roster: {summary_obs:?}"
+    );
+    assert!(
+        all_conf_check
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "hr-roster-conflict-0")
+    );
 }
 
 #[test]

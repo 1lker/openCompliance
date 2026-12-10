@@ -9,7 +9,8 @@ use axum::{
         Path, Query, State,
         rejection::{JsonRejection, QueryRejection},
     },
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{HeaderMap, StatusCode},
+    response::Response,
 };
 
 use crate::{
@@ -1004,7 +1005,7 @@ pub async fn export(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<ExportDsrRequest>, JsonRejection>,
-) -> Result<([(header::HeaderName, HeaderValue); 2], Vec<u8>), AppError> {
+) -> Result<Response, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let reader = store::reader_for(&member)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -1031,20 +1032,14 @@ pub async fn export(
     if bytes.len() > types::MAX_EXPORT_BYTES {
         return Err(AppError::unprocessable(ErrorCode::DsrExportTooLarge));
     }
-    let filename = HeaderValue::from_str(&format!(
-        "attachment; filename=data-subject-requests-{}-to-{}.json",
+    let file_name = format!(
+        "data-subject-requests-{}-to-{}.json",
         input.period_from, input.period_until
-    ))
-    .map_err(|_| AppError::internal(ErrorCode::DsrExportUnavailable))?;
+    );
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok((
-        [
-            (
-                header::CONTENT_TYPE,
-                HeaderValue::from_static("application/json"),
-            ),
-            (header::CONTENT_DISPOSITION, filename),
-        ],
+    Ok(open_compliance_core::attachment::response(
+        "application/json",
+        &file_name,
         bytes,
     ))
 }
@@ -1144,7 +1139,7 @@ pub async fn remove_from_engagement(
     post,
     path = "/api/data-subject-requests/{id}/erasure/execute",
     operation_id = "executeDataSubjectRequestErasure",
-    description = "Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, and `gitlab_retrospective_approval:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
+    description = "Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `training_snapshot:`, `people_joins_screening_import:`, and `people_joins_training_import:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
     params(("id" = String, Path, description = "Data subject request ID")),
     request_body = ExecuteDsrErasureRequest,
     responses(

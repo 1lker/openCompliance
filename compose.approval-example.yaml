@@ -11,6 +11,8 @@ services:
     ports: !override
       - "127.0.0.1:${OPEN_COMPLIANCE_PORT:-3002}:3000"
   db:
+    environment:
+      POSTGRES_PASSWORD: portable
     volumes: !override
       - approval-example-data:/var/lib/postgresql/data
 

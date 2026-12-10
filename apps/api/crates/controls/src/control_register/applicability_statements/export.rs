@@ -1,7 +1,8 @@
 use axum::{
     Json,
     extract::{Path, State, rejection::JsonRejection},
-    http::{HeaderMap, HeaderValue, header},
+    http::HeaderMap,
+    response::Response,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
@@ -54,7 +55,7 @@ pub async fn download(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ExportStatementRequest>, JsonRejection>,
-) -> Result<([(header::HeaderName, HeaderValue); 2], Vec<u8>), AppError> {
+) -> Result<Response, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(binding) = payload.map_err(|_| invalid())?;
@@ -69,10 +70,7 @@ pub async fn download(
     if bytes.len() > MAX_DOWNLOAD_BYTES {
         return Err(too_large());
     }
-    let filename = HeaderValue::from_str(&format!(
-        "attachment; filename=applicability-statement-{id}.json"
-    ))
-    .map_err(|_| unavailable())?;
+    let file_name = format!("applicability-statement-{id}.json");
     sqlx::query(
         "INSERT INTO access_events (workspace_id,member_id,kind,applicability_statement_id)
          VALUES ($1,$2,'applicability_statement_exported',$3)",
@@ -84,14 +82,9 @@ pub async fn download(
     .await
     .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok((
-        [
-            (
-                header::CONTENT_TYPE,
-                HeaderValue::from_static("application/json"),
-            ),
-            (header::CONTENT_DISPOSITION, filename),
-        ],
+    Ok(open_compliance_core::attachment::response(
+        "application/json",
+        &file_name,
         bytes,
     ))
 }
