@@ -1,7 +1,7 @@
 //! Router, database, security, and end-to-end synthetic TLS tests for the Microsoft Intune
 //! connector (`IAN-221`). No test calls live Microsoft endpoints.
 
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 
 use axum::{
     Extension, Json,
@@ -17,14 +17,15 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use super::{
-    COLLECTED, Config, RunError, Trigger, claim_now, deadline, observe_with_client,
+    COLLECTED, Config, RunError, Trigger, claim_now, deadline, decided_rules, observe_with_client,
     observe_with_fetch,
     routes::{SCHEDULE_CONFIGURED, configure_schedule, read, run_now},
     rule_scope_decided,
     rules::{
         ANTIMALWARE_POLICY, DEFENDER_PROTECTION_STATE, DEFENDER_TAMPER_PROTECTION, DISK_ENCRYPTION,
         DefenderStanding, EXCLUDED_DEVICE_IDS, INCLUDED_OWNER_TYPES, INCLUDED_PLATFORMS,
-        MAX_DAYS_SINCE_LAST_SYNC, Outcome, Receipt, SELECTED_COMPLIANCE_POLICY_IDS,
+        MAX_DAYS_SINCE_LAST_SYNC, Outcome, RECEIPT_V2_VERSION, Receipt,
+        SELECTED_COMPLIANCE_POLICY_IDS,
     },
     run_with_client, store_run,
     test_support::{
@@ -354,9 +355,9 @@ async fn role_boundaries_and_cross_workspace_isolation_are_enforced() {
     );
 }
 
-/// A synthetic tenant run stores all three critical checks, exports each check record for offline
-/// replay with judges, updates `rule_scope_decided`, and disconnect halts collection and schedule
-/// enabling.
+/// A synthetic tenant run stores all four critical checks, exports each check record for offline
+/// replay with judges, updates `rule_scope_decided` and `decided_rules`, and disconnect halts
+/// collection and schedule enabling.
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn synthetic_run_exports_replays_offline_and_disconnect_stops_collection() {
@@ -367,9 +368,15 @@ async fn synthetic_run_exports_replays_offline_and_disconnect_stops_collection()
     let config = secret_config(&workspace, "/nonexistent/intune-secret".into());
     let intune = Some(config.clone());
 
-    // Before settings and run, rule_scope_decided is false.
+    // Before settings and run, rule_scope_decided is false and decided_rules is empty.
     {
         let mut conn = pool.acquire().await.unwrap();
+        assert!(
+            decided_rules(&mut conn, &workspace, TENANT_ID)
+                .await
+                .unwrap()
+                .is_empty()
+        );
         for rule_id in [
             DISK_ENCRYPTION.id,
             ANTIMALWARE_POLICY.id,
@@ -548,9 +555,21 @@ async fn synthetic_run_exports_replays_offline_and_disconnect_stops_collection()
     assert_eq!(linked["link"]["checkId"], disk_check_id);
     assert_eq!(linked["link"]["result"], "passed");
 
-    // After settings + run, rule_scope_decided is true for all 4 rules.
+    // After settings + run, rule_scope_decided is true for all 4 rules and decided_rules returns
+    // all 4 rules from a single receipt parameters read.
     {
         let mut conn = pool.acquire().await.unwrap();
+        assert_eq!(
+            decided_rules(&mut conn, &workspace, TENANT_ID)
+                .await
+                .unwrap(),
+            BTreeSet::from([
+                DISK_ENCRYPTION.id,
+                ANTIMALWARE_POLICY.id,
+                DEFENDER_PROTECTION_STATE.id,
+                DEFENDER_TAMPER_PROTECTION.id,
+            ])
+        );
         for rule_id in [
             DISK_ENCRYPTION.id,
             ANTIMALWARE_POLICY.id,
@@ -652,6 +671,117 @@ async fn synthetic_run_exports_replays_offline_and_disconnect_stops_collection()
     )
     .await;
     assert!(matches!(stored, Err(RunError::Disconnected)));
+}
+
+/// A pre-PR `@2` `intune_runs` row (omitting `defenderTamperProtection` from both the top-level
+/// receipt and `parameters`) reads cleanly through `GET /api/connectors/intune` with
+/// `latestRun.defenderTamperProtection == null`, keeps `rule_scope_decided == false` for tamper
+/// protection even after current settings are saved, and yields only the three `@2` rules from
+/// `decided_rules`.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn legacy_v2_intune_run_reads_cleanly_with_null_tamper_and_scoped_decided_rules() {
+    let pool = pool().await;
+    let state = app_state(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    let config = secret_config(&workspace, "/nonexistent/intune-secret".into());
+    let intune = Some(config.clone());
+
+    // Save current settings for all four rules (including tamper protection) before inserting the
+    // historical @2 row, proving decidedness still gates on the latest stored receipt parameters.
+    seed_settings(&pool, &workspace, "priya").await;
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        assert!(
+            decided_rules(&mut conn, &workspace, TENANT_ID)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    let collected = observe_with_fetch(
+        &passing_graph(Utc::now()),
+        TENANT_ID,
+        &configured_settings(),
+    )
+    .await;
+    let mut legacy_receipt = serde_json::to_value(&collected.receipt).unwrap();
+    legacy_receipt["receiptVersion"] = json!(RECEIPT_V2_VERSION);
+    legacy_receipt
+        .as_object_mut()
+        .unwrap()
+        .remove("defenderTamperProtection");
+    legacy_receipt["parameters"]
+        .as_object_mut()
+        .unwrap()
+        .remove("defenderTamperProtection");
+
+    sqlx::query(
+        "INSERT INTO intune_runs
+             (workspace_id, tenant_id, trigger, requested_by_member_id, started_at, finished_at,
+              outcome, complete, failure, check_id, receipt)
+         VALUES ($1, $2, 'manual', $3, $4, $5, $6, true, NULL, $7, $8)",
+    )
+    .bind(&workspace)
+    .bind(TENANT_ID)
+    .bind("priya")
+    .bind(collected.started_at)
+    .bind(collected.receipt.inputs.observed_at)
+    .bind(Outcome::Passed.as_str())
+    .bind("intune-disk-encryption-legacy-v2")
+    .bind(sqlx::types::Json(&legacy_receipt))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, view) = shown(&state, &intune, &operator).await.unwrap();
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(view["configured"], true);
+    assert_eq!(view["latestRun"]["outcome"], "passed");
+    assert_eq!(view["latestRun"]["complete"], true);
+    assert_eq!(view["latestRun"]["diskEncryption"]["outcome"], "passed");
+    assert_eq!(view["latestRun"]["antimalwarePolicy"]["outcome"], "passed");
+    assert_eq!(
+        view["latestRun"]["defenderProtectionState"]["outcome"],
+        "passed"
+    );
+    assert_eq!(
+        view["latestRun"]
+            .as_object()
+            .unwrap()
+            .get("defenderTamperProtection"),
+        Some(&Value::Null)
+    );
+
+    let mut conn = pool.acquire().await.unwrap();
+    assert!(
+        !rule_scope_decided(&mut conn, &workspace, TENANT_ID, DEFENDER_TAMPER_PROTECTION.id)
+            .await
+            .unwrap()
+    );
+    for rule_id in [
+        DISK_ENCRYPTION.id,
+        ANTIMALWARE_POLICY.id,
+        DEFENDER_PROTECTION_STATE.id,
+    ] {
+        assert!(
+            rule_scope_decided(&mut conn, &workspace, TENANT_ID, rule_id)
+                .await
+                .unwrap()
+        );
+    }
+    assert_eq!(
+        decided_rules(&mut conn, &workspace, TENANT_ID)
+            .await
+            .unwrap(),
+        BTreeSet::from([
+            DISK_ENCRYPTION.id,
+            ANTIMALWARE_POLICY.id,
+            DEFENDER_PROTECTION_STATE.id,
+        ])
+    );
 }
 
 /// Local TLS stand-in for `login.microsoftonline.com` and `graph.microsoft.com`, verifying

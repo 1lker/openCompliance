@@ -744,6 +744,110 @@ pub(crate) fn source_error_observation(
     }
 }
 
+/// Per-rule summary of `windowsProtectionState` read errors scoped to one Defender rule's
+/// in-scope devices (or falling back to the snapshot-level error when no per-device error map was
+/// recorded).
+pub(super) struct ScopedProtectionErrors<'a> {
+    pub(super) primary: Option<SourceError>,
+    pub(super) reasons: Vec<CoverageReason>,
+    pub(super) device_ids: Vec<&'a str>,
+}
+
+fn error_rank(error: SourceError) -> u8 {
+    match error {
+        SourceError::ExpiredCredential => 0,
+        SourceError::MissingPermission => 1,
+        SourceError::RateLimited => 2,
+        SourceError::DeadlineExceeded => 3,
+        SourceError::Unavailable => 4,
+        SourceError::FailedPage => 5,
+    }
+}
+
+/// Filters `inputs.protection_state_errors` to devices in one Defender rule's scope.
+///
+/// When `inputs.protection_state_errors` is empty (legacy `@1`/`@2` receipts or a `managedDevices`
+/// deadline cutoff with zero devices read), falls back to the snapshot-level
+/// `inputs.protection_states_error`. When per-device errors exist and `included_owners` is `None`
+/// or empty, no per-device error is attributed to this rule (matching
+/// `CollectScope::in_rule_scope`).
+pub(super) fn scoped_protection_state_errors<'a>(
+    inputs: &'a Snapshot,
+    included_owners: Option<&[OwnerType]>,
+    in_scope_ids: &BTreeSet<&str>,
+) -> ScopedProtectionErrors<'a> {
+    if inputs.protection_state_errors.is_empty() {
+        return match inputs.protection_states_error {
+            Some(error) => ScopedProtectionErrors {
+                primary: Some(error),
+                reasons: vec![error.coverage_reason()],
+                device_ids: Vec::new(),
+            },
+            None => ScopedProtectionErrors {
+                primary: None,
+                reasons: Vec::new(),
+                device_ids: Vec::new(),
+            },
+        };
+    }
+    if included_owners.is_none_or(|owners| owners.is_empty()) {
+        return ScopedProtectionErrors {
+            primary: None,
+            reasons: Vec::new(),
+            device_ids: Vec::new(),
+        };
+    }
+    let mut primary: Option<SourceError> = None;
+    let mut reasons = BTreeSet::new();
+    let mut device_ids = Vec::new();
+    for (device_id, error) in &inputs.protection_state_errors {
+        if !in_scope_ids.contains(device_id.as_str()) {
+            continue;
+        }
+        device_ids.push(device_id.as_str());
+        reasons.insert(error.coverage_reason());
+        if primary.is_none_or(|current| error_rank(*error) < error_rank(current)) {
+            primary = Some(*error);
+        }
+    }
+    ScopedProtectionErrors {
+        primary,
+        reasons: reasons.into_iter().collect(),
+        device_ids,
+    }
+}
+
+/// Builds the `source-windows-protection-state` observation for one Defender rule's scoped
+/// protection-state errors, or `None` when no error applies to that rule's in-scope devices.
+pub(super) fn protection_state_error_observation(
+    scoped: &ScopedProtectionErrors<'_>,
+    finished_at: DateTime<Utc>,
+) -> Option<Observation> {
+    let error = scoped.primary?;
+    let endpoint = if scoped.device_ids.is_empty() {
+        "GET /v1.0/deviceManagement/managedDevices/{id}/windowsProtectionState".to_owned()
+    } else {
+        let total = scoped.device_ids.len();
+        let sample = &scoped.device_ids[..total.min(5)];
+        let suffix = if total > sample.len() {
+            format!(", and {} more", total - sample.len())
+        } else {
+            String::new()
+        };
+        format!(
+            "GET /v1.0/deviceManagement/managedDevices/{{id}}/windowsProtectionState ({total} device(s) not read: {}{suffix})",
+            sample.join(", ")
+        )
+    };
+    Some(source_error_observation(
+        "source-windows-protection-state".to_owned(),
+        &endpoint,
+        MANAGED_DEVICES_READ,
+        error,
+        finished_at,
+    ))
+}
+
 pub(crate) fn missing_parameter_observation(
     research_name: &str,
     observed_at: DateTime<Utc>,

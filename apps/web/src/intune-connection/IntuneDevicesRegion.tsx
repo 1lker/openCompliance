@@ -2,7 +2,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { testHref } from "../test-catalog/display";
+import { testRecordHref } from "../test-catalog/route";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
@@ -194,11 +194,18 @@ function DefenderDevicesTable({ devices }: { devices: readonly IntuneDefenderDev
 }
 
 function DefenderTamperDevicesTable({ devices }: { devices: readonly IntuneDefenderTamperDeviceResult[] }) {
-  const reportedAt = (item: IntuneDefenderTamperDeviceResult) => item.lastReportedDateTime ?? item.lastSyncDateTime;
-  const reported = (item: IntuneDefenderTamperDeviceResult) => {
-    const time = reportedAt(item);
-    return time ? <DateText value={time} withTime /> : <Text color="secondary">Never</Text>;
-  };
+  const reported = (item: IntuneDefenderTamperDeviceResult) => (
+    <TightStack>
+      {item.lastReportedDateTime
+        ? <DateText value={item.lastReportedDateTime} withTime />
+        : <Text color="secondary">Never</Text>}
+      <Text type="supporting" color="secondary">
+        {item.lastSyncDateTime
+          ? <>Last sync <DateText value={item.lastSyncDateTime} withTime /></>
+          : "Never synced"}
+      </Text>
+    </TightStack>
+  );
   const standing = (item: IntuneDefenderTamperDeviceResult) => (
     <LifecycleText kind="intune_defender" state={item.standing} />
   );
@@ -206,22 +213,20 @@ function DefenderTamperDevicesTable({ devices }: { devices: readonly IntuneDefen
     key: "device",
     header: "Device",
     width: proportional(1),
-    renderCell: (item) => {
-      const time = reportedAt(item);
-      return (
-        <TightStack>
-          <Text weight="semibold">{deviceDisplayName(item)}</Text>
-          <InlineFacts
-            items={[
-              deviceOsLabel(item),
-              item.userPrincipalName ? <BreakAtSeparators value={item.userPrincipalName} /> : "Not assigned",
-              time ? <>Reported <DateText value={time} withTime /></> : "Never reported",
-            ]}
-          />
-          {standing(item)}
-        </TightStack>
-      );
-    },
+    renderCell: (item) => (
+      <TightStack>
+        <Text weight="semibold">{deviceDisplayName(item)}</Text>
+        <InlineFacts
+          items={[
+            deviceOsLabel(item),
+            item.userPrincipalName ? <BreakAtSeparators value={item.userPrincipalName} /> : "Not assigned",
+            item.lastReportedDateTime ? <>Reported <DateText value={item.lastReportedDateTime} withTime /></> : "Never reported",
+            item.lastSyncDateTime ? <>Last sync <DateText value={item.lastSyncDateTime} withTime /></> : "Never synced",
+          ]}
+        />
+        {standing(item)}
+      </TightStack>
+    ),
   }];
   const columns: TableColumn<IntuneDefenderTamperDeviceResult>[] = [
     { key: "device", header: "Device", width: proportional(1.3, { minWidth: 0 }), renderCell: deviceCell },
@@ -318,13 +323,10 @@ export default function IntuneDevicesRegion({ parameters, run, runLabel, disconn
     || tamperDevices.length > 0;
 
   return (
-    <Region
-      title="Devices"
-      description="Resolved parameters per check and managed devices evaluated in the latest run. Each check uses the parameters saved on its own Settings page."
-    >
+    <Region title="Devices">
       <Rows aria-label="Microsoft Intune parameters by check">
         {parameterRows.map((row) => {
-          const settingsLink = <Link href={testHref(row.ruleId)} hasUnderline>Settings</Link>;
+          const settingsLink = <Link href={testRecordHref(row.ruleId, "settings")} hasUnderline>Settings</Link>;
           return (
             <ListItem
               key={row.ruleId}
@@ -354,38 +356,22 @@ export default function IntuneDevicesRegion({ parameters, run, runLabel, disconn
       ) : (
         <>
           {diskDevices.length > 0 && (
-            <Region
-              level={3}
-              title="Disk encryption devices"
-              meta={`${run.diskEncryption.encrypted} of ${run.diskEncryption.inScope} encrypted`}
-            >
+            <Region level={3} title="Disk encryption devices">
               <DiskEncryptionDevicesTable devices={diskDevices} />
             </Region>
           )}
           {antimalwareDevices.length > 0 && (
-            <Region
-              level={3}
-              title="Anti-malware policy devices"
-              meta={`${run.antimalwarePolicy.compliant} of ${run.antimalwarePolicy.inScope} compliant`}
-            >
+            <Region level={3} title="Anti-malware policy devices">
               <AntimalwareDevicesTable devices={antimalwareDevices} />
             </Region>
           )}
           {defenderDevices.length > 0 && (
-            <Region
-              level={3}
-              title="Defender protection devices"
-              meta={`${run.defenderProtectionState.protected} of ${run.defenderProtectionState.inScope} protected`}
-            >
+            <Region level={3} title="Defender protection devices">
               <DefenderDevicesTable devices={defenderDevices} />
             </Region>
           )}
-          {tamperDevices.length > 0 && run.defenderTamperProtection && (
-            <Region
-              level={3}
-              title="Defender Tamper Protection devices"
-              meta={`${run.defenderTamperProtection.protected} of ${run.defenderTamperProtection.inScope} protected`}
-            >
+          {tamperDevices.length > 0 && (
+            <Region level={3} title="Defender Tamper Protection devices">
               <DefenderTamperDevicesTable devices={tamperDevices} />
             </Region>
           )}

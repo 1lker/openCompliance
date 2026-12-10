@@ -16,6 +16,10 @@ use super::{
     Config,
     collect::{RiskDetection, RiskLevel, RiskState, Snapshot},
     constants::{ENTRA_ID_P2_LICENCE, IDENTITY_RISK_EVENT_READ},
+    m365::{
+        OmittedNotice, age_exceeds_seconds, fit_observations, obs, setting_missing_obs,
+        with_normalized,
+    },
     source::SourceError,
 };
 use crate::{
@@ -23,7 +27,7 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
-        portable::{self, Judge, Judged},
+        portable::{Judge, Judged},
         settle,
     },
     test_settings::{
@@ -33,8 +37,6 @@ use crate::{
 };
 
 const COLLECTOR_VERSION: &str = "microsoft-graph-collector@1";
-const SOURCE: &str = "Microsoft Graph";
-const SETTINGS_SOURCE: &str = "Open Compliance test settings";
 
 pub const RISK_DETECTIONS_TRIAGED: RuleIdentity = RuleIdentity {
     id: "microsoft-entra-id-risk-detections-triaged",
@@ -56,9 +58,9 @@ pub const CATALOG_RISK_DETECTIONS_TRIAGED: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: RISK_DETECTIONS_TRIAGED.version,
         checks: "Checks that Microsoft Entra ID Protection risk detections at or above the configured minimum risk level are triaged within SLA. Reads GET /v1.0/identityProtection/riskDetections?$top=500 (following @odata.nextLink to the last page with Prefer: include-unknown-enum-members and honoring HTTP 429 Retry-After) and compares each atRisk detection's detectedDateTime against the collection read time and the configured SLA hours for its riskLevel.",
-        passes_when: "Risk detections were read to the last page, minimum risk level and SLA hours for every in-scope risk level are set, every detection has a parseable non-future detectedDateTime, no detection has an unclassified riskState or an atRisk detection with hidden/unrecognized riskLevel, and zero atRisk detections at or above min_risk_level exceed their level's triage SLA.",
-        fails_when: "Minimum risk level and SLA hours for every in-scope risk level are set, and at least one observed atRisk detection at or above min_risk_level is older than its riskLevel's configured triage SLA in hours (including on partial pagination).",
-        insufficient_when: "IdentityRiskEvent.Read.All was not granted or the tenant lacks Microsoft Entra ID P2 (403/404), the access token was rejected or expired (401), HTTP 429 exceeded the retry budget or deadline, @odata.nextLink pagination stopped before the last page without observing an overdue detection, any detection had a missing, unparseable, or future detectedDateTime, any detection had an unknown riskState or an atRisk detection had hidden/unknown riskLevel, or required operator SLA settings are unset.",
+        passes_when: "Risk detections were read to the last page, minimum risk level and SLA hours for every in-scope risk level are set, no detection has a hidden, unknownFutureValue, or missing riskLevel, every detection has a parseable non-future detectedDateTime, no detection has an unclassified riskState or an atRisk detection with riskLevel=none, and either Microsoft returned no risk detections or zero atRisk detections at or above min_risk_level exceed their level's triage SLA.",
+        fails_when: "No observed detection has a hidden, unknownFutureValue, or missing riskLevel, minimum risk level and SLA hours for every in-scope risk level are set, and at least one observed atRisk detection at or above min_risk_level is older than its riskLevel's configured triage SLA in hours (including on partial pagination).",
+        insufficient_when: "IdentityRiskEvent.Read.All was not granted or the tenant lacks Microsoft Entra ID P2 (403/404), any returned detection has a hidden, unknownFutureValue, or missing riskLevel (Microsoft Entra ID P2 is needed), the access token was rejected or expired (401), HTTP 429 exceeded the retry budget or deadline, @odata.nextLink pagination stopped before the last page without observing an overdue detection, any detection had a missing, unparseable, or future detectedDateTime, any detection had an unknown or missing riskState or an atRisk detection had riskLevel=none, or required operator SLA settings are unset.",
     }],
 };
 
@@ -191,11 +193,6 @@ pub const IDENTITY_PROTECTION_JUDGES: [Judge; 1] = [Judge {
 #[derive(Clone, Debug)]
 pub struct IdentityProtectionSettings {
     pub risk_detections_triaged: Settings,
-}
-
-fn with_normalized(settings: Settings, parameter: &Parameter, value: SettingValue) -> Settings {
-    let normalized = parameter.normalized(value);
-    settings.with(parameter.key, normalized)
 }
 
 impl IdentityProtectionSettings {
@@ -430,24 +427,6 @@ fn resolve_sla_policy(settings: &Settings) -> Result<ResolvedSlaPolicy, Vec<&'st
     }
 }
 
-/// Exact overflow-safe age comparison (`read_at - detected_at > limit_secs`) using `u128` seconds
-/// and `subsec_nanos`, handling up to `u32::MAX` hours without `TimeDelta` overflow.
-fn age_exceeds_seconds(
-    detected_at: DateTime<Utc>,
-    read_at: DateTime<Utc>,
-    limit_secs: u128,
-) -> bool {
-    if detected_at > read_at {
-        return true;
-    }
-    let delta = read_at.signed_duration_since(detected_at);
-    let Ok(secs) = u128::try_from(delta.num_seconds()) else {
-        return true;
-    };
-    let subsec_nanos = delta.subsec_nanos();
-    secs > limit_secs || (secs == limit_secs && subsec_nanos > 0)
-}
-
 /// Formats `(read_at - detected_at)` in whole hours (or hundredths when fractional) using checked
 /// integer arithmetic.
 fn format_age_hours(detected_at: DateTime<Utc>, read_at: DateTime<Utc>) -> String {
@@ -480,6 +459,8 @@ struct RiskDetectionsInputs {
     read_at: DateTime<Utc>,
     total_detections: usize,
     triaged_or_closed_detections: usize,
+    #[serde(default)]
+    p2_required_risk_level_detections: usize,
     unclassified_detections: usize,
     corrupt_timestamp_detections: usize,
     at_risk_by_level: Vec<RiskLevelSummary>,
@@ -507,6 +488,7 @@ impl RiskDetectionsInputs {
         }
         let mut sum = Some(0usize);
         sum = sum.and_then(|acc| acc.checked_add(self.triaged_or_closed_detections));
+        sum = sum.and_then(|acc| acc.checked_add(self.p2_required_risk_level_detections));
         sum = sum.and_then(|acc| acc.checked_add(self.unclassified_detections));
         sum = sum.and_then(|acc| acc.checked_add(self.corrupt_timestamp_detections));
         for entry in &self.at_risk_by_level {
@@ -517,6 +499,9 @@ impl RiskDetectionsInputs {
 }
 
 fn risk_detections_outcome(inputs: &RiskDetectionsInputs, settings: &Settings) -> Outcome {
+    if inputs.p2_required_risk_level_detections > 0 {
+        return Outcome::InsufficientEvidence;
+    }
     let Ok(policy) = resolve_sla_policy(settings) else {
         return Outcome::InsufficientEvidence;
     };
@@ -560,13 +545,23 @@ fn judge_risk_detections(judged: &Judged<'_>) -> Option<Outcome> {
 
 enum DetectionBucket {
     TriagedOrClosed,
+    P2RequiredRiskLevel,
     Unclassified,
     CorruptTimestamp,
     AtRisk(&'static str, DateTime<Utc>),
 }
 
 fn classify_risk_detection(detection: &RiskDetection, read_at: DateTime<Utc>) -> DetectionBucket {
-    // Validate detectedDateTime for EVERY detection so a missing, unparseable, or future
+    // Validate riskLevel first across EVERY detection (regardless of riskState or detectedDateTime)
+    // so hidden, unknownFutureValue, or missing riskLevel marks the check not assessed because
+    // Microsoft Entra ID P2 is needed.
+    if matches!(
+        detection.risk_level,
+        None | Some(RiskLevel::Hidden | RiskLevel::UnknownFutureValue)
+    ) {
+        return DetectionBucket::P2RequiredRiskLevel;
+    }
+    // Validate detectedDateTime for EVERY remaining detection so a missing, unparseable, or future
     // detectedDateTime never produces a pass.
     let valid_detected_at = if detection.detected_at_unparseable {
         None
@@ -640,78 +635,6 @@ fn read_error_text(error: SourceError) -> String {
     }
 }
 
-fn obs(
-    key: impl Into<String>,
-    label: &str,
-    detail: impl Into<String>,
-    observed_at: DateTime<Utc>,
-    finished_at: DateTime<Utc>,
-) -> Observation {
-    Observation {
-        key: key.into(),
-        label: label.to_owned(),
-        detail: detail.into(),
-        source: SOURCE.to_owned(),
-        observed_at: observed_at.min(finished_at),
-    }
-}
-
-fn setting_missing_obs(parameter: &Parameter, finished_at: DateTime<Utc>) -> Observation {
-    Observation {
-        key: format!("setting-missing:{}", parameter.key),
-        label: "Setting not set".to_owned(),
-        detail: test_settings::missing_setting_detail(parameter),
-        source: SETTINGS_SOURCE.to_owned(),
-        observed_at: finished_at,
-    }
-}
-
-fn fit_observations(
-    workspace: &str,
-    build: impl Fn(Vec<Observation>) -> CheckResult,
-    fixed_facts: Vec<Observation>,
-    item_facts: Vec<Observation>,
-    finished_at: DateTime<Utc>,
-) -> CheckResult {
-    let keeping = |kept: usize| {
-        let mut facts = fixed_facts.clone();
-        facts.extend(item_facts.iter().take(kept).cloned());
-        let omitted = item_facts.len().saturating_sub(kept);
-        if omitted > 0 {
-            let noun = if omitted == 1 {
-                "risk detection"
-            } else {
-                "risk detections"
-            };
-            facts.push(Observation {
-                key: "risk-detections-not-listed".to_owned(),
-                label: "Not listed".to_owned(),
-                detail: format!(
-                    "{omitted} additional {noun} omitted so the record fits in one export."
-                ),
-                source: SOURCE.to_owned(),
-                observed_at: finished_at,
-            });
-        }
-        build(facts)
-    };
-    let whole = keeping(item_facts.len());
-    if item_facts.is_empty() || portable::fits(workspace, &whole) {
-        return whole;
-    }
-    let mut low = 0usize;
-    let mut high = item_facts.len();
-    while high - low > 1 {
-        let mid = low + (high - low) / 2;
-        if portable::fits(workspace, &keeping(mid)) {
-            low = mid;
-        } else {
-            high = mid;
-        }
-    }
-    keeping(low)
-}
-
 /// Evaluates `microsoft-entra-id-risk-detections-triaged` over one tenant snapshot and resolved
 /// workspace settings.
 pub fn evaluate_risk_detections(
@@ -745,6 +668,7 @@ pub fn evaluate_risk_detections(
     }
 
     let mut triaged_or_closed_detections = 0usize;
+    let mut p2_required_risk_level_detections = 0usize;
     let mut unclassified_detections = 0usize;
     let mut corrupt_timestamp_detections = 0usize;
     let mut at_risk_map: BTreeMap<&'static str, RiskLevelSummary> = BTreeMap::new();
@@ -753,6 +677,10 @@ pub fn evaluate_risk_detections(
         match classify_risk_detection(detection, read_at) {
             DetectionBucket::TriagedOrClosed => {
                 triaged_or_closed_detections = triaged_or_closed_detections.saturating_add(1);
+            }
+            DetectionBucket::P2RequiredRiskLevel => {
+                p2_required_risk_level_detections =
+                    p2_required_risk_level_detections.saturating_add(1);
             }
             DetectionBucket::Unclassified => {
                 unclassified_detections = unclassified_detections.saturating_add(1);
@@ -787,10 +715,15 @@ pub fn evaluate_risk_detections(
         read_at,
         total_detections: detections.len(),
         triaged_or_closed_detections,
+        p2_required_risk_level_detections,
         unclassified_detections,
         corrupt_timestamp_detections,
         at_risk_by_level: at_risk_map.into_values().collect(),
     };
+
+    if inputs.p2_required_risk_level_detections > 0 {
+        coverage = coverage.and(false, CoverageReason::OutOfLicence);
+    }
 
     let evaluated = risk_detections_outcome(&inputs, settings);
     let settled = settle(&coverage, evaluated);
@@ -799,6 +732,11 @@ pub fn evaluate_risk_detections(
         "endpoint:identity-protection-risk-detections",
         "Entra ID Protection risk detections endpoint",
         match &snapshot.risk_detections.value {
+            Ok(_) if detections.is_empty() => format!(
+                "Read GET /v1.0/identityProtection/riskDetections?$top=500 for tenant {} using {IDENTITY_RISK_EVENT_READ} (0 detections returned; Microsoft Graph returned no risk detections, read at {}).",
+                config.tenant_id,
+                read_at.to_rfc3339()
+            ),
             Ok(_) => format!(
                 "Read GET /v1.0/identityProtection/riskDetections?$top=500 for tenant {} using {IDENTITY_RISK_EVENT_READ} ({} detection(s) returned, read at {}).",
                 config.tenant_id,
@@ -828,6 +766,7 @@ pub fn evaluate_risk_detections(
     let mut blocking_settings: Vec<&'static str> = Vec::new();
     let policy_result = resolve_sla_policy(settings);
     if let Err(missing_params) = &policy_result
+        && inputs.p2_required_risk_level_detections == 0
         && coverage.state() != CoverageState::Unknown
         && settled == Outcome::InsufficientEvidence
         && !missing_params.is_empty()
@@ -840,7 +779,7 @@ pub fn evaluate_risk_detections(
     }
 
     let mut overdue_entries: Vec<(DateTime<Utc>, &RiskDetection, &'static str, u32)> = Vec::new();
-    let mut unverified_entries: Vec<(&RiskDetection, &'static str)> = Vec::new();
+    let mut unverified_entries: Vec<(u8, &RiskDetection, &'static str)> = Vec::new();
 
     if listed || !detections.is_empty() {
         let count_for = |level: &str| {
@@ -850,11 +789,19 @@ pub fn evaluate_risk_detections(
                 .find(|entry| entry.risk_level == level)
                 .map_or(0, |entry| entry.at_risk_count)
         };
+        let p2_note = if inputs.p2_required_risk_level_detections > 0 {
+            format!(
+                "; hidden/unknown/missing riskLevel ({ENTRA_ID_P2_LICENCE} needed): {}",
+                inputs.p2_required_risk_level_detections
+            )
+        } else {
+            "; hidden/unknown/missing riskLevel: 0".to_owned()
+        };
         fixed_facts.push(obs(
             "summary:risk-detections",
             "Risk detection counts",
             format!(
-                "Total detections: {}; atRisk: high={}, medium={}, low={}; triaged/closed: {}; unclassified: {}; corrupt or missing detectedDateTime: {}; listing complete: {}; readTime={}.",
+                "Total detections: {}; atRisk: high={}, medium={}, low={}; triaged/closed: {}{p2_note}; unclassified: {}; corrupt or missing detectedDateTime: {}; listing complete: {}; readTime={}.",
                 inputs.total_detections,
                 count_for("high"),
                 count_for("medium"),
@@ -872,7 +819,8 @@ pub fn evaluate_risk_detections(
         for &detection in &detections {
             match classify_risk_detection(detection, read_at) {
                 DetectionBucket::AtRisk(level, detected_at) => {
-                    if let Ok(policy) = &policy_result
+                    if inputs.p2_required_risk_level_detections == 0
+                        && let Ok(policy) = &policy_result
                         && let Some(sla_hours) = policy.sla_for_level(level)
                         && let Some(limit_secs) = u128::from(sla_hours).checked_mul(3_600)
                         && age_exceeds_seconds(detected_at, read_at, limit_secs)
@@ -880,49 +828,70 @@ pub fn evaluate_risk_detections(
                         overdue_entries.push((detected_at, detection, level, sla_hours));
                     }
                 }
+                DetectionBucket::P2RequiredRiskLevel => {
+                    unverified_entries.push((
+                        0,
+                        detection,
+                        "hidden, unknownFutureValue, or missing riskLevel; Microsoft Entra ID P2 is needed",
+                    ));
+                }
                 DetectionBucket::CorruptTimestamp => {
                     unverified_entries.push((
+                        1,
                         detection,
                         "missing, unparseable, or future detectedDateTime",
                     ));
                 }
                 DetectionBucket::Unclassified => {
                     unverified_entries.push((
+                        1,
                         detection,
-                        "hidden or unrecognized riskLevel/riskState (may require Microsoft Entra ID P2)",
+                        "unrecognized or missing riskState, or atRisk detection with riskLevel=none",
                     ));
                 }
                 DetectionBucket::TriagedOrClosed => {}
             }
         }
 
-        let eval_detail = match &policy_result {
-            Ok(policy) => {
-                if !overdue_entries.is_empty() {
-                    format!(
-                        "Failed: {} atRisk detection(s) at or above {} exceed the configured triage SLA ({}).",
-                        overdue_entries.len(),
-                        policy.min_level.as_str(),
-                        policy.describe()
-                    )
-                } else if !inputs.listed {
-                    "Insufficient evidence: risk detection pagination stopped before the last page and no observed in-scope detection exceeded the triage SLA.".to_owned()
-                } else if inputs.unclassified_detections > 0
-                    || inputs.corrupt_timestamp_detections > 0
-                {
-                    format!(
-                        "Insufficient evidence: {} unclassified detection(s) and {} detection(s) with missing, unparseable, or future detectedDateTime prevent verifying full risk detection triage compliance.",
-                        inputs.unclassified_detections, inputs.corrupt_timestamp_detections
-                    )
-                } else {
-                    format!(
-                        "Passed: zero atRisk detections at or above {} exceed the configured triage SLA ({}).",
-                        policy.min_level.as_str(),
-                        policy.describe()
-                    )
+        let eval_detail = if inputs.p2_required_risk_level_detections > 0 {
+            format!(
+                "Not assessed: {} risk detection(s) returned hidden, unknownFutureValue, or missing riskLevel; {ENTRA_ID_P2_LICENCE} is needed to evaluate risk detections.",
+                inputs.p2_required_risk_level_detections
+            )
+        } else {
+            match &policy_result {
+                Ok(policy) => {
+                    if !overdue_entries.is_empty() {
+                        format!(
+                            "Failed: {} atRisk detection(s) at or above {} exceed the configured triage SLA ({}).",
+                            overdue_entries.len(),
+                            policy.min_level.as_str(),
+                            policy.describe()
+                        )
+                    } else if !inputs.listed {
+                        "Insufficient evidence: risk detection pagination stopped before the last page and no observed in-scope detection exceeded the triage SLA.".to_owned()
+                    } else if inputs.unclassified_detections > 0
+                        || inputs.corrupt_timestamp_detections > 0
+                    {
+                        format!(
+                            "Insufficient evidence: {} unclassified detection(s) and {} detection(s) with missing, unparseable, or future detectedDateTime prevent verifying full risk detection triage compliance.",
+                            inputs.unclassified_detections, inputs.corrupt_timestamp_detections
+                        )
+                    } else if inputs.total_detections == 0 {
+                        format!(
+                            "Passed: Microsoft Graph returned no risk detections (0 detections returned) under the configured triage SLA ({}).",
+                            policy.describe()
+                        )
+                    } else {
+                        format!(
+                            "Passed: zero atRisk detections at or above {} exceed the configured triage SLA ({}).",
+                            policy.min_level.as_str(),
+                            policy.describe()
+                        )
+                    }
                 }
+                Err(_) => "Waiting on required operator triage SLA settings before evaluating Entra ID Protection risk detections.".to_owned(),
             }
-            Err(_) => "Waiting on required operator triage SLA settings before evaluating Entra ID Protection risk detections.".to_owned(),
         };
         fixed_facts.push(obs(
             "summary:evaluation",
@@ -933,9 +902,10 @@ pub fn evaluate_risk_detections(
         ));
     }
 
-    // Oldest overdue detections first so export trimming preserves the highest-age SLA breaches.
+    // Oldest overdue detections first so export trimming preserves the highest-age SLA breaches;
+    // P2-required detections precede other unverified detections so P2 licence evidence is kept.
     overdue_entries.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.id.cmp(&b.1.id)));
-    unverified_entries.sort_by(|a, b| a.0.id.cmp(&b.0.id));
+    unverified_entries.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.id.cmp(&b.1.id)));
 
     let mut item_facts: Vec<Observation> = Vec::with_capacity(
         overdue_entries
@@ -974,7 +944,7 @@ pub fn evaluate_risk_detections(
         ));
     }
 
-    for (detection, reason) in unverified_entries {
+    for (_, detection, reason) in unverified_entries {
         let id_key = detection.id.to_ascii_lowercase();
         let level = detection.risk_level.map_or("missing", RiskLevel::as_str);
         let state = detection.risk_state.map_or("missing", RiskState::as_str);
@@ -1012,15 +982,22 @@ pub fn evaluate_risk_detections(
         ));
     }
 
-    let description = match settled {
-        Outcome::Passed => {
-            "All in-scope Microsoft Entra ID Protection risk detections are triaged within the workspace's configured SLA."
-        }
-        Outcome::Failed => {
-            "One or more in-scope Microsoft Entra ID Protection risk detections remain in atRisk state beyond the configured triage SLA."
-        }
-        _ => {
-            "Microsoft Entra ID Protection risk detections triage compliance could not be verified in full."
+    let description = if inputs.p2_required_risk_level_detections > 0 {
+        "Microsoft Entra ID P2 is needed to assess Entra ID Protection risk detections because Microsoft Graph returned detections with hidden, unknownFutureValue, or missing riskLevel."
+    } else {
+        match settled {
+            Outcome::Passed if inputs.total_detections == 0 => {
+                "Microsoft Graph returned no Entra ID Protection risk detections (0 detections returned)."
+            }
+            Outcome::Passed => {
+                "All in-scope Microsoft Entra ID Protection risk detections are triaged within the workspace's configured SLA."
+            }
+            Outcome::Failed => {
+                "One or more in-scope Microsoft Entra ID Protection risk detections remain in atRisk state beyond the configured triage SLA."
+            }
+            _ => {
+                "Microsoft Entra ID Protection risk detections triage compliance could not be verified in full."
+            }
         }
     };
     let judged_value = serde_json::to_value(&inputs).unwrap_or_default();
@@ -1055,6 +1032,11 @@ pub fn evaluate_risk_detections(
         },
         fixed_facts,
         item_facts,
+        OmittedNotice {
+            key: "risk-detections-not-listed",
+            singular: "risk detection",
+            plural: "risk detections",
+        },
         finished_at,
     )
 }

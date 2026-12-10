@@ -1588,7 +1588,10 @@ async fn m365_checks_record_with_workspace_settings_and_replay_offline() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn collect_all_with_m365_renews_lease_and_stops_on_closed_or_disconnected_lease() {
-    use std::sync::Mutex;
+    use std::sync::{
+        Mutex,
+        atomic::{AtomicUsize, Ordering},
+    };
 
     use serde_json::{Value, json};
 
@@ -1616,6 +1619,7 @@ async fn collect_all_with_m365_renews_lease_and_stops_on_closed_or_disconnected_
         claim_id: i64,
         action: LeaseAction,
         requested: Arc<Mutex<Vec<String>>>,
+        deadline_renewals: Arc<AtomicUsize>,
     }
 
     impl LeaseMockFetch {
@@ -1649,6 +1653,10 @@ async fn collect_all_with_m365_renews_lease_and_stops_on_closed_or_disconnected_
     }
 
     impl Fetch for LeaseMockFetch {
+        fn renew_deadline(&self) {
+            self.deadline_renewals.fetch_add(1, Ordering::SeqCst);
+        }
+
         async fn get(&self, url: String) -> Result<Value, SourceError> {
             self.requested.lock().unwrap().push(url.clone());
 
@@ -1882,12 +1890,14 @@ async fn collect_all_with_m365_renews_lease_and_stops_on_closed_or_disconnected_
     let cfg_renew = settings_for(&ws_renew);
     let claim_renew = requested(&pool, &cfg_renew).await;
     let checkpoints = Arc::new(Mutex::new(Vec::new()));
+    let renew_deadlines = Arc::new(AtomicUsize::new(0));
     let fetch_renew = LeaseMockFetch {
         pool: pool.clone(),
         workspace: ws_renew.clone(),
         claim_id: claim_renew.id,
         action: LeaseAction::VerifyRenewal(checkpoints.clone()),
         requested: Arc::new(Mutex::new(Vec::new())),
+        deadline_renewals: renew_deadlines.clone(),
     };
     let lease = Lease {
         pool: &pool,
@@ -1916,6 +1926,8 @@ async fn collect_all_with_m365_renews_lease_and_stops_on_closed_or_disconnected_
             "before-q2",
         ]
     );
+    // 1 after snapshot_core (run.rs) + 8 M365 checkpoints inside populate_m365.
+    assert_eq!(renew_deadlines.load(Ordering::SeqCst), 9);
 
     // (b) Closed lease mid-M365 aborts immediately with RunError::Closed without remaining reads.
     let ws_closed = access::random_token().unwrap();
@@ -1923,12 +1935,14 @@ async fn collect_all_with_m365_renews_lease_and_stops_on_closed_or_disconnected_
     let cfg_closed = settings_for(&ws_closed);
     let claim_closed = requested(&pool, &cfg_closed).await;
     let req_closed = Arc::new(Mutex::new(Vec::new()));
+    let closed_deadlines = Arc::new(AtomicUsize::new(0));
     let fetch_closed = LeaseMockFetch {
         pool: pool.clone(),
         workspace: ws_closed.clone(),
         claim_id: claim_closed.id,
         action: LeaseAction::CloseOnSharePoint,
         requested: req_closed.clone(),
+        deadline_renewals: closed_deadlines.clone(),
     };
     let closed_result = run::collect_all_with_m365(
         &fetch_closed,
@@ -1942,6 +1956,7 @@ async fn collect_all_with_m365_renews_lease_and_stops_on_closed_or_disconnected_
     )
     .await;
     assert!(matches!(closed_result, Err(RunError::Closed)));
+    assert_eq!(closed_deadlines.load(Ordering::SeqCst), 1);
     let seen_closed = req_closed.lock().unwrap().clone();
     assert!(seen_closed.iter().any(|u| u == SHAREPOINT_SETTINGS_URL));
     for skipped in [
@@ -1962,12 +1977,14 @@ async fn collect_all_with_m365_renews_lease_and_stops_on_closed_or_disconnected_
     let cfg_disc = settings_for(&ws_disc);
     let claim_disc = requested(&pool, &cfg_disc).await;
     let req_disc = Arc::new(Mutex::new(Vec::new()));
+    let disc_deadlines = Arc::new(AtomicUsize::new(0));
     let fetch_disc = LeaseMockFetch {
         pool: pool.clone(),
         workspace: ws_disc.clone(),
         claim_id: claim_disc.id,
         action: LeaseAction::DisconnectOnSharePoint,
         requested: req_disc.clone(),
+        deadline_renewals: disc_deadlines.clone(),
     };
     let disc_results = run::collect_all_with_m365(
         &fetch_disc,
@@ -1981,6 +1998,7 @@ async fn collect_all_with_m365_renews_lease_and_stops_on_closed_or_disconnected_
     )
     .await
     .unwrap();
+    assert_eq!(disc_deadlines.load(Ordering::SeqCst), 1);
     let seen_disc = req_disc.lock().unwrap().clone();
     assert!(seen_disc.iter().any(|u| u == SHAREPOINT_SETTINGS_URL));
     for skipped in [
@@ -2005,6 +2023,539 @@ async fn collect_all_with_m365_renews_lease_and_stops_on_closed_or_disconnected_
             .await
             .unwrap();
     assert_eq!(stored_count, 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn collect_all_rules_renews_lease_and_deadline_across_m365_and_identity_protection_and_stops_early()
+ {
+    use std::sync::{
+        Mutex,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    use serde_json::{Value, json};
+
+    use crate::entra::{
+        constants::{
+            AUDIT_LOG_QUERIES_BASE_URL, AUDIT_LOG_QUERIES_URL, RISK_DETECTIONS_URL,
+            SECURE_SCORE_CONTROL_PROFILES_URL, SECURE_SCORES_LATEST_URL, SECURITY_ALERTS_V2_URL,
+            SHAREPOINT_SETTINGS_URL,
+        },
+        run::{Lease, RunError},
+        source::{Fetch, GRAPH, SourceError},
+    };
+
+    const AUDIT_Q1: &str = "11111111-1111-4111-8111-111111111111";
+    const AUDIT_Q2: &str = "22222222-2222-4222-8222-222222222222";
+
+    enum RuleLeaseAction {
+        VerifyRenewal(Arc<Mutex<Vec<&'static str>>>),
+        CloseOnRiskDetectionsPage1,
+        DisconnectOnRiskDetectionsPage1,
+        NoLease,
+    }
+
+    struct RuleLeaseMockFetch {
+        pool: PgPool,
+        workspace: String,
+        claim_id: i64,
+        action: RuleLeaseAction,
+        requested: Arc<Mutex<Vec<String>>>,
+        deadline_renewals: Arc<AtomicUsize>,
+        expected_renewals: Arc<AtomicUsize>,
+    }
+
+    impl RuleLeaseMockFetch {
+        async fn backdate_lease(&self) {
+            sqlx::query(
+                "UPDATE entra_runs
+                 SET lease_expires_at = statement_timestamp() - interval '60 seconds'
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(&self.workspace)
+            .bind(self.claim_id)
+            .execute(&self.pool)
+            .await
+            .unwrap();
+        }
+
+        async fn assert_renewed(&self, label: &'static str, seen: &Mutex<Vec<&'static str>>) {
+            let renewed: bool = sqlx::query_scalar(
+                "SELECT lease_expires_at > statement_timestamp()
+                 FROM entra_runs
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(&self.workspace)
+            .bind(self.claim_id)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap();
+            assert!(renewed, "expected DB lease renewal before {label}");
+            let expected = self.expected_renewals.fetch_add(1, Ordering::SeqCst) + 1;
+            let actual = self.deadline_renewals.load(Ordering::SeqCst);
+            assert_eq!(
+                actual, expected,
+                "expected fetch.renew_deadline() to advance at checkpoint {label}"
+            );
+            seen.lock().unwrap().push(label);
+        }
+    }
+
+    impl Fetch for RuleLeaseMockFetch {
+        fn renew_deadline(&self) {
+            self.deadline_renewals.fetch_add(1, Ordering::SeqCst);
+        }
+
+        async fn get(&self, url: String) -> Result<Value, SourceError> {
+            self.requested.lock().unwrap().push(url.clone());
+
+            let alerts_p2 = format!("{GRAPH}/security/alerts_v2?$skiptoken=page2");
+            let profiles_p2 = format!("{GRAPH}/security/secureScoreControlProfiles?$skiptoken=p2");
+            let queries_p2 = format!("{GRAPH}/security/auditLog/queries?$skiptoken=p2");
+            let q1_records = format!("{AUDIT_LOG_QUERIES_BASE_URL}/{AUDIT_Q1}/records");
+            let q1_records_p2 =
+                format!("{AUDIT_LOG_QUERIES_BASE_URL}/{AUDIT_Q1}/records?$skiptoken=page2");
+            let q2_records = format!("{AUDIT_LOG_QUERIES_BASE_URL}/{AUDIT_Q2}/records");
+            let risk_p2 =
+                format!("{GRAPH}/identityProtection/riskDetections?$top=500&$skiptoken=page2");
+            let fresh = (Utc::now() - chrono::Duration::hours(1)).to_rfc3339();
+            let q2_end = (Utc::now() - chrono::Duration::minutes(30)).to_rfc3339();
+
+            if url == SHAREPOINT_SETTINGS_URL {
+                if let RuleLeaseAction::VerifyRenewal(seen) = &self.action {
+                    self.assert_renewed("before-sharepoint", seen).await;
+                    self.backdate_lease().await;
+                }
+                return Ok(json!({
+                    "sharingCapability": "disabled",
+                    "sharingDomainRestrictionMode": "none",
+                    "isLegacyAuthProtocolsEnabled": false
+                }));
+            }
+
+            if url == SECURITY_ALERTS_V2_URL {
+                if let RuleLeaseAction::VerifyRenewal(seen) = &self.action {
+                    self.assert_renewed("after-sharepoint", seen).await;
+                    self.backdate_lease().await;
+                }
+                return Ok(json!({
+                    "value": [{
+                        "id": "alert-p1",
+                        "severity": "high",
+                        "status": "inProgress",
+                        "createdDateTime": fresh
+                    }],
+                    "@odata.nextLink": alerts_p2
+                }));
+            }
+
+            if url == alerts_p2 {
+                if let RuleLeaseAction::VerifyRenewal(seen) = &self.action {
+                    self.assert_renewed("alerts-page2", seen).await;
+                    self.backdate_lease().await;
+                }
+                return Ok(json!({ "value": [] }));
+            }
+
+            if url == SECURE_SCORES_LATEST_URL {
+                if let RuleLeaseAction::VerifyRenewal(seen) = &self.action {
+                    self.assert_renewed("after-alerts", seen).await;
+                    self.backdate_lease().await;
+                }
+                return Ok(json!({
+                    "value": [{
+                        "createdDateTime": fresh,
+                        "enabledServices": ["HasExchange"],
+                        "controlScores": [{ "controlName": "mfa_admin", "score": 10.0 }]
+                    }]
+                }));
+            }
+
+            if url == SECURE_SCORE_CONTROL_PROFILES_URL {
+                if let RuleLeaseAction::VerifyRenewal(seen) = &self.action {
+                    self.assert_renewed("after-secure-score", seen).await;
+                    self.backdate_lease().await;
+                }
+                return Ok(json!({
+                    "value": [{
+                        "id": "mfa_admin",
+                        "maxScore": 10.0,
+                        "deprecated": false
+                    }],
+                    "@odata.nextLink": profiles_p2
+                }));
+            }
+
+            if url == profiles_p2 {
+                if let RuleLeaseAction::VerifyRenewal(seen) = &self.action {
+                    self.assert_renewed("profiles-page2", seen).await;
+                    self.backdate_lease().await;
+                }
+                return Ok(json!({ "value": [] }));
+            }
+
+            if url == AUDIT_LOG_QUERIES_URL {
+                if let RuleLeaseAction::VerifyRenewal(seen) = &self.action {
+                    self.assert_renewed("after-profiles", seen).await;
+                    self.backdate_lease().await;
+                }
+                return Ok(json!({
+                    "value": [
+                        {
+                            "id": AUDIT_Q1,
+                            "status": "succeeded",
+                            "filterStartDateTime": null,
+                            "filterEndDateTime": null,
+                            "isRecordCountLimitExceeded": false
+                        },
+                        {
+                            "id": AUDIT_Q2,
+                            "status": "succeeded",
+                            "filterStartDateTime": null,
+                            "filterEndDateTime": q2_end,
+                            "isRecordCountLimitExceeded": false
+                        }
+                    ],
+                    "@odata.nextLink": queries_p2
+                }));
+            }
+
+            if url == queries_p2 {
+                if let RuleLeaseAction::VerifyRenewal(seen) = &self.action {
+                    self.assert_renewed("queries-page2", seen).await;
+                    self.backdate_lease().await;
+                }
+                return Ok(json!({ "value": [] }));
+            }
+
+            if url == q1_records {
+                if let RuleLeaseAction::VerifyRenewal(seen) = &self.action {
+                    self.assert_renewed("before-q1", seen).await;
+                    self.backdate_lease().await;
+                }
+                return Ok(json!({
+                    "value": [{
+                        "id": "rec-q1-exch",
+                        "service": "Exchange",
+                        "createdDateTime": fresh
+                    }],
+                    "@odata.nextLink": q1_records_p2
+                }));
+            }
+
+            if url == q1_records_p2 {
+                if let RuleLeaseAction::VerifyRenewal(seen) = &self.action {
+                    self.assert_renewed("q1-records-page2", seen).await;
+                    self.backdate_lease().await;
+                }
+                return Ok(json!({ "value": [] }));
+            }
+
+            if url == q2_records {
+                if let RuleLeaseAction::VerifyRenewal(seen) = &self.action {
+                    self.assert_renewed("before-q2", seen).await;
+                    self.backdate_lease().await;
+                }
+                return Ok(json!({
+                    "value": [{
+                        "id": "rec-q2-sp",
+                        "service": "SharePoint",
+                        "createdDateTime": fresh
+                    }]
+                }));
+            }
+
+            if url == RISK_DETECTIONS_URL {
+                match &self.action {
+                    RuleLeaseAction::VerifyRenewal(seen) => {
+                        self.assert_renewed("before-risk-detections", seen).await;
+                        self.backdate_lease().await;
+                    }
+                    RuleLeaseAction::CloseOnRiskDetectionsPage1 => {
+                        sqlx::query(
+                            "UPDATE entra_runs
+                             SET finished_at = statement_timestamp(), complete = false
+                             WHERE workspace_id = $1 AND id = $2",
+                        )
+                        .bind(&self.workspace)
+                        .bind(self.claim_id)
+                        .execute(&self.pool)
+                        .await
+                        .unwrap();
+                    }
+                    RuleLeaseAction::DisconnectOnRiskDetectionsPage1 => {
+                        let mut tx = self.pool.begin().await.unwrap();
+                        crate::connector_inventory::store::lock(
+                            &mut tx,
+                            &self.workspace,
+                            Provider::Entra,
+                            &[TENANT.to_owned()],
+                            "priya",
+                        )
+                        .await
+                        .unwrap();
+                        crate::connector_inventory::store::set_connected(
+                            &mut tx,
+                            &self.workspace,
+                            Provider::Entra,
+                            false,
+                            "priya",
+                        )
+                        .await
+                        .unwrap();
+                        tx.commit().await.unwrap();
+                    }
+                    RuleLeaseAction::NoLease => {}
+                }
+                return Ok(json!({
+                    "value": [{
+                        "id": "rd-p1",
+                        "riskEventType": "unfamiliarFeatures",
+                        "riskLevel": "high",
+                        "riskState": "remediated",
+                        "userId": PRIYA,
+                        "userPrincipalName": "priya.shah@northwind.example",
+                        "detectedDateTime": fresh,
+                        "lastUpdatedDateTime": fresh,
+                        "source": "IdentityProtection"
+                    }],
+                    "@odata.nextLink": risk_p2
+                }));
+            }
+
+            if url == risk_p2 {
+                if let RuleLeaseAction::VerifyRenewal(seen) = &self.action {
+                    self.assert_renewed("risk-detections-page2", seen).await;
+                }
+                return Ok(json!({ "value": [] }));
+            }
+
+            // Core Entra ID endpoints.
+            if url.contains("/roleManagement/directory/roleDefinitions") {
+                Ok(json!({
+                    "value": [{
+                        "id": GLOBAL_ADMIN,
+                        "displayName": "Global Administrator",
+                        "templateId": GLOBAL_ADMIN
+                    }]
+                }))
+            } else if url.contains("/roleManagement/directory/roleAssignments") {
+                Ok(json!({
+                    "value": [{
+                        "principalId": PRIYA,
+                        "roleDefinitionId": GLOBAL_ADMIN,
+                        "directoryScopeId": "/",
+                        "principal": {
+                            "@odata.type": "#microsoft.graph.user",
+                            "id": PRIYA,
+                            "displayName": "Priya Shah"
+                        }
+                    }]
+                }))
+            } else if url.contains("/roleManagement/directory/roleEligibilityScheduleInstances")
+                || url.contains("/identity/conditionalAccess/policies")
+                || url.contains("/devices")
+            {
+                Ok(json!({ "value": [] }))
+            } else if url.contains(&format!("/users/{PRIYA}")) {
+                Ok(json!({
+                    "id": PRIYA,
+                    "displayName": "Priya Shah",
+                    "userPrincipalName": "priya.shah@northwind.example",
+                    "accountEnabled": true,
+                    "userType": "Member"
+                }))
+            } else if url.contains(&format!(
+                "/reports/authenticationMethods/userRegistrationDetails/{PRIYA}"
+            )) {
+                Ok(json!({
+                    "isMfaCapable": true,
+                    "isMfaRegistered": true,
+                    "methodsRegistered": ["fido2"]
+                }))
+            } else if url.contains("/policies/identitySecurityDefaultsEnforcementPolicy") {
+                Ok(json!({ "isEnabled": true }))
+            } else {
+                Err(SourceError::Refused)
+            }
+        }
+    }
+
+    let (pool, _) = setup().await;
+    let m365_settings = entra_rules::M365Settings::defaults()
+        .with_sharepoint_sharing("disabled", "none", true)
+        .with_security_alerts_triage(&["high"], 24)
+        .with_secure_score_controls(&["mfa_admin"], 7)
+        .with_audit_log_activity(&["exchange", "sharepoint"], 7);
+    let ip_settings = entra_rules::IdentityProtectionSettings::defaults()
+        .with_risk_detection_slas("high", 24, None, None);
+    let risk_p2 = format!("{GRAPH}/identityProtection/riskDetections?$top=500&$skiptoken=page2");
+
+    // (a) Full collect_all_rules with Some(lease) renews both DB lease and Graph deadline across
+    //     every M365 and Identity Protection checkpoint.
+    let ws_renew = access::random_token().unwrap();
+    let _ = session(&pool, &ws_renew, "priya", Role::Operator).await;
+    let cfg_renew = settings_for(&ws_renew);
+    let claim_renew = requested(&pool, &cfg_renew).await;
+    let checkpoints = Arc::new(Mutex::new(Vec::new()));
+    let renew_deadlines = Arc::new(AtomicUsize::new(0));
+    let fetch_renew = RuleLeaseMockFetch {
+        pool: pool.clone(),
+        workspace: ws_renew.clone(),
+        claim_id: claim_renew.id,
+        action: RuleLeaseAction::VerifyRenewal(checkpoints.clone()),
+        requested: Arc::new(Mutex::new(Vec::new())),
+        deadline_renewals: renew_deadlines.clone(),
+        expected_renewals: Arc::new(AtomicUsize::new(0)),
+    };
+    fetch_renew.backdate_lease().await;
+    let results = run::collect_all_rules(
+        &fetch_renew,
+        &cfg_renew,
+        &entra_rules::EssentialEightSettings::defaults(),
+        &m365_settings,
+        &ip_settings,
+        Some(Lease {
+            pool: &pool,
+            claim: &claim_renew,
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(results.additional.len(), 10);
+    assert_eq!(
+        *checkpoints.lock().unwrap(),
+        vec![
+            "before-sharepoint",
+            "after-sharepoint",
+            "alerts-page2",
+            "after-alerts",
+            "after-secure-score",
+            "profiles-page2",
+            "after-profiles",
+            "queries-page2",
+            "before-q1",
+            "q1-records-page2",
+            "before-q2",
+            "before-risk-detections",
+            "risk-detections-page2",
+        ]
+    );
+    assert_eq!(renew_deadlines.load(Ordering::SeqCst), 13);
+
+    // (b) Closed lease during populate_identity_protection stops before page 2 without renewing
+    //     the deadline.
+    let ws_closed = access::random_token().unwrap();
+    let _ = session(&pool, &ws_closed, "priya", Role::Operator).await;
+    let cfg_closed = settings_for(&ws_closed);
+    let claim_closed = requested(&pool, &cfg_closed).await;
+    let req_closed = Arc::new(Mutex::new(Vec::new()));
+    let closed_deadlines = Arc::new(AtomicUsize::new(0));
+    let fetch_closed = RuleLeaseMockFetch {
+        pool: pool.clone(),
+        workspace: ws_closed.clone(),
+        claim_id: claim_closed.id,
+        action: RuleLeaseAction::CloseOnRiskDetectionsPage1,
+        requested: req_closed.clone(),
+        deadline_renewals: closed_deadlines.clone(),
+        expected_renewals: Arc::new(AtomicUsize::new(0)),
+    };
+    let closed_result = run::collect_all_rules(
+        &fetch_closed,
+        &cfg_closed,
+        &entra_rules::EssentialEightSettings::defaults(),
+        &m365_settings,
+        &ip_settings,
+        Some(Lease {
+            pool: &pool,
+            claim: &claim_closed,
+        }),
+    )
+    .await;
+    assert!(matches!(closed_result, Err(RunError::Closed)));
+    assert_eq!(closed_deadlines.load(Ordering::SeqCst), 12);
+    let seen_closed = req_closed.lock().unwrap().clone();
+    assert!(seen_closed.iter().any(|u| u == RISK_DETECTIONS_URL));
+    assert!(
+        !seen_closed.iter().any(|u| u == &risk_p2),
+        "closed run must stop before {risk_p2}: {seen_closed:?}"
+    );
+
+    // (c) Disconnecting Entra during populate_identity_protection stops before page 2 without
+    //     renewing the deadline and stores zero checks.
+    let ws_disc = access::random_token().unwrap();
+    let _ = session(&pool, &ws_disc, "priya", Role::Operator).await;
+    let cfg_disc = settings_for(&ws_disc);
+    let claim_disc = requested(&pool, &cfg_disc).await;
+    let req_disc = Arc::new(Mutex::new(Vec::new()));
+    let disc_deadlines = Arc::new(AtomicUsize::new(0));
+    let fetch_disc = RuleLeaseMockFetch {
+        pool: pool.clone(),
+        workspace: ws_disc.clone(),
+        claim_id: claim_disc.id,
+        action: RuleLeaseAction::DisconnectOnRiskDetectionsPage1,
+        requested: req_disc.clone(),
+        deadline_renewals: disc_deadlines.clone(),
+        expected_renewals: Arc::new(AtomicUsize::new(0)),
+    };
+    let disc_results = run::collect_all_rules(
+        &fetch_disc,
+        &cfg_disc,
+        &entra_rules::EssentialEightSettings::defaults(),
+        &m365_settings,
+        &ip_settings,
+        Some(Lease {
+            pool: &pool,
+            claim: &claim_disc,
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(disc_deadlines.load(Ordering::SeqCst), 12);
+    let seen_disc = req_disc.lock().unwrap().clone();
+    assert!(seen_disc.iter().any(|u| u == RISK_DETECTIONS_URL));
+    assert!(
+        !seen_disc.iter().any(|u| u == &risk_p2),
+        "disconnected run must stop before {risk_p2}: {seen_disc:?}"
+    );
+    let summary = run::record_run_all(&pool, &cfg_disc, &claim_disc, &disc_results, None)
+        .await
+        .unwrap();
+    assert!(summary.disconnected);
+    let stored_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM connector_check_records WHERE workspace_id = $1")
+            .bind(&ws_disc)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stored_count, 0);
+
+    // (d) lease = None never calls fetch.renew_deadline() even across paginated endpoints.
+    let req_none = Arc::new(Mutex::new(Vec::new()));
+    let none_deadlines = Arc::new(AtomicUsize::new(0));
+    let fetch_none = RuleLeaseMockFetch {
+        pool: pool.clone(),
+        workspace: ws_renew.clone(),
+        claim_id: claim_renew.id,
+        action: RuleLeaseAction::NoLease,
+        requested: req_none.clone(),
+        deadline_renewals: none_deadlines.clone(),
+        expected_renewals: Arc::new(AtomicUsize::new(0)),
+    };
+    let none_results = run::collect_all_rules(
+        &fetch_none,
+        &cfg_renew,
+        &entra_rules::EssentialEightSettings::defaults(),
+        &m365_settings,
+        &ip_settings,
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(none_results.additional.len(), 10);
+    assert!(req_none.lock().unwrap().iter().any(|u| u == &risk_p2));
+    assert_eq!(none_deadlines.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]
@@ -2482,6 +3033,69 @@ async fn risk_detections_403_degrades_only_this_rule_in_coverage_without_degradi
         risk_test["partialReasons"],
         serde_json::json!(["missing_permission", "out_of_licence"]),
         "{risk_test}"
+    );
+
+    // 200 OK with riskLevel = hidden (Entra ID P1 without P2) also records out_of_licence only
+    // for risk-detections-triaged without degrading Entra connection health.
+    let workspace_p1 = access::random_token().unwrap();
+    let settings_p1 = settings_for(&workspace_p1);
+    let deployment_p1 = app(&pool, None).layer(Extension(settings_p1.clone()));
+    let operator_p1 = sign_in(&pool, &deployment_p1, &workspace_p1, "priya", Role::Operator).await;
+
+    let mut hidden_p1 = compliant();
+    hidden_p1.risk_detections = observed(vec![RiskDetection {
+        id: "rd-hidden-p1".into(),
+        risk_event_type: Some("unfamiliarFeatures".into()),
+        risk_level: Some(RiskLevel::Hidden),
+        risk_state: Some(RiskState::Remediated),
+        user_id: Some(PRIYA.into()),
+        user_principal_name: Some("priya.shah@northwind.example".into()),
+        detected_at: Some(Utc::now() - chrono::Duration::hours(2)),
+        detected_at_unparseable: false,
+        last_updated_at: Some(Utc::now() - chrono::Duration::hours(1)),
+        source: Some("IdentityProtection".into()),
+    }]);
+    let claim_p1 = requested(&pool, &settings_p1).await;
+    let p1_results = run::results_of_all_rules(
+        &hidden_p1,
+        &settings_p1,
+        &entra_rules::EssentialEightSettings::defaults(),
+        &entra_rules::M365Settings::defaults(),
+        &ip_settings,
+    );
+    let summary_p1 = run::record_run_all(&pool, &settings_p1, &claim_p1, &p1_results, None)
+        .await
+        .unwrap();
+    assert!(summary_p1.complete());
+
+    let (status, entra_p1) = get(&deployment_p1, "/api/connectors/entra", &operator_p1).await;
+    assert_eq!(status, StatusCode::OK, "{entra_p1}");
+    assert_eq!(entra_p1["health"], "verified", "{entra_p1}");
+
+    let (status, coverage_p1) = get(&deployment_p1, "/api/connector-coverage", &operator_p1).await;
+    assert_eq!(status, StatusCode::OK, "{coverage_p1}");
+    let entra_cov_p1 = coverage_p1["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|connector| connector["provider"] == "entra")
+        .expect("entra connector in /api/connector-coverage");
+    assert_eq!(entra_cov_p1["state"], "healthy", "{entra_cov_p1}");
+    let tests_p1 = entra_cov_p1["tests"].as_array().unwrap();
+    let admin_mfa_p1 = tests_p1
+        .iter()
+        .find(|test| test["ruleId"] == entra_rules::RULE.id)
+        .expect("admin mfa rule in coverage");
+    assert_eq!(admin_mfa_p1["covers"], true, "{admin_mfa_p1}");
+    let risk_test_p1 = tests_p1
+        .iter()
+        .find(|test| test["ruleId"] == entra_rules::RISK_DETECTIONS_TRIAGED.id)
+        .expect("risk detections rule in coverage");
+    assert_eq!(risk_test_p1["covers"], false, "{risk_test_p1}");
+    assert_eq!(
+        risk_test_p1["partialReasons"],
+        serde_json::json!(["out_of_licence"]),
+        "{risk_test_p1}"
     );
 }
 
