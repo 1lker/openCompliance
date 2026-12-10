@@ -563,8 +563,9 @@ function ExcludeDrawer({
 export function useEntraRosterPanel(
   access: WorkspaceAccess,
   connection: EntraConnection | null,
+  rejectScope: (failure: unknown) => boolean,
 ): { region: ReactNode; overlays: ReactNode } {
-  const { busy, decide, clearFailures } = useEntraRoster(access);
+  const { busy, decide, clearFailures } = useEntraRoster(access, rejectScope);
   const [addOpen, setAddOpen] = useState(false);
   const [addError, setAddError] = useState("");
   const [excluding, setExcluding] = useState<AccountIdentityInfo | null>(null);
@@ -628,26 +629,26 @@ export function useEntraRosterPanel(
   async function submitAdd(objectId: string, reason: string | null) {
     if (busy) return;
     setAddError("");
-    const error = await decide(
+    const result = await decide(
       objectId,
       reason ? { change: "expected", reason } : { change: "expected" },
       { mode: "drawer", successMessage: "Added to the roster" },
     );
-    if (error) setAddError(error);
-    else setAddOpen(false);
+    if (result.status === "ok") setAddOpen(false);
+    else if (result.status === "error") setAddError(result.message);
   }
 
   async function submitExclude(reason: string, expiresOn: string) {
     if (busy || !excluding) return;
     setExcludeError("");
     const editing = rosterById.get(excluding.objectId)?.decision === "excluded";
-    const error = await decide(
+    const result = await decide(
       excluding.objectId,
       { change: "excluded", reason, expiresOn },
       { mode: "drawer", successMessage: editing ? "Exclusion saved" : "Excluded from the check" },
     );
-    if (error) setExcludeError(error);
-    else setExcluding(null);
+    if (result.status === "ok") setExcluding(null);
+    else if (result.status === "error") setExcludeError(result.message);
   }
 
   const empty = rosterRows.length === 0 && differenceRows.length === 0;

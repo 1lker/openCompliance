@@ -144,6 +144,7 @@ export default function EntraConnection({ access }: {
     runNow,
     saveSchedule,
     setConnectionState,
+    rejectScope,
   } = useEntraConnection(access);
   const [editingSchedule, setEditingSchedule] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
@@ -153,6 +154,7 @@ export default function EntraConnection({ access }: {
   const rosterPanel = useEntraRosterPanel(
     access,
     viewState.kind === "ready" && viewState.connection.configured ? viewState.connection : null,
+    rejectScope,
   );
 
   if (viewState.kind === "loading") return <WorkspacePending view="entra" />;

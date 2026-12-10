@@ -12,7 +12,7 @@ export type EntraRosterDecision = Schemas["EntraRosterDecision"];
 export type EntraRosterChange = Schemas["EntraRosterChange"];
 export type EntraRosterRequest = Schemas["EntraRosterRequest"];
 export type EntraRosterExclusion = Schemas["EntraRosterExclusion"];
-export type EntraRosterDifference = Schemas["EntraEvidence"]["differences"][number];
+export type EntraRosterDifference = Schemas["EntraRosterDifference"];
 
 const ENTRA_GUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ROSTER_DECISIONS: readonly EntraRosterDecision[] = ["expected", "excluded"];

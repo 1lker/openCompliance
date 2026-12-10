@@ -1,8 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
-import { isScopeFailure } from "../program-scope/useScopeRecords";
-import { ApiError, isAuthError } from "../shared/apiError";
+import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { entraConnectionKeys } from "./queries";
@@ -17,6 +16,11 @@ export type EntraRosterDecideOptions = {
   mode?: "quick" | "drawer";
   successMessage?: string;
 };
+
+export type EntraRosterDecideResult =
+  | { status: "ok" }
+  | { status: "ignored" }
+  | { status: "error"; message: string };
 
 function defaultSuccessMessage(change: EntraRosterChange): string {
   switch (change) {
@@ -47,21 +51,22 @@ function failureMessage(failure: unknown, change: EntraRosterChange): string {
 
 /**
  * Records Microsoft Entra ID administrator roster decisions through TanStack Query, keeping the
- * connection cache synchronized and aborting in-flight writes on unmount or workspace changes.
+ * connection cache synchronized, routing scope failures through the parent connection hook, and
+ * aborting in-flight writes on unmount or workspace changes.
  */
-export function useEntraRoster(access: WorkspaceAccess) {
+export function useEntraRoster(
+  access: WorkspaceAccess,
+  rejectScope: (failure: unknown) => boolean,
+) {
   const queryClient = useQueryClient();
   const queryKey = entraConnectionKeys.connection(access);
   const keyRef = useRef(queryKey);
   keyRef.current = queryKey;
-  const testsKey = entraConnectionKeys.tests(access);
-  const testsKeyRef = useRef(testsKey);
-  testsKeyRef.current = testsKey;
   const lifetime = useRef<AbortController | null>(null);
   const pendingRef = useRef(false);
   const toast = useActionToast();
 
-  const mutation = useMutation({
+  const { mutateAsync, isPending: busy } = useMutation({
     mutationFn: ({
       objectId,
       request,
@@ -85,48 +90,33 @@ export function useEntraRoster(access: WorkspaceAccess) {
       objectId: string,
       request: EntraRosterRequest,
       options?: EntraRosterDecideOptions,
-    ): Promise<string | null> => {
+    ): Promise<EntraRosterDecideResult> => {
       const mode = options?.mode ?? "quick";
       const signal = lifetime.current?.signal;
-      if (!signal || signal.aborted || pendingRef.current) return null;
+      if (!signal || signal.aborted || pendingRef.current) return { status: "ignored" };
       const targetKey = keyRef.current;
-      const targetTestsKey = testsKeyRef.current;
       pendingRef.current = true;
       try {
-        const updated = await mutation.mutateAsync({ objectId, request, signal });
-        if (signal.aborted) return null;
+        const updated = await mutateAsync({ objectId, request, signal });
+        if (signal.aborted) return { status: "ignored" };
         queryClient.setQueryData(targetKey, updated);
         toast.done(options?.successMessage ?? defaultSuccessMessage(request.change));
-        return null;
+        return { status: "ok" };
       } catch (failure) {
-        if (signal.aborted) return null;
-        if (isScopeFailure(failure)) {
-          void queryClient.cancelQueries({ queryKey: targetKey, exact: true });
-          queryClient.removeQueries({ queryKey: targetKey, exact: true });
-          void queryClient.cancelQueries({ queryKey: targetTestsKey, exact: true });
-          queryClient.removeQueries({ queryKey: targetTestsKey, exact: true });
-          if (isAuthError(failure)) {
-            return mode === "drawer"
-              ? "Only an operator can change the Microsoft Entra ID roster."
-              : null;
-          }
-          const unavailableMessage = "The Microsoft Entra ID connection is not available.";
-          if (mode === "quick") toast.failed(unavailableMessage);
-          return unavailableMessage;
-        }
+        if (signal.aborted || rejectScope(failure)) return { status: "ignored" };
         const message = failureMessage(failure, request.change);
         void queryClient.invalidateQueries({ queryKey: targetKey, exact: true });
         if (mode === "quick") toast.failed(message);
-        return message;
+        return { status: "error", message };
       } finally {
-        pendingRef.current = false;
+        if (!signal.aborted) pendingRef.current = false;
       }
     },
-    [mutation, queryClient, toast],
+    [mutateAsync, queryClient, rejectScope, toast],
   );
 
   return {
-    busy: mutation.isPending,
+    busy,
     decide,
     clearFailures: toast.clearFailures,
   };

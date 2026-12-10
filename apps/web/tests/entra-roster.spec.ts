@@ -11,8 +11,8 @@ type Connection = components["schemas"]["EntraConnection"];
 type Evidence = components["schemas"]["EntraEvidence"];
 type Account = components["schemas"]["EntraAccount"];
 type Holder = components["schemas"]["EntraRoleHolder"];
-type RosterEntry = Connection["roster"][number];
-type Difference = Evidence["differences"][number];
+type RosterEntry = components["schemas"]["EntraRosterEntry"];
+type Difference = components["schemas"]["EntraRosterDifference"];
 type ActivityEvent = components["schemas"]["ActivityEvent"];
 type LegacyActivityEvent = Omit<ActivityEvent, "controlId" | "controlRevision" | "member" | "actor" | "previousMember" | "reviewer">;
 
@@ -438,7 +438,7 @@ test("excludes an account with required reason and UTC expiry, changes it, and e
   const changeDrawer = page.getByRole("dialog");
   await expect(changeDrawer).toBeVisible();
   await expect(changeDrawer.getByLabel(/Reason/)).toHaveValue("Temporary vendor migration account");
-  await expect(changeDrawer.getByLabel("Excluded until (UTC)")).toHaveValue("2999-01-31");
+  await expect(changeDrawer.getByLabel("Excluded until (UTC)")).toHaveValue("31 Jan 2999");
   await changeDrawer.getByLabel(/Reason/).fill("Extended vendor migration window");
   await changeDrawer.getByLabel("Excluded until (UTC)").fill("2999-06-30");
   await submitButton(changeDrawer).click();
@@ -458,11 +458,11 @@ test("excludes an account with required reason and UTC expiry, changes it, and e
   await openRowActions(rosterTable(page), "Chloe Martin");
   await page.getByRole("menuitem", { name: "End exclusion", exact: true }).click();
 
-  expect(posts).toHaveLength(3);
+  await expect(rowWith(rosterTable(page), "Chloe Martin")).toHaveCount(0);
+  await expect.poll(() => posts.length).toBe(3);
   expect(posts[2]!.pathname).toBe(`/api/connectors/entra/roster/${CHLOE_ID}`);
   expect(posts[2]!.body.change).toBe("removed");
   expect(posts[2]!.body.expiresOn ?? null).toBeNull();
-  await expect(rowWith(rosterTable(page), "Chloe Martin")).toHaveCount(0);
 });
 
 test("removes a roster entry from Differences and from the roster table, and shows carried-over entries without an actor avatar", async ({ page }) => {
@@ -483,30 +483,33 @@ test("removes a roster entry from Differences and from the roster table, and sho
 
   // Carried-over entry shows its reason cleanly without a fake actor person.
   const samirRow = rowWith(rosterTable(page), "Samir Patel");
+  const priyaRow = rowWith(rosterTable(page), "Priya Shah");
   await expect(samirRow).toBeVisible();
   await expect(samirRow).toContainText("Carried over from the server setting");
+  await expect(samirRow.locator(".oc-person")).toHaveCount(1);
+  await expect(priyaRow.locator(".oc-person")).toHaveCount(2);
 
   // Removed-role difference offers Remove from roster (not Add to roster) via MoreMenu.
   await openRowActions(differencesRegion(page), "Hannah Brooks");
   await expect(page.getByRole("menuitem", { name: "Add to roster", exact: true })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Remove from roster", exact: true }).click();
 
-  expect(posts).toHaveLength(1);
-  expect(posts[0]!.pathname).toBe(`/api/connectors/entra/roster/${HANNAH_ID}`);
-  expect(posts[0]!.body.change).toBe("removed");
   await expect(rowWith(rosterTable(page), "Hannah Brooks")).toHaveCount(0);
   await expect(connectionRegion(page)).toContainText("2 accounts");
+  await expect.poll(() => posts.length).toBe(1);
+  expect(posts[0]!.pathname).toBe(`/api/connectors/entra/roster/${HANNAH_ID}`);
+  expect(posts[0]!.body.change).toBe("removed");
 
   // Confirmed entry can also be removed directly from the Administrator roster table.
   await dismissToasts(page);
   await openRowActions(rosterTable(page), "Priya Shah");
   await page.getByRole("menuitem", { name: "Remove from roster", exact: true }).click();
 
-  expect(posts).toHaveLength(2);
-  expect(posts[1]!.pathname).toBe(`/api/connectors/entra/roster/${PRIYA_ID}`);
-  expect(posts[1]!.body.change).toBe("removed");
   await expect(rowWith(rosterTable(page), "Priya Shah")).toHaveCount(0);
   await expect(connectionRegion(page)).toContainText("1 account");
+  await expect.poll(() => posts.length).toBe(2);
+  expect(posts[1]!.pathname).toBe(`/api/connectors/entra/roster/${PRIYA_ID}`);
+  expect(posts[1]!.body.change).toBe("removed");
 });
 
 test("keeps a single partial-coverage banner for open differences and flags expired exclusions", async ({ page }) => {
@@ -587,7 +590,7 @@ test("preserves drawer input on 500 and 409 failures, toasts menu 409 without ra
   await expect(drawerAlert).toBeVisible();
   const serverErrorText = await drawerAlert.innerText();
   await expect(drawer.getByLabel(/Reason/)).toHaveValue("Keep this draft explanation");
-  await expect(drawer.getByLabel("Excluded until (UTC)")).toHaveValue("2999-03-01");
+  await expect(drawer.getByLabel("Excluded until (UTC)")).toHaveValue("1 Mar 2999");
 
   // 409 surfaces a distinct error alert in the drawer without leaking the raw API error code and preserves input.
   replyStatus = 409;
@@ -600,7 +603,7 @@ test("preserves drawer input on 500 and 409 failures, toasts menu 409 without ra
   await expect(drawerAlert).not.toHaveText(serverErrorText);
   await expect(drawer).not.toContainText("roster_entry_not_found");
   await expect(drawer.getByLabel(/Reason/)).toHaveValue("Keep this draft explanation");
-  await expect(drawer.getByLabel("Excluded until (UTC)")).toHaveValue("2999-03-01");
+  await expect(drawer.getByLabel("Excluded until (UTC)")).toHaveValue("1 Mar 2999");
 
   // Discard drawer and verify direct menu removal 409 surfaces a toast without leaking the raw code.
   await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -621,6 +624,22 @@ test("preserves drawer input on 500 and 409 failures, toasts menu 409 without ra
   await page.getByRole("menuitem", { name: "Remove from roster", exact: true }).click();
   await expect(rosterRegion(page)).toHaveCount(0);
   await expect(banners(page)).toHaveCount(1);
+});
+
+test("transitions the screen to unavailable instead of wedging on loading when a roster write returns 404", async ({ page }) => {
+  await openEntra(page, makeConnection(), (route) =>
+    route.fulfill({ status: 404, json: { error: "not_found" } }),
+  );
+
+  const notFoundResponse = page.waitForResponse((response) => rosterRoute.test(new URL(response.url()).pathname));
+  await openRowActions(rosterTable(page), "Priya Shah");
+  await page.getByRole("menuitem", { name: "Remove from roster", exact: true }).click();
+  expect((await notFoundResponse).status()).toBe(404);
+
+  await expect(rosterRegion(page)).toHaveCount(0);
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await expect(banners(page)).toHaveCount(1);
+  await expect(page.getByRole("main")).toContainText("The Microsoft Entra ID connection is not available");
 });
 
 test("supports roster menu actions and drawer submission without horizontal scroll at narrow and desktop widths", { tag: "@narrow" }, async ({ page }) => {
