@@ -435,9 +435,11 @@ async function assertPortaledInBody(dialog: Locator) {
   const placement = await dialog.evaluate((el) => ({
     inBody: document.body.contains(el),
     parentTag: el.parentElement?.tagName ?? null,
+    htmlChildren: Array.from(document.documentElement.children, (child) => child.tagName),
   }));
   expect(placement.inBody).toBe(true);
   expect(placement.parentTag).not.toBe("HTML");
+  expect(placement.htmlChildren).toEqual(["HEAD", "BODY"]);
 }
 
 async function assertDialogExitDropsInertnessAndHidesCleanly(
