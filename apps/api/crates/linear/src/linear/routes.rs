@@ -123,8 +123,8 @@ pub struct Connection {
     /// Server-side authentication mode (`token_file` or `oauth_app`); null while unconfigured.
     #[schema(required = true)]
     auth_mode: Option<AuthMode>,
-    /// Static display hint describing where the server reads the credential; never a raw host
-    /// filesystem path or secret value.
+    /// Static display hint describing the authentication mode; never a raw host filesystem path
+    /// or secret value.
     #[schema(required = true)]
     credential_source: Option<&'static str>,
     health: HealthState,

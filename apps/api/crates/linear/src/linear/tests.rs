@@ -1410,16 +1410,107 @@ async fn secrets_never_appear_in_debug_receipts_check_records_or_logs() {
     let record_json = serde_json::to_string(&bundle).unwrap();
     let receipt_json = serde_json::to_string(&collected.receipt).unwrap();
     let config_debug = format!("{config:?}");
+
+    // Also exercise passing AND failing OAuth client_credentials runs under the same tracing
+    // subscriber so neither the client secret nor any minted bearer token leaks into logs, Debug,
+    // receipts, or portable check records.
+    let minted_sentinel = "lin-oauth-minted-log-sentinel";
+    let fake_oauth_ok = FakeLinear::start().await;
+    fake_oauth_ok.enable_oauth_client(CLIENT_ID, CLIENT_SECRET);
+    fake_oauth_ok.set_oauth_issued_tokens(vec![minted_sentinel]);
+    fake_oauth_ok.serve_approved(Utc::now());
+    let (_od1, op1) = client_secret_file();
+    let oauth_config = Config::fixture_oauth(
+        "northwind",
+        fake_oauth_ok.origin.clone(),
+        ORGANIZATION,
+        CLIENT_ID,
+        op1,
+    );
+    let oauth_collected = observe(&oauth_config, &default_settings(), super::deadline()).await;
+    assert_eq!(oauth_collected.receipt.assessment.outcome, Outcome::Passed);
+    let oauth_result = rules::result(
+        "northwind",
+        oauth_config.organization(),
+        &oauth_config.target_name(),
+        &oauth_collected.receipt.inputs,
+        &oauth_collected.receipt.assessment,
+        &oauth_collected.settings,
+        oauth_collected.started_at,
+    );
+    let oauth_bundle = portable::export("northwind", &oauth_result).unwrap();
+    let oauth_record_json = serde_json::to_string(&oauth_bundle).unwrap();
+    let oauth_receipt_json = serde_json::to_string(&oauth_collected.receipt).unwrap();
+    let oauth_config_debug = format!("{oauth_config:?}");
+
+    let fake_oauth_refused = FakeLinear::start().await;
+    fake_oauth_refused.set_oauth_token_pages(vec![Page {
+        status: StatusCode::BAD_REQUEST,
+        body: PageBody::Json(json!({
+            "error": "invalid_client",
+            "error_description": "Invalid client credentials"
+        })),
+        headers: Vec::new(),
+    }]);
+    let (_od2, op2) = client_secret_file();
+    let oauth_refused_cfg = Config::fixture_oauth(
+        "northwind",
+        fake_oauth_refused.origin.clone(),
+        ORGANIZATION,
+        CLIENT_ID,
+        op2,
+    );
+    let oauth_refused_col =
+        observe(&oauth_refused_cfg, &default_settings(), super::deadline()).await;
+    assert_eq!(oauth_refused_col.failure, Some(Failure::TokenRefused));
+    let oauth_refused_receipt_json = serde_json::to_string(&oauth_refused_col.receipt).unwrap();
+
+    let fake_oauth_401 = FakeLinear::start().await;
+    fake_oauth_401.enable_oauth_client(CLIENT_ID, CLIENT_SECRET);
+    fake_oauth_401.set_oauth_issued_tokens(vec![
+        "lin-oauth-minted-log-sentinel-1",
+        "lin-oauth-minted-log-sentinel-2",
+    ]);
+    fake_oauth_401.serve_approved(Utc::now());
+    fake_oauth_401.refuse_auth();
+    let (_od3, op3) = client_secret_file();
+    let oauth_401_cfg = Config::fixture_oauth(
+        "northwind",
+        fake_oauth_401.origin.clone(),
+        ORGANIZATION,
+        CLIENT_ID,
+        op3,
+    );
+    let oauth_401_col = observe(&oauth_401_cfg, &default_settings(), super::deadline()).await;
+    assert_eq!(oauth_401_col.failure, Some(Failure::TokenRefused));
+    let oauth_401_receipt_json = serde_json::to_string(&oauth_401_col.receipt).unwrap();
+
     let log_output = String::from_utf8_lossy(&logs.0.lock().unwrap()).into_owned();
 
-    for haystack in [&record_json, &receipt_json, &config_debug, &log_output] {
+    for haystack in [
+        &record_json,
+        &receipt_json,
+        &config_debug,
+        &oauth_record_json,
+        &oauth_receipt_json,
+        &oauth_config_debug,
+        &oauth_refused_receipt_json,
+        &oauth_401_receipt_json,
+        &log_output,
+    ] {
         assert!(!haystack.contains(OAUTH_TOKEN));
+        assert!(!haystack.contains(CLIENT_SECRET));
+        assert!(!haystack.contains(minted_sentinel));
         assert!(!haystack.contains("Bearer "));
         assert!(!haystack.contains("secret-query"));
     }
     assert_eq!(
         fake.observed_auth_headers()[0],
         format!("Bearer {OAUTH_TOKEN}")
+    );
+    assert_eq!(
+        fake_oauth_ok.observed_auth_headers()[0],
+        format!("Bearer {minted_sentinel}")
     );
 }
 
@@ -3233,7 +3324,8 @@ fn blocking_keys_validates_any_name_started_in_done_to_deployed_and_plain_catalo
     );
     assert_eq!(done_to_deployed.tickets[0].implemented_at, Some(created_at));
 
-    // 3. Sentence 1 of CATALOG checks description is plain English without GraphQL tokens.
+    // 3. Sentence 1 of CATALOG checks description is plain English without GraphQL tokens, and
+    //    @2 change-only copy no longer labels the change rule "change and access".
     let first_sentence = CATALOG.versions[0]
         .checks
         .split(". ")
@@ -3251,6 +3343,11 @@ fn blocking_keys_validates_any_name_started_in_done_to_deployed_and_plain_catalo
             "first sentence must stay plain English without {token}: {first_sentence}"
         );
     }
+    assert_eq!(RULE.title, "Linear change approvals");
+    assert_eq!(RULE_V1.title, "Linear change and access request approvals");
+    assert_eq!(TICKET_LABELS.label, "Change issue labels");
+    assert!(CATALOG.resource_scope.contains("Implemented change issues"));
+    assert!(!CATALOG.resource_scope.contains("access"));
 }
 
 #[test]
@@ -3577,6 +3674,21 @@ fn config_validation_supports_oauth_client_credentials_and_enforces_mutual_exclu
     .unwrap()
     .unwrap();
     assert_eq!(loaded.auth_mode(), AuthMode::OauthApp);
+    assert_eq!(
+        AuthMode::TokenFile.credential_source_hint(),
+        "OAuth 2.0 bearer token"
+    );
+    assert_eq!(
+        AuthMode::OauthApp.credential_source_hint(),
+        "OAuth 2.0 client credentials app"
+    );
+    for hint in [
+        AuthMode::TokenFile.credential_source_hint(),
+        AuthMode::OauthApp.credential_source_hint(),
+    ] {
+        assert!(!hint.to_ascii_lowercase().contains("file"));
+        assert!(!hint.to_ascii_lowercase().contains("server"));
+    }
     assert_eq!(loaded.credentials().client_id(), Some(CLIENT_ID));
     assert_eq!(loaded.organization(), "northwind-ops");
     let debug = format!("{loaded:?}");
@@ -3778,7 +3890,8 @@ async fn oauth_app_accepts_pre_dec_2023_array_scope_and_rejects_missing_read_or_
 async fn oauth_app_refreshes_once_on_mid_run_401_and_fails_closed_when_persistent() {
     let settings = default_settings();
 
-    // 1. Mid-run HTTP 401 after resolve_teams -> refreshes once via POST /oauth/token -> Passed.
+    // 1. Mid-run HTTP 401 after list_accessible_teams -> refreshes once via POST /oauth/token ->
+    //    Passed.
     let fake_401 = FakeLinear::start().await;
     fake_401.enable_oauth_client(CLIENT_ID, CLIENT_SECRET);
     fake_401.set_oauth_issued_tokens(vec!["lin-tok-initial", "lin-tok-refreshed"]);
@@ -3804,8 +3917,8 @@ async fn oauth_app_refreshes_once_on_mid_run_401_and_fails_closed_when_persisten
             .any(|h| h == "Bearer lin-tok-refreshed")
     );
 
-    // 2. Mid-run HTTP 200 GraphQL AUTHENTICATION_ERROR after resolve_teams -> refreshes once ->
-    //    Passed.
+    // 2. Mid-run HTTP 200 GraphQL AUTHENTICATION_ERROR after list_accessible_teams -> refreshes
+    //    once -> Passed.
     let fake_gql = FakeLinear::start().await;
     fake_gql.enable_oauth_client(CLIENT_ID, CLIENT_SECRET);
     fake_gql.set_oauth_issued_tokens(vec!["lin-tok-gql-1", "lin-tok-gql-2"]);
@@ -3853,27 +3966,98 @@ async fn oauth_app_refreshes_once_on_mid_run_401_and_fails_closed_when_persisten
         vec![CoverageReason::SourceUnavailable]
     );
     assert_eq!(fake_persist.oauth_token_requests().len(), 2);
+
+    // 4. Persistent HTTP 200 GraphQL AUTHENTICATION_ERROR even after refresh -> refreshes at most
+    //    once (2 total /oauth/token calls) and fails closed to TokenRefused + Revoked.
+    let fake_gql_persist = FakeLinear::start().await;
+    fake_gql_persist.enable_oauth_client(CLIENT_ID, CLIENT_SECRET);
+    fake_gql_persist.set_oauth_issued_tokens(vec!["lin-gql-p1", "lin-gql-p2", "lin-gql-p3"]);
+    fake_gql_persist.serve_approved(Utc::now());
+    fake_gql_persist.refuse_graphql_auth();
+    let (_d4, p4) = client_secret_file();
+    let cfg4 = Config::fixture_oauth(
+        "northwind",
+        fake_gql_persist.origin.clone(),
+        ORGANIZATION,
+        CLIENT_ID,
+        p4,
+    );
+    let res4 = observe(&cfg4, &settings, super::deadline()).await;
+    assert_eq!(res4.failure, Some(Failure::TokenRefused));
+    assert_eq!(res4.health.state, HealthState::Revoked);
+    assert_eq!(res4.health.reason, None);
+    assert_eq!(
+        res4.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        res4.receipt.assessment.coverage_reasons,
+        vec![CoverageReason::SourceUnavailable]
+    );
+    assert_eq!(fake_gql_persist.oauth_token_requests().len(), 2);
+
+    // 5. Second GraphQL AUTHENTICATION_ERROR on a later query in the same run (after an earlier
+    //    query already consumed the single reactive refresh) -> must NOT call /oauth/token a
+    //    third time and fails closed to TokenRefused + Revoked.
+    let fake_gql_second = FakeLinear::start().await;
+    fake_gql_second.enable_oauth_client(CLIENT_ID, CLIENT_SECRET);
+    fake_gql_second.set_oauth_issued_tokens(vec!["lin-gql-s1", "lin-gql-s2", "lin-gql-s3"]);
+    fake_gql_second.serve_approved(Utc::now());
+    fake_gql_second.expire_on_graphql_hits(vec![1, 2], true);
+    let (_d5, p5) = client_secret_file();
+    let cfg5 = Config::fixture_oauth(
+        "northwind",
+        fake_gql_second.origin.clone(),
+        ORGANIZATION,
+        CLIENT_ID,
+        p5,
+    );
+    let res5 = observe(&cfg5, &settings, super::deadline()).await;
+    assert_eq!(res5.failure, Some(Failure::TokenRefused));
+    assert_eq!(res5.health.state, HealthState::Revoked);
+    assert_eq!(res5.health.reason, None);
+    assert_eq!(
+        res5.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        res5.receipt.assessment.coverage_reasons,
+        vec![CoverageReason::SourceUnavailable]
+    );
+    assert_eq!(fake_gql_second.oauth_token_requests().len(), 2);
 }
 
 #[tokio::test]
 async fn oauth_app_classifies_unreadable_refused_grant_disabled_scope_rate_limit_and_unavailable() {
     let settings = default_settings();
 
-    // 1. Unreadable / control-char client secret file -> TokenUnreadable + Revoked, 0 HTTP calls.
-    let fake_unread = FakeLinear::start().await;
-    fake_unread.enable_oauth_client(CLIENT_ID, CLIENT_SECRET);
-    let (_d_bad, p_bad) = client_secret_file_with("bad\nsecret");
-    let cfg_unread = Config::fixture_oauth(
-        "northwind",
-        fake_unread.origin.clone(),
-        ORGANIZATION,
-        CLIENT_ID,
-        p_bad,
-    );
-    let res_unread = observe(&cfg_unread, &settings, super::deadline()).await;
-    assert_eq!(res_unread.failure, Some(Failure::TokenUnreadable));
-    assert_eq!(res_unread.health.state, HealthState::Revoked);
-    assert!(fake_unread.oauth_token_requests().is_empty());
+    // 1. Missing, blank/whitespace-only, and malformed/control-char client secret files ->
+    //    TokenUnreadable + Revoked + InsufficientEvidence with 0 HTTP calls.
+    let missing_dir = tempfile::tempdir().unwrap();
+    let missing_path = missing_dir.path().join("missing-secret");
+    let (_d_blank, blank_path) = client_secret_file_with("   \n\t\n");
+    let (_d_bad, bad_path) = client_secret_file_with("bad\nsecret");
+    for secret_path in [missing_path, blank_path, bad_path] {
+        let fake_unread = FakeLinear::start().await;
+        fake_unread.enable_oauth_client(CLIENT_ID, CLIENT_SECRET);
+        let cfg_unread = Config::fixture_oauth(
+            "northwind",
+            fake_unread.origin.clone(),
+            ORGANIZATION,
+            CLIENT_ID,
+            secret_path,
+        );
+        let res_unread = observe(&cfg_unread, &settings, super::deadline()).await;
+        assert_eq!(res_unread.failure, Some(Failure::TokenUnreadable));
+        assert_eq!(res_unread.health.state, HealthState::Revoked);
+        assert_eq!(res_unread.health.reason, None);
+        assert_eq!(
+            res_unread.receipt.assessment.outcome,
+            Outcome::InsufficientEvidence
+        );
+        assert!(fake_unread.oauth_token_requests().is_empty());
+        assert!(fake_unread.queries().is_empty());
+    }
 
     // 2. Unset settings with readable client secret file -> 0 HTTP calls, Configured + SettingNotSet.
     let fake_unset = FakeLinear::start().await;
@@ -4608,12 +4792,26 @@ async fn emergency_retrospective_approvals_linear_live_matrix_half_settings_v1_c
         None
     );
 
-    // Stored @1 Linear Receipt already captured labels, so replay() and receipt_decides_under work!
+    // Stored @1 Linear Receipt (`lookback_days = 30`) replays cleanly; it does NOT cover
+    // `emg_settings` whose widened effective window (`30 + 3 = 33`) exceeds 30 days, while it DOES
+    // cover an emergency configuration whose widened window fits within 30 days (`27 + 3 <= 30`).
     let mut v1_receipt = half_days_pre_ok.clone();
     v1_receipt.rule_version = RULE_VERSION_V1.to_owned();
     v1_receipt.parameters = Parameters::from_settings(&default_settings());
     assert!(v1_receipt.replay().is_ok());
-    assert!(receipt_decides_under(&v1_receipt, &emg_settings));
+    assert!(!receipt_decides_under(&v1_receipt, &emg_settings));
+    let emg_within_30 = with_emergency_settings(
+        settings_with(
+            Some(vec!["ENG"]),
+            Some(vec!["change", "access-request"]),
+            Some(vec!["Approved"]),
+            Some(vec!["Done", "Deployed"]),
+            Some(27),
+        ),
+        Some("emergency"),
+        Some(3),
+    );
+    assert!(receipt_decides_under(&v1_receipt, &emg_within_30));
 
     // 6. 64 KiB binary-search priority retains RetrospectivelyApproved ahead of ordinary Approved.
     let mut large_tickets = Vec::with_capacity(260);
@@ -5212,4 +5410,877 @@ async fn access_request_private_team_isolation_post_grant_failure_overlap_and_re
     assert!(!stored.covers(&wider_granted));
     assert!(!stored.covers(&unset_access));
     assert_eq!(ACCESS_PARAMETERS.rule_id, ACCESS_RULE.id);
+}
+
+#[test]
+fn v1_overlapping_settings_receipt_replay_linear() {
+    let observed_at = Utc.with_ymd_and_hms(2026, 12, 10, 12, 0, 0).unwrap();
+    let empty_inputs = Inputs {
+        observed_at,
+        queried: false,
+        listing_error: None,
+        missing_scopes: Vec::new(),
+        missing_teams: Vec::new(),
+        organization_mismatch: false,
+        tickets: Vec::new(),
+    };
+
+    // 1. Historical @1 receipt with overlapping states alone (SettingNotSet, missing_parameters=[]).
+    let overlap_only_settings = settings_with(
+        Some(vec!["ENG"]),
+        Some(vec!["change"]),
+        Some(vec!["Approved", "Deployed"]),
+        Some(vec!["Deployed"]),
+        Some(30),
+    );
+    let overlap_only_params = Parameters::from_settings(&overlap_only_settings).normalized();
+    let v1_overlap_only = Receipt {
+        schema_version: rules::SCHEMA_VERSION,
+        rule_id: rules::RULE_ID.to_owned(),
+        rule_version: RULE_VERSION_V1.to_owned(),
+        collector_version: rules::COLLECTOR_VERSION.to_owned(),
+        observed_at,
+        parameters: overlap_only_params,
+        inputs: empty_inputs.clone(),
+        assessment: rules::Assessment {
+            outcome: Outcome::InsufficientEvidence,
+            coverage: CoverageState::Unknown,
+            coverage_reasons: vec![CoverageReason::SettingNotSet],
+            missing_parameters: Vec::new(),
+            sampled_tickets: 0,
+            approved: 0,
+            retrospectively_approved: 0,
+            self_approved: 0,
+            unapproved: 0,
+            approved_after_implementation: 0,
+            approved_after_grant: 0,
+            emergency_pending: 0,
+            undecided: 0,
+            tickets: Vec::new(),
+            tickets_without_approval: Vec::new(),
+            tickets_retrospectively_approved: Vec::new(),
+        },
+        access_requests: None,
+    };
+    assert_eq!(
+        v1_overlap_only.replay().unwrap(),
+        v1_overlap_only.assessment
+    );
+
+    // 2. Historical @1 receipt with BOTH missing parameters AND overlapping states ->
+    //    coverage_reasons=[SettingNotSet] only, missing_parameters populated.
+    let overlap_and_missing_settings = settings_with(
+        None,
+        Some(vec!["change"]),
+        Some(vec!["Approved", "Deployed"]),
+        Some(vec!["Deployed"]),
+        None,
+    );
+    let overlap_and_missing_params =
+        Parameters::from_settings(&overlap_and_missing_settings).normalized();
+    let v1_both = Receipt {
+        schema_version: rules::SCHEMA_VERSION,
+        rule_id: rules::RULE_ID.to_owned(),
+        rule_version: RULE_VERSION_V1.to_owned(),
+        collector_version: rules::COLLECTOR_VERSION.to_owned(),
+        observed_at,
+        parameters: overlap_and_missing_params,
+        inputs: empty_inputs.clone(),
+        assessment: rules::Assessment {
+            outcome: Outcome::InsufficientEvidence,
+            coverage: CoverageState::Unknown,
+            coverage_reasons: vec![CoverageReason::SettingNotSet],
+            missing_parameters: vec![
+                rules::TEAM_KEYS.key.to_owned(),
+                rules::LOOKBACK_DAYS.key.to_owned(),
+            ],
+            sampled_tickets: 0,
+            approved: 0,
+            retrospectively_approved: 0,
+            self_approved: 0,
+            unapproved: 0,
+            approved_after_implementation: 0,
+            approved_after_grant: 0,
+            emergency_pending: 0,
+            undecided: 0,
+            tickets: Vec::new(),
+            tickets_without_approval: Vec::new(),
+            tickets_retrospectively_approved: Vec::new(),
+        },
+        access_requests: None,
+    };
+    assert_eq!(v1_both.replay().unwrap(), v1_both.assessment);
+
+    // 3. Tampered @1 receipt storing OverlappingSettings is rejected as Diverged.
+    let mut tampered_v1 = v1_overlap_only.clone();
+    tampered_v1.assessment.coverage_reasons = vec![CoverageReason::OverlappingSettings];
+    assert_eq!(tampered_v1.replay(), Err(ReplayError::Diverged));
+
+    // 4. @1 replay_with_settings uses LegacySettingNotSet consistently.
+    let replayed_v1_with_overlap = v1_overlap_only
+        .replay_with_settings(&overlap_only_settings)
+        .unwrap();
+    assert_eq!(
+        replayed_v1_with_overlap.coverage_reasons,
+        vec![CoverageReason::SettingNotSet]
+    );
+
+    // 5. @2 receipt with overlapping states continues to require OverlappingSettings.
+    let v2_overlap = Receipt::new(empty_inputs, &overlap_only_settings);
+    assert_eq!(
+        v2_overlap.assessment.coverage_reasons,
+        vec![CoverageReason::OverlappingSettings]
+    );
+    assert_eq!(v2_overlap.replay().unwrap(), v2_overlap.assessment);
+    let mut tampered_v2 = v2_overlap;
+    tampered_v2.assessment.coverage_reasons = vec![CoverageReason::SettingNotSet];
+    assert_eq!(tampered_v2.replay(), Err(ReplayError::Diverged));
+}
+
+#[test]
+fn emergency_retrospective_days_exceeding_lookback_linear() {
+    let alice = Actor {
+        id: CREATOR_ID.to_owned(),
+        name: Some("Alice Chen".to_owned()),
+    };
+    let priya = Actor {
+        id: APPROVER_ID.to_owned(),
+        name: Some("Priya Shah".to_owned()),
+    };
+    let t0 = Utc.with_ymd_and_hms(2026, 12, 1, 10, 0, 0).unwrap();
+
+    let mk_ticket = |issue_id: &str,
+                     identifier: &str,
+                     labels: Vec<&str>,
+                     transitions: Vec<StateTransition>,
+                     attachments: AttachmentsFetch| {
+        ObservedTicket {
+            issue_id: issue_id.to_owned(),
+            identifier: identifier.to_owned(),
+            team_key: "ENG".to_owned(),
+            labels: labels.into_iter().map(str::to_owned).collect(),
+            title: format!("Issue {identifier}"),
+            current_state: "Deployed".to_owned(),
+            created_at: Some(t0 - ChronoDuration::hours(2)),
+            completed_at: Some(t0),
+            requester: Some(alice.clone()),
+            history: HistoryFetch::Ok { transitions },
+            attachments,
+        }
+    };
+
+    let mk_inputs = |observed_at, tickets| Inputs {
+        observed_at,
+        queried: true,
+        listing_error: None,
+        missing_scopes: Vec::new(),
+        missing_teams: Vec::new(),
+        organization_mismatch: false,
+        tickets,
+    };
+
+    // Check both R == L (7, 7) and R > L (1, 3).
+    for (lookback_days, retro_days) in [(7u16, 7u16), (1u16, 3u16)] {
+        let settings = with_emergency_settings(
+            settings_with(
+                Some(vec!["ENG"]),
+                Some(vec!["change"]),
+                Some(vec!["Approved"]),
+                Some(vec!["Deployed"]),
+                Some(lookback_days),
+            ),
+            Some("emergency"),
+            Some(retro_days),
+        );
+        let deadline = t0 + ChronoDuration::days(i64::from(retro_days));
+
+        let unapproved_emg = mk_ticket(
+            "iss-emg-exp",
+            "ENG-EMG-EXP",
+            vec!["change", "emergency"],
+            vec![StateTransition {
+                created_at: t0,
+                from_state: Some("In Progress".to_owned()),
+                to_state: Some("Deployed".to_owned()),
+                actor: Some(alice.clone()),
+            }],
+            AttachmentsFetch::Ok { links: Vec::new() },
+        );
+
+        // At obs == T0 + R: still EmergencyApprovalPending (InsufficientEvidence).
+        let at_deadline = Receipt::new(
+            mk_inputs(deadline, vec![unapproved_emg.clone()]),
+            &settings,
+        );
+        assert_eq!(at_deadline.assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(at_deadline.assessment.emergency_pending, 1);
+        assert_eq!(
+            at_deadline.assessment.tickets[0].standing,
+            TicketStanding::EmergencyApprovalPending
+        );
+
+        // At obs == T0 + R + 1s alongside a passing standard ticket: MUST stay sampled and FAIL!
+        let obs_past = deadline + ChronoDuration::seconds(1);
+        let standard_passing = mk_ticket(
+            "iss-std-ok",
+            "ENG-STD-OK",
+            vec!["change"],
+            vec![
+                StateTransition {
+                    created_at: obs_past - ChronoDuration::hours(2),
+                    from_state: Some("In Review".to_owned()),
+                    to_state: Some("Approved".to_owned()),
+                    actor: Some(priya.clone()),
+                },
+                StateTransition {
+                    created_at: obs_past - ChronoDuration::hours(1),
+                    from_state: Some("Approved".to_owned()),
+                    to_state: Some("Deployed".to_owned()),
+                    actor: Some(alice.clone()),
+                },
+            ],
+            AttachmentsFetch::Ok { links: Vec::new() },
+        );
+        let past_deadline = Receipt::new(
+            mk_inputs(obs_past, vec![unapproved_emg, standard_passing]),
+            &settings,
+        );
+        assert_eq!(past_deadline.assessment.outcome, Outcome::Failed);
+        assert_eq!(past_deadline.assessment.sampled_tickets, 2);
+        assert_eq!(past_deadline.assessment.approved, 1);
+        assert_eq!(past_deadline.assessment.unapproved, 1);
+        assert_eq!(
+            past_deadline.assessment.tickets_without_approval,
+            vec!["ENG-EMG-EXP"]
+        );
+        assert_eq!(past_deadline.replay().unwrap(), past_deadline.assessment);
+
+        // Failed emergency ticket (SelfApproved) inside [obs - (L + R), obs - L) stays retained
+        // and FAILS, whereas strictly before obs - (L + R) it is excluded.
+        let self_approved_emg = mk_ticket(
+            "iss-emg-self",
+            "ENG-EMG-SELF",
+            vec!["change", "emergency"],
+            vec![
+                StateTransition {
+                    created_at: t0,
+                    from_state: Some("In Progress".to_owned()),
+                    to_state: Some("Deployed".to_owned()),
+                    actor: Some(alice.clone()),
+                },
+                StateTransition {
+                    created_at: t0 + ChronoDuration::hours(1),
+                    from_state: Some("Deployed".to_owned()),
+                    to_state: Some("Approved".to_owned()),
+                    actor: Some(alice.clone()),
+                },
+            ],
+            AttachmentsFetch::Ok { links: Vec::new() },
+        );
+        let obs_in_extended = t0
+            + ChronoDuration::days(i64::from(lookback_days) + i64::from(retro_days))
+            - ChronoDuration::seconds(1);
+        let retained_fail = Receipt::new(
+            mk_inputs(obs_in_extended, vec![self_approved_emg.clone()]),
+            &settings,
+        );
+        assert_eq!(retained_fail.assessment.outcome, Outcome::Failed);
+        assert_eq!(retained_fail.assessment.self_approved, 1);
+
+        let obs_past_extended = t0
+            + ChronoDuration::days(i64::from(lookback_days) + i64::from(retro_days))
+            + ChronoDuration::seconds(1);
+        let dropped_old_fail = Receipt::new(
+            mk_inputs(obs_past_extended, vec![self_approved_emg]),
+            &settings,
+        );
+        assert_eq!(dropped_old_fail.assessment.sampled_tickets, 0);
+        assert_eq!(
+            dropped_old_fail.assessment.outcome,
+            Outcome::InsufficientEvidence
+        );
+    }
+
+    // Pre-approved and pre-window retrospectively approved emergency-labeled tickets in
+    // [obs - (L + R), obs - L) with zero in-window tickets are dropped with ZERO side effects
+    // (never inflate sampled_tickets, never turn empty window into Passed, never poison coverage).
+    let settings_7_7 = with_emergency_settings(
+        settings_with(
+            Some(vec!["ENG"]),
+            Some(vec!["change"]),
+            Some(vec!["Approved"]),
+            Some(vec!["Deployed"]),
+            Some(7),
+        ),
+        Some("emergency"),
+        Some(7),
+    );
+    let obs = t0 + ChronoDuration::days(8); // standard_window_start = t0 + 1d; extended = t0 - 6d
+    let old_pre_approved_emg = mk_ticket(
+        "iss-old-pre",
+        "ENG-OLD-PRE",
+        vec!["change", "emergency"],
+        vec![
+            StateTransition {
+                created_at: t0 - ChronoDuration::hours(1),
+                from_state: Some("In Review".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: Some(priya.clone()),
+            },
+            StateTransition {
+                created_at: t0,
+                from_state: Some("Approved".to_owned()),
+                to_state: Some("Deployed".to_owned()),
+                actor: Some(alice.clone()),
+            },
+        ],
+        AttachmentsFetch::Error {
+            error: SourceError::Unavailable,
+        },
+    );
+    let old_pre_window_retro_emg = mk_ticket(
+        "iss-old-retro",
+        "ENG-OLD-RETRO",
+        vec!["change", "emergency"],
+        vec![
+            StateTransition {
+                created_at: t0,
+                from_state: Some("In Progress".to_owned()),
+                to_state: Some("Deployed".to_owned()),
+                actor: Some(alice.clone()),
+            },
+            StateTransition {
+                // Approved at t0 + 12h < standard_window_start (t0 + 1d) -> already passed before window
+                created_at: t0 + ChronoDuration::hours(12),
+                from_state: Some("Deployed".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: Some(priya.clone()),
+            },
+        ],
+        AttachmentsFetch::Error {
+            error: SourceError::Unavailable,
+        },
+    );
+    // Non-emergency issue implemented at obs - L - 1s is also NOT sampled.
+    let non_emg_outside = mk_ticket(
+        "iss-non-emg-old",
+        "ENG-NON-EMG-OLD",
+        vec!["change"],
+        vec![StateTransition {
+            created_at: obs - ChronoDuration::days(7) - ChronoDuration::seconds(1),
+            from_state: Some("In Progress".to_owned()),
+            to_state: Some("Deployed".to_owned()),
+            actor: Some(alice.clone()),
+        }],
+        AttachmentsFetch::Ok { links: Vec::new() },
+    );
+    let dropped_receipt = Receipt::new(
+        mk_inputs(
+            obs,
+            vec![old_pre_approved_emg, old_pre_window_retro_emg, non_emg_outside],
+        ),
+        &settings_7_7,
+    );
+    assert_eq!(dropped_receipt.assessment.sampled_tickets, 0);
+    assert_eq!(
+        dropped_receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(dropped_receipt.assessment.coverage, CoverageState::Complete);
+    assert!(dropped_receipt.assessment.coverage_reasons.is_empty());
+
+    // Retrospectively approved inside [obs - L, obs] (`approval_at >= standard_window_start`) IS
+    // retained!
+    let in_window_retro_emg = mk_ticket(
+        "iss-in-win-retro",
+        "ENG-IN-WIN-RETRO",
+        vec!["change", "emergency"],
+        vec![
+            StateTransition {
+                created_at: t0,
+                from_state: Some("In Progress".to_owned()),
+                to_state: Some("Deployed".to_owned()),
+                actor: Some(alice),
+            },
+            StateTransition {
+                // Approved at t0 + 2d >= standard_window_start (t0 + 1d)
+                created_at: t0 + ChronoDuration::days(2),
+                from_state: Some("Deployed".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: Some(priya),
+            },
+        ],
+        AttachmentsFetch::Ok { links: Vec::new() },
+    );
+    let in_win_receipt = Receipt::new(mk_inputs(obs, vec![in_window_retro_emg]), &settings_7_7);
+    assert_eq!(in_win_receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(in_win_receipt.assessment.sampled_tickets, 1);
+    assert_eq!(in_win_receipt.assessment.retrospectively_approved, 1);
+
+    // Parameters::covers invariants for emergency lookback widening and emergency_label changes.
+    let base = |days: u16| {
+        settings_with(
+            Some(vec!["ENG"]),
+            Some(vec!["change"]),
+            Some(vec!["Approved"]),
+            Some(vec!["Deployed"]),
+            Some(days),
+        )
+    };
+    let sev1_7_7 = with_emergency_settings(base(7), Some("sev1"), Some(7));
+    let emg_7_7 = with_emergency_settings(base(7), Some("emergency"), Some(7));
+    let sev1_7_5 = with_emergency_settings(base(7), Some("SEV1"), Some(5));
+    let stored_7 = Parameters::from_settings(&base(7));
+    let stored_14 = Parameters::from_settings(&base(14));
+    let stored_sev1_7_7 = Parameters::from_settings(&sev1_7_7);
+    let req_emg_7_7 = Parameters::from_settings(&emg_7_7);
+    let req_sev1_7_5 = Parameters::from_settings(&sev1_7_5);
+
+    assert!(!stored_7.covers(&req_emg_7_7));
+    assert!(!stored_sev1_7_7.covers(&req_emg_7_7));
+    assert!(stored_14.covers(&req_emg_7_7));
+    assert!(stored_sev1_7_7.covers(&req_sev1_7_5));
+}
+
+#[tokio::test]
+async fn emergency_retrospective_days_exceeding_lookback_live_observe_linear() {
+    let as_of = Utc::now();
+    let emg_impl = as_of - ChronoDuration::days(3) - ChronoDuration::hours(1);
+    let std_approved = as_of - ChronoDuration::hours(3);
+    let std_impl = as_of - ChronoDuration::hours(2);
+
+    let fake = FakeLinear::start().await;
+    fake.serve_default_teams();
+    fake.set_issues(
+        "",
+        vec![Page::data(issues_data(
+            vec![
+                issue_json(
+                    "iss-801",
+                    "ENG-801",
+                    "team-eng-1",
+                    "ENG",
+                    "Expired emergency change",
+                    "Deployed",
+                    Some(user_json(CREATOR_ID, "Alice Chen")),
+                    emg_impl - ChronoDuration::hours(1),
+                    Some(emg_impl),
+                    vec!["change", "emergency"],
+                ),
+                issue_json(
+                    "iss-802",
+                    "ENG-802",
+                    "team-eng-1",
+                    "ENG",
+                    "Passing standard change",
+                    "Deployed",
+                    Some(user_json(CREATOR_ID, "Alice Chen")),
+                    std_approved - ChronoDuration::hours(1),
+                    Some(std_impl),
+                    vec!["change"],
+                ),
+            ],
+            false,
+            None,
+        ))],
+    );
+    fake.set_issue_details(
+        "iss-801",
+        vec![Page::data(issue_details_data(
+            "iss-801",
+            vec![state_transition_json(
+                "h-801",
+                emg_impl,
+                Some("In Progress"),
+                Some("Deployed"),
+                Some(user_json(CREATOR_ID, "Alice Chen")),
+            )],
+            false,
+            None,
+            Vec::new(),
+            false,
+            None,
+        ))],
+    );
+    fake.set_issue_details(
+        "iss-802",
+        vec![Page::data(issue_details_data(
+            "iss-802",
+            vec![
+                state_transition_json(
+                    "h-802-1",
+                    std_approved,
+                    Some("In Review"),
+                    Some("Approved"),
+                    Some(user_json(APPROVER_ID, "Priya Shah")),
+                ),
+                state_transition_json(
+                    "h-802-2",
+                    std_impl,
+                    Some("Approved"),
+                    Some("Deployed"),
+                    Some(user_json(CREATOR_ID, "Alice Chen")),
+                ),
+            ],
+            false,
+            None,
+            Vec::new(),
+            false,
+            None,
+        ))],
+    );
+
+    let (_dir, path) = token_file();
+    let config = Config::fixture("northwind", fake.origin.clone(), ORGANIZATION, path);
+    let settings = with_emergency_settings(
+        settings_with(
+            Some(vec!["ENG"]),
+            Some(vec!["change"]),
+            Some(vec!["Approved"]),
+            Some(vec!["Deployed"]),
+            Some(1),
+        ),
+        Some("emergency"),
+        Some(3),
+    );
+    let collected = observe(&config, &settings, super::deadline()).await;
+    assert_eq!(collected.receipt.assessment.outcome, Outcome::Failed);
+    assert_eq!(collected.receipt.assessment.sampled_tickets, 2);
+    assert_eq!(collected.receipt.assessment.approved, 1);
+    assert_eq!(collected.receipt.assessment.unapproved, 1);
+    assert_eq!(
+        collected.receipt.assessment.tickets_without_approval,
+        vec!["ENG-801"]
+    );
+    assert_eq!(
+        collected.receipt.replay().unwrap(),
+        collected.receipt.assessment
+    );
+
+    // Verify TicketingIssues query widened updatedAfter to L + R = 4 days (plus skew).
+    let updated_after_raw = fake
+        .variables()
+        .into_iter()
+        .find_map(|vars| {
+            vars.get("updatedAfter")
+                .and_then(|v| v.as_str())
+                .map(str::to_owned)
+        })
+        .expect("TicketingIssues query recorded updatedAfter variable");
+    let updated_after = parse_linear_timestamp(&updated_after_raw).expect("valid RFC3339");
+    assert!(
+        updated_after <= collected.started_at - ChronoDuration::days(4),
+        "expected updatedAfter ({updated_after}) <= started_at - 4d ({})",
+        collected.started_at - ChronoDuration::days(4)
+    );
+}
+
+#[test]
+fn reopened_emergency_superseded_cycle_fails_linear() {
+    let alice = Actor {
+        id: CREATOR_ID.to_owned(),
+        name: Some("Alice Chen".to_owned()),
+    };
+    let priya = Actor {
+        id: APPROVER_ID.to_owned(),
+        name: Some("Priya Shah".to_owned()),
+    };
+    let day0 = Utc.with_ymd_and_hms(2026, 12, 1, 10, 0, 0).unwrap();
+    let day1 = day0 + ChronoDuration::days(1);
+    let day2 = day0 + ChronoDuration::days(2);
+    let day3 = day0 + ChronoDuration::days(3);
+    let day4 = day0 + ChronoDuration::days(4);
+
+    let settings = with_emergency_settings(
+        settings_with(
+            Some(vec!["ENG"]),
+            Some(vec!["change"]),
+            Some(vec!["Approved"]),
+            Some(vec!["Deployed"]),
+            Some(30),
+        ),
+        Some("emergency"),
+        Some(7),
+    );
+
+    // Cycle 1 implemented unapproved on Day 0 (deadline Day 7), reopened Day 1,
+    // Cycle 2 re-implemented Day 2 (next_impl = Day 2), Cycle 2 independently approved Day 3.
+    let ticket_day4 = ObservedTicket {
+        issue_id: "iss-reopen-emg".to_owned(),
+        identifier: "ENG-901".to_owned(),
+        team_key: "ENG".to_owned(),
+        labels: vec!["change".to_owned(), "emergency".to_owned()],
+        title: "Reopened emergency change".to_owned(),
+        current_state: "Approved".to_owned(),
+        created_at: Some(day0 - ChronoDuration::hours(2)),
+        completed_at: Some(day2),
+        requester: Some(alice.clone()),
+        history: HistoryFetch::Ok {
+            transitions: vec![
+                StateTransition {
+                    created_at: day0,
+                    from_state: Some("In Progress".to_owned()),
+                    to_state: Some("Deployed".to_owned()),
+                    actor: Some(alice.clone()),
+                },
+                StateTransition {
+                    created_at: day1,
+                    from_state: Some("Deployed".to_owned()),
+                    to_state: Some("In Progress".to_owned()),
+                    actor: Some(alice.clone()),
+                },
+                StateTransition {
+                    created_at: day2,
+                    from_state: Some("In Progress".to_owned()),
+                    to_state: Some("Deployed".to_owned()),
+                    actor: Some(alice.clone()),
+                },
+                StateTransition {
+                    created_at: day3,
+                    from_state: Some("Deployed".to_owned()),
+                    to_state: Some("Approved".to_owned()),
+                    actor: Some(priya),
+                },
+            ],
+        },
+        attachments: AttachmentsFetch::Ok { links: Vec::new() },
+    };
+
+    // 1. Observed on Day 4 (`observed_at > next_impl`, `< deadline`): fails IMMEDIATELY.
+    let receipt_day4 = Receipt::new(
+        Inputs {
+            observed_at: day4,
+            queried: true,
+            listing_error: None,
+            missing_scopes: Vec::new(),
+            missing_teams: Vec::new(),
+            organization_mismatch: false,
+            tickets: vec![ticket_day4],
+        },
+        &settings,
+    );
+    assert_eq!(receipt_day4.assessment.outcome, Outcome::Failed);
+    assert_eq!(receipt_day4.assessment.emergency_pending, 0);
+    assert_eq!(receipt_day4.assessment.unapproved, 1);
+    assert_eq!(
+        receipt_day4.assessment.tickets[0].standing,
+        TicketStanding::Unapproved
+    );
+    assert!(
+        receipt_day4.assessment.tickets[0]
+            .reason
+            .contains("re-implemented"),
+        "expected reason to explain closure on re-implementation: {}",
+        receipt_day4.assessment.tickets[0].reason
+    );
+    assert_eq!(receipt_day4.replay().unwrap(), receipt_day4.assessment);
+
+    // 2. Observed on exact degenerate boundary Day 2 (`observed_at == next_impl < deadline`):
+    //    superseded Cycle 1 STILL fails IMMEDIATELY (never EmergencyApprovalPending).
+    let ticket_day2 = ObservedTicket {
+        issue_id: "iss-reopen-emg-b".to_owned(),
+        identifier: "ENG-902".to_owned(),
+        team_key: "ENG".to_owned(),
+        labels: vec!["change".to_owned(), "emergency".to_owned()],
+        title: "Reopened emergency change at exact re-implementation boundary".to_owned(),
+        current_state: "Deployed".to_owned(),
+        created_at: Some(day0 - ChronoDuration::hours(2)),
+        completed_at: Some(day2),
+        requester: Some(alice.clone()),
+        history: HistoryFetch::Ok {
+            transitions: vec![
+                StateTransition {
+                    created_at: day0,
+                    from_state: Some("In Progress".to_owned()),
+                    to_state: Some("Deployed".to_owned()),
+                    actor: Some(alice.clone()),
+                },
+                StateTransition {
+                    created_at: day1,
+                    from_state: Some("Deployed".to_owned()),
+                    to_state: Some("In Progress".to_owned()),
+                    actor: Some(alice.clone()),
+                },
+                StateTransition {
+                    created_at: day2,
+                    from_state: Some("In Progress".to_owned()),
+                    to_state: Some("Deployed".to_owned()),
+                    actor: Some(alice),
+                },
+            ],
+        },
+        attachments: AttachmentsFetch::Ok { links: Vec::new() },
+    };
+    let receipt_day2 = Receipt::new(
+        Inputs {
+            observed_at: day2,
+            queried: true,
+            listing_error: None,
+            missing_scopes: Vec::new(),
+            missing_teams: Vec::new(),
+            organization_mismatch: false,
+            tickets: vec![ticket_day2],
+        },
+        &settings,
+    );
+    assert_eq!(receipt_day2.assessment.outcome, Outcome::Failed);
+    assert_eq!(receipt_day2.assessment.emergency_pending, 0);
+    assert_eq!(receipt_day2.assessment.unapproved, 1);
+    assert_eq!(
+        receipt_day2.assessment.tickets[0].standing,
+        TicketStanding::Unapproved
+    );
+    assert_eq!(receipt_day2.replay().unwrap(), receipt_day2.assessment);
+}
+
+#[tokio::test]
+async fn oauth_app_proactively_renews_expired_token_mid_run_and_handles_zero_expires_in() {
+    let settings = default_settings();
+
+    // Part 1: expires_in = 1s with a 1100ms delay on the first GraphQL response triggers
+    // proactive mid-run renewal BEFORE query #2 with ZERO HTTP 401 retries.
+    let fake_proactive = FakeLinear::start().await;
+    fake_proactive.enable_oauth_client(CLIENT_ID, CLIENT_SECRET);
+    fake_proactive.set_oauth_expires_in(1);
+    fake_proactive.set_oauth_issued_tokens(vec!["lin-proactive-1", "lin-proactive-2"]);
+    fake_proactive.set_graphql_first_response_delay(Duration::from_millis(1100));
+    fake_proactive.serve_approved(Utc::now());
+    let (_d1, p1) = client_secret_file();
+    let cfg1 = Config::fixture_oauth(
+        "northwind",
+        fake_proactive.origin.clone(),
+        ORGANIZATION,
+        CLIENT_ID,
+        p1,
+    );
+    let res1 = observe(&cfg1, &settings, super::deadline()).await;
+    assert_eq!(res1.failure, None);
+    assert_eq!(res1.health.state, HealthState::Verified);
+    assert_eq!(res1.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(fake_proactive.oauth_token_requests().len(), 2);
+    assert_eq!(fake_proactive.queries().len(), 3);
+    assert_eq!(
+        fake_proactive.observed_auth_headers(),
+        vec![
+            "Bearer lin-proactive-1",
+            "Bearer lin-proactive-2",
+            "Bearer lin-proactive-2",
+        ]
+    );
+
+    // Part 2: expires_in = 0 sets expires_at = None and never loops on multi-query runs.
+    let fake_zero = FakeLinear::start().await;
+    fake_zero.enable_oauth_client(CLIENT_ID, CLIENT_SECRET);
+    fake_zero.set_oauth_expires_in(0);
+    fake_zero.set_oauth_issued_tokens(vec!["lin-zero-ttl-1", "lin-zero-ttl-2"]);
+    fake_zero.serve_approved(Utc::now());
+    let (_d2, p2) = client_secret_file();
+    let cfg2 = Config::fixture_oauth(
+        "northwind",
+        fake_zero.origin.clone(),
+        ORGANIZATION,
+        CLIENT_ID,
+        p2,
+    );
+    let res2 = observe(&cfg2, &settings, super::deadline()).await;
+    assert_eq!(res2.failure, None);
+    assert_eq!(res2.health.state, HealthState::Verified);
+    assert_eq!(res2.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(fake_zero.oauth_token_requests().len(), 1);
+    assert_eq!(fake_zero.queries().len(), 3);
+    assert_eq!(
+        fake_zero.observed_auth_headers(),
+        vec![
+            "Bearer lin-zero-ttl-1",
+            "Bearer lin-zero-ttl-1",
+            "Bearer lin-zero-ttl-1",
+        ]
+    );
+}
+
+#[test]
+fn access_request_self_approved_linear() {
+    let as_of = Utc.with_ymd_and_hms(2026, 12, 10, 12, 0, 0).unwrap();
+    let created = as_of - ChronoDuration::hours(6);
+    let self_approved_at = as_of - ChronoDuration::hours(4);
+    let granted_at = as_of - ChronoDuration::hours(2);
+    let alice = Actor {
+        id: CREATOR_ID.to_owned(),
+        name: Some("Alice Chen".to_owned()),
+    };
+
+    let inputs = Inputs {
+        observed_at: as_of,
+        queried: true,
+        listing_error: None,
+        missing_scopes: Vec::new(),
+        missing_teams: Vec::new(),
+        organization_mismatch: false,
+        tickets: vec![ObservedTicket {
+            issue_id: "iss-access-self".to_owned(),
+            identifier: "IT-212".to_owned(),
+            team_key: "IT".to_owned(),
+            labels: vec!["access-request".to_owned()],
+            title: "Self-approved prod database access".to_owned(),
+            current_state: "Access Granted".to_owned(),
+            created_at: Some(created),
+            completed_at: Some(granted_at),
+            requester: Some(alice.clone()),
+            history: HistoryFetch::Ok {
+                transitions: vec![
+                    StateTransition {
+                        created_at: self_approved_at,
+                        from_state: Some("In Review".to_owned()),
+                        to_state: Some("Approved".to_owned()),
+                        actor: Some(alice.clone()),
+                    },
+                    StateTransition {
+                        created_at: granted_at,
+                        from_state: Some("Approved".to_owned()),
+                        to_state: Some("Access Granted".to_owned()),
+                        actor: Some(alice),
+                    },
+                ],
+            },
+            attachments: AttachmentsFetch::NotRequested,
+        }],
+    };
+
+    let settings = default_access_settings();
+    let receipt = AccessRequestReceipt::new(inputs, &settings);
+    assert_eq!(receipt.assessment.outcome, Outcome::Failed);
+    assert_eq!(receipt.assessment.sampled_tickets, 1);
+    assert_eq!(receipt.assessment.approved, 0);
+    assert_eq!(receipt.assessment.self_approved, 1);
+    assert_eq!(
+        receipt.assessment.tickets[0].standing,
+        TicketStanding::SelfApproved
+    );
+    assert_eq!(receipt.assessment.tickets_without_approval, vec!["IT-212"]);
+    assert_eq!(receipt.replay().unwrap(), receipt.assessment);
+
+    let access_judged = AccessJudgedInputs {
+        judged: true,
+        sampled_tickets: 1,
+        approved: 0,
+        self_approved: 1,
+        unapproved: 0,
+        approved_after_grant: 0,
+        undecided: 0,
+    };
+    assert_eq!(
+        access_judged.outcome(&AccessParameters::from_settings(&settings)),
+        Some(ContractOutcome::Failed)
+    );
+
+    let access_res = rules::access_result(
+        "northwind",
+        ORGANIZATION,
+        "Linear",
+        &receipt.inputs,
+        &receipt.assessment,
+        &settings,
+        created,
+    );
+    assert_eq!(verify_portable("northwind", &access_res), Outcome::Failed);
 }

@@ -551,6 +551,7 @@ pub struct OauthTokenRequest {
 struct Inner {
     expected_auth: Option<String>,
     refuse_auth: bool,
+    refuse_graphql_auth: bool,
     expected_oauth_client: Option<(String, String)>,
     oauth_token_pages: Vec<Page>,
     oauth_issued_tokens: Vec<String>,
@@ -558,8 +559,10 @@ struct Inner {
     oauth_scope_as_array: bool,
     oauth_token_requests: Vec<OauthTokenRequest>,
     graphql_hits: usize,
-    expire_after_graphql_hits: Option<(usize, bool)>,
+    expire_on_graphql_hits: Vec<(usize, bool)>,
     next_auth_failure_is_graphql_error: bool,
+    graphql_first_response_delay: Option<std::time::Duration>,
+    graphql_first_response_delayed: bool,
     teams: HashMap<String, Vec<Page>>,
     issues: HashMap<String, Vec<Page>>,
     issue_labels: HashMap<(String, String), Vec<Page>>,
@@ -639,9 +642,27 @@ impl FakeLinear {
     /// next GraphQL request fails with HTTP 401 (`graphql_error == false`) or HTTP 200 GraphQL
     /// `AUTHENTICATION_ERROR` (`graphql_error == true`).
     pub fn expire_after_graphql_hits(&self, after_hits: usize, graphql_error: bool) {
+        self.expire_on_graphql_hits(vec![after_hits], graphql_error);
+    }
+
+    /// Invalidates the current bearer token after each successful GraphQL hit count in `hits` so
+    /// the immediately following GraphQL request fails with HTTP 401 (`graphql_error == false`) or
+    /// HTTP 200 GraphQL `AUTHENTICATION_ERROR` (`graphql_error == true`).
+    pub fn expire_on_graphql_hits(&self, hits: Vec<usize>, graphql_error: bool) {
         let mut inner = self.inner.lock().unwrap();
         inner.graphql_hits = 0;
-        inner.expire_after_graphql_hits = Some((after_hits, graphql_error));
+        inner.expire_on_graphql_hits = hits
+            .into_iter()
+            .map(|after_hits| (after_hits, graphql_error))
+            .collect();
+    }
+
+    /// Delays the first GraphQL response by `delay` (after releasing the server mutex) so
+    /// `OauthAccessToken::is_expired()` becomes true before the second query in the same run.
+    pub fn set_graphql_first_response_delay(&self, delay: std::time::Duration) {
+        let mut inner = self.inner.lock().unwrap();
+        inner.graphql_first_response_delay = Some(delay);
+        inner.graphql_first_response_delayed = false;
     }
 
     /// Recorded `POST /oauth/token` requests observed by this synthetic server.
@@ -657,6 +678,11 @@ impl FakeLinear {
     /// Forces HTTP 401 Unauthorized on every GraphQL request.
     pub fn refuse_auth(&self) {
         self.inner.lock().unwrap().refuse_auth = true;
+    }
+
+    /// Forces HTTP 200 GraphQL `AUTHENTICATION_ERROR` on every GraphQL request.
+    pub fn refuse_graphql_auth(&self) {
+        self.inner.lock().unwrap().refuse_graphql_auth = true;
     }
 
     /// Scripts responses for `TicketingTeams` keyed by `$after` (`""` for page 1).
@@ -1122,11 +1148,26 @@ async fn handle(
     headers: HeaderMap,
     body: String,
 ) -> Response {
-    let mut inner = inner.lock().unwrap();
+    let (response, delay) = {
+        let mut inner = inner.lock().unwrap();
+        handle_sync(&mut inner, method, uri, headers, body)
+    };
+    if let Some(wait) = delay {
+        tokio::time::sleep(wait).await;
+    }
+    response
+}
 
+fn handle_sync(
+    inner: &mut Inner,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+    body: String,
+) -> (Response, Option<std::time::Duration>) {
     if uri.path() == "/oauth/token" {
         if method != Method::POST {
-            return StatusCode::METHOD_NOT_ALLOWED.into_response();
+            return (StatusCode::METHOD_NOT_ALLOWED.into_response(), None);
         }
         let content_type = headers
             .get(header::CONTENT_TYPE)
@@ -1158,11 +1199,11 @@ async fn handle(
             {
                 inner.expected_auth = Some(format!("Bearer {token}"));
             }
-            return page.into_response();
+            return (page.into_response(), None);
         }
 
         let Some((expected_id, expected_secret)) = inner.expected_oauth_client.clone() else {
-            return StatusCode::NOT_FOUND.into_response();
+            return (StatusCode::NOT_FOUND.into_response(), None);
         };
         let valid_ct = content_type
             .as_deref()
@@ -1172,37 +1213,46 @@ async fn handle(
         let valid_creds = recorded.client_id.as_deref() == Some(expected_id.as_str())
             && recorded.client_secret.as_deref() == Some(expected_secret.as_str());
         if !valid_ct || !valid_grant {
-            return Page {
-                status: StatusCode::BAD_REQUEST,
-                body: PageBody::Json(json!({
-                    "error": "unsupported_grant_type",
-                    "error_description": "Expected grant_type=client_credentials"
-                })),
-                headers: Vec::new(),
-            }
-            .into_response();
+            return (
+                Page {
+                    status: StatusCode::BAD_REQUEST,
+                    body: PageBody::Json(json!({
+                        "error": "unsupported_grant_type",
+                        "error_description": "Expected grant_type=client_credentials"
+                    })),
+                    headers: Vec::new(),
+                }
+                .into_response(),
+                None,
+            );
         }
         if !valid_scope {
-            return Page {
-                status: StatusCode::BAD_REQUEST,
-                body: PageBody::Json(json!({
-                    "error": "invalid_scope",
-                    "error_description": "Only read scope is granted"
-                })),
-                headers: Vec::new(),
-            }
-            .into_response();
+            return (
+                Page {
+                    status: StatusCode::BAD_REQUEST,
+                    body: PageBody::Json(json!({
+                        "error": "invalid_scope",
+                        "error_description": "Only read scope is granted"
+                    })),
+                    headers: Vec::new(),
+                }
+                .into_response(),
+                None,
+            );
         }
         if !valid_creds {
-            return Page {
-                status: StatusCode::UNAUTHORIZED,
-                body: PageBody::Json(json!({
-                    "error": "invalid_client",
-                    "error_description": "Invalid client credentials"
-                })),
-                headers: Vec::new(),
-            }
-            .into_response();
+            return (
+                Page {
+                    status: StatusCode::UNAUTHORIZED,
+                    body: PageBody::Json(json!({
+                        "error": "invalid_client",
+                        "error_description": "Invalid client credentials"
+                    })),
+                    headers: Vec::new(),
+                }
+                .into_response(),
+                None,
+            );
         }
 
         let hit = {
@@ -1221,13 +1271,16 @@ async fn handle(
         } else {
             json!("read")
         };
-        return Page::ok(json!({
-            "access_token": token,
-            "token_type": "Bearer",
-            "expires_in": inner.oauth_expires_in,
-            "scope": scope_json,
-        }))
-        .into_response();
+        return (
+            Page::ok(json!({
+                "access_token": token,
+                "token_type": "Bearer",
+                "expires_in": inner.oauth_expires_in,
+                "scope": scope_json,
+            }))
+            .into_response(),
+            None,
+        );
     }
 
     inner.methods.push(method.clone());
@@ -1240,34 +1293,58 @@ async fn handle(
         inner.observed_auth_headers.push(auth.clone());
     }
 
+    if inner.refuse_graphql_auth {
+        return (
+            Page::graphql_error(
+                StatusCode::OK,
+                "AUTHENTICATION_ERROR",
+                "Authentication required",
+            )
+            .into_response(),
+            None,
+        );
+    }
+
     if inner.refuse_auth || auth_header != inner.expected_auth {
         if inner.next_auth_failure_is_graphql_error {
             inner.next_auth_failure_is_graphql_error = false;
-            return Page::graphql_error(
-                StatusCode::OK,
-                "AUTHENTICATION_ERROR",
-                "OAuth token expired",
-            )
-            .into_response();
+            return (
+                Page::graphql_error(
+                    StatusCode::OK,
+                    "AUTHENTICATION_ERROR",
+                    "OAuth token expired",
+                )
+                .into_response(),
+                None,
+            );
         }
-        return Page::status(StatusCode::UNAUTHORIZED).into_response();
+        return (Page::status(StatusCode::UNAUTHORIZED).into_response(), None);
     }
     if method != Method::POST || uri.path() != "/graphql" {
-        return StatusCode::NOT_FOUND.into_response();
+        return (StatusCode::NOT_FOUND.into_response(), None);
     }
 
     let Ok(payload) = serde_json::from_str::<GraphQlRequest>(&body) else {
-        return StatusCode::BAD_REQUEST.into_response();
+        return (StatusCode::BAD_REQUEST.into_response(), None);
     };
 
     inner.graphql_hits += 1;
-    if let Some((trigger_after, is_graphql_error)) = inner.expire_after_graphql_hits
-        && inner.graphql_hits >= trigger_after
+    if let Some(pos) = inner
+        .expire_on_graphql_hits
+        .iter()
+        .position(|(trigger_after, _)| inner.graphql_hits >= *trigger_after)
     {
-        inner.expire_after_graphql_hits = None;
+        let (_, is_graphql_error) = inner.expire_on_graphql_hits.remove(pos);
         inner.expected_auth = None;
         inner.next_auth_failure_is_graphql_error = is_graphql_error;
     }
+
+    let response_delay = if !inner.graphql_first_response_delayed {
+        inner.graphql_first_response_delayed = true;
+        inner.graphql_first_response_delay
+    } else {
+        None
+    };
 
     inner.queries.push(payload.query.clone());
     inner.variables.push(payload.variables.clone());
@@ -1285,16 +1362,15 @@ async fn handle(
         .unwrap_or("")
         .to_owned();
 
-    if payload.query.contains("query TicketingTeams") {
+    let response = if payload.query.contains("query TicketingTeams") {
         let pages = inner.teams.get(&after).cloned();
-        return take_page(&mut inner, format!("teams:{after}"), pages.as_ref());
-    }
-    if payload.query.contains("query TicketingIssues") {
+        take_page(inner, format!("teams:{after}"), pages.as_ref())
+    } else if payload.query.contains("query TicketingIssues") {
         let pages = inner.issues.get(&after).cloned();
         let include_issues = query_field_includes_archived(&payload.query, "issues(");
         let include_labels = query_field_includes_archived(&payload.query, "labels(");
-        return take_page_with(
-            &mut inner,
+        take_page_with(
+            inner,
             format!("issues:{after}"),
             pages.as_ref(),
             |body| {
@@ -1309,16 +1385,15 @@ async fn handle(
                     }
                 }
             },
-        );
-    }
-    if payload.query.contains("query TicketingIssueLabels") {
+        )
+    } else if payload.query.contains("query TicketingIssueLabels") {
         let pages = inner
             .issue_labels
             .get(&(issue_id.clone(), after.clone()))
             .cloned();
         let include_labels = query_field_includes_archived(&payload.query, "labels(");
-        return take_page_with(
-            &mut inner,
+        take_page_with(
+            inner,
             format!("labels:{issue_id}:{after}"),
             pages.as_ref(),
             |body| {
@@ -1326,14 +1401,13 @@ async fn handle(
                     filter_archived_nodes(labels, include_labels);
                 }
             },
-        );
-    }
-    if payload.query.contains("query TicketingIssueDetails") {
+        )
+    } else if payload.query.contains("query TicketingIssueDetails") {
         let pages = inner.issue_details.get(&issue_id).cloned();
         let include_history = query_field_includes_archived(&payload.query, "history(");
         let include_attachments = query_field_includes_archived(&payload.query, "attachments(");
-        return take_page_with(
-            &mut inner,
+        take_page_with(
+            inner,
             format!("details:{issue_id}"),
             pages.as_ref(),
             |body| {
@@ -1344,16 +1418,15 @@ async fn handle(
                     filter_archived_nodes(attachments, include_attachments);
                 }
             },
-        );
-    }
-    if payload.query.contains("query TicketingIssueHistory") {
+        )
+    } else if payload.query.contains("query TicketingIssueHistory") {
         let pages = inner
             .issue_history
             .get(&(issue_id.clone(), after.clone()))
             .cloned();
         let include_history = query_field_includes_archived(&payload.query, "history(");
-        return take_page_with(
-            &mut inner,
+        take_page_with(
+            inner,
             format!("history:{issue_id}:{after}"),
             pages.as_ref(),
             |body| {
@@ -1361,16 +1434,15 @@ async fn handle(
                     filter_archived_nodes(history, include_history);
                 }
             },
-        );
-    }
-    if payload.query.contains("query TicketingIssueAttachments") {
+        )
+    } else if payload.query.contains("query TicketingIssueAttachments") {
         let pages = inner
             .issue_attachments
             .get(&(issue_id.clone(), after.clone()))
             .cloned();
         let include_attachments = query_field_includes_archived(&payload.query, "attachments(");
-        return take_page_with(
-            &mut inner,
+        take_page_with(
+            inner,
             format!("attachments:{issue_id}:{after}"),
             pages.as_ref(),
             |body| {
@@ -1378,8 +1450,10 @@ async fn handle(
                     filter_archived_nodes(attachments, include_attachments);
                 }
             },
-        );
-    }
+        )
+    } else {
+        StatusCode::BAD_REQUEST.into_response()
+    };
 
-    StatusCode::BAD_REQUEST.into_response()
+    (response, response_delay)
 }

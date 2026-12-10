@@ -335,20 +335,11 @@ impl AccessibleTeams {
     }
 }
 
-/// Outcome of verifying the Linear organization slug and resolving configured team keys.
-#[derive(Debug)]
-pub struct ResolvedTeams {
-    pub organization_url_key: String,
-    pub team_ids: Vec<String>,
-}
-
-/// Why verifying the organization or resolving configured teams failed.
+/// Why verifying the organization or listing accessible teams failed.
 #[derive(Debug, PartialEq, Eq)]
 pub enum TeamsError {
     /// `organization.urlKey` returned by Linear did not match `OPEN_COMPLIANCE_LINEAR_ORGANIZATION`.
     OrganizationMismatch,
-    /// One or more configured `team_keys` were absent from accessible teams (typo or private team).
-    MissingTeams(Vec<String>),
     /// Transport, auth, scope, rate-limit, pagination, or GraphQL error.
     Source(SourceError),
 }
@@ -1167,29 +1158,6 @@ impl LinearClient {
         Ok(AccessibleTeams {
             organization_url_key: org_url_key.unwrap_or_else(|| expected_org.to_owned()),
             by_key: accessible,
-        })
-    }
-
-    /// Verifies `organization.urlKey` matches `expected_org` (case-insensitively), paginates all
-    /// accessible `teams(first: 50)`, and resolves every configured `team_key` to its canonical
-    /// Linear team ID. Fails closed if the organization mismatches or any configured team key is
-    /// missing or hidden (private team without token user or app access).
-    pub async fn resolve_teams(
-        &self,
-        auth: &mut AuthSession<'_>,
-        expected_org: &str,
-        configured_team_keys: &[String],
-        deadline: Instant,
-    ) -> Result<ResolvedTeams, TeamsError> {
-        let accessible = self
-            .list_accessible_teams(auth, expected_org, deadline)
-            .await?;
-        let team_ids = accessible
-            .resolve_keys(configured_team_keys)
-            .map_err(TeamsError::MissingTeams)?;
-        Ok(ResolvedTeams {
-            organization_url_key: accessible.organization_url_key,
-            team_ids,
         })
     }
 
