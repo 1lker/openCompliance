@@ -208,7 +208,7 @@ test(
         access: operator,
         events: [
           {
-            id: "evt-named-rel-self",
+            id: "101",
             kind: "member_role_changed",
             memberId: operator.memberId,
             member: priya,
@@ -225,7 +225,7 @@ test(
             controlRevision: null,
           },
           {
-            id: "evt-unnamed-rel-self",
+            id: "100",
             kind: "member_added",
             memberId: operator.memberId,
             member: null,
