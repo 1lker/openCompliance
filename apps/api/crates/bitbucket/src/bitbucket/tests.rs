@@ -2034,6 +2034,179 @@ fn accounts_linked_supports_multi_hr_provenance_conflicts_and_all_conflicting_ro
     );
 }
 
+#[test]
+fn pre_pr_single_hr_insufficient_evidence_receipts_replay_cleanly() {
+    let now = ts("2026-12-07T12:00:00Z");
+    let mk_person = |id: &str, status: hr_roster::Status, email: &str| hr_roster::Person {
+        id: id.to_owned(),
+        status,
+        source_status: format!("{status:?}"),
+        start_date: NaiveDate::from_ymd_opt(2024, 1, 1),
+        end_date: None,
+        work_email: Some(email.to_owned()),
+        manager_id: None,
+        department: None,
+        title: None,
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
+    };
+    let mk_member = |uuid: &str, name: &str, email: &str| WorkspaceMember {
+        uuid: uuid.to_owned(),
+        account_id: Some(format!("acct-{name}")),
+        display_name: Some(name.to_owned()),
+        email: Some(email.to_owned()),
+    };
+    let build_inputs = |members: Vec<WorkspaceMember>, roster: hr_roster::Roster| RunInputs {
+        bb_workspace: TEST_BB_WORKSPACE.to_owned(),
+        bb_workspace_name: "Northwind".to_owned(),
+        workspace_failure: None,
+        repositories: Vec::new(),
+        repositories_failure: None,
+        stored_repositories: Vec::new(),
+        merged_pr_repositories: Vec::new(),
+        members,
+        members_failure: None,
+        member_emails_failure: None,
+        workspace_permissions: Vec::new(),
+        workspace_permissions_failure: None,
+        repository_permissions: Vec::new(),
+        repository_permissions_failure: None,
+        hr_roster: Some(
+            hr_roster::Recorded {
+                provider: Provider::Rippling,
+                roster,
+            }
+            .into(),
+        ),
+        hr_roster_conflicts: Vec::new(),
+        manual_evidence: Vec::new(),
+    };
+    let assert_replays_pinned_pre_pr = |inputs: RunInputs,
+                                        settings: &rules::RuleSettings,
+                                        pinned_pre_pr_description: &str| {
+        let evaluated = rules::evaluate_run(TEST_WORKSPACE_ID, inputs, settings, now, now);
+        let mut receipt_json = serde_json::to_value(&evaluated.receipt).unwrap();
+        let outcomes = receipt_json["outcomes"].as_array_mut().unwrap();
+        let accounts_outcome = outcomes
+            .iter_mut()
+            .find(|entry| entry["ruleId"] == ACCOUNTS_LINKED_TO_PEOPLE.id)
+            .unwrap();
+        assert_eq!(accounts_outcome["outcome"], "insufficient_evidence");
+        // Overwrite with the pinned pre-PR `origin/main` description so any single-HR wording
+        // drift fails `receipt.replay()` with `ReplayError::OutcomeMismatch`.
+        accounts_outcome["description"] =
+            serde_json::Value::String(pinned_pre_pr_description.to_owned());
+        let pre_pr_receipt: rules::RunReceipt = serde_json::from_value(receipt_json).unwrap();
+        let verifications = pre_pr_receipt
+            .replay()
+            .expect("pinned pre-PR single-HR InsufficientEvidence receipt must replay cleanly");
+        assert!(
+            verifications
+                .iter()
+                .any(|v| v.outcome == Outcome::InsufficientEvidence)
+        );
+    };
+
+    // 1. Pre-PR single-HR incomplete roster receipt.
+    assert_replays_pinned_pre_pr(
+        build_inputs(
+            vec![mk_member(USER_ANA_UUID, "Ana", "ana@northwind.example")],
+            hr_roster::Roster {
+                as_of: now,
+                complete: false,
+                people: Vec::new(),
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        &northwind_settings(),
+        "Latest HR roster from rippling was not read in full; accounts cannot be judged against a partial roster.",
+    );
+
+    // 2. Pre-PR single-HR empty roster receipt.
+    assert_replays_pinned_pre_pr(
+        build_inputs(
+            vec![mk_member(USER_ANA_UUID, "Ana", "ana@northwind.example")],
+            hr_roster::Roster {
+                as_of: now,
+                complete: true,
+                people: Vec::new(),
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        &northwind_settings(),
+        "Latest HR roster from rippling contains no people.",
+    );
+
+    // 3. Pre-PR single-HR ready roster with unset `approved_service_accounts` receipt.
+    let mut unset_settings = northwind_settings();
+    unset_settings.accounts_linked =
+        Settings::defaults(rules::ACCOUNTS_LINKED_PARAMETERS.parameters);
+    assert_replays_pinned_pre_pr(
+        build_inputs(
+            vec![
+                mk_member(USER_ANA_UUID, "Ana", "ana@northwind.example"),
+                mk_member(USER_BOT_UUID, "CI Bot", "bot@northwind.example"),
+            ],
+            hr_roster::Roster {
+                as_of: now,
+                complete: true,
+                people: vec![mk_person(
+                    "p-ana",
+                    hr_roster::Status::Active,
+                    "ana@northwind.example",
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        &unset_settings,
+        "Matched 2 workspace member(s) against complete HR roster from rippling (1 active, 0 approved service account(s), 0 leaver(s), 0 not started, 0 unmatched, 1 pending/unidentified/ambiguous/other).",
+    );
+
+    // 4. Single-HR passing run keeps exact pre-PR observations (no `active-*` observations,
+    //    provider slug `rippling` in linkage summary).
+    let pass_eval = rules::evaluate_run(
+        TEST_WORKSPACE_ID,
+        build_inputs(
+            vec![mk_member(USER_ANA_UUID, "Ana", "ana@northwind.example")],
+            hr_roster::Roster {
+                as_of: now,
+                complete: true,
+                people: vec![mk_person(
+                    "p-ana",
+                    hr_roster::Status::Active,
+                    "ana@northwind.example",
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        &northwind_settings(),
+        now,
+        now,
+    );
+    let pass_check = find_checks(&pass_eval.results, ACCOUNTS_LINKED_TO_PEOPLE.id)[0];
+    assert_eq!(pass_check.outcome(), Outcome::Passed);
+    assert!(
+        !pass_check
+            .observations()
+            .iter()
+            .any(|o| o.key.starts_with("active-")),
+        "single-HR must not emit multi-HR active-* observations"
+    );
+    assert!(
+        pass_check
+            .observations()
+            .iter()
+            .any(|o| o.key == "hr-roster-linkage" && o.detail.contains("from rippling ("))
+    );
+    pass_eval.receipt.replay().unwrap();
+}
+
 // ============================================================================
 // 7. Config::load_with secret-file validation & zeroization (325-1)
 // ============================================================================

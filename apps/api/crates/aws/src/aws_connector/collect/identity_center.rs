@@ -1273,17 +1273,22 @@ impl leavers::Account for IdentityStoreAccount {
     }
 }
 
-fn person_label(person: &Person, fallback_provider: Provider) -> String {
-    let source = person.source_label(fallback_provider);
-    if let Some(email) = person
+fn person_label(person: &Person, fallback_provider: Provider, is_multi_hr: bool) -> String {
+    let base = if let Some(email) = person
         .work_email
         .as_deref()
         .map(str::trim)
         .filter(|e| !e.is_empty())
     {
-        format!("{email} ({source})")
+        email.to_owned()
     } else {
-        format!("person {} ({source})", person.id)
+        format!("person {}", person.id)
+    };
+    if is_multi_hr {
+        let source = person.source_label(fallback_provider);
+        format!("{base} ({source})")
+    } else {
+        base
     }
 }
 
@@ -1672,8 +1677,9 @@ pub(crate) fn leavers_deactivated(
     let mut unproven_text: Vec<String> = Vec::new();
     let mut info_text: Vec<String> = Vec::new();
 
+    let is_multi_hr = !recorded.roster.sources.is_empty();
     for leaver in &baseline.leavers {
-        let label = person_label(leaver.person, recorded.provider);
+        let label = person_label(leaver.person, recorded.provider, is_multi_hr);
         let work_key = leaver.person.key(MatchKey::WorkEmail);
         let unknown_matches: &[&IdentityCenterUser] = work_key
             .as_deref()

@@ -702,11 +702,16 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
     if !roster.complete {
         coverage = coverage.and(true, CoverageReason::PaginationGap);
         let detail = match ctx.inputs.hr_roster_provider {
-            Some(provider) => hr_roster::incomplete_roster_detail(&hr_roster::Recorded {
-                provider,
-                roster: roster.clone(),
-            }),
-            None => "The latest HR people roster was not read in full, so leaver offboarding cannot be certified.".to_owned(),
+            Some(provider) if !roster.sources.is_empty() => {
+                hr_roster::incomplete_roster_detail(&hr_roster::Recorded {
+                    provider,
+                    roster: roster.clone(),
+                })
+            }
+            _ => {
+                "The latest HR people roster was not read in full, so leaver offboarding cannot be certified."
+                    .to_owned()
+            }
         };
         facts.push_gap(
             "gap-hr-roster-incomplete",
@@ -800,6 +805,7 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
         );
     };
 
+    let is_multi_hr = !roster.sources.is_empty();
     let roster_source = hr_roster_source_label(roster, ctx.inputs.hr_roster_provider);
 
     let mut roster_email_counts: BTreeMap<String, usize> = BTreeMap::new();
@@ -903,7 +909,11 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
             "HR leaver {} ({email}, end_date={:?}, source={person_source}): {match_note}.",
             person.id, person.end_date
         );
-        let obs_source = format!("{}; {person_source} person {}", catalog::SOURCE, person.id);
+        let obs_source = if is_multi_hr {
+            format!("{}; {person_source} person {}", catalog::SOURCE, person.id)
+        } else {
+            catalog::SOURCE.to_owned()
+        };
         match standing {
             LeaverStanding::ActiveAfterGrace => {
                 failed_count = failed_count.saturating_add(1);
@@ -928,7 +938,11 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
         facts.push_gap(obs.key, obs.label, obs.detail, obs.source);
     }
 
-    let summary_detail = if conflicts == 0 {
+    let summary_detail = if !is_multi_hr {
+        format!(
+            "Checked leavers with grace={grace_days}d (checkDatabaseUsers={check_db_users}): {passed_count} removed, {not_due_count} within grace, {failed_count} active past grace, {undecided_count} undecided."
+        )
+    } else if conflicts == 0 {
         format!(
             "Checked leavers from {roster_source} with grace={grace_days}d (checkDatabaseUsers={check_db_users}): {passed_count} removed, {not_due_count} within grace, {failed_count} active past grace, {undecided_count} undecided."
         )
@@ -937,11 +951,16 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
             "Checked leavers from {roster_source} with grace={grace_days}d (checkDatabaseUsers={check_db_users}): {passed_count} removed, {not_due_count} within grace, {failed_count} active past grace, {undecided_count} undecided ({conflicts} conflicting HR record(s))."
         )
     };
+    let summary_source = if is_multi_hr {
+        format!("{}; {roster_source} people roster", catalog::SOURCE)
+    } else {
+        catalog::SOURCE.to_owned()
+    };
     facts.push_pinned(
         "summary",
         "Leaver offboarding summary",
         summary_detail,
-        format!("{}; {roster_source} people roster", catalog::SOURCE),
+        summary_source,
     );
 
     let outcome = if failed_count > 0 {

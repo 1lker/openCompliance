@@ -1646,6 +1646,11 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     }
     let (rippling, bamboohr, deel) =
         open_compliance_hr::load_hr_connectors(&access, access.oidc.is_some())?;
+    open_compliance_hr::register_configured_hr_providers(
+        rippling.as_deref(),
+        bamboohr.as_deref(),
+        deel.as_deref(),
+    );
     if seed_demo {
         checks::seed_demo(&pool).await?;
     }
@@ -6281,6 +6286,8 @@ async fn shutdown() {
 
 #[cfg(test)]
 mod error_contract_tests;
+#[cfg(test)]
+mod single_hr_parity_tests;
 
 #[cfg(test)]
 mod tests {

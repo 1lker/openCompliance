@@ -2065,6 +2065,234 @@ fn ado_users_linked_supports_multi_hr_provenance_conflicts_and_all_conflicting_r
 }
 
 #[test]
+fn ado_users_linked_reports_undecided_users_and_omitted_matched_users_accurately() {
+    use crate::connector_contract::Provider;
+
+    let now = fixed_time();
+    let target = Target {
+        id: ORG.to_owned(),
+        name: ORG.to_owned(),
+    };
+    let mk_person = |id: &str, status: HrStatus, email: &str| Person {
+        id: id.to_owned(),
+        status,
+        source_status: format!("{status:?}"),
+        start_date: None,
+        end_date: None,
+        work_email: Some(email.to_owned()),
+        manager_id: None,
+        department: None,
+        title: None,
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
+    };
+    let mk_user = |id: &str, email: &str| UserEntitlement {
+        id: id.to_owned(),
+        descriptor: Some(format!("aad.{id}")),
+        principal_name: Some(email.to_owned()),
+        mail_address: Some(email.to_owned()),
+        display_name: Some(id.to_owned()),
+        origin: Some("aad".to_owned()),
+        subject_kind: Some("user".to_owned()),
+        access_level_status: Some("active".to_owned()),
+        license_display_name: Some("Basic".to_owned()),
+        last_accessed_date: Some(now),
+    };
+    let confirmed_none_svc = Settings::new(vec![crate::test_settings::Setting {
+        key: rules::PARAM_APPROVED_SERVICE_IDENTITIES.key.to_owned(),
+        label: rules::PARAM_APPROVED_SERVICE_IDENTITIES.label.to_owned(),
+        state: State::None,
+    }]);
+
+    // 1. (412-33) Two active ADO accounts matching 1 HR conflict report 2 undecided users and 1
+    //    conflicting HR record (never substituting conflict count for undecided user count).
+    let one_conflict = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: now,
+                complete: true,
+                people: vec![
+                    mk_person("b-alice", HrStatus::Active, "alice@northwind.example"),
+                    mk_person("b-carol", HrStatus::Active, "carol@northwind.example"),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: now,
+                complete: true,
+                people: vec![mk_person(
+                    "d-carol",
+                    HrStatus::NotStarted,
+                    "carol@northwind.example",
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let (judged_two_users, ctx_two_users) = rules::build_judged_users_linked(
+        true,
+        Some(2),
+        &[
+            mk_user("u-carol-1", "carol@northwind.example"),
+            mk_user("u-carol-2", "carol@northwind.example"),
+        ],
+        &one_conflict,
+    );
+    assert_eq!(judged_two_users.hr_conflict_user_count, 2);
+    assert_eq!(judged_two_users.hr_roster_conflict_count, 1);
+    let (res_two_users, _) = rules::users_linked_check(
+        WORKSPACE,
+        target.clone(),
+        &judged_two_users,
+        &ctx_two_users,
+        &confirmed_none_svc,
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert_portable_replay(&res_two_users, Outcome::InsufficientEvidence);
+    let summary_two = res_two_users
+        .observations()
+        .iter()
+        .find(|o| o.key == "users-linked-summary")
+        .unwrap();
+    assert!(
+        summary_two
+            .detail
+            .contains("0 failed, 2 undecided (1 conflicting HR record(s))"),
+        "{}",
+        summary_two.detail
+    );
+
+    // 1b. (412-33) Zero ADO accounts hitting the 1 HR conflict still returns InsufficientEvidence
+    //     and reports 0 undecided users alongside 1 conflicting HR record.
+    let (judged_zero_hit, ctx_zero_hit) = rules::build_judged_users_linked(
+        true,
+        Some(1),
+        &[mk_user("u-alice", "alice@northwind.example")],
+        &one_conflict,
+    );
+    assert_eq!(judged_zero_hit.hr_conflict_user_count, 0);
+    assert_eq!(judged_zero_hit.hr_roster_conflict_count, 1);
+    let (res_zero_hit, _) = rules::users_linked_check(
+        WORKSPACE,
+        target.clone(),
+        &judged_zero_hit,
+        &ctx_zero_hit,
+        &confirmed_none_svc,
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert_portable_replay(&res_zero_hit, Outcome::InsufficientEvidence);
+    let summary_zero = res_zero_hit
+        .observations()
+        .iter()
+        .find(|o| o.key == "users-linked-summary")
+        .unwrap();
+    assert!(
+        summary_zero
+            .detail
+            .contains("0 failed, 0 undecided (1 conflicting HR record(s))"),
+        "{}",
+        summary_zero.detail
+    );
+
+    // 2. (412-34) Large passing multi-HR org emits `matched-users-omitted` (never mislabeling
+    //    omitted matched users as `users-omitted` / "user finding(s)").
+    let bhr_people: Vec<Person> = (0..200)
+        .map(|i| {
+            mk_person(
+                &format!("b-{i}"),
+                HrStatus::Active,
+                &format!("b-{i}@northwind.example"),
+            )
+        })
+        .collect();
+    let deel_people: Vec<Person> = (0..200)
+        .map(|i| {
+            mk_person(
+                &format!("d-{i}"),
+                HrStatus::Active,
+                &format!("d-{i}@northwind.example"),
+            )
+        })
+        .collect();
+    let large_multi = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: now,
+                complete: true,
+                people: bhr_people,
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: now,
+                complete: true,
+                people: deel_people,
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let mut large_users = Vec::with_capacity(400);
+    for i in 0..200 {
+        large_users.push(mk_user(&format!("u-b-{i}"), &format!("b-{i}@northwind.example")));
+        large_users.push(mk_user(&format!("u-d-{i}"), &format!("d-{i}@northwind.example")));
+    }
+    let (judged_large, ctx_large) =
+        rules::build_judged_users_linked(true, Some(400), &large_users, &large_multi);
+    let (res_large, _) = rules::users_linked_check(
+        WORKSPACE,
+        target,
+        &judged_large,
+        &ctx_large,
+        &confirmed_none_svc,
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert!(portable::fits(WORKSPACE, &res_large));
+    assert_portable_replay(&res_large, Outcome::Passed);
+    let omitted_matched = res_large
+        .observations()
+        .iter()
+        .find(|o| o.key == "matched-users-omitted")
+        .expect("large multi-HR passing org must emit matched-users-omitted");
+    assert!(
+        omitted_matched
+            .detail
+            .contains("additional matched user(s) omitted to fit export size"),
+        "{}",
+        omitted_matched.detail
+    );
+    assert!(
+        !res_large
+            .observations()
+            .iter()
+            .any(|o| o.key == "users-omitted" || o.detail.contains("user finding(s)")),
+        "passing org with zero findings must not emit users-omitted finding notice"
+    );
+}
+
+#[test]
 fn ado_public_projects_and_in_scope_repositories_covered_pass_fail_insufficient_with_replay() {
     let now = fixed_time();
     let proj_target = Target {

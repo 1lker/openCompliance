@@ -334,15 +334,15 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
         let detail = match &inputs.hr_roster {
             None => "No HR connector has recorded a people roster for this workspace yet. Connect an HR connector (such as Rippling), run it until its roster is complete, and run this check again.".to_owned(),
             Some(partial) => match inputs.hr_roster_provider {
-                Some(provider) => crate::hr_roster::incomplete_roster_detail(
-                    &crate::hr_roster::Recorded {
+                Some(provider) if !partial.sources.is_empty() => {
+                    crate::hr_roster::incomplete_roster_detail(&crate::hr_roster::Recorded {
                         provider,
                         roster: partial.clone(),
-                    },
-                ),
-                None => format!(
+                    })
+                }
+                _ => format!(
                     "The latest people roster from {} ({}) was not read in full, so no leaver can be judged.",
-                    hr_roster_source_label(partial, None),
+                    hr_roster_source_label(partial, inputs.hr_roster_provider),
                     partial.as_of.format("%-d %b %Y, %H:%M UTC"),
                 ),
             },
@@ -608,6 +608,7 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
         }
     }
 
+    let is_multi_hr = !roster.sources.is_empty();
     let roster_source = hr_roster_source_label(roster, inputs.hr_roster_provider);
     let conflicts = roster.conflicts.len();
     let mut failed = 0u32;
@@ -624,73 +625,130 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
         let person_source = hr_person_source_label(person, inputs.hr_roster_provider);
         let Some(email) = person.key(MatchKey::WorkEmail) else {
             undecided = undecided.saturating_add(1);
+            let (detail, source) = if is_multi_hr {
+                (
+                    format!(
+                        "Terminated HR person {} ({person_source}) has no work email recorded, so Heroku access cannot be matched.",
+                        person.id
+                    ),
+                    format!("{person_source} people roster"),
+                )
+            } else {
+                (
+                    format!(
+                        "Terminated HR person {} has no work email recorded, so Heroku access cannot be matched.",
+                        person.id
+                    ),
+                    "Open Compliance HR people roster".to_owned(),
+                )
+            };
             facts.push(ctx.obs(
                 format!("leaver-no-email-{}", person.id),
                 "Leaver missing work email",
-                format!(
-                    "Terminated HR person {} ({person_source}) has no work email recorded, so Heroku access cannot be matched.",
-                    person.id
-                ),
-                format!("{person_source} people roster"),
+                detail,
+                source,
             ));
             continue;
         };
         if email_counts.get(&email).copied().unwrap_or(0) > 1 {
             undecided = undecided.saturating_add(1);
+            let (detail, source) = if is_multi_hr {
+                (
+                    format!(
+                        "Multiple HR people share work email {email} on {roster_source}; cannot unambiguously attribute Heroku access."
+                    ),
+                    format!("{person_source} people roster"),
+                )
+            } else {
+                (
+                    format!(
+                        "Multiple HR people share work email {email}; cannot unambiguously attribute Heroku access."
+                    ),
+                    "Open Compliance HR people roster".to_owned(),
+                )
+            };
             facts.push(ctx.obs(
                 format!("leaver-ambiguous-{}", person.id),
                 "Ambiguous HR email",
-                format!(
-                    "Multiple HR people share work email {email} on {roster_source}; cannot unambiguously attribute Heroku access."
-                ),
-                format!("{person_source} people roster"),
+                detail,
+                source,
             ));
             continue;
         }
         let Some(found) = surfaces.get(&email) else {
             passed = passed.saturating_add(1);
-            passing_facts.push(ctx.obs(
-                format!("ok-leaver-removed-{}", person.id),
-                "Leaver removed",
-                format!("{email} (from {person_source}) has no remaining Heroku access."),
-                format!("{person_source} person {}", person.id),
-            ));
+            if is_multi_hr {
+                passing_facts.push(ctx.obs(
+                    format!("ok-leaver-removed-{}", person.id),
+                    "Leaver removed",
+                    format!("{email} (from {person_source}) has no remaining Heroku access."),
+                    format!("{person_source} person {}", person.id),
+                ));
+            }
             continue;
         };
         let found_list = found.join("; ");
         match person.end_date {
             None => {
                 undecided = undecided.saturating_add(1);
+                let (detail, source) = if is_multi_hr {
+                    (
+                        format!(
+                            "{email} (from {person_source}) is marked terminated with no end date recorded and still appears on Heroku: {found_list}."
+                        ),
+                        format!("{SOURCE} and {person_source} person {}", person.id),
+                    )
+                } else {
+                    (
+                        format!(
+                            "{email} is marked terminated with no end date recorded and still appears on Heroku: {found_list}."
+                        ),
+                        format!("{SOURCE} and HR roster"),
+                    )
+                };
                 facts.push(ctx.obs(
                     format!("leaver-no-end-date-{}", person.id),
                     "Leaver missing end date",
-                    format!(
-                        "{email} (from {person_source}) is marked terminated with no end date recorded and still appears on Heroku: {found_list}."
-                    ),
-                    format!("{SOURCE} and {person_source} person {}", person.id),
+                    detail,
+                    source,
                 ));
             }
             Some(end) if end < cutoff => {
                 failed = failed.saturating_add(1);
+                let (detail, source) = if is_multi_hr {
+                    (
+                        format!(
+                            "{email} (from {person_source}) left on {end} (past {grace}-day grace window) and still appears on Heroku: {found_list}."
+                        ),
+                        format!("{SOURCE} and {person_source} person {}", person.id),
+                    )
+                } else {
+                    (
+                        format!(
+                            "{email} left on {end} (past {grace}-day grace window) and still appears on Heroku: {found_list}."
+                        ),
+                        format!("{SOURCE} and HR roster"),
+                    )
+                };
                 facts.push(ctx.obs(
                     format!("leaver-active-{}", person.id),
                     "Leaver retains Heroku access",
-                    format!(
-                        "{email} (from {person_source}) left on {end} (past {grace}-day grace window) and still appears on Heroku: {found_list}."
-                    ),
-                    format!("{SOURCE} and {person_source} person {}", person.id),
+                    detail,
+                    source,
                 ));
             }
             Some(end) => {
                 not_due = not_due.saturating_add(1);
-                passing_facts.push(ctx.obs(
-                    format!("ok-leaver-not-due-{}", person.id),
-                    "Leaver within grace window",
-                    format!(
-                        "{email} (from {person_source}) left on {end} and is within the {grace}-day grace window."
-                    ),
-                    format!("{SOURCE} and {person_source} person {}", person.id),
-                ));
+                if is_multi_hr {
+                    passing_facts.push(ctx.obs(
+                        format!("ok-leaver-not-due-{}", person.id),
+                        "Leaver within grace window",
+                        format!(
+                            "{email} (from {person_source}) left on {end} and is within the {grace}-day grace window."
+                        ),
+                        format!("{SOURCE} and {person_source} person {}", person.id),
+                    ));
+                }
             }
         }
     }
@@ -710,13 +768,18 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
             "HR roster ({roster_source}): {passed} removed, {failed} active past grace, {not_due} within grace/not yet due, {undecided} undecided ({conflicts} conflicting HR record(s)).",
         )
     };
+    let summary_source = if is_multi_hr {
+        format!("{SOURCE} and {roster_source} people roster")
+    } else {
+        format!("{SOURCE} and HR roster")
+    };
     facts.insert(
         0,
         ctx.obs(
             "summary",
             "Heroku leavers summary",
             summary_detail,
-            format!("{SOURCE} and {roster_source} people roster"),
+            summary_source,
         ),
     );
 

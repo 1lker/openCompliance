@@ -1071,7 +1071,16 @@ fn roster_gap_fact(roster: crate::hr_roster::LatestRef<'_>) -> (String, String, 
             crate::hr_roster::multiple_sources_detail(providers)
         }
         crate::hr_roster::LatestRef::One(recorded) if !recorded.roster.complete => {
-            crate::hr_roster::incomplete_roster_detail(recorded)
+            if !recorded.roster.sources.is_empty() {
+                crate::hr_roster::incomplete_roster_detail(recorded)
+            } else {
+                format!(
+                    "The latest people roster, read from {} on {}, was not read in full, so accounts cannot be judged. Run {} again once it can read the whole roster, and run this check again.",
+                    crate::hr_roster::source_name(recorded.provider),
+                    recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
+                    crate::hr_roster::source_name(recorded.provider),
+                )
+            }
         }
         crate::hr_roster::LatestRef::One(recorded) => {
             let source = recorded.source_label();

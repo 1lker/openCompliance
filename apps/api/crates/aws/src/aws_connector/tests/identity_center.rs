@@ -4148,3 +4148,234 @@ async fn leavers_multi_hr_composed_roster_provenance_conflicts_and_replay() {
     assert_eq!(aliased_judged.undecided, 2);
     assert!(aliased_judged.still_active.is_empty());
 }
+
+#[tokio::test]
+async fn leavers_single_hr_byte_for_byte_origin_main_parity() {
+    use crate::connector_contract::{Collection, CollectionRun, Coverage, Observation, Target};
+
+    const LEAVERS_SOURCE: &str = "AWS IAM Identity Center (sso-admin and identitystore)";
+    let now = fixed_now();
+    let expected_description = format!(
+        "{} for AWS account {ACCOUNT} in 2 Regions.",
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED.title
+    );
+
+    let build_expected = |outcome: Outcome,
+                          observations: Vec<Observation>,
+                          judged: JudgedIdentityCenterLeavers| {
+        CheckResult::new(
+            Collection {
+                rule: rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+                target: Target {
+                    id: ACCOUNT.to_owned(),
+                    name: format!("AWS account {ACCOUNT}"),
+                },
+                run: CollectionRun {
+                    requested_scope: regions(),
+                    window_from: None,
+                    as_of: now,
+                    collector_version: "aws-collector@1",
+                    started_at: now,
+                    finished_at: now,
+                },
+                coverage: Coverage::complete(),
+            },
+            outcome,
+            observations,
+            expected_description.clone(),
+        )
+        .with_settings(healthy_settings().leavers)
+        .with_judged(serde_json::to_value(judged).unwrap())
+    };
+
+    // 1. Single-HR complete passing roster (`roster.sources.is_empty()`): exact origin/main JSON,
+    //    no ` (Rippling)` suffix on leaver labels, and pinned SHA-256 check_id parity.
+    let (_eval, pass_actual) = run_rule(
+        &healthy(),
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        &healthy_settings(),
+        &healthy_roster(),
+    )
+    .await;
+    let pass_expected = build_expected(
+        Outcome::Passed,
+        vec![
+            Observation {
+                key: format!("region-{EU}"),
+                label: format!("AWS IAM Identity Center in {EU}"),
+                detail: "No AWS IAM Identity Center instance exists in this Region.".to_owned(),
+                source: format!("{LEAVERS_SOURCE}, {EU}"),
+                observed_at: now,
+            },
+            Observation {
+                key: format!("region-{US}"),
+                label: format!("AWS IAM Identity Center in {US}"),
+                detail: format!(
+                    "Instance Northwind Org Identity Center (Identity Store {IDENTITY_STORE_ID}): listed 3 workforce users."
+                ),
+                source: format!("{LEAVERS_SOURCE}, {US}"),
+                observed_at: now,
+            },
+            Observation {
+                key: "roster".to_owned(),
+                label: "People roster".to_owned(),
+                detail: "Read from Rippling on 6 Dec 2026, 11:00 UTC: 4 people, 2 of them recorded as having left.".to_owned(),
+                source: "Rippling people roster".to_owned(),
+                observed_at: now,
+            },
+            Observation {
+                key: "leavers".to_owned(),
+                label: "Leavers checked against AWS Identity Store".to_owned(),
+                detail: format!(
+                    "dana@northwind.example: no AWS Identity Store account matches this work email. \
+                     cleo@northwind.example: AWS Identity Store user {CLEO_ID} is disabled."
+                ),
+                source: LEAVERS_SOURCE.to_owned(),
+                observed_at: now,
+            },
+        ],
+        JudgedIdentityCenterLeavers {
+            has_active_instance: true,
+            read_incomplete: false,
+            roster_ready: true,
+            users_listed: 3,
+            unreadable_users: false,
+            passed: 2,
+            undecided: 0,
+            still_active: BTreeMap::new(),
+        },
+    );
+    assert_eq!(pass_actual.description(), pass_expected.description());
+    let actual_pass_bundle = portable::export("northwind", &pass_actual).unwrap();
+    let expected_pass_bundle = portable::export("northwind", &pass_expected).unwrap();
+    assert_eq!(actual_pass_bundle.record, expected_pass_bundle.record);
+    assert_eq!(actual_pass_bundle.check_id, expected_pass_bundle.check_id);
+    assert_replays(&pass_actual, Outcome::Passed);
+
+    // 2. Single-HR complete failing roster: active leaver past grace uses bare email label.
+    let mut failing_fake = healthy();
+    failing_account(&mut failing_fake);
+    let (_eval, fail_actual) = run_rule(
+        &failing_fake,
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        &healthy_settings(),
+        &healthy_roster(),
+    )
+    .await;
+    let fail_expected = build_expected(
+        Outcome::Failed,
+        vec![
+            Observation {
+                key: format!("region-{EU}"),
+                label: format!("AWS IAM Identity Center in {EU}"),
+                detail: "No AWS IAM Identity Center instance exists in this Region.".to_owned(),
+                source: format!("{LEAVERS_SOURCE}, {EU}"),
+                observed_at: now,
+            },
+            Observation {
+                key: format!("region-{US}"),
+                label: format!("AWS IAM Identity Center in {US}"),
+                detail: format!(
+                    "Instance Northwind Org Identity Center (Identity Store {IDENTITY_STORE_ID}): listed 4 workforce users."
+                ),
+                source: format!("{LEAVERS_SOURCE}, {US}"),
+                observed_at: now,
+            },
+            Observation {
+                key: "roster".to_owned(),
+                label: "People roster".to_owned(),
+                detail: "Read from Rippling on 6 Dec 2026, 11:00 UTC: 4 people, 2 of them recorded as having left.".to_owned(),
+                source: "Rippling people roster".to_owned(),
+                observed_at: now,
+            },
+            Observation {
+                key: "leavers".to_owned(),
+                label: "Leavers checked against AWS Identity Store".to_owned(),
+                detail: format!(
+                    "cleo@northwind.example: AWS Identity Store user {CLEO_ID} is still enabled past end date 30 Nov 2026 and the configured grace period. \
+                     dana@northwind.example: no AWS Identity Store account matches this work email."
+                ),
+                source: LEAVERS_SOURCE.to_owned(),
+                observed_at: now,
+            },
+        ],
+        JudgedIdentityCenterLeavers {
+            has_active_instance: true,
+            read_incomplete: false,
+            roster_ready: true,
+            users_listed: 4,
+            unreadable_users: false,
+            passed: 1,
+            undecided: 0,
+            still_active: BTreeMap::from([(day(2026, 11, 30), 1)]),
+        },
+    );
+    assert_eq!(fail_actual.description(), fail_expected.description());
+    let actual_fail_bundle = portable::export("northwind", &fail_actual).unwrap();
+    let expected_fail_bundle = portable::export("northwind", &fail_expected).unwrap();
+    assert_eq!(actual_fail_bundle.record, expected_fail_bundle.record);
+    assert_eq!(actual_fail_bundle.check_id, expected_fail_bundle.check_id);
+    assert_replays(&fail_actual, Outcome::Failed);
+
+    // 3. Single-HR incomplete roster (`complete = false`, `sources.is_empty()`): exact origin/main
+    //    incomplete-roster observations, JSON shape, and SHA-256 check_id parity.
+    let incomplete_roster = roster_with(Vec::new(), false);
+    let (_eval, inc_actual) = run_rule(
+        &healthy(),
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        &healthy_settings(),
+        &incomplete_roster,
+    )
+    .await;
+    let inc_expected = build_expected(
+        Outcome::InsufficientEvidence,
+        vec![
+            Observation {
+                key: format!("region-{EU}"),
+                label: format!("AWS IAM Identity Center in {EU}"),
+                detail: "No AWS IAM Identity Center instance exists in this Region.".to_owned(),
+                source: format!("{LEAVERS_SOURCE}, {EU}"),
+                observed_at: now,
+            },
+            Observation {
+                key: format!("region-{US}"),
+                label: format!("AWS IAM Identity Center in {US}"),
+                detail: format!(
+                    "Instance Northwind Org Identity Center (Identity Store {IDENTITY_STORE_ID}): listed 3 workforce users."
+                ),
+                source: format!("{LEAVERS_SOURCE}, {US}"),
+                observed_at: now,
+            },
+            Observation {
+                key: "roster".to_owned(),
+                label: "People roster".to_owned(),
+                detail: "Read from Rippling on 6 Dec 2026, 11:00 UTC, not in full.".to_owned(),
+                source: "Rippling people roster".to_owned(),
+                observed_at: now,
+            },
+            Observation {
+                key: "evidence-gap-roster".to_owned(),
+                label: "Evidence gap".to_owned(),
+                detail: "The latest people roster, read from Rippling on 6 Dec 2026, 11:00 UTC, was not read in full, so it lists nobody. Run Rippling again once it can read the whole roster, and run this check again.".to_owned(),
+                source: "Open Compliance people roster".to_owned(),
+                observed_at: now,
+            },
+        ],
+        JudgedIdentityCenterLeavers {
+            has_active_instance: true,
+            read_incomplete: false,
+            roster_ready: false,
+            users_listed: 3,
+            unreadable_users: false,
+            passed: 0,
+            undecided: 0,
+            still_active: BTreeMap::new(),
+        },
+    );
+    assert_eq!(inc_actual.description(), inc_expected.description());
+    let actual_inc_bundle = portable::export("northwind", &inc_actual).unwrap();
+    let expected_inc_bundle = portable::export("northwind", &inc_expected).unwrap();
+    assert_eq!(actual_inc_bundle.record, expected_inc_bundle.record);
+    assert_eq!(actual_inc_bundle.check_id, expected_inc_bundle.check_id);
+    assert_replays(&inc_actual, Outcome::InsufficientEvidence);
+}

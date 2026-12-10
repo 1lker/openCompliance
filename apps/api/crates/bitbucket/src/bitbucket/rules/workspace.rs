@@ -1256,6 +1256,7 @@ pub(crate) fn evaluate_accounts_linked<'a>(
 ) -> CheckResult {
     let hr_roster = hr_roster.into();
     let single_roster = hr_roster.single();
+    let is_multi_hr = single_roster.is_some_and(|recorded| !recorded.roster.sources.is_empty());
     let mut coverage = Coverage::complete();
     if let Some(failure) = members_failure {
         coverage = coverage.and(!members.is_empty(), failure.error.coverage_reason());
@@ -1396,28 +1397,58 @@ pub(crate) fn evaluate_accounts_linked<'a>(
                 match hr_match {
                     MemberHrMatch::Leaver => {
                         leaver_count = leaver_count.saturating_add(1);
+                        let (detail, source) = if is_multi_hr {
+                            (
+                                format!(
+                                    "Bitbucket member {label_name} ({}) matches HR leaver {} (from {person_source}).",
+                                    member.uuid,
+                                    matched_person_id.as_deref().unwrap_or("unknown")
+                                ),
+                                format!("{SOURCE_MEMBERS}; {person_source} people roster"),
+                            )
+                        } else {
+                            (
+                                format!(
+                                    "Bitbucket member {label_name} ({}) matches HR leaver {}.",
+                                    member.uuid,
+                                    matched_person_id.as_deref().unwrap_or("unknown")
+                                ),
+                                SOURCE_MEMBERS.to_owned(),
+                            )
+                        };
                         flagged.push((
                             format!("leaver-{norm_uuid}"),
                             format!("Leaver account: {label_name}"),
-                            format!(
-                                "Bitbucket member {label_name} ({}) matches HR leaver {} (from {person_source}).",
-                                member.uuid,
-                                matched_person_id.as_deref().unwrap_or("unknown")
-                            ),
-                            format!("{SOURCE_MEMBERS}; {person_source} people roster"),
+                            detail,
+                            source,
                         ));
                     }
                     MemberHrMatch::NotStarted => {
                         not_started_count = not_started_count.saturating_add(1);
+                        let (detail, source) = if is_multi_hr {
+                            (
+                                format!(
+                                    "Bitbucket member {label_name} ({}) matches HR person {} (from {person_source}) who has not started.",
+                                    member.uuid,
+                                    matched_person_id.as_deref().unwrap_or("unknown")
+                                ),
+                                format!("{SOURCE_MEMBERS}; {person_source} people roster"),
+                            )
+                        } else {
+                            (
+                                format!(
+                                    "Bitbucket member {label_name} ({}) matches HR person {} who has not started.",
+                                    member.uuid,
+                                    matched_person_id.as_deref().unwrap_or("unknown")
+                                ),
+                                SOURCE_MEMBERS.to_owned(),
+                            )
+                        };
                         flagged.push((
                             format!("not-started-{norm_uuid}"),
                             format!("Not-started person account: {label_name}"),
-                            format!(
-                                "Bitbucket member {label_name} ({}) matches HR person {} (from {person_source}) who has not started.",
-                                member.uuid,
-                                matched_person_id.as_deref().unwrap_or("unknown")
-                            ),
-                            format!("{SOURCE_MEMBERS}; {person_source} people roster"),
+                            detail,
+                            source,
                         ));
                     }
                     MemberHrMatch::ConflictingHr => {
@@ -1457,16 +1488,18 @@ pub(crate) fn evaluate_accounts_linked<'a>(
             match hr_match {
                 MemberHrMatch::Active => {
                     active_count = active_count.saturating_add(1);
-                    active_items.push((
-                        format!("active-{norm_uuid}"),
-                        format!("Active person: {label_name}"),
-                        format!(
-                            "Bitbucket member {label_name} ({}) matches active HR person {} (from {person_source}).",
-                            member.uuid,
-                            matched_person_id.as_deref().unwrap_or("unknown")
-                        ),
-                        format!("{SOURCE_MEMBERS}; {person_source} people roster"),
-                    ));
+                    if is_multi_hr {
+                        active_items.push((
+                            format!("active-{norm_uuid}"),
+                            format!("Active person: {label_name}"),
+                            format!(
+                                "Bitbucket member {label_name} ({}) matches active HR person {} (from {person_source}).",
+                                member.uuid,
+                                matched_person_id.as_deref().unwrap_or("unknown")
+                            ),
+                            format!("{SOURCE_MEMBERS}; {person_source} people roster"),
+                        ));
+                    }
                 }
                 MemberHrMatch::Unmatched => {
                     if service_accounts.is_none() {
@@ -1515,20 +1548,39 @@ pub(crate) fn evaluate_accounts_linked<'a>(
                             "Multiple HR roster records share the work email of Bitbucket member {label_name} ({}).",
                             member.uuid
                         ),
-                        SOURCE_HR_ROSTER.to_owned(),
+                        if is_multi_hr {
+                            SOURCE_HR_ROSTER.to_owned()
+                        } else {
+                            SOURCE_MEMBERS.to_owned()
+                        },
                     ));
                 }
                 MemberHrMatch::Other => {
                     other_status_count = other_status_count.saturating_add(1);
+                    let (detail, source) = if is_multi_hr {
+                        (
+                            format!(
+                                "Bitbucket member {label_name} ({}) matched HR person {} (from {person_source}) with an unmapped status.",
+                                member.uuid,
+                                matched_person_id.as_deref().unwrap_or("unknown")
+                            ),
+                            format!("{SOURCE_MEMBERS}; {person_source} people roster"),
+                        )
+                    } else {
+                        (
+                            format!(
+                                "Bitbucket member {label_name} ({}) matched HR person {} with an unmapped status.",
+                                member.uuid,
+                                matched_person_id.as_deref().unwrap_or("unknown")
+                            ),
+                            SOURCE_MEMBERS.to_owned(),
+                        )
+                    };
                     flagged.push((
                         format!("other-status-{norm_uuid}"),
                         format!("Unmapped HR status: {label_name}"),
-                        format!(
-                            "Bitbucket member {label_name} ({}) matched HR person {} (from {person_source}) with an unmapped status.",
-                            member.uuid,
-                            matched_person_id.as_deref().unwrap_or("unknown")
-                        ),
-                        format!("{SOURCE_MEMBERS}; {person_source} people roster"),
+                        detail,
+                        source,
                     ));
                 }
                 MemberHrMatch::Leaver
@@ -1587,14 +1639,19 @@ pub(crate) fn evaluate_accounts_linked<'a>(
         });
     }
 
-    let display_source = hr_source_label
-        .as_deref()
-        .or(hr_provider.as_deref())
-        .unwrap_or("HR connector");
+    let display_source = if is_multi_hr {
+        hr_source_label
+            .as_deref()
+            .or(hr_provider.as_deref())
+            .unwrap_or("HR connector")
+    } else {
+        hr_provider.as_deref().unwrap_or("HR connector")
+    };
     let hr_detail = match hr_roster_state {
         HrRosterState::Missing => "No HR people source is connected in Open Compliance yet; connect an HR connector so Bitbucket members can be matched to current people.".to_owned(),
         HrRosterState::Multiple => hr_roster::multiple_sources_detail(&payload.hr_roster_conflicts),
         HrRosterState::Incomplete => single_roster
+            .filter(|recorded| !recorded.roster.sources.is_empty())
             .map(hr_roster::incomplete_roster_detail)
             .unwrap_or_else(|| {
                 format!(

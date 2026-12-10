@@ -2403,10 +2403,18 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
     else {
         let detail = match &inputs.roster {
             None => "No HR connector has recorded a people roster for this workspace yet. Connect an HR system such as Rippling, run it, and run this check again.".to_owned(),
-            Some(recorded) => crate::hr_roster::incomplete_roster_detail(&Recorded {
-                provider: recorded.provider,
-                roster: recorded.roster.clone(),
-            }),
+            Some(recorded) if !recorded.roster.sources.is_empty() => {
+                crate::hr_roster::incomplete_roster_detail(&Recorded {
+                    provider: recorded.provider,
+                    roster: recorded.roster.clone(),
+                })
+            }
+            Some(recorded) => format!(
+                "The latest people roster, read from {} on {}, was not read in full. Run {} again once it can read the whole roster, and run this check again.",
+                crate::hr_roster::source_name(recorded.provider),
+                format_timestamp(recorded.roster.as_of),
+                crate::hr_roster::source_name(recorded.provider),
+            ),
         };
         return not_judged(
             Coverage::interrupted(false, CoverageReason::SourceUnavailable),

@@ -1812,10 +1812,17 @@ fn eval_leavers_removed(
                 "No HR connector has recorded a people roster for this workspace yet. Connect an HR system, run it, and run Vercel checks again."
                     .to_owned()
             }
-            Some(snapshot) => crate::hr_roster::incomplete_roster_detail(&Recorded {
-                provider: snapshot.provider,
-                roster: snapshot.roster.clone(),
-            }),
+            Some(snapshot) if !snapshot.roster.sources.is_empty() => {
+                crate::hr_roster::incomplete_roster_detail(&Recorded {
+                    provider: snapshot.provider,
+                    roster: snapshot.roster.clone(),
+                })
+            }
+            Some(snapshot) => format!(
+                "The latest people roster from {} on {} was not read in full. Run the HR connector again and rerun Vercel checks.",
+                crate::hr_roster::source_name(snapshot.provider),
+                snapshot.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
+            ),
         };
         return not_judged(
             Coverage::interrupted(false, CoverageReason::SourceUnavailable),
@@ -2167,15 +2174,42 @@ fn eval_leavers_removed(
         .iter()
         .take_while(|leaver| leaver.standing.order() == 0)
         .count();
-    let mut item_facts: Vec<Observation> = Vec::with_capacity(evaluated.len() + conflicts);
-    item_facts.extend(evaluated[..failing_count].iter().map(&build_leaver_obs));
-    item_facts.extend(crate::hr_roster::conflict_observations(
-        &snapshot.roster.conflicts,
-        ctx.finished_at,
-    ));
-    item_facts.extend(evaluated[failing_count..].iter().map(&build_leaver_obs));
+    let leaver_facts: Vec<Observation> = evaluated.iter().map(build_leaver_obs).collect();
+    let conflict_facts =
+        crate::hr_roster::conflict_observations(&snapshot.roster.conflicts, ctx.finished_at);
+    let total_leavers = leaver_facts.len();
+    let total_conflicts = conflict_facts.len();
+    let listable_total = total_leavers.saturating_add(total_conflicts);
     let judged_json = serde_json::to_value(&judged).unwrap_or_default();
-    build_bounded(ctx, base, item_facts, "leavers", |observations| {
+    crate::connector_contract::leavers::fit_within_export(ctx.workspace, listable_total, |kept| {
+        let kept_failing = kept.min(failing_count);
+        let kept_conflicts = kept.saturating_sub(kept_failing).min(total_conflicts);
+        let kept_rest = kept
+            .saturating_sub(kept_failing)
+            .saturating_sub(kept_conflicts);
+        let kept_leavers = kept_failing.saturating_add(kept_rest).min(total_leavers);
+
+        let mut observations = base.clone();
+        observations.extend(leaver_facts[..kept_failing].iter().cloned());
+        observations.extend(conflict_facts[..kept_conflicts].iter().cloned());
+        if kept_conflicts < total_conflicts {
+            observations.push(crate::connector_contract::leavers::unlisted_conflicts_fact(
+                total_conflicts - kept_conflicts,
+                ctx.finished_at,
+            ));
+        }
+        observations.extend(leaver_facts[kept_failing..kept_leavers].iter().cloned());
+        if kept_leavers < total_leavers {
+            observations.push(ctx.observation(
+                "items-not-listed",
+                "Not listed",
+                format!(
+                    "{} more leavers are counted in the summary and omitted so the exported record stays within its size limit.",
+                    total_leavers - kept_leavers
+                ),
+                SOURCE,
+            ));
+        }
         CheckResult::new(
             ctx.collection(LEAVERS_REMOVED, scope.clone(), coverage.clone()),
             outcome,

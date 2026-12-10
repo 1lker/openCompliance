@@ -1689,12 +1689,16 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
         let detail = match &inputs.hr_roster {
             None => "No HR connector has read a people roster for this workspace yet. Connect an HR system such as Rippling, run it, and run this check again."
                 .to_owned(),
-            Some(recorded) => {
+            Some(recorded) if !recorded.roster.sources.is_empty() => {
                 crate::hr_roster::incomplete_roster_detail(&crate::hr_roster::Recorded {
                     provider: recorded.provider,
                     roster: recorded.roster.clone(),
                 })
             }
+            Some(recorded) => format!(
+                "The latest people roster from {} was not read in full, so no leavers can be judged.",
+                crate::hr_roster::source_name(recorded.provider),
+            ),
         };
         return leaver_not_judged(
             inputs,
@@ -2022,10 +2026,17 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
                     ),
                     LeaverStanding::NoWorkEmail => (
                         "Undecided",
-                        format!(
-                            "HR person {} ({person_source}) has no work email, so Supabase membership cannot be matched.",
-                            person.id
-                        ),
+                        if !recorded.roster.sources.is_empty() {
+                            format!(
+                                "HR person {} ({person_source}) has no work email, so Supabase membership cannot be matched.",
+                                person.id
+                            )
+                        } else {
+                            format!(
+                                "HR person {} has no work email, so Supabase membership cannot be matched.",
+                                person.id
+                            )
+                        },
                     ),
                     LeaverStanding::Ambiguous => (
                         "Undecided",

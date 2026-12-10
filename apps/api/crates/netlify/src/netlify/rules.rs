@@ -2293,10 +2293,18 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
     let Some(hr) = inputs.hr_roster.as_ref().filter(|hr| hr.roster.complete) else {
         let detail = match &inputs.hr_roster {
             None => "No HR connector has recorded a people roster for this workspace yet. Connect an HR system such as Rippling, run it, and run this check again.".to_owned(),
-            Some(recorded) => hr_roster::incomplete_roster_detail(&hr_roster::Recorded {
-                provider: recorded.provider,
-                roster: recorded.roster.clone(),
-            }),
+            Some(recorded) if !recorded.roster.sources.is_empty() => {
+                hr_roster::incomplete_roster_detail(&hr_roster::Recorded {
+                    provider: recorded.provider,
+                    roster: recorded.roster.clone(),
+                })
+            }
+            Some(recorded) => format!(
+                "The latest people roster from {} on {} was not read in full, so it lists nobody. Run {} again once it reads the complete roster.",
+                hr_roster::source_name(recorded.provider),
+                when(Some(recorded.roster.as_of)),
+                hr_roster::source_name(recorded.provider),
+            ),
         };
         return not_judged(
             Coverage::interrupted(false, CoverageReason::SourceUnavailable),

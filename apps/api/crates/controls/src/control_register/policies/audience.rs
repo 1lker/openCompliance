@@ -131,6 +131,14 @@ pub struct SyncPolicyAudiencePeople {
     pub request_id: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PolicyDirectoryHrConflict {
+    pub work_email: String,
+    pub kind: hr_roster::ConflictKind,
+    pub detail: String,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PolicyDirectorySyncResponse {
@@ -141,6 +149,8 @@ pub struct PolicyDirectorySyncResponse {
     pub joiners_propagated_count: i64,
     #[schema(required = true)]
     pub hr_provider: Option<String>,
+    pub hr_conflict_count: i64,
+    pub hr_conflicts: Vec<PolicyDirectoryHrConflict>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -1485,12 +1495,30 @@ pub async fn sync_people(
     // across connected HR systems are omitted from `recorded.roster.people` so HR sync never
     // guesses on them, and an incomplete source fails closed (`!recorded.roster.complete`).
     let mut hr_provider = None;
+    let mut hr_conflicts: Vec<PolicyDirectoryHrConflict> = Vec::new();
     match hr_roster::latest(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?
     {
         hr_roster::Latest::One(recorded) if recorded.roster.complete => {
             hr_provider = Some(recorded.source_slugs());
+            hr_conflicts = recorded
+                .roster
+                .conflicts
+                .iter()
+                .map(|conflict| PolicyDirectoryHrConflict {
+                    work_email: conflict.work_email.clone(),
+                    kind: conflict.kind,
+                    detail: conflict.detail(),
+                })
+                .collect();
+            let clean_external_ref = |raw: &str| -> String {
+                raw.trim()
+                    .chars()
+                    .filter(|ch| !ch.is_control())
+                    .take(EXTERNAL_REF_MAX)
+                    .collect()
+            };
             for hr_person in &recorded.roster.people {
                 let clean_id: String = hr_person
                     .id
@@ -1501,15 +1529,27 @@ pub async fn sync_people(
                 if clean_id.is_empty() {
                     continue;
                 }
-                let ext_ref: String = hr_person
-                    .source_external_ref(recorded.provider)
-                    .trim()
-                    .chars()
-                    .filter(|ch| !ch.is_control())
-                    .take(EXTERNAL_REF_MAX)
-                    .collect();
+                let ext_ref =
+                    clean_external_ref(&hr_person.source_external_ref(recorded.provider));
                 if ext_ref.is_empty() {
                     continue;
+                }
+                let mut candidate_refs = vec![ext_ref.clone()];
+                for source in &hr_person.sources {
+                    let source_id: String = source
+                        .person_id
+                        .trim()
+                        .chars()
+                        .filter(|ch| !ch.is_control())
+                        .collect();
+                    if source_id.is_empty() {
+                        continue;
+                    }
+                    let candidate =
+                        clean_external_ref(&format!("{}:{source_id}", source.provider.as_str()));
+                    if !candidate.is_empty() && !candidate_refs.contains(&candidate) {
+                        candidate_refs.push(candidate);
+                    }
                 }
                 let email = hr_person
                     .work_email
@@ -1522,9 +1562,12 @@ pub async fn sync_people(
 
                 let matched: Option<(i64, bool)> = sqlx::query_as(
                     "SELECT id, active FROM policy_directory_people
-                     WHERE workspace_id = $1 AND external_ref = $2",
+                     WHERE workspace_id = $1 AND external_ref = ANY($2)
+                     ORDER BY active DESC, (external_ref = $3) DESC, id ASC
+                     LIMIT 1",
                 )
                 .bind(&member.workspace_id)
+                .bind(&candidate_refs)
                 .bind(&ext_ref)
                 .fetch_optional(&mut *tx)
                 .await
@@ -1675,6 +1718,7 @@ pub async fn sync_people(
         joiners_propagated_count += added as i64;
     }
 
+    let hr_conflict_count = hr_conflicts.len() as i64;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(PolicyDirectorySyncResponse {
         access: member,
@@ -1683,6 +1727,8 @@ pub async fn sync_people(
         leavers_closed_count,
         joiners_propagated_count,
         hr_provider,
+        hr_conflict_count,
+        hr_conflicts,
     }))
 }
 
