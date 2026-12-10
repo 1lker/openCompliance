@@ -56,8 +56,10 @@ export function useCheckRemediation({
 
   const onPermissionDenied = useCallback(() => {
     setState((previous) => (previous.kind === "ready" ? previous : { kind: "denied" }));
+    setRunsFetchError("error");
     setFeedback({
       status: "warning",
+      source: "permission",
       title: "Operator access required.",
     });
   }, []);
@@ -83,10 +85,15 @@ export function useCheckRemediation({
     handleAuthError,
     setFeedback,
     assignErrorTitle: "Could not save remediation ownership",
-    assignTimeoutDescription: "Saving remediation ownership timed out. Try again.",
     verifyErrorTitle: "Could not verify remediation",
     verifyFallbackDescription: "Could not attach proof. Try again.",
   });
+
+  const cancelPrimaryLookup = useCallback(() => {
+    lookupControllerRef.current?.abort();
+    lookupSeqRef.current += 1;
+    setLoadingPrimary(false);
+  }, []);
 
   const reload = useCallback(() => {
     olderRemControllerRef.current?.abort();
@@ -145,7 +152,12 @@ export function useCheckRemediation({
       loadScheduleRuns(access.workspaceId, access.memberId, reqSignal),
     ]).then(
       ([remediationResult, scheduleResult]) => {
-        if (lifetime.current?.signal.aborted || reqSignal.aborted || reqId !== lookupSeqRef.current) return;
+        if (
+          lifetime.current?.signal.aborted
+          || reqSignal.aborted
+          || reqId !== lookupSeqRef.current
+          || !isGenCurrent(startedGen)
+        ) return;
         setLoadingPrimary(false);
         if (
           remediationResult.status === "scope_mismatch"
@@ -199,7 +211,12 @@ export function useCheckRemediation({
         }
       },
       (failure: unknown) => {
-        if (lifetime.current?.signal.aborted || reqSignal.aborted || reqId !== lookupSeqRef.current) return;
+        if (
+          lifetime.current?.signal.aborted
+          || reqSignal.aborted
+          || reqId !== lookupSeqRef.current
+          || !isGenCurrent(startedGen)
+        ) return;
         setLoadingPrimary(false);
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
           void handleAuthError(failure, reqSignal, isCurrent);
@@ -211,7 +228,7 @@ export function useCheckRemediation({
           setRunsRetryMode("reload");
           setFeedback({
             status: "error",
-            source: "runs",
+            source: "remediations",
             title: timedOut ? "Remediation lookup timed out." : "Could not refresh remediation.",
             retryAction: "reload",
           });
@@ -282,6 +299,7 @@ export function useCheckRemediation({
   async function continueRemediationSearch() {
     const baseSignal = lifetime.current?.signal;
     if (!baseSignal || baseSignal.aborted || !ready?.remediationNextBefore) return;
+    cancelPrimaryLookup();
     olderRemControllerRef.current?.abort();
     const subController = new AbortController();
     olderRemControllerRef.current = subController;
@@ -301,7 +319,12 @@ export function useCheckRemediation({
         reqSignal,
         { startBefore: ready.remediationNextBefore },
       );
-      if (baseSignal.aborted || subController.signal.aborted || reqId !== olderRemSeqRef.current) return;
+      if (
+        baseSignal.aborted
+        || subController.signal.aborted
+        || reqId !== olderRemSeqRef.current
+        || !isGenCurrent(startedGen)
+      ) return;
       if (nextResult.status === "scope_mismatch") {
         onAccessChange();
         return;
@@ -337,13 +360,19 @@ export function useCheckRemediation({
         };
       });
     } catch (failure) {
-      if (baseSignal.aborted || subController.signal.aborted || reqId !== olderRemSeqRef.current) return;
+      if (
+        baseSignal.aborted
+        || subController.signal.aborted
+        || reqId !== olderRemSeqRef.current
+        || !isGenCurrent(startedGen)
+      ) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
         void handleAuthError(failure, reqSignal, isCurrent);
       } else {
         const timedOut = failure instanceof RemediationTimeoutError;
         setFeedback({
           status: "error",
+          source: "remediations",
           title: timedOut ? "Remediation lookup timed out." : "Could not load older remediations.",
           retryAction: "older_remediations",
         });
@@ -360,6 +389,7 @@ export function useCheckRemediation({
     if (!baseSignal || baseSignal.aborted || !ready) return;
     if (mode === "older" && !ready.runsNextBefore) return;
 
+    cancelPrimaryLookup();
     runsControllerRef.current?.abort();
     const runController = new AbortController();
     runsControllerRef.current = runController;
@@ -378,7 +408,12 @@ export function useCheckRemediation({
         reqSignal,
         mode === "older" && ready.runsNextBefore ? { startBefore: ready.runsNextBefore } : undefined,
       );
-      if (baseSignal.aborted || runController.signal.aborted || reqId !== runsSeqRef.current) return;
+      if (
+        baseSignal.aborted
+        || runController.signal.aborted
+        || reqId !== runsSeqRef.current
+        || !isGenCurrent(startedGen)
+      ) return;
       if (result.status === "scope_mismatch") {
         onAccessChange();
         return;
@@ -397,9 +432,13 @@ export function useCheckRemediation({
           : current));
       }
     } catch (failure) {
-      if (baseSignal.aborted || runController.signal.aborted || reqId !== runsSeqRef.current) return;
+      if (
+        baseSignal.aborted
+        || runController.signal.aborted
+        || reqId !== runsSeqRef.current
+        || !isGenCurrent(startedGen)
+      ) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-        setRunsFetchError("error");
         void handleAuthError(failure, reqSignal, isCurrent);
       } else {
         const timedOut = failure instanceof RemediationTimeoutError;
@@ -421,7 +460,8 @@ export function useCheckRemediation({
   }
 
   async function submitOwner(ownerMemberId: string) {
-    if (!ready || !failureRunId) return;
+    if (!ready || !failureRunId || busyMutation !== undefined) return;
+    cancelPrimaryLookup();
     await executeAssign(failureRunId, check.id, ownerMemberId, (updated) => {
       setState((current) => (current.kind === "ready"
         ? {
@@ -436,7 +476,8 @@ export function useCheckRemediation({
   }
 
   async function submitProof(candidate: EligibleProofCandidate) {
-    if (!ready || !task) return;
+    if (!ready || !task || busyMutation !== undefined) return;
+    cancelPrimaryLookup();
     await executeVerify(task.id, candidate, (updated) => {
       setState((current) => (current.kind === "ready" ? { ...current, task: updated } : current));
     });
@@ -475,11 +516,15 @@ export function useCheckRemediation({
     eligibleCandidates,
     reload,
     startEditing: () => {
-      setFeedback(undefined);
+      setFeedback((current) => (
+        current?.source === "runs" || current?.source === "remediations" ? current : undefined
+      ));
       setEditing(true);
     },
     cancelEditing: () => {
-      setFeedback(undefined);
+      setFeedback((current) => (
+        current?.source === "runs" || current?.source === "remediations" ? current : undefined
+      ));
       setEditing(false);
     },
     continueRemediationSearch,

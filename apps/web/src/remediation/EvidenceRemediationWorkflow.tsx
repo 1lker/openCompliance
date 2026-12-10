@@ -62,10 +62,20 @@ export function EvidenceRemediationWorkflow({
   } = useCheckRemediation({ check, checks, access, onAccessChange });
 
   const narrow = useIsNarrow();
-  const proofPanelShowsRunsError = canRenderPanels && task !== null && !task.proof && runsFetchError !== null;
+  const dialogFeedback = editing && task && (feedback?.source === "assign" || feedback?.source === "permission")
+    ? feedback
+    : undefined;
+  const hasDialogAlert = dialogFeedback !== undefined;
+  const proofPanelShowsRunsError = canRenderPanels
+    && task !== null
+    && !task.proof
+    && runsFetchError !== null
+    && runsRetryMode !== "reload";
   const showFeedback = Boolean(feedback)
     && !(editing && task)
     && !(feedback?.source === "runs" && (proofPanelShowsRunsError || isUnconfirmedNonScheduled));
+  const hasTopAlert = state.kind === "error" || showFeedback;
+  const suppressProofRunsError = hasTopAlert || hasDialogAlert || runsRetryMode === "reload";
   const feedbackRetryAction = feedback?.retryAction;
   const refreshAction = isOperator && state.kind !== "unavailable" ? (
     <Button
@@ -159,7 +169,7 @@ export function EvidenceRemediationWorkflow({
             />
           )}
 
-          {isRemediationIncomplete && (
+          {!showFeedback && isRemediationIncomplete && (
             <Banner
               status="warning"
               title="Older remediation tasks not loaded yet."
@@ -175,7 +185,7 @@ export function EvidenceRemediationWorkflow({
             />
           )}
 
-          {isFailureRunLookupIncomplete && (
+          {!showFeedback && isFailureRunLookupIncomplete && (
             <Banner
               status="warning"
               title="Failed run not found in recent runs."
@@ -191,7 +201,7 @@ export function EvidenceRemediationWorkflow({
             />
           )}
 
-          {isUnconfirmedNonScheduled && (
+          {!showFeedback && !reloading && runsRetryMode !== "reload" && isUnconfirmedNonScheduled && (
             <Banner
               status="error"
               role="alert"
@@ -219,7 +229,7 @@ export function EvidenceRemediationWorkflow({
                 canAssign={Boolean(failureRunId) && !reloading}
                 editing={editing}
                 busy={busyMutation === "assign"}
-                feedback={feedback}
+                feedback={dialogFeedback}
                 onStartEdit={startEditing}
                 onCancelEdit={cancelEditing}
                 onAssign={(ownerMemberId) => void submitOwner(ownerMemberId)}
@@ -237,7 +247,9 @@ export function EvidenceRemediationWorkflow({
                 eligibleCandidates={eligibleCandidates}
                 runsComplete={runsComplete}
                 runsFetchError={runsFetchError}
-                announceRunsError
+                announceRunsError={!suppressProofRunsError && !(editing && task)}
+                suppressRunsError={suppressProofRunsError}
+                reloading={reloading || busyMutation === "assign"}
                 loadingOlderRuns={loadingOlderRuns}
                 refreshingRuns={refreshingRuns}
                 busy={busyMutation === "verify"}
@@ -245,11 +257,9 @@ export function EvidenceRemediationWorkflow({
                 onLoadOlderRuns={ready.runsNextBefore ? () => void fetchCheckScheduleRuns("older") : undefined}
                 onRefreshRuns={() => void fetchCheckScheduleRuns("fresh")}
                 onRetryRuns={
-                  runsRetryMode === "reload"
-                    ? reload
-                    : runsRetryMode === "older" && ready.runsNextBefore
-                      ? () => void fetchCheckScheduleRuns("older")
-                      : () => void fetchCheckScheduleRuns("fresh")
+                  runsRetryMode === "older" && ready.runsNextBefore
+                    ? () => void fetchCheckScheduleRuns("older")
+                    : () => void fetchCheckScheduleRuns("fresh")
                 }
               />
 

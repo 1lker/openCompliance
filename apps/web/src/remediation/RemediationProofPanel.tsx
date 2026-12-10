@@ -9,8 +9,10 @@ import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import type { MemberViewer } from "../people/useMemberPeople";
 import { formatDateTime } from "../ui/format";
+import { Identifier } from "../ui/Identifier";
 import { Actions, ContentStack, Facts, InlineRow, TightStack, TileGrid } from "../ui/layout";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { truncateMiddle } from "../ui/truncate";
 import { CheckTimestamp, evidenceHref } from "../WorkspaceOverview";
 import { RemediationPerson, TabularTimestamp } from "./RemediationPrimitives";
 import type {
@@ -33,10 +35,14 @@ export interface RemediationProofPanelProps {
   runsFetchError?: RunsFetchErrorKind;
   /** Announce scheduled-run fetch failures as an alert when no parent banner already does. */
   announceRunsError?: boolean;
+  /** Hide the panel's runs error banner when a higher-priority parent or dialog alert is shown. */
+  suppressRunsError?: boolean;
+  reloading?: boolean;
   loadingOlderRuns?: boolean;
   refreshingRuns?: boolean;
   busy: boolean;
   linkFailureCheck?: boolean;
+  showCoverageWindow?: boolean;
   onAttachProof: (candidate: EligibleProofCandidate) => void;
   onLoadOlderRuns?: () => void;
   onRefreshRuns?: () => void;
@@ -55,10 +61,13 @@ export function RemediationProofPanel({
   runsComplete = true,
   runsFetchError = null,
   announceRunsError = false,
+  suppressRunsError = false,
+  reloading = false,
   loadingOlderRuns = false,
   refreshingRuns = false,
   busy,
   linkFailureCheck = false,
+  showCoverageWindow = false,
   onAttachProof,
   onLoadOlderRuns,
   onRefreshRuns,
@@ -66,8 +75,8 @@ export function RemediationProofPanel({
 }: RemediationProofPanelProps) {
   const headingId = useId();
   const attachedProof = task?.proof ?? null;
-  const controlsDisabled = busy || loadingOlderRuns || refreshingRuns;
-  const retryRuns = onRetryRuns ?? onRefreshRuns;
+  const controlsDisabled = busy || reloading || loadingOlderRuns || refreshingRuns;
+  const showRunsErrorBanner = !attachedProof && task !== null && runsFetchError != null && !suppressRunsError;
   const [selectedKey, setSelectedKey] = useState("");
 
   useEffect(() => {
@@ -118,13 +127,13 @@ export function RemediationProofPanel({
             <CheckResultBadge result="failed" />
           </InlineRow>
           <Facts placement="peek">
-            <MetadataListItem label="Failed check ID">
+            <MetadataListItem label="Failed check">
               {linkFailureCheck ? (
                 <Link href={evidenceHref(failureCheckId)} hasUnderline>
-                  <Code>{failureCheckId}</Code>
+                  <Code>{truncateMiddle(failureCheckId)}</Code>
                 </Link>
               ) : (
-                <Code>{failureCheckId}</Code>
+                <Identifier value={failureCheckId} label="failed check" />
               )}
             </MetadataListItem>
             {repository && (
@@ -132,32 +141,15 @@ export function RemediationProofPanel({
                 <Code>{repository}</Code>
               </MetadataListItem>
             )}
-            {failureRun?.sourceScope && (
-              <MetadataListItem label="Source scope">
-                <InlineRow>
-                  <Text type="supporting" color="secondary">Installation</Text>
-                  <Code color="secondary">{failureRun.sourceScope.installationId}</Code>
-                  <Text type="supporting" color="secondary">Repo ID</Text>
-                  <Code color="secondary">{failureRun.sourceScope.repositoryId}</Code>
-                </InlineRow>
-              </MetadataListItem>
-            )}
             <MetadataListItem label="Observed">
               <TabularTimestamp value={observedAt} />
             </MetadataListItem>
             {(failureRunId || failureRun) && (
               <MetadataListItem label="Scheduled run">
-                <InlineRow>
-                  <Code>{failureRun?.id ?? failureRunId}</Code>
-                  {failureRun && (
-                    <Code color="secondary">
-                      {failureRun.ruleVersion}
-                    </Code>
-                  )}
-                </InlineRow>
+                <Code>{failureRun?.id ?? failureRunId}</Code>
               </MetadataListItem>
             )}
-            {failureRun && (
+            {showCoverageWindow && failureRun && (
               <MetadataListItem label="Coverage window">
                 <Text type="supporting" hasTabularNumbers>
                   <CheckTimestamp value={failureRun.windowFrom} /> to{" "}
@@ -175,9 +167,9 @@ export function RemediationProofPanel({
               <CheckResultBadge result="passed" />
             </InlineRow>
             <Facts placement="peek">
-              <MetadataListItem label="Passing check ID">
+              <MetadataListItem label="Passing check">
                 <Link href={evidenceHref(attachedProof.checkId)} hasUnderline>
-                  <Code>{attachedProof.checkId}</Code>
+                  <Code>{truncateMiddle(attachedProof.checkId)}</Code>
                 </Link>
               </MetadataListItem>
               <MetadataListItem label="Passing scheduled run">
@@ -203,16 +195,11 @@ export function RemediationProofPanel({
               <CheckResultBadge result="passed" />
             </InlineRow>
             <Facts placement="peek">
-              <MetadataListItem label="Passing check ID">
-                <Code>{selectedCandidate.checkId}</Code>
+              <MetadataListItem label="Passing check">
+                <Identifier value={selectedCandidate.checkId} label="passing check" />
               </MetadataListItem>
               <MetadataListItem label="Passing scheduled run">
-                <InlineRow>
-                  <Code>{selectedCandidate.runId}</Code>
-                  <Code color="secondary">
-                    {selectedCandidate.ruleVersion}
-                  </Code>
-                </InlineRow>
+                <Code>{selectedCandidate.runId}</Code>
               </MetadataListItem>
               <MetadataListItem label="Observed">
                 <TabularTimestamp value={selectedCandidate.observedAt} />
@@ -227,7 +214,7 @@ export function RemediationProofPanel({
         )}
       </TileGrid>
 
-      {!attachedProof && task !== null && runsFetchError != null && (
+      {showRunsErrorBanner && (
         <Banner
           status="error"
           role={announceRunsError ? "alert" : undefined}
@@ -237,19 +224,19 @@ export function RemediationProofPanel({
               : "Could not load scheduled runs."
           }
           endContent={
-            retryRuns ? (
+            onRetryRuns ? (
               <Button
                 label="Retry"
                 variant="secondary"
                 isDisabled={controlsDisabled}
-                onClick={retryRuns}
+                onClick={onRetryRuns}
               />
             ) : undefined
           }
         />
       )}
 
-      {!attachedProof && task !== null && !runsComplete && (
+      {!attachedProof && task !== null && !runsComplete && runsFetchError == null && (
         <Banner
           status="warning"
           title={failureRun ? "Older runs not loaded yet." : "Failed run not found in recent runs."}
@@ -287,7 +274,7 @@ export function RemediationProofPanel({
                 />
               </FormLayout>
 
-              <Actions>
+              <Actions stretchBelow="narrow">
                 <Button
                   type="submit"
                   variant="primary"

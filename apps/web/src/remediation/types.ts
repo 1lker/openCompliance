@@ -77,7 +77,7 @@ export interface ActionFeedback {
   status: "error" | "warning";
   title: string;
   description?: string;
-  source?: "runs";
+  source?: "runs" | "remediations" | "assign" | "verify" | "permission";
   retryAction?: CheckRemediationRetryAction;
 }
 
