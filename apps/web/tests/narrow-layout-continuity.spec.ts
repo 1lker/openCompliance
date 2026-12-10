@@ -276,6 +276,29 @@ test("focused Region actions keep focus and DOM identity across 640 px, with and
   expect(await importButton.evaluate((node, orig) => node === orig, importHandle!)).toBe(true);
   expect(await page.evaluate((orig) => document.activeElement === orig, importHandle!)).toBe(true);
   await importHandle!.dispose();
+
+  // 3. Region with both actions and an overflow menu (Reviews on Details tab).
+  await page.goto("/controls/12?tab=details");
+  const reviewsRegion = page.getByRole("region", { name: "Reviews", exact: true });
+  const recordButton = reviewsRegion.getByRole("button", { name: "Record review", exact: true });
+  await expect(recordButton).toBeVisible();
+  await recordButton.focus();
+  await expect(recordButton).toBeFocused();
+  const recordHandle = await recordButton.elementHandle();
+  expect(recordHandle).not.toBeNull();
+
+  await setViewportAcross640(page, 360);
+  await expect(reviewsRegion.locator(".oc-actions-stretched")).toHaveCount(1);
+  await expect(recordButton, "Record review keeps focus when shrinking below 640 px").toBeFocused();
+  expect(await recordButton.evaluate((node, orig) => node === orig, recordHandle!)).toBe(true);
+  expect(await page.evaluate((orig) => document.activeElement === orig, recordHandle!)).toBe(true);
+
+  await setViewportAcross640(page, 768);
+  await expect(reviewsRegion.locator(".oc-actions-stretched")).toHaveCount(0);
+  await expect(recordButton, "Record review keeps focus when widening past 640 px").toBeFocused();
+  expect(await recordButton.evaluate((node, orig) => node === orig, recordHandle!)).toBe(true);
+  expect(await page.evaluate((orig) => document.activeElement === orig, recordHandle!)).toBe(true);
+  await recordHandle!.dispose();
 });
 
 test("an open menu in a Region stays open and interactive across 640 px", { tag: "@webkit" }, async ({ page }) => {
@@ -376,6 +399,10 @@ test("a focused check table cell control keeps focus and DOM identity across 640
   expect(await checkLink.evaluate((node, orig) => node === orig, linkHandle!)).toBe(true);
   expect(await checkLink.evaluate((node, origCell) => node.closest("td") === origCell, cellHandle)).toBe(true);
   expect(await page.evaluate((orig) => document.activeElement === orig, linkHandle!)).toBe(true);
+
+  // Activating the surviving focused link still selects the check.
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: passedCheck.title })).toBeVisible();
 
   // Also verify CheckTable's FilterBar selector keeps focus across 640 px.
   const resultSelector = checksRegion.getByRole("combobox", { name: "Result", exact: true });

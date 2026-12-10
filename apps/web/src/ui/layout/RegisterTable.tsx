@@ -60,14 +60,12 @@ function getRowId<T extends Record<string, unknown>>(
  */
 function alignNarrowColumnKeys<T extends Record<string, unknown>>(
   columns: readonly TableColumn<T>[],
-  narrowColumns: readonly TableColumn<T>[],
+  narrowColumns: TableColumn<T>[],
 ): TableColumn<T>[] {
-  if (columns.length === 0 || narrowColumns.length === 0) return [...narrowColumns];
+  if (columns.length === 0 || narrowColumns.length === 0) return narrowColumns;
   const wideKeys = new Set(columns.map((column) => column.key));
   const usedNarrowKeys = new Set(narrowColumns.map((column) => column.key));
-  const availableWideKeys = columns
-    .map((column) => column.key)
-    .filter((key) => !usedNarrowKeys.has(key));
+  const availableWideKeys = [...wideKeys].filter((key) => !usedNarrowKeys.has(key));
   let nextWideIndex = 0;
   let changed = false;
 
@@ -80,7 +78,7 @@ function alignNarrowColumnKeys<T extends Record<string, unknown>>(
     return { ...column, key: targetKey };
   });
 
-  return changed ? aligned : [...narrowColumns];
+  return changed ? aligned : narrowColumns;
 }
 
 /**
