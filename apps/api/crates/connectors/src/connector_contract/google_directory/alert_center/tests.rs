@@ -41,7 +41,7 @@ fn make_alert(
 ) -> Alert {
     let created = now() - TimeDelta::hours(hours_ago) - TimeDelta::minutes(minutes_ago);
     Alert {
-        customer_id: Some("C01abc".to_owned()),
+        customer_id: Some("01abc".to_owned()),
         alert_id: id.to_owned(),
         create_time: Some(created.to_rfc3339()),
         update_time: Some(created.to_rfc3339()),

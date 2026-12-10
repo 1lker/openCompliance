@@ -89,6 +89,11 @@ async fn serve_mock_alert_center(state: Arc<Mutex<MockAlertState>>) -> String {
                                 .and_then(|v| v.to_str().ok()),
                             Some(format!("Bearer {MOCK_BEARER_TOKEN}").as_str())
                         );
+                        assert_eq!(
+                            params.get("customerId").map(String::as_str),
+                            Some("01abc"),
+                            "Alert Center requests must strip the leading C from C01abc"
+                        );
                         let mode = state.lock().unwrap().mode.clone();
                         match mode {
                             MockAlertMode::Pages(pages) => {
@@ -127,7 +132,7 @@ async fn serve_mock_alert_center(state: Arc<Mutex<MockAlertState>>) -> String {
                             {
                                 None => Json(json!({
                                     "alerts": [{
-                                        "customerId": "C01abc",
+                                        "customerId": "01abc",
                                         "alertId": "trunc-1",
                                         "createTime": (Utc::now() - TimeDelta::hours(1)).to_rfc3339(),
                                         "metadata": { "status": "CLOSED", "severity": "HIGH" }
@@ -171,7 +176,7 @@ fn alert_json(id: &str, hours_ago: i64, status: &str, severity: &str, deleted: b
     let created = (Utc::now() - TimeDelta::hours(hours_ago))
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
     json!({
-        "customerId": "C01abc",
+        "customerId": "01abc",
         "alertId": id,
         "createTime": created,
         "updateTime": created,

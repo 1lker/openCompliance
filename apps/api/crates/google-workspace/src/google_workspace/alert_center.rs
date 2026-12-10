@@ -81,6 +81,50 @@ fn wipe_string(value: &mut String) {
     value.clear();
 }
 
+/// String buffer whose bytes are overwritten with volatile zeroes on `Drop`, including when an
+/// async future holding it is cancelled in flight.
+struct WipedString(String);
+
+impl WipedString {
+    fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl Drop for WipedString {
+    fn drop(&mut self) {
+        wipe_string(&mut self.0);
+    }
+}
+
+/// Byte buffer overwritten with volatile zeroes on `Drop`.
+struct WipedBytes(Vec<u8>);
+
+impl Drop for WipedBytes {
+    fn drop(&mut self) {
+        wipe_bytes(&mut self.0);
+        self.0.clear();
+    }
+}
+
+/// Derives the Google Workspace Alert Center API v1beta1 `customerId` from a configured Google
+/// Workspace customer ID by stripping a single leading `'C'` as required by Google's
+/// `ListAlertsRequest` specification
+/// (<https://developers.google.com/workspace/admin/alertcenter/reference/rest/v1beta1/alerts/list>).
+///
+/// Returns `None` if `customer_id` is invalid (for example empty or `my_customer`) or if
+/// stripping a leading `'C'` leaves an empty or invalid customer ID (for example `"C"`).
+pub fn alert_center_customer_id(customer_id: &str) -> Option<&str> {
+    if !valid_customer(customer_id) {
+        return None;
+    }
+    let stripped = customer_id.strip_prefix('C').unwrap_or(customer_id);
+    if stripped.is_empty() || !valid_customer(stripped) {
+        return None;
+    }
+    Some(stripped)
+}
+
 /// Validates a Google Workspace email address (`local@domain`, no whitespace or control characters,
 /// single `@`, dotted domain with no leading or trailing dot).
 pub fn valid_email(value: &str) -> bool {
@@ -254,10 +298,11 @@ impl Drop for AccessToken {
 }
 
 impl AccessToken {
-    pub fn new(token: String) -> Result<Self, AlertCenterError> {
+    pub fn new(mut token: String) -> Result<Self, AlertCenterError> {
         if !(1..=MAX_TOKEN_LENGTH).contains(&token.len())
             || !token.bytes().all(|byte| byte.is_ascii_graphic())
         {
+            wipe_string(&mut token);
             return Err(AlertCenterError::Authentication);
         }
         Ok(Self(token))
@@ -339,6 +384,12 @@ struct TokenSuccess {
     access_token: String,
     #[serde(default)]
     token_type: Option<String>,
+}
+
+impl Drop for TokenSuccess {
+    fn drop(&mut self) {
+        wipe_string(&mut self.access_token);
+    }
 }
 
 #[derive(Deserialize)]
@@ -541,9 +592,10 @@ impl AlertCenterClient {
         };
         let encoding = EncodingKey::from_rsa_pem(credentials.private_key.as_bytes())
             .map_err(|_| AlertCenterError::Configuration)?;
-        let mut assertion =
+        let assertion = WipedString(
             jsonwebtoken::encode(&Header::new(Algorithm::RS256), &claims, &encoding)
-                .map_err(|_| AlertCenterError::Configuration)?;
+                .map_err(|_| AlertCenterError::Configuration)?,
+        );
         let response_result = self
             .client
             .post(token_uri)
@@ -554,20 +606,20 @@ impl AlertCenterClient {
             ])
             .send()
             .await;
-        wipe_string(&mut assertion);
+        drop(assertion);
         let response = response_result.map_err(|_| AlertCenterError::Unavailable)?;
         let status = response.status();
-        let mut body = read_body(response, MAX_BODY)
-            .await
-            .map_err(map_source_error)?;
+        let body = WipedBytes(
+            read_body(response, MAX_BODY)
+                .await
+                .map_err(map_source_error)?,
+        );
         if !status.is_success() {
-            let err = classify_token_error(status.as_u16(), Some(&body));
-            wipe_bytes(&mut body);
-            return Err(err);
+            return Err(classify_token_error(status.as_u16(), Some(&body.0)));
         }
-        let parsed = serde_json::from_slice::<TokenSuccess>(&body);
-        wipe_bytes(&mut body);
-        let token = parsed.map_err(|_| AlertCenterError::InvalidResponse)?;
+        let mut token = serde_json::from_slice::<TokenSuccess>(&body.0)
+            .map_err(|_| AlertCenterError::InvalidResponse)?;
+        drop(body);
         if !token
             .token_type
             .as_deref()
@@ -575,7 +627,7 @@ impl AlertCenterClient {
         {
             return Err(AlertCenterError::Authentication);
         }
-        AccessToken::new(token.access_token)
+        AccessToken::new(std::mem::take(&mut token.access_token))
     }
 
     /// Mints a short-lived DWD token scoped to [`ALERT_CENTER_SCOPE`] and reads every page of
@@ -586,7 +638,7 @@ impl AlertCenterClient {
         credentials: &ServiceAccountKey,
         delegated_admin: &str,
     ) -> Result<Vec<Alert>, AlertCenterError> {
-        if !valid_customer(customer_id) || !valid_email(delegated_admin) {
+        if alert_center_customer_id(customer_id).is_none() || !valid_email(delegated_admin) {
             return Err(AlertCenterError::Configuration);
         }
         let deadline = Instant::now() + COLLECTION_TIMEOUT;
@@ -607,9 +659,8 @@ impl AlertCenterClient {
         access_token: &AccessToken,
         deadline: Instant,
     ) -> Result<Vec<Alert>, AlertCenterError> {
-        if !valid_customer(customer_id) {
-            return Err(AlertCenterError::Configuration);
-        }
+        let api_customer_id =
+            alert_center_customer_id(customer_id).ok_or(AlertCenterError::Configuration)?;
         let authorization =
             bearer(access_token.as_str()).map_err(|_| AlertCenterError::Authentication)?;
         let url = self.alerts_url();
@@ -622,7 +673,7 @@ impl AlertCenterClient {
 
         loop {
             let mut query: Vec<(&str, &str)> =
-                vec![("customerId", customer_id), ("fields", FIELDS)];
+                vec![("customerId", api_customer_id), ("fields", FIELDS)];
             if let Some(size) = page_size_text.as_deref() {
                 query.push(("pageSize", size));
             }
@@ -667,10 +718,10 @@ impl AlertCenterClient {
                 {
                     return Err(AlertCenterError::InvalidResponse);
                 }
-                if let Some(alert_customer) = alert.customer_id.as_deref()
-                    && !alert_customer.is_empty()
-                    && alert_customer != customer_id
-                {
+                let Some(alert_customer) = alert.customer_id.as_deref() else {
+                    return Err(AlertCenterError::InvalidResponse);
+                };
+                if alert_customer.is_empty() || alert_customer != api_customer_id {
                     return Err(AlertCenterError::InvalidResponse);
                 }
                 alerts.push(alert);

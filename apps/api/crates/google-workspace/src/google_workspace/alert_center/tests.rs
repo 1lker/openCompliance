@@ -220,7 +220,7 @@ async fn dwd_jwt_assertion_paginates_alerts_and_verifies_exact_scope() {
                         match params.get("pageToken").map(String::as_str) {
                             None => Json(json!({
                                 "alerts": [{
-                                    "customerId": "C01abc",
+                                    "customerId": "01abc",
                                     "alertId": "alert-1",
                                     "createTime": "2026-12-09T08:00:00Z",
                                     "updateTime": "2026-12-09T08:30:00Z",
@@ -243,7 +243,7 @@ async fn dwd_jwt_assertion_paginates_alerts_and_verifies_exact_scope() {
                             })),
                             Some("page-3") => Json(json!({
                                 "alerts": [{
-                                    "customerId": "C01abc",
+                                    "customerId": "01abc",
                                     "alertId": "alert-2",
                                     "createTime": "2026-12-09T09:00:00Z",
                                     "source": "Google Operations",
@@ -306,12 +306,12 @@ async fn dwd_jwt_assertion_paginates_alerts_and_verifies_exact_scope() {
         ASSERTION_LIFETIME_SECONDS
     );
 
-    // Verify pagination query parameters.
+    // Verify pagination query parameters: Alert Center expects leading 'C' stripped.
     let queries = seen_queries.lock().unwrap();
     assert_eq!(queries.len(), 3);
     assert_eq!(
         queries[0].get("customerId").map(String::as_str),
-        Some("C01abc")
+        Some("01abc")
     );
     assert_eq!(queries[0].get("pageSize").map(String::as_str), Some("1"));
     assert!(!queries[0].contains_key("pageToken"));
@@ -508,7 +508,7 @@ async fn classifies_dwd_scope_denied_api_disabled_cross_customer_and_truncated_p
             get(async || {
                 Json(json!({
                     "alerts": [{
-                        "customerId": "C99other",
+                        "customerId": "99other",
                         "alertId": "alert-foreign",
                         "createTime": "2026-12-09T08:00:00Z",
                         "metadata": { "status": "CLOSED", "severity": "HIGH" }
@@ -545,7 +545,7 @@ async fn classifies_dwd_scope_denied_api_disabled_cross_customer_and_truncated_p
                 match params.get("pageToken").map(String::as_str) {
                     None => Json(json!({
                         "alerts": [{
-                            "customerId": "C01abc",
+                            "customerId": "01abc",
                             "alertId": "alert-p1",
                             "createTime": "2026-12-09T08:00:00Z",
                             "metadata": { "status": "CLOSED", "severity": "HIGH" }
@@ -589,7 +589,7 @@ async fn classifies_dwd_scope_denied_api_disabled_cross_customer_and_truncated_p
                 match params.get("pageToken").map(String::as_str) {
                     None => Json(json!({
                         "alerts": [{
-                            "customerId": "C01abc",
+                            "customerId": "01abc",
                             "alertId": "alert-p1",
                             "createTime": "2026-12-09T08:00:00Z",
                             "metadata": { "status": "CLOSED", "severity": "HIGH" }
@@ -616,4 +616,173 @@ async fn classifies_dwd_scope_denied_api_disabled_cross_customer_and_truncated_p
             .unwrap_err(),
         AlertCenterError::PaginationGap
     );
+}
+
+#[tokio::test]
+async fn customer_id_strips_single_leading_c_and_rejects_missing_empty_or_unstripped_alert_ids() {
+    assert_eq!(alert_center_customer_id("C046psxkn"), Some("046psxkn"));
+    assert_eq!(alert_center_customer_id("046psxkn"), Some("046psxkn"));
+    assert_eq!(alert_center_customer_id("CC01abc"), Some("C01abc"));
+    assert_eq!(alert_center_customer_id("C"), None);
+    assert_eq!(alert_center_customer_id(""), None);
+    assert_eq!(alert_center_customer_id("my_customer"), None);
+    assert_eq!(alert_center_customer_id("Cmy_customer"), None);
+
+    let key = ServiceAccountKey::from_json(&service_account_json(None)).unwrap();
+
+    // Bare "C" fails closed as Configuration before contacting the token endpoint.
+    let token_hits = Arc::new(AtomicUsize::new(0));
+    let token_hits_handler = Arc::clone(&token_hits);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let app = Router::new().route(
+        "/token",
+        post(move || {
+            let counter = Arc::clone(&token_hits_handler);
+            async move {
+                counter.fetch_add(1, Ordering::SeqCst);
+                Json(json!({ "access_token": "ya29.unused", "token_type": "Bearer" }))
+            }
+        }),
+    );
+    tokio::spawn(axum::serve(listener, app).into_future());
+    let client = AlertCenterClient::with_endpoints(
+        Url::parse(&format!("{base}/")).unwrap(),
+        Url::parse(&format!("{base}/token")).unwrap(),
+    )
+    .unwrap()
+    .with_backoff_unit(Duration::from_millis(1));
+    assert_eq!(
+        client
+            .list_alerts("C", &key, "admin@northwind.example")
+            .await
+            .unwrap_err(),
+        AlertCenterError::Configuration
+    );
+    assert_eq!(token_hits.load(Ordering::SeqCst), 0);
+
+    // Alerts with missing, empty, or unstripped C-prefixed customerId must all fail closed.
+    for (label, alert_payload) in [
+        (
+            "missing customerId",
+            json!({
+                "alertId": "alert-missing-cid",
+                "createTime": "2026-12-09T08:00:00Z",
+                "metadata": { "status": "CLOSED", "severity": "HIGH" }
+            }),
+        ),
+        (
+            "empty customerId",
+            json!({
+                "customerId": "",
+                "alertId": "alert-empty-cid",
+                "createTime": "2026-12-09T08:00:00Z",
+                "metadata": { "status": "CLOSED", "severity": "HIGH" }
+            }),
+        ),
+        (
+            "unstripped C-prefixed customerId",
+            json!({
+                "customerId": "C046psxkn",
+                "alertId": "alert-prefixed-cid",
+                "createTime": "2026-12-09T08:00:00Z",
+                "metadata": { "status": "CLOSED", "severity": "HIGH" }
+            }),
+        ),
+    ] {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let app = Router::new()
+            .route(
+                "/token",
+                post(async || {
+                    Json(json!({ "access_token": "ya29.valid", "token_type": "Bearer" }))
+                }),
+            )
+            .route(
+                "/v1beta1/alerts",
+                get(move |Query(params): Query<HashMap<String, String>>| {
+                    let payload = alert_payload.clone();
+                    async move {
+                        assert_eq!(
+                            params.get("customerId").map(String::as_str),
+                            Some("046psxkn"),
+                            "{label}"
+                        );
+                        Json(json!({ "alerts": [payload] }))
+                    }
+                }),
+            );
+        tokio::spawn(axum::serve(listener, app).into_future());
+        let client = AlertCenterClient::with_endpoints(
+            Url::parse(&format!("{base}/")).unwrap(),
+            Url::parse(&format!("{base}/token")).unwrap(),
+        )
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(1));
+        assert_eq!(
+            client
+                .list_alerts("C046psxkn", &key, "admin@northwind.example")
+                .await
+                .unwrap_err(),
+            AlertCenterError::InvalidResponse,
+            "{label}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn drop_wipe_guards_cover_jwt_assertions_token_responses_and_rejected_tokens() {
+    assert!(std::mem::needs_drop::<WipedString>());
+    assert!(std::mem::needs_drop::<WipedBytes>());
+    assert!(std::mem::needs_drop::<TokenSuccess>());
+
+    let mut raw = b"secret-token-bytes".to_vec();
+    wipe_bytes(&mut raw);
+    assert!(raw.iter().all(|byte| *byte == 0));
+
+    assert_eq!(
+        AccessToken::new(String::new()).unwrap_err(),
+        AlertCenterError::Authentication
+    );
+    assert_eq!(
+        AccessToken::new("ya29.bad token\n".to_owned()).unwrap_err(),
+        AlertCenterError::Authentication
+    );
+
+    let key = ServiceAccountKey::from_json(&service_account_json(None)).unwrap();
+    for (label, response_body) in [
+        (
+            "unexpected token_type",
+            json!({ "access_token": "ya29.secret-mac-token", "token_type": "MAC" }),
+        ),
+        (
+            "invalid token bytes",
+            json!({ "access_token": "ya29.bad\nsecret", "token_type": "Bearer" }),
+        ),
+    ] {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let app = Router::new().route(
+            "/token",
+            post(move || {
+                let body = response_body.clone();
+                async move { Json(body) }
+            }),
+        );
+        tokio::spawn(axum::serve(listener, app).into_future());
+        let client = AlertCenterClient::with_endpoints(
+            Url::parse(&format!("{base}/")).unwrap(),
+            Url::parse(&format!("{base}/token")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            client
+                .mint_token(&key, "admin@northwind.example")
+                .await
+                .unwrap_err(),
+            AlertCenterError::Authentication,
+            "{label}"
+        );
+    }
 }
