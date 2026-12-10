@@ -264,7 +264,7 @@ test("drawer and peek links navigate inside the app while API download links kee
   expect(await readWindowMarker(page)).toBe("form-drawer");
 
   // 2. Peek keeps /api/ download link as browser default while routing its in-app link.
-  await page.goto(`/trust-center?peek=${publishedDoc.id}`);
+  await page.goto(`/trust-center?document=${publishedDoc.id}`);
   const peek = page.getByRole("dialog", { name: publishedDoc.publicTitle });
   const downloadLink = peek.getByRole("link", { name: "Download public copy", exact: true });
   await expect(downloadLink).toBeVisible();
@@ -285,7 +285,7 @@ test("drawer and peek links navigate inside the app while API download links kee
   expect(await readWindowMarker(page)).toBe("published-peek");
 });
 
-test("menu links and narrow mobile navigation heading link navigate inside the app", { tag: "@narrow" }, async ({ page }) => {
+test("menu links navigate inside the app at desktop and narrow viewports", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   const emailDomains: EmailDomainsState = {
     access: operator,
@@ -335,13 +335,13 @@ test("menu links and narrow mobile navigation heading link navigate inside the a
   await expect(page.getByRole("heading", { level: 1, name: "Setup check" })).toBeVisible();
   expect(await readWindowMarker(page)).toBe("menu-link");
 
-  // Below 1024 px, the brand heading sits inside the portalled mobile nav drawer.
+  // Below 1024 px, navigation links also live inside the portalled mobile nav drawer.
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
     await page.getByRole("button", { name: "Open navigation", exact: true }).click();
     const navDrawer = page.getByRole("dialog", { name: "Navigation", exact: true });
-    const brandLink = navDrawer.getByRole("link", { name: "Open Compliance" });
-    await expect(brandLink).toBeVisible();
-    await brandLink.click();
+    const homeLink = navDrawer.getByRole("link", { name: "Home", exact: true });
+    await expect(homeLink).toBeVisible();
+    await homeLink.click();
     await expect(page).toHaveURL(/\/$/);
     expect(await readWindowMarker(page)).toBe("menu-link");
   }
