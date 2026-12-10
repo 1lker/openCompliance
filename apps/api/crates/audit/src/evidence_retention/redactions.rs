@@ -33,4 +33,3 @@ pub use types::{
 };
 
 pub(crate) use store::{resolve_check_redaction, resolve_document_redaction};
-pub(crate) use types::{ResolvedCheckRedaction, ResolvedDocumentRedaction};
