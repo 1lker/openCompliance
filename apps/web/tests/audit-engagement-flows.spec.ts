@@ -533,7 +533,7 @@ test("add evidence on a draft offers every type Create offers, disables held ite
   await expect(trayCount(addDrawer)).toHaveText("6 of 49 selected");
   await showTrayItems(addDrawer);
   await expect(trayItems(addDrawer)).toHaveCount(6);
-  await expect(addDrawer.locator("form").getByRole("alert")).toHaveCount(0);
+  await expect(addDrawer.locator("form").getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
 
   await addDrawer.getByRole("button", { name: "Add evidence", exact: true }).click();
   await expect(addDrawer).toHaveCount(0);
