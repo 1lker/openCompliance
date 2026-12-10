@@ -1804,6 +1804,7 @@ pub(crate) fn source_error_detail(
         }
     }
 }
+
 fn computer_observation(computer: &ComputerResult, observed_at: DateTime<Utc>) -> Observation {
     let label_id = computer
         .serial_number
