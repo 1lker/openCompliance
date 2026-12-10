@@ -26,12 +26,6 @@ pub const GRAPH: &str = "https://graph.microsoft.com/v1.0";
 /// Azure Resource Graph REST API version (audited IAN-387 research, 6 December 2026).
 pub const RESOURCE_GRAPH_API: &str = "2024-04-01";
 
-pub fn resource_graph_url() -> String {
-    format!(
-        "{RESOURCE_MANAGER}/providers/Microsoft.ResourceGraph/resources?api-version={RESOURCE_GRAPH_API}"
-    )
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SourceError {
     /// The identity lacks a role or permission at this scope (HTTP 403 with a documented Azure
@@ -346,11 +340,12 @@ pub struct Arm {
     arm_origin: Option<String>,
     graph_origin: Option<String>,
     backoff_unit: Duration,
+    fixed_now: Option<DateTime<Utc>>,
 }
 
 impl Arm {
     /// One lease's run deadline from now, matching the schedule's `LEASE_SECONDS` budget.
-    pub fn run_deadline() -> Instant {
+    fn run_deadline() -> Instant {
         Instant::now() + Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()))
     }
 
@@ -371,10 +366,12 @@ impl Arm {
             arm_origin: None,
             graph_origin: None,
             backoff_unit: BACKOFF_UNIT,
+            fixed_now: None,
         }
     }
 
     /// Sets the deadline that caps retries and HTTP waits on this client.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn with_deadline(self, deadline: Instant) -> Self {
         *self.deadline.lock().unwrap_or_else(PoisonError::into_inner) = deadline;
         self
@@ -399,6 +396,17 @@ impl Arm {
     pub fn with_backoff_unit(mut self, unit: Duration) -> Self {
         self.backoff_unit = unit;
         self
+    }
+
+    /// Fixes the wall-clock timestamp used to evaluate HTTP-date `Retry-After` headers in tests.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_now(mut self, now: DateTime<Utc>) -> Self {
+        self.fixed_now = Some(now);
+        self
+    }
+
+    fn now(&self) -> DateTime<Utc> {
+        self.fixed_now.unwrap_or_else(Utc::now)
     }
 
     fn arm_base(&self) -> &str {
@@ -450,7 +458,7 @@ impl Arm {
                     .headers()
                     .get(header::RETRY_AFTER)
                     .and_then(|value| value.to_str().ok())
-                    .and_then(|value| retry_after(value, Utc::now()))
+                    .and_then(|value| retry_after(value, self.now()))
                     .filter(|wait| !wait.is_zero())
                     .unwrap_or_else(|| self.backoff_unit.saturating_mul(2u32.pow(retries)));
                 drop(response);
@@ -473,7 +481,14 @@ impl Arm {
                     });
                 }
             };
-            let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            let body: Value = if bytes.iter().all(u8::is_ascii_whitespace) {
+                Value::Null
+            } else {
+                match serde_json::from_slice(&bytes) {
+                    Ok(body) => body,
+                    Err(_) => return Err(SourceError::Unavailable),
+                }
+            };
             if !status.is_success() {
                 return Err(classify_error(status, &body));
             }

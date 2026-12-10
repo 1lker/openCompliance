@@ -3,7 +3,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect } from "react";
-import { ApiError, type Overview, type WorkspaceAccess } from "../api";
+import { ApiError, type CheckStatus, type Overview, type WorkspaceAccess } from "../api";
 import { packsQuery } from "../framework-packs/queries";
 import { readinessWords } from "../framework-packs/Readiness";
 import { packKey, type PackSummary } from "../framework-packs/transport";
@@ -12,7 +12,8 @@ import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { DividerRows, InlineRow, Region, RowWithAction, Tile, TileGrid } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
-import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { views } from "../workspace-nav";
 import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
@@ -29,7 +30,7 @@ function CountText({ count, total, noun }: { count: number; total: number; noun:
   return <Text hasTabularNumbers>{`${count} of ${total} ${noun}`}</Text>;
 }
 
-type ResultCount = { result: CheckResult; count: number };
+type ResultCount = { result: CheckStatus; count: number };
 
 /** A result worth stopping for is a badge only while its count is above zero; every other result is its word. */
 function ResultLabel({ result, count }: ResultCount) {
@@ -37,19 +38,15 @@ function ResultLabel({ result, count }: ResultCount) {
   return <Text color="secondary">{resultWords[result]}</Text>;
 }
 
-const resultWords: Record<CheckResult, string> = {
+const resultWords: Record<CheckStatus, string> = {
   failed: "Failed",
   insufficient_evidence: "Insufficient evidence",
   passed: "Passed",
   not_applicable: "Not applicable",
-  not_run: "Not run",
 };
 
-/**
- * Check results as count tiles, each with the total it is part of. The checks are listed by
- * Recent checks below, which links to all of them; no list filters them by result yet.
- */
-function CheckCounts({ overview }: { overview: Overview }) {
+/** Check results as count tiles, each with the total it is part of, linking to the Evidence list filtered to that result. */
+function CheckCounts({ access, overview }: { access: WorkspaceAccess; overview: Overview }) {
   const { total, failed, insufficientEvidence, passed } = overview;
   const notApplicable = total - failed - insufficientEvidence - passed;
   const counts: ResultCount[] = [
@@ -59,12 +56,23 @@ function CheckCounts({ overview }: { overview: Overview }) {
     ...(notApplicable > 0 ? [{ result: "not_applicable" as const, count: notApplicable }] : []),
   ];
   const noun = plural(total, "check", "checks");
+  const canOpenEvidence = !isRoleRestricted(access, "evidence");
   return (
     <TileGrid maxColumns={counts.length === 3 ? 3 : 4} aria-label="Check results">
       {counts.map(({ result, count }) => (
         <Tile key={result}>
           <ResultLabel result={result} count={count} />
-          <CountText count={count} total={total} noun={noun} />
+          {canOpenEvidence ? (
+            <Link
+              href={workspaceHref("evidence", { result })}
+              hasUnderline
+              label={`${resultWords[result]}: ${count} of ${total} ${noun}`}
+            >
+              <CountText count={count} total={total} noun={noun} />
+            </Link>
+          ) : (
+            <CountText count={count} total={total} noun={noun} />
+          )}
         </Tile>
       ))}
     </TileGrid>
@@ -93,7 +101,9 @@ function NoChecks({ access }: { access: WorkspaceAccess }) {
  */
 function FrameworkCounts({ access, active, failed, loaded }: { access: WorkspaceAccess; active: PackSummary[]; failed: boolean; loaded: boolean }) {
   if (!loaded) {
-    return failed ? <Text color="secondary">Framework counts not available</Text> : null;
+    return failed
+      ? <Text color="secondary">Framework counts not available</Text>
+      : <RegionSkeleton label="Loading active frameworks" rows={1} />;
   }
   if (active.length === 0) {
     if (isRoleRestricted(access, "frameworks")) return null;
@@ -181,8 +191,8 @@ export default function HomeCounts({ access, overview, onAccessChange }: {
         failed && loaded && loadedAt && <LoadedAt label="Framework counts loaded" value={loadedAt} />,
       ])}
     >
-      {overview && hasChecks ? <CheckCounts overview={overview} /> : <NoChecks access={access} />}
-      {reachesSection(access, "frameworkCounts") && !withdrawn
+      {overview && hasChecks ? <CheckCounts access={access} overview={overview} /> : <NoChecks access={access} />}
+      {access.workspaceId !== "demo" && reachesSection(access, "frameworkCounts") && !withdrawn
         && <FrameworkCounts access={access} active={active} failed={failed} loaded={loaded} />}
     </Region>
   );

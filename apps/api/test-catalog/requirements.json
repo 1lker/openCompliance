@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "version": 1,
-  "note": "Each shipped test supports only the framework requirements listed for it here. Every list was reviewed from the requirements its connector research names (the research file and test are given): a requirement is kept only where a pass or fail of the test is itself evidence of what the requirement asks, and the review note says what the check evidences. A test never supports a requirement through a control that maps to it. Because connector research inherited GDPR ART-32 unevenly from starter controls, ART-32 is assigned directly by one rule across all checks of the same kind: a test carries ART-32 when its check directly evidences encryption of data at rest or in transit (including protection, backups, or deletion recovery of data or encryption keys), multi-factor authentication on accounts accessing systems or workspaces, blocking public, anonymous, or unauthenticated access to data stores, data copies, images, keys, message channels, private documents, private repositories, or service endpoints, blocking or remediating credential leakage in repositories, security audit logging of account or management activity, active threat or unintended external-access detection, or continuous evaluation of deployed security measures against a standard. Tests of generic network-perimeter firewall rules or default VPCs, IAM role hygiene, admin counts, password or key-rotation rules, configuration-state inventories, software change management, development-time code or dependency scanning and alert SLAs, email sender-authentication DNS records without transport encryption, or alert-contact metadata alone do not carry ART-32. The research names no requirement of KVKK, the Bilgi ve İletişim Güvenliği Rehberi or the Essential Eight: the guide and Essential Eight codes were read from each requirement's own text by the same direct-evidence rule, and KVKK MADDE-12-1 follows ART-32 except where a test evidences only regular evaluation of security measures against a standard under GDPR Article 32(1)(d) (aws-securityhub-enabled and supabase-security-advisor-no-critical-findings), which KVKK Article 12(1) does not include (KVKK places internal compliance audits in Article 12(3), MADDE-12-3). The six EU and UK packs (NIS2, DORA, EU AI Act, Cyber Resilience Act, UK GDPR and UK Cyber Essentials) follow one explicit direct-evidence rule each, read from each requirement's official text: (1) UK GDPR ART-32 mirrors EU GDPR ART-32 across every shipped test (including aws-securityhub-enabled and supabase-security-advisor-no-critical-findings under UK GDPR Article 32(1)(d)); no other UK GDPR article is mapped. (2) NIS2 (Directive (EU) 2022/2555 and Implementing Regulation (EU) 2024/2690) maps only where a check directly evidences an operational clause: multi-factor authentication checks carry ART-21(2)(j) and CIR-11.7.1; independent production-change approval checks carry CIR-1.2.5; cloud audit logging, application-control event logging and continuous threat monitoring carry CIR-3.2.1 (and automated threat monitoring carries CIR-3.2.2); backup plans, vault access controls, immutability locks and separated or resilient backup storage carry CIR-4.2.2, and periodic restore testing carries CIR-4.2.6; development-time code scanning carries CIR-6.2.2; configuration monitoring/evaluation and legacy-component and browser hardening carry CIR-6.3.1; production-branch change controls carry CIR-6.4.1; network-boundary/database exposure restrictions and SPF/DKIM/DMARC email-authentication standards carry CIR-6.7.2; application allow-listing policies carry CIR-6.9.2; vulnerability scanning and SLA remediation carry CIR-6.10.1; data-at-rest/in-transit encryption and key protection/recovery carry CIR-9.2; access-rights restriction, least-privilege, backup vault and backup-role access controls, external-access review and leaver revocation carry CIR-11.2.2; privileged and admin account controls carry CIR-11.3.2; leaver account deactivation carries CIR-11.5.4 (not CIR-12.5 custodial asset return); credential strength, key rotation and secret-leakage controls carry CIR-11.6.2; and resource inventory with change recording carries CIR-12.4.1. (3) DORA (Regulation (EU) 2022/2554 and Delegated Regulation (EU) 2024/1774) maps directly to Level 1 ICT asset/configuration inventories (DORA-ART-8(4)-(6)), anomalous-activity detection (DORA-ART-10), and backup plans, access/immutability/resilience protection and restore testing (DORA-ART-12(1)-(3), excluding encryption-only recovery-point checks); Title II standard technical articles (RTS-1774-ART-6 data encryption at rest/in transit; ART-7 cryptographic key protection/recovery; ART-10 automated vulnerability scanning and remediation SLA monitoring; ART-11 configuration-baseline verification, Windows legacy-component and managed browser hardening, authorised-software allow-listing, endpoint encryption and system/repository data-leakage prevention; ART-12 cloud, Windows security and application-control event logging; ART-13 network-boundary and database-endpoint security; ART-14 TLS and email transmission authenticity; ART-16 source-code static testing only, not repository read visibility; ART-17 production-branch change management; ART-20 leaver identity lifecycle deactivation; ART-21 access control, least privilege, backup vault IAM, password policy, leaver revocation and strong/MFA authentication, excluding periodic key rotation; ART-23 anomalous-activity detection); and their Title III simplified counterparts (RTS-1774-ART-33 mirroring ART-21; ART-34 mirroring ART-10, ART-12 and ART-23 plus supported vendor OS, browser/extension and cloud-runtime lifecycle checks under Article 34(e); ART-35 mirroring Title II's data, system, key and network articles ART-6, ART-7, ART-11, ART-13 and ART-14; ART-38 mirroring ART-17), excluding umbrella DORA-ART-9, resilience-testing programmes (DORA-ART-24, ART-25) and HR policy (RTS-1774-ART-19). (4) UK Cyber Essentials v3.3 maps strictly to its six directly tested technical requirements: removing unnecessary legacy Windows components carries CE-2.3; blocking anonymous or unauthenticated public access to cloud stores, message channels, repositories and service endpoints carries CE-2.5 (excluding cross-account AWS sharing on snapshots, AMIs and SSM documents); verifying supported vendor OS, browser, extension and cloud runtime versions carries CE-3.2 (not CE-3.1 licensing, and not CE-3.4 14-day patching because internal-server vulnerability checks allow 30 days for non-critical high-severity flaws); disabling leavers' user accounts carries CE-4.3; cloud/SaaS/IdP MFA checks carry CE-4.4; and server application allow-listing carries CE-5.3; boundary-firewall default-deny/device rules (CE-1), password quality (CE-4.8, because aws-iam-password-policy passes at length 8 without a common-password deny list), endpoint anti-malware (CE-5.1, CE-5.2) and Cyber Essentials Plus assessor verification procedures (CEP-PRE, CEP-TC1 to CEP-TC5) carry no shipped test. (5) EU AI Act (Regulation (EU) 2024/1689) carries zero shipped tests: every obligation governs an AI system, a general-purpose AI model, its datasets, an AI quality management system or an AI regulatory sandbox, none of which the shipped operational cloud, identity, collaboration, endpoint, DNS or repository checks identify or verify. (6) Cyber Resilience Act (Regulation (EU) 2024/2847) carries zero shipped tests: every obligation governs manufactured products with digital elements placed on the Union market, their built-in Annex I Part I properties, SBOMs and post-market security updates, which general operational IT/cloud and repository checks do not verify.",
+  "note": "Each shipped test supports only the framework requirements listed for it here. Every list was reviewed from the requirements its connector research names (the research file and test are given): a requirement is kept only where a pass or fail of the test is itself evidence of what the requirement asks, and the review note says what the check evidences. A test never supports a requirement through a control that maps to it. Because connector research inherited GDPR ART-32 unevenly from starter controls, ART-32 is assigned directly by one rule across all checks of the same kind: a test carries ART-32 when its check directly evidences encryption of data at rest or in transit (including protection, backups, or deletion recovery of data or encryption keys), multi-factor authentication on accounts accessing systems or workspaces, blocking public, anonymous, or unauthenticated access to data stores, data copies, images, keys, message channels, private documents, private repositories, or service endpoints, blocking or remediating credential leakage in repositories, security audit logging of account or management activity, active threat or unintended external-access detection, or continuous evaluation of deployed security measures against a standard. Tests of generic network-perimeter firewall rules or default VPCs, IAM role hygiene, admin counts, password or key-rotation rules, configuration-state inventories, software change management, development-time code or dependency scanning and alert SLAs, email sender-authentication DNS records without transport encryption, or alert-contact metadata alone do not carry ART-32. The research names no requirement of KVKK, the Bilgi ve İletişim Güvenliği Rehberi or the Essential Eight: the guide and Essential Eight codes were read from each requirement's own text by the same direct-evidence rule, and KVKK MADDE-12-1 follows ART-32 except where a test evidences only regular evaluation of security measures against a standard under GDPR Article 32(1)(d) (aws-securityhub-enabled, microsoft-entra-id-m365-secure-score-controls and supabase-security-advisor-no-critical-findings), which KVKK Article 12(1) does not include (KVKK places internal compliance audits in Article 12(3), MADDE-12-3). The six EU and UK packs (NIS2, DORA, EU AI Act, Cyber Resilience Act, UK GDPR and UK Cyber Essentials) follow one explicit direct-evidence rule each, read from each requirement's official text: (1) UK GDPR ART-32 mirrors EU GDPR ART-32 across every shipped test (including aws-securityhub-enabled, microsoft-entra-id-m365-secure-score-controls and supabase-security-advisor-no-critical-findings under UK GDPR Article 32(1)(d)); no other UK GDPR article is mapped. (2) NIS2 (Directive (EU) 2022/2555 and Implementing Regulation (EU) 2024/2690) maps only where a check directly evidences an operational clause: workforce security awareness training completion carries ART-21(2)(g); multi-factor authentication checks carry ART-21(2)(j) and CIR-11.7.1; independent production-change approval checks carry CIR-1.2.5; cloud audit logging, application-control event logging and continuous threat monitoring carry CIR-3.2.1 (and automated threat monitoring carries CIR-3.2.2); backup plans, vault access controls, immutability locks and separated or resilient backup storage carry CIR-4.2.2, and periodic restore testing carries CIR-4.2.6; development-time code scanning carries CIR-6.2.2; configuration monitoring/evaluation and legacy-component and browser hardening carry CIR-6.3.1; production-branch change controls carry CIR-6.4.1; network-boundary/database exposure restrictions and SPF/DKIM/DMARC email-authentication standards carry CIR-6.7.2; application allow-listing policies carry CIR-6.9.2; vulnerability scanning and SLA remediation carry CIR-6.10.1; data-at-rest/in-transit encryption and key protection/recovery carry CIR-9.2; access-rights restriction, least-privilege, backup vault and backup-role access controls, external-access review and leaver revocation carry CIR-11.2.2; privileged and admin account controls carry CIR-11.3.2; leaver account deactivation carries CIR-11.5.4 (not CIR-12.5 custodial asset return); credential strength, key rotation and secret-leakage controls carry CIR-11.6.2; and resource inventory with change recording carries CIR-12.4.1. (3) DORA (Regulation (EU) 2022/2554 and Delegated Regulation (EU) 2024/1774) maps directly to Level 1 ICT asset/configuration inventories (DORA-ART-8(4)-(6)), anomalous-activity detection (DORA-ART-10), and backup plans, access/immutability/resilience protection and restore testing (DORA-ART-12(1)-(3), excluding encryption-only recovery-point checks); Title II standard technical articles (RTS-1774-ART-6 data encryption at rest/in transit; ART-7 cryptographic key protection/recovery; ART-10 automated vulnerability scanning and remediation SLA monitoring; ART-11 configuration-baseline verification, Windows legacy-component and managed browser hardening, authorised-software allow-listing, endpoint encryption and system/repository data-leakage prevention; ART-12 cloud, Windows security and application-control event logging; ART-13 network-boundary and database-endpoint security; ART-14 TLS and email transmission authenticity; ART-16 source-code static testing only, not repository read visibility; ART-17 production-branch change management; ART-20 leaver identity lifecycle deactivation; ART-21 access control, least privilege, backup vault IAM, password policy, leaver revocation and strong/MFA authentication, excluding periodic key rotation; ART-23 anomalous-activity detection); and their Title III simplified counterparts (RTS-1774-ART-33 mirroring ART-21; ART-34 mirroring ART-10, ART-12 and ART-23 plus supported vendor OS, browser/extension and cloud-runtime lifecycle checks under Article 34(e); ART-35 mirroring Title II's data, system, key and network articles ART-6, ART-7, ART-11, ART-13 and ART-14; ART-38 mirroring ART-17), excluding umbrella DORA-ART-9, resilience-testing programmes (DORA-ART-24, ART-25) and HR policy (RTS-1774-ART-19). (4) UK Cyber Essentials v3.3 maps strictly to its six directly tested technical requirements: removing unnecessary legacy Windows components carries CE-2.3; blocking anonymous or unauthenticated public access to cloud stores, message channels, repositories and service endpoints carries CE-2.5 (excluding cross-account AWS sharing on snapshots, AMIs and SSM documents); verifying supported vendor OS, browser, extension and cloud runtime versions carries CE-3.2 (not CE-3.1 licensing, and not CE-3.4 14-day patching because internal-server vulnerability checks allow 30 days for non-critical high-severity flaws); disabling leavers' user accounts carries CE-4.3; cloud/SaaS/IdP MFA checks carry CE-4.4; and server application allow-listing carries CE-5.3; boundary-firewall default-deny/device rules (CE-1), password quality (CE-4.8, because aws-iam-password-policy passes at length 8 without a common-password deny list), endpoint anti-malware (CE-5.1, CE-5.2) and Cyber Essentials Plus assessor verification procedures (CEP-PRE, CEP-TC1 to CEP-TC5) carry no shipped test. (5) EU AI Act (Regulation (EU) 2024/1689) carries zero shipped tests: every obligation governs an AI system, a general-purpose AI model, its datasets, an AI quality management system or an AI regulatory sandbox, none of which the shipped operational cloud, identity, collaboration, endpoint, DNS or repository checks identify or verify. (6) Cyber Resilience Act (Regulation (EU) 2024/2847) carries zero shipped tests: every obligation governs manufactured products with digital elements placed on the Union market, their built-in Annex I Part I properties, SBOMs and post-market security updates, which general operational IT/cloud and repository checks do not verify. For the ten US packs, direct mappings are added only after test-by-test review against each requirement's text (currently knowbe4-training-completion across NIST CSF PR.AT-01, NIST SP 800-53 AT-2, NIST SP 800-171 03.02.01, CMMC AT.L2-3.2.1 and HIPAA Security Rule 164.308(a)(5)(i)).",
   "rules": [
     {
       "rule": "ado-advsec-critical-high-within-sla",
@@ -13634,7 +13634,7 @@
         "file": "tests-knowbe4.json",
         "test": "knowbe4-training-completion"
       },
-      "review": "Evidences that every active person on the workspace's HR roster (excluding approved work emails and new hires within onboarding grace) has a Completed or Passed KnowBe4 security awareness training enrolment within the configured window and no Past Due enrolment. Directly supports personnel security awareness competence and training delivery (CC1.4, A.6.3, 3.5.2.1) while omitting broader communication, support, or learning-and-evolving clauses (CC2.2, 7, DORA-ART-13), DPO-specific duties (ART-39), management-only ICT risk training (DORA-ART-5(4)), special-category-data and topic-specific staff training measures (KK-2018-10-2), and US-pack direct mappings deferred to the dedicated US-pack follow-up.",
+      "review": "Evidences that every active person on the workspace's HR roster (excluding approved work emails and new hires within onboarding grace) has an identifiable, dated Completed or Passed KnowBe4 security awareness training enrolment within the configured window and no Past Due enrolment. Directly supports personnel security awareness training delivery and completion monitoring across SOC 2 (CC1.4), ISO 27001 (A.6.3), the Turkish guide (3.5.2.1), NIS2 cybersecurity training (ART-21(2)(g)), NIST CSF (PR.AT-01), NIST SP 800-53 (AT-2), NIST SP 800-171 (03.02.01), CMMC (AT.L2-3.2.1), and HIPAA Security Rule (164.308(a)(5)(i)). Omits NIST SP 800-53 AT-4 (Training Records) because the collector passes exclude_archived_users=true and checks active-user completion recency rather than individual record-retention duration (AT-4(b)) or role-based and privacy training records (AT-4(a)), broader communication, support, or learning-and-evolving clauses (CC2.2, 7, DORA-ART-13), DPO duties (ART-39), management-only, role-based, or topic-specific training requirements (ART-20(2), CIR-3.3.2, CIR-8.1, CIR-8.2, DORA-ART-5(4), KK-2018-10-2, PR.AT-02, AT-2(1)-AT-2(6), AT-3, 03.02.02, AT.L2-3.2.2, AT.L2-3.2.3, AT.L3-3.2.1e, 164.308(a)(5)(ii)(A)-(D)), training program review (KSI-CED-RAT), and risk-assessment-updated or privacy-specific mandates (500.14(a)(3), 314.4(e)(1), CCR-7100).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -13655,6 +13655,48 @@
           "edition": "1.1-2026-03",
           "requirements": [
             "3.5.2.1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(g)"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.AT-01"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "AT-2"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.02.01"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "AT.L2-3.2.1"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(5)(i)"
           ]
         }
       ]
@@ -13930,7 +13972,7 @@
         "file": "tests-microsoft-entra-id.json",
         "test": "microsoft-entra-id-m365-audit-log-activity"
       },
-      "review": "Evidences recent Microsoft Purview Unified Audit Log records across required Microsoft 365 workloads via Microsoft Graph GET /v1.0/security/auditLog/queries and .../records (under the app registration's authentication context). Directly evidences ISO/IEC 27001 logging (A.8.15) and DORA ICT logging and simplified logging obligations (RTS-1774-ART-12, RTS-1774-ART-34).",
+      "review": "Evidences recent Microsoft Purview Unified Audit Log records across required Microsoft 365 workloads via Microsoft Graph GET /v1.0/security/auditLog/queries and .../records (under the app registration's authentication context). Directly evidences ISO/IEC 27001 logging (A.8.15), EU and UK GDPR Article 32, KVKK MADDE-12-1, NIS2 system activity monitoring and logging (CIR-3.2.1), and DORA ICT logging and simplified logging obligations (RTS-1774-ART-12, RTS-1774-ART-34).",
       "mappings": [
         {
           "framework": "iso-iec-27001",
@@ -13940,11 +13982,39 @@
           ]
         },
         {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-3.2.1"
+          ]
+        },
+        {
           "framework": "eu-dora",
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
             "RTS-1774-ART-12",
             "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
@@ -14059,7 +14129,7 @@
         "file": "tests-microsoft-entra-id.json",
         "test": "microsoft-entra-id-m365-secure-score-controls"
       },
-      "review": "Evidences that required Microsoft Secure Score controls earn full points in a recent Microsoft Secure Score daily posture snapshot via GET /v1.0/security/secureScores?$top=1 and GET /v1.0/security/secureScoreControlProfiles. Directly evidences SOC 2 configuration monitoring (CC7.1), ISO/IEC 27001 configuration management (A.8.9), and NIS2 configuration monitoring (CIR-6.3.1).",
+      "review": "Evidences that required Microsoft Secure Score controls earn full points in a recent Microsoft Secure Score daily posture snapshot via GET /v1.0/security/secureScores?$top=1 and GET /v1.0/security/secureScoreControlProfiles. Directly evidences SOC 2 configuration monitoring (CC7.1), ISO/IEC 27001 configuration management (A.8.9), EU GDPR Article 32(1)(d), UK GDPR Article 32(1)(d), and NIS2 configuration monitoring (CIR-6.3.1); like aws-securityhub-enabled and supabase-security-advisor-no-critical-findings, it evaluates daily posture telemetry rather than proving a specific unlawful-access safeguard and does not carry KVKK MADDE-12-1 or NIS2 CIR-3.2.1.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -14076,10 +14146,24 @@
           ]
         },
         {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
           "framework": "eu-nis2",
           "edition": "2022-2555-2024-2690",
           "requirements": [
             "CIR-6.3.1"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
@@ -14090,7 +14174,7 @@
         "file": "tests-microsoft-entra-id.json",
         "test": "microsoft-entra-id-m365-security-alerts-triage"
       },
-      "review": "Evidences that active Microsoft 365 and Defender XDR security alerts in configured severities are resolved within the workspace's configured maximum open age via Microsoft Graph GET /v1.0/security/alerts_v2. Directly evidences SOC 2 evaluation and resolution of raised security events within SLA (CC7.3); does not verify whether anomaly detection sensors or monitoring rules are active.",
+      "review": "Evidences that active Microsoft 365 and Defender XDR security alerts in configured severities are resolved within the workspace's configured maximum open age via Microsoft Graph GET /v1.0/security/alerts_v2. Directly evidences SOC 2 evaluation and resolution of raised security events within SLA (CC7.3); because it passes when no alerts are open and does not verify whether anomaly detection sensors, monitoring rules, or audit logging are active, it does not carry EU or UK GDPR ART-32, KVKK MADDE-12-1, or NIS2 CIR-3.2.1.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -14107,7 +14191,7 @@
         "file": "tests-microsoft-entra-id.json",
         "test": "microsoft-entra-id-m365-sharepoint-external-sharing"
       },
-      "review": "Evidences tenant-wide SharePoint and OneDrive external sharing restrictions, sharing domain allow-list or block-list enforcement, and legacy authentication protocol settings via Microsoft Graph GET /v1.0/admin/sharepoint/settings. Directly evidences SOC 2 logical access and transmission controls (CC6.1, CC6.7), ISO/IEC 27001 information access restriction and data leakage prevention (A.8.3, A.8.12), NIS2 access rights control (CIR-11.2.2), and DORA data/system security and access controls (RTS-1774-ART-11, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-35).",
+      "review": "Evidences tenant-wide SharePoint and OneDrive external sharing restrictions, sharing domain allow-list or block-list enforcement, and legacy authentication protocol settings via Microsoft Graph GET /v1.0/admin/sharepoint/settings. Directly evidences SOC 2 logical access and transmission controls (CC6.1, CC6.7), ISO/IEC 27001 information access restriction and data leakage prevention (A.8.3, A.8.12), EU and UK GDPR Article 32, KVKK MADDE-12-1, NIS2 access rights control (CIR-11.2.2), and DORA data/system security and access controls (RTS-1774-ART-11, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-35).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -14126,6 +14210,20 @@
           ]
         },
         {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
           "framework": "eu-nis2",
           "edition": "2022-2555-2024-2690",
           "requirements": [
@@ -14140,6 +14238,13 @@
             "RTS-1774-ART-21",
             "RTS-1774-ART-33",
             "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
