@@ -105,8 +105,8 @@ fn text_redaction_does_not_rescan_emitted_redacted_placeholders() {
 #[test]
 fn text_redaction_with_nested_placeholder_substrings_stays_linear() {
     let terms: Vec<String> = [
-        "x", "redacted", "redact", "acted", "red", "act", "ted", "ed", "re", "da", "ct", "te", "ac",
-        "e", "d", "r", "a", "c", "t", "[", "]",
+        "x", "redacted", "redact", "acted", "red", "act", "ted", "ed", "re", "da", "ct", "te",
+        "ac", "e", "d", "r", "a", "c", "t", "[", "]",
     ]
     .into_iter()
     .map(str::to_owned)
