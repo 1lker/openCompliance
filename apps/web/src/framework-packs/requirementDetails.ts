@@ -56,6 +56,12 @@ const TOKEN_LABELS: Record<string, string> = {
   tlpt_advanced: "TLPT advanced",
   tlpt_subject_entity: "TLPT subject entity",
   ctpp_oversight: "CTPP oversight",
+  cdn_providers: "CDN providers",
+  dns_service_providers: "DNS service providers",
+  msp_mssp: "MSP and MSSP",
+  relevant_digital_entities_non_eu: "Relevant digital entities (non-EU)",
+  tld_and_domain_registration: "TLD and domain registration",
+  tld_name_registries: "TLD name registries",
 };
 
 function detailsRecord(requirement: Pick<Requirement, "details">): Record<string, unknown> {
@@ -163,9 +169,32 @@ export function requirementRoleTokens(requirement: Pick<Requirement, "details">)
   return facetTokens(requirementRole(requirement));
 }
 
+function cleanControlDate(value: unknown): string | null {
+  return isControlDate(value) ? value : null;
+}
+
+export function requirementEntityScope(requirement: Pick<Requirement, "details">): string | null {
+  return cleanString(detailsRecord(requirement).entityScope);
+}
+
 export function requirementAppliesFrom(requirement: Pick<Requirement, "details">): string | null {
-  const raw = detailsRecord(requirement).appliesFrom;
-  return isControlDate(raw) ? raw : null;
+  return cleanControlDate(detailsRecord(requirement).appliesFrom);
+}
+
+export function requirementAppliesFromAnnexI(requirement: Pick<Requirement, "details">): string | null {
+  return cleanControlDate(detailsRecord(requirement).appliesFromAnnexI);
+}
+
+export function requirementEffectiveMandatoryFrom(requirement: Pick<Requirement, "details">): string | null {
+  return cleanControlDate(detailsRecord(requirement).effectiveMandatoryFrom);
+}
+
+export function requirementAmendedBy(requirement: Pick<Requirement, "details">): string | null {
+  return cleanString(detailsRecord(requirement).amendedBy);
+}
+
+export function requirementAmendedFrom(requirement: Pick<Requirement, "details">): string | null {
+  return cleanControlDate(detailsRecord(requirement).amendedFrom);
 }
 
 function compareNatural(a: string, b: string): number {
