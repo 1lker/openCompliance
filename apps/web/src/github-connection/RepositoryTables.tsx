@@ -45,7 +45,7 @@ function DecisionCell({ repository }: { repository: Repository }) {
         <Text type="supporting">
           By <bdi>{personInSentence(decidedBy)}</bdi>{decidedAt && <>, <DateText value={decidedAt} /></>}
         </Text>
-      ) : decidedAtUpgrade && <Text type="supporting">Selected when this deployment upgraded</Text>}
+      ) : decidedAtUpgrade && <Text type="supporting">Selected when this server upgraded</Text>}
     </TightStack>
   );
 }

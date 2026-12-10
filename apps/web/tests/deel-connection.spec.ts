@@ -294,6 +294,7 @@ test("shows the unconfigured state with scopes from the API and no token inputs"
   for (const scope of ["people:read", "worker:read", "contracts:read", "screenings:read"]) {
     await expect(accessRegion).toContainText(scope);
   }
+  expect(await accessRegion.innerText()).not.toMatch(/OPEN_COMPLIANCE_|\bHTTP\s+[45]\d\d\b/i);
   await expect(page.getByRole("textbox")).toHaveCount(0);
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Run|Enable schedule/i })).toHaveCount(0);
