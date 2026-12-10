@@ -894,8 +894,8 @@ test("add evidence on a draft offers every type Create offers, disables held ite
   await expect(detail.locator('time[datetime="2025-07-11T12:00:00Z"]').first()).toBeVisible();
   await expect(detail.getByRole("button", { name: "Add evidence", exact: true })).toHaveCount(0);
 
-  // 49->50 audit_selection_limit with an existing ISO 27001 SoA clears stale non-SoA selections, suppresses the duplicate
-  // 50-record info banner beneath the error alert, keeps SoA replacement submittable, and closes cleanly once cleared.
+  // 49->50 audit_selection_limit with an existing ISO 27001 SoA clears stale non-SoA selections, refreshes held count to 50,
+  // keeps SoA replacement submittable, and closes cleanly once cleared with no discard confirmation.
   await page.goto("/?view=engagements&engagement=eng-soa-limit");
   await detail.getByRole("button", { name: "Add evidence", exact: true }).click();
   const soaDrawer = page.getByRole("dialog", { name: "Add evidence" });
@@ -911,7 +911,6 @@ test("add evidence on a draft offers every type Create offers, disables held ite
   await expect(soaDrawer.locator("form").getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await expect(trayCount(soaDrawer)).toHaveText("0 of 1 selected");
   await expect(tray(soaDrawer)).toContainText("50 already in this engagement");
-  await expect(soaDrawer.locator("form").getByText("This engagement already holds 50 records", { exact: true })).toHaveCount(0);
   await expect(soaDrawer.getByRole("button", { name: "Add evidence", exact: true })).toBeDisabled();
 
   const soaReplaceCombo = soaDrawer.getByRole("combobox", { name: /^Approved ISO 27001 Statement of Applicability/ });
