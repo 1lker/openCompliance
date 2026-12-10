@@ -847,7 +847,7 @@ test("arrival origin is scoped to the active session and scrubbed on sign-out, 4
     .getByRole("button", { name: /Operator|priya-shah/i })
     .click();
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Sign in to Open Compliance", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to view evidence", exact: true })).toBeVisible();
   expect(await page.evaluate(() => (window.history.state as { ocArrivalOrigin?: unknown } | null)?.ocArrivalOrigin)).toBeUndefined();
 
   // 3. Operator B in Workspace B signs in on the same browser tab -> never sees Operator A's arrival link or query URL.

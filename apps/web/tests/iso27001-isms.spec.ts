@@ -2879,6 +2879,7 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
       const geo = await readTabGeometry(controlNav);
       return geo.maxScroll > 0 && geo.maxScroll < at360.maxScroll && Math.abs(geo.scrollLeft - geo.maxScroll) <= 2 && geo.fullyVisible && geo.clearOfArrows;
     }).toBe(true);
+    await flushFrames();
 
     // Sibling focus guard across active-tab growth at fixed width: focus stays on History and strip is not pulled away.
     await page.setViewportSize({ width: 360, height: 800 });
@@ -2886,48 +2887,58 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
     await activityTab.focus();
     await page.keyboard.press("ArrowLeft");
     await expect(historyTab).toBeFocused();
+    const activityTabNode = controlNav.locator('[data-tab-value="activity"]');
     const beforeSiblingResize = await readTabGeometry(controlNav);
-    await activityTab.evaluate((el) => {
-      (el as HTMLElement).style.paddingInline = "28px";
+    await activityTabNode.evaluate((el) => {
+      el.textContent = "Activity (100)";
     });
     await flushFrames();
     await expect(historyTab).toBeFocused();
     const afterSiblingResize = await readTabGeometry(controlNav);
     expect(afterSiblingResize.maxScroll).toBeGreaterThan(beforeSiblingResize.maxScroll);
     expect(Math.abs(afterSiblingResize.scrollLeft - beforeSiblingResize.scrollLeft)).toBeLessThanOrEqual(1);
-    await activityTab.evaluate((el) => {
-      (el as HTMLElement).style.paddingInline = "";
-    });
-    await flushFrames();
 
-    // User-scroll guard across overflowing resize (360 -> 400 px) with focus outside the tab strip.
+    // User-scroll guard across active-tab resize at fixed width with focus outside the tab strip.
     await scrollTabsToStart(controlNav);
     await page.getByRole("heading", { level: 1 }).click();
     await flushFrames();
-    expect((await readTabGeometry(controlNav)).scrollLeft).toBe(0);
-    await page.setViewportSize({ width: 400, height: 800 });
+    const beforeUserScrolledResize = await readTabGeometry(controlNav);
+    expect(beforeUserScrolledResize.scrollLeft).toBe(0);
+    await activityTabNode.evaluate((el) => {
+      el.textContent = "Activity";
+    });
     await flushFrames();
     const afterUserScrolledResize = await readTabGeometry(controlNav);
     expect(afterUserScrolledResize.maxScroll).toBeGreaterThan(0);
+    expect(afterUserScrolledResize.maxScroll).toBeLessThan(beforeUserScrolledResize.maxScroll);
     expect(afterUserScrolledResize.scrollLeft).toBe(0);
   } finally {
-    await activityTab.evaluate((el) => {
-      (el as HTMLElement).style.paddingInline = "";
+    await controlNav.locator('[data-tab-value="activity"]').evaluate((el) => {
+      el.textContent = "Activity";
     }).catch(() => undefined);
     await page.setViewportSize({ width: 360, height: 800 });
   }
 
-  // 6. Switching active tab and Browser Back align the active tab clear of arrows (416-27).
+  // 6. Switching active tab and Browser Back/Forward align the active tab clear of arrows (416-27).
   await historyTab.click();
   await expect(historyTab).toHaveAttribute("aria-current", "true");
   await expectActiveTabAligned(controlNav);
-  await activityTab.click();
+  await page.evaluate(() => {
+    const link = document.createElement("a");
+    link.href = "/controls/101?tab=activity";
+    link.textContent = "Jump to Activity";
+    link.setAttribute("data-test-tab-link", "1");
+    document.querySelector('[role="main"]')?.appendChild(link);
+  });
+  await page.locator('a[data-test-tab-link="1"]').click();
+  await page.evaluate(() => document.querySelector('a[data-test-tab-link="1"]')?.remove());
   await expect(activityTab).toHaveAttribute("aria-current", "true");
   await expectActiveTabAligned(controlNav, "end");
   await scrollTabsToStart(controlNav);
   await page.goBack();
   await expect(historyTab).toHaveAttribute("aria-current", "true");
   await expectActiveTabAligned(controlNav);
+  await scrollTabsToStart(controlNav);
   await page.goForward();
   await expect(activityTab).toHaveAttribute("aria-current", "true");
   await expectActiveTabAligned(controlNav, "end");

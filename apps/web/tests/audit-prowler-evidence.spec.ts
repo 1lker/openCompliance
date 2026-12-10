@@ -7,6 +7,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
+import { chooseSectionPicker } from "./support/sectionPicker";
 import { chooseAuditType } from "./support/engagementAssurance";
 import { truncateMiddle } from "../src/ui/truncate";
 import {
@@ -1204,6 +1205,14 @@ test("operator browses and pins full-scan Prowler findings by control and by imp
     { kind: "check", checkId: prowlerCheckId1, evidenceRevisionDigest: digestA },
     { kind: "check", checkId: prowlerCheckId2, evidenceRevisionDigest: digestB },
   ]);
+
+  if ((page.viewportSize()?.width ?? 1440) >= 1024) {
+    await page.getByRole("navigation", { name: "Audit engagement sections", exact: true })
+      .getByRole("link", { name: "Selected evidence", exact: true })
+      .click();
+  } else {
+    await chooseSectionPicker(page, "Audit engagement sections", "Selected evidence");
+  }
 
   const pinned = page.getByRole("region", { name: "Pinned Prowler scanner results (2)", exact: true });
   await expect(pinned).toBeVisible();

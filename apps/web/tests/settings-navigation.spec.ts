@@ -190,7 +190,7 @@ test("Workspace identity shows a single-line skeleton while authentication loads
   await expect(identity.getByText("Configured on server", { exact: true })).toHaveCount(0);
 
   phase = "ok";
-  await errorAlert.getByRole("button", { name: "Retry", exact: true }).click();
+  await identity.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(errorAlert).toHaveCount(0);
   await expect(identity.getByText("OpenID Connect (OIDC)", { exact: true })).toBeVisible();
   expect(retryReads).toBeGreaterThanOrEqual(1);

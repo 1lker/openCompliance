@@ -437,6 +437,7 @@ test("an exception owner who did not propose it approves only as a marked approv
 test("Decide on an exception waiting in My Work opens the live check, where the approver records the decision", async ({ page }) => {
   await page.route("**/api/**", (request) => request.fulfill({ status: 404, json: { error: "not_found" } }));
   await mockWorkspace(page, () => approver);
+  await page.route(`**/api/checks/${check.id}`, (request) => request.fulfill({ json: { access: approver, check } }));
   await page.route("**/api/authentication", (request) => request.fulfill({ json: { oidc: false } }));
   await page.route("**/api/overview", (request) => request.fulfill({ json: {
     access: approver, total: 1, passed: 0, failed: 1, insufficientEvidence: 0, tenantCount: 0, repositoryCount: 1,
