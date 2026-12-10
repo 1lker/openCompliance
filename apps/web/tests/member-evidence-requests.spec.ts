@@ -250,12 +250,12 @@ test("an operator reads each due date change beside the reassignments, with its 
   await expect(entries.nth(0)).toContainText("The audit moved.");
   await expect(entries.nth(0).locator('time[datetime="2026-12-10"]')).toHaveCount(1);
   await expect(entries.nth(0).locator('time[datetime="2026-12-17"]')).toHaveCount(1);
-  await expect(entries.nth(0).getByText(priya.displayName)).toContainText("3 Dec 2026, 09:00 UTC");
+  await expect(entries.nth(0).locator(".oc-person").filter({ hasText: priya.displayName })).toContainText("3 Dec 2026, 09:00 UTC");
   await expect(entries.nth(1)).toContainText("Daniel owns the access review now.");
   await expect(entries.nth(2)).toContainText("Fieldwork starts later.");
   await expect(entries.nth(2).locator('time[datetime="2026-12-17"]')).toHaveCount(1);
   await expect(entries.nth(2).locator('time[datetime="2026-12-24"]')).toHaveCount(1);
-  await expect(entries.nth(2).getByText(daniel.displayName)).toContainText("5 Dec 2026, 09:00 UTC");
+  await expect(entries.nth(2).locator(".oc-person").filter({ hasText: daniel.displayName })).toContainText("5 Dec 2026, 09:00 UTC");
 });
 
 test("an operator asks a participant for evidence", async ({ page }) => {
