@@ -34,18 +34,11 @@ export const riskAcceptanceReasonCodes = Object.keys(riskAcceptanceReasons) as R
 
 /**
  * Where an acceptance stands now: waiting for an approver, approved, approved and past its review
- * date (back in the queue), rejected, or for an earlier revision of the risk than the current one.
+ * date (back in the queue), rejected, lapsed (its review date passed without a decision), or for
+ * an earlier revision of the risk than the current one.
  */
 export const riskAcceptanceStates = ["pending", "approved", "review_due", "rejected", "lapsed", "superseded"] as const;
 export type RiskAcceptanceState = (typeof riskAcceptanceStates)[number];
-export const riskAcceptanceStateLabels: Record<RiskAcceptanceState, string> = {
-  pending: "Awaiting approval",
-  approved: "Accepted",
-  review_due: "Review due",
-  rejected: "Not accepted",
-  lapsed: "Not decided in time",
-  superseded: "Earlier revision",
-};
 
 /** Label for the acceptance's review date, or null when the date does not govern anything. */
 export function riskReviewDateLabel(state: RiskAcceptanceState): string | null {
