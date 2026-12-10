@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import PresetChoices from "./PresetChoices";
 import { memberRoles, type MemberPreset, type NewMember, type SignInMethod } from "./transport";
-import { emptyDraft, validateDraft, type MemberDraft, type MemberFieldErrors } from "./validation";
+import { emptyDraft, validateDraft, type AddMemberDraft, type MemberFieldErrors } from "./validation";
 
 const roleOptions = Object.entries(memberRoles).map(([value, label]) => ({ value, label }));
 
@@ -20,7 +20,7 @@ export default function AddMemberDialog({ isOpen, method, busy, error, onSubmit,
   onSubmit: (input: NewMember) => void;
   onClose: () => void;
 }) {
-  const [draft, setDraft] = useState<MemberDraft>(emptyDraft);
+  const [draft, setDraft] = useState<AddMemberDraft>(emptyDraft);
   const [errors, setErrors] = useState<MemberFieldErrors>({});
   const [focusInvalid, setFocusInvalid] = useState(0);
   const form = useRef<HTMLFormElement>(null);
@@ -32,7 +32,7 @@ export default function AddMemberDialog({ isOpen, method, busy, error, onSubmit,
     setDraft(emptyDraft);
     setErrors({});
   }, [isOpen]);
-  const update = (field: Exclude<keyof MemberDraft, "presets">) => (value: string | null) => {
+  const update = (field: Exclude<keyof AddMemberDraft, "presets">) => (value: string | null) => {
     setDraft((current) => ({ ...current, [field]: value ?? undefined }));
     setErrors((current) => ({ ...current, [field]: undefined }));
   };
@@ -42,7 +42,7 @@ export default function AddMemberDialog({ isOpen, method, busy, error, onSubmit,
     setErrors((current) => ({ ...current, presets: undefined }));
   };
 
-  const check = (field: Exclude<keyof MemberDraft, "presets">) => () => {
+  const check = (field: Exclude<keyof AddMemberDraft, "presets">) => () => {
     const value = draft[field];
     if (!value?.trim()) return;
     const message = validateDraft(draft, method).errors?.[field];
@@ -60,7 +60,7 @@ export default function AddMemberDialog({ isOpen, method, busy, error, onSubmit,
     onSubmit(result.input);
   }
 
-  const isDirty = (Object.keys(emptyDraft) as (keyof MemberDraft)[]).some((field) => draft[field] !== emptyDraft[field]);
+  const isDirty = (Object.keys(emptyDraft) as (keyof AddMemberDraft)[]).some((field) => draft[field] !== emptyDraft[field]);
   return (
     <FormDrawer isOpen={isOpen} title="Add member" size="wide"
       subtitle={method === "accessCode"
@@ -69,10 +69,6 @@ export default function AddMemberDialog({ isOpen, method, busy, error, onSubmit,
       onClose={onClose} onSubmit={submit} submitLabel="Add member" isSubmitting={busy} isDirty={isDirty} error={error || undefined} formRef={form}>
       <TextInput label="Display name" value={draft.displayName} onChange={update("displayName")} onBlur={check("displayName")} isRequired
         isDisabled={busy} autoComplete="off" status={fieldStatus(errors.displayName)} />
-      <TextInput label="Member ID" value={draft.memberId} onChange={update("memberId")} onBlur={check("memberId")} isRequired
-        description="Lowercase letters, digits, hyphens and underscores. It cannot be changed later."
-        isDisabled={busy} autoComplete="off" autoCapitalize="none" hasSpellCheck={false}
-        status={fieldStatus(errors.memberId)} />
       <TextInput label="Contact email" type="email" value={draft.contactEmail} onChange={update("contactEmail")} onBlur={check("contactEmail")}
         isOptional isDisabled={busy} autoComplete="off" inputMode="email" status={fieldStatus(errors.contactEmail)} />
       <Selector label="Role" options={roleOptions} value={draft.role} onChange={update("role")} isRequired

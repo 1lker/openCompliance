@@ -32,6 +32,17 @@ async function mockSession(page: Page, access: WorkspaceAccess = operator) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
 }
 
+function mockGeneratedId(body: Add): string {
+  if (body.newMemberId) return body.newMemberId;
+  const source = body.contactEmail?.split("@")[0] || body.displayName;
+  const slug = source
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, "-")
+    .replace(/^[-_]+|[-_]+$/g, "")
+    .slice(0, 64);
+  return slug || "member";
+}
+
 async function mockDirectory(
   page: Page,
   rows: Row[],
@@ -45,7 +56,7 @@ async function mockDirectory(
     if (route.request().method() === "POST") {
       const body: Add = route.request().postDataJSON();
       writes.push({ path: "/api/members", body });
-      const member: Row = { ...tester, memberId: body.newMemberId, displayName: body.displayName,
+      const member: Row = { ...tester, memberId: mockGeneratedId(body), displayName: body.displayName,
         contactEmail: body.contactEmail ?? null, role: body.role, presets: body.presets ?? [], codeExpiresAt: "2026-12-03T10:15:00Z" };
       members = [...members, member];
       return route.fulfill({ json: { access: operator, member, accessCode: { code, expiresAt: "2026-12-03T10:15:00Z" } } });
@@ -80,7 +91,7 @@ async function openMenu(page: Page, name: string) {
   await page.getByRole("button", { name: `Actions for ${name}` }).click();
 }
 
-test("operators add a member and see the one-time code once", { tag: "@narrow" }, async ({ page }) => {
+test("operators add a member without typing an ID and see the one-time code once", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];
   await mockDirectory(page, [owner, tester, former], writes);
@@ -97,18 +108,12 @@ test("operators add a member and see the one-time code once", { tag: "@narrow" }
   const addButton = page.getByRole("button", { name: "Add member", exact: true });
   await addButton.click();
   const dialog = page.getByRole("dialog", { name: "Add member" });
-  const memberIdField = dialog.getByRole("textbox", { name: /Member ID/ });
-  await memberIdField.fill("Not Valid");
-  await memberIdField.press("Tab");
-  await expect(memberIdField).toHaveAttribute("aria-invalid", "true");
-  await memberIdField.fill("");
+  await expect(dialog.getByRole("textbox", { name: /Member ID/i })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Add member" }).click();
   await expect(dialog.getByRole("textbox", { name: /Display name/ })).toHaveAttribute("aria-invalid", "true");
-  await expect(dialog.getByRole("textbox", { name: /Member ID/ })).toHaveAttribute("aria-invalid", "true");
   expect(writes).toHaveLength(0);
 
   await dialog.getByRole("textbox", { name: /Display name/ }).fill("Paula Participant");
-  await dialog.getByRole("textbox", { name: /Member ID/ }).fill("paula");
   await dialog.getByRole("combobox", { name: /Role/ }).click();
   await page.getByRole("option", { name: "Participant" }).click();
   await dialog.getByRole("button", { name: "Add member" }).click();
@@ -120,9 +125,10 @@ test("operators add a member and see the one-time code once", { tag: "@narrow" }
   await page.keyboard.press("Escape");
   await expect(codeDialog).toBeVisible();
   expect(writes[0]).toEqual({ path: "/api/members", body: {
-    workspaceId: operator.workspaceId, memberId: operator.memberId, newMemberId: "paula",
+    workspaceId: operator.workspaceId, memberId: operator.memberId,
     displayName: "Paula Participant", contactEmail: null, role: "participant", oidcSubject: null, requestId,
   } });
+  expect("newMemberId" in (writes[0]!.body as Record<string, unknown>)).toBe(false);
   await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
   await codeDialog.getByRole("button", { name: "Done" }).click();
   await expect(codeDialog).toBeHidden();
@@ -131,7 +137,7 @@ test("operators add a member and see the one-time code once", { tag: "@narrow" }
   await expect(addButton).toBeFocused();
 });
 
-test("operators add an operator with the presets they choose", async ({ page }) => {
+test("operators add an operator with the permissions they choose", async ({ page }) => {
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];
   await mockDirectory(page, [owner, tester], writes);
@@ -139,9 +145,8 @@ test("operators add an operator with the presets they choose", async ({ page }) 
   const table = page.getByRole("table", { name: "Workspace members" });
   await page.getByRole("button", { name: "Add member", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Add member" });
-  await expect(dialog.getByRole("group", { name: /Presets/ })).toHaveCount(0);
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
   await dialog.getByRole("textbox", { name: /Display name/ }).fill("Omar Haddad");
-  await dialog.getByRole("textbox", { name: /Member ID/ }).fill("omar");
   await dialog.getByRole("combobox", { name: /Role/ }).click();
   await page.getByRole("option", { name: "Operator" }).click();
   await expect(dialog.getByRole("checkbox", { name: /Administrator/ })).toBeChecked();
@@ -156,15 +161,16 @@ test("operators add an operator with the presets they choose", async ({ page }) 
   const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Omar Haddad" });
   await expect(codeDialog).toBeVisible();
   expect(writes[0]).toEqual({ path: "/api/members", body: {
-    workspaceId: operator.workspaceId, memberId: operator.memberId, newMemberId: "omar",
+    workspaceId: operator.workspaceId, memberId: operator.memberId,
     displayName: "Omar Haddad", contactEmail: null, role: "operator", presets: ["control_owner", "approver"], oidcSubject: null, requestId,
   } });
+  expect("newMemberId" in (writes[0]!.body as Record<string, unknown>)).toBe(false);
   await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
   await codeDialog.getByRole("button", { name: "Done" }).click();
   await expect(table.getByRole("row").filter({ hasText: "Omar Haddad" }).getByText("Control owner, Approver", { exact: true })).toBeVisible();
 });
 
-test("operators change an operator's presets from the row menu", async ({ page }) => {
+test("operators change an operator's permissions from the row menu", async ({ page }) => {
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];
   await mockDirectory(page, [owner, omar, tester], writes);
@@ -172,13 +178,13 @@ test("operators change an operator's presets from the row menu", async ({ page }
 
   await openMenu(page, "Omar Haddad");
   await page.getByRole("menuitem", { name: "Change presets" }).click();
-  const dialog = page.getByRole("dialog", { name: "Change presets for Omar Haddad" });
+  const dialog = page.getByRole("dialog", { name: "Change permissions for Omar Haddad" });
   await expect(dialog.getByRole("checkbox", { name: /Control owner/ })).toBeChecked();
-  await dialog.getByRole("button", { name: "Change presets" }).click();
+  await dialog.getByRole("button", { name: "Change permissions" }).click();
   expect(writes).toHaveLength(0);
   await dialog.getByRole("checkbox", { name: /Contributor/ }).check();
   await dialog.getByRole("checkbox", { name: /Approver/ }).check();
-  await dialog.getByRole("button", { name: "Change presets" }).click();
+  await dialog.getByRole("button", { name: "Change permissions" }).click();
   await expect(dialog).toBeHidden();
   expect(writes.at(-1)).toEqual({ path: "/api/members/omar/role", body: {
     workspaceId: operator.workspaceId, memberId: operator.memberId, role: "operator",
@@ -646,7 +652,7 @@ test("adding a member whose ID sorts after page 1's cursor does not duplicate th
       const body: Add = route.request().postDataJSON();
       const created: Row = {
         ...tester,
-        memberId: body.newMemberId,
+        memberId: mockGeneratedId(body),
         displayName: body.displayName,
         contactEmail: body.contactEmail ?? null,
         role: body.role,
@@ -690,7 +696,6 @@ test("adding a member whose ID sorts after page 1's cursor does not duplicate th
   await page.getByRole("button", { name: "Add member", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Add member" });
   await dialog.getByRole("textbox", { name: /Display name/ }).fill("Zoe Zimmerman");
-  await dialog.getByRole("textbox", { name: /Member ID/ }).fill("zoe");
   await dialog.getByRole("combobox", { name: /Role/ }).click();
   await page.getByRole("option", { name: "Participant" }).click();
   await dialog.getByRole("button", { name: "Add member" }).click();

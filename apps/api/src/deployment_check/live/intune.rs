@@ -126,7 +126,7 @@ async fn check(config: &Config) -> Probe {
             "client_certificate_not_rsa",
             "The certificate file's private key is not an RSA key. Check OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE holds an RSA private key and certificate.",
         ),
-        Err(_) => match config.credentials().source() {
+        Err(_) => match CredentialSource::from(config.credentials().source()) {
             CredentialSource::ClientSecret => Probe::failed(
                 id,
                 "client_secret_unreadable",

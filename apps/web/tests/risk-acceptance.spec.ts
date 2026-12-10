@@ -253,6 +253,13 @@ for (const scenario of mixedStateScenarios) {
       await expect(row).not.toContainText(scenario.forbidDecisionActor);
     }
 
+    // Risk peek Acceptance navigation row uses the shared risk acceptance lifecycle label.
+    await row.getByRole("link", { name: risk.title, exact: true }).click();
+    const peek = page.getByRole("dialog", { name: risk.title, exact: true });
+    await expect(peek).toBeVisible();
+    const acceptanceSection = peek.getByRole("list", { name: "Risk sections" }).getByRole("listitem").filter({ hasText: "Acceptance" });
+    await expect(acceptanceSection).toContainText(scenario.statusLabel);
+
     // Record page header strip (Details tab isolates status to the header strip) distinguishes both states.
     await page.goto("/risk-register?risk=29&tab=details");
     await expect(page.getByRole("heading", { name: risk.title, level: 1 })).toBeVisible();
