@@ -8861,7 +8861,6 @@ fn receipt_build_with_access_single_pass_and_v2_change_only_copy() {
     let (receipt, judged, access_judged) =
         Receipt::build_with_access(empty.clone(), &change_settings, empty, &access_settings);
     let access = receipt.access_requests.as_ref().unwrap();
-    let access_judged = access_judged.expect("access judged counts present");
     let target = rules::CheckTarget {
         workspace: "northwind",
         target_id: CLOUD_ID,

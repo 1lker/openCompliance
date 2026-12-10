@@ -15,7 +15,10 @@ use super::{
         Parameters, ReplayError,
     },
 };
-use crate::{test_settings::Settings, ticketing_approval::OverlapCoverageMode};
+use crate::{
+    test_settings::Settings,
+    ticketing_approval::{OverlapCoverageMode, rule_version_supports_emergency_settings},
+};
 
 /// Stored sub-receipt for the separate Jira Cloud access-request approval check
 /// (`jira.access-request-approvals@1`). Never holds tokens, descriptions, or comments.
@@ -175,25 +178,16 @@ impl Receipt {
         settings: &Settings,
         access_inputs: Inputs,
         access_settings: &Settings,
-    ) -> (Self, JudgedInputs, Option<AccessJudgedInputs>) {
+    ) -> (Self, JudgedInputs, AccessJudgedInputs) {
         let (mut receipt, judged) = Self::build(inputs, settings);
         let (access_receipt, access_judged) =
             AccessRequestReceipt::build(access_inputs, access_settings);
         receipt.access_requests = Some(access_receipt);
-        (receipt, judged, Some(access_judged))
+        (receipt, judged, access_judged)
     }
 
     pub fn new(inputs: Inputs, settings: &Settings) -> Self {
         Self::build(inputs, settings).0
-    }
-
-    pub fn new_with_access(
-        inputs: Inputs,
-        settings: &Settings,
-        access_inputs: Inputs,
-        access_settings: &Settings,
-    ) -> Self {
-        Self::build_with_access(inputs, settings, access_inputs, access_settings).0
     }
 
     /// Deterministically re-evaluates `self.inputs` and `self.parameters` offline (plus
@@ -210,10 +204,12 @@ impl Receipt {
         {
             return Err(ReplayError::UnsupportedVersion);
         }
-        if self.rule_version == RULE_VERSION_V1
-            && (self.parameters.emergency_label.is_some()
-                || self.parameters.retrospective_approval_days.is_some())
-        {
+        if !rule_version_supports_emergency_settings(
+            &self.rule_version,
+            RULE_VERSION_V1,
+            self.parameters.emergency_label.as_deref(),
+            self.parameters.retrospective_approval_days,
+        ) {
             return Err(ReplayError::UnsupportedVersion);
         }
         if self.observed_at != self.inputs.observed_at
@@ -244,10 +240,12 @@ impl Receipt {
             return Err(ReplayError::UnsupportedVersion);
         }
         let parameters = Parameters::from_settings(settings).normalized();
-        if self.rule_version == RULE_VERSION_V1
-            && (parameters.emergency_label.is_some()
-                || parameters.retrospective_approval_days.is_some())
-        {
+        if !rule_version_supports_emergency_settings(
+            &self.rule_version,
+            RULE_VERSION_V1,
+            parameters.emergency_label.as_deref(),
+            parameters.retrospective_approval_days,
+        ) {
             return Err(ReplayError::UnsupportedVersion);
         }
         evaluate_checked(&self.inputs, &parameters, self.overlap_mode())
@@ -258,10 +256,12 @@ impl Receipt {
     /// under `settings` reaches a decided outcome (`passed` or `failed`).
     pub fn decided_under(&self, settings: &Settings) -> bool {
         let requested = Parameters::from_settings(settings).normalized();
-        if self.rule_version == RULE_VERSION_V1
-            && (requested.emergency_label.is_some()
-                || requested.retrospective_approval_days.is_some())
-        {
+        if !rule_version_supports_emergency_settings(
+            &self.rule_version,
+            RULE_VERSION_V1,
+            requested.emergency_label.as_deref(),
+            requested.retrospective_approval_days,
+        ) {
             return false;
         }
         if !self.parameters.covers(&requested) {

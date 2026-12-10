@@ -356,7 +356,7 @@ pub struct Collected {
     pub access_settings: Settings,
     pub receipt: Receipt,
     pub(crate) judged: JudgedInputs,
-    pub(crate) access_judged: Option<AccessJudgedInputs>,
+    pub(crate) access_judged: AccessJudgedInputs,
     pub failure: Option<Failure>,
     pub health: HealthChange,
 }
@@ -919,25 +919,13 @@ pub async fn store_run(
         &collected.settings,
     );
     let access_result = receipt.access_requests.as_ref().map(|access| {
-        if let Some(access_judged) = collected.access_judged.as_ref() {
-            rules::access_result_with_judged(
-                target,
-                &access.inputs,
-                &access.assessment,
-                access_judged,
-                &collected.access_settings,
-            )
-        } else {
-            rules::access_result(
-                &config.workspace,
-                config.cloud_id(),
-                &target_name,
-                &access.inputs,
-                &access.assessment,
-                &collected.access_settings,
-                collected.started_at,
-            )
-        }
+        rules::access_result_with_judged(
+            target,
+            &access.inputs,
+            &access.assessment,
+            &collected.access_judged,
+            &collected.access_settings,
+        )
     });
     let check_id = store::record(connection, &config.workspace, &result).await?;
     let access_request_check_id = match access_result.as_ref() {
