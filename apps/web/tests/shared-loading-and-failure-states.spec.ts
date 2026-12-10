@@ -530,8 +530,8 @@ test("ProcessingActivityLinksPicker renders PageFailure kind denied when linked 
   }));
 
   await page.goto("/processing-activities");
-  await expect(page.getByRole("heading", { name: "No processing activities recorded" })).toBeVisible();
-  await page.getByRole("button", { name: "New processing activity" }).first().click();
+  await expect(page.getByRole("heading", { name: "Processing activities", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "New processing activity", exact: true }).first().click();
   const drawer = page.getByRole("dialog", { name: "New processing activity" });
   await expect(drawer).toBeVisible();
 
