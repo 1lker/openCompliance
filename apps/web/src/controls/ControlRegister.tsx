@@ -175,7 +175,16 @@ export default function ControlRegister({
   const [bulkTargets, setBulkTargets] = useState<BulkTarget[] | null>(null);
   const bulkTargetIds = useMemo(() => bulkTargets?.map((target) => target.id) ?? null, [bulkTargets]);
   const [skippedNotice, setSkippedNotice] = useState<SkippedNotice | null>(null);
-  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow();
+  const savedRowScopeKey = JSON.stringify([
+    route.q,
+    route.owner ?? null,
+    route.review ?? null,
+    route.applicability ?? null,
+    route.evidence ?? null,
+    route.sort ?? null,
+    route.page,
+  ]);
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(savedRowScopeKey);
   const toast = useActionToast();
   const pendingFocus = useRef<"new" | "table" | undefined>(undefined);
   const controlsTableRef = useRef<HTMLTableElement>(null);

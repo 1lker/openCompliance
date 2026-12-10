@@ -188,6 +188,8 @@ export default function InternalAuditsSection({
   route,
   operator,
   hasOpenDrawer,
+  recentlySavedRowId,
+  onRecentlySavedEnd,
   onNavigate,
   onPlanAudit,
   onReviseAudit,
@@ -196,6 +198,8 @@ export default function InternalAuditsSection({
   route: GovernanceRoute;
   operator: boolean;
   hasOpenDrawer: boolean;
+  recentlySavedRowId?: string | number | null;
+  onRecentlySavedEnd?: () => void;
   onNavigate: (next: Partial<GovernanceRoute>, options?: boolean | NavigateSearchOptions) => void;
   onPlanAudit: () => void;
   onReviseAudit: (id: string) => void;
@@ -422,6 +426,8 @@ export default function InternalAuditsSection({
               columns={columns}
               narrowColumns={narrowColumns}
               verticalAlign="middle"
+              recentlySavedRowId={recentlySavedRowId}
+              onRecentlySavedEnd={onRecentlySavedEnd}
               pagination={(route.page > 1 || list.hasMore) ? (
                 <Pagination
                   label="Internal audit pages"

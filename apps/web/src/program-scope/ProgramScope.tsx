@@ -65,7 +65,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   const [openWork, setOpenWork] = useState<ScopeOpenWork | "loading" | "error">("loading");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow();
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(filter);
   const [lastSelectedId, setLastSelectedId] = useState<string | null>(selectedId);
   if (selectedId !== lastSelectedId) {
     setLastSelectedId(selectedId);
@@ -200,7 +200,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     } else {
       void write(`create:${JSON.stringify({ ...input, inScopeFrom })}`,
         (requestId, signal) => createScopeEntry(access, input, requestId, signal, inScopeFrom),
-        (entry) => { records.remember(entry); markSaved(entry.id); setForm(null); openEntry(entry, "active"); toast.done("Scope entry saved."); });
+        (entry) => { records.remember(entry); markSaved(entry.id, "active"); setForm(null); openEntry(entry, "active"); toast.done("Scope entry saved."); });
     }
   }
 
@@ -228,8 +228,12 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       (entry) => {
         setCorrectingFirstDay(false);
         toast.done(`First day in scope updated to ${formatDate(input.inScopeFrom)}.`);
-        if ((entry.status === "retired") === (filter === "retired")) records.remember(entry);
-        else void records.load(null);
+        if ((entry.status === "retired") === (filter === "retired")) {
+          records.remember(entry);
+          markSaved(entry.id);
+        } else {
+          void records.load(null);
+        }
         void loadDetail(entry.id);
       });
   }

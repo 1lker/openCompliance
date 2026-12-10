@@ -12,6 +12,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { Facts, Page } from "../ui/layout";
+import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageHeaderMenu } from "../ui/PageHeader";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -107,6 +108,16 @@ export default function InternalAuditsView({
 
   // Only program managers read GET /api/governance/cadence; reviewers and assigned-only contributors never call it.
   const isListView = !route.auditId && !route.reviewId && !route.nonconformityId;
+  const effectiveSection: GovernanceSection = canReadProgramRecords ? route.section : "corrective-actions";
+  const savedRowScopeKey = JSON.stringify([
+    isListView ? effectiveSection : `record:${route.auditId ?? route.reviewId ?? route.nonconformityId}`,
+    route.status,
+    effectiveSection === "corrective-actions" ? route.source : "",
+    route.q,
+    route.page,
+    route.before,
+  ]);
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(savedRowScopeKey);
   const cadence = useQuery(cadenceQuery(access, canReadCadence && isListView));
 
   // Honor `?new=audit|review|nonconformity` links on arrival, then remove the parameter.
@@ -164,6 +175,7 @@ export default function InternalAuditsView({
 
   function onAuditSaved(detail: InternalAuditDetail, message: string) {
     setDrawer(null);
+    if (isListView && effectiveSection === "audits") markSaved(detail.audit.id);
     queryClient.setQueryData(governanceKeys.auditDetail(access, detail.audit.id), detail);
     void queryClient.invalidateQueries({ queryKey: governanceKeys.auditLists(access) });
     void queryClient.invalidateQueries({ queryKey: governanceKeys.selectorAudits(access), exact: true });
@@ -175,6 +187,7 @@ export default function InternalAuditsView({
 
   function onReviewSaved(detail: ManagementReviewDetail, message: string) {
     setDrawer(null);
+    if (isListView && effectiveSection === "reviews") markSaved(detail.review.id);
     queryClient.setQueryData(governanceKeys.reviewDetail(access, detail.review.id), detail);
     void queryClient.invalidateQueries({ queryKey: governanceKeys.reviewLists(access) });
     void queryClient.invalidateQueries({ queryKey: governanceKeys.reviewRevisions(access, detail.review.id), exact: true });
@@ -185,6 +198,7 @@ export default function InternalAuditsView({
 
   function onNonconformitySaved(detail: NonconformityDetail, message: string) {
     setDrawer(null);
+    if (isListView && effectiveSection === "corrective-actions") markSaved(detail.nonconformity.id);
     queryClient.setQueryData(governanceKeys.nonconformityDetail(access, detail.nonconformity.id), detail);
     void queryClient.invalidateQueries({ queryKey: governanceKeys.nonconformityLists(access) });
     void queryClient.invalidateQueries({ queryKey: governanceKeys.selectorNonconformities(access), exact: true });
@@ -207,8 +221,6 @@ export default function InternalAuditsView({
     invalidateReadiness();
     toast.done(message, route.nonconformityId ? undefined : { href: nonconformityHref(detail.nonconformity.id) });
   }
-
-  const effectiveSection: GovernanceSection = canReadProgramRecords ? route.section : "corrective-actions";
 
   const primaryAction = canManageProgram ? (
     effectiveSection === "reviews" ? (
@@ -271,6 +283,7 @@ export default function InternalAuditsView({
                 onSaved={(updated) => {
                   const id = updated.audit.id;
                   setDrawer(null);
+                  if (isListView && effectiveSection === "audits") markSaved(id);
                   queryClient.setQueryData(governanceKeys.auditDetail(access, id), updated);
                   void queryClient.invalidateQueries({ queryKey: governanceKeys.auditLists(access) });
                   void queryClient.invalidateQueries({ queryKey: governanceKeys.selectorAudits(access), exact: true });
@@ -310,6 +323,7 @@ export default function InternalAuditsView({
                 onSaved={(updated) => {
                   const id = updated.review.id;
                   setDrawer(null);
+                  if (isListView && effectiveSection === "reviews") markSaved(id);
                   queryClient.setQueryData(governanceKeys.reviewDetail(access, id), updated);
                   void queryClient.invalidateQueries({ queryKey: governanceKeys.reviewLists(access) });
                   void queryClient.invalidateQueries({ queryKey: governanceKeys.reviewRevisions(access, id), exact: true });
@@ -525,6 +539,8 @@ export default function InternalAuditsView({
           route={route}
           operator={canManageProgram}
           hasOpenDrawer={drawer !== null}
+          recentlySavedRowId={recentlySavedRowId}
+          onRecentlySavedEnd={clearSaved}
           onNavigate={navigate}
           onPlanAudit={() => setDrawer({ kind: "plan-audit" })}
           onReviseAudit={(id) => void openReviseAuditById(id)}
@@ -537,6 +553,8 @@ export default function InternalAuditsView({
           route={route}
           operator={canManageProgram}
           hasOpenDrawer={drawer !== null}
+          recentlySavedRowId={recentlySavedRowId}
+          onRecentlySavedEnd={clearSaved}
           onNavigate={navigate}
           onCreateReview={() => setDrawer({ kind: "create-review" })}
           onEditReview={(id) => void openEditReviewById(id)}
@@ -550,6 +568,8 @@ export default function InternalAuditsView({
           canManageProgram={canManageProgram}
           canReadProgramRecords={canReadProgramRecords}
           hasOpenDrawer={drawer !== null}
+          recentlySavedRowId={recentlySavedRowId}
+          onRecentlySavedEnd={clearSaved}
           onNavigate={navigate}
           onRecordNonconformity={() => setDrawer({ kind: "create-nc", seed: null })}
           onReviewEffectiveness={(id) => void openEffectivenessById(id)}

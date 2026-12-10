@@ -20,6 +20,7 @@ import {
   Page,
   RegisterTable,
 } from "../ui/layout";
+import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { NO_OWNER_LABEL, Person } from "../ui/Person";
@@ -136,6 +137,7 @@ export default function ProcessingActivitiesPage({
   const route = useMemo(() => parseProcessingActivitiesRoute(search), [search]);
   const filters = useMemo(() => filtersFromRoute(route), [route]);
   const returnQuery = useMemo(() => serializeRegisterReturnQuery(route), [route]);
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(returnQuery);
 
   const [overlay, setOverlay] = useState<ActiveOverlay>(null);
   const [exportOpen, setExportOpen] = useState(false);
@@ -217,6 +219,9 @@ export default function ProcessingActivitiesPage({
         requestId: createRequestId(),
       });
       setOverlay(null);
+      if (route.status === "all" || route.status === nextStatus) {
+        markSaved(target.id);
+      }
       toast.done(nextStatus === "retired" ? "Processing activity retired." : "Processing activity reactivated.");
     } catch (failure) {
       setStatusError(
@@ -492,6 +497,7 @@ export default function ProcessingActivitiesPage({
               onClose={() => setOverlay(null)}
               onSaved={(saved) => {
                 setOverlay(null);
+                markSaved(saved.id);
                 if (isCreate) {
                   openPeek(saved.id, route.peekId !== null);
                 }
@@ -509,7 +515,10 @@ export default function ProcessingActivitiesPage({
             activity={active.detail?.activity ?? active.activity}
             latestScreening={active.detail ? active.detail.latestScreening : undefined}
             onClose={() => setOverlay(null)}
-            onSaved={() => setOverlay(null)}
+            onSaved={() => {
+              setOverlay(null);
+              markSaved(active.activity.id);
+            }}
             onAccessChange={onAccessChange}
           />
         )}
@@ -526,7 +535,10 @@ export default function ProcessingActivitiesPage({
                 : undefined
             }
             onClose={() => setOverlay(null)}
-            onSaved={() => setOverlay(null)}
+            onSaved={() => {
+              setOverlay(null);
+              markSaved(active.activity.id);
+            }}
             onAccessChange={onAccessChange}
           />
         )}
@@ -538,7 +550,10 @@ export default function ProcessingActivitiesPage({
             access={access}
             activity={activeActivity}
             onClose={() => setOverlay(null)}
-            onSaved={() => setOverlay(null)}
+            onSaved={() => {
+              setOverlay(null);
+              markSaved(activeActivity.id);
+            }}
             onAccessChange={onAccessChange}
           />
         )}
@@ -550,7 +565,10 @@ export default function ProcessingActivitiesPage({
             access={access}
             activity={activeActivity}
             onClose={() => setOverlay(null)}
-            onSaved={() => setOverlay(null)}
+            onSaved={() => {
+              setOverlay(null);
+              markSaved(activeActivity.id);
+            }}
             onAccessChange={onAccessChange}
           />
         )}
@@ -562,7 +580,10 @@ export default function ProcessingActivitiesPage({
             access={access}
             activity={activeActivity}
             onClose={() => setOverlay(null)}
-            onSaved={() => setOverlay(null)}
+            onSaved={() => {
+              setOverlay(null);
+              markSaved(activeActivity.id);
+            }}
             onAccessChange={onAccessChange}
           />
         )}
@@ -647,6 +668,8 @@ export default function ProcessingActivitiesPage({
           columns={desktopColumns}
           narrowColumns={narrowColumns}
           verticalAlign="middle"
+          recentlySavedRowId={recentlySavedRowId}
+          onRecentlySavedEnd={clearSaved}
           pagination={(route.before || query.nextBefore) ? (
             <Pagination
               variant="none"

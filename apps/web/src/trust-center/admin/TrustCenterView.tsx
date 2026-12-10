@@ -10,6 +10,7 @@ import { publicTrustCenterHref } from "../../routes/paths";
 import { DateText } from "../../ui/DateText";
 import { useActionToast } from "../../ui/feedback";
 import { Facts, Page, ProseMeasure } from "../../ui/layout";
+import { useRecentlySavedRow } from "../../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { PageHeaderMenu } from "../../ui/PageHeader";
@@ -121,6 +122,7 @@ export default function TrustCenterView({
   const vm = useTrustCenter(access);
   const toast = useActionToast();
   const route = parseTrustCenterSearch(search);
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(route.status);
 
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState("");
@@ -169,6 +171,7 @@ export default function TrustCenterView({
       return;
     }
     setPublishing(false);
+    markSaved(result.id);
     toast.done("Document published");
     openPeek(result.id);
   }
@@ -187,6 +190,7 @@ export default function TrustCenterView({
       return;
     }
     setTask(undefined);
+    if (route.status === "all") markSaved(result.id);
     toast.done("Document withdrawn");
     setFocusTarget(nextFocus);
   }
@@ -437,6 +441,8 @@ export default function TrustCenterView({
         withdrawnCount={overview.withdrawnCount}
         filter={route.status}
         openedId={route.documentId}
+        recentlySavedRowId={recentlySavedRowId}
+        onRecentlySavedEnd={clearSaved}
         onFilterChange={setStatusFilter}
         onOpenPeek={(documentId) => openPeek(documentId)}
         onRequestWithdraw={(doc) => {

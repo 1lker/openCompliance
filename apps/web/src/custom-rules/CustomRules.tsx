@@ -23,6 +23,7 @@ import {
   Region,
   RegisterTable,
 } from "../ui/layout";
+import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -103,6 +104,13 @@ export default function CustomRules({ access, catalog, onAccessChange }: {
   const lifetime = useRef<AbortController | null>(null);
   const toast = useActionToast();
   const changed = useCustomRulesChanged(access);
+  const savedRowScopeKey = JSON.stringify([
+    catalog.data?.search ?? "",
+    catalog.searching,
+    catalog.searchable,
+    catalog.page,
+  ]);
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(savedRowScopeKey);
 
   useLayoutEffect(() => {
     const controller = new AbortController();
@@ -141,6 +149,7 @@ export default function CustomRules({ access, catalog, onAccessChange }: {
       if (signal.aborted) return;
       setRequestId(createRequestId());
       setDrawer(false);
+      markSaved(rule.id);
       toast.done(`Defined ${rule.title}`, { href: customRuleHref(rule.id) });
       changed();
     } catch (failure) {
@@ -243,6 +252,8 @@ export default function CustomRules({ access, catalog, onAccessChange }: {
           idKey="id"
           columns={columns}
           narrowColumns={narrowColumns}
+          recentlySavedRowId={recentlySavedRowId}
+          onRecentlySavedEnd={clearSaved}
           pagination={(catalog.page > 1 || catalog.hasMore) ? (
             <Pagination variant="none" page={catalog.page} hasMore={catalog.hasMore} onChange={catalog.goTo}
               isDisabled={!catalog.settled} label="Custom rules pages" />

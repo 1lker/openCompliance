@@ -177,6 +177,8 @@ export default function ManagementReviewsSection({
   route,
   operator,
   hasOpenDrawer,
+  recentlySavedRowId,
+  onRecentlySavedEnd,
   onNavigate,
   onCreateReview,
   onEditReview,
@@ -185,6 +187,8 @@ export default function ManagementReviewsSection({
   route: GovernanceRoute;
   operator: boolean;
   hasOpenDrawer: boolean;
+  recentlySavedRowId?: string | number | null;
+  onRecentlySavedEnd?: () => void;
   onNavigate: (next: Partial<GovernanceRoute>, options?: boolean | NavigateSearchOptions) => void;
   onCreateReview: () => void;
   onEditReview: (id: string) => void;
@@ -402,6 +406,8 @@ export default function ManagementReviewsSection({
               columns={columns}
               narrowColumns={narrowColumns}
               verticalAlign="middle"
+              recentlySavedRowId={recentlySavedRowId}
+              onRecentlySavedEnd={onRecentlySavedEnd}
               pagination={(route.page > 1 || list.hasMore) ? (
                 <Pagination
                   label="Management review pages"

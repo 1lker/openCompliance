@@ -27,6 +27,7 @@ import {
   Region,
   RegisterTable,
 } from "../ui/layout";
+import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { NO_OWNER_LABEL, Person, personName } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -190,6 +191,7 @@ export function DataSubjectRequestsPage({
 
   const filterKey = useMemo(() => dsrApiQuery(filters, null).toString(), [filters]);
   const queryKey = useMemo(() => dsrApiQuery(filters, route.before).toString(), [filters, route.before]);
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(queryKey);
 
   // Track visited page cursors for the current filter combination so Previous returns to the prior cursor cleanly.
   const [cursorTrail, setCursorTrail] = useState<{ key: string; cursors: Array<string | null> }>({
@@ -497,6 +499,7 @@ export function DataSubjectRequestsPage({
         onClose={() => setCreateOpen(false)}
         onSaved={(detail, message) => {
           setCreateOpen(false);
+          markSaved(detail.id);
           toast.done(message);
           void queryClient.invalidateQueries({ queryKey: dsrKeys.lists(access) });
           openPeek(detail.id);
@@ -642,6 +645,8 @@ export function DataSubjectRequestsPage({
                 textOverflow="wrap"
                 columns={desktopColumns}
                 narrowColumns={narrowColumns}
+                recentlySavedRowId={recentlySavedRowId}
+                onRecentlySavedEnd={clearSaved}
                 pagination={(route.before !== null || nextBefore !== null) ? (
                   <Pagination
                     variant="none"

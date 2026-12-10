@@ -127,7 +127,8 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
 }) {
   const vm = useEvidenceDocuments({ access, search, onNavigateSearch, onAccessChange });
   const [target, setTarget] = useState<UploadTarget | null>(null);
-  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow();
+  const savedRowScopeKey = JSON.stringify([vm.filters.search, vm.filters.classification]);
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(savedRowScopeKey);
   const toast = useActionToast();
   const list = vm.list;
   const storageSetUp = list.kind === "ready" ? list.value.limits !== null : null;

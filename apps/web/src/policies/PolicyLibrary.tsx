@@ -8,6 +8,7 @@ import { starterKeys } from "../starter-controls/queries";
 import { readLibrary } from "../starter-controls/transport";
 import { useActionToast } from "../ui/feedback";
 import { Page, Region } from "../ui/layout";
+import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -57,6 +58,7 @@ export default function PolicyLibrary({
   const templates = useLinkQuery(policyLinkKeys.templates(access), (signal) => listPolicyTemplates(access, signal), undefined, canUseTemplates);
   const library = useLinkQuery(starterKeys.library(access), (signal) => readLibrary(access, signal), undefined, canUseTemplates);
   const toast = useActionToast();
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(sessionKey);
   const [linkStart, setLinkStart] = useState<LinkStart>();
   /** Set while the template drawer is open; `id` is the template a required-policy row started it on. */
   const [templateStart, setTemplateStart] = useState<{ id?: string }>();
@@ -155,6 +157,7 @@ export default function PolicyLibrary({
             start={activeStart} onClose={() => setLinkStart(undefined)} onScopeFailure={required.rejectScope}
             onLinked={(links) => {
               setLinkStart(undefined);
+              markSaved(links[0]?.policy.id);
               toast.done(`${links[0]?.policy.title ?? "Policy"} linked to ${links.length === 1 ? links[0]?.controlTitle : `${links.length} controls`}.`);
             }} />
         )}
@@ -237,7 +240,15 @@ export default function PolicyLibrary({
       {(!canManagePolicies || requiredState.status !== "loading") && (
         <Region title="All policies" headingId="all-policies-heading">
           {records.page && (
-            <PolicyRegister policies={records.page.items} canOpen={vm.canChoose} canManage={canManagePolicies} onOpen={selectPolicy} rowRef={rowRef} />
+            <PolicyRegister
+              policies={records.page.items}
+              canOpen={vm.canChoose}
+              canManage={canManagePolicies}
+              onOpen={selectPolicy}
+              rowRef={rowRef}
+              recentlySavedRowId={recentlySavedRowId}
+              onRecentlySavedEnd={clearSaved}
+            />
           )}
           <ScopePageActions label="policies" status={records.status} hasOlder={cursor !== null}
             disabled={vm.writing || vm.creating} load={() => void records.load(cursor)} />

@@ -28,6 +28,7 @@ import {
   Region,
   RegisterTable,
 } from "../ui/layout";
+import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -130,6 +131,15 @@ export default function IncidentsRegister({
 
   // Track cursor stack for backward pagination within the active filter set.
   const filterKey = JSON.stringify([route.search.trim(), route.kinds, route.severities, route.states, route.mode]);
+  const savedRowScopeKey = JSON.stringify([
+    route.search.trim(),
+    route.kinds,
+    route.severities,
+    route.states,
+    route.mode,
+    route.before,
+  ]);
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(savedRowScopeKey);
   const [cursorTrail, setCursorTrail] = useState<{ key: string; cursors: string[] }>({ key: filterKey, cursors: [] });
   if (cursorTrail.key !== filterKey) {
     setCursorTrail({ key: filterKey, cursors: route.before ? [route.before] : [] });
@@ -236,7 +246,18 @@ export default function IncidentsRegister({
     // DESIGN.md 1.6: after create, open the saved record in the peek (switching mode if needed).
     if (wasCreate) {
       const nextMode: IncidentsListMode = saved.isExercise ? "exercises" : "incidents";
+      const expectedScopeKey = JSON.stringify([
+        route.search.trim(),
+        route.kinds,
+        route.severities,
+        route.states,
+        nextMode,
+        null,
+      ]);
+      markSaved(saved.id, expectedScopeKey);
       updateRoute({ mode: nextMode, before: null, peekId: saved.id }, { replace: route.peekId !== null, settled: true });
+    } else {
+      markSaved(saved.id);
     }
   }
 
@@ -505,6 +526,7 @@ export default function IncidentsRegister({
             onSaved={(_, message) => {
               const targetId = activeIncident.id;
               setDrawer(null);
+              markSaved(targetId);
               syncAfterTimelineAppend(targetId);
               toast.done(message);
             }}
@@ -688,6 +710,8 @@ export default function IncidentsRegister({
               columns={desktopColumns}
               narrowColumns={narrowColumns}
               verticalAlign="middle"
+              recentlySavedRowId={recentlySavedRowId}
+              onRecentlySavedEnd={clearSaved}
               pagination={(route.before !== null || page.nextBefore !== null) ? (
                 <Pagination
                   variant="none"

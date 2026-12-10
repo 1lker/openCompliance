@@ -10,6 +10,7 @@ import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { ContentStack, Page } from "../ui/layout";
+import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -30,12 +31,17 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const vm = useRiskRegister(access, onAccessChange);
+  const route = useMemo(() => parseRiskRoute(search), [search]);
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(
+    route.riskId ? `record:${route.riskId}` : "list",
+  );
+  const vm = useRiskRegister(access, onAccessChange, (riskId) => {
+    if (route.riskId === null) markSaved(riskId);
+  });
   const { records } = vm;
   const canManage = reachesSection(access, "manageRisks");
   const canDecideAcceptance = reachesSection(access, "decideRiskAcceptance");
   const canReadHistory = reachesSection(access, "riskHistory");
-  const route = useMemo(() => parseRiskRoute(search), [search]);
   const openerId = useRef<string | undefined>(undefined);
   const previouslyOpen = useRef(false);
   const savedHeading = useRef<HTMLHeadingElement>(null);
@@ -246,7 +252,14 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
       overlays={overlays}
     >
       {records.page?.items.length ? (
-        <RiskRegisterTable risks={records.page.items} currentId={route.peekId} onOpenPeek={openPeek} pagination={pageActions} />
+        <RiskRegisterTable
+          risks={records.page.items}
+          currentId={route.peekId}
+          onOpenPeek={openPeek}
+          pagination={pageActions}
+          recentlySavedRowId={recentlySavedRowId}
+          onRecentlySavedEnd={clearSaved}
+        />
       ) : (
         <ContentStack>
           {records.page && (

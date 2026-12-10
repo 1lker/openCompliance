@@ -195,6 +195,8 @@ export default function NonconformitiesSection({
   canManageProgram,
   canReadProgramRecords,
   hasOpenDrawer,
+  recentlySavedRowId,
+  onRecentlySavedEnd,
   onNavigate,
   onRecordNonconformity,
   onReviewEffectiveness,
@@ -204,6 +206,8 @@ export default function NonconformitiesSection({
   canManageProgram: boolean;
   canReadProgramRecords: boolean;
   hasOpenDrawer: boolean;
+  recentlySavedRowId?: string | number | null;
+  onRecentlySavedEnd?: () => void;
   onNavigate: (next: Partial<GovernanceRoute>, options?: boolean | NavigateSearchOptions) => void;
   onRecordNonconformity: () => void;
   onReviewEffectiveness: (id: string) => void;
@@ -425,6 +429,8 @@ export default function NonconformitiesSection({
               columns={columns}
               narrowColumns={narrowColumns}
               verticalAlign="middle"
+              recentlySavedRowId={recentlySavedRowId}
+              onRecentlySavedEnd={onRecentlySavedEnd}
               pagination={(route.page > 1 || list.hasMore) ? (
                 <Pagination
                   label="Corrective action pages"

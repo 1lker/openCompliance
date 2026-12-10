@@ -52,7 +52,15 @@ export default function VendorRegister({
   const waitingForSession = !verifiedRef.current || (route.vendorId !== null && verifyingNavigation);
   const vm = useVendors(waitingForSession ? null : route, onAccessChange);
   const [task, setTask] = useState<VendorTask | null>(null);
-  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow();
+  const savedRowScopeKey = JSON.stringify([
+    route.view,
+    route.tier,
+    route.status,
+    route.owner,
+    route.search,
+    route.before,
+  ]);
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(savedRowScopeKey);
   const toast = useActionToast();
   const canManage = reachesSection(access, "manageVendors");
   const canApprove = reachesSection(access, "approveVendor");

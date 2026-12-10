@@ -24,6 +24,7 @@ import {
   RegisterTable,
   TightStack,
 } from "../ui/layout";
+import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
@@ -229,10 +230,14 @@ function DomainsTable({
   domains,
   busy,
   onRemove,
+  recentlySavedRowId,
+  onRecentlySavedEnd,
 }: {
   domains: readonly EmailDomain[];
   busy: boolean;
   onRemove: (name: string) => void;
+  recentlySavedRowId?: string | number | null;
+  onRecentlySavedEnd?: () => void;
 }) {
   const menu = (domain: EmailDomain) => (
     <MoreMenu
@@ -303,6 +308,8 @@ function DomainsTable({
       idKey="name"
       columns={columns}
       narrowColumns={narrowColumns}
+      recentlySavedRowId={recentlySavedRowId}
+      onRecentlySavedEnd={onRecentlySavedEnd}
     />
   );
 }
@@ -320,6 +327,7 @@ export default function EmailDomains({ access, onAccessChange }: {
   const [error, setError] = useState("");
   const [removing, setRemoving] = useState<{ name: string; error: string }>();
   const [opened, setOpened] = useState<{ domain: string; result: EmailDomainResult }>();
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(access.workspaceId);
 
   const state = vm.state;
   const schedule = state?.schedule ?? null;
@@ -361,6 +369,7 @@ export default function EmailDomains({ access, onAccessChange }: {
       return;
     }
     setDrawer(undefined);
+    markSaved(domain.name);
     toast.done(`${domain.name} is listed. Run now reads it.`);
   }
 
@@ -588,6 +597,8 @@ export default function EmailDomains({ access, onAccessChange }: {
           domains={state.domains}
           busy={vm.busy}
           onRemove={(name) => setRemoving({ name, error: "" })}
+          recentlySavedRowId={recentlySavedRowId}
+          onRecentlySavedEnd={clearSaved}
         />
       </Region>
     </Page>
