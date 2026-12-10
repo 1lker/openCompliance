@@ -165,8 +165,12 @@ export function ScopeEntryPicker({
     enabled: !unavailable,
   });
 
+  const prevScopeSessionRef = useRef({ scopeSession, queryClient });
   useEffect(() => {
-    if (withdrawnKeyRef.current !== null) {
+    const previous = prevScopeSessionRef.current;
+    if (previous.scopeSession === scopeSession && previous.queryClient === queryClient) return;
+    prevScopeSessionRef.current = { scopeSession, queryClient };
+    if (withdrawnKeyRef.current) {
       const targetKey = withdrawnKeyRef.current;
       withdrawnKeyRef.current = null;
       queryClient.removeQueries({ queryKey: targetKey, exact: true });

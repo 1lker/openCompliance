@@ -104,21 +104,26 @@ export function useEngagementEvidenceCandidates({
     enabled: !unavailable,
   });
 
+  const prevScopeSessionRef = useRef({ scopeSession, queryClient });
   useEffect(() => {
     const controller = new AbortController();
     lifetimeRef.current = controller;
-    if (withdrawnKeyRef.current !== null) {
-      const targetKey = withdrawnKeyRef.current;
-      withdrawnKeyRef.current = null;
-      queryClient.removeQueries({ queryKey: targetKey, exact: true });
+    const previous = prevScopeSessionRef.current;
+    if (previous.scopeSession !== scopeSession || previous.queryClient !== queryClient) {
+      prevScopeSessionRef.current = { scopeSession, queryClient };
+      if (withdrawnKeyRef.current) {
+        const targetKey = withdrawnKeyRef.current;
+        withdrawnKeyRef.current = null;
+        queryClient.removeQueries({ queryKey: targetKey, exact: true });
+      }
+      handledFailure.current = null;
+      setUnavailable(false);
+      awaitedRef.current.clear();
+      resolvingRef.current = {};
+      digestsRef.current = {};
+      setResolving({});
+      setResolutionFailure(undefined);
     }
-    handledFailure.current = null;
-    setUnavailable(false);
-    awaitedRef.current.clear();
-    resolvingRef.current = {};
-    digestsRef.current = {};
-    setResolving({});
-    setResolutionFailure(undefined);
     return () => controller.abort();
   }, [scopeSession, queryClient]);
 
