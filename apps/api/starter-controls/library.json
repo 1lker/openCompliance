@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 53,
+  "version": 54,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -5569,7 +5569,10 @@
         "microsoft-entra-id-m365-secure-score-controls@1",
         "microsoft-entra-id-m365-audit-log-activity@1",
         "datadog-log-retention-archives-and-detection-rules@1",
-        "pagerduty-audit-trail-available@1"
+        "pagerduty-audit-trail-available@1",
+        "okta.log-streaming-enabled@1",
+        "google-workspace.alert-center-alerts-triaged@1",
+        "google-workspace.system-alert-notifications@1"
       ],
       "mappings": [
         {
@@ -6445,7 +6448,9 @@
         "azure-defender-alert-notifications@1",
         "azure-defender-alerts-timely-triage@1",
         "pagerduty-service-oncall-coverage@1",
-        "pagerduty-incident-acknowledgement-and-resolution@1"
+        "pagerduty-incident-acknowledgement-and-resolution@1",
+        "google-workspace.alert-center-alerts-triaged@1",
+        "google-workspace.system-alert-notifications@1"
       ],
       "mappings": [
         {
@@ -7124,6 +7129,7 @@
         "heroku-enterprise-audit-archives-retained@1",
         "digitalocean-log-export-configured@2",
         "datadog-log-retention-archives-and-detection-rules@1",
+        "okta.log-streaming-enabled@1",
         "azure-event-log-immutability-and-access-protection@1"
       ],
       "mappings": [

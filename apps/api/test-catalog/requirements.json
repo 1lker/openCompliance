@@ -11402,6 +11402,23 @@
       ]
     },
     {
+      "rule": "google-workspace.alert-center-alerts-triaged",
+      "source": {
+        "file": "tests-e8-cc.json",
+        "test": "google-workspace-alert-center-alerts-triaged"
+      },
+      "review": "Evidences that non-deleted Google Workspace Alert Center alerts at or above the configured minimum severity are triaged within the workspace's configured per-severity SLA (and optional IN_PROGRESS cap) via GET https://alertcenter.googleapis.com/v1beta1/alerts. Directly evidences SOC 2 evaluation of detected security events within SLA (CC7.3). Provides partial automated evidence for Essential Eight cross-cutting control ISM-1228 [ML2, ML3] (timely analysis of cyber security events) covering Google Workspace Alert Center alerts only; broader SIEM, endpoint, and network event analysis is evidenced separately and E8-CC remains unmapped in au-essential-eight.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.3"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "google-workspace.all-users-2sv",
       "source": {
         "file": "tests-google-workspace.json",
@@ -11769,6 +11786,15 @@
           ]
         }
       ]
+    },
+    {
+      "rule": "google-workspace.system-alert-notifications",
+      "source": {
+        "file": "tests-e8-cc.json",
+        "test": "google-workspace-system-alert-notifications"
+      },
+      "review": "Evidences that operator-required Google Workspace system-defined security alert rules (rule.system_defined_alerts via Cloud Identity Policy API) are ACTIVE, send to Alert Center (alertCenterConfig.status = ENABLED), and email monitored or approved security/CISO recipients. Narrow supporting configuration check for Essential Eight ISM-0123 only: verifies automated email routing of Google Workspace built-in security alerts and does not on its own prove timely human reporting of all cyber security incidents to the CISO, so ISM-0123 remains unmapped under E8-CC (consistent with azure-defender-alert-notifications).",
+      "mappings": []
     },
     {
       "rule": "heroku-admin-count-bounded",
@@ -16404,6 +16430,68 @@
           "edition": "v3.3",
           "requirements": [
             "CE-4.4"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "okta.log-streaming-enabled",
+      "source": {
+        "file": "tests-e8-cc.json",
+        "test": "okta-log-streaming-enabled"
+      },
+      "review": "Evidences that at least one active Okta Log Stream (AWS EventBridge or Splunk Cloud) exports Okta System Log events in near real time to an external destination, matching any optional operator stream type or stream name allowlist. Partial coverage for Essential Eight cross-cutting controls: ISM-1815 [ML2, ML3] (exports events before Okta's 90-day System Log expiry, while destination-side log immutability and tamper protection are verified separately) and ISM-1228 [ML2, ML3] (delivers identity events toward a SIEM/EventBridge destination, while downstream SIEM alerting and timely analyst triage are verified separately); both remain unmapped under E8-CC. SOC 2 CC7.2 is omitted to match peer log-export rules that verify export configuration rather than anomaly detection. For the EU, UK, and Turkish packs, continuous identity audit log export directly evidences ISO 27001 A.8.15, EU/UK GDPR Article 32, TR KVKK MADDE-12-1, TR BIG Rehberi (3.1.8.1, 3.1.8.6, 4.3.1.13), NIS2 monitoring and logging (CIR-3.2.1), and DORA logging and simplified operations security (RTS-1774-ART-12, RTS-1774-ART-34).",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.15"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.8.1",
+            "3.1.8.6",
+            "4.3.1.13"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-3.2.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-12",
+            "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]

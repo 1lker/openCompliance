@@ -93,6 +93,9 @@ struct AttentionRow {
     /// The nonconformity a remediation task was opened for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     nonconformity_id: Option<String>,
+    /// The data subject request a remediation task was opened for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dsr_id: Option<String>,
     /// True when the remediation task's connector is currently disconnected.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[schema(required = false)]
@@ -178,7 +181,9 @@ pub(crate) fn open_remediations(org_rules_param: &str, installation_param: &str)
         "SELECT task.id,task.owner_member_id,task.source_kind,COALESCE(task.failure_check_id,task.source_id) AS source_id,
            COALESCE(task.failure_check_id,CASE WHEN task.source_kind='review_disposition' THEN task.source_id END)
              AS failure_check_id,
-           COALESCE(recorded.title,finding.title,vendor_finding.title,{control_title},nonconformity_rev.title,task.source_id) AS title,
+           COALESCE(recorded.title,finding.title,vendor_finding.title,{control_title},nonconformity_rev.title,
+             CASE WHEN dsr_source.dsr_id IS NOT NULL THEN dsr_source.requester_ref || ' · ' || dsr_source.system_name END,
+             task.source_id) AS title,
            task.due_on,task.fixed_at,task.fixed_by,
            vendor_review.vendor_id::text AS vendor_id,
            (SELECT revision.name FROM vendor_revisions revision
@@ -190,6 +195,7 @@ pub(crate) fn open_remediations(org_rules_param: &str, installation_param: &str)
               WHERE (revision.workspace_id,revision.control_id)=(control_review.workspace_id,control_review.control_id))
            END AS control_revision,
            nonconformity.id::text AS nonconformity_id,
+           dsr_source.dsr_id::text AS dsr_id,
            connector_disconnected_at(
                task.workspace_id,
                CASE WHEN task.source_kind='connector_check'
@@ -218,6 +224,17 @@ pub(crate) fn open_remediations(org_rules_param: &str, installation_param: &str)
         WHERE (rev.workspace_id,rev.nonconformity_id)=(nonconformity.workspace_id,nonconformity.id)
         ORDER BY rev.revision DESC LIMIT 1
     ) nonconformity_rev ON TRUE
+    LEFT JOIN LATERAL (
+        SELECT d.id AS dsr_id,d.requester_ref,entry.name AS system_name
+        FROM dsr_affected_systems s
+        JOIN data_subject_requests d
+          ON (d.workspace_id,d.id)=(s.workspace_id,s.dsr_id)
+        JOIN program_scope_current_entries entry
+          ON (entry.workspace_id,entry.id)=(s.workspace_id,s.scope_entry_id)
+        WHERE task.source_kind='data_subject_request'
+          AND (s.workspace_id,s.remediation_task_id)=(task.workspace_id,task.id)
+        LIMIT 1
+    ) dsr_source ON TRUE
     WHERE task.workspace_id=$1 AND task.verified_at IS NULL
       AND (task.source_kind<>'connector_check' OR connector_check_fixed_by($1,task.failure_check_id) IS NULL)
       AND {current_org}",
@@ -386,7 +403,7 @@ pub async fn list(
                     "'id',id::text,'label',title,'ownerMemberId',owner_member_id,'ownerActive',{remediation_owner},
                      'since',due_on,'checkId',failure_check_id,'sourceKind',source_kind,'sourceId',source_id,
                      'vendorId',vendor_id,'controlId',control_id,'revision',control_revision,
-                     'nonconformityId',nonconformity_id,
+                     'nonconformityId',nonconformity_id,'dsrId',dsr_id,
                      'connectorDisconnected',connector_disconnected_at IS NOT NULL,
                      'connectorDisconnectedAt',connector_disconnected_at"
                 )
@@ -404,7 +421,7 @@ pub async fn list(
                     "'id',id::text,'label',title,'ownerMemberId',owner_member_id,'ownerActive',{remediation_owner},
                      'since',connector_disconnected_at,'checkId',failure_check_id,'sourceKind',source_kind,
                      'sourceId',source_id,'vendorId',vendor_id,'controlId',control_id,'revision',control_revision,
-                     'nonconformityId',nonconformity_id,
+                     'nonconformityId',nonconformity_id,'dsrId',dsr_id,
                      'connectorDisconnected',true,'connectorDisconnectedAt',connector_disconnected_at"
                 )
             ),
@@ -449,7 +466,7 @@ pub async fn list(
                 "remediation",
                 "'id',id::text,'label',title,'ownerMemberId',owner_member_id,'ownerActive',false,'checkId',failure_check_id,
                  'sourceKind',source_kind,'sourceId',source_id,'vendorId',vendor_id,'controlId',control_id,
-                 'revision',control_revision,'nonconformityId',nonconformity_id,
+                 'revision',control_revision,'nonconformityId',nonconformity_id,'dsrId',dsr_id,
                  'connectorDisconnected',connector_disconnected_at IS NOT NULL,
                  'connectorDisconnectedAt',connector_disconnected_at"
             ),
