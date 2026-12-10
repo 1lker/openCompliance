@@ -24,14 +24,14 @@ use super::{
         IdentityCenterGroupMembership, IdentityCenterInstance, IdentityCenterInstanceDetails,
         IdentityCenterInstanceRegion, IdentityCenterInstanceStatus, IdentityCenterManagedPolicy,
         IdentityCenterPermissionSet, IdentityCenterPrincipalType, IdentityCenterUser,
-        IdentityCenterUserStatus, InlinePolicy, InspectorAccountStatus,
-        InspectorConfiguration, InspectorCoveredResource, InspectorFinding, LogEventsPage,
-        LogGroup, ManagedInstance, ManagedPolicy, ManagementEvents, NetworkInterface, Page,
-        PasswordPolicy, PolicyRead, PolicyResource, Principal, ProtectedResource,
-        PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster, ReplicationGroup,
-        RestoreJob, S3Bucket, S3ObjectLockRead, SecurityGroupRule, SecurityHubControlStatus,
-        SecurityHubRuntimeFinding, Snapshots, Source, SsmAssociation, SsmComplianceItem,
-        StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
+        IdentityCenterUserStatus, InlinePolicy, InspectorAccountStatus, InspectorConfiguration,
+        InspectorCoveredResource, InspectorFinding, LogEventsPage, LogGroup, ManagedInstance,
+        ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy, PolicyRead,
+        PolicyResource, Principal, ProtectedResource, PublicAccessBlock, RecorderLastStatus,
+        RecoveryPoint, RedshiftCluster, ReplicationGroup, RestoreJob, S3Bucket, S3ObjectLockRead,
+        SecurityGroupRule, SecurityHubControlStatus, SecurityHubRuntimeFinding, Snapshots, Source,
+        SsmAssociation, SsmComplianceItem, StandardStatus, Trail, TrailStatus, UserCredentials,
+        Volume, Workgroup,
     },
 };
 
@@ -5692,9 +5692,7 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
             }
         }
 
-        async fn probe_sso_list_instances(
-            &self,
-        ) -> Result<Vec<IdentityCenterInstance>, CallError> {
+        async fn probe_sso_list_instances(&self) -> Result<Vec<IdentityCenterInstance>, CallError> {
             self.probed
                 .lock()
                 .unwrap()
@@ -6037,9 +6035,7 @@ async fn aws_verify_probes_configured_parameter_and_log_groups_and_marks_unset_n
             }
         }
 
-        async fn probe_sso_list_instances(
-            &self,
-        ) -> Result<Vec<IdentityCenterInstance>, CallError> {
+        async fn probe_sso_list_instances(&self) -> Result<Vec<IdentityCenterInstance>, CallError> {
             Ok(vec![IdentityCenterInstance {
                 arn: "arn:aws:sso:::instance/ssoins-7223000000000001".to_owned(),
                 identity_store_id: "d-9067000001".to_owned(),
@@ -7446,13 +7442,9 @@ mod lease {
         tx.commit().await.unwrap();
 
         for (rule_id, bytes, digest) in exports_a {
-            let replayed = portable::verify_judged(
-                &bytes[..],
-                &digest,
-                rules::ALL,
-                &IDENTITY_CENTER_JUDGES,
-            )
-            .unwrap();
+            let replayed =
+                portable::verify_judged(&bytes[..], &digest, rules::ALL, &IDENTITY_CENTER_JUDGES)
+                    .unwrap();
             assert_eq!(replayed.outcome, Outcome::Passed, "{rule_id}");
         }
     }
@@ -7460,7 +7452,7 @@ mod lease {
 
 #[tokio::test]
 async fn aws_verify_identity_center_targets_primary_region_handles_account_instance_and_no_instance()
-{
+ {
     use super::routes::{PermissionProbe, verify_with};
     use crate::connector_contract::health::HealthState;
 
@@ -7471,10 +7463,8 @@ async fn aws_verify_identity_center_targets_primary_region_handles_account_insta
     struct IdcVerifyProbe {
         home: &'static str,
         list_result: Result<Vec<IdentityCenterInstance>, CallError>,
-        describe_results: BTreeMap<
-            (String, String),
-            Result<IdentityCenterInstanceDetails, CallError>,
-        >,
+        describe_results:
+            BTreeMap<(String, String), Result<IdentityCenterInstanceDetails, CallError>>,
         action_results: BTreeMap<(String, String), Option<CallError>>,
         described_calls: Mutex<Vec<(String, String)>>,
         action_calls: Mutex<Vec<(String, String, String, String)>>,
@@ -7497,9 +7487,7 @@ async fn aws_verify_identity_center_targets_primary_region_handles_account_insta
             None
         }
 
-        async fn probe_sso_list_instances(
-            &self,
-        ) -> Result<Vec<IdentityCenterInstance>, CallError> {
+        async fn probe_sso_list_instances(&self) -> Result<Vec<IdentityCenterInstance>, CallError> {
             self.list_result.clone()
         }
 
@@ -7557,7 +7545,10 @@ async fn aws_verify_identity_center_targets_primary_region_handles_account_insta
     ] {
         org_actions.insert((action.to_owned(), US.to_owned()), None);
         // Replicated eu-west-1 would reject permission-set probes!
-        org_actions.insert((action.to_owned(), EU.to_owned()), Some(CallError::Unavailable));
+        org_actions.insert(
+            (action.to_owned(), EU.to_owned()),
+            Some(CallError::Unavailable),
+        );
     }
     let multi_region_probe = IdcVerifyProbe {
         home: EU,

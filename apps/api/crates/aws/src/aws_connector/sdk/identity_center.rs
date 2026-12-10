@@ -194,7 +194,10 @@ pub(super) fn probe_target_from_instance(
     fallback_region: &str,
     instance: &IdentityCenterInstance,
 ) -> ProbeTarget {
-    let target_region = instance.primary_region.as_deref().unwrap_or(fallback_region);
+    let target_region = instance
+        .primary_region
+        .as_deref()
+        .unwrap_or(fallback_region);
     ProbeTarget {
         region: target_region.to_owned(),
         instance_arn: instance.arn.clone(),
@@ -1060,12 +1063,12 @@ mod tests {
         classify_list_instances_probe, classify_parameterized_probe, fallback_probe_target,
         identity_store_target, identity_store_url, parse_account_assignments_page,
         parse_customer_managed_policy_refs_page, parse_describe_instance,
-        parse_group_memberships_page, parse_groups_page, parse_inline_policy,
-        parse_instances_page, parse_managed_policies_page, parse_permission_set,
-        parse_permission_sets_page, parse_provisioned_accounts_page, parse_users_page,
-        pick_live_instance, probe_instance_arn, probe_payload, probe_permission_set_arn,
-        probe_permission_set_arn_for_instance, probe_service_action, probe_target_from_instance,
-        resolve_probe_target_payload, resolve_probe_target_with, sso_admin_target, sso_admin_url,
+        parse_group_memberships_page, parse_groups_page, parse_inline_policy, parse_instances_page,
+        parse_managed_policies_page, parse_permission_set, parse_permission_sets_page,
+        parse_provisioned_accounts_page, parse_users_page, pick_live_instance, probe_instance_arn,
+        probe_payload, probe_permission_set_arn, probe_permission_set_arn_for_instance,
+        probe_service_action, probe_target_from_instance, resolve_probe_target_payload,
+        resolve_probe_target_with, sso_admin_target, sso_admin_url,
     };
     use crate::aws_connector::source::{
         CallError, IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef,
@@ -1808,10 +1811,9 @@ mod tests {
     #[tokio::test]
     async fn resolve_probe_target_does_not_poison_cache_on_transient_list_instances_error() {
         let cache = ProbeTargetCache::default();
-        let failed = resolve_probe_target_with(&cache, "eu-west-1", || async {
-            Err(CallError::Throttled)
-        })
-        .await;
+        let failed =
+            resolve_probe_target_with(&cache, "eu-west-1", || async { Err(CallError::Throttled) })
+                .await;
         assert_eq!(failed, Err(CallError::Throttled));
         assert_eq!(
             cache.get("eu-west-1"),

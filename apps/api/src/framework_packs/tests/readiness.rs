@@ -1,4 +1,8 @@
-use std::{fs, os::unix::fs::PermissionsExt};
+use std::{
+    fs,
+    os::unix::fs::PermissionsExt,
+    sync::{Arc, Mutex, OnceLock},
+};
 
 use axum::{
     Extension, Router,
@@ -9,6 +13,15 @@ use chrono::{DateTime, Days, Months, NaiveDate, Utc};
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 use tower::ServiceExt;
+use tracing::{
+    Event, Subscriber,
+    field::{Field, Visit},
+    instrument::WithSubscriber,
+};
+use tracing_subscriber::{
+    Layer,
+    layer::{Context, SubscriberExt},
+};
 
 use super::*;
 use crate::{
@@ -18,7 +31,7 @@ use crate::{
     evidence_store::EvidenceStore,
     framework_packs::{
         Origin, catalogue,
-        readiness::{FrameworkReadiness, of_pack},
+        readiness::{FrameworkReadiness, compute_for_pack, of_pack},
     },
 };
 
@@ -2283,5 +2296,1023 @@ async fn starter_adoptions_and_carrier_revisions_after_a_closed_period_change_no
     assert_eq!(
         earlier_then["controls"],
         json!([{"controlId": earlier_id.to_string(), "title": earlier_entry.title}])
+    );
+}
+
+#[derive(Clone, Default)]
+struct SqlQueryCounter {
+    queries: Arc<Mutex<Vec<String>>>,
+}
+
+impl SqlQueryCounter {
+    fn snapshot(&self) -> Vec<String> {
+        self.queries.lock().unwrap().clone()
+    }
+}
+
+#[derive(Default)]
+struct SqlFieldVisitor {
+    statement: Option<String>,
+    summary: Option<String>,
+}
+
+impl Visit for SqlFieldVisitor {
+    fn record_str(&mut self, field: &Field, value: &str) {
+        match field.name() {
+            "db.statement" => self.statement = Some(value.to_owned()),
+            "summary" => self.summary = Some(value.to_owned()),
+            _ => {}
+        }
+    }
+
+    fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+        match field.name() {
+            "db.statement" if self.statement.is_none() => {
+                self.statement = Some(format!("{value:?}"));
+            }
+            "summary" if self.summary.is_none() => {
+                self.summary = Some(format!("{value:?}"));
+            }
+            _ => {}
+        }
+    }
+}
+
+fn is_ignored_sql(sql: &str) -> bool {
+    let trimmed = sql.trim_start();
+    if trimmed.contains("pg_catalog.") || trimmed.contains("::regtype::oid") {
+        return true;
+    }
+    let upper = trimmed.to_ascii_uppercase();
+    upper == "BEGIN"
+        || upper.starts_with("BEGIN ")
+        || upper == "COMMIT"
+        || upper.starts_with("COMMIT ")
+        || upper == "ROLLBACK"
+        || upper.starts_with("ROLLBACK ")
+        || upper.starts_with("SAVEPOINT ")
+        || upper.starts_with("RELEASE SAVEPOINT ")
+}
+
+impl<S: Subscriber> Layer<S> for SqlQueryCounter {
+    fn on_event(&self, event: &Event<'_>, _ctx: Context<'_, S>) {
+        if event.metadata().target() != "sqlx::query" {
+            return;
+        }
+        let mut visitor = SqlFieldVisitor::default();
+        event.record(&mut visitor);
+        let statement = visitor
+            .statement
+            .as_deref()
+            .map(str::trim)
+            .filter(|sql| !sql.is_empty());
+        let summary = visitor
+            .summary
+            .as_deref()
+            .map(str::trim)
+            .filter(|sql| !sql.is_empty());
+        let Some(sql) = statement.or(summary) else {
+            return;
+        };
+        if !is_ignored_sql(sql) {
+            self.queries.lock().unwrap().push(sql.to_owned());
+        }
+    }
+}
+
+fn queries_matching<'a>(queries: &'a [String], needle: &str) -> Vec<&'a str> {
+    queries
+        .iter()
+        .map(String::as_str)
+        .filter(|sql| sql.contains(needle))
+        .collect()
+}
+
+fn ensure_multi_dispatch() {
+    // Keep two live scoped dispatchers so tracing-core exits its `has_just_one` fast path;
+    // otherwise a concurrent test thread without a subscriber can register sqlx's `event!`
+    // callsite for the first time as `Interest::never()` while a scoped counter is active.
+    static ANCHOR: OnceLock<[tracing::Dispatch; 2]> = OnceLock::new();
+    ANCHOR.get_or_init(|| {
+        [
+            tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()),
+            tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()),
+        ]
+    });
+}
+
+async fn call_counting_sql(
+    app: &Router,
+    path: &str,
+    cookie: &str,
+) -> (StatusCode, Value, Vec<String>) {
+    ensure_multi_dispatch();
+    let counter = SqlQueryCounter::default();
+    let subscriber = tracing_subscriber::registry().with(counter.clone());
+    let (status, body) = call(app, path, Some(cookie), None)
+        .with_subscriber(subscriber)
+        .await;
+    (status, body, counter.snapshot())
+}
+
+impl Fixture {
+    async fn activate_shipped(&self, framework: &str, edition: &str, request: &str) {
+        let (status, activated) = call(
+            &self.app,
+            &format!("{PACKS}/shipped/{framework}/{edition}/activation"),
+            Some(&self.operator),
+            Some(activation(&self.workspace, request, true)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{framework}/{edition}: {activated}");
+    }
+
+    async fn create_control(&self, request: &str, title: &str) -> i64 {
+        let (status, created) = call(
+            &self.app,
+            "/api/controls",
+            Some(&self.operator),
+            Some(control_body(&self.workspace, request, title)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{request}: {created}");
+        created["control"]["id"].as_str().unwrap().parse().unwrap()
+    }
+
+    async fn map_control(&self, pack_path: &str, request: &str, requirement: &str, control: i64) {
+        let (status, mapped) = call(
+            &self.app,
+            &format!("{pack_path}/mappings"),
+            Some(&self.operator),
+            Some(json!({
+                "workspaceId": self.workspace,
+                "memberId": "operator",
+                "requestId": request,
+                "requirementIdentifier": requirement,
+                "controlId": control.to_string()
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{request}: {mapped}");
+    }
+
+    async fn exclude_control(&self, control: i64, request: &str, title: &str) {
+        let mut excluded = control_body(&self.workspace, request, title);
+        excluded["applicability"] = json!("excluded");
+        excluded["applicabilityRationale"] = json!("Synthetic rationale: not in scope.");
+        excluded["expectedRevision"] = json!(1);
+        let (status, revised) = call(
+            &self.app,
+            &format!("/api/controls/{control}/revisions"),
+            Some(&self.operator),
+            Some(excluded),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{request}: {revised}");
+    }
+
+    async fn stale_evidence(&self, control: i64, revision: i32, request: &str) {
+        sqlx::query(
+            "INSERT INTO control_manual_evidence
+                (workspace_id,control_id,control_revision,title,document_reference,document_digest,
+                 evidence_on,valid_until,submitted_by_member_id,request_id)
+             VALUES ($1,$2,$3,'Synthetic stale record','synthetic-stale',$4,
+                     (statement_timestamp() AT TIME ZONE 'UTC')::date - 30,
+                     (statement_timestamp() AT TIME ZONE 'UTC')::date - 1,'operator',$5)",
+        )
+        .bind(&self.workspace)
+        .bind(control)
+        .bind(revision)
+        .bind(format!("sha256:{}", "d".repeat(64)))
+        .bind(request)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
+    async fn adopt_starter(&self, request: &str, entry_id: &str, packs: &[(&str, &str)]) -> i64 {
+        let shipped = library::require_valid().unwrap();
+        let entry = shipped.entry(entry_id).unwrap();
+        let mut body = self.actor("operator", request);
+        body["libraryVersion"] = json!(shipped.version);
+        body["packs"] = json!(
+            packs
+                .iter()
+                .map(|(framework, edition)| json!({"framework": framework, "edition": edition}))
+                .collect::<Vec<_>>()
+        );
+        body["entryIds"] = json!([entry.id]);
+        body["ownerMemberId"] = json!("operator");
+        let (status, adopted) = call(
+            &self.app,
+            "/api/starter-controls/adoptions",
+            Some(&self.operator),
+            Some(body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{request}: {adopted}");
+        adopted["adoption"]["created"][0]["controlId"]
+            .as_str()
+            .unwrap()
+            .parse()
+            .unwrap()
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn pack_list_computes_readiness_for_all_active_packs_in_one_batched_pass() {
+    const ISO: (&str, &str) = ("iso-iec-27001", "2022");
+    const EU_AI_ACT: (&str, &str) = ("eu-ai-act", "2024-1689-2026-07-27");
+    const EU_NIS2: (&str, &str) = ("eu-nis2", "2022-2555-2024-2690");
+
+    ensure_multi_dispatch();
+    let f = fixture().await;
+    let today = f.today().await;
+
+    // Warm up the pool, then verify a workspace with 0 active packs executes 0 readiness queries.
+    let (warm_status, _) = call(&f.app, PACKS, Some(&f.operator), None).await;
+    assert_eq!(warm_status, StatusCode::OK);
+    let (status_0, list_0, queries_0) = call_counting_sql(&f.app, PACKS, &f.operator).await;
+    assert_eq!(status_0, StatusCode::OK, "{list_0}");
+    assert!(
+        !queries_0.is_empty(),
+        "SqlQueryCounter must capture executed SQL statements"
+    );
+    assert_eq!(
+        queries_matching(&queries_0, "FROM program_controls").len(),
+        0,
+        "0 active packs must not query program_controls: {queries_0:#?}"
+    );
+    assert_eq!(
+        queries_matching(&queries_0, "FROM control_evidence_items").len(),
+        0,
+        "0 active packs must not query control_evidence_items: {queries_0:#?}"
+    );
+    assert_eq!(
+        queries_matching(&queries_0, "FROM control_adoption_entries").len(),
+        0,
+        "0 active packs must not query control_adoption_entries: {queries_0:#?}"
+    );
+    assert_eq!(
+        queries_matching(&queries_0, "FROM program_policy_control_links").len(),
+        0,
+        "0 active packs must not query program_policy_control_links: {queries_0:#?}"
+    );
+    assert!(
+        list_0["packs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|pack| pack.get("readiness").is_none())
+    );
+
+    // Activate 1 shipped pack (SOC 2) with an applicable mapped control that exercises every
+    // readiness query branch: manual evidence, pinned check, linked policy, and required document.
+    f.activate_shipped(SOC2.0, SOC2.1, "activate-soc2").await;
+    let soc2_path = format!("{PACKS}/shipped/{}/{}", SOC2.0, SOC2.1);
+    let shared_control = f
+        .create_control("create-shared", "Shared foundational control")
+        .await;
+    f.map_control(&soc2_path, "map-soc2-cc1-1", "CC1.1", shared_control)
+        .await;
+    f.evidence(shared_control, 1).await;
+    f.pin(
+        shared_control,
+        1,
+        "batch-check-1",
+        "Branch protection enabled",
+        "passed",
+        1,
+    )
+    .await;
+    let shared_policy = f.policy("policy-shared", "Shared security policy").await;
+    f.approve(&shared_policy, "approve-shared").await;
+    f.link(&shared_policy, "link-shared", shared_control).await;
+    let required_item = f
+        .item(
+            shared_control,
+            "item-shared",
+            "Signed control record",
+            "required",
+            "when_it_happens",
+            None,
+        )
+        .await;
+    let document = f.upload("batch-evidence").await;
+    f.collect(
+        shared_control,
+        &required_item,
+        "collect-shared",
+        &document,
+        today,
+    )
+    .await;
+
+    // Warm up readiness statements on the pool, then measure 1 active pack.
+    let (warm_status, _) = call(&f.app, PACKS, Some(&f.operator), None).await;
+    assert_eq!(warm_status, StatusCode::OK);
+    let (status_1, list_1, queries_1) = call_counting_sql(&f.app, PACKS, &f.operator).await;
+    assert_eq!(status_1, StatusCode::OK, "{list_1}");
+    assert!(
+        !queries_1.is_empty(),
+        "SqlQueryCounter must capture executed SQL statements for 1 active pack"
+    );
+
+    // Activate 4 more packs (3 shipped + 1 custom) sharing controls across packs plus pack-specific
+    // controls, policies, and documents (5 active packs total).
+    f.activate_shipped(ISO.0, ISO.1, "activate-iso").await;
+    f.activate_shipped(EU_AI_ACT.0, EU_AI_ACT.1, "activate-ai")
+        .await;
+    f.activate_shipped(EU_NIS2.0, EU_NIS2.1, "activate-nis2")
+        .await;
+    f.import_pack(3).await;
+
+    let iso_path = format!("{PACKS}/shipped/{}/{}", ISO.0, ISO.1);
+    let ai_path = format!("{PACKS}/shipped/{}/{}", EU_AI_ACT.0, EU_AI_ACT.1);
+    let nis2_path = format!("{PACKS}/shipped/{}/{}", EU_NIS2.0, EU_NIS2.1);
+
+    let iso_control = f.create_control("create-iso", "ISO access control").await;
+    let ai_control = f.create_control("create-ai", "AI monitoring control").await;
+    let nis2_control = f.create_control("create-nis2", "NIS2 DNS control").await;
+    let custom_control = f
+        .create_control("create-custom", "Custom operations control")
+        .await;
+    for control in [iso_control, ai_control, nis2_control, custom_control] {
+        f.evidence(control, 1).await;
+    }
+    f.map_control(&iso_path, "map-iso-shared", "A.5.1", shared_control)
+        .await;
+    f.map_control(&iso_path, "map-iso-own", "A.5.15", iso_control)
+        .await;
+    f.map_control(&ai_path, "map-ai-shared", "ART-4(1)", shared_control)
+        .await;
+    f.map_control(&ai_path, "map-ai-own", "ART-72(3)", ai_control)
+        .await;
+    f.map_control(&nis2_path, "map-nis2-shared", "ART-20(1)", shared_control)
+        .await;
+    f.map_control(&nis2_path, "map-nis2-own", "CIR-ART-5", nis2_control)
+        .await;
+    f.map_control(PACK, "map-custom-shared", "R1", shared_control)
+        .await;
+    f.map_control(PACK, "map-custom-own", "R2", custom_control)
+        .await;
+
+    // Warm up then measure 5 active packs.
+    let (warm_status, _) = call(&f.app, PACKS, Some(&f.operator), None).await;
+    assert_eq!(warm_status, StatusCode::OK);
+    let (status_5, list_5, queries_5) = call_counting_sql(&f.app, PACKS, &f.operator).await;
+    assert_eq!(status_5, StatusCode::OK, "{list_5}");
+    assert!(
+        !queries_5.is_empty(),
+        "SqlQueryCounter must capture executed SQL statements for 5 active packs"
+    );
+
+    assert_eq!(
+        queries_5.len(),
+        queries_1.len(),
+        "pack list query count must stay O(1) across 1 vs 5 active packs.\n1 pack ({}):\n{queries_1:#?}\n5 packs ({}):\n{queries_5:#?}",
+        queries_1.len(),
+        queries_5.len()
+    );
+    assert_eq!(
+        queries_matching(&queries_5, "FROM program_controls").len(),
+        1,
+        "expected exactly 1 batched program_controls query across 5 active packs: {queries_5:#?}"
+    );
+    assert_eq!(
+        queries_matching(&queries_5, "FROM control_evidence_items").len(),
+        2,
+        "expected exactly 2 batched control_evidence_items queries (required items + active counts): {queries_5:#?}"
+    );
+    assert_eq!(
+        queries_matching(&queries_5, "FROM control_adoption_entries").len(),
+        1,
+        "expected exactly 1 batched control_adoption_entries query across 5 active packs: {queries_5:#?}"
+    );
+    assert_eq!(
+        queries_matching(&queries_5, "FROM program_policy_control_links").len(),
+        1,
+        "expected exactly 1 batched program_policy_control_links query across 5 active packs: {queries_5:#?}"
+    );
+
+    let packs_5 = list_5["packs"].as_array().unwrap();
+    let active_count = packs_5.iter().filter(|pack| pack["active"] == true).count();
+    assert_eq!(active_count, 5);
+    assert!(
+        packs_5
+            .iter()
+            .filter(|pack| pack["active"] == true)
+            .all(|pack| pack.get("readiness").is_some())
+    );
+    assert!(
+        packs_5
+            .iter()
+            .filter(|pack| pack["active"] == false)
+            .all(|pack| pack.get("readiness").is_none())
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn requirement_page_shares_one_read_between_gap_view_and_readiness() {
+    const EU_AI_ACT: (&str, &str) = ("eu-ai-act", "2024-1689-2026-07-27");
+
+    ensure_multi_dispatch();
+    let f = fixture().await;
+    let today = f.today().await;
+    f.activate_shipped(EU_AI_ACT.0, EU_AI_ACT.1, "activate-ai")
+        .await;
+    let pack_path = format!("{PACKS}/shipped/{}/{}", EU_AI_ACT.0, EU_AI_ACT.1);
+    let requirements_path = format!("{pack_path}/requirements");
+
+    // Seed 2 mapped controls: 1 applicable control exercising manual evidence, pinned check,
+    // linked policy, and required document; and 1 excluded control with its own linked policy.
+    let applicable = f
+        .create_control("create-applicable", "Applicable AI control")
+        .await;
+    f.map_control(&pack_path, "map-art-4-1", "ART-4(1)", applicable)
+        .await;
+    f.evidence(applicable, 1).await;
+    f.pin(
+        applicable,
+        1,
+        "ai-check-pass",
+        "AI governance check",
+        "passed",
+        1,
+    )
+    .await;
+    let applicable_policy = f.policy("policy-applicable", "AI literacy policy").await;
+    f.approve(&applicable_policy, "approve-applicable").await;
+    f.link(&applicable_policy, "link-applicable", applicable)
+        .await;
+    let required_doc = f
+        .item(
+            applicable,
+            "item-applicable",
+            "Training register",
+            "required",
+            "when_it_happens",
+            None,
+        )
+        .await;
+    let document = f.upload("ai-training-register").await;
+    f.collect(
+        applicable,
+        &required_doc,
+        "collect-applicable",
+        &document,
+        today,
+    )
+    .await;
+
+    let excluded = f
+        .create_control("create-excluded", "Excluded AI control")
+        .await;
+    f.map_control(&pack_path, "map-art-72-3", "ART-72(3)", excluded)
+        .await;
+    let excluded_policy = f
+        .policy("policy-excluded", "Excluded control draft policy")
+        .await;
+    f.link(&excluded_policy, "link-excluded", excluded).await;
+    f.exclude_control(excluded, "exclude-control", "Excluded AI control")
+        .await;
+
+    // Warm up then measure with 2 mapped controls.
+    let (warm_status, _) = call(&f.app, &requirements_path, Some(&f.operator), None).await;
+    assert_eq!(warm_status, StatusCode::OK);
+    let (status_2, view_2, queries_2) =
+        call_counting_sql(&f.app, &requirements_path, &f.operator).await;
+    assert_eq!(status_2, StatusCode::OK, "{view_2}");
+
+    // Add 6 more mapped controls (8 total), including one that shares the applicable policy on
+    // ART-4(1) to verify per-requirement policy deduplication as well.
+    let extra_targets = [
+        ("extra-1", "Extra AI control 1", "ART-4a(1)"),
+        ("extra-2", "Extra AI control 2", "ART-4a(2)"),
+        ("extra-3", "Extra AI control 3", "ART-5(1)(a)"),
+        ("extra-4", "Extra AI control 4", "ART-6(2)"),
+        ("extra-5", "Extra AI control 5", "ART-9(1)"),
+        ("extra-6", "Extra AI control 6", "ART-10(1)"),
+    ];
+    for (idx, (slug, title, req_id)) in extra_targets.iter().enumerate() {
+        let control = f.create_control(&format!("create-{slug}"), title).await;
+        f.evidence(control, 1).await;
+        f.map_control(&pack_path, &format!("map-{slug}"), req_id, control)
+            .await;
+        if idx == 0 {
+            f.map_control(&pack_path, "map-extra-1-shared", "ART-4(1)", control)
+                .await;
+            f.link(&applicable_policy, "link-extra-1-shared", control)
+                .await;
+        }
+    }
+
+    // Warm up then measure with 8 mapped controls.
+    let (warm_status, _) = call(&f.app, &requirements_path, Some(&f.operator), None).await;
+    assert_eq!(warm_status, StatusCode::OK);
+    let (status_8, view_8, queries_8) =
+        call_counting_sql(&f.app, &requirements_path, &f.operator).await;
+    assert_eq!(status_8, StatusCode::OK, "{view_8}");
+
+    // 1–5: Assert all query-count invariants FIRST before checking response parity.
+    assert!(
+        !queries_2.is_empty(),
+        "SqlQueryCounter must capture queries for 2 mapped controls"
+    );
+    assert!(
+        !queries_8.is_empty(),
+        "SqlQueryCounter must capture queries for 8 mapped controls"
+    );
+    for (label, queries) in [("2 controls", &queries_2), ("8 controls", &queries_8)] {
+        assert_eq!(
+            queries_matching(queries, "FROM framework_pack_requirements").len(),
+            1,
+            "{label}: framework_pack_requirements must be read once and shared with readiness: {queries:#?}"
+        );
+        assert_eq!(
+            queries_matching(queries, "FROM framework_requirement_mappings").len(),
+            1,
+            "{label}: framework_requirement_mappings must be read once and shared with readiness: {queries:#?}"
+        );
+        assert_eq!(
+            queries_matching(queries, "FROM program_policy_control_links").len(),
+            1,
+            "{label}: program_policy_control_links must be read once and shared with readiness: {queries:#?}"
+        );
+        assert_eq!(
+            queries_matching(queries, "FROM framework_packs").len(),
+            1,
+            "{label}: framework_packs must be read once (no duplicate active_pack + bare_summary): {queries:#?}"
+        );
+    }
+    assert_eq!(
+        queries_8.len(),
+        queries_2.len(),
+        "requirement page query count must stay O(1) across 2 vs 8 mapped controls.\n2 controls ({}):\n{queries_2:#?}\n8 controls ({}):\n{queries_8:#?}",
+        queries_2.len(),
+        queries_8.len()
+    );
+
+    // 6: Assert response payload parity, including counts, owner/evidence hydration, readiness,
+    // per-requirement policy deduplication, and linked policies on excluded mapped controls.
+    let (readiness_status, readiness_view) = call(
+        &f.app,
+        &format!("{pack_path}/readiness"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(readiness_status, StatusCode::OK, "{readiness_view}");
+
+    let mapped_count = view_8["counts"]["mapped"].as_i64().unwrap();
+    let no_control_count = view_8["counts"]["noControl"].as_i64().unwrap();
+    assert_eq!(mapped_count, 8);
+    assert_eq!(
+        view_8["pack"]["requirementCount"],
+        json!(mapped_count + no_control_count)
+    );
+    assert_eq!(
+        view_8["pack"]["requirementCount"],
+        readiness_view["pack"]["requirementCount"]
+    );
+    assert_eq!(view_8["pack"]["mappedRequirementCount"], json!(8));
+    assert_eq!(
+        view_8["pack"]["readiness"],
+        readiness_view["readiness"]["figure"]
+    );
+
+    let art_4_1 = requirement(&view_8, "ART-4(1)");
+    assert_eq!(art_4_1["readiness"], "met");
+    assert_eq!(art_4_1["controls"][0]["owner"]["id"], "operator");
+    assert_eq!(
+        art_4_1["controls"][0]["evidence"]["freshness"]["state"],
+        "current"
+    );
+    assert_eq!(
+        art_4_1["controls"][0]["evidence"]["checks"],
+        json!({"passed":1,"failed":0,"insufficientEvidence":0,"notReported":0})
+    );
+    assert_eq!(
+        art_4_1["controls"][0]["evidence"]["documentsNotCollected"],
+        0
+    );
+    let art_4_1_policies = art_4_1["policies"].as_array().unwrap();
+    assert_eq!(
+        art_4_1_policies.len(),
+        1,
+        "shared policy across two controls on ART-4(1) must appear once: {art_4_1}"
+    );
+    assert_eq!(art_4_1_policies[0]["policyId"], applicable_policy.as_str());
+
+    let art_72_3 = requirement(&view_8, "ART-72(3)");
+    assert_eq!(art_72_3["readiness"], "not_applicable");
+    let art_72_3_policies = art_72_3["policies"].as_array().unwrap();
+    assert_eq!(
+        art_72_3_policies.len(),
+        1,
+        "excluded mapped control must still surface its linked policy on the requirement page: {art_72_3}"
+    );
+    assert_eq!(art_72_3_policies[0]["policyId"], excluded_policy.as_str());
+    assert_eq!(art_72_3_policies[0]["state"], "draft");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn batched_and_shared_readiness_match_single_pack_figures_across_seeded_packs() {
+    const ISO: (&str, &str) = ("iso-iec-27001", "2022");
+    const EU_AI_ACT: (&str, &str) = ("eu-ai-act", "2024-1689-2026-07-27");
+    const EU_NIS2: (&str, &str) = ("eu-nis2", "2022-2555-2024-2690");
+
+    ensure_multi_dispatch();
+    let f = fixture().await;
+    let today = f.today().await;
+
+    // Activate 4 shipped packs + 1 custom pack (5 active packs total).
+    f.activate_shipped(SOC2.0, SOC2.1, "activate-soc2").await;
+    f.activate_shipped(ISO.0, ISO.1, "activate-iso").await;
+    f.activate_shipped(EU_AI_ACT.0, EU_AI_ACT.1, "activate-ai")
+        .await;
+    f.activate_shipped(EU_NIS2.0, EU_NIS2.1, "activate-nis2")
+        .await;
+    f.import_pack(6).await;
+
+    let soc2_path = format!("{PACKS}/shipped/{}/{}", SOC2.0, SOC2.1);
+    let iso_path = format!("{PACKS}/shipped/{}/{}", ISO.0, ISO.1);
+    let ai_path = format!("{PACKS}/shipped/{}/{}", EU_AI_ACT.0, EU_AI_ACT.1);
+    let nis2_path = format!("{PACKS}/shipped/{}/{}", EU_NIS2.0, EU_NIS2.1);
+
+    let document = f.upload("parity-evidence").await;
+
+    // 1. Overlapping current control: manual evidence, passing check, collected required doc,
+    //    and in-force non-carrier linked policy.
+    let ctrl_current = f.create_control("parity-current", "Current control").await;
+    f.evidence(ctrl_current, 1).await;
+    f.pin(
+        ctrl_current,
+        1,
+        "parity-check-pass",
+        "MFA enforced",
+        "passed",
+        1,
+    )
+    .await;
+    let current_item = f
+        .item(
+            ctrl_current,
+            "parity-item-current",
+            "Signed approval",
+            "required",
+            "when_it_happens",
+            None,
+        )
+        .await;
+    f.collect(
+        ctrl_current,
+        &current_item,
+        "parity-collect-current",
+        &document,
+        today,
+    )
+    .await;
+    let non_carrier_in_force = f
+        .policy("parity-policy-in-force", "Operational security policy")
+        .await;
+    f.approve(&non_carrier_in_force, "parity-approve-in-force")
+        .await;
+    f.link(&non_carrier_in_force, "parity-link-in-force", ctrl_current)
+        .await;
+
+    // 2. Overlapping due-soon control: current manual evidence + monthly required doc due in 5 days.
+    let ctrl_due_soon = f
+        .create_control("parity-due-soon", "Due soon control")
+        .await;
+    f.evidence(ctrl_due_soon, 1).await;
+    let due_soon_item = f
+        .item(
+            ctrl_due_soon,
+            "parity-item-due-soon",
+            "Monthly review",
+            "required",
+            "periodic",
+            Some("monthly"),
+        )
+        .await;
+    let due_soon_evidence_on = today
+        .checked_add_days(Days::new(5))
+        .unwrap()
+        .checked_sub_months(Months::new(1))
+        .unwrap();
+    f.collect(
+        ctrl_due_soon,
+        &due_soon_item,
+        "parity-collect-due-soon",
+        &document,
+        due_soon_evidence_on,
+    )
+    .await;
+
+    // 3. Overlapping stale control: expired manual evidence.
+    let ctrl_stale = f.create_control("parity-stale", "Stale control").await;
+    f.stale_evidence(ctrl_stale, 1, "parity-stale-evidence")
+        .await;
+
+    // 4. Overlapping never-provided control with both a missing and a stale required document.
+    let ctrl_never = f
+        .create_control("parity-never", "Never provided control")
+        .await;
+    f.item(
+        ctrl_never,
+        "parity-item-missing",
+        "Missing access export",
+        "required",
+        "when_it_happens",
+        None,
+    )
+    .await;
+    let stale_doc_item = f
+        .item(
+            ctrl_never,
+            "parity-item-stale",
+            "Stale monthly review",
+            "required",
+            "periodic",
+            Some("monthly"),
+        )
+        .await;
+    let stale_evidence_on = today.checked_sub_months(Months::new(3)).unwrap();
+    f.collect(
+        ctrl_never,
+        &stale_doc_item,
+        "parity-collect-stale",
+        &document,
+        stale_evidence_on,
+    )
+    .await;
+
+    // 5. Overlapping control with failing pinned check + draft non-carrier linked policy.
+    let ctrl_failed = f
+        .create_control("parity-failed", "Failed check control")
+        .await;
+    f.evidence(ctrl_failed, 1).await;
+    f.pin(
+        ctrl_failed,
+        1,
+        "parity-check-fail",
+        "Encryption at rest",
+        "failed",
+        1,
+    )
+    .await;
+    let non_carrier_draft = f
+        .policy("parity-policy-draft", "Draft change procedure")
+        .await;
+    f.link(&non_carrier_draft, "parity-link-draft", ctrl_failed)
+        .await;
+
+    // 6. Overlapping excluded control (not_applicable) with a linked draft policy.
+    let ctrl_excluded = f
+        .create_control("parity-excluded", "Excluded control")
+        .await;
+    f.link(&non_carrier_draft, "parity-link-excluded", ctrl_excluded)
+        .await;
+    f.exclude_control(ctrl_excluded, "parity-exclude-ctrl", "Excluded control")
+        .await;
+
+    // Map overlapping controls across all 5 active packs.
+    for (pack_path, req_id, control, tag) in [
+        (&soc2_path, "CC1.1", ctrl_current, "soc2-cur"),
+        (&soc2_path, "CC1.2", ctrl_due_soon, "soc2-soon"),
+        (&soc2_path, "CC6.1", ctrl_never, "soc2-never"),
+        (&soc2_path, "CC1.3", ctrl_excluded, "soc2-excl"),
+        (&iso_path, "A.5.1", ctrl_current, "iso-cur"),
+        (&iso_path, "A.5.9", ctrl_stale, "iso-stale"),
+        (&iso_path, "A.5.15", ctrl_excluded, "iso-excl"),
+        (&ai_path, "ART-4(1)", ctrl_current, "ai-cur"),
+        (&ai_path, "ART-72(3)", ctrl_due_soon, "ai-soon"),
+        (&ai_path, "ART-4a(1)", ctrl_failed, "ai-fail"),
+        (&ai_path, "ART-4a(2)", ctrl_excluded, "ai-excl"),
+        (&nis2_path, "ART-20(1)", ctrl_current, "nis2-cur"),
+        (&nis2_path, "CIR-ART-5", ctrl_stale, "nis2-stale"),
+        (&nis2_path, "CIR-ART-10", ctrl_excluded, "nis2-excl"),
+    ] {
+        f.map_control(pack_path, &format!("map-{tag}"), req_id, control)
+            .await;
+    }
+    for (req_id, control, tag) in [
+        ("R1", ctrl_current, "custom-r1"),
+        ("R2", ctrl_due_soon, "custom-r2"),
+        ("R3", ctrl_stale, "custom-r3"),
+        ("R4", ctrl_never, "custom-r4"),
+        ("R5", ctrl_failed, "custom-r5"),
+        ("R6", ctrl_excluded, "custom-r6"),
+    ] {
+        f.map_control(PACK, &format!("map-{tag}"), req_id, control)
+            .await;
+    }
+
+    // Adopt required-policy carriers in multiple states:
+    // - security-policy: adopted across SOC 2, ISO 27001, EU NIS2 with an in-force linked policy.
+    let sec_carrier = f
+        .adopt_starter("adopt-sec", "security-policy", &[SOC2, ISO, EU_NIS2])
+        .await;
+    f.evidence(sec_carrier, 1).await;
+    let sec_policy = f
+        .policy("carrier-sec-policy", "Information security policy")
+        .await;
+    f.approve(&sec_policy, "approve-carrier-sec").await;
+    f.link(&sec_policy, "link-carrier-sec", sec_carrier).await;
+
+    // - risk-management-policy: adopted across all 4 shipped packs with a draft policy
+    //   (not_in_force).
+    let risk_carrier = f
+        .adopt_starter(
+            "adopt-risk",
+            "risk-management-policy",
+            &[SOC2, ISO, EU_AI_ACT, EU_NIS2],
+        )
+        .await;
+    f.evidence(risk_carrier, 1).await;
+    let risk_policy = f
+        .policy("carrier-risk-policy", "Risk management policy draft")
+        .await;
+    f.link(&risk_policy, "link-carrier-risk", risk_carrier)
+        .await;
+
+    // - acceptable-use: adopted on ISO 27001 (RequiredWhenApplicable) and excluded.
+    let aup_carrier = f.adopt_starter("adopt-aup", "acceptable-use", &[ISO]).await;
+    f.exclude_control(aup_carrier, "exclude-aup", "Acceptable use of assets")
+        .await;
+    // Remaining required-policy carriers stay unadopted (control_not_adopted).
+
+    // Read all 4 surfaces using the exact same due-soon window and assert exact figure +
+    // per-requirement readiness equality across all 5 active packs.
+    let window = Some(DueSoonWindow::of(WINDOW_DAYS));
+    let member = access::Member::new(
+        &f.workspace,
+        "operator",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    );
+    let (list_status, list_view) = call(&f.windowed, PACKS, Some(&f.operator), None).await;
+    assert_eq!(list_status, StatusCode::OK, "{list_view}");
+    let listed_packs = list_view["packs"].as_array().unwrap();
+    assert!(
+        listed_packs
+            .iter()
+            .filter(|pack| pack["active"] == false)
+            .all(|pack| pack.get("readiness").is_none())
+    );
+
+    let active_packs = [
+        (Origin::Shipped, "shipped", SOC2.0, SOC2.1),
+        (Origin::Shipped, "shipped", ISO.0, ISO.1),
+        (Origin::Shipped, "shipped", EU_AI_ACT.0, EU_AI_ACT.1),
+        (Origin::Shipped, "shipped", EU_NIS2.0, EU_NIS2.1),
+        (Origin::Custom, "custom", "readiness-ops", "2026"),
+    ];
+
+    let mut connection = f.pool.acquire().await.unwrap();
+    for (origin, origin_slug, framework, edition) in active_packs {
+        let listed = listed_packs
+            .iter()
+            .find(|pack| {
+                pack["origin"] == origin_slug
+                    && pack["framework"] == framework
+                    && pack["edition"] == edition
+            })
+            .unwrap_or_else(|| panic!("active pack {origin_slug}/{framework}/{edition} missing"));
+        let list_figure = &listed["readiness"];
+
+        let (gaps_status, gaps_view) = call(
+            &f.windowed,
+            &format!("{PACKS}/{origin_slug}/{framework}/{edition}/requirements"),
+            Some(&f.operator),
+            None,
+        )
+        .await;
+        assert_eq!(
+            gaps_status,
+            StatusCode::OK,
+            "{framework}/{edition} requirements: {gaps_view}"
+        );
+        let gaps_figure = &gaps_view["pack"]["readiness"];
+
+        let (readiness_status, readiness_view) = call(
+            &f.windowed,
+            &format!("{PACKS}/{origin_slug}/{framework}/{edition}/readiness"),
+            Some(&f.operator),
+            None,
+        )
+        .await;
+        assert_eq!(
+            readiness_status,
+            StatusCode::OK,
+            "{framework}/{edition} readiness: {readiness_view}"
+        );
+        let readiness_figure = &readiness_view["readiness"]["figure"];
+        let readiness_pack_figure = &readiness_view["pack"]["readiness"];
+
+        let direct = ok(of_pack(
+            &mut connection,
+            &member,
+            origin,
+            framework,
+            edition,
+            window,
+            None,
+        )
+        .await)
+        .unwrap_or_else(|| panic!("of_pack returned None for {framework}/{edition}"));
+        let direct_figure = serde_json::to_value(direct.figure()).unwrap();
+
+        let computed = ok(compute_for_pack(
+            &mut connection,
+            &member,
+            origin,
+            framework,
+            edition,
+            window,
+            None,
+        )
+        .await)
+        .unwrap_or_else(|| panic!("compute_for_pack returned None for {framework}/{edition}"));
+        let computed_figure = serde_json::to_value(computed.report.figure()).unwrap();
+
+        for field in [
+            "met",
+            "applicable",
+            "percent",
+            "dueSoon",
+            "notMet",
+            "notApplicable",
+        ] {
+            assert_eq!(
+                list_figure[field], direct_figure[field],
+                "{framework}/{edition} /api/framework-packs vs of_pack field `{field}`"
+            );
+            assert_eq!(
+                gaps_figure[field], direct_figure[field],
+                "{framework}/{edition} /requirements vs of_pack field `{field}`"
+            );
+            assert_eq!(
+                readiness_figure[field], direct_figure[field],
+                "{framework}/{edition} /readiness figure vs of_pack field `{field}`"
+            );
+            assert_eq!(
+                readiness_pack_figure[field], direct_figure[field],
+                "{framework}/{edition} /readiness pack.readiness vs of_pack field `{field}`"
+            );
+            assert_eq!(
+                computed_figure[field], direct_figure[field],
+                "{framework}/{edition} compute_for_pack vs of_pack field `{field}`"
+            );
+        }
+
+        // Verify per-requirement readiness parity between /requirements and compute_for_pack.
+        let mut non_section_count = 0usize;
+        for req in gaps_view["requirements"].as_array().unwrap() {
+            let identifier = req["identifier"].as_str().unwrap();
+            if req["state"] == "section" {
+                assert!(
+                    req.get("readiness").is_none(),
+                    "{framework}/{edition} section {identifier} must omit readiness"
+                );
+                assert!(
+                    !computed.requirements_by_identifier.contains_key(identifier),
+                    "{framework}/{edition} section {identifier} must not be in computed readiness map"
+                );
+            } else {
+                non_section_count += 1;
+                let expected = computed
+                    .requirements_by_identifier
+                    .get(identifier)
+                    .unwrap_or_else(|| {
+                        panic!("{framework}/{edition} missing {identifier} in compute_for_pack")
+                    });
+                assert_eq!(
+                    req["readiness"],
+                    serde_json::to_value(expected).unwrap(),
+                    "{framework}/{edition} requirement {identifier} readiness mismatch"
+                );
+            }
+        }
+        assert_eq!(
+            non_section_count,
+            computed.requirements_by_identifier.len(),
+            "{framework}/{edition} non-section requirement count mismatch"
+        );
+    }
+
+    // Confirm the custom pack exercised every non-trivial figure state (met, dueSoon, notMet,
+    // notApplicable) so parity is verified on real, varied judgements rather than empty counts.
+    let custom_listed = listed_packs
+        .iter()
+        .find(|pack| pack["origin"] == "custom" && pack["framework"] == "readiness-ops")
+        .unwrap();
+    assert_eq!(
+        custom_listed["readiness"],
+        json!({"met":2,"applicable":5,"percent":40,"dueSoon":1,"notMet":3,"notApplicable":1})
     );
 }

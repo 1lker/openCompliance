@@ -45,7 +45,13 @@ export default function PolicyLibrary({
 }) {
   const vm = usePolicyLibrary(access, onAccessChange);
   const { records } = vm;
-  const required = useLinkQuery(policyLinkKeys.required(access), (signal) => listRequiredPolicies(access, signal));
+  const canManagePolicies = reachesSection(access, "managePolicies");
+  const required = useLinkQuery(
+    policyLinkKeys.required(access),
+    (signal) => listRequiredPolicies(access, signal),
+    undefined,
+    canManagePolicies,
+  );
   const canUseTemplates = reachesSection(access, "policyTemplates");
   const templates = useLinkQuery(policyLinkKeys.templates(access), (signal) => listPolicyTemplates(access, signal), undefined, canUseTemplates);
   const library = useLinkQuery(starterKeys.library(access), (signal) => readLibrary(access, signal), undefined, canUseTemplates);
@@ -77,11 +83,11 @@ export default function PolicyLibrary({
 
   useLayoutEffect(() => {
     if (!returnFocusId || focusedReturn.current || vm.creating) return;
-    if (!records.page || requiredState.status === "loading") return;
+    if (!records.page || (canManagePolicies && requiredState.status === "loading")) return;
     focusedReturn.current = true;
     const row = rows.current.get(returnFocusId);
     (row ?? newButton.current)?.focus();
-  }, [records.page, requiredState.status, returnFocusId, vm.creating]);
+  }, [canManagePolicies, records.page, requiredState.status, returnFocusId, vm.creating]);
 
   useLayoutEffect(() => {
     if (!vm.creating && wasCreating.current) {
@@ -128,19 +134,21 @@ export default function PolicyLibrary({
   }
   if (!records.page && records.status === "loading") return <WorkspacePending view="policies" />;
 
-  const headerActions = (
+  const headerActions = canManagePolicies || canUseTemplates ? (
     <>
       {canUseTemplates && (
         <Button label="Start from template" variant="secondary" isDisabled={!vm.canChoose}
           onClick={(event) => openTemplates(event.currentTarget)} />
       )}
-      <Button label="New policy" variant="primary" ref={newButton} isDisabled={!vm.canChoose} onClick={vm.create} />
+      {canManagePolicies && (
+        <Button label="New policy" variant="primary" ref={newButton} isDisabled={!vm.canChoose} onClick={vm.create} />
+      )}
     </>
-  );
+  ) : undefined;
 
-  const overlays = (
+  const overlays = canManagePolicies || canUseTemplates ? (
     <>
-      {linkStart !== undefined && (
+      {canManagePolicies && linkStart !== undefined && (
         <LinkControlsDrawer access={access} isOpen
           start={linkStart} onClose={() => setLinkStart(undefined)} onScopeFailure={required.rejectScope}
           onLinked={(links) => {
@@ -148,7 +156,7 @@ export default function PolicyLibrary({
             toast.done(`${links[0]?.policy.title ?? "Policy"} linked to ${links.length === 1 ? links[0]?.controlTitle : `${links.length} controls`}.`);
           }} />
       )}
-      {starterEntry !== undefined && (
+      {canManagePolicies && starterEntry !== undefined && (
         <StarterControlsDrawer access={access} search={search} openOn="controls"
           entryId={starterEntry}
           onClose={({ controlIds }) => {
@@ -174,7 +182,7 @@ export default function PolicyLibrary({
             onNavigateSearch(policyRecordSearch(draft.revision.policyId), { replace: false, settled: true });
           }} />
       )}
-      {vm.creating && (
+      {canManagePolicies && vm.creating && (
         <PolicyDraftForm
           busy={vm.writing}
           error={vm.error}
@@ -193,7 +201,7 @@ export default function PolicyLibrary({
         />
       )}
     </>
-  );
+  ) : undefined;
 
   return (
     <Page
@@ -202,24 +210,26 @@ export default function PolicyLibrary({
       actions={headerActions}
       overlays={overlays}
     >
-      <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? "Link policy" : "New policy"} hasPolicies={hasPolicies}
-        canAct={vm.canChoose && records.page !== undefined}
-        onAct={(row) => (hasPolicies ? setLinkStart({ controls: [{ id: row.controlId, title: row.controlTitle }] }) : vm.create())}
-        createdFromRow={createdFromRow}
-        templateOf={canUseTemplates ? templateOf : () => undefined}
-        onUseTemplate={(id, opener) => openTemplates(opener, id)}
-        onAddStarter={(entryId, opener) => {
-          // WebKit does not focus a clicked button, and the drawer returns focus to what had it.
-          opener.focus();
-          toast.clearFailures();
-          setStarterEntry(entryId);
-        }}
-        onRetry={required.refetch} />
+      {canManagePolicies && (
+        <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? "Link policy" : "New policy"} hasPolicies={hasPolicies}
+          canAct={vm.canChoose && records.page !== undefined}
+          onAct={(row) => (hasPolicies ? setLinkStart({ controls: [{ id: row.controlId, title: row.controlTitle }] }) : vm.create())}
+          createdFromRow={createdFromRow}
+          templateOf={canUseTemplates ? templateOf : () => undefined}
+          onUseTemplate={(id, opener) => openTemplates(opener, id)}
+          onAddStarter={(entryId, opener) => {
+            // WebKit does not focus a clicked button, and the drawer returns focus to what had it.
+            opener.focus();
+            toast.clearFailures();
+            setStarterEntry(entryId);
+          }}
+          onRetry={required.refetch} />
+      )}
       {/* All policies waits below the required policies' skeleton, so their rows arriving never push it down the page. */}
-      {requiredState.status !== "loading" && (
+      {(!canManagePolicies || requiredState.status !== "loading") && (
         <Region title="All policies" headingId="all-policies-heading">
           {records.page && (
-            <PolicyRegister policies={records.page.items} canOpen={vm.canChoose} onOpen={selectPolicy} rowRef={rowRef} />
+            <PolicyRegister policies={records.page.items} canOpen={vm.canChoose} canManage={canManagePolicies} onOpen={selectPolicy} rowRef={rowRef} />
           )}
           <ScopePageActions label="policies" status={records.status} hasOlder={cursor !== null}
             disabled={vm.writing || vm.creating} load={() => void records.load(cursor)} />
