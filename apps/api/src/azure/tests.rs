@@ -2689,15 +2689,15 @@ async fn entra_groups_resolve_maps_graph_errors_and_rejects_invalid_group_guids_
 
 #[tokio::test]
 async fn entra_group_directory_scopes_tenant_lookup_and_resolution_to_its_own_workspace() {
-    let entra_config = std::sync::Arc::new(EntraConfig {
-        workspace: "northwind".into(),
-        tenant_id: TENANT.into(),
-        accounts: vec![BACKUP_ADMIN.into()],
-        credentials: EntraCredentials::ClientSecret {
+    let entra_config = std::sync::Arc::new(EntraConfig::fixture(
+        "northwind".into(),
+        TENANT.into(),
+        vec![BACKUP_ADMIN.into()],
+        EntraCredentials::ClientSecret {
             client_id: "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340".into(),
             file: "/nonexistent/open-compliance-entra-secret".into(),
         },
-    });
+    ));
     let directory = EntraGroupDirectory::new(entra_config);
     assert_eq!(directory.tenant_for("northwind"), Some(TENANT));
     assert_eq!(directory.tenant_for("other-workspace"), None);
@@ -4193,15 +4193,15 @@ mod routes {
 
     impl RecordedEntraGroupDirectory {
         fn new(workspace: &str, tenant_id: &str, fetch: Arc<RecordedEntraFetch>) -> Self {
-            let config = Arc::new(EntraConfig {
-                workspace: workspace.to_owned(),
-                tenant_id: tenant_id.to_owned(),
-                accounts: vec![BACKUP_ADMIN.into()],
-                credentials: EntraCredentials::ClientSecret {
+            let config = Arc::new(EntraConfig::fixture(
+                workspace.to_owned(),
+                tenant_id.to_owned(),
+                vec![BACKUP_ADMIN.into()],
+                EntraCredentials::ClientSecret {
                     client_id: "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340".into(),
                     file: "/nonexistent/open-compliance-entra-secret".into(),
                 },
-            });
+            ));
             Self { config, fetch }
         }
     }

@@ -61,6 +61,9 @@ export function LegalHoldsTab({
   status,
   evidenceClass,
   canManageLegalHolds,
+  recentlySavedRowId,
+  onRecentlySavedEnd,
+  onHoldUpdated,
   onStatusChange,
   onEvidenceClassChange,
   onOpenPlaceHold,
@@ -70,6 +73,9 @@ export function LegalHoldsTab({
   status: LegalHoldStatusFilter;
   evidenceClass: EvidenceRetentionClass | "all";
   canManageLegalHolds: boolean;
+  recentlySavedRowId?: string | number | null;
+  onRecentlySavedEnd?: () => void;
+  onHoldUpdated?: (holdId: string) => void;
   onStatusChange: (next: LegalHoldStatusFilter) => void;
   onEvidenceClassChange: (next: EvidenceRetentionClass | "all") => void;
   onOpenPlaceHold: () => void;
@@ -123,8 +129,10 @@ export function LegalHoldsTab({
       return;
     }
     if (target < pageNumber) {
+      onRecentlySavedEnd?.();
       setPaging({ scope: filterScope, cursors: cursors.slice(0, Math.max(1, target)) });
     } else if (target > pageNumber && nextBefore !== null) {
+      onRecentlySavedEnd?.();
       setPaging({ scope: filterScope, cursors: [...cursors, nextBefore] });
     }
   }
@@ -166,6 +174,7 @@ export function LegalHoldsTab({
       {
         onSuccess: (response) => {
           rotateReleaseRequestId();
+          if (status === "all") onHoldUpdated?.(response.hold.id);
           toast.done(`Legal hold "${response.hold.title}" released.`);
           setReleasingHold(null);
           setReleaseReason("");
@@ -424,6 +433,8 @@ export function LegalHoldsTab({
             verticalAlign="top"
             columns={columns}
             narrowColumns={narrowColumns}
+            recentlySavedRowId={recentlySavedRowId}
+            onRecentlySavedEnd={onRecentlySavedEnd}
             pagination={pagination}
           />
         )}

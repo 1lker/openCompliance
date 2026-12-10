@@ -80,7 +80,7 @@ const notSetUpConnectors: ReadonlyArray<{
       access: operator, configured: false,
       test: { ruleId: "microsoft-entra-id-admin-mfa", title: "Administrator MFA" },
       permissions: [], registrationLagHours: 36, tenantId: null, clientId: null, credentialSource: null,
-      selectedAccounts: 0, schedule: null, health: "not_configured", disconnected: false,
+      selectedAccounts: 0, roster: [], schedule: null, health: "not_configured", disconnected: false,
       lastRun: null, nextRunAt: null, result: null,
     },
   },
@@ -221,7 +221,7 @@ const notSetUpConnectors: ReadonlyArray<{
     payload: {
       access: operator, configured: false, tenantId: null, clientId: null, credentialSource: null,
       health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
-      permissions: [{ permission: "Machine.Read.All", purpose: "List every Defender for Endpoint machine with its onboarding state, health status, Entra device ID and lastSeen timestamp.", granted: null }],
+      permissions: [{ permission: "Machine.Read.All", purpose: "List every Defender for Endpoint machine with its onboarding state, health status, Entra device ID and lastSeen timestamp.", optional: false, granted: null }],
       settings: { maxDaysSinceLastSeen: 7, excludedDeviceNames: null },
       latestRun: null,
     },

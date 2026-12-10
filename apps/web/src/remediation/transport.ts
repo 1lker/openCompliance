@@ -1,5 +1,6 @@
 import { loadSession, type WorkspaceAccess } from "../api";
 import { ApiError, readApiError } from "../shared/apiError";
+import { PAGE_WALK_BATCH_PAGES, walkPages } from "../shared/pagedWalk";
 import {
   REMEDIATION_LOOKUP_TIMEOUT_MS,
   REQUEST_TIMEOUT_MS,
@@ -17,13 +18,12 @@ import type {
   RemediationTask,
   ScheduleRun,
   ScheduleRunsLookupResult,
-  ScheduleSummary,
   VerifyRemediationRequest,
 } from "./types";
 
 const remediationPath = "/api/remediations/github";
 const schedulePath = "/api/connectors/github/schedule";
-export const remediationScanBatchPages = 5;
+export const remediationScanBatchPages = PAGE_WALK_BATCH_PAGES;
 export {
   REMEDIATION_LOOKUP_TIMEOUT_MS as defaultLookupTimeoutMs,
   REQUEST_TIMEOUT_MS as defaultMutationTimeoutMs,
@@ -100,33 +100,38 @@ export async function revalidateRemediationSession(
   );
 }
 
+async function fetchRemediationPage(
+  fetchSignal: AbortSignal,
+  before?: string,
+): Promise<RemediationPage | null> {
+  const path = before
+    ? `${remediationPath}?${new URLSearchParams({ before })}`
+    : remediationPath;
+  const response = await fetch(path, { signal: fetchSignal, cache: "no-store" });
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    throw await readApiError(response);
+  }
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.includes("application/json")) return null;
+  const payload: unknown = await response.json();
+  const parsed = parseRemediationPage(payload);
+  if (!parsed) {
+    throw new Error("Invalid GitHub remediation response");
+  }
+  return parsed;
+}
+
 export async function loadRemediationPage(
   signal?: AbortSignal,
   before?: string,
   options?: { timeoutMs?: number },
 ): Promise<RemediationPage | null> {
-  const path = before
-    ? `${remediationPath}?${new URLSearchParams({ before })}`
-    : remediationPath;
   return withRequestTimeout(
     signal,
     REMEDIATION_LOOKUP_TIMEOUT_MS,
     options?.timeoutMs,
-    async (fetchSignal) => {
-      const response = await fetch(path, { signal: fetchSignal, cache: "no-store" });
-      if (response.status === 404) return null;
-      if (!response.ok) {
-        throw await readApiError(response);
-      }
-      const contentType = response.headers.get("content-type") ?? "";
-      if (!contentType.includes("application/json")) return null;
-      const payload: unknown = await response.json();
-      const parsed = parseRemediationPage(payload);
-      if (!parsed) {
-        throw new Error("Invalid GitHub remediation response");
-      }
-      return parsed;
-    },
+    (fetchSignal) => fetchRemediationPage(fetchSignal, before),
   );
 }
 
@@ -137,30 +142,37 @@ export async function findRemediationForCheck(
   signal?: AbortSignal,
   options?: { startBefore?: string; maxPages?: number; timeoutMs?: number },
 ): Promise<RemediationLookupResult> {
-  const maxPages = options?.maxPages ?? remediationScanBatchPages;
-  let cursor = options?.startBefore;
+  const walk = await walkPages<RemediationLookupResult>({
+    startCursor: options?.startBefore ?? null,
+    maxPages: options?.maxPages ?? remediationScanBatchPages,
+    signal,
+    runWithTimeout: (callerSignal, operation) => withRequestTimeout(
+      callerSignal,
+      REMEDIATION_LOOKUP_TIMEOUT_MS,
+      options?.timeoutMs,
+      operation,
+    ),
+    visitPage: async (cursor, walkSignal) => {
+      const page = await fetchRemediationPage(walkSignal, cursor ?? undefined);
+      if (page === null) {
+        return { kind: "stop", value: { status: "unavailable" } };
+      }
+      if (page.workspaceId !== workspaceId || page.memberId !== memberId) {
+        return { kind: "stop", value: { status: "scope_mismatch" } };
+      }
+      const match = page.tasks.find((task) => task.failureCheckId === checkId);
+      if (match) {
+        return { kind: "stop", value: { status: "found", task: match } };
+      }
+      return { kind: "next", nextCursor: page.nextBefore || null };
+    },
+  });
 
-  for (let step = 0; step < maxPages; step += 1) {
-    const page = await loadRemediationPage(signal, cursor, { timeoutMs: options?.timeoutMs });
-    if (page === null) {
-      return { status: "unavailable" };
-    }
-    if (page.workspaceId !== workspaceId || page.memberId !== memberId) {
-      return { status: "scope_mismatch" };
-    }
-    const match = page.tasks.find((task) => task.failureCheckId === checkId);
-    if (match) {
-      return { status: "found", task: match };
-    }
-    if (!page.nextBefore) {
-      return { status: "absent" };
-    }
-    cursor = page.nextBefore;
+  if (walk.kind === "stopped") return walk.value;
+  if (walk.kind === "bound_reached" && walk.nextCursor) {
+    return { status: "incomplete", nextBefore: walk.nextCursor };
   }
-
-  return cursor
-    ? { status: "incomplete", nextBefore: cursor }
-    : { status: "absent" };
+  return { status: "absent" };
 }
 
 export async function loadScheduleRuns(
@@ -169,65 +181,57 @@ export async function loadScheduleRuns(
   signal?: AbortSignal,
   options?: { startBefore?: string; maxPages?: number; timeoutMs?: number },
 ): Promise<ScheduleRunsLookupResult> {
-  const maxPages = options?.maxPages ?? remediationScanBatchPages;
-  let cursor = options?.startBefore;
   const collected: ScheduleRun[] = [];
   const seen = new Set<string>();
 
-  for (let step = 0; step < maxPages; step += 1) {
-    const path = cursor
-      ? `${schedulePath}?${new URLSearchParams({ before: cursor })}`
-      : schedulePath;
-    const pageResult = await withRequestTimeout<
-      { kind: "unavailable" } | { kind: "summary"; summary: ScheduleSummary }
-    >(
-      signal,
+  const walk = await walkPages<ScheduleRunsLookupResult>({
+    startCursor: options?.startBefore ?? null,
+    maxPages: options?.maxPages ?? remediationScanBatchPages,
+    signal,
+    runWithTimeout: (callerSignal, operation) => withRequestTimeout(
+      callerSignal,
       REMEDIATION_LOOKUP_TIMEOUT_MS,
       options?.timeoutMs,
-      async (fetchSignal) => {
-        const response = await fetch(path, { signal: fetchSignal, cache: "no-store" });
-        if (response.status === 404) {
-          return { kind: "unavailable" };
-        }
-        if (!response.ok) {
-          throw await readApiError(response);
-        }
-        const contentType = response.headers.get("content-type") ?? "";
-        if (!contentType.includes("application/json")) {
-          return { kind: "unavailable" };
-        }
-        const payload: unknown = await response.json();
-        if (!isScheduleSummary(payload)) {
-          throw new Error("Invalid GitHub schedule summary");
-        }
-        return { kind: "summary", summary: payload };
-      },
-    );
-
-    if (pageResult.kind === "unavailable") {
-      return { status: "unavailable" };
-    }
-    const payload = pageResult.summary;
-    if (payload.workspaceId !== workspaceId || payload.memberId !== memberId) {
-      return { status: "scope_mismatch" };
-    }
-    for (const run of payload.runs) {
-      if (!seen.has(run.id)) {
-        seen.add(run.id);
-        collected.push(run);
+      operation,
+    ),
+    visitPage: async (cursor, walkSignal) => {
+      const path = cursor
+        ? `${schedulePath}?${new URLSearchParams({ before: cursor })}`
+        : schedulePath;
+      const response = await fetch(path, { signal: walkSignal, cache: "no-store" });
+      if (response.status === 404) {
+        return { kind: "stop", value: { status: "unavailable" } };
       }
-    }
-    if (!payload.nextBefore) {
-      return { status: "ready", runs: collected, complete: true, nextBefore: null };
-    }
-    cursor = payload.nextBefore;
-  }
+      if (!response.ok) {
+        throw await readApiError(response);
+      }
+      const contentType = response.headers.get("content-type") ?? "";
+      if (!contentType.includes("application/json")) {
+        return { kind: "stop", value: { status: "unavailable" } };
+      }
+      const payload: unknown = await response.json();
+      if (!isScheduleSummary(payload)) {
+        throw new Error("Invalid GitHub schedule summary");
+      }
+      if (payload.workspaceId !== workspaceId || payload.memberId !== memberId) {
+        return { kind: "stop", value: { status: "scope_mismatch" } };
+      }
+      for (const run of payload.runs) {
+        if (!seen.has(run.id)) {
+          seen.add(run.id);
+          collected.push(run);
+        }
+      }
+      return { kind: "next", nextCursor: payload.nextBefore || null };
+    },
+  });
 
+  if (walk.kind === "stopped") return walk.value;
   return {
     status: "ready",
     runs: collected,
-    complete: cursor === undefined,
-    nextBefore: cursor ?? null,
+    complete: walk.kind === "complete" || walk.nextCursor === null,
+    nextBefore: walk.kind === "bound_reached" ? walk.nextCursor : null,
   };
 }
 

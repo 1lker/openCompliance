@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
@@ -8,18 +7,16 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { TextArea } from "@astryxdesign/core/TextArea";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useId, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { TimedExcludeDrawer } from "../connectors/TimedExcludeDrawer";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { ApiError, isAuthError } from "../shared/apiError";
-import { TEXT_MAX } from "../shared/limits";
 import { reasonText, testHref } from "../test-catalog/display";
-import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -36,7 +33,7 @@ import {
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
-import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
@@ -243,48 +240,6 @@ function decisionItems(entry: OktaRosterEntry | undefined, decide: (change: Okta
 
 function partText(part: { satisfied: number; total: number }, word: string): string {
   return `${part.satisfied} of ${part.total} ${word}`;
-}
-
-const isoDate = /^\d{4}-\d{2}-\d{2}$/;
-
-function todayUtc(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function ExcludeDrawer({ account, current, busy, error, onSave, onClose }: {
-  account: Account | null;
-  /** The exclusion in force, which the drawer changes. */
-  current: OktaRosterEntry | undefined;
-  busy: boolean;
-  error: string;
-  onSave: (reason: string, expiresOn: string) => void;
-  onClose: () => void;
-}) {
-  const [reason, setReason] = useState(current?.decision === "excluded" ? current.reason ?? "" : "");
-  const [expiresOn, setExpiresOn] = useState<DateInputProps["value"]>(
-    (current?.decision === "excluded" ? current.expiresOn ?? undefined : undefined) as DateInputProps["value"],
-  );
-  const expiry = typeof expiresOn === "string" && isoDate.test(expiresOn) ? expiresOn : "";
-  const disabledReason = !reason.trim() ? "Give a reason for the exclusion."
-    : !expiry ? "Choose the last day the exclusion covers."
-      : expiry < todayUtc() ? "The exclusion must cover today or a later day." : undefined;
-  return (
-    <FormDrawer isOpen={account !== null} title={current?.decision === "excluded" ? "Change exclusion" : "Exclude administrator"}
-      subtitle="The account is listed with your reason in every run until the end of the last day, UTC, and is not evaluated."
-      submitLabel={current?.decision === "excluded" ? "Save exclusion" : "Exclude"} isSubmitting={busy}
-      isDirty={reason.trim() !== (current?.reason ?? "") || expiry !== (current?.expiresOn ?? "")} error={error}
-      disabledReason={disabledReason} onSubmit={() => onSave(reason.trim(), expiry)} onClose={onClose}>
-      {account && (
-        <TightStack>
-          <Text weight="semibold">{accountName(account)}</Text>
-          <Text type="supporting" color="secondary">{roleNames(account)}</Text>
-        </TightStack>
-      )}
-      <TextArea label="Reason" value={reason} onChange={setReason} rows={3} maxLength={TEXT_MAX} isDisabled={busy} />
-      <DateField label="Excluded until (UTC)" value={expiresOn} onChange={setExpiresOn} isDisabled={busy}
-        min={todayUtc() as DateInputProps["min"]} />
-    </FormDrawer>
-  );
 }
 
 function OktaTestsTable({ run, running }: { run: OktaRun | null; running: boolean }) {
@@ -658,7 +613,6 @@ export default function OktaConnection({ access }: {
   const missing = run?.receipt.inputs.missingScopes ?? [];
   const failure = run?.failure ? FAILURES[run.failure] : null;
   const differences = assessment?.differences.length ?? 0;
-  const excludedEntry = excluding ? connection.roster.find((entry) => entry.userId === excluding.userId) : undefined;
 
   const notice = (
     <PageNotice connection={connection} failure={failure} missing={missing} differences={differences}
@@ -688,14 +642,14 @@ export default function OktaConnection({ access }: {
 
   const overlays = (
     <>
-      {editingSchedule && (
+      <OverlayPresence value={editingSchedule}>
         <ScheduleDialog enabled={scheduleOn} intervalHours={intervalHours} busy={savingSchedule} error={scheduleError}
           subtitle="Scheduled runs read the org at this interval, in UTC, until you turn the schedule off."
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)} />
-      )}
+      </OverlayPresence>
 
-      {confirmingDisconnect && (
+      <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title="Disconnect Okta?"
@@ -705,11 +659,33 @@ export default function OktaConnection({ access }: {
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
         />
-      )}
+      </OverlayPresence>
 
-      <ExcludeDrawer key={excluding?.userId ?? "closed"} account={excluding} current={excludedEntry} busy={deciding} error={excludeError}
-        onSave={(reason, expiresOn) => excluding && decide(excluding, "excluded", { reason, expiresOn })}
-        onClose={() => setExcluding(null)} />
+      <OverlayPresence value={excluding}>
+        {(activeAccount) => {
+          const current = connection.roster.find((entry) => entry.userId === activeAccount.userId);
+          return (
+            <TimedExcludeDrawer
+              key={activeAccount.userId}
+              isOpen
+              editing={current?.decision === "excluded"}
+              initialReason={current?.decision === "excluded" ? (current.reason ?? "") : ""}
+              initialExpiresOn={current?.decision === "excluded" ? (current.expiresOn ?? "") : ""}
+              subtitle="The account is listed with your reason in every run until the end of the last day, UTC, and is not evaluated."
+              busy={deciding}
+              error={excludeError}
+              subject={(
+                <TightStack>
+                  <Text weight="semibold">{accountName(activeAccount)}</Text>
+                  <Text type="supporting" color="secondary">{roleNames(activeAccount)}</Text>
+                </TightStack>
+              )}
+              onSave={(reason, expiresOn) => decide(activeAccount, "excluded", { reason, expiresOn })}
+              onClose={() => setExcluding(null)}
+            />
+          );
+        }}
+      </OverlayPresence>
     </>
   );
 

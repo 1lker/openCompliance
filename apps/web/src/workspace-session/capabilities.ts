@@ -103,14 +103,17 @@ export const ADOPT_STARTER_CONTROLS_REQUIRES = "program_management:workspace";
 
 /**
  * What changing a control requires: `POST /api/controls/{id}/revisions`, adding evidence to it
- * (`evidence-links`, `manual-evidence`, `prowler-evidence`, `document-pins`, `evidence-items`), and
- * recording its reviews and setting its review interval (`reviews`, `review-interval`).
+ * (`evidence-links`, `manual-evidence`, `prowler-evidence`, `document-pins`, `evidence-items`),
+ * requesting evidence and reviewing submissions on it (`evidence-requests`,
+ * `evidence-requests/{evidence_request_id}/review`), and recording its reviews and setting its
+ * review interval (`reviews`, `review-interval`).
  */
 export const CHANGE_CONTROL_REQUIRES = "contribution:own_controls";
 
 /**
- * What requesting evidence for a control, or mapping it to a framework or a scope entry, requires:
- * `POST /api/controls/{id}/evidence-requests`, `framework-references` and `scope-links`.
+ * What managing a control across the program requires: mapping it to a framework or a scope entry,
+ * or reassigning an evidence request (`POST /api/controls/{id}/framework-references`, `scope-links`,
+ * and `evidence-requests/{evidence_request_id}/reassign`).
  */
 export const MANAGE_CONTROL_REQUIRES = "program_management:workspace";
 

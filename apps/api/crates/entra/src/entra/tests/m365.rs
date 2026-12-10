@@ -7,7 +7,7 @@ use open_compliance_google_workspace::portable::digest as content_digest;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use super::{PRIYA, Recorded, TENANT, config, tenant};
+use super::{PRIYA, Recorded, TENANT, config, single_admin_tenant, tenant};
 use crate::{
     connector_contract::{CheckResult, CoverageReason, CoverageState, Outcome, portable},
     entra::{
@@ -398,7 +398,7 @@ async fn unlicensed_refused_expired_rate_limited_and_unreadable_cases_are_insuff
     // Verify isolation: Admin MFA primary check stays Passed and Complete when SharePoint 403s or 404s.
     let cfg = config(&[PRIYA]);
     for sp_err in [SourceError::Refused, SourceError::NotFound] {
-        let mut isolated = tenant();
+        let mut isolated = single_admin_tenant();
         isolated.set(collect::sharepoint_settings_url(), Err(sp_err));
         let all = run::collect_all_with_m365(
             &isolated,
@@ -2561,7 +2561,7 @@ async fn legacy_run_collect_and_collect_all_issue_zero_m365_requests_and_m365_ur
         "/security/auditLog/queries",
     ];
 
-    let fetch_primary = tenant();
+    let fetch_primary = single_admin_tenant();
     let (primary, _) = run::collect(&fetch_primary, &cfg, None).await.unwrap();
     assert_eq!(primary.outcome(), Outcome::Passed);
     let requested_primary = fetch_primary.requested.lock().unwrap().clone();
@@ -2572,7 +2572,7 @@ async fn legacy_run_collect_and_collect_all_issue_zero_m365_requests_and_m365_ur
         "run::collect must not request M365 URLs: {requested_primary:?}"
     );
 
-    let fetch_all = tenant();
+    let fetch_all = single_admin_tenant();
     let legacy = run::collect_all(&fetch_all, &cfg, &EssentialEightSettings::defaults(), None)
         .await
         .unwrap();

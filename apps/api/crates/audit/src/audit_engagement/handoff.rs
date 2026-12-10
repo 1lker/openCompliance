@@ -585,9 +585,10 @@ pub async fn export(
                         withdrawn_reason: withdrawn.withdrawn_reason,
                     }));
                 } else {
-                    let report =
+                    let mut report =
                         selected_report(&mut tx, &member, &engagement, &finding_id, &report_id)
                             .await?;
+                    crate::people::as_seen_by(crate::access::Role::Reviewer, [&mut report]);
                     reports.push(HandoffReport::Active(Box::new(report)));
                 }
             }
@@ -781,6 +782,7 @@ pub async fn export(
     let handoff = Handoff {
         format_version: 1,
         engagement: AuditEngagement {
+            open_follow_ups: None,
             created_by: None,
             revoked_by: None,
             completed_by: None,

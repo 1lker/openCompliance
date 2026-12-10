@@ -7,6 +7,7 @@
 //! `insufficient_evidence` instead of inventing numbers.
 
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 
 /// Standard calendar unit conversions used only with checked arithmetic.
 pub(crate) const SECONDS_PER_HOUR: i64 = 3_600;
@@ -82,6 +83,100 @@ pub(crate) const AWS_BACKUP_MAX_RETENTION_DAYS: u16 = 36_500;
 /// - https://docs.aws.amazon.com/AmazonS3/latest/API/API_DefaultRetention.html
 /// - https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock-overview.html
 pub(crate) const AWS_S3_OBJECT_LOCK_MAX_RETENTION_DAYS: u16 = 36_500;
+
+/// Amazon CloudWatch Logs `PutRetentionPolicy` maximum numeric retention in days: 3,653 days
+/// (10 years).
+///
+/// Source: https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutRetentionPolicy.html
+pub(crate) const AWS_CLOUDWATCH_LOGS_MAX_RETENTION_DAYS: u16 = 3_653;
+
+/// Amazon GuardDuty maximum page size (`maxResults`) for `ListDetectors`, `ListCoverage`, and
+/// `ListFindings`: 50.
+///
+/// Sources:
+/// - https://docs.aws.amazon.com/guardduty/latest/APIReference/API_ListDetectors.html
+/// - https://docs.aws.amazon.com/guardduty/latest/APIReference/API_ListCoverage.html
+/// - https://docs.aws.amazon.com/guardduty/latest/APIReference/API_ListFindings.html
+pub(crate) const GUARDDUTY_LIST_MAX_RESULTS: i32 = 50;
+
+/// Amazon GuardDuty `GetFindings` maximum `findingIds` per request: 50.
+///
+/// Source: https://docs.aws.amazon.com/guardduty/latest/APIReference/API_GetFindings.html
+pub(crate) const GUARDDUTY_GET_FINDINGS_BATCH_MAX: usize = 50;
+
+/// AWS Security Hub `GetFindings` documented steady-state rate limit (3 requests/second) and
+/// burst limit (6 requests/second).
+///
+/// Source: https://docs.aws.amazon.com/securityhub/1.0/APIReference/Welcome.html
+pub(crate) const SECURITYHUB_GET_FINDINGS_RATE_PER_SEC: u32 = 3;
+pub(crate) const SECURITYHUB_GET_FINDINGS_BURST: u32 = 6;
+
+/// Threat finding severity band shared across Amazon GuardDuty (numeric ranges) and AWS Security
+/// Hub (`Severity.Label`) for `ISM-1228` timely triage.
+///
+/// Sources:
+/// - https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings-severity.html
+///   (Critical 9.0-10.0, High 7.0-8.9, Medium 4.0-6.9, Low 1.0-3.9)
+/// - https://docs.aws.amazon.com/securityhub/1.0/APIReference/API_Severity.html
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ThreatSeverity {
+    Low,
+    Medium,
+    High,
+    Critical,
+}
+
+impl ThreatSeverity {
+    pub(crate) fn parse_label(raw: &str) -> Option<Self> {
+        let trimmed = raw.trim();
+        if trimmed.eq_ignore_ascii_case("critical") {
+            Some(Self::Critical)
+        } else if trimmed.eq_ignore_ascii_case("high") {
+            Some(Self::High)
+        } else if trimmed.eq_ignore_ascii_case("medium") {
+            Some(Self::Medium)
+        } else if trimmed.eq_ignore_ascii_case("low") {
+            Some(Self::Low)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn from_guardduty_score(score: f64) -> Option<Self> {
+        if !score.is_finite() {
+            return None;
+        }
+        if (9.0..=10.0).contains(&score) {
+            Some(Self::Critical)
+        } else if (7.0..9.0).contains(&score) {
+            Some(Self::High)
+        } else if (4.0..7.0).contains(&score) {
+            Some(Self::Medium)
+        } else if (1.0..4.0).contains(&score) {
+            Some(Self::Low)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+            Self::Critical => "critical",
+        }
+    }
+}
+
+/// Canonical severity choices for `aws-security-findings-timely-triage`.
+pub(crate) const THREAT_SEVERITIES: &[&str] = &[
+    ThreatSeverity::Critical.as_str(),
+    ThreatSeverity::High.as_str(),
+    ThreatSeverity::Medium.as_str(),
+    ThreatSeverity::Low.as_str(),
+];
 
 /// AWS Security Hub CSPM controls that evaluate supported online service runtimes against
 /// AWS's own vendor support schedules (`ISM-1905`, E8-PA, ML1-ML3).
@@ -226,11 +321,28 @@ pub(crate) fn normalize_token(value: &str) -> String {
 }
 
 /// Computes elapsed seconds `now - then` with checked arithmetic. Returns `None` on overflow
-/// or when `then > now` (future timestamp / clock skew), so a future timestamp never silently
-/// passes an age or SLA check.
+/// or when `then > now` (future timestamp / clock skew, compared at full nanosecond precision),
+/// so a future timestamp never silently passes an age or SLA check.
 pub(crate) fn elapsed_seconds_checked(now: DateTime<Utc>, then: DateTime<Utc>) -> Option<i64> {
-    let diff = now.timestamp().checked_sub(then.timestamp())?;
-    (diff >= 0).then_some(diff)
+    if then > now {
+        return None;
+    }
+    let delta = now.signed_duration_since(then);
+    let secs = delta.num_seconds();
+    (secs >= 0).then_some(secs)
+}
+
+fn exceeds_seconds_checked(
+    now: DateTime<Utc>,
+    then: DateTime<Utc>,
+    limit_secs: i64,
+) -> Option<bool> {
+    if limit_secs <= 0 || then > now {
+        return None;
+    }
+    let delta = now.signed_duration_since(then);
+    let limit = chrono::Duration::try_seconds(limit_secs)?;
+    Some(delta > limit)
 }
 
 /// Returns `Some(true)` if `now - then` strictly exceeds `limit_hours`, `Some(false)` if
@@ -244,9 +356,7 @@ pub(crate) fn exceeds_hours_checked(
     if limit_hours <= 0 {
         return None;
     }
-    let limit_secs = limit_hours.checked_mul(SECONDS_PER_HOUR)?;
-    let elapsed = elapsed_seconds_checked(now, then)?;
-    Some(elapsed > limit_secs)
+    exceeds_seconds_checked(now, then, limit_hours.checked_mul(SECONDS_PER_HOUR)?)
 }
 
 /// Returns `Some(true)` if `now - then` strictly exceeds `limit_days`, `Some(false)` if
@@ -260,9 +370,7 @@ pub(crate) fn exceeds_days_checked(
     if limit_days <= 0 {
         return None;
     }
-    let limit_secs = limit_days.checked_mul(SECONDS_PER_DAY)?;
-    let elapsed = elapsed_seconds_checked(now, then)?;
-    Some(elapsed > limit_secs)
+    exceeds_seconds_checked(now, then, limit_days.checked_mul(SECONDS_PER_DAY)?)
 }
 
 /// Converts S3 `DefaultRetention` (`Days` or `Years`, mutually exclusive) to whole days using
@@ -311,19 +419,38 @@ mod tests {
         let now = Utc.with_ymd_and_hms(2026, 12, 6, 12, 0, 0).unwrap();
         let exact_48h = Utc.with_ymd_and_hms(2026, 12, 4, 12, 0, 0).unwrap();
         let over_48h = Utc.with_ymd_and_hms(2026, 12, 4, 11, 59, 59).unwrap();
+        let subsecond_over_48h = exact_48h - chrono::Duration::nanoseconds(1);
         let future = Utc.with_ymd_and_hms(2026, 12, 6, 12, 0, 1).unwrap();
+        let subsecond_future = now + chrono::Duration::nanoseconds(1);
 
+        assert_eq!(elapsed_seconds_checked(now, now), Some(0));
         assert_eq!(elapsed_seconds_checked(now, future), None);
+        assert_eq!(elapsed_seconds_checked(now, subsecond_future), None);
         assert_eq!(exceeds_hours_checked(now, exact_48h, 48), Some(false));
         assert_eq!(exceeds_hours_checked(now, over_48h, 48), Some(true));
+        assert_eq!(
+            exceeds_hours_checked(now, subsecond_over_48h, 48),
+            Some(true)
+        );
         assert_eq!(exceeds_hours_checked(now, future, 48), None);
+        assert_eq!(exceeds_hours_checked(now, subsecond_future, 48), None);
         assert_eq!(exceeds_hours_checked(now, exact_48h, 0), None);
+        assert_eq!(exceeds_hours_checked(now, exact_48h, -1), None);
         assert_eq!(exceeds_hours_checked(now, exact_48h, i64::MAX), None);
 
         let exact_14d = Utc.with_ymd_and_hms(2026, 11, 22, 12, 0, 0).unwrap();
         let over_14d = Utc.with_ymd_and_hms(2026, 11, 22, 11, 59, 59).unwrap();
+        let subsecond_over_14d = exact_14d - chrono::Duration::nanoseconds(1);
         assert_eq!(exceeds_days_checked(now, exact_14d, 14), Some(false));
         assert_eq!(exceeds_days_checked(now, over_14d, 14), Some(true));
+        assert_eq!(
+            exceeds_days_checked(now, subsecond_over_14d, 14),
+            Some(true)
+        );
+        assert_eq!(exceeds_days_checked(now, future, 14), None);
+        assert_eq!(exceeds_days_checked(now, subsecond_future, 14), None);
+        assert_eq!(exceeds_days_checked(now, exact_14d, 0), None);
+        assert_eq!(exceeds_days_checked(now, exact_14d, -1), None);
         assert_eq!(exceeds_days_checked(now, exact_14d, i64::MAX), None);
     }
 

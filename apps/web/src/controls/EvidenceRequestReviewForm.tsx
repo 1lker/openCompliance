@@ -68,7 +68,7 @@ export default function EvidenceRequestReviewForm({ access, request, busy, error
 
   const status = (key: keyof typeof problems) => problems[key] ? { type: "error" as const, message: problems[key] } : undefined;
   return (
-    <FormDrawer title="Review evidence" subtitle={`${request.controlTitle} · Revision ${request.controlRevision}`}
+    <FormDrawer title="Review evidence" subtitle={`${request.controlTitle} · Revision ${request.controlRevision}`} size="wide"
       onClose={onCancel} onSubmit={submit} submitLabel="Record review" isSubmitting={busy}
       isDirty={decision !== OPENING_DECISION || Boolean(reason || prompt || assigneeMemberId || dueOn)} error={serverError.shown} onFormChange={serverError.edited}>
       <TightStack>

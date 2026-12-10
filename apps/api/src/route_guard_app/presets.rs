@@ -345,6 +345,10 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/entra"),
         (Method::POST, "/api/connectors/entra/runs"),
         (Method::PUT, "/api/connectors/entra/schedule"),
+        (
+            Method::POST,
+            "/api/connectors/entra/roster/0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01",
+        ),
         (Method::GET, "/api/connectors/okta"),
         (Method::POST, "/api/connectors/okta/runs"),
         (Method::POST, "/api/connectors/okta/schedule"),
@@ -603,7 +607,7 @@ async fn a_contributor_sees_only_the_requests_and_tasks_assigned_to_them() {
 }
 
 /// One route of each capability group, for the boundary between presets.
-const BOUNDARY: [(&str, &str); 16] = [
+const BOUNDARY: [(&str, &str); 18] = [
     ("GET", "/members"),
     ("POST", "/members/{member_id}/role"),
     ("GET", "/connectors/inventory"),
@@ -620,6 +624,11 @@ const BOUNDARY: [(&str, &str); 16] = [
     ("POST", "/vendors/{id}/revisions"),
     ("GET", "/controls/{id}/revisions"),
     ("POST", "/controls/{id}/manual-evidence"),
+    ("POST", "/controls/{id}/evidence-requests"),
+    (
+        "POST",
+        "/controls/{id}/evidence-requests/{evidence_request_id}/review",
+    ),
     ("POST", "/controls/{id}/reviews"),
     ("PUT", "/controls/{id}/review-interval"),
     ("POST", "/retention/legal-holds/{id}/release"),
@@ -2410,6 +2419,784 @@ async fn a_fix_recorded_before_the_split_keeps_its_task_closed() {
         ),
         "{read}"
     );
+}
+
+fn evidence_request_body(workspace: &str, actor: &str, request: &str, assignee: &str) -> Value {
+    json!({
+        "workspaceId": workspace,
+        "memberId": actor,
+        "requestId": request,
+        "expectedRevision": 1,
+        "assigneeMemberId": assignee,
+        "prompt": "Provide the quarterly access review export.",
+        "dueOn": "2030-01-02"
+    })
+}
+
+fn evidence_submission_body(workspace: &str, actor: &str, request: &str, title: &str) -> Value {
+    json!({
+        "workspaceId": workspace,
+        "memberId": actor,
+        "requestId": request,
+        "submission": {
+            "kind": "record",
+            "title": title,
+            "documentReference": "access-review-export",
+            "documentDigest": format!("sha256:{}", "c".repeat(64)),
+            "evidenceOn": "2026-03-10"
+        }
+    })
+}
+
+fn evidence_review_body(
+    workspace: &str,
+    actor: &str,
+    request: &str,
+    attempt: i64,
+    review: Value,
+) -> Value {
+    json!({
+        "workspaceId": workspace,
+        "memberId": actor,
+        "requestId": request,
+        "attempt": attempt,
+        "review": review
+    })
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_control_owner_requests_and_reviews_evidence_only_for_controls_they_own() {
+    let pool = pool().await;
+    let app = crate::app(state(pool.clone()), Path::new("unused"));
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let manager = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+    let omar = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "omar",
+        Role::Operator,
+        &[Preset::ControlOwner],
+    )
+    .await;
+    let lena = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "lena",
+        Role::Operator,
+        &[Preset::ControlOwner],
+    )
+    .await;
+    let cara = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "cara",
+        Role::Operator,
+        &[Preset::Contributor],
+    )
+    .await;
+    let ada = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "ada",
+        Role::Operator,
+        &[Preset::Administrator],
+    )
+    .await;
+    let jonas = sign_in_as(&pool, &app, &workspace, "jonas", Role::Participant, &[]).await;
+    let foreign_manager =
+        sign_in_as(&pool, &app, &foreign_workspace, "noor", Role::Operator, &[]).await;
+    let foreign_owner = sign_in_as(
+        &pool,
+        &app,
+        &foreign_workspace,
+        "sam",
+        Role::Operator,
+        &[Preset::ControlOwner],
+    )
+    .await;
+
+    let own = control(&app, &workspace, ("priya", &manager), "omar").await;
+    let other = control(&app, &workspace, ("priya", &manager), "lena").await;
+    let foreign_control =
+        control(&app, &foreign_workspace, ("noor", &foreign_manager), "sam").await;
+
+    // A control owner requests evidence on a control they own (and exact replay answers 200).
+    let own_requests = format!("/api/controls/{own}/evidence-requests");
+    let ask_jonas = evidence_request_body(&workspace, "omar", "ask-jonas", "jonas");
+    let (status, created) = call(
+        &app,
+        Method::POST,
+        &own_requests,
+        &omar,
+        Some(ask_jonas.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["request"]["requestedByMemberId"], "omar");
+    assert_eq!(created["request"]["assigneeMemberId"], "jonas");
+    let own_req = created["request"]["id"].as_str().unwrap().to_owned();
+    let (status, replayed) = call(&app, Method::POST, &own_requests, &omar, Some(ask_jonas)).await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed["request"]["id"], own_req);
+
+    // Requesting evidence on another member's control is refused with 403 before probing assignees.
+    let other_requests = format!("/api/controls/{other}/evidence-requests");
+    for assignee in ["jonas", "nobody"] {
+        assert_eq!(
+            call(
+                &app,
+                Method::POST,
+                &other_requests,
+                &omar,
+                Some(evidence_request_body(
+                    &workspace,
+                    "omar",
+                    &format!("other-{assignee}"),
+                    assignee
+                )),
+            )
+            .await,
+            wrong_role(),
+            "assignee={assignee}"
+        );
+    }
+    for (actor, cookie) in [("ada", &ada), ("cara", &cara)] {
+        assert_eq!(
+            call(
+                &app,
+                Method::POST,
+                &own_requests,
+                cookie,
+                Some(evidence_request_body(&workspace, actor, "denied", "jonas")),
+            )
+            .await,
+            wrong_role(),
+            "actor={actor}"
+        );
+    }
+
+    // Another workspace's control answers 404 byte-identically to a missing control.
+    let foreign_create = send(
+        &app,
+        Method::POST,
+        &format!("/api/controls/{foreign_control}/evidence-requests"),
+        &omar,
+        Some(evidence_request_body(
+            &workspace,
+            "omar",
+            "foreign-create",
+            "jonas",
+        )),
+    )
+    .await;
+    let missing_create = send(
+        &app,
+        Method::POST,
+        "/api/controls/999999999/evidence-requests",
+        &omar,
+        Some(evidence_request_body(
+            &workspace,
+            "omar",
+            "missing-create",
+            "jonas",
+        )),
+    )
+    .await;
+    assert_eq!(
+        foreign_create,
+        (StatusCode::NOT_FOUND, br#"{"error":"not_found"}"#.to_vec())
+    );
+    assert_eq!(foreign_create, missing_create);
+
+    // Reassigning a request stays program management, even on a control the member owns.
+    assert_eq!(
+        call(
+            &app,
+            Method::POST,
+            &format!("{own_requests}/{own_req}/reassign"),
+            &omar,
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "omar",
+                "requestId": "reassign-own",
+                "assigneeMemberId": "cara",
+                "reason": "Moving request."
+            })),
+        )
+        .await,
+        wrong_role()
+    );
+
+    // The assignee submits; the control owner returns it, then accepts the resubmission.
+    let own_submit = format!("{own_requests}/{own_req}/submit");
+    let own_review = format!("{own_requests}/{own_req}/review");
+    let (status, first_sub) = call(
+        &app,
+        Method::POST,
+        &own_submit,
+        &jonas,
+        Some(evidence_submission_body(
+            &workspace,
+            "jonas",
+            "sub-1",
+            "Draft access review",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{first_sub}");
+    let (status, returned) = call(
+        &app,
+        Method::POST,
+        &own_review,
+        &omar,
+        Some(evidence_review_body(
+            &workspace,
+            "omar",
+            "rev-return",
+            1,
+            json!({"kind": "returned", "reason": "Add the admin group."}),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{returned}");
+    assert_eq!(returned["request"]["status"], "returned");
+    assert_eq!(returned["request"]["review"]["decision"], "returned");
+    assert_eq!(returned["request"]["review"]["reviewedByMemberId"], "omar");
+    assert_eq!(returned["request"]["review"]["independent"], true);
+
+    let (status, second_sub) = call(
+        &app,
+        Method::POST,
+        &own_submit,
+        &jonas,
+        Some(evidence_submission_body(
+            &workspace,
+            "jonas",
+            "sub-2",
+            "Complete access review",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{second_sub}");
+    let (status, accepted) = call(
+        &app,
+        Method::POST,
+        &own_review,
+        &omar,
+        Some(evidence_review_body(
+            &workspace,
+            "omar",
+            "rev-accept",
+            2,
+            json!({"kind": "accepted", "reason": "Complete and signed."}),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{accepted}");
+    assert_eq!(accepted["request"]["review"]["decision"], "accepted");
+    assert!(accepted["request"]["review"]["manualEvidenceId"].is_string());
+    assert_eq!(accepted["request"]["review"]["independent"], true);
+
+    // Accept-with-follow-up and reject also work on the control owner's own control.
+    let (status, second_req) = call(
+        &app,
+        Method::POST,
+        &own_requests,
+        &omar,
+        Some(evidence_request_body(
+            &workspace, "omar", "ask-cara", "cara",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{second_req}");
+    let second_req_id = second_req["request"]["id"].as_str().unwrap().to_owned();
+    let (status, cara_sub) = call(
+        &app,
+        Method::POST,
+        &format!("{own_requests}/{second_req_id}/submit"),
+        &cara,
+        Some(evidence_submission_body(
+            &workspace,
+            "cara",
+            "cara-sub",
+            "Initial log",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{cara_sub}");
+    let (status, followed) = call(
+        &app,
+        Method::POST,
+        &format!("{own_requests}/{second_req_id}/review"),
+        &omar,
+        Some(evidence_review_body(
+            &workspace,
+            "omar",
+            "rev-followup",
+            1,
+            json!({
+                "kind": "follow_up_requested",
+                "reason": "Accepted; provide staging next.",
+                "followUp": {
+                    "assigneeMemberId": "cara",
+                    "prompt": "Provide staging access log.",
+                    "dueOn": "2030-02-02"
+                }
+            }),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{followed}");
+    let follow_up_id = followed["request"]["review"]["followUpRequestId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, fu_sub) = call(
+        &app,
+        Method::POST,
+        &format!("{own_requests}/{follow_up_id}/submit"),
+        &cara,
+        Some(evidence_submission_body(
+            &workspace,
+            "cara",
+            "fu-sub",
+            "Wrong export",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{fu_sub}");
+    let (status, rejected) = call(
+        &app,
+        Method::POST,
+        &format!("{own_requests}/{follow_up_id}/review"),
+        &omar,
+        Some(evidence_review_body(
+            &workspace,
+            "omar",
+            "rev-reject",
+            1,
+            json!({"kind": "rejected", "reason": "Wrong environment."}),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{rejected}");
+    assert_eq!(rejected["request"]["review"]["decision"], "rejected");
+    assert!(rejected["request"]["review"]["manualEvidenceId"].is_null());
+
+    // Reviewing a submission on another member's control is refused with 403 before reading requests.
+    let (status, lena_req) = call(
+        &app,
+        Method::POST,
+        &other_requests,
+        &lena,
+        Some(evidence_request_body(
+            &workspace, "lena", "lena-ask", "jonas",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{lena_req}");
+    let other_req_id = lena_req["request"]["id"].as_str().unwrap().to_owned();
+    let (status, jonas_other_sub) = call(
+        &app,
+        Method::POST,
+        &format!("{other_requests}/{other_req_id}/submit"),
+        &jonas,
+        Some(evidence_submission_body(
+            &workspace,
+            "jonas",
+            "other-sub",
+            "Other control review",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{jonas_other_sub}");
+    for target in [other_req_id.as_str(), "999999999"] {
+        assert_eq!(
+            call(
+                &app,
+                Method::POST,
+                &format!("{other_requests}/{target}/review"),
+                &omar,
+                Some(evidence_review_body(
+                    &workspace,
+                    "omar",
+                    &format!("other-rev-{target}"),
+                    1,
+                    json!({"kind": "accepted", "reason": "Should be refused."}),
+                )),
+            )
+            .await,
+            wrong_role(),
+            "target={target}"
+        );
+    }
+    // Workspace-wide contribution (compliance manager) still reviews any control's submission.
+    let (status, mgr_reviewed) = call(
+        &app,
+        Method::POST,
+        &format!("{other_requests}/{other_req_id}/review"),
+        &manager,
+        Some(evidence_review_body(
+            &workspace,
+            "priya",
+            "mgr-accept",
+            1,
+            json!({"kind": "accepted", "reason": "Reviewed by compliance manager."}),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{mgr_reviewed}");
+
+    // Cross-workspace review calls answer 404 byte-identically to missing records.
+    let (status, f_req) = call(
+        &app,
+        Method::POST,
+        &format!("/api/controls/{foreign_control}/evidence-requests"),
+        &foreign_owner,
+        Some(evidence_request_body(
+            &foreign_workspace,
+            "sam",
+            "f-ask",
+            "noor",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{f_req}");
+    let foreign_req_id = f_req["request"]["id"].as_str().unwrap().to_owned();
+    let review_payload = |nonce: &str| {
+        Some(evidence_review_body(
+            &workspace,
+            "omar",
+            nonce,
+            1,
+            json!({"kind": "accepted", "reason": "Cross-workspace probe."}),
+        ))
+    };
+    let foreign_ctrl_rev = send(
+        &app,
+        Method::POST,
+        &format!("/api/controls/{foreign_control}/evidence-requests/{foreign_req_id}/review"),
+        &omar,
+        review_payload("f-ctrl-rev"),
+    )
+    .await;
+    let missing_ctrl_rev = send(
+        &app,
+        Method::POST,
+        "/api/controls/999999999/evidence-requests/999999999/review",
+        &omar,
+        review_payload("m-ctrl-rev"),
+    )
+    .await;
+    assert_eq!(
+        foreign_ctrl_rev,
+        (StatusCode::NOT_FOUND, br#"{"error":"not_found"}"#.to_vec())
+    );
+    assert_eq!(foreign_ctrl_rev, missing_ctrl_rev);
+
+    let foreign_req_on_own = send(
+        &app,
+        Method::POST,
+        &format!("{own_requests}/{foreign_req_id}/review"),
+        &omar,
+        review_payload("f-req-rev"),
+    )
+    .await;
+    let missing_req_on_own = send(
+        &app,
+        Method::POST,
+        &format!("{own_requests}/999999999/review"),
+        &omar,
+        review_payload("m-req-rev"),
+    )
+    .await;
+    assert_eq!(foreign_req_on_own, missing_ctrl_rev);
+    assert_eq!(foreign_req_on_own, missing_req_on_own);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn control_owner_review_independence_tracks_workspace_reviewers_and_the_controls_owner() {
+    let pool = pool().await;
+    let app = crate::app(state(pool.clone()), Path::new("unused"));
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+    let omar = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "omar",
+        Role::Operator,
+        &[Preset::ControlOwner],
+    )
+    .await;
+    let c_omar = control(&app, &workspace, ("priya", &priya), "omar").await;
+    let c_priya = control(&app, &workspace, ("priya", &priya), "priya").await;
+    let not_independent = (
+        StatusCode::FORBIDDEN,
+        json!({"error": "evidence_review_not_independent"}),
+    );
+
+    // 1. Control owner cannot self-review when a compliance manager can review it.
+    let omar_reqs = format!("/api/controls/{c_omar}/evidence-requests");
+    let (status, ask_omar) = call(
+        &app,
+        Method::POST,
+        &omar_reqs,
+        &omar,
+        Some(evidence_request_body(
+            &workspace,
+            "omar",
+            "self-omar",
+            "omar",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{ask_omar}");
+    let r_omar = ask_omar["request"]["id"].as_str().unwrap().to_owned();
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        &format!("{omar_reqs}/{r_omar}/submit"),
+        &omar,
+        Some(evidence_submission_body(
+            &workspace,
+            "omar",
+            "omar-sub",
+            "Self evidence",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(
+        call(
+            &app,
+            Method::POST,
+            &format!("{omar_reqs}/{r_omar}/review"),
+            &omar,
+            Some(evidence_review_body(
+                &workspace,
+                "omar",
+                "omar-self-rev",
+                1,
+                json!({"kind": "accepted", "reason": "Self review."}),
+            )),
+        )
+        .await,
+        not_independent
+    );
+    let (status, priya_reviewed) = call(
+        &app,
+        Method::POST,
+        &format!("{omar_reqs}/{r_omar}/review"),
+        &priya,
+        Some(evidence_review_body(
+            &workspace,
+            "priya",
+            "priya-rev-omar",
+            1,
+            json!({"kind": "accepted", "reason": "Independent review."}),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{priya_reviewed}");
+    assert_eq!(priya_reviewed["request"]["review"]["independent"], true);
+
+    // 2. A lone compliance manager cannot self-review on a control owned by an active control owner.
+    let (status, ask_priya_on_omar) = call(
+        &app,
+        Method::POST,
+        &omar_reqs,
+        &priya,
+        Some(evidence_request_body(
+            &workspace,
+            "priya",
+            "priya-on-omar",
+            "priya",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{ask_priya_on_omar}");
+    let r_priya_on_omar = ask_priya_on_omar["request"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        &format!("{omar_reqs}/{r_priya_on_omar}/submit"),
+        &priya,
+        Some(evidence_submission_body(
+            &workspace,
+            "priya",
+            "priya-sub-omar",
+            "Manager evidence",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(
+        call(
+            &app,
+            Method::POST,
+            &format!("{omar_reqs}/{r_priya_on_omar}/review"),
+            &priya,
+            Some(evidence_review_body(
+                &workspace,
+                "priya",
+                "priya-self-on-omar",
+                1,
+                json!({"kind": "accepted", "reason": "Self review."}),
+            )),
+        )
+        .await,
+        not_independent
+    );
+    let (status, omar_reviewed) = call(
+        &app,
+        Method::POST,
+        &format!("{omar_reqs}/{r_priya_on_omar}/review"),
+        &omar,
+        Some(evidence_review_body(
+            &workspace,
+            "omar",
+            "omar-rev-priya",
+            1,
+            json!({"kind": "accepted", "reason": "Reviewed by control owner."}),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{omar_reviewed}");
+    assert_eq!(omar_reviewed["request"]["review"]["independent"], true);
+
+    // 3. The same lone compliance manager CAN self-review on their own control: omar does not own it.
+    let priya_reqs = format!("/api/controls/{c_priya}/evidence-requests");
+    let (status, ask_priya_own) = call(
+        &app,
+        Method::POST,
+        &priya_reqs,
+        &priya,
+        Some(evidence_request_body(
+            &workspace,
+            "priya",
+            "priya-own",
+            "priya",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{ask_priya_own}");
+    let r_priya_own = ask_priya_own["request"]["id"].as_str().unwrap().to_owned();
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        &format!("{priya_reqs}/{r_priya_own}/submit"),
+        &priya,
+        Some(evidence_submission_body(
+            &workspace,
+            "priya",
+            "priya-own-sub",
+            "Manager own evidence",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, priya_self) = call(
+        &app,
+        Method::POST,
+        &format!("{priya_reqs}/{r_priya_own}/review"),
+        &priya,
+        Some(evidence_review_body(
+            &workspace,
+            "priya",
+            "priya-own-rev",
+            1,
+            json!({"kind": "accepted", "reason": "No other reviewer for this control."}),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{priya_self}");
+    assert_eq!(priya_self["request"]["review"]["independent"], false);
+
+    // 4. A control owner with no workspace-wide reviewer can self-review their own control
+    //    (with independent = false), even beside another control owner, contributor, and admin.
+    let solo_ws = access::random_token().unwrap();
+    let setup = sign_in_as(&pool, &app, &solo_ws, "setup", Role::Operator, &[]).await;
+    let solo_omar = sign_in_as(
+        &pool,
+        &app,
+        &solo_ws,
+        "omar",
+        Role::Operator,
+        &[Preset::ControlOwner],
+    )
+    .await;
+    sign_in_as(
+        &pool,
+        &app,
+        &solo_ws,
+        "lena",
+        Role::Operator,
+        &[Preset::ControlOwner],
+    )
+    .await;
+    sign_in_as(
+        &pool,
+        &app,
+        &solo_ws,
+        "cara",
+        Role::Operator,
+        &[Preset::Contributor],
+    )
+    .await;
+    let solo_control = control(&app, &solo_ws, ("setup", &setup), "omar").await;
+    change_presets(&pool, &solo_ws, "setup", &[Preset::Administrator]).await;
+    let solo_reqs = format!("/api/controls/{solo_control}/evidence-requests");
+    let (status, solo_ask) = call(
+        &app,
+        Method::POST,
+        &solo_reqs,
+        &solo_omar,
+        Some(evidence_request_body(&solo_ws, "omar", "solo-ask", "omar")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{solo_ask}");
+    let solo_req_id = solo_ask["request"]["id"].as_str().unwrap().to_owned();
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        &format!("{solo_reqs}/{solo_req_id}/submit"),
+        &solo_omar,
+        Some(evidence_submission_body(
+            &solo_ws,
+            "omar",
+            "solo-sub",
+            "Solo evidence",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, solo_rev) = call(
+        &app,
+        Method::POST,
+        &format!("{solo_reqs}/{solo_req_id}/review"),
+        &solo_omar,
+        Some(evidence_review_body(
+            &solo_ws,
+            "omar",
+            "solo-rev",
+            1,
+            json!({"kind": "accepted", "reason": "Sole reviewer for this control."}),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{solo_rev}");
+    assert_eq!(solo_rev["request"]["review"]["independent"], false);
 }
 
 #[tokio::test]

@@ -1437,15 +1437,15 @@ async fn entra_coverage(
     workspace: &str,
     tenant: &str,
 ) -> Value {
-    let config = std::sync::Arc::new(crate::entra::Config {
-        workspace: workspace.to_owned(),
-        tenant_id: tenant.to_owned(),
-        accounts: vec!["0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01".to_owned()],
-        credentials: crate::entra::Credentials::ClientSecret {
+    let config = std::sync::Arc::new(crate::entra::Config::fixture(
+        workspace.to_owned(),
+        tenant.to_owned(),
+        vec!["0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01".to_owned()],
+        crate::entra::Credentials::ClientSecret {
             client_id: "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340".to_owned(),
             file: "/run/secrets/entra".into(),
         },
-    });
+    ));
     let deployment = app(pool, None).layer(axum::Extension(config));
     let (status, view) = get(&deployment, ENDPOINT, operator).await;
     assert_eq!(status, StatusCode::OK, "{view}");
@@ -1525,15 +1525,15 @@ async fn entra_is_not_set_up_once_removed_and_is_configured_with_its_schedule_be
     .execute(&pool)
     .await
     .unwrap();
-    let config = std::sync::Arc::new(crate::entra::Config {
-        workspace: workspace.clone(),
-        tenant_id: TENANT.to_owned(),
-        accounts: vec!["0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01".to_owned()],
-        credentials: crate::entra::Credentials::ClientSecret {
+    let config = std::sync::Arc::new(crate::entra::Config::fixture(
+        workspace.clone(),
+        TENANT.to_owned(),
+        vec!["0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01".to_owned()],
+        crate::entra::Credentials::ClientSecret {
             client_id: "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340".to_owned(),
             file: "/run/secrets/entra".into(),
         },
-    });
+    ));
     let deployment = app(&pool, None).layer(axum::Extension(config));
     let entry = entra_catalog_entry(&deployment, &operator).await;
     assert_eq!(entry["connectorHealth"], "configured");
@@ -2656,6 +2656,7 @@ async fn a_requirement_lists_the_tests_of_its_mapped_controls_that_do_not_count_
         "microsoft-entra-id-device-os-release-currency",
         "ado-advsec-scanning-enabled",
         "ado-advsec-secret-alerts-resolved",
+        "crowdstrike-falcon-discover-asset-discovery",
     ];
     assert_eq!(listed_rules(&view), non_cc71);
     let entry = library.entry("vulnerability-management").unwrap();
@@ -2680,6 +2681,7 @@ async fn a_requirement_lists_the_tests_of_its_mapped_controls_that_do_not_count_
         "github.dependabot-high-within-sla",
         "github.dependabot-medium-low-within-sla",
         "github.code-scanning-critical-high-within-sla",
+        "crowdstrike-falcon-spotlight-scanner-active",
     ] {
         assert!(direct.supports(rule, SOC2.0, SOC2.1, "CC7.1"), "{rule}");
     }

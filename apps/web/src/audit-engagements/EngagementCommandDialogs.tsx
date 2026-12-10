@@ -1,8 +1,11 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { codePointLength } from "../shared/decoders";
+import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
+import { clearToasts } from "../ui/feedback";
 import { formatDate, isOpenEnded } from "../ui/format";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
 import { isValidIsoDate } from "./helpers";
@@ -13,8 +16,9 @@ export type EngagementDialog = "release" | "extend" | "reopen" | "complete" | "r
 /** The help under the reason of every engagement command that asks for one. */
 export const REASON_DESCRIPTION = "Recorded in the activity log with your name.";
 
-function ReasonDialog({ isOpen, title, description, submitLabel, busy, error, withEndDate, currentEnd, onSubmit, onClose }: {
+function ReasonDialog({ isOpen, engagementId, title, description, submitLabel, busy, error, withEndDate, currentEnd, onSubmit, onClose }: {
   isOpen: boolean;
+  engagementId: string;
   title: string;
   description: string;
   submitLabel: string;
@@ -27,25 +31,46 @@ function ReasonDialog({ isOpen, title, description, submitLabel, busy, error, wi
 }) {
   const [reason, setReason] = useState("");
   const [endsOn, setEndsOn] = useState("");
+  const [endTouched, setEndTouched] = useState(false);
+  const [endDateRejected, setEndDateRejected] = useState(false);
+  const [reasonTouched, setReasonTouched] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [wasOpen, setWasOpen] = useState(isOpen);
-  if (isOpen !== wasOpen) {
-    setWasOpen(isOpen);
-    if (isOpen) {
+  const openKey = isOpen ? engagementId : null;
+  const [lastOpenKey, setLastOpenKey] = useState(openKey);
+  const [openEpoch, setOpenEpoch] = useState(0);
+  if (openKey !== lastOpenKey) {
+    setLastOpenKey(openKey);
+    if (openKey !== null) {
+      setOpenEpoch(openEpoch + 1);
       setReason("");
       setEndsOn("");
+      setEndTouched(false);
+      setEndDateRejected(false);
+      setReasonTouched(false);
       setSubmitted(false);
     }
   }
-  const reasonError = reason.trim() === "" ? "Enter the reason." : "";
-  const endError = !withEndDate ? ""
-    : !isValidIsoDate(endsOn) ? "Choose the new last day of access."
-      : currentEnd && !isOpenEnded(currentEnd) && endsOn <= currentEnd ? `Choose a day after ${formatDate(currentEnd)}.` : "";
+  const trimmedReason = reason.trim();
+  const reasonError = trimmedReason === ""
+    ? "Enter the reason."
+    : codePointLength(trimmedReason) > TEXT_MAX
+      ? `Use up to ${TEXT_MAX.toLocaleString("en")} characters.`
+      : "";
+  const endError = !withEndDate
+    ? ""
+    : endDateRejected
+      ? "Enter a valid date."
+      : !isValidIsoDate(endsOn)
+        ? "Choose the new last day of access."
+        : currentEnd && !isOpenEnded(currentEnd) && endsOn <= currentEnd
+          ? `Choose a day after ${formatDate(currentEnd)}.`
+          : "";
+  const disabledReason = endError || reasonError || undefined;
 
   function submit() {
     setSubmitted(true);
     if (busy || reasonError || endError) return;
-    onSubmit({ reason: reason.trim(), ...(withEndDate ? { accessEndsOn: endsOn } : {}) });
+    onSubmit({ reason: trimmedReason, ...(withEndDate ? { accessEndsOn: endsOn } : {}) });
   }
 
   return (
@@ -56,19 +81,39 @@ function ReasonDialog({ isOpen, title, description, submitLabel, busy, error, wi
       onSubmit={submit}
       submitLabel={submitLabel}
       isSubmitting={busy}
+      disabledReason={disabledReason}
       error={error || undefined}
     >
       <Text as="p">{description}</Text>
       {withEndDate && (
-        <DateField label="New last day of access" isDisabled={busy}
+        <DateField
+          key={openEpoch}
+          label="New last day of access"
+          isDisabled={busy}
           description={!currentEnd ? "UTC." : isOpenEnded(currentEnd) ? "UTC. Access now has no end date." : `UTC. Access now ends ${formatDate(currentEnd)}.`}
           value={isValidIsoDate(endsOn) ? endsOn as ISODateString : undefined}
-          onChange={(value) => setEndsOn(value ?? "")}
-          status={submitted && endError ? { type: "error", message: endError } : undefined} />
+          onChange={(value) => {
+            setEndsOn(value ?? "");
+            setEndTouched(true);
+          }}
+          onBlur={() => setEndTouched(true)}
+          onEntryErrorChange={(entry) => setEndDateRejected(entry !== null)}
+          status={(submitted || endTouched || endDateRejected) && endError ? { type: "error", message: endError } : undefined}
+        />
       )}
-      <TextArea label="Reason" value={reason} onChange={setReason} isDisabled={busy}
+      <TextArea
+        label="Reason"
+        value={reason}
+        onChange={(value) => {
+          setReason(value);
+          setReasonTouched(true);
+        }}
+        onBlur={() => setReasonTouched(true)}
+        maxLength={TEXT_MAX}
+        isDisabled={busy}
         description={REASON_DESCRIPTION}
-        status={submitted && reasonError ? { type: "error", message: reasonError } : undefined} />
+        status={(submitted || reasonTouched) && reasonError ? { type: "error", message: reasonError } : undefined}
+      />
     </FormDialog>
   );
 }
@@ -100,6 +145,10 @@ export function EngagementCommandDialogs({ open, engagement, busy, error, onClos
   onComplete: () => void;
   onRevoke: () => void;
 }) {
+  useEffect(() => {
+    if (open) clearToasts();
+  }, [open]);
+
   return (
     <>
       <ConfirmDialog
@@ -112,11 +161,11 @@ export function EngagementCommandDialogs({ open, engagement, busy, error, onClos
         isBusy={busy}
         onConfirm={onRelease}
       />
-      <ReasonDialog isOpen={open === "extend"} title="Extend access" submitLabel="Extend access" withEndDate
+      <ReasonDialog isOpen={open === "extend"} engagementId={engagement.id} title="Extend access" submitLabel="Extend access" withEndDate
         currentEnd={engagement.accessEndsOn}
         description={`The audit team keeps access to ${engagement.title} until the new date.`}
         busy={busy} error={error} onSubmit={onExtend} onClose={onClose} />
-      <ReasonDialog isOpen={open === "reopen"} title={`Reopen ${engagement.title}?`} submitLabel="Reopen" withEndDate={false}
+      <ReasonDialog isOpen={open === "reopen"} engagementId={engagement.id} title={`Reopen ${engagement.title}?`} submitLabel="Reopen" withEndDate={false}
         description="Selections and dispositions can change again. Extend access if the audit team needs it again."
         busy={busy} error={error} onSubmit={onReopen} onClose={onClose} />
       <ConfirmDialog

@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "version": 1,
-  "note": "Each shipped test supports only the framework requirements listed for it here. Every list was reviewed from the requirements its connector research names (the research file and test are given): a requirement is kept only where a pass or fail of the test is itself evidence of what the requirement asks, and the review note says what the check evidences. A test never supports a requirement through a control that maps to it. Because connector research inherited GDPR ART-32 unevenly from starter controls, ART-32 is assigned directly by one rule across all checks of the same kind: a test carries ART-32 when its check directly evidences encryption of data at rest or in transit (including protection, backups, or deletion recovery of data or encryption keys), multi-factor authentication on accounts accessing systems or workspaces, blocking public, anonymous, or unauthenticated access to data stores, data copies, images, keys, message channels, private documents, private repositories, or service endpoints, blocking or remediating credential leakage in repositories, security audit logging of account or management activity, active threat or unintended external-access detection, or continuous evaluation of deployed security measures against a standard. Tests of generic network-perimeter firewall rules or default VPCs, IAM role hygiene, admin counts, password or key-rotation rules, configuration-state inventories, software change management, development-time code or dependency scanning and alert SLAs, email sender-authentication DNS records without transport encryption, or alert-contact metadata alone do not carry ART-32. The research names no requirement of KVKK, the Bilgi ve İletişim Güvenliği Rehberi or the Essential Eight: the guide and Essential Eight codes were read from each requirement's own text by the same direct-evidence rule, and KVKK MADDE-12-1 follows ART-32 except where a test evidences only regular evaluation of security measures against a standard under GDPR Article 32(1)(d) (aws-securityhub-enabled, microsoft-entra-id-m365-secure-score-controls and supabase-security-advisor-no-critical-findings), which KVKK Article 12(1) does not include (KVKK places internal compliance audits in Article 12(3), MADDE-12-3). The six EU and UK packs (NIS2, DORA, EU AI Act, Cyber Resilience Act, UK GDPR and UK Cyber Essentials) follow one explicit direct-evidence rule each, read from each requirement's official text: (1) UK GDPR ART-32 mirrors EU GDPR ART-32 across every shipped test (including aws-securityhub-enabled, microsoft-entra-id-m365-secure-score-controls and supabase-security-advisor-no-critical-findings under UK GDPR Article 32(1)(d)); no other UK GDPR article is mapped. (2) NIS2 (Directive (EU) 2022/2555 and Implementing Regulation (EU) 2024/2690) maps only where a check directly evidences an operational clause: workforce security awareness training completion carries ART-21(2)(g); multi-factor authentication checks carry ART-21(2)(j) and CIR-11.7.1; independent production-change approval checks carry CIR-1.2.5; cloud audit logging, application-control event logging and continuous threat monitoring carry CIR-3.2.1 (and automated threat monitoring carries CIR-3.2.2); backup plans, vault access controls, immutability locks and separated or resilient backup storage carry CIR-4.2.2, and periodic restore testing carries CIR-4.2.6; development-time code scanning carries CIR-6.2.2; configuration monitoring/evaluation and legacy-component and browser hardening carry CIR-6.3.1; production-branch change controls carry CIR-6.4.1; network-boundary/database exposure restrictions and SPF/DKIM/DMARC email-authentication standards carry CIR-6.7.2; application allow-listing policies carry CIR-6.9.2; vulnerability scanning and SLA remediation carry CIR-6.10.1; data-at-rest/in-transit encryption and key protection/recovery carry CIR-9.2; access-rights restriction, least-privilege, backup vault and backup-role access controls, external-access review and leaver revocation carry CIR-11.2.2; privileged and admin account controls carry CIR-11.3.2; leaver account deactivation carries CIR-11.5.4 (not CIR-12.5 custodial asset return); credential strength, key rotation and secret-leakage controls carry CIR-11.6.2; and resource inventory with change recording carries CIR-12.4.1. (3) DORA (Regulation (EU) 2022/2554 and Delegated Regulation (EU) 2024/1774) maps directly to Level 1 ICT asset/configuration inventories (DORA-ART-8(4)-(6)), anomalous-activity detection (DORA-ART-10), and backup plans, access/immutability/resilience protection and restore testing (DORA-ART-12(1)-(3), excluding encryption-only recovery-point checks); Title II standard technical articles (RTS-1774-ART-6 data encryption at rest/in transit; ART-7 cryptographic key protection/recovery; ART-10 automated vulnerability scanning and remediation SLA monitoring; ART-11 configuration-baseline verification, Windows legacy-component and managed browser hardening, authorised-software allow-listing, endpoint encryption and system/repository data-leakage prevention; ART-12 cloud, Windows security and application-control event logging; ART-13 network-boundary and database-endpoint security; ART-14 TLS and email transmission authenticity; ART-16 source-code static testing only, not repository read visibility; ART-17 production-branch change management; ART-20 leaver identity lifecycle deactivation; ART-21 access control, least privilege, backup vault IAM, password policy, leaver revocation and strong/MFA authentication, excluding periodic key rotation; ART-23 anomalous-activity detection); and their Title III simplified counterparts (RTS-1774-ART-33 mirroring ART-21; ART-34 mirroring ART-10, ART-12 and ART-23 plus supported vendor OS, browser/extension and cloud-runtime lifecycle checks under Article 34(e); ART-35 mirroring Title II's data, system, key and network articles ART-6, ART-7, ART-11, ART-13 and ART-14; ART-38 mirroring ART-17), excluding umbrella DORA-ART-9, resilience-testing programmes (DORA-ART-24, ART-25) and HR policy (RTS-1774-ART-19). (4) UK Cyber Essentials v3.3 maps strictly to its six directly tested technical requirements: removing unnecessary legacy Windows components carries CE-2.3; blocking anonymous or unauthenticated public access to cloud stores, message channels, repositories and service endpoints carries CE-2.5 (excluding cross-account AWS sharing on snapshots, AMIs and SSM documents); verifying supported vendor OS, browser, extension and cloud runtime versions carries CE-3.2 (not CE-3.1 licensing, and not CE-3.4 14-day patching because internal-server vulnerability checks allow 30 days for non-critical high-severity flaws); disabling leavers' user accounts carries CE-4.3; cloud/SaaS/IdP MFA checks carry CE-4.4; and server application allow-listing carries CE-5.3; boundary-firewall default-deny/device rules (CE-1), password quality (CE-4.8, because aws-iam-password-policy passes at length 8 without a common-password deny list), endpoint anti-malware (CE-5.1, CE-5.2) and Cyber Essentials Plus assessor verification procedures (CEP-PRE, CEP-TC1 to CEP-TC5) carry no shipped test. (5) EU AI Act (Regulation (EU) 2024/1689) carries zero shipped tests: every obligation governs an AI system, a general-purpose AI model, its datasets, an AI quality management system or an AI regulatory sandbox, none of which the shipped operational cloud, identity, collaboration, endpoint, DNS or repository checks identify or verify. (6) Cyber Resilience Act (Regulation (EU) 2024/2847) carries zero shipped tests: every obligation governs manufactured products with digital elements placed on the Union market, their built-in Annex I Part I properties, SBOMs and post-market security updates, which general operational IT/cloud and repository checks do not verify. For the ten US packs, direct mappings are added only after test-by-test review against each requirement's text (currently knowbe4-training-completion across NIST CSF PR.AT-01, NIST SP 800-53 AT-2, NIST SP 800-171 03.02.01, CMMC AT.L2-3.2.1 and HIPAA Security Rule 164.308(a)(5)(i)).",
+  "note": "Each shipped test supports only the framework requirements listed for it here. Every list was reviewed from the requirements its connector research names (the research file and test are given): a requirement is kept only where a pass or fail of the test is itself evidence of what the requirement asks, and the review note says what the check evidences. A test never supports a requirement through a control that maps to it. Because connector research inherited GDPR ART-32 unevenly from starter controls, ART-32 is assigned directly by one rule across all checks of the same kind: a test carries ART-32 when its check directly evidences encryption of data at rest or in transit (including protection, backups, or deletion recovery of data or encryption keys), multi-factor authentication on accounts accessing systems or workspaces, blocking public, anonymous, or unauthenticated access to data stores, data copies, images, keys, message channels, private documents, private repositories, or service endpoints, blocking or remediating credential leakage in repositories, security audit logging of account or management activity, active threat or unintended external-access detection, or continuous evaluation of deployed security measures against a standard. Tests of generic network-perimeter firewall rules or default VPCs, IAM role hygiene, admin counts, password or key-rotation rules, configuration-state inventories, software change management, development-time code or dependency scanning and alert SLAs, email sender-authentication DNS records without transport encryption, or alert-contact metadata alone do not carry ART-32. The research names no requirement of KVKK, the Bilgi ve İletişim Güvenliği Rehberi or the Essential Eight: the guide and Essential Eight codes were read from each requirement's own text by the same direct-evidence rule, and KVKK MADDE-12-1 follows ART-32 except where a test evidences only regular evaluation of security measures against a standard under GDPR Article 32(1)(d) (aws-securityhub-enabled, microsoft-entra-id-m365-secure-score-controls and supabase-security-advisor-no-critical-findings), which KVKK Article 12(1) does not include (KVKK places internal compliance audits in Article 12(3), MADDE-12-3). The six EU and UK packs (NIS2, DORA, EU AI Act, Cyber Resilience Act, UK GDPR and UK Cyber Essentials) follow one explicit direct-evidence rule each, read from each requirement's official text: (1) UK GDPR ART-32 mirrors EU GDPR ART-32 across every shipped test (including aws-securityhub-enabled, microsoft-entra-id-m365-secure-score-controls and supabase-security-advisor-no-critical-findings under UK GDPR Article 32(1)(d)); no other UK GDPR article is mapped. (2) NIS2 (Directive (EU) 2022/2555 and Implementing Regulation (EU) 2024/2690) maps only where a check directly evidences an operational clause: workforce security awareness training completion carries ART-21(2)(g); multi-factor authentication checks carry ART-21(2)(j) and CIR-11.7.1; independent production-change approval checks carry CIR-1.2.5; cloud audit logging, application-control event logging and continuous threat monitoring carry CIR-3.2.1 (and automated threat monitoring carries CIR-3.2.2); backup plans, vault access controls, immutability locks and separated or resilient backup storage carry CIR-4.2.2, and periodic restore testing carries CIR-4.2.6; development-time code scanning carries CIR-6.2.2; configuration monitoring/evaluation and legacy-component and browser hardening carry CIR-6.3.1; production-branch change controls carry CIR-6.4.1; network-boundary/database exposure restrictions and SPF/DKIM/DMARC email-authentication standards carry CIR-6.7.2; application allow-listing policies carry CIR-6.9.2; vulnerability scanning and SLA remediation carry CIR-6.10.1; data-at-rest/in-transit encryption and key protection/recovery carry CIR-9.2; access-rights restriction, least-privilege, backup vault and backup-role access controls, external-access review and leaver revocation carry CIR-11.2.2; privileged and admin account controls carry CIR-11.3.2; leaver account deactivation carries CIR-11.5.4 (not CIR-12.5 custodial asset return); credential strength, key rotation and secret-leakage controls carry CIR-11.6.2; and resource inventory with change recording carries CIR-12.4.1. (3) DORA (Regulation (EU) 2022/2554 and Delegated Regulation (EU) 2024/1774) maps directly to Level 1 ICT asset/configuration inventories (DORA-ART-8(4)-(6)), anomalous-activity detection (DORA-ART-10), and backup plans, access/immutability/resilience protection and restore testing (DORA-ART-12(1)-(3), excluding encryption-only recovery-point checks); Title II standard technical articles (RTS-1774-ART-6 data encryption at rest/in transit; ART-7 cryptographic key protection/recovery; ART-10 automated vulnerability scanning and remediation SLA monitoring; ART-11 configuration-baseline verification, Windows legacy-component and managed browser hardening, authorised-software allow-listing, endpoint encryption and system/repository data-leakage prevention; ART-12 cloud, Windows security and application-control event logging; ART-13 network-boundary and database-endpoint security; ART-14 TLS and email transmission authenticity; ART-16 source-code static testing only, not repository read visibility; ART-17 production-branch change management; ART-20 leaver identity lifecycle deactivation; ART-21 access control, least privilege, backup vault IAM, password policy, leaver revocation and strong/MFA authentication, excluding periodic key rotation; ART-23 anomalous-activity detection); and their Title III simplified counterparts (RTS-1774-ART-33 mirroring ART-21; ART-34 mirroring ART-10, ART-12 and ART-23 plus supported vendor OS, browser/extension and cloud-runtime lifecycle checks under Article 34(e); ART-35 mirroring Title II's data, system, key and network articles ART-6, ART-7, ART-11, ART-13 and ART-14; ART-38 mirroring ART-17), excluding umbrella DORA-ART-9, resilience-testing programmes (DORA-ART-24, ART-25) and HR policy (RTS-1774-ART-19). (4) UK Cyber Essentials v3.3 maps strictly to its six directly tested technical requirements: removing unnecessary legacy Windows components carries CE-2.3; blocking anonymous or unauthenticated public access to cloud stores, message channels, repositories and service endpoints carries CE-2.5 (excluding cross-account AWS sharing on snapshots, AMIs and SSM documents); verifying supported vendor OS, browser, extension and cloud runtime versions carries CE-3.2 (not CE-3.1 licensing, and not CE-3.4 14-day patching because internal-server vulnerability checks allow 30 days for non-critical high-severity flaws); disabling leavers' user accounts carries CE-4.3; cloud/SaaS/IdP MFA checks carry CE-4.4; and server application allow-listing carries CE-5.3; boundary-firewall default-deny/device rules (CE-1), password quality (CE-4.8, because aws-iam-password-policy passes at length 8 without a common-password deny list), endpoint anti-malware (CE-5.1, CE-5.2) and Cyber Essentials Plus assessor verification procedures (CEP-PRE, CEP-TC1 to CEP-TC5) carry no shipped test. (5) EU AI Act (Regulation (EU) 2024/1689) carries zero shipped tests: every obligation governs an AI system, a general-purpose AI model, its datasets, an AI quality management system or an AI regulatory sandbox, none of which the shipped operational cloud, identity, collaboration, endpoint, DNS or repository checks identify or verify. (6) Cyber Resilience Act (Regulation (EU) 2024/2847) carries zero shipped tests: every obligation governs manufactured products with digital elements placed on the Union market, their built-in Annex I Part I properties, SBOMs and post-market security updates, which general operational IT/cloud and repository checks do not verify. For the ten US packs, direct mappings are added only after test-by-test review against each requirement's text (currently knowbe4-training-completion across NIST CSF PR.AT-01, NIST SP 800-53 AT-2, NIST SP 800-171 03.02.01, CMMC AT.L2-3.2.1 and HIPAA Security Rule 164.308(a)(5)(i)). For SOC 2 CC7.3 (evaluating security events to determine whether they are security incidents and taking action to prevent or address failures), alert-triage timeliness, open-alert age, and acknowledgement-SLA checks do not map CC7.3 directly because moving, closing, or acknowledging an alert within SLA does not verify evaluation depth, incident determination, or corrective remediation action.",
   "rules": [
     {
       "rule": "ado-advsec-critical-high-within-sla",
@@ -609,6 +609,15 @@
       ]
     },
     {
+      "rule": "aws-account-security-contact",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-account-security-contact"
+      },
+      "review": "Evidences that an AWS Account Management SECURITY alternate contact is configured with populated fields (and matches approved_security_contacts when configured). Like azure-defender-security-contact, inbound AWS-to-customer security notification routing is pinned to the incident-response starter control rather than directly mapped to ISM-0123 (formal executive/CISO governance responsibility) or shipped compliance controls.",
+      "mappings": []
+    },
+    {
       "rule": "aws-backup-plan-coverage-and-jobs",
       "source": {
         "file": "tests-aws.json",
@@ -1001,6 +1010,76 @@
       ]
     },
     {
+      "rule": "aws-cloudtrail-log-protection",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-cloudtrail-log-protection"
+      },
+      "review": "Evidences that active CloudTrail trails enforce log file integrity validation and deliver to non-public versioned S3 buckets protected by Object Lock in COMPLIANCE mode meeting the workspace retention period, with CloudTrail and log-bucket tamper/delete IAM permissions restricted to approved log administrators. Directly evidences Essential Eight ISM-1815, SOC 2 CC6.1 (logical access protection on log stores; CC7.2 stays unmapped because this check verifies log immutability and access restriction rather than anomaly monitoring), ISO/IEC 27001 A.8.2 and A.8.15, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, NIS2 privileged-access restriction (CIR-11.3.2; CIR-3.2.1 stays unmapped because this check verifies log protection rather than event monitoring or detection), and DORA logging and privileged-access protection (RTS-1774-ART-12, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-34).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.15"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1815"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.3.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-12",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33",
+            "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-cloudwatch-app-control-event-logging",
       "source": {
         "file": "tests-aws.json",
@@ -1028,6 +1107,94 @@
           "requirements": [
             "RTS-1774-ART-12",
             "RTS-1774-ART-34"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-cloudwatch-log-group-protection",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-cloudwatch-log-group-protection"
+      },
+      "review": "Evidences that in-scope security CloudWatch Log Groups (configured prefixes and CloudTrail-linked log groups) enforce deletionProtectionEnabled, meet the workspace retention policy, and restrict CloudWatch Logs deletion, retention-weakening, and deletion-protection modification IAM actions to approved log administrators. Directly evidences Essential Eight ISM-1815, SOC 2 CC6.1 (logical access protection on log groups; CC7.2 stays unmapped because this check verifies log immutability and access restriction rather than anomaly monitoring), ISO/IEC 27001 A.8.2 and A.8.15, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, NIS2 privileged-access restriction (CIR-11.3.2; CIR-3.2.1 stays unmapped because this check verifies log protection rather than event monitoring or detection), and DORA logging and privileged-access protection (RTS-1774-ART-12, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-34).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.15"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1815"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.3.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-12",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33",
+            "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-cloudwatch-server-log-forwarding-and-alerts",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-cloudwatch-server-log-forwarding-and-alerts"
+      },
+      "review": "Provides partial automated AWS evidence for ISM-1906 (internet-facing servers) and ISM-1907 (non-internet-facing servers) by verifying that running EC2 server populations ship logs to retained CloudWatch Log Groups via healthy AmazonCloudWatch-ManageAgent SSM associations (unless an alternate shipper is declared) and wire each log group either to an approved SIEM subscription filter destination or to enabled CloudWatch metric-filter security alarms. External SIEM correlation quality and human SOC response remain outside automated connector scope.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1906",
+            "ISM-1907"
           ]
         }
       ]
@@ -1866,6 +2033,24 @@
       ]
     },
     {
+      "rule": "aws-guardduty-runtime-and-server-coverage",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-guardduty-runtime-and-server-coverage"
+      },
+      "review": "Provides partial automated AWS evidence for ISM-1906 (internet-facing servers) and ISM-1907 (non-internet-facing servers) by verifying that enabled Amazon GuardDuty detectors activate VPC Flow Logs, DNS Query Logs, and Runtime Monitoring (with EC2 agent management) and report HEALTHY runtime coverage across running internet-facing and non-internet-facing EC2 servers (plus EKS/ECS clusters) in every selected Region. Non-AWS servers and SIEM/SOC investigation remain outside connector scope.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1906",
+            "ISM-1907"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-iam-admin-users-mfa",
       "source": {
         "file": "tests-aws.json",
@@ -2246,7 +2431,7 @@
         "file": "tests-aws.json",
         "test": "aws-inspector-scanning-coverage"
       },
-      "review": "Evidences that Amazon Inspector actively scans internet-facing EC2 servers, Lambda functions, and continuously rescanned ECR repositories at least every 24 hours and internal EC2 servers at least every 14 days. For the EU and UK packs, automated recurring vulnerability scans across servers, containers and serverless workloads directly evidence NIS2 technical vulnerability handling (CIR-6.10.1) and DORA automated vulnerability scanning (RTS-1774-ART-10, RTS-1774-ART-34).",
+      "review": "Evidences that Amazon Inspector actively scans internet-facing EC2 servers, Lambda functions, and continuously rescanned ECR repositories at least every 24 hours and internal EC2 servers at least every 14 days, and inspects ec2Configuration.scanModeState against the optional require_ec2_hybrid_discovery setting. For the EU and UK packs, automated recurring vulnerability scans across servers, containers and serverless workloads directly evidence NIS2 technical vulnerability handling (CIR-6.10.1) and DORA automated vulnerability scanning (RTS-1774-ART-10, RTS-1774-ART-34). Essential Eight cross-cutting controls ISM-1807 and ISM-1808 stay unmapped because the check passes by default under EC2_SSM_AGENT_BASED without automated agentless discovery, ECR/Lambda-only Regions do not verify EC2 scan mode, rule mappings span version 1 receipts, and Amazon Inspector exposes no vulnerability database version or currency timestamp.",
       "mappings": [
         {
           "framework": "au-essential-eight",
@@ -3504,6 +3689,23 @@
           "edition": "2016-679-uk-2026-09-30",
           "requirements": [
             "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-security-findings-timely-triage",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-security-findings-timely-triage"
+      },
+      "review": "Provides partial automated AWS evidence for ISM-1228 by verifying that unarchived Amazon GuardDuty findings and active NEW AWS Security Hub threat findings do not exceed the workspace's configured per-severity triage SLAs in any selected Region. SOC 2 CC7.3 stays unmapped because this check verifies only that currently unarchived GuardDuty findings and active NEW Security Hub threat findings stay within per-severity triage SLAs (archived or non-NEW findings clear without verifying evaluation depth, incident determination, or corrective remediation action, historical closed breaches are not checked, and an empty findings queue passes). External SIEM/SOAR workflows and analyst investigation quality remain outside automated connector scope.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1228"
           ]
         }
       ]
@@ -6546,6 +6748,49 @@
       ]
     },
     {
+      "rule": "crowdstrike-falcon-alerts-triaged",
+      "source": {
+        "file": "tests-crowdstrike-falcon.json",
+        "test": "crowdstrike-falcon-alerts-triaged"
+      },
+      "review": "Evidences directly that every currently open CrowdStrike Falcon security alert at or above the operator's minimum severity (status != 'closed' from GET /alerts/queries/alerts/v2 hydrated via POST /alerts/entities/alerts/v2) is within the operator's per-severity triage SLA window, with overdue alerts in status 'new', 'in_progress', or 'reopened' enumerated by composite_id, severity, status, host, and age. Maps directly to timely analysis of security events to identify incidents (ISM-1228). Omits CC7.3 because the check evaluates currently open alerts against operator SLA hours only and does not verify alert-rule enablement, historical triage timeliness on already-closed alerts, or remediation action; omits A.5.25 and A.5.26 because alert triage status does not prove full incident classification or post-incident response procedures; and omits US packs pending pack-wide direct-mapping review.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1228"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "crowdstrike-falcon-discover-asset-discovery",
+      "source": {
+        "file": "tests-crowdstrike-falcon.json",
+        "test": "crowdstrike-falcon-discover-asset-discovery"
+      },
+      "review": "Evidences directly that CrowdStrike Falcon Discover (GET /discover/combined/hosts/v1 with FQL entity_type filter) is active and discovering managed and unmanaged network assets within the operator's configured discovery cadence window (default 14 days per ISM-1807), and optionally verifies completed recurring scheduled Falcon Network Scan runs when active network scanning is required. Maps directly to fortnightly automated asset discovery (ISM-1807). Omits A.5.9 and CIR-12.4.1 because verifying recent Discover activity does not establish asset ownership, reconcile full inventory completeness, or record inventory changes; omits CC2.1, CC7.1, and A.8.8 because asset discovery does not itself perform vulnerability assessment or configuration-change monitoring; and omits US packs pending pack-wide direct-mapping review.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1807"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "crowdstrike-falcon-edr-telemetry-coverage",
+      "source": {
+        "file": "tests-crowdstrike-falcon.json",
+        "test": "crowdstrike-falcon-edr-telemetry-coverage"
+      },
+      "review": "Evidences that enrolled CrowdStrike Falcon EDR sensors report healthy, non-reduced-functionality telemetry within the operator's staleness window (GET /devices/combined/devices/v1, with optional MDM workstation reconciliation) alongside a self-attested Falcon Insight XDR entitlement boolean. Carries no direct framework mappings (remains linked via starter controls in library.json): omits ISM-0109, ISM-1906, and ISM-1907 because sensor health and a self-attested XDR boolean verify neither timely event-log analysis nor that workstations, internet-facing servers, and non-internet-facing servers are each present and reconciled against an external server inventory; omits ISO/IEC 27001 A.8.15/A.8.16 and SOC 2 CC7.2 because sensor health does not verify centralised log retention or SIEM correlation rules; and omits US packs pending pack-wide direct-mapping review.",
+      "mappings": []
+    },
+    {
       "rule": "crowdstrike-falcon-sensor-coverage",
       "source": {
         "file": "tests-crowdstrike-falcon.json",
@@ -6573,6 +6818,61 @@
           "edition": "1.1-2026-03",
           "requirements": [
             "3.1.5.1"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "crowdstrike-falcon-sensor-uninstall-protection",
+      "source": {
+        "file": "tests-crowdstrike-falcon.json",
+        "test": "crowdstrike-falcon-sensor-uninstall-protection"
+      },
+      "review": "Evidences that every in-scope enrolled CrowdStrike Falcon host (GET /devices/combined/devices/v1, excluding non-computer mobile and pod sensors) enforces an applied, non-exempt, enabled sensor update policy (GET /policy/combined/sensor-update/v2) with settings.uninstall_protection set to ENABLED. Carries no direct framework mappings (remains linked via starter controls in library.json): omits ISM-1815 because verifying Falcon sensor uninstall protection inspects no OS event-log ACLs or centralised SIEM archive immutability; omits CC6.8 and A.8.7 because the check verifies uninstall protection on enrolled Falcon hosts only without managed device-roster completeness reconciliation or anti-malware prevention policy inspection (crowdstrike-falcon-sensor-coverage remains the fleet CC6.8/A.8.7 check); omits CC7.1 and A.8.15 because sensor uninstall protection does not prove general system-monitoring configuration or full event-logging coverage; and omits US packs pending pack-wide direct-mapping review.",
+      "mappings": []
+    },
+    {
+      "rule": "crowdstrike-falcon-spotlight-scanner-active",
+      "source": {
+        "file": "tests-crowdstrike-falcon.json",
+        "test": "crowdstrike-falcon-spotlight-scanner-active"
+      },
+      "review": "Evidences directly that CrowdStrike Falcon Spotlight (GET /spotlight/combined/vulnerabilities/v1 joined with active Falcon hosts from GET /devices/combined/devices/v1) is actively evaluating endpoints with up-to-date vulnerability assessments within the operator's evaluation-age window, without treating zero vulnerability records as a pass. Maps directly to continuous vulnerability scanning and technical vulnerability management requirements (CC7.1, A.8.8, ISM-1808, CIR-6.10.1, RTS-1774-ART-10, RTS-1774-ART-34). Partial coverage for ISM-1808: verifies continuous sensor-based vulnerability assessment on Falcon-monitored hosts only and does not verify external perimeter/unauthenticated network scanning or CVE remediation SLAs; omits US packs pending pack-wide direct-mapping review.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.8"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1808"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.10.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-10",
+            "RTS-1774-ART-34"
           ]
         }
       ]
@@ -10028,7 +10328,7 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-audit-logs-data-access"
       },
-      "review": "Evidences that Data Access audit logs are enabled for allServices across the project and inherited folder and organization policies with all required log types and no exemptedMembers. Directly evidences ISO/IEC 27001 logging (A.8.15), EU and UK GDPR Article 32, KVKK MADDE-12-1, NIS2 system activity logging (CIR-3.2.1), and DORA ICT operations logging (RTS-1774-ART-12, RTS-1774-ART-34).",
+      "review": "Evidences that Data Access audit logs are enabled for allServices across the project and inherited folder and organization policies with all required log types and no exemptedMembers. Directly evidences ISO/IEC 27001 logging (A.8.15), EU and UK GDPR Article 32, KVKK MADDE-12-1, Turkish guide audit and cloud transaction logging (3.1.8.1, 4.3.1.13), NIS2 system activity logging (CIR-3.2.1), and DORA ICT operations logging (RTS-1774-ART-12, RTS-1774-ART-34).",
       "mappings": [
         {
           "framework": "iso-iec-27001",
@@ -10049,6 +10349,14 @@
           "edition": "6698-2024",
           "requirements": [
             "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.8.1",
+            "4.3.1.13"
           ]
         },
         {
@@ -10352,7 +10660,7 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-bq-dataset-not-public"
       },
-      "review": "Evidences that no BigQuery dataset grants access to allUsers or allAuthenticatedUsers. Directly evidences SOC 2 logical access protection (CC6.1), ISO/IEC 27001 access restriction and data-leakage prevention (A.8.3, A.8.12), EU and UK GDPR Article 32, KVKK MADDE-12-1, NIS2 access-rights restriction (CIR-11.2.2), and DORA data-leakage prevention and access control (RTS-1774-ART-11, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-35).",
+      "review": "Evidences that no BigQuery dataset grants access to allUsers or allAuthenticatedUsers. Directly evidences SOC 2 logical access protection (CC6.1), ISO/IEC 27001 access restriction and data-leakage prevention (A.8.3, A.8.12), EU and UK GDPR Article 32, KVKK MADDE-12-1, Turkish guide database and data-store access restriction (3.2.7.3), NIS2 access-rights restriction (CIR-11.2.2), DORA data-leakage prevention and access control (RTS-1774-ART-11, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-35), and Cyber Essentials authenticated access (CE-2.5).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -10384,6 +10692,13 @@
           ]
         },
         {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.7.3"
+          ]
+        },
+        {
           "framework": "eu-nis2",
           "edition": "2022-2555-2024-2690",
           "requirements": [
@@ -10405,6 +10720,13 @@
           "edition": "2016-679-uk-2026-09-30",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-2.5"
           ]
         }
       ]
@@ -10563,7 +10885,7 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-functions-no-public-invoker"
       },
-      "review": "Evidences that no HTTP Cloud Function (1st or 2nd gen) outside the intentionally public list is publicly invokable while exposed to the internet. Directly evidences SOC 2 logical access and boundary protection (CC6.1, CC6.6), ISO/IEC 27001 access restriction (A.8.3), NIS2 access-rights restriction (CIR-11.2.2), and DORA access control (RTS-1774-ART-21, RTS-1774-ART-33).",
+      "review": "Evidences that no HTTP Cloud Function (1st or 2nd gen) outside the intentionally public list is publicly invokable while exposed to the internet, blocking unauthenticated public access to processing endpoints. Directly evidences SOC 2 logical access and boundary protection (CC6.1, CC6.6 — matching aws-lambda-function-url-auth because both inspect internet-facing HTTP ingress boundaries, unlike resource-policy-only aws-lambda-not-public), ISO/IEC 27001 access restriction (A.8.3), EU and UK GDPR Article 32, KVKK MADDE-12-1, NIS2 access-rights restriction (CIR-11.2.2), DORA access control (RTS-1774-ART-21, RTS-1774-ART-33), and Cyber Essentials authenticated access (CE-2.5).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -10581,6 +10903,20 @@
           ]
         },
         {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
           "framework": "eu-nis2",
           "edition": "2022-2555-2024-2690",
           "requirements": [
@@ -10594,6 +10930,20 @@
             "RTS-1774-ART-21",
             "RTS-1774-ART-33"
           ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-2.5"
+          ]
         }
       ]
     },
@@ -10603,7 +10953,7 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-fw-no-public-all-ports"
       },
-      "review": "Evidences that no enabled ingress firewall rule outside the exempt list exposes disallowed ports to the internet or opens all TCP or UDP ports to non-private addresses. Directly evidences SOC 2 boundary protection (CC6.6), ISO/IEC 27001 network security (A.8.20), NIS2 network security (CIR-6.7.2), and DORA network security management (RTS-1774-ART-13, RTS-1774-ART-35).",
+      "review": "Evidences that no enabled ingress firewall rule outside the exempt list exposes disallowed ports to the internet or opens all TCP or UDP ports to non-private addresses. Directly evidences SOC 2 boundary protection (CC6.6), ISO/IEC 27001 network security (A.8.20), Turkish guide internet-access restriction (3.1.6.8), NIS2 network security (CIR-6.7.2), and DORA network security management (RTS-1774-ART-13, RTS-1774-ART-35), but not GDPR/KVKK ART-32/MADDE-12-1 or Cyber Essentials default-deny firewall rules (CE-1.4).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -10617,6 +10967,13 @@
           "edition": "2022",
           "requirements": [
             "A.8.20"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8"
           ]
         },
         {
@@ -10806,7 +11163,7 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-iam-sa-no-admin-roles"
       },
-      "review": "Evidences that no user-created service account holds Owner, Editor, or admin roles on the project or inherited folder and organization policies. Directly evidences SOC 2 logical access protection (CC6.1), ISO/IEC 27001 privileged access restrictions (A.8.2), NIS2 privileged-account restrictions (CIR-11.3.2), and DORA access control (RTS-1774-ART-21, RTS-1774-ART-33).",
+      "review": "Evidences that no user-created service account holds Owner, Editor, or admin roles on the project or inherited folder and organization policies. Directly evidences SOC 2 logical access protection (CC6.1), ISO/IEC 27001 privileged-access and least-privilege access restrictions (A.8.2, A.8.3), NIS2 least-privilege and privileged-account restrictions (CIR-11.2.2, CIR-11.3.2), and DORA access control (RTS-1774-ART-21, RTS-1774-ART-33).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -10819,13 +11176,15 @@
           "framework": "iso-iec-27001",
           "edition": "2022",
           "requirements": [
-            "A.8.2"
+            "A.8.2",
+            "A.8.3"
           ]
         },
         {
           "framework": "eu-nis2",
           "edition": "2022-2555-2024-2690",
           "requirements": [
+            "CIR-11.2.2",
             "CIR-11.3.2"
           ]
         },
@@ -10845,7 +11204,7 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-kms-key-not-public"
       },
-      "review": "Evidences that no Cloud KMS key ring or cryptographic key grants access to allUsers or allAuthenticatedUsers. Directly evidences SOC 2 logical access protection (CC6.1), ISO/IEC 27001 cryptography (A.8.24), EU and UK GDPR Article 32, KVKK MADDE-12-1, NIS2 key management (CIR-9.2), and DORA cryptographic key management (RTS-1774-ART-7, RTS-1774-ART-35).",
+      "review": "Evidences that no Cloud KMS key ring or cryptographic key grants access to allUsers or allAuthenticatedUsers. Directly evidences SOC 2 logical access protection (CC6.1), ISO/IEC 27001 cryptography (A.8.24), EU and UK GDPR Article 32, KVKK MADDE-12-1, Turkish guide cryptographic key access control (4.4.2.5), NIS2 key management (CIR-9.2), and DORA cryptographic key management (RTS-1774-ART-7, RTS-1774-ART-35).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -10873,6 +11232,13 @@
           "edition": "6698-2024",
           "requirements": [
             "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "4.4.2.5"
           ]
         },
         {
@@ -10994,7 +11360,7 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-run-no-public-invoker"
       },
-      "review": "Evidences that no Cloud Run service outside the intentionally public list is publicly invokable while exposed to the internet. Directly evidences SOC 2 logical access and boundary protection (CC6.1, CC6.6), ISO/IEC 27001 access restriction (A.8.3), NIS2 access-rights restriction (CIR-11.2.2), and DORA access control (RTS-1774-ART-21, RTS-1774-ART-33).",
+      "review": "Evidences that no Cloud Run service outside the intentionally public list is publicly invokable while exposed to the internet, blocking unauthenticated public access to processing endpoints. Directly evidences SOC 2 logical access and boundary protection (CC6.1, CC6.6 — matching aws-lambda-function-url-auth because both inspect internet-facing HTTP ingress boundaries, unlike resource-policy-only aws-lambda-not-public), ISO/IEC 27001 access restriction (A.8.3), EU and UK GDPR Article 32, KVKK MADDE-12-1, NIS2 access-rights restriction (CIR-11.2.2), DORA access control (RTS-1774-ART-21, RTS-1774-ART-33), and Cyber Essentials authenticated access (CE-2.5).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -11012,6 +11378,20 @@
           ]
         },
         {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
           "framework": "eu-nis2",
           "edition": "2022-2555-2024-2690",
           "requirements": [
@@ -11024,6 +11404,20 @@
           "requirements": [
             "RTS-1774-ART-21",
             "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-2.5"
           ]
         }
       ]
@@ -11068,7 +11462,7 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-sql-automated-backups"
       },
-      "review": "Evidences that every primary Cloud SQL instance takes automated backups and meets any operator minimum retained-backup count. Directly evidences ISO/IEC 27001 backups (A.8.13), EU and UK GDPR Article 32, KVKK MADDE-12-1, NIS2 backup copy protection and retention (CIR-4.2.2), and DORA backup policies (DORA-ART-12(1)-(3)).",
+      "review": "Evidences that every primary Cloud SQL instance has automated backups enabled in settings.backupConfiguration (and meets any optional operator minimum retained-backup count) via cloudsql.instances.list. Directly evidences ISO/IEC 27001 backups (A.8.13), EU and UK GDPR Article 32, KVKK MADDE-12-1, NIS2 backup copy protection and retention (CIR-4.2.2), and DORA backup policies (DORA-ART-12(1)-(3)). Omits SOC 2 CC7.5 because enabling automated backups does not evidence recovering from identified security incidents (consistent with all peer backup checks), and omits Essential Eight ISM-1511 because this check inspects instance backup configuration rather than completed backup jobs or mandatory retention (unlike aws-backup-plan-coverage-and-jobs and google-cloud.backupdr-plan-coverage-and-jobs, which verify recent successful backup runs and enforced retention).",
       "mappings": [
         {
           "framework": "iso-iec-27001",
@@ -11535,13 +11929,13 @@
         "file": "tests-e8-cc.json",
         "test": "google-workspace-alert-center-alerts-triaged"
       },
-      "review": "Evidences that non-deleted Google Workspace Alert Center alerts at or above the configured minimum severity are triaged within the workspace's configured per-severity SLA (and optional IN_PROGRESS cap) via GET https://alertcenter.googleapis.com/v1beta1/alerts. Directly evidences SOC 2 evaluation of detected security events within SLA (CC7.3). Provides partial automated evidence for Essential Eight cross-cutting control ISM-1228 [ML2, ML3] (timely analysis of cyber security events) covering Google Workspace Alert Center alerts only; broader SIEM, endpoint, and network event analysis is evidenced separately and E8-CC remains unmapped in au-essential-eight.",
+      "review": "Evidences that non-deleted Google Workspace Alert Center alerts at or above the configured minimum severity are triaged within the workspace's configured per-severity SLA (and optional IN_PROGRESS cap) via GET https://alertcenter.googleapis.com/v1beta1/alerts. Provides partial automated evidence for Essential Eight cross-cutting control ISM-1228 [ML2, ML3] (timely analysis of cyber security events) covering Google Workspace Alert Center alerts only; broader SIEM, endpoint, and network event analysis is evidenced separately. SOC 2 CC7.3 stays unmapped because CC7.3 requires evaluating security events to determine whether they are security incidents and taking action to prevent or address failures, whereas this check verifies only triage timeliness (the IN_PROGRESS cap is optional, CLOSED and deleted alerts clear without verifying evaluation or remediation, historical closed breaches are not checked, and an empty alert queue passes).",
       "mappings": [
         {
-          "framework": "aicpa-soc2-security",
-          "edition": "2017",
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
           "requirements": [
-            "CC7.3"
+            "ISM-1228"
           ]
         }
       ]
@@ -13890,6 +14284,78 @@
       ]
     },
     {
+      "rule": "microsoft-defender-endpoint-alerts-triaged",
+      "source": {
+        "file": "tests-microsoft-defender-endpoint.json",
+        "test": "microsoft-defender-endpoint-alerts-triaged"
+      },
+      "review": "Evidences directly from Microsoft Graph GET /v1.0/security/alerts_v2 (strictly read-only SecurityAlert.Read.All) that unresolved Microsoft Defender for Endpoint alerts at or above the operator's minimum severity do not remain un-triaged (new, or inProgress beyond the optional investigation limit) past the configured per-severity SLA. Provides partial automated evidence for Essential Eight ISM-1228 (cyber security events analysed in a timely manner to identify cyber security incidents) covering MDE alerts only; omits CC7.2 and A.8.16 because it checks triage timeliness rather than detection sensor configuration, and omits SOC 2 CC7.3 because CC7.3 requires evaluating security events to determine incident status and acting to prevent or address failures, whereas this check verifies only triage timeliness (the inProgress cap is optional, resolved alerts clear without verifying evaluation or remediation, historical closed breaches are not checked, and an empty alert queue passes).",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1228"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "microsoft-defender-endpoint-asset-discovery-and-network-scanning",
+      "source": {
+        "file": "tests-microsoft-defender-endpoint.json",
+        "test": "microsoft-defender-endpoint-asset-discovery-and-network-scanning"
+      },
+      "review": "Evidences directly from Microsoft Defender for Endpoint /api/machines (across Onboarded and discovered unmanaged onboardingStatus values) and Authenticated Network Device Scan definitions and history (/api/DeviceAuthenticatedScanDefinitions and GetScanHistoryByScanDefinitionId) that automated internal asset discovery and network-device scanning run within the fortnightly (14-day / 336-hour) cadence. Maps directly to ISO/IEC 27001 A.5.9 (asset inventory), Essential Eight ISM-1807 (partial automated internal discovery feeding vulnerability scanning), and NIS2 CIR-12.4.1 (asset inventory); omits CC2.1, CC7.1, A.8.8, and DORA-ART-8(4)-(6) because asset discovery supports rather than performs vulnerability assessment.",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.9"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1807"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-12.4.1"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "microsoft-defender-endpoint-incidents-handled",
+      "source": {
+        "file": "tests-microsoft-defender-endpoint.json",
+        "test": "microsoft-defender-endpoint-incidents-handled"
+      },
+      "review": "Evidences directly from Microsoft Graph GET /v1.0/security/incidents (strictly read-only SecurityIncident.Read.All with Prefer: include-unknown-enum-members) that correlated Defender XDR incidents at or above the operator's severity threshold are assigned within the initial response SLA and do not remain unresolved (active, inProgress, awaitingAction) past the resolution SLA. Maps directly to AICPA SOC 2 CC7.4 (responding to identified security incidents) and provides narrow supporting operational evidence for Essential Eight ISM-1819 inside Defender XDR only (does not prove a written IRP across non-Microsoft systems, offline containment, ISM-0140 reporting, or exercises); omits A.5.24 and A.5.26.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.4"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1819"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "microsoft-defender-endpoint-sensor-coverage",
       "source": {
         "file": "tests-microsoft-defender-endpoint.json",
@@ -13917,6 +14383,71 @@
           "edition": "1.1-2026-03",
           "requirements": [
             "3.1.5.1"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "microsoft-defender-endpoint-telemetry-and-edr-coverage",
+      "source": {
+        "file": "tests-microsoft-defender-endpoint.json",
+        "test": "microsoft-defender-endpoint-telemetry-and-edr-coverage"
+      },
+      "review": "Evidences directly from Microsoft Defender for Endpoint GET /api/machines (joined with the composed fleet device roster when present, with explicit operator confirmation of MDE Plan 2 / Defender for Servers EDR licensing) that every managed workstation and server is Onboarded, reports Active sensor health, and streams recent OS/process telemetry within the configured staleness window, segmented across workstations (ISM-0109), internet-facing servers (ISM-1906), and non-internet-facing servers (ISM-1907). Provides partial automated evidence for ISM-0109, ISM-1906, and ISM-1907 (noting MDE throttles repeat events and is not a complete audit-logging solution); omits CC6.8, which sensor-coverage maps.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-0109",
+            "ISM-1906",
+            "ISM-1907"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "microsoft-defender-endpoint-vulnerability-scanner-and-db-freshness",
+      "source": {
+        "file": "tests-microsoft-defender-endpoint.json",
+        "test": "microsoft-defender-endpoint-vulnerability-scanner-and-db-freshness"
+      },
+      "review": "Evidences directly from Microsoft Defender for Endpoint GET /api/machines, GET /api/machines/SoftwareVulnerabilitiesByMachine, and GET /api/vulnerabilities (updatedOn freshness) that onboarded endpoints are actively scanned within cadence and backed by an up-to-date Defender Vulnerability Management CVE database. Maps directly to AICPA SOC 2 CC7.1 (detecting vulnerabilities), ISO/IEC 27001 A.8.8 (technical vulnerability management), Essential Eight ISM-1808 (partial automated evidence for MDE-onboarded endpoints and configured authenticated SNMP targets), NIS2 CIR-6.10.1 (technical vulnerability handling), and DORA RTS-1774-ART-10 and RTS-1774-ART-34 (automated vulnerability scanning).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.8"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1808"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.10.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-10",
+            "RTS-1774-ART-34"
           ]
         }
       ]
@@ -14321,16 +14852,8 @@
         "file": "tests-microsoft-entra-id.json",
         "test": "microsoft-entra-id-m365-security-alerts-triage"
       },
-      "review": "Evidences that active Microsoft 365 and Defender XDR security alerts in configured severities are resolved within the workspace's configured maximum open age via Microsoft Graph GET /v1.0/security/alerts_v2. Directly evidences SOC 2 evaluation and resolution of raised security events within SLA (CC7.3); because it passes when no alerts are open and does not verify whether anomaly detection sensors, monitoring rules, or audit logging are active, it does not carry EU or UK GDPR ART-32, KVKK MADDE-12-1, or NIS2 CIR-3.2.1.",
-      "mappings": [
-        {
-          "framework": "aicpa-soc2-security",
-          "edition": "2017",
-          "requirements": [
-            "CC7.3"
-          ]
-        }
-      ]
+      "review": "Evidences that active Microsoft 365 and Defender XDR security alerts in configured severities do not remain open past the workspace's configured maximum open age via Microsoft Graph GET /v1.0/security/alerts_v2. SOC 2 CC7.3 stays unmapped because CC7.3 requires evaluating security events to determine whether they are security incidents and taking action to prevent or address failures, whereas this check verifies only that open alerts leave active status within SLA (resolved alerts clear without verifying classification, evaluation depth, or remediation action, historical late closures are not checked, and an empty alert queue passes without checking whether detection sensors, monitoring rules, or audit logging are active); for the same reason it does not carry EU or UK GDPR ART-32, KVKK MADDE-12-1, or NIS2 CIR-3.2.1. Essential Eight ISM-1228 also stays unmapped because alert_severities is an arbitrary severity list that can exclude high-severity alerts (unlike the ISM-1228 alert-triage rules, which enforce a minimum-severity floor) and measures one flat open-to-resolved age rather than per-severity initial triage SLAs.",
+      "mappings": []
     },
     {
       "rule": "microsoft-entra-id-m365-sharepoint-external-sharing",
@@ -15677,14 +16200,13 @@
         "file": "tests-mongodb-atlas.json",
         "test": "mongodb-atlas-security-alerts-configured-and-addressed"
       },
-      "review": "Evidences directly: Reads every project's alert configurations (GET /api/atlas/v2/groups/{groupId}/alertConfigs) and currently open alerts (GET /api/atlas/v2/groups/{groupId}/alerts?status=OPEN). Verifies that enabled alert configurations with active notification channels cover operator-required security/availability event types (such as HOST_EXPOSED, HOST_SECURITY_CHECKUP_NOT_MET, HOST_SSL_CERTIFICATE_STALE, *_ENCRYPTION_KEY_INVALID, *_ENCRYPTION_KEY_NEEDS_ROTATION, CPS_SNAPSHOT_BEHIND, PUSH_BASED_LOG_EXPORT_STOPPED, NO_PRIMARY, HOST_DOWN) and that no unacknowledged OPEN alert in those event types (or with severity in ['ERROR', 'CRITICAL']) has remained open past {maxOpenAlertAgeDays}.",
+      "review": "Evidences directly: Reads every project's alert configurations (GET /api/atlas/v2/groups/{groupId}/alertConfigs) and currently open alerts (GET /api/atlas/v2/groups/{groupId}/alerts?status=OPEN). Verifies that enabled alert configurations with active notification channels cover operator-required security/availability event types (such as HOST_EXPOSED, HOST_SECURITY_CHECKUP_NOT_MET, HOST_SSL_CERTIFICATE_STALE, *_ENCRYPTION_KEY_INVALID, *_ENCRYPTION_KEY_NEEDS_ROTATION, CPS_SNAPSHOT_BEHIND, PUSH_BASED_LOG_EXPORT_STOPPED, NO_PRIMARY, HOST_DOWN) and that no unacknowledged OPEN alert in those event types (or with severity in ['ERROR', 'CRITICAL']) has remained open past {maxOpenAlertAgeDays}. Enabled security alert configurations with active notification channels directly evidence SOC 2 CC7.2, ISO/IEC 27001 A.8.16, EU and UK GDPR Article 32, and KVKK MADDE-12-1; SOC 2 CC7.3 stays unmapped because the open-alert clause checks only whether currently open alerts are acknowledged (acknowledgedUntil in the future) before maxOpenAlertAgeDays without verifying security-incident evaluation, resolution, or corrective action.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
           "edition": "2017",
           "requirements": [
-            "CC7.2",
-            "CC7.3"
+            "CC7.2"
           ]
         },
         {

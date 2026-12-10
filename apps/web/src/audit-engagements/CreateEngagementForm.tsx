@@ -38,6 +38,7 @@ import PolicyRosterPicker, {
   type SelectedPolicyRosterPin,
   type SelectedPolicyVersionPin,
 } from "./PolicyRosterPicker";
+import { buildPolicyRosterTrayItems } from "./policyTrayItems";
 import {
   canonicalizePolicyRosterSelections,
   canonicalizePolicyVersionSelections,
@@ -105,6 +106,7 @@ type LabeledSelection = { id: string; label: string };
  * audit engagement never reads ISO 27001 SoA versions or frozen risk snapshots unless requested.
  */
 function CreateEngagementIso27001Choices({
+  id,
   access,
   selectedIsoSoa,
   selectedRiskSnapshots,
@@ -114,6 +116,7 @@ function CreateEngagementIso27001Choices({
   onChangeSoa,
   onChangeSnapshots,
 }: {
+  id?: string;
   access: WorkspaceAccess;
   selectedIsoSoa: LabeledSelection | null;
   selectedRiskSnapshots: readonly LabeledSelection[];
@@ -170,7 +173,7 @@ function CreateEngagementIso27001Choices({
   const snapLoading = snapshots.status === "loading" && !snapshots.page;
 
   return (
-    <ContentStack>
+    <ContentStack id={id}>
       {soaVersions.status === "error" && (
         <Banner
           status="error"
@@ -234,6 +237,12 @@ function refusalSummary(count: number) {
   return count === 1
     ? "1 selected record cannot be included."
     : `${count} selected records cannot be included.`;
+}
+
+function joinList(items: readonly string[]): string {
+  if (items.length <= 1) return items[0] ?? "";
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
 }
 
 /** The operating period being entered, kept while a point-in-time type is chosen. */
@@ -544,6 +553,22 @@ function CreateEngagementForm({
     };
   }), [assurance.scopeEntries, refusedScopeById]);
 
+  const activeAsOfDate = pointInTime && isValidIsoDate(asOfOn) ? asOfOn : undefined;
+
+  const policyTrayItems = useMemo(
+    () => buildPolicyRosterTrayItems({
+      policyVersions,
+      policyRosters,
+      refusals,
+      window: { asOfDate: activeAsOfDate, periodFrom, periodUntil },
+      onRemoveVersion: (item) => setPolicyVersions((prev) =>
+        prev.filter((entry) => policyVersionSelectionKey(entry) !== policyVersionSelectionKey(item))),
+      onRemoveRoster: (item) => setPolicyRosters((prev) =>
+        prev.filter((entry) => policyRosterSelectionKey(entry) !== policyRosterSelectionKey(item))),
+    }),
+    [activeAsOfDate, periodFrom, periodUntil, policyRosters, policyVersions, refusals],
+  );
+
   const isoTrayItems: TrayItem[] = useMemo(() => [
     ...(selectedIsoSoa
       ? [{
@@ -561,9 +586,21 @@ function CreateEngagementForm({
     })),
   ], [selectedIsoSoa, selectedRiskSnapshots]);
 
+  const windowSampleTrayItems: TrayItem[] = useMemo(
+    () => (windowSample
+      ? [{
+        key: "github_window_sample",
+        label: "GitHub collection window",
+        detail: <Text type="supporting" color="secondary">Window sample</Text>,
+        onRemove: () => setWindowSample(undefined),
+      }]
+      : []),
+    [windowSample],
+  );
+
   const extraTrayItems = useMemo(
-    () => [...scopeTrayItems, ...isoTrayItems],
-    [isoTrayItems, scopeTrayItems],
+    () => [...scopeTrayItems, ...policyTrayItems, ...isoTrayItems, ...windowSampleTrayItems],
+    [isoTrayItems, policyTrayItems, scopeTrayItems, windowSampleTrayItems],
   );
 
   const windowFrom = pointInTime ? undefined : periodFrom;
@@ -598,7 +635,7 @@ function CreateEngagementForm({
     ? (effectiveCount > MAX_ENGAGEMENT_SELECTIONS
       ? `Choose at most ${MAX_ENGAGEMENT_SELECTIONS} selections.`
       : missing.length > 0
-        ? `Add ${missing.join(", ")} to create the engagement.`
+        ? `Add ${joinList(missing)} to create the engagement.`
         : pendingCheckCount > 0
           ? "Waiting for selected checks to finish loading."
           : undefined)
@@ -797,10 +834,8 @@ function CreateEngagementForm({
       )}
       <TextInput
         label="Engagement title"
-        description="Up to 160 characters."
         value={title}
         onChange={setTitle}
-        isRequired
         isDisabled={submitting}
         status={
           title.trim().length > 0 && !titleValid
@@ -826,7 +861,6 @@ function CreateEngagementForm({
               description="UTC. Evidence dated up to and including this day is taken."
               value={asDate(asOfOn)}
               onChange={(next) => setAsOfOn(next ?? "")}
-              isRequired
               isDisabled={submitting}
             />
           ) : (
@@ -836,7 +870,6 @@ function CreateEngagementForm({
                 description="UTC, first included day."
                 value={asDate(periodDates.from)}
                 onChange={(next) => setPeriodFrom(next ?? "")}
-                isRequired
                 isDisabled={submitting}
               />
               <DateField
@@ -844,7 +877,6 @@ function CreateEngagementForm({
                 description="UTC, first excluded day."
                 value={asDate(periodDates.until)}
                 onChange={(next) => setPeriodUntil(next ?? "")}
-                isRequired
                 isDisabled={submitting}
                 status={
                   isValidIsoDate(periodDates.from) && isValidIsoDate(periodDates.until) && periodDates.from >= periodDates.until
@@ -863,7 +895,6 @@ function CreateEngagementForm({
           description="UTC. The audit team can sign in from this day."
           value={asDate(accessStartsOn)}
           onChange={(next) => setAccessStartsOn(next ?? "")}
-          isRequired
           isDisabled={submitting}
         />
         <DateField
@@ -871,7 +902,6 @@ function CreateEngagementForm({
           description="UTC, last day included. It cannot be in the past."
           value={asDate(accessEndsOn)}
           onChange={(next) => setAccessEndsOn(next ?? "")}
-          isRequired
           isDisabled={submitting}
           status={
             isValidIsoDate(accessStartsOn) && isValidIsoDate(accessEndsOn) && accessStartsOn > accessEndsOn
@@ -907,7 +937,7 @@ function CreateEngagementForm({
 
       <Divider />
 
-      <AsOfDateContext.Provider value={pointInTime && isValidIsoDate(asOfOn) ? asOfOn : undefined}>
+      <AsOfDateContext.Provider value={activeAsOfDate}>
         <EngagementEvidencePicker
           access={access}
           mode="create"
@@ -919,54 +949,58 @@ function CreateEngagementForm({
           committedCount={committedCount}
           refusals={refusals}
           extraTrayItems={extraTrayItems}
+          policyVersionsSlot={(
+            <PolicyRosterPicker
+              access={access}
+              periodFrom={periodFrom}
+              periodUntil={periodUntil}
+              selectedVersions={policyVersions}
+              selectedRosters={policyRosters}
+              remainingCapacity={Math.max(0, MAX_ENGAGEMENT_SELECTIONS - effectiveCount)}
+              atLimit={effectiveCount >= MAX_ENGAGEMENT_SELECTIONS}
+              disabled={submitting}
+              inDrawer
+              embedded
+              refusals={refusals}
+              onSelectVersion={(item) => setPolicyVersions((prev) => {
+                const key = policyVersionSelectionKey(item);
+                const count = effectiveCount - policyVersions.length + prev.length;
+                if (count >= MAX_ENGAGEMENT_SELECTIONS
+                  || prev.some((entry) => policyVersionSelectionKey(entry) === key)) return prev;
+                return [...prev, item];
+              })}
+              onSelectVersions={(items) => setPolicyVersions((prev) => {
+                const existing = new Set(prev.map(policyVersionSelectionKey));
+                const next = [...prev];
+                let count = effectiveCount - policyVersions.length + prev.length;
+                for (const item of items) {
+                  const key = policyVersionSelectionKey(item);
+                  if (count >= MAX_ENGAGEMENT_SELECTIONS || existing.has(key)) continue;
+                  existing.add(key);
+                  next.push(item);
+                  count += 1;
+                }
+                return next.length === prev.length ? prev : next;
+              })}
+              onRemoveVersion={(item) => setPolicyVersions((prev) =>
+                prev.filter((entry) => policyVersionSelectionKey(entry) !== policyVersionSelectionKey(item)))}
+              onSelectRoster={(item) => setPolicyRosters((prev) => {
+                const key = policyRosterSelectionKey(item);
+                const count = effectiveCount - policyRosters.length + prev.length;
+                if (count >= MAX_ENGAGEMENT_SELECTIONS
+                  || prev.some((entry) => policyRosterSelectionKey(entry) === key)) return prev;
+                return [...prev, item];
+              })}
+              onRemoveRoster={(item) => setPolicyRosters((prev) =>
+                prev.filter((entry) => policyRosterSelectionKey(entry) !== policyRosterSelectionKey(item)))}
+              onAuthFailure={guardAccess}
+            />
+          )}
           submitting={submitting}
           onChangeBundle={setPinned}
           onAddSelection={addSelection}
           onRemoveSelection={removeSelection}
           onPendingCountChange={setPendingCheckCount}
-          onAuthFailure={guardAccess}
-        />
-
-        <Divider />
-
-        <PolicyRosterPicker
-          access={access}
-          periodFrom={periodFrom}
-          periodUntil={periodUntil}
-          selectedVersions={policyVersions}
-          selectedRosters={policyRosters}
-          remainingCapacity={Math.max(0, MAX_ENGAGEMENT_SELECTIONS - effectiveCount)}
-          atLimit={effectiveCount >= MAX_ENGAGEMENT_SELECTIONS}
-          disabled={submitting}
-          inDrawer
-          refusals={refusals}
-          onSelectVersion={(item) => setPolicyVersions((prev) => {
-            const key = policyVersionSelectionKey(item);
-            if (effectiveCount >= MAX_ENGAGEMENT_SELECTIONS
-              || prev.some((entry) => policyVersionSelectionKey(entry) === key)) return prev;
-            return [...prev, item];
-          })}
-          onSelectVersions={(items) => setPolicyVersions((prev) => {
-            const existing = new Set(prev.map(policyVersionSelectionKey));
-            const next = [...prev];
-            let count = effectiveCount;
-            for (const item of items) {
-              const key = policyVersionSelectionKey(item);
-              if (count >= MAX_ENGAGEMENT_SELECTIONS || existing.has(key)) continue;
-              existing.add(key);
-              next.push(item);
-              count += 1;
-            }
-            return next.length === prev.length ? prev : next;
-          })}
-          onRemoveVersion={(item) => setPolicyVersions((prev) => prev.filter((entry) => entry !== item))}
-          onSelectRoster={(item) => setPolicyRosters((prev) => {
-            const key = policyRosterSelectionKey(item);
-            if (effectiveCount >= MAX_ENGAGEMENT_SELECTIONS
-              || prev.some((entry) => policyRosterSelectionKey(entry) === key)) return prev;
-            return [...prev, item];
-          })}
-          onRemoveRoster={(item) => setPolicyRosters((prev) => prev.filter((entry) => entry !== item))}
           onAuthFailure={guardAccess}
         />
 
@@ -982,20 +1016,21 @@ function CreateEngagementForm({
                 Optional approved ISO/IEC 27001:2022 Statement of Applicability version and frozen risk assessment snapshots.
               </Text>
             </TightStack>
-            {!browsingIso27001 && (
-              <Actions stretchBelow="narrow">
-                <Button
-                  type="button"
-                  label="Choose ISO 27001 records"
-                  variant="secondary"
-                  isDisabled={submitting || effectiveCount >= MAX_ENGAGEMENT_SELECTIONS}
-                  onClick={() => setBrowsingIso27001(true)}
-                />
-              </Actions>
-            )}
+            <Actions stretchBelow="narrow">
+              <Button
+                type="button"
+                label={browsingIso27001 ? "Hide ISO 27001 records" : "Choose ISO 27001 records"}
+                variant="secondary"
+                aria-expanded={browsingIso27001}
+                aria-controls={browsingIso27001 ? "create-engagement-iso27001-choices" : undefined}
+                isDisabled={submitting || (!browsingIso27001 && effectiveCount >= MAX_ENGAGEMENT_SELECTIONS)}
+                onClick={() => setBrowsingIso27001((open) => !open)}
+              />
+            </Actions>
           </InlineRow>
           {browsingIso27001 && (
             <CreateEngagementIso27001Choices
+              id="create-engagement-iso27001-choices"
               access={access}
               selectedIsoSoa={selectedIsoSoa}
               selectedRiskSnapshots={selectedRiskSnapshots}

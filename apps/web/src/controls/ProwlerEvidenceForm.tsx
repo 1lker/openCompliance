@@ -48,6 +48,7 @@ export default function ProwlerEvidenceForm({
     <FormDrawer
       title="Attach Prowler report"
       subtitle={`Target control revision ${revision}`}
+      size="wide"
       onClose={onCancel}
       onSubmit={handleSubmit}
       submitLabel="Attach Prowler report"

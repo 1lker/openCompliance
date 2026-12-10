@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 143] {
+fn writers() -> [Writer; 146] {
     [
         Writer {
             name: "record a remediation fix",
@@ -262,6 +262,13 @@ fn writers() -> [Writer; 143] {
             path: "/api/connectors/entra/runs",
             body: |_, _| json!({}),
             event: None,
+        },
+        Writer {
+            name: "decide the Microsoft Entra ID roster",
+            method: Method::POST,
+            path: "/api/connectors/entra/roster/0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01",
+            body: |_, _| json!({ "change": "expected" }),
+            event: Some(crate::entra::roster::CHANGED),
         },
         Writer {
             name: "run the Okta check",
@@ -1327,6 +1334,37 @@ fn writers() -> [Writer; 143] {
                 })
             },
             event: Some("dsr_updated"),
+        },
+        Writer {
+            name: "assign owners to work queue items in bulk",
+            method: Method::POST,
+            path: "/api/my-work/bulk/assign-owner",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "my-work-assign-lock-1",
+                    "items": [{"kind": "control_review", "id": "1"}],
+                    "ownerMemberId": member,
+                })
+            },
+            event: Some("control_revised"),
+        },
+        Writer {
+            name: "move due dates on work queue items in bulk",
+            method: Method::POST,
+            path: "/api/my-work/bulk/due-date",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "my-work-due-date-lock-1",
+                    "items": [{"kind": "control_review", "id": "1"}],
+                    "dueOn": "2099-01-01",
+                    "reason": "Rescheduled during quarterly review.",
+                })
+            },
+            event: Some("control_revised"),
         },
     ]
 }

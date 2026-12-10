@@ -62,6 +62,12 @@ pub(crate) struct Trail {
     pub(crate) home_region: String,
     pub(crate) multi_region: bool,
     pub(crate) organization: bool,
+    /// `LogFileValidationEnabled` from `DescribeTrails`.
+    pub(crate) log_file_validation_enabled: Option<bool>,
+    /// `S3BucketName` from `DescribeTrails`.
+    pub(crate) s3_bucket_name: Option<String>,
+    /// `CloudWatchLogsLogGroupArn` from `DescribeTrails`, when CloudTrail delivers to CloudWatch Logs.
+    pub(crate) cloudwatch_logs_log_group_arn: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -517,6 +523,10 @@ pub(crate) struct InspectorConfiguration {
     /// ECR rescan duration such as `LIFETIME`, `DAYS_180`, `DAYS_30`, `DAYS_14`, `DAYS_7`, or
     /// `SCAN_ON_PUSH` / `DISABLED`.
     pub(crate) ecr_rescan_duration: Option<String>,
+    /// `ec2Configuration.scanModeState.scanMode`: `EC2_HYBRID` or `EC2_SSM_AGENT_BASED`.
+    pub(crate) ec2_scan_mode: Option<String>,
+    /// `ec2Configuration.scanModeState.scanModeStatus`: `SUCCESS` or `PENDING`.
+    pub(crate) ec2_scan_mode_status: Option<String>,
 }
 
 /// Metadata of one AWS Backup vault from `backup:DescribeBackupVault`.
@@ -631,6 +641,12 @@ pub(crate) struct SsmAssociation {
 pub(crate) struct LogGroup {
     pub(crate) name: String,
     pub(crate) retention_days: Option<i32>,
+    /// `logGroupArn` (or `arn`) returned by `DescribeLogGroups`.
+    pub(crate) arn: Option<String>,
+    /// `deletionProtectionEnabled` returned by `DescribeLogGroups` (`None` when omitted).
+    pub(crate) deletion_protection_enabled: Option<bool>,
+    /// `kmsKeyId` returned by `DescribeLogGroups`.
+    pub(crate) kms_key_id: Option<String>,
 }
 
 /// One page of CloudWatch Logs `FilterLogEvents` (`logs:FilterLogEvents`).
@@ -689,6 +705,187 @@ pub(crate) struct SecurityHubControlStatus {
     pub(crate) status: Option<String>,
     /// `READY`, `UPDATING`, etc.
     pub(crate) update_status: Option<String>,
+}
+
+/// Populated metadata of the AWS Account Management `SECURITY` alternate contact
+/// (`account:GetAlternateContact`, `POST /getAlternateContact`, omitting `AccountId`).
+/// Raw `PhoneNumber` and `Name` values are intentionally never retained so personal phone
+/// numbers cannot leak into logs, errors, observations, or receipts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SecurityAlternateContact {
+    /// `AlternateContactType` returned by AWS (expected `"SECURITY"`).
+    pub(crate) contact_type: Option<String>,
+    /// `EmailAddress` returned by AWS (trimmed; `None` if absent/blank).
+    pub(crate) email_address: Option<String>,
+    /// `Title` returned by AWS (trimmed; `None` if absent/blank).
+    pub(crate) title: Option<String>,
+    /// True iff `Name` was present and non-empty after trimming.
+    pub(crate) name_present: bool,
+    /// True iff `PhoneNumber` was present and non-empty after trimming (value never retained).
+    pub(crate) phone_number_present: bool,
+}
+
+/// S3 bucket versioning settings (`s3:GetBucketVersioning`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct S3BucketVersioning {
+    /// `Enabled`, `Suspended`, or `None` (never enabled).
+    pub(crate) status: Option<String>,
+    /// `Enabled`, `Disabled`, or `None`.
+    pub(crate) mfa_delete: Option<String>,
+}
+
+/// Result of reading one S3 bucket's versioning configuration (`s3:GetBucketVersioning`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum S3BucketVersioningRead {
+    Configured(S3BucketVersioning),
+    BucketNotFound,
+}
+
+/// Result of reading one S3 bucket's Block Public Access settings (`s3:GetBucketPublicAccessBlock`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum S3BucketPublicAccessBlockRead {
+    Configured(PublicAccessBlock),
+    NotConfigured,
+    BucketNotFound,
+}
+
+/// Result of reading one S3 bucket's policy status (`s3:GetBucketPolicyStatus`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum S3BucketPolicyStatusRead {
+    Status { is_public: bool },
+    NoPolicy,
+    BucketNotFound,
+}
+
+/// Result of reading one S3 bucket's policy document (`s3:GetBucketPolicy`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum S3BucketPolicyRead {
+    Policy(String),
+    NoPolicy,
+    BucketNotFound,
+}
+
+/// One metric transformation declared by a CloudWatch Logs metric filter.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct MetricTransformation {
+    pub(crate) metric_name: String,
+    pub(crate) metric_namespace: String,
+    /// Sorted, deduplicated CloudWatch dimension names declared by the transformation.
+    pub(crate) dimension_names: Vec<String>,
+}
+
+/// One CloudWatch Logs metric filter (`logs:DescribeMetricFilters`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LogMetricFilter {
+    pub(crate) filter_name: String,
+    pub(crate) log_group_name: String,
+    pub(crate) filter_pattern: Option<String>,
+    pub(crate) metric_transformations: Vec<MetricTransformation>,
+}
+
+/// One CloudWatch Logs subscription filter (`logs:DescribeSubscriptionFilters`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LogSubscriptionFilter {
+    pub(crate) filter_name: String,
+    pub(crate) log_group_name: String,
+    pub(crate) destination_arn: String,
+}
+
+/// One metric referenced by a CloudWatch metric alarm.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct AlarmMetricRef {
+    pub(crate) metric_name: String,
+    pub(crate) namespace: String,
+    /// Sorted, deduplicated CloudWatch dimension names monitored by the alarm metric.
+    pub(crate) dimension_names: Vec<String>,
+}
+
+/// One CloudWatch metric alarm (`cloudwatch:DescribeAlarms`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CloudWatchMetricAlarm {
+    pub(crate) alarm_name: String,
+    pub(crate) actions_enabled: Option<bool>,
+    pub(crate) alarm_actions: Vec<String>,
+    pub(crate) metrics: Vec<AlarmMetricRef>,
+}
+
+/// Additional configuration entry on a GuardDuty detector feature (`GetDetector`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GuardDutyAdditionalConfig {
+    pub(crate) name: String,
+    pub(crate) status: Option<String>,
+}
+
+/// One feature entry on a GuardDuty detector (`GetDetector.features[]`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GuardDutyDetectorFeature {
+    pub(crate) name: String,
+    pub(crate) status: Option<String>,
+    pub(crate) additional_configuration: Vec<GuardDutyAdditionalConfig>,
+}
+
+/// Detailed GuardDuty detector state and feature configuration (`guardduty:GetDetector`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GuardDutyDetector {
+    pub(crate) id: String,
+    /// `ENABLED`, `DISABLED`, or undocumented.
+    pub(crate) status: Option<String>,
+    pub(crate) features: Vec<GuardDutyDetectorFeature>,
+}
+
+/// One runtime coverage resource from `guardduty:ListCoverage`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GuardDutyCoverageResource {
+    /// EC2 instance ID, EKS cluster name, ECS cluster name, or short resource ID (never account-bearing ARN).
+    pub(crate) resource_id: String,
+    /// `EC2`, `EKS`, `ECS`, or undocumented.
+    pub(crate) resource_type: Option<String>,
+    /// True when `resourceDetails.ecsClusterDetails.fargateDetails` is present (Fargate-backed ECS cluster).
+    pub(crate) ecs_is_fargate: bool,
+    /// `HEALTHY`, `UNHEALTHY`, or undocumented.
+    pub(crate) coverage_status: Option<String>,
+    pub(crate) agent_version: Option<String>,
+    pub(crate) issue: Option<String>,
+    pub(crate) updated_at: Option<DateTime<Utc>>,
+}
+
+/// One GuardDuty threat finding from `guardduty:GetFindings`.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct GuardDutyFinding {
+    pub(crate) id: String,
+    pub(crate) finding_type: Option<String>,
+    pub(crate) title: Option<String>,
+    /// Numeric GuardDuty severity (`9.0..=10.0` Critical, `7.0..9.0` High, `4.0..7.0` Medium, `1.0..4.0` Low).
+    pub(crate) severity: Option<f64>,
+    pub(crate) archived: Option<bool>,
+    pub(crate) resource_id: Option<String>,
+    pub(crate) created_at: Option<DateTime<Utc>>,
+    pub(crate) updated_at: Option<DateTime<Utc>>,
+    /// True if raw `createdAt` string was present but failed RFC-3339 parsing.
+    pub(crate) created_at_unparseable: bool,
+}
+
+/// One AWS Security Hub threat finding from `securityhub:GetFindings`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SecurityHubThreatFinding {
+    /// Short finding ID (never leaking credentials).
+    pub(crate) id: String,
+    pub(crate) product_name: Option<String>,
+    pub(crate) title: Option<String>,
+    pub(crate) finding_type: Option<String>,
+    /// `CRITICAL`, `HIGH`, `MEDIUM`, `LOW`, `INFORMATIONAL`.
+    pub(crate) severity_label: Option<String>,
+    /// `ACTIVE` or `ARCHIVED`.
+    pub(crate) record_state: Option<String>,
+    /// `NEW`, `NOTIFIED`, `RESOLVED`, `SUPPRESSED`.
+    pub(crate) workflow_status: Option<String>,
+    /// True when `Compliance` carries a `security_control_id`, `status`, or `associated_standards`
+    /// (CSPM posture check -> excluded from threat triage).
+    pub(crate) has_compliance_control: bool,
+    pub(crate) resource_id: Option<String>,
+    pub(crate) created_at: Option<DateTime<Utc>>,
+    pub(crate) updated_at: Option<DateTime<Utc>>,
+    pub(crate) created_at_unparseable: bool,
 }
 
 /// Lifecycle status of an AWS IAM Identity Center instance (`sso:ListInstances`).
@@ -853,11 +1050,6 @@ pub(crate) trait Source: Sync {
         region: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
-    fn guardduty_detector_enabled(
-        &self,
-        region: &str,
-        detector: &str,
-    ) -> impl Future<Output = Result<bool, CallError>> + Send;
     fn ebs_encryption_by_default(
         &self,
         region: &str,
@@ -1228,6 +1420,89 @@ pub(crate) trait Source: Sync {
         region: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<SecurityHubRuntimeFinding>, CallError>> + Send;
+    /// The connected account's `SECURITY` alternate contact (`account:GetAlternateContact`).
+    /// `Ok(None)` when AWS returns HTTP 404 `ResourceNotFoundException`.
+    fn security_alternate_contact(
+        &self,
+    ) -> impl Future<Output = Result<Option<SecurityAlternateContact>, CallError>> + Send;
+    /// S3 bucket versioning state (`s3:GetBucketVersioning`).
+    fn s3_bucket_versioning(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> impl Future<Output = Result<S3BucketVersioningRead, CallError>> + Send;
+    /// S3 bucket Block Public Access configuration (`s3:GetBucketPublicAccessBlock`).
+    fn s3_bucket_public_access_block(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> impl Future<Output = Result<S3BucketPublicAccessBlockRead, CallError>> + Send;
+    /// S3 bucket policy status (`s3:GetBucketPolicyStatus`).
+    fn s3_bucket_policy_status(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> impl Future<Output = Result<S3BucketPolicyStatusRead, CallError>> + Send;
+    /// S3 bucket access policy JSON (`s3:GetBucketPolicy`).
+    fn s3_bucket_policy(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> impl Future<Output = Result<S3BucketPolicyRead, CallError>> + Send;
+    /// One page of CloudWatch Logs metric filters for a log group (`logs:DescribeMetricFilters`).
+    fn log_metric_filters(
+        &self,
+        region: &str,
+        log_group: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<LogMetricFilter>, CallError>> + Send;
+    /// One page of CloudWatch Logs subscription filters for a log group (`logs:DescribeSubscriptionFilters`).
+    fn log_subscription_filters(
+        &self,
+        region: &str,
+        log_group: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<LogSubscriptionFilter>, CallError>> + Send;
+    /// One page of CloudWatch metric alarms (`cloudwatch:DescribeAlarms`).
+    fn cloudwatch_metric_alarms(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<CloudWatchMetricAlarm>, CallError>> + Send;
+    /// Full GuardDuty detector details including `features[]` (`guardduty:GetDetector`).
+    fn guardduty_detector(
+        &self,
+        region: &str,
+        detector: &str,
+    ) -> impl Future<Output = Result<GuardDutyDetector, CallError>> + Send;
+    /// One page of GuardDuty Runtime Monitoring coverage resources (`guardduty:ListCoverage`).
+    fn guardduty_coverage(
+        &self,
+        region: &str,
+        detector: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<GuardDutyCoverageResource>, CallError>> + Send;
+    /// One page of unarchived GuardDuty finding IDs (`guardduty:ListFindings`).
+    fn guardduty_finding_ids(
+        &self,
+        region: &str,
+        detector: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    /// Batch read of up to 50 GuardDuty findings by ID (`guardduty:GetFindings`).
+    fn guardduty_findings(
+        &self,
+        region: &str,
+        detector: &str,
+        finding_ids: &[String],
+    ) -> impl Future<Output = Result<Vec<GuardDutyFinding>, CallError>> + Send;
+    /// One page of active Security Hub `NEW` threat findings (`securityhub:GetFindings`).
+    fn security_hub_threat_findings(
+        &self,
+        region: &str,
+        products: &[String],
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<SecurityHubThreatFinding>, CallError>> + Send;
     /// One page of AWS IAM Identity Center instances in a Region (`sso:ListInstances`).
     fn sso_instances(
         &self,

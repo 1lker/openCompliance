@@ -382,6 +382,12 @@ pub const SHIPPED: &[CatalogRule] = &[
     aws::CATALOG_CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
     aws::CATALOG_S3_OBJECT_LOCK_COMPLIANCE,
     aws::CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    aws::CATALOG_ACCOUNT_SECURITY_CONTACT,
+    aws::CATALOG_CLOUDTRAIL_LOG_PROTECTION,
+    aws::CATALOG_CLOUDWATCH_LOG_GROUP_PROTECTION,
+    aws::CATALOG_CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
+    aws::CATALOG_GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE,
+    aws::CATALOG_SECURITY_FINDINGS_TIMELY_TRIAGE,
     aws::CATALOG_IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
     aws::CATALOG_IDENTITY_CENTER_LEAVERS_DEACTIVATED,
     aws::CATALOG_IDENTITY_CENTER_SESSION_DURATION,
@@ -595,8 +601,18 @@ pub const SHIPPED: &[CatalogRule] = &[
     gitlab::CATALOG[1],
     gitlab::CATALOG[2],
     gitlab::CATALOG[3],
-    crowdstrike_falcon::CATALOG,
-    microsoft_defender_endpoint::CATALOG,
+    crowdstrike_falcon::CATALOGS[0],
+    crowdstrike_falcon::CATALOGS[1],
+    crowdstrike_falcon::CATALOGS[2],
+    crowdstrike_falcon::CATALOGS[3],
+    crowdstrike_falcon::CATALOGS[4],
+    crowdstrike_falcon::CATALOGS[5],
+    microsoft_defender_endpoint::ALL_CATALOG[0],
+    microsoft_defender_endpoint::ALL_CATALOG[1],
+    microsoft_defender_endpoint::ALL_CATALOG[2],
+    microsoft_defender_endpoint::ALL_CATALOG[3],
+    microsoft_defender_endpoint::ALL_CATALOG[4],
+    microsoft_defender_endpoint::ALL_CATALOG[5],
     datadog::CATALOG,
     knowbe4::CATALOG,
     onepassword::CATALOG[0],
@@ -655,9 +671,8 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(intune::rules::V1_RULES)
     .chain(jamf_pro::rules::RULES)
     .chain(kandji::rules::RULES)
+    .chain(crate::crowdstrike_falcon::RULES)
     .chain([
-        crate::crowdstrike_falcon::RULE,
-        crate::microsoft_defender_endpoint::RULE,
         crate::datadog::RULE,
         crate::knowbe4::RULE,
         crate::bamboohr::RULE,
@@ -665,6 +680,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::jira::RULE,
         crate::linear::RULE,
     ])
+    .chain(crate::microsoft_defender_endpoint::ALL_RULES)
     .chain(pagerduty_connector::RULES)
     .chain(crate::onepassword::RULES)
     .chain(crate::onepassword::V1_RULES)
@@ -706,8 +722,6 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
             google_directory::alert_center::PARAMETERS,
             google_directory::SYSTEM_ALERT_NOTIFICATIONS_PARAMETERS,
             crate::rippling::rules::PARAMETERS,
-            crate::crowdstrike_falcon::PARAMETERS,
-            crate::microsoft_defender_endpoint::PARAMETERS,
             crate::datadog::PARAMETERS,
             crate::knowbe4::PARAMETERS,
             crate::jira::PARAMETERS,
@@ -715,6 +729,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
             crate::okta_connector::log_streams::PARAMETERS,
             slack::LEAVERS_PARAMETERS,
         ])
+        .chain(crate::microsoft_defender_endpoint::ALL_PARAMETERS)
         .chain(google_directory::essential_eight::PARAMETERS)
         .chain(entra::PARAMETERS)
         .chain(entra::M365_PARAMETERS)
@@ -738,6 +753,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(pagerduty_connector::PARAMETERS)
         .chain(snyk::rules::PARAMETERS)
         .chain(crate::onepassword::ALL_PARAMETERS)
+        .chain(crate::crowdstrike_falcon::ALL_PARAMETERS)
 }
 
 /// The parameters of `rule_id`, or none.
@@ -766,6 +782,12 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .chain(crate::linear::PARAMETER_INPUTS)
         .chain(snyk::rules::PARAMETER_INPUTS)
         .chain(okta_connector::log_streams::PARAMETER_INPUTS)
+        .chain(microsoft_defender_endpoint::alerts_triaged::PARAMETER_INPUTS)
+        .chain(microsoft_defender_endpoint::asset_discovery::PARAMETER_INPUTS)
+        .chain(microsoft_defender_endpoint::incidents_handled::PARAMETER_INPUTS)
+        .chain(microsoft_defender_endpoint::edr_telemetry::PARAMETER_INPUTS)
+        .chain(microsoft_defender_endpoint::vuln_freshness::PARAMETER_INPUTS)
+        .chain(crate::crowdstrike_falcon::PARAMETER_INPUTS)
         .copied()
 }
 
@@ -788,8 +810,6 @@ pub fn replay_judges() -> Vec<Judge> {
             google_directory::alert_center::JUDGE,
             google_directory::SYSTEM_ALERT_NOTIFICATIONS_JUDGE,
             crate::rippling::rules::JUDGE,
-            crate::crowdstrike_falcon::JUDGE,
-            crate::microsoft_defender_endpoint::JUDGE,
             crate::datadog::JUDGE,
             crate::knowbe4::JUDGE,
             crate::jira::JUDGE,
@@ -797,6 +817,7 @@ pub fn replay_judges() -> Vec<Judge> {
             crate::okta_connector::log_streams::JUDGE,
             slack::LEAVERS_JUDGE,
         ])
+        .chain(crate::microsoft_defender_endpoint::ALL_JUDGES)
         .chain(google_directory::essential_eight::JUDGES)
         .chain(google_directory::essential_eight::HISTORICAL_JUDGES)
         .chain(entra::JUDGES)
@@ -823,6 +844,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(pagerduty_connector::JUDGES)
         .chain(snyk::rules::JUDGES)
         .chain(crate::onepassword::JUDGES)
+        .chain(crate::crowdstrike_falcon::JUDGES)
         .collect()
 }
 

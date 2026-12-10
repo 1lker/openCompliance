@@ -97,7 +97,7 @@ test("a toast appears in the app's own viewport, not a fallback one", async ({ p
   // Astryx also announces the message in a one-pixel live region (role "status") that is last in the document,
   // so look for it inside the layer region that holds toasts; the live region is outside it.
   const viewport = page.getByRole("region", { name: "Notifications", exact: true });
-  await expect(viewport.getByText("Test message queued. Refresh to see its result.")).toBeVisible();
+  await expect(viewport.getByText("Test message queued.")).toBeVisible();
   await expect(page.locator("[data-astryx-toast-fallback]")).toHaveCount(0);
 });
 

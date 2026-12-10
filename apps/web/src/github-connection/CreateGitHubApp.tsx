@@ -14,6 +14,7 @@ import { Actions, ContentStack, Facts, PageHeaderActions, SecretCard, TightStack
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import {
   convertManifest,
@@ -92,15 +93,18 @@ function CreatedAppDrawer({ app, workspaceId, onClose }: { app: CreatedApp; work
           </TightStack>
         </PeekBlock>
       </InfoDrawer>
-      {confirming && (
+      <OverlayPresence value={confirming}>
         <ConfirmDialog
           onClose={() => setConfirming(false)}
           title="Close without the key?"
           description="The private key is not saved anywhere, and this panel cannot show it again."
           actionLabel="Close without key"
-          onConfirm={onClose}
+          onConfirm={() => {
+            setConfirming(false);
+            onClose();
+          }}
         />
-      )}
+      </OverlayPresence>
     </>
   );
 }
@@ -177,7 +181,7 @@ export function useCreateGitHubApp(
   const notice = returnFailure ? <Banner status="error" role="alert" title={returnFailure} /> : undefined;
   const overlays = (
     <>
-      {editing && (
+      <OverlayPresence value={editing}>
         <FormDrawer title="Create GitHub App" subtitle="GitHub opens with the permissions filled in. Review them there and create the App."
           onClose={close} onSubmit={() => void submit()} submitLabel="Continue to GitHub"
           isSubmitting={busy} isDirty={trimmedOwner !== "" || trimmedName !== DEFAULT_NAME} disabledReason={missing} error={error}>
@@ -189,8 +193,12 @@ export function useCreateGitHubApp(
             <Text as="p" color="secondary">Metadata, Pull requests, Administration, Contents and Code scanning alerts on repositories, and Administration and Members on the organization. No webhook, no write access.</Text>
           </PeekBlock>
         </FormDrawer>
-      )}
-      {created && <CreatedAppDrawer app={created} workspaceId={scope.workspaceId} onClose={() => setCreated(undefined)} />}
+      </OverlayPresence>
+      <OverlayPresence value={created}>
+        {(activeApp) => (
+          <CreatedAppDrawer app={activeApp} workspaceId={scope.workspaceId} onClose={() => setCreated(undefined)} />
+        )}
+      </OverlayPresence>
     </>
   );
 

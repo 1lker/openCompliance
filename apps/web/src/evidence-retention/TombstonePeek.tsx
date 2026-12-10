@@ -6,6 +6,7 @@ import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { Facts } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
@@ -54,10 +55,44 @@ export function TombstonePeek({
   onNext?: () => void;
   hasNavigation?: boolean;
 }) {
-  if (peekId === null) return null;
+  const active = peekId !== null && (tombstone !== null || isSettled)
+    ? { peekId, tombstone }
+    : null;
+  return (
+    <OverlayPresence value={active}>
+      {(current) => (
+        <TombstonePeekBody
+          peekId={current.peekId}
+          tombstone={current.tombstone}
+          selfMemberId={selfMemberId}
+          onClose={onClose}
+          onPrevious={onPrevious}
+          onNext={onNext}
+          hasNavigation={hasNavigation}
+        />
+      )}
+    </OverlayPresence>
+  );
+}
 
+function TombstonePeekBody({
+  peekId,
+  tombstone,
+  selfMemberId,
+  onClose,
+  onPrevious,
+  onNext,
+  hasNavigation,
+}: {
+  peekId: string;
+  tombstone: RetentionTombstone | null;
+  selfMemberId: string;
+  onClose: () => void;
+  onPrevious?: () => void;
+  onNext?: () => void;
+  hasNavigation?: boolean;
+}) {
   if (tombstone === null) {
-    if (!isSettled) return null;
     return (
       <PeekPanel
         isOpen

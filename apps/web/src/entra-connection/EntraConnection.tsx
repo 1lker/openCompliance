@@ -14,13 +14,16 @@ import { Identifier } from "../ui/Identifier";
 import { ContentStack, Facts, Page, PageHeaderMenu, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText } from "../ui/status/CoverageText";
 import { views } from "../workspace-nav";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { EntraAccounts, EntraOtherHolders } from "./EntraAccounts";
 import EntraNotice from "./EntraNotice";
 import EntraPermissions from "./EntraPermissions";
-import EntraResultRegion from "./EntraResultRegion";
+import EntraResultRegion, { EntraAccountCounts } from "./EntraResultRegion";
+import { useEntraRosterPanel } from "./EntraRosterRegion";
 import { notObservedReads } from "./notObserved";
 import type { EntraConnection as Connection, EntraRun } from "./transport";
 import { useEntraConnection } from "./useEntraConnection";
@@ -59,7 +62,7 @@ function RunCoverage({ coverage }: { coverage: EntraRun["coverage"] }) {
     case "complete":
       return <CoverageText coverage="covered" />;
     case "partial":
-      return <CoverageText coverage="partial" detail="Not every part of the tenant could be read" />;
+      return <CoverageText coverage="partial" />;
     case "unknown":
       return <CoverageText coverage="not_assessed" detail="Nothing was read from Microsoft Graph" />;
     default:
@@ -82,9 +85,6 @@ function EntraFacts({ connection }: { connection: Connection }) {
         <MetadataListItem label="Next run">
           {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
             : connection.disconnected ? "Stopped" : "Not scheduled"}
-        </MetadataListItem>
-        <MetadataListItem label="Accounts selected">
-          {connection.selectedAccounts === 1 ? "1 account" : `${connection.selectedAccounts} accounts`}
         </MetadataListItem>
       </Facts>
     </ContentStack>
@@ -129,12 +129,18 @@ export default function EntraConnection({ access }: {
     runNow,
     saveSchedule,
     setConnectionState,
+    rejectScope,
   } = useEntraConnection(access);
   const [editingSchedule, setEditingSchedule] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
   const [disconnectError, setDisconnectError] = useState("");
   const toast = useActionToast();
+  const rosterPanel = useEntraRosterPanel(
+    access,
+    viewState.kind === "ready" && viewState.connection.configured ? viewState.connection : null,
+    rejectScope,
+  );
 
   if (viewState.kind === "loading") return <WorkspacePending view="entra" />;
 
@@ -230,7 +236,7 @@ export default function EntraConnection({ access }: {
 
   const overlays = (
     <>
-      {editingSchedule && (
+      <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}
           intervalHours={intervalHours}
@@ -240,9 +246,9 @@ export default function EntraConnection({ access }: {
           onSave={(hours) => void submitSchedule(true, hours)}
           onClose={() => setEditingSchedule(false)}
         />
-      )}
+      </OverlayPresence>
 
-      {confirmingDisconnect && (
+      <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title="Disconnect Microsoft Entra ID?"
@@ -252,7 +258,7 @@ export default function EntraConnection({ access }: {
           error={disconnectError || undefined}
           onConfirm={() => void confirmDisconnect()}
         />
-      )}
+      </OverlayPresence>
     </>
   );
 
@@ -265,13 +271,24 @@ export default function EntraConnection({ access }: {
       actions={headerActions}
       notice={<EntraNotice connection={connection} dataFailure={dataFailure} />}
       facts={<EntraFacts connection={connection} />}
-      overlays={overlays}
+      overlays={<>{overlays}{rosterPanel.overlays}</>}
     >
       <EntraResultRegion
         connection={connection}
         catalogEntries={catalogEntries}
         catalogState={catalogState}
       />
+      {rosterPanel.region}
+      {connection.result?.evidence && (
+        <>
+          <EntraAccounts
+            accounts={connection.result.evidence.accounts}
+            lagHours={connection.registrationLagHours}
+            summary={<EntraAccountCounts evidence={connection.result.evidence} />}
+          />
+          <EntraOtherHolders holders={connection.result.evidence.otherHolders} />
+        </>
+      )}
       <EntraPermissions
         permissions={connection.permissions}
         description="The app registration reads with these application permissions. Microsoft answers a missing permission and a missing licence the same way, so a refused read names both."

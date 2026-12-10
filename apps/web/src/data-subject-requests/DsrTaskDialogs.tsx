@@ -8,6 +8,7 @@ import { formatDate } from "../ui/format";
 import { ContentStack } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
   acceptDataSubjectRequest,
@@ -52,8 +53,11 @@ export type AcceptRequestDialogProps = {
  * remediation owner.
  */
 export function AcceptRequestDialog(props: AcceptRequestDialogProps) {
-  if (!props.isOpen) return null;
-  return <AcceptRequestDialogBody {...props} />;
+  return (
+    <OverlayPresence value={props.isOpen}>
+      <AcceptRequestDialogBody {...props} />
+    </OverlayPresence>
+  );
 }
 
 function AcceptRequestDialogBody({
@@ -185,8 +189,11 @@ export type ReassignSystemTaskOwnerDialogProps = {
 
 /** Single-field dialog to reassign an open affected-system remediation task. */
 export function ReassignSystemTaskOwnerDialog(props: ReassignSystemTaskOwnerDialogProps) {
-  if (!props.system || !props.system.remediationTask) return null;
-  return <ReassignSystemTaskOwnerDialogBody {...props} system={props.system} />;
+  return (
+    <OverlayPresence value={props.system && props.system.remediationTask ? props.system : null}>
+      {(activeSystem) => <ReassignSystemTaskOwnerDialogBody {...props} system={activeSystem} />}
+    </OverlayPresence>
+  );
 }
 
 function ReassignSystemTaskOwnerDialogBody({
@@ -289,8 +296,11 @@ export type CloseSystemTaskDialogProps = {
 
 /** Closes an open affected-system remediation task by operator decision with a required note. */
 export function CloseSystemTaskDialog(props: CloseSystemTaskDialogProps) {
-  if (!props.system || !props.system.remediationTask) return null;
-  return <CloseSystemTaskDialogBody {...props} system={props.system} />;
+  return (
+    <OverlayPresence value={props.system && props.system.remediationTask ? props.system : null}>
+      {(activeSystem) => <CloseSystemTaskDialogBody {...props} system={activeSystem} />}
+    </OverlayPresence>
+  );
 }
 
 function CloseSystemTaskDialogBody({
@@ -350,6 +360,7 @@ function CloseSystemTaskDialogBody({
     <FormDrawer
       title={`Close task for ${system.name}`}
       subtitle={`${request.requesterRef} · Closing this task marks ${system.name} as completed on the request.`}
+      size="wide"
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}

@@ -435,6 +435,7 @@ mod tests {
         // A check that evidences no requirement of a shipped pack supports none. Where Defender
         // for Cloud emails its alerts is not monitoring: that is whether its plans run.
         assert!(mappings().of("azure-defender-security-contact").is_empty());
+        assert!(mappings().of("aws-account-security-contact").is_empty());
         assert!(
             mappings()
                 .of("azure-defender-alert-notifications")
@@ -634,6 +635,8 @@ mod tests {
             "aws-redshiftserverless-not-public",
             "aws-lambda-not-public",
             "aws-lambda-function-url-auth",
+            "google-cloud.functions-no-public-invoker",
+            "google-cloud.run-no-public-invoker",
             "aws-root-mfa",
             "aws-iam-admin-users-mfa",
             "aws-iam-console-users-mfa",
@@ -700,6 +703,7 @@ mod tests {
             "azure-nsg-no-ssh-from-internet",
             "google-cloud.fw-no-public-rdp",
             "google-cloud.fw-no-public-ssh",
+            "google-cloud.fw-no-public-all-ports",
             "google-cloud.no-default-network",
             "github.code-scanning-enabled",
             "github.code-scanning-critical-high-within-sla",
@@ -777,7 +781,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 187);
+        assert_eq!(count, 191);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub, Microsoft 365 Secure Score and Supabase Security Advisor
         // carry uk-gdpr ART-32, and all twenty AWS, Google Cloud, Azure and Microsoft Entra ID
@@ -870,7 +874,10 @@ mod tests {
                 "aws-s3-account-public-access-block",
                 "azure-storage-no-public-blob-access",
                 "bitbucket-repository-visibility-approved",
+                "google-cloud.bq-dataset-not-public",
                 "google-cloud.bucket-not-public",
+                "google-cloud.functions-no-public-invoker",
+                "google-cloud.run-no-public-invoker",
                 "aws-lambda-function-url-auth",
                 "aws-lambda-not-public",
                 "aws-ecr-no-public-repository-policy",
@@ -983,6 +990,7 @@ mod tests {
             "azure-nsg-no-ssh-from-internet",
             "google-cloud.fw-no-public-rdp",
             "google-cloud.fw-no-public-ssh",
+            "google-cloud.fw-no-public-all-ports",
             "aws-ssm-documents-not-public",
             "aws-iam-password-policy",
             "aws-inspector-vulnerability-sla",
@@ -996,6 +1004,7 @@ mod tests {
             "aws-rds-encrypted",
             "aws-backup-plan-coverage-and-jobs",
             "azure-backup-coverage-and-jobs",
+            "google-cloud.sql-automated-backups",
             "azure-backup-vault-rbac-controls",
             "azure-monitor-dcr-windows-event-logging",
             "microsoft-entra-id-m365-backup-policies",
@@ -1919,6 +1928,10 @@ mod tests {
                 "google-workspace.chrome-browser-version-extensions",
                 &["ISM-1704"],
             ),
+            (
+                "google-workspace.alert-center-alerts-triaged",
+                &["ISM-1228"],
+            ),
         ];
         for &(rule, ism_codes) in expected {
             let actual: BTreeSet<&str> = mappings()
@@ -1939,12 +1952,18 @@ mod tests {
                 .contains(&("aicpa-soc2-security".to_owned(), "CC7.3".to_owned()))
         );
 
-        // Excluded manual/non-automatable ISM controls and unautomated E8-CC cross-cutting
-        // controls must not be directly mapped by any shipped test.
+        // Excluded manual/non-automatable ISM controls and still-manual E8-CC cross-cutting
+        // controls (ISM-0123, ISM-0140) must not be directly mapped by any shipped test. The
+        // eight automated E8-CC controls (ISM-0109, ISM-1228, ISM-1807, ISM-1808, ISM-1815,
+        // ISM-1819, ISM-1906, ISM-1907) are directly mapped by the AWS, Azure, CrowdStrike
+        // Falcon, Entra ID, Google Workspace, and Microsoft Defender for Endpoint checks.
         let pack = catalogue::find("au-essential-eight", "2023-11-ism-2026.09.4").unwrap();
-        let automated_e8_cc: BTreeSet<&str> = ["ISM-1228", "ISM-1815", "ISM-1906", "ISM-1907"]
-            .into_iter()
-            .collect();
+        let automated_e8_cc: BTreeSet<&str> = [
+            "ISM-0109", "ISM-1228", "ISM-1807", "ISM-1808", "ISM-1815", "ISM-1819", "ISM-1906",
+            "ISM-1907",
+        ]
+        .into_iter()
+        .collect();
         let mut forbidden: BTreeSet<&str> =
             ["ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703"]
                 .into_iter()
@@ -1955,6 +1974,12 @@ mod tests {
             {
                 forbidden.insert(requirement.identifier.as_str());
             }
+        }
+        for unmapped in ["ISM-0123", "ISM-0140"] {
+            assert!(
+                forbidden.contains(unmapped),
+                "{unmapped} must remain in forbidden E8-CC codes"
+            );
         }
         let mut e8_covered = BTreeSet::new();
         for rule in SHIPPED {
@@ -1970,7 +1995,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(e8_covered.len(), 47, "{e8_covered:?}");
+        assert_eq!(e8_covered.len(), 51, "{e8_covered:?}");
 
         // Keep requirements.json strictly ordered by rule identifier so each connector's entries
         // remain within its own block for clean merges.
@@ -2016,6 +2041,17 @@ mod tests {
             ("aws-cloudwatch-app-control-event-logging", &["ISM-1660"]),
             ("aws-s3-object-lock-compliance", &["ISM-1708"]),
             ("aws-unsupported-online-service-runtimes", &["ISM-1905"]),
+            ("aws-cloudtrail-log-protection", &["ISM-1815"]),
+            ("aws-cloudwatch-log-group-protection", &["ISM-1815"]),
+            (
+                "aws-cloudwatch-server-log-forwarding-and-alerts",
+                &["ISM-1906", "ISM-1907"],
+            ),
+            (
+                "aws-guardduty-runtime-and-server-coverage",
+                &["ISM-1906", "ISM-1907"],
+            ),
+            ("aws-security-findings-timely-triage", &["ISM-1228"]),
             (
                 "google-cloud.backupdr-vault-iam-controls",
                 &[
@@ -2087,7 +2123,31 @@ mod tests {
             assert_eq!(actual, want, "{rule}");
             aws_gcp_e8.extend(actual);
         }
-        assert_eq!(aws_gcp_e8.len(), 31, "{aws_gcp_e8:?}");
+        assert_eq!(aws_gcp_e8.len(), 35, "{aws_gcp_e8:?}");
+
+        assert_eq!(
+            direct_codes("aws-security-findings-timely-triage"),
+            codes(&[("au-essential-eight", "ISM-1228")])
+        );
+        assert!(
+            !direct_codes("aws-security-findings-timely-triage")
+                .contains(&("aicpa-soc2-security".to_owned(), "CC7.3".to_owned()))
+        );
+        for log_protection_rule in [
+            "aws-cloudtrail-log-protection",
+            "aws-cloudwatch-log-group-protection",
+        ] {
+            assert_eq!(
+                codes_in(log_protection_rule, "aicpa-soc2-security"),
+                BTreeSet::from(["CC6.1".to_owned()]),
+                "{log_protection_rule}"
+            );
+            assert_eq!(
+                codes_in(log_protection_rule, "eu-nis2"),
+                BTreeSet::from(["CIR-11.3.2".to_owned()]),
+                "{log_protection_rule}"
+            );
+        }
 
         // GCP OS Config inventory does not expose Windows Optional Features like PowerShell 2.0.
         assert!(
@@ -2096,20 +2156,20 @@ mod tests {
         );
 
         // Total tested Essential Eight requirements across AWS, Google Cloud, Azure, Entra ID,
-        // Google Workspace, and existing MFA checks reaches 47.
+        // Google Workspace, CrowdStrike Falcon, Microsoft Defender for Endpoint (E8-CC), and
+        // existing MFA checks reaches 51.
         let tested_e8: BTreeSet<String> = SHIPPED
             .iter()
             .flat_map(|rule| mappings().of(rule.rule.id))
             .filter(|supported| supported.framework == E8)
             .map(|supported| supported.identifier.to_owned())
             .collect();
-        assert_eq!(tested_e8.len(), 47, "{tested_e8:?}");
+        assert_eq!(tested_e8.len(), 51, "{tested_e8:?}");
 
         // Manual-only and out-of-scope controls (ISM-1810, ISM-1582, ISM-1676, ISM-1890,
-        // ISM-1703, and unautomated E8-CC) remain unmapped.
+        // ISM-1703, and still-manual E8-CC controls ISM-0123, ISM-0140) remain unmapped.
         for excluded in [
-            "ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703", "ISM-0109", "ISM-0123",
-            "ISM-0140", "ISM-1807", "ISM-1808", "ISM-1819",
+            "ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703", "ISM-0123", "ISM-0140",
         ] {
             assert!(!tested_e8.contains(excluded), "{excluded} must stay manual");
         }
@@ -2251,6 +2311,7 @@ mod tests {
             .map(str::to_owned)
             .collect();
         for rule in [
+            "aws-inspector-scanning-coverage",
             "azure-defender-vulnerability-scanning-coverage",
             "google-cloud.vulnerability-scanning-cadence",
         ] {
@@ -2274,6 +2335,74 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn crowdstrike_falcon_essential_eight_checks_have_strict_direct_mappings() {
+        assert_eq!(
+            direct_codes("crowdstrike-falcon-alerts-triaged"),
+            codes(&[("au-essential-eight", "ISM-1228")])
+        );
+        assert!(
+            !direct_codes("crowdstrike-falcon-alerts-triaged")
+                .contains(&("aicpa-soc2-security".to_owned(), "CC7.3".to_owned()))
+        );
+
+        assert_eq!(
+            direct_codes("crowdstrike-falcon-discover-asset-discovery"),
+            codes(&[("au-essential-eight", "ISM-1807")])
+        );
+        for omitted in [("iso-iec-27001", "A.5.9"), ("eu-nis2", "CIR-12.4.1")] {
+            let pair = (omitted.0.to_owned(), omitted.1.to_owned());
+            assert!(
+                !direct_codes("crowdstrike-falcon-discover-asset-discovery").contains(&pair),
+                "crowdstrike-falcon-discover-asset-discovery must not map {pair:?}"
+            );
+        }
+
+        assert!(
+            mappings()
+                .of("crowdstrike-falcon-edr-telemetry-coverage")
+                .is_empty()
+        );
+        assert!(direct_codes("crowdstrike-falcon-edr-telemetry-coverage").is_empty());
+        for omitted in ["ISM-0109", "ISM-1906", "ISM-1907"] {
+            let pair = ("au-essential-eight".to_owned(), omitted.to_owned());
+            assert!(
+                !direct_codes("crowdstrike-falcon-edr-telemetry-coverage").contains(&pair),
+                "crowdstrike-falcon-edr-telemetry-coverage must not map {pair:?}"
+            );
+        }
+
+        assert!(
+            mappings()
+                .of("crowdstrike-falcon-sensor-uninstall-protection")
+                .is_empty()
+        );
+        assert!(direct_codes("crowdstrike-falcon-sensor-uninstall-protection").is_empty());
+        for omitted in [
+            ("au-essential-eight", "ISM-1815"),
+            ("aicpa-soc2-security", "CC6.8"),
+            ("iso-iec-27001", "A.8.7"),
+        ] {
+            let pair = (omitted.0.to_owned(), omitted.1.to_owned());
+            assert!(
+                !direct_codes("crowdstrike-falcon-sensor-uninstall-protection").contains(&pair),
+                "crowdstrike-falcon-sensor-uninstall-protection must not map {pair:?}"
+            );
+        }
+
+        assert_eq!(
+            direct_codes("crowdstrike-falcon-spotlight-scanner-active"),
+            codes(&[
+                ("aicpa-soc2-security", "CC7.1"),
+                ("iso-iec-27001", "A.8.8"),
+                ("au-essential-eight", "ISM-1808"),
+                ("eu-nis2", "CIR-6.10.1"),
+                ("eu-dora", "RTS-1774-ART-10"),
+                ("eu-dora", "RTS-1774-ART-34"),
+            ])
+        );
     }
 
     #[test]
@@ -2376,9 +2505,10 @@ mod tests {
                 ("uk-gdpr", "ART-32"),
             ])
         );
-        assert_eq!(
-            direct_codes("microsoft-entra-id-m365-security-alerts-triage"),
-            codes(&[("aicpa-soc2-security", "CC7.3")])
+        assert!(
+            mappings()
+                .of("microsoft-entra-id-m365-security-alerts-triage")
+                .is_empty()
         );
 
         let alerts_triage = SHIPPED
@@ -2386,6 +2516,8 @@ mod tests {
             .find(|rule| rule.rule.id == "microsoft-entra-id-m365-security-alerts-triage")
             .expect("microsoft-entra-id-m365-security-alerts-triage missing from SHIPPED");
         for omitted in [
+            ("aicpa-soc2-security", "CC7.3"),
+            ("au-essential-eight", "ISM-1228"),
             ("eu-gdpr", "ART-32"),
             ("uk-gdpr", "ART-32"),
             ("tr-kvkk", "MADDE-12-1"),
@@ -2503,5 +2635,231 @@ mod tests {
                 "expected logging-and-monitoring starter control to inherit {pair:?}"
             );
         }
+    }
+
+    #[test]
+    fn google_cloud_ian_218_critical_tests_match_aws_counterparts_and_document_exceptions() {
+        let file = deserialize(SHIPPED_FILE).unwrap();
+        let review_of = |rule_id: &str| -> &str {
+            file.rules
+                .iter()
+                .find(|entry| entry.rule == rule_id)
+                .unwrap_or_else(|| panic!("missing rule {rule_id} in requirements.json"))
+                .review
+                .as_str()
+        };
+
+        for (gcp_rule, peer_rule) in [
+            (
+                "google-cloud.run-no-public-invoker",
+                "aws-lambda-function-url-auth",
+            ),
+            (
+                "google-cloud.functions-no-public-invoker",
+                "aws-lambda-function-url-auth",
+            ),
+            (
+                "google-cloud.bq-dataset-not-public",
+                "aws-s3-account-public-access-block",
+            ),
+            (
+                "google-cloud.bq-dataset-not-public",
+                "google-cloud.bucket-not-public",
+            ),
+            ("google-cloud.kms-key-not-public", "aws-kms-keys-not-public"),
+            (
+                "google-cloud.audit-logs-data-access",
+                "aws-cloudtrail-all-regions",
+            ),
+            (
+                "google-cloud.fw-no-public-all-ports",
+                "aws-ec2-no-admin-ports-open",
+            ),
+            (
+                "google-cloud.fw-no-public-all-ports",
+                "google-cloud.fw-no-public-ssh",
+            ),
+            (
+                "google-cloud.iam-sa-no-admin-roles",
+                "aws-iam-no-full-admin-custom-policies",
+            ),
+            (
+                "google-cloud.iam-sa-no-admin-roles",
+                "google-cloud.iam-basic-roles-not-used",
+            ),
+        ] {
+            assert!(
+                find(SHIPPED, gcp_rule).is_some(),
+                "{gcp_rule} is missing from SHIPPED"
+            );
+            assert!(
+                find(SHIPPED, peer_rule).is_some(),
+                "{peer_rule} is missing from SHIPPED"
+            );
+            assert_eq!(
+                direct_codes(gcp_rule),
+                direct_codes(peer_rule),
+                "{gcp_rule} must match peer {peer_rule}"
+            );
+        }
+
+        // Cloud Run and HTTP Cloud Functions inspect internet-facing HTTP ingress boundaries in
+        // addition to IAM invocation policies, so they differ from resource-policy-only
+        // aws-lambda-not-public solely by SOC 2 CC6.6 and document that difference in review.
+        assert!(
+            find(SHIPPED, "aws-lambda-not-public").is_some(),
+            "aws-lambda-not-public is missing from SHIPPED"
+        );
+        let lambda_not_public = direct_codes("aws-lambda-not-public");
+        let cc6_6 = codes(&[("aicpa-soc2-security", "CC6.6")]);
+        for gcp_rule in [
+            "google-cloud.run-no-public-invoker",
+            "google-cloud.functions-no-public-invoker",
+        ] {
+            let gcp_codes = direct_codes(gcp_rule);
+            let only_in_gcp: BTreeSet<_> =
+                gcp_codes.difference(&lambda_not_public).cloned().collect();
+            let only_in_aws: Vec<_> = lambda_not_public.difference(&gcp_codes).cloned().collect();
+            assert_eq!(
+                only_in_gcp, cc6_6,
+                "{gcp_rule} must differ from aws-lambda-not-public only by CC6.6"
+            );
+            assert!(
+                only_in_aws.is_empty(),
+                "{gcp_rule} is missing aws-lambda-not-public mappings: {only_in_aws:?}"
+            );
+            let review = review_of(gcp_rule);
+            for term in ["CC6.6", "aws-lambda-not-public"] {
+                assert!(
+                    review.contains(term),
+                    "{gcp_rule} review note must cite {term}: {review}"
+                );
+            }
+        }
+
+        // Cloud SQL automated backups verifies instance backup configuration rather than completed
+        // backup runs or incident recovery, matching heroku-postgres-production-tier-rollback-capable
+        // and documenting why SOC 2 CC7.5 and Essential Eight ISM-1511 stay omitted.
+        let sql_backups = "google-cloud.sql-automated-backups";
+        let sql_peer = "heroku-postgres-production-tier-rollback-capable";
+        assert!(
+            find(SHIPPED, sql_backups).is_some(),
+            "{sql_backups} is missing from SHIPPED"
+        );
+        assert!(
+            find(SHIPPED, sql_peer).is_some(),
+            "{sql_peer} is missing from SHIPPED"
+        );
+        let sql_codes = direct_codes(sql_backups);
+        assert_eq!(
+            sql_codes,
+            direct_codes(sql_peer),
+            "{sql_backups} must match {sql_peer}"
+        );
+        for omitted in [
+            ("aicpa-soc2-security", "CC7.5"),
+            ("au-essential-eight", "ISM-1511"),
+        ] {
+            let pair = (omitted.0.to_owned(), omitted.1.to_owned());
+            assert!(
+                !sql_codes.contains(&pair),
+                "{sql_backups} must omit {pair:?}"
+            );
+        }
+        let sql_review = review_of(sql_backups);
+        for code in ["CC7.5", "ISM-1511"] {
+            assert!(
+                sql_review.contains(code),
+                "{sql_backups} review note must cite {code}: {sql_review}"
+            );
+        }
+    }
+
+    #[test]
+    fn alert_triage_checks_omit_soc2_cc7_3_consistently_with_documented_review_notes() {
+        let cc7_3_rules = rules_with("aicpa-soc2-security", "CC7.3");
+        assert!(
+            cc7_3_rules.is_empty(),
+            "shipped alert-triage tests must not directly map SOC 2 CC7.3: {cc7_3_rules:?}"
+        );
+
+        let file = deserialize(SHIPPED_FILE).unwrap();
+        assert!(
+            file.note.contains("CC7.3"),
+            "requirements.json top-level note must document the SOC 2 CC7.3 rule: {}",
+            file.note
+        );
+        let review_of = |rule_id: &str| -> &str {
+            file.rules
+                .iter()
+                .find(|entry| entry.rule == rule_id)
+                .unwrap_or_else(|| panic!("missing rule {rule_id} in requirements.json"))
+                .review
+                .as_str()
+        };
+
+        let ism_1228_rules = rules_with("au-essential-eight", "ISM-1228");
+        assert!(
+            !ism_1228_rules.is_empty(),
+            "expected at least one shipped Essential Eight ISM-1228 alert-triage rule"
+        );
+        for required in [
+            "google-workspace.alert-center-alerts-triaged",
+            "azure-defender-alerts-timely-triage",
+        ] {
+            assert!(
+                ism_1228_rules.contains(required),
+                "{required} must carry au-essential-eight ISM-1228"
+            );
+        }
+        let reference_triage = "azure-defender-alerts-timely-triage";
+        let reference_codes = direct_codes(reference_triage);
+        for &rule in &ism_1228_rules {
+            if rule != reference_triage {
+                assert_eq!(
+                    direct_codes(rule),
+                    reference_codes,
+                    "{rule} must carry the same direct mappings as peer {reference_triage}"
+                );
+            }
+            let review = review_of(rule);
+            assert!(
+                review.contains("CC7.3"),
+                "{rule} review note must cite CC7.3: {review}"
+            );
+        }
+
+        let m365_triage = "microsoft-entra-id-m365-security-alerts-triage";
+        assert!(
+            find(SHIPPED, m365_triage).is_some(),
+            "{m365_triage} is missing from SHIPPED"
+        );
+        assert!(
+            !ism_1228_rules.contains(m365_triage),
+            "{m365_triage} must omit au-essential-eight ISM-1228"
+        );
+        let m365_review = review_of(m365_triage);
+        for code in ["CC7.3", "ISM-1228"] {
+            assert!(
+                m365_review.contains(code),
+                "{m365_triage} review note must cite {code}: {m365_review}"
+            );
+        }
+
+        let atlas_alerts = "mongodb-atlas-security-alerts-configured-and-addressed";
+        assert!(
+            find(SHIPPED, atlas_alerts).is_some(),
+            "{atlas_alerts} is missing from SHIPPED"
+        );
+        let cc7_2 = ("aicpa-soc2-security".to_owned(), "CC7.2".to_owned());
+        assert!(
+            direct_codes(atlas_alerts).contains(&cc7_2),
+            "{atlas_alerts} must retain SOC 2 CC7.2 for enabled alert configurations"
+        );
+        let atlas_review = review_of(atlas_alerts);
+        assert!(
+            atlas_review.contains("CC7.3"),
+            "{atlas_alerts} review note must cite CC7.3: {atlas_review}"
+        );
     }
 }

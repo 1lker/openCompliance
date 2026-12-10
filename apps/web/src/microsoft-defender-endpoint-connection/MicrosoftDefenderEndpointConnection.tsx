@@ -17,6 +17,7 @@ import { Identifier } from "../ui/Identifier";
 import { ContentStack, Facts, Page, PageHeaderMenu, Region } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -24,6 +25,8 @@ import { views } from "../workspace-nav";
 import {
   buildDefenderTestRows,
   DEFENDER_MARK,
+  DEFENDER_SCOPE,
+  GRAPH_SCOPE,
   isMissingOrIncompleteRoster,
   type CatalogLoadState,
   type DataFailure,
@@ -78,7 +81,7 @@ function rosterFactValue(connection: Connection): string {
   return "None recorded";
 }
 
-/** The Microsoft Defender for Endpoint tenant this workspace reads: its coverage check, managed computers, and Entra app access. */
+/** The Microsoft Defender for Endpoint tenant this workspace reads: its checks, managed computers, and Entra app access. */
 export default function MicrosoftDefenderEndpointConnection({ access }: {
   access: WorkspaceAccess;
 }) {
@@ -173,14 +176,14 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
               ? "Microsoft Defender for Endpoint is disconnected."
               : error.code === "collection_paused"
                 ? "Collection is paused until an administrator confirms this restored installation."
-                : "The Microsoft Defender for Endpoint check could not start right now.";
+                : "Microsoft Defender for Endpoint checks could not start right now.";
           toast.failed(message);
           refresh();
         } else if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
           toast.failed("Microsoft Defender for Endpoint is not configured for this workspace.");
           refresh();
         } else {
-          toast.failed("The Microsoft Defender for Endpoint check could not run.", { retry: runNow });
+          toast.failed("Microsoft Defender for Endpoint checks could not run.", { retry: runNow });
         }
       },
     });
@@ -267,9 +270,14 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
   }
 
   const { connection } = load;
-  const scopeCode = (
+  const defenderScopeCode = (
     <Code size="inherit">
-      <BreakAtSeparators value="https://api.securitycenter.microsoft.com/.default" />
+      <BreakAtSeparators value={DEFENDER_SCOPE} />
+    </Code>
+  );
+  const graphScopeCode = (
+    <Code size="inherit">
+      <BreakAtSeparators value={GRAPH_SCOPE} />
     </Code>
   );
 
@@ -280,15 +288,14 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
           capability="Microsoft Defender for Endpoint"
           labelledBy={headingId}
           access={access}
-          consequence="Endpoint sensor coverage checks cannot run until the server administrator connects a Microsoft Defender for Endpoint tenant using a server-managed client secret file or PEM certificate with an RSA private key."
+          consequence="Defender checks cannot run until an administrator configures the tenant credentials on the server."
         />
         <MicrosoftDefenderEndpointAccessRegion
           permissions={connection.permissions}
           description={(
             <>
-              Register an app in Microsoft Entra ID with this WindowsDefenderATP application permission, grant tenant
-              admin consent, and provide either a client secret file or a PEM X.509 certificate and RSA private key on
-              the server (token scope {scopeCode}).
+              Register an Entra app with admin consent for WindowsDefenderATP ({defenderScopeCode}) and Microsoft
+              Graph ({graphScopeCode}).
             </>
           )}
         />
@@ -393,7 +400,7 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
 
   const overlays = (
     <>
-      {editingSchedule && (
+      <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}
           intervalHours={intervalHours}
@@ -403,9 +410,9 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
-      )}
+      </OverlayPresence>
 
-      {confirmingDisconnect && (
+      <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title="Disconnect Microsoft Defender for Endpoint?"
@@ -415,7 +422,7 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
         />
-      )}
+      </OverlayPresence>
     </>
   );
 
@@ -432,7 +439,6 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
       <Region
         title="Tests"
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
-        description="The Microsoft Defender for Endpoint check that runs on this tenant. Open the test to inspect its history and configure its settings."
       >
         <MicrosoftDefenderEndpointTestsTable rows={testRows} running={running} />
       </Region>
@@ -443,8 +449,8 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
         permissions={connection.permissions}
         description={(
           <>
-            The Entra app registration authenticates with a server-managed credential file for scope {scopeCode} and
-            reads Microsoft Defender for Endpoint with this WindowsDefenderATP application permission.
+            Read-only application permissions for WindowsDefenderATP ({defenderScopeCode}) and Microsoft Graph (
+            {graphScopeCode}).
           </>
         )}
         clientId={connection.clientId}

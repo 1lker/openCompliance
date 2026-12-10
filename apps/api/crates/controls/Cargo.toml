@@ -60,3 +60,6 @@ open-compliance-mongodb-atlas.workspace = true
 open-compliance-azure-devops.workspace = true
 open-compliance-bitbucket.workspace = true
 open-compliance-gitlab.workspace = true
+
+[dev-dependencies]
+open-compliance-entra = { workspace = true, features = ["test-support"] }

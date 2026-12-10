@@ -979,6 +979,8 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         check_drafts::decide,
         my_work::list,
         my_work::list_group,
+        my_work::bulk::bulk_assign_owner,
+        my_work::bulk::bulk_move_due_date,
         setup_check::read,
         control_register::starter_controls::adoption::list,
         control_register::starter_controls::adoption::adopt,
@@ -1034,6 +1036,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         entra::routes::read,
         entra::routes::run_now,
         entra::routes::configure_schedule,
+        entra::routes::decide,
         okta_connector::routes::read,
         okta_connector::routes::run_now,
         okta_connector::routes::configure_schedule,
@@ -1334,6 +1337,13 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         ErrorCode,
         limits::ApiLimits,
         my_work::WorkState,
+        my_work::WorkScope,
+        my_work::bulk::WorkItemKey,
+        my_work::bulk::BulkSkipReason,
+        my_work::bulk::SkippedWorkItem,
+        my_work::bulk::BulkWorkOutcome,
+        my_work::bulk::BulkAssignWorkOwner,
+        my_work::bulk::BulkMoveWorkDueDate,
         vendors::VendorView,
         incidents::ExerciseFilter,
         audit_engagement::handoff::Handoff,
@@ -1717,6 +1727,12 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         .clone()
         .map(|config| tokio::spawn(aws_connector::schedule(state.pool.clone(), config)));
     let entra = entra::Config::load(&state.access, state.oidc.is_some())?;
+    entra::roster::apply_legacy_accounts_at_startup(
+        &state.pool,
+        entra.as_deref(),
+        entra::legacy_accounts_setting_present(),
+    )
+    .await?;
     let entra_groups: Option<Arc<dyn azure::groups::GroupDirectory>> = entra
         .clone()
         .map(|config| Arc::new(azure_entra_groups::EntraGroupDirectory::new(config)) as _);
@@ -2567,6 +2583,11 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             "/connectors/entra/schedule",
             route_guard::put(Members(ADMINISTER), entra::routes::configure_schedule)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/connectors/entra/roster/{objectId}",
+            route_guard::post(Members(ADMINISTER), entra::routes::decide)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/connectors/okta",
@@ -3871,7 +3892,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 control_register::evidence_requests::list,
             )
             .post(
-                Members(MANAGE_PROGRAM),
+                Members(OWN_CONTROLS),
                 control_register::evidence_requests::create,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
@@ -3894,7 +3915,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/controls/{id}/evidence-requests/{evidence_request_id}/review",
             route_guard::post(
-                Members(MANAGE_PROGRAM),
+                Members(OWN_CONTROLS),
                 control_register::evidence_requests::review::record,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
@@ -4765,6 +4786,16 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/my-work/{group}",
             route_guard::get(Members(ANY_MEMBER), my_work::list_group),
+        )
+        .route(
+            "/my-work/bulk/assign-owner",
+            route_guard::post(Members(MANAGE_PROGRAM), my_work::bulk::bulk_assign_owner)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/my-work/bulk/due-date",
+            route_guard::post(Members(MANAGE_PROGRAM), my_work::bulk::bulk_move_due_date)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
             "/notifications",

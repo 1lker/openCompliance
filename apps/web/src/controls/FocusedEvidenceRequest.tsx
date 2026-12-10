@@ -21,6 +21,7 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { Actions, Facts, Page, PageHeaderMenu, Region, TightStack } from "../ui/layout";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import ControlEvidenceSubmission from "./ControlEvidenceSubmission";
@@ -45,6 +46,7 @@ import ManualEvidenceDetails from "./ManualEvidenceDetails";
 import ReassignEvidenceRequestDialog from "./ReassignEvidenceRequestDialog";
 import { submissionFailure } from "./RequestSubmissionDrawer";
 import { ControlScopeError, listControlRevisions, type Control } from "./transport";
+import { changesControl, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 
 type Loaded = { control: Control; request: EvidenceRequest };
 type Action = { kind: "submit" } | { kind: "reassign" } | { kind: "review"; source: EvidenceRequest };
@@ -210,7 +212,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
   useLayoutEffect(() => {
     if (pendingHeadingFocus.current && !action && heading.current) {
       pendingHeadingFocus.current = false;
-      heading.current.focus();
+      return focusAfterClosingModals(() => heading.current);
     }
   }, [action, record]);
 
@@ -487,8 +489,8 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
   const { control, request } = record;
   const waiting = awaitsSubmission(request);
   const canSubmit = waiting && request.assigneeActive && request.assigneeMemberId === access.memberId;
-  const canReassign = waiting && access.role === "operator";
-  const canReview = Boolean(request.submission && !request.review);
+  const canReassign = waiting && meets(access, MANAGE_CONTROL_REQUIRES);
+  const canReview = Boolean(changesControl(access, control) && request.submission && !request.review);
   const loadingReview = action?.kind === "review" && !reviewSubject && busy;
   const reviewLoadFailed = action?.kind === "review" && !reviewSubject && !busy && Boolean(error);
   const onAuthFailure = (failure?: ApiError) => { void rejectReadScope(failure ?? new ControlScopeError()); };
@@ -506,18 +508,20 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
 
   const overlays = (
     <>
-      {canSubmit && action?.kind === "submit" && (
+      <OverlayPresence value={canSubmit && action?.kind === "submit"}>
         <ControlEvidenceSubmission access={access} request={request} busy={busy} error={error} onCancel={close}
           onConfirm={(choice) => saveSubmission(request, choice)} onScopeError={rejectReadScope} />
-      )}
-      {canReassign && action?.kind === "reassign" && (
+      </OverlayPresence>
+      <OverlayPresence value={canReassign && action?.kind === "reassign"}>
         <ReassignEvidenceRequestDialog access={access} request={request} busy={busy} error={error} onCancel={close}
           onConfirm={(input) => saveReassignment(request, input)} onAuthFailure={onAuthFailure} />
-      )}
-      {canReview && action?.kind === "review" && reviewSubject && (
-        <EvidenceRequestReviewForm access={access} request={reviewSubject} busy={busy} error={error} onCancel={close}
-          onConfirm={saveReview} onAuthFailure={onAuthFailure} />
-      )}
+      </OverlayPresence>
+      <OverlayPresence value={canReview && action?.kind === "review" && reviewSubject ? reviewSubject : null}>
+        {(activeSubject) => (
+          <EvidenceRequestReviewForm access={access} request={activeSubject} busy={busy} error={error} onCancel={close}
+            onConfirm={saveReview} onAuthFailure={onAuthFailure} />
+        )}
+      </OverlayPresence>
     </>
   );
 

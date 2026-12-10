@@ -23,7 +23,13 @@ function keepListedExceptions(latest: Risk, listed?: Risk): Risk {
   return latest.exceptions.length > 0 || !listed ? latest : { ...latest, exceptions: listed.exceptions };
 }
 
-export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+export function useRiskRegister(
+  access: WorkspaceAccess,
+  onAccessChange: (error?: ApiError) => void,
+  onSaved?: (riskId: string) => void,
+) {
+  const onSavedRef = useRef(onSaved);
+  onSavedRef.current = onSaved;
   const read = useCallback((before: string | null, signal: AbortSignal) => listRisks(access, before, signal), [access]);
   const paged = usePagedRecordsQuery(riskRegisterKeys.risks(access), read);
   const { rejectScope: withdrawScope } = paged;
@@ -125,6 +131,7 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
       const latest = await readLatest(saved.risk, minimum, signal);
       if (signal.aborted) return;
       remember(latest);
+      onSavedRef.current?.(latest.id);
       toast.done(saved.confirmation, saved.href ? { href: saved.href } : undefined);
       setReceipt(undefined);
     } catch (failure) {
@@ -151,6 +158,7 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
         await confirmReceipt({ risk: result.risk, confirmation: message, href, state: "loading" }, signal);
       } else {
         remember(result.risk);
+        onSavedRef.current?.(result.risk.id);
         toast.done(message, href ? { href } : undefined);
       }
     }, (failure) => {

@@ -17,6 +17,7 @@ import { useActionToast } from "../ui/feedback";
 import { Actions, InlineRow, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { truncateMiddle } from "../ui/truncate";
@@ -323,16 +324,18 @@ export function BitbucketEmergencySettingsSection({
         columns={columns}
         narrowColumns={narrowColumns}
       />
-      {editing && (
-        <EmergencySettingDialog
-          key={editing.key}
-          setting={editing}
-          busy={busy}
-          error={dialogError}
-          onSave={(value) => void save(editing, { state: "operator", value }, `${editing.label} saved`, true)}
-          onClose={() => setEditing(null)}
-        />
-      )}
+      <OverlayPresence value={editing}>
+        {(activeSetting) => (
+          <EmergencySettingDialog
+            key={activeSetting.key}
+            setting={activeSetting}
+            busy={busy}
+            error={dialogError}
+            onSave={(value) => void save(activeSetting, { state: "operator", value }, `${activeSetting.label} saved`, true)}
+            onClose={() => setEditing(null)}
+          />
+        )}
+      </OverlayPresence>
     </Region>
   );
 }
@@ -509,6 +512,7 @@ export function RetrospectiveApprovalDrawer({
       isOpen
       title="Record retrospective approval"
       subtitle="Records or replaces an independent retrospective approval. Approval time is stamped on the server."
+      size="wide"
       submitLabel="Record approval"
       isSubmitting={busy}
       isDirty={dirty}

@@ -2146,7 +2146,7 @@
             }
           },
           "404": {
-            "description": "The engagement is unavailable in this scope",
+            "description": "The engagement or selected applicability statement is unavailable in this scope",
             "content": {
               "application/json": {
                 "schema": {
@@ -2156,7 +2156,7 @@
             }
           },
           "409": {
-            "description": "An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), the engagement is completed or revoked, or it would hold more than 50 records",
+            "description": "An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), an item was tombstoned under retention (evidence_tombstoned), the engagement is completed or revoked, or it would hold more than 50 records",
             "content": {
               "application/json": {
                 "schema": {
@@ -12387,6 +12387,108 @@
           },
           "404": {
             "description": "The public demo has no Microsoft Entra ID connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/entra/roster/{objectId}": {
+      "post": {
+        "tags": [
+          "entra::routes"
+        ],
+        "operationId": "decideEntraRoster",
+        "parameters": [
+          {
+            "name": "objectId",
+            "in": "path",
+            "description": "The Microsoft Entra object ID (GUID) of the account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntraRosterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The decision is recorded; the next run evaluates the roster as it now stands",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntraConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid object ID, reason or expiry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The connector is not configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The account has no roster entry to remove",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The decision could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -23245,7 +23347,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "description": "Origin, actor binding or role refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -23295,7 +23397,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/controls/{id}/evidence-requests/{evidence_request_id}": {
@@ -23818,7 +23920,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused, or the submitter reviews their own submission while another member could review it (evidence_review_not_independent); or the route does not admit the member's role",
+            "description": "Origin, actor binding or role refused, or the submitter reviews their own submission while another member could review it (evidence_review_not_independent); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -23858,7 +23960,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/controls/{id}/evidence-requests/{evidence_request_id}/submit": {
@@ -37865,9 +37967,29 @@
           "my_work"
         ],
         "operationId": "listMyWork",
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "Queue scope: mine (default), everyone, or no_owner (program managers only)",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/WorkScope"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Comma-separated WorkKind values to include",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "The signed-in member's own open work grouped as overdue, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group",
+            "description": "Open work grouped as overdue, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group",
             "content": {
               "application/json": {
                 "schema": {
@@ -37877,7 +37999,7 @@
             }
           },
           "400": {
-            "description": "The queue takes no parameters",
+            "description": "Unknown query parameter, scope, or kind",
             "content": {
               "application/json": {
                 "schema": {
@@ -37897,7 +38019,7 @@
             }
           },
           "403": {
-            "description": "The route does not admit the member's role",
+            "description": "Team scopes require program management; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -37930,6 +38052,218 @@
         "x-required-capability": "any_internal_member | reviewer | tester | participant"
       }
     },
+    "/api/my-work/bulk/assign-owner": {
+      "post": {
+        "tags": [
+          "my_work::bulk"
+        ],
+        "operationId": "bulkAssignMyWorkOwner",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkAssignWorkOwner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original answer for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkWorkOutcome"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Each eligible open item moved to the new owner; closed or unchanged items are listed as skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkWorkOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid owner, reason, request ID, or item list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "An item or the target owner is unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused or a record reached the revision limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The target owner's role or presets cannot hold one of the selected item kinds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The reassignment could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/my-work/bulk/due-date": {
+      "post": {
+        "tags": [
+          "my_work::bulk"
+        ],
+        "operationId": "bulkMoveMyWorkDueDate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkMoveWorkDueDate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original answer for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkWorkOutcome"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Each movable open item moved to the new due date; closed, unchanged, or fixed-schedule items are listed as skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkWorkOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid reason, due date, request ID, or item list, or a due date before today in UTC (invalid_due_date)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "An item is unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused or a record reached the revision limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The new due dates could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/my-work/{group}": {
       "get": {
         "tags": [
@@ -37954,11 +38288,29 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "Queue scope: mine (default), everyone, or no_owner (program managers only)",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/WorkScope"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Comma-separated WorkKind values to include",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 of the signed-in member's own items in one group, continuing after the cursor",
+            "description": "Up to 30 open items in one group, continuing after the cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -37968,7 +38320,7 @@
             }
           },
           "400": {
-            "description": "Unknown group or invalid page cursor",
+            "description": "Unknown group, scope, kind, or invalid page cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -37988,7 +38340,7 @@
             }
           },
           "403": {
-            "description": "The route does not admit the member's role",
+            "description": "Team scopes require program management; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -47878,7 +48230,8 @@
               "type": "string",
               "enum": [
                 "active",
-                "retired"
+                "retired",
+                "all"
               ]
             }
           },
@@ -47923,7 +48276,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 active or retired scope entries, or entries in scope during a period, in the active operator workspace, newest first",
+            "description": "Up to 30 active, retired or all scope entries, or entries in scope during a period, in the active operator workspace, newest first",
             "content": {
               "application/json": {
                 "schema": {
@@ -47954,16 +48307,6 @@
           },
           "403": {
             "description": "The route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Program scope unavailable for this role",
             "content": {
               "application/json": {
                 "schema": {
@@ -59211,6 +59554,35 @@
             "format": "date",
             "description": "The due date an evidence request was given by a due date change."
           },
+          "entraAdministrator": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Microsoft Entra ID administrator a roster decision is about: the display name, else\nUPN, else the object ID."
+          },
+          "entraRosterDecision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Microsoft Entra ID roster decision: expected, excluded or removed."
+          },
+          "entraRosterExpiresOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last UTC date a Microsoft Entra ID roster exclusion covers."
+          },
+          "entraRosterReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reason the operator gave for the Microsoft Entra ID roster decision."
+          },
           "evidenceRequestPrompt": {
             "type": [
               "string",
@@ -59826,6 +60198,13 @@
           {
             "type": "object",
             "properties": {
+              "applicabilityStatementId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Optional saved applicability statement, counted as one selection."
+              },
               "documentVersionSelections": {
                 "type": "array",
                 "items": {
@@ -59846,6 +60225,13 @@
                   "type": "string"
                 },
                 "description": "Management reviews pinned at their current revision."
+              },
+              "manualEvidenceSelections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ManualEvidenceSelection"
+                },
+                "description": "Manual metadata selections dated inside the engagement's period."
               },
               "nonconformityIds": {
                 "type": "array",
@@ -59875,12 +60261,26 @@
                 },
                 "description": "Published policy revisions frozen immediately at selection."
               },
+              "prowlerEvidenceSelections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ProwlerEvidenceSelection"
+                },
+                "description": "Retained Prowler results, selected by exact control revision and dated inside the\nengagement's period."
+              },
               "riskIds": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
                 "description": "Risks of the register, each pinned at its current revision; the audit team reads them with\ntheir acceptance."
+              },
+              "selections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AuditSelection"
+                },
+                "description": "Selected check revisions and external reports, dated inside the engagement's period."
               }
             }
           }
@@ -61969,6 +62369,14 @@
                 "description": "Planned, fieldwork or closed; absent once revoked. Left out of the handoff export, which\nrecords the state at export."
               }
             ]
+          },
+          "openFollowUps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Follow-up threads on this engagement that have not been resolved yet. Left out of the\nhandoff export, which keeps its format."
           },
           "periodFrom": {
             "type": "string",
@@ -65809,6 +66217,45 @@
           "high_risk"
         ]
       },
+      "BulkAssignWorkOwner": {
+        "type": "object",
+        "description": "Assigns up to 30 open work items to one eligible owner in a single transaction.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "items",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkItemKey"
+            }
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required (1..=2000 characters) when `items` includes any `evidence_request`."
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "BulkControlOwnerOutcome": {
         "type": "object",
         "required": [
@@ -65864,6 +66311,43 @@
               "$ref": "#/components/schemas/RegisterRequestKey"
             },
             "description": "One to 30 distinct requests."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BulkMoveWorkDueDate": {
+        "type": "object",
+        "description": "Moves the due date of up to 30 open work items in a single transaction.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "items",
+          "dueOn",
+          "reason"
+        ],
+        "properties": {
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkItemKey"
+            }
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"
@@ -65965,6 +66449,41 @@
           }
         },
         "additionalProperties": false
+      },
+      "BulkSkipReason": {
+        "type": "string",
+        "description": "Why one item in a bulk queue update was left unchanged.",
+        "enum": [
+          "not_open",
+          "unchanged",
+          "not_movable"
+        ]
+      },
+      "BulkWorkOutcome": {
+        "type": "object",
+        "description": "Outcome of a bulk owner or due-date update on the My work queue.",
+        "required": [
+          "access",
+          "updated",
+          "skipped"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedWorkItem"
+            }
+          },
+          "updated": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkItemKey"
+            }
+          }
+        }
       },
       "CadenceState": {
         "type": "string",
@@ -82134,7 +82653,8 @@
           "disconnected",
           "lastRun",
           "nextRunAt",
-          "result"
+          "result",
+          "roster"
         ],
         "properties": {
           "access": {
@@ -82205,6 +82725,12 @@
               }
             ]
           },
+          "roster": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntraRosterEntry"
+            }
+          },
           "schedule": {
             "oneOf": [
               {
@@ -82218,7 +82744,7 @@
           },
           "selectedAccounts": {
             "type": "integer",
-            "description": "How many accounts the server's settings select.",
+            "description": "How many accounts are confirmed in the administrator roster.",
             "minimum": 0
           },
           "tenantId": {
@@ -82265,7 +82791,8 @@
           "registrationDetails",
           "conditionalAccess",
           "accounts",
-          "otherHolders"
+          "otherHolders",
+          "differences"
         ],
         "properties": {
           "accounts": {
@@ -82279,6 +82806,12 @@
           },
           "conditionalAccess": {
             "$ref": "#/components/schemas/EntraReadState"
+          },
+          "differences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntraRosterDifference"
+            }
           },
           "eligibleAssignments": {
             "$ref": "#/components/schemas/EntraReadState"
@@ -82316,7 +82849,8 @@
         "enum": [
           "guest",
           "service_principal",
-          "not_selected"
+          "not_selected",
+          "excluded"
         ]
       },
       "EntraPart": {
@@ -82422,18 +82956,30 @@
       },
       "EntraRoleHolder": {
         "type": "object",
-        "description": "A role holder that is not evaluated: guests, service principals and unselected accounts.",
+        "description": "A role holder that is not evaluated: guests, service principals, excluded accounts, and\nunselected member accounts.",
         "required": [
           "objectId",
           "displayName",
+          "userPrincipalName",
           "kind",
-          "roles"
+          "roles",
+          "exclusion"
         ],
         "properties": {
           "displayName": {
             "type": [
               "string",
               "null"
+            ]
+          },
+          "exclusion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EntraRosterExclusion"
+              }
             ]
           },
           "kind": {
@@ -82447,6 +82993,12 @@
             "items": {
               "$ref": "#/components/schemas/EntraRoleHolding"
             }
+          },
+          "userPrincipalName": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -82479,6 +83031,156 @@
           "object",
           "other"
         ]
+      },
+      "EntraRosterChange": {
+        "type": "string",
+        "description": "A roster decision for one account.",
+        "enum": [
+          "expected",
+          "excluded",
+          "removed"
+        ]
+      },
+      "EntraRosterDecision": {
+        "type": "string",
+        "enum": [
+          "expected",
+          "excluded"
+        ]
+      },
+      "EntraRosterDifference": {
+        "type": "object",
+        "required": [
+          "userId",
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/EntraRosterDifferenceKind"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "EntraRosterDifferenceKind": {
+        "type": "string",
+        "enum": [
+          "unexpected",
+          "removed"
+        ]
+      },
+      "EntraRosterEntry": {
+        "type": "object",
+        "description": "One roster entry as the connection screen shows it.",
+        "required": [
+          "objectId",
+          "displayName",
+          "userPrincipalName",
+          "decision",
+          "reason",
+          "expiresOn",
+          "decidedBy",
+          "decidedAt"
+        ],
+        "properties": {
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "decision": {
+            "$ref": "#/components/schemas/EntraRosterDecision"
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expiresOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "objectId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "userPrincipalName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EntraRosterExclusion": {
+        "type": "object",
+        "description": "An administrator the operator accepted outside the roster, until it expires.",
+        "required": [
+          "objectId",
+          "reason",
+          "expiresOn"
+        ],
+        "properties": {
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The last day, in UTC, the exclusion covers."
+          },
+          "objectId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "EntraRosterRequest": {
+        "type": "object",
+        "required": [
+          "change"
+        ],
+        "properties": {
+          "change": {
+            "$ref": "#/components/schemas/EntraRosterChange"
+          },
+          "expiresOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day an exclusion covers, today or later. Required for an exclusion."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required for an exclusion."
+          }
+        },
+        "additionalProperties": false
       },
       "EntraRun": {
         "type": "object",
@@ -101640,6 +102342,7 @@
         "required": [
           "permission",
           "purpose",
+          "optional",
           "granted"
         ],
         "properties": {
@@ -101649,6 +102352,10 @@
               "null"
             ],
             "description": "Whether the latest run was allowed under this permission; null before Defender has answered."
+          },
+          "optional": {
+            "type": "boolean",
+            "description": "Whether this permission is optional; an ungranted optional permission never degrades\nconnection health or blocks checks."
           },
           "permission": {
             "type": "string"
@@ -101666,6 +102373,8 @@
           "finishedAt",
           "outcome",
           "failure",
+          "graphFailure",
+          "machinesError",
           "checkId",
           "assessment"
         ],
@@ -101683,13 +102392,35 @@
               },
               {
                 "$ref": "#/components/schemas/MicrosoftDefenderEndpointRunFailure",
-                "description": "Why token acquisition failed before Defender could be called; null once a token was issued."
+                "description": "Why WindowsDefenderATP token acquisition failed before Defender could be called; null once a token was issued."
               }
             ]
           },
           "finishedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "graphFailure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MicrosoftDefenderEndpointRunFailure",
+                "description": "Why Microsoft Graph token acquisition failed before Graph Security endpoints could be called; null once a Graph token was issued or when Graph was not requested."
+              }
+            ]
+          },
+          "machinesError": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MicrosoftDefenderEndpointSourceError",
+                "description": "Why `GET /api/machines` failed, if it did; null when machines were read cleanly (including when the device roster is missing or incomplete)."
+              }
+            ]
           },
           "outcome": {
             "$ref": "#/components/schemas/MicrosoftDefenderEndpointOutcome"
@@ -101792,6 +102523,24 @@
           }
         },
         "additionalProperties": false
+      },
+      "MicrosoftDefenderEndpointSourceError": {
+        "type": "string",
+        "description": "Why the Defender machines listing could not be read in full.",
+        "enum": [
+          "authentication",
+          "consent_missing",
+          "unauthorized",
+          "permission_denied",
+          "wrong_audience",
+          "no_machines_in_retention",
+          "out_of_licence",
+          "endpoint_not_found",
+          "rate_limited",
+          "pagination_gap",
+          "unavailable",
+          "invalid_response"
+        ]
       },
       "MicrosoftDefenderEndpointUnmatchedComputer": {
         "type": "object",
@@ -105505,7 +106254,7 @@
             "items": {
               "$ref": "#/components/schemas/WorkKind"
             },
-            "description": "The kinds of work this member can be asked to do, by the permission matrix, in source\norder: what the queue holds once there is work."
+            "description": "The kinds of work available in this scope for this member, in source order."
           },
           "dueSoonDays": {
             "type": [
@@ -105518,6 +106267,10 @@
           },
           "groups": {
             "$ref": "#/components/schemas/WorkGroups"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/WorkScope",
+            "description": "Queue scope returned: `mine`, `everyone`, or `no_owner`."
           }
         }
       },
@@ -105538,6 +106291,10 @@
           },
           "group": {
             "$ref": "#/components/schemas/WorkGroup"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/WorkScope",
+            "description": "Queue scope returned: `mine`, `everyone`, or `no_owner`."
           }
         }
       },
@@ -127396,6 +128153,32 @@
           }
         }
       },
+      "SkippedWorkItem": {
+        "type": "object",
+        "description": "One item skipped during a bulk queue update, with the reason it was left alone.",
+        "required": [
+          "kind",
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/WorkKind"
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/BulkSkipReason"
+          }
+        }
+      },
       "SlackConnection": {
         "type": "object",
         "description": "The Slack connection as the operator's screen shows it.",
@@ -135943,6 +136726,14 @@
           "count"
         ],
         "properties": {
+          "canAssignOwner": {
+            "type": "boolean",
+            "description": "True when a program manager can reassign this row's owner in bulk."
+          },
+          "canMoveDueDate": {
+            "type": "boolean",
+            "description": "True when a program manager can move this row's due date in bulk."
+          },
           "checkId": {
             "type": [
               "string",
@@ -135994,6 +136785,24 @@
           "kind": {
             "$ref": "#/components/schemas/WorkKind"
           },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Person currently assigned or owning the record; omitted on workspace-level work with no single owner."
+              }
+            ]
+          },
+          "ownerActive": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether `owner` still holds a role/preset allowed to hold this work; sent to program managers\nonly, and omitted on items with no single owner."
+          },
           "parentId": {
             "type": [
               "string",
@@ -136031,6 +136840,29 @@
           }
         }
       },
+      "WorkItemKey": {
+        "type": "object",
+        "description": "Identifies one open work item in a bulk request or outcome. `parentId` names the owning control\nfor `evidence_request` items.",
+        "required": [
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/WorkKind"
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "WorkKind": {
         "type": "string",
         "description": "The kinds of work a member can be asked to do. Each kind has one module under `sources`.",
@@ -136067,6 +136899,15 @@
           "change_record",
           "security_incident",
           "incident_follow_up"
+        ]
+      },
+      "WorkScope": {
+        "type": "string",
+        "description": "Which slice of open work the queue reads.",
+        "enum": [
+          "mine",
+          "everyone",
+          "no_owner"
         ]
       },
       "WorkState": {

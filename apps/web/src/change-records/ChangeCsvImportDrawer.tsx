@@ -25,6 +25,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { StatusMark } from "../ui/status/StatusMark";
 import {
   CHANGE_CATEGORY_SHORT_LABELS,
@@ -107,6 +108,8 @@ function downloadTemplateCsv() {
   URL.revokeObjectURL(url);
 }
 
+type ActiveChangeCsvImportDrawerProps = Omit<ChangeCsvImportDrawerProps, "isOpen">;
+
 /**
  * Two-step wide FormDrawer for importing non-code changes from a ticketing system CSV
  * (DESIGN.md 1.6 & 1.7, Acceptance 5). Step 1 uploads or pastes CSV and previews new,
@@ -119,6 +122,24 @@ export function ChangeCsvImportDrawer({
   onImported,
   onAccessChange,
 }: ChangeCsvImportDrawerProps) {
+  return (
+    <OverlayPresence value={isOpen}>
+      <ChangeCsvImportDrawerContent
+        access={access}
+        onClose={onClose}
+        onImported={onImported}
+        onAccessChange={onAccessChange}
+      />
+    </OverlayPresence>
+  );
+}
+
+function ChangeCsvImportDrawerContent({
+  access,
+  onClose,
+  onImported,
+  onAccessChange,
+}: ActiveChangeCsvImportDrawerProps) {
   const [sourceName, setSourceName] = useState("");
   const [mode, setMode] = useState<InputMode>("upload");
   const [file, setFile] = useState<File | null>(null);
@@ -135,24 +156,10 @@ export function ChangeCsvImportDrawer({
   const controllerRef = useRef<AbortController | null>(null);
   const fileReadSeqRef = useRef(0);
 
-  useEffect(() => {
-    if (!isOpen) {
-      controllerRef.current?.abort();
-      return;
-    }
-    setSourceName("");
-    setMode("upload");
-    setFile(null);
-    setCsvText("");
-    setReadingFile(false);
-    setPreview(null);
-    setProblem(null);
-    setErrorText("");
-    setBusy(false);
-    requestIdRef.current = createRequestId();
-  }, [isOpen]);
-
-  useEffect(() => () => controllerRef.current?.abort(), []);
+  useEffect(() => () => {
+    controllerRef.current?.abort();
+    fileReadSeqRef.current += 1;
+  }, []);
 
   useEffect(() => {
     if (focusTick > 0) focusFirstInvalid(formRef.current);
@@ -415,7 +422,6 @@ export function ChangeCsvImportDrawer({
 
   return (
     <FormDrawer
-      isOpen={isOpen}
       title="Import changes from CSV"
       subtitle={preview
         ? "Step 2 of 2 · Review parsed rows before importing into the register."
