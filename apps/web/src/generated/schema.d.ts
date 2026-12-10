@@ -21912,6 +21912,12 @@ export interface components {
             unmatchedAccounts: components["schemas"]["OnepasswordUnmatchedAccount"][];
             /** Format: int32 */
             unmatchedAccountsCount: number;
+            /** Format: int32 */
+            unmatchedActiveApproved?: number;
+            /** Format: int32 */
+            unmatchedActiveUnapproved?: number;
+            /** Format: int32 */
+            unmatchedWaitingApproval?: number;
         };
         OnepasswordConnection: {
             access: components["schemas"]["Member"];
@@ -21925,12 +21931,14 @@ export interface components {
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
             latestRun: null | components["schemas"]["OnepasswordRun"];
+            /** @description Current operator parameters resolved from `onepassword-mfa-not-disabled` settings; null where unset. */
+            mfaParameters: components["schemas"]["OnepasswordMfaParameters"];
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
              */
             nextRunAt: string | null;
-            /** @description Current operator parameters resolved from the test's settings; null where unset. */
+            /** @description Current operator parameters resolved from `onepassword-enrolment-and-leavers` settings; null where unset. */
             parameters: components["schemas"]["OnepasswordParameters"];
             /** @description Whether a run currently holds the schedule lease. */
             running: boolean;
@@ -21942,14 +21950,80 @@ export interface components {
          * @enum {string}
          */
         OnepasswordFailure: "secret_unreadable" | "token_refused" | "rate_limited" | "token_unavailable";
+        /** @description Per-account MFA-disable evaluation result stored in [`MfaAssessment`]. */
+        OnepasswordMfaAccountResult: {
+            accountMfaDisableApplied: boolean;
+            displayName: string | null;
+            email: string;
+            /** Format: date-time */
+            lastMfaCreateAt: string | null;
+            /** Format: date-time */
+            lastMfaDisableAt: string | null;
+            /** Format: int64 */
+            mfaCreateCount: number;
+            /** Format: int64 */
+            mfaDisableCount: number;
+            rawState: string | null;
+            reason: string;
+            standing: components["schemas"]["OnepasswordMfaAccountStanding"];
+            state: components["schemas"]["OnepasswordVaultState"];
+            userId: string;
+        };
+        /**
+         * @description What [`MFA_RULE`] established for one 1Password user account.
+         * @enum {string}
+         */
+        OnepasswordMfaAccountStanding: "no_disable_event" | "reenrolled" | "mfa_disabled" | "timestamp_ambiguous" | "vault_state_unknown" | "inactive_suspended" | "sso_enforced" | "sso_setting_not_set";
+        /** @description Full assessment of [`MFA_RULE`] stored in the receipt and returned on the connection view. */
+        OnepasswordMfaAssessment: {
+            /** Format: int64 */
+            accountMfaDisabledEvents: number;
+            accounts: components["schemas"]["OnepasswordMfaAccountResult"][];
+            /** Format: int32 */
+            activeAccounts: number;
+            /** Format: int32 */
+            activeClean: number;
+            /** Format: int32 */
+            activeMfaDisabled: number;
+            /** Format: int32 */
+            activeReenrolled: number;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** Format: int64 */
+            eventsScanned: number;
+            /** Format: int32 */
+            lookbackDays: number;
+            /** Format: int64 */
+            mfaEventsTotal: number;
+            /** @description CamelCase names of unset parameters that block deciding (`["ssoEnforced"]` while unset). */
+            missingParameters: string[];
+            outcome: components["schemas"]["OnepasswordOutcome"];
+            scimUnsupported: boolean;
+            /** Format: int32 */
+            suspendedAccounts: number;
+            /** Format: int64 */
+            unattributedUserMfaDisableEvents: number;
+            /** Format: int32 */
+            undecided: number;
+        };
+        /** @description Operator settings resolved for [`MFA_PARAMETERS`]. Starts unset (`None`). */
+        OnepasswordMfaParameters: {
+            /** @description Whether Unlock with SSO is enforced for this 1Password account; null while unset. */
+            ssoEnforced: boolean | null;
+        };
         OnepasswordOperatorRequest: {
             memberId: string;
             workspaceId: string;
         };
         /** @enum {string} */
-        OnepasswordOutcome: "passed" | "failed" | "insufficient_evidence";
-        /** @description Operator settings resolved for [`PARAMETERS`]. Starts unset (`None`). */
+        OnepasswordOutcome: "passed" | "failed" | "not_applicable" | "insufficient_evidence";
+        /** @description Operator settings resolved for [`PARAMETERS`]. Both parameters start unset (`None`). */
         OnepasswordParameters: {
+            /**
+             * @description Approved unmatched 1Password account emails or user IDs (normalized lowercase); null while
+             *     unset, empty array when operator confirmed none.
+             */
+            approvedUnmatchedAccounts: string[] | null;
             /**
              * Format: int32
              * @description Whole days after a leaver's HR end date before an active 1Password account fails; null while unset.
@@ -21983,6 +22057,9 @@ export interface components {
             failure: null | components["schemas"]["OnepasswordFailure"];
             /** Format: date-time */
             finishedAt: string;
+            mfaAssessment: null | components["schemas"]["OnepasswordMfaAssessment"];
+            /** @description Recorded check ID for `onepassword-mfa-not-disabled@1`, or null for legacy `@1` runs. */
+            mfaCheckId: string | null;
             outcome: components["schemas"]["OnepasswordOutcome"];
             /** Format: date-time */
             startedAt: string;
@@ -22026,9 +22103,16 @@ export interface components {
             email: string;
             events: components["schemas"]["OnepasswordUserEventMetadata"];
             rawState: string | null;
+            reason?: string;
+            standing?: components["schemas"]["OnepasswordUnmatchedStanding"];
             state: components["schemas"]["OnepasswordVaultState"];
             userId: string;
         };
+        /**
+         * @description What `@2` established for an unmatched 1Password account (no HR roster email match).
+         * @enum {string}
+         */
+        OnepasswordUnmatchedStanding: "approved" | "unapproved_active" | "approval_not_set" | "suspended" | "vault_state_unknown" | "recorded_only";
         /** @description Per-user 120-day sign-in and MFA audit event metadata (zero vault item contents or secrets). */
         OnepasswordUserEventMetadata: {
             /** Format: int64 */

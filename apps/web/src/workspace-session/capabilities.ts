@@ -243,6 +243,10 @@ export const sectionRequirements = {
     route: "POST /api/iso-27001/objectives",
     requires: "program_management:workspace",
   },
+  vendorReviewQuestions: {
+    route: "GET /api/vendors/{id}/review-questions",
+    requires: "program_management:workspace",
+  },
 } as const satisfies Record<string, { route: string; requires: string }>;
 
 export type Section = keyof typeof sectionRequirements;

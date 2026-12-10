@@ -217,7 +217,6 @@ where
 
 #[derive(Deserialize)]
 struct RawPriority {
-    id: String,
     #[serde(default)]
     name: Option<String>,
     #[serde(default)]
@@ -289,7 +288,6 @@ struct RawIncidentReview {
     id: String,
     incident_id: String,
     status: String,
-    created_at: DateTime<Utc>,
     #[serde(default)]
     completed_at: Option<DateTime<Utc>>,
     #[serde(default)]
@@ -314,7 +312,6 @@ struct RawActionItem {
     status: String,
     #[serde(default)]
     completed_at: Option<DateTime<Utc>>,
-    created_at: DateTime<Utc>,
 }
 
 #[derive(Deserialize)]
@@ -1102,27 +1099,32 @@ impl PagerdutyClient {
                 let items = page
                     .incidents
                     .into_iter()
-                    .map(|raw| Incident {
-                        id: raw.id,
-                        incident_number: raw.incident_number,
-                        title: raw.title,
-                        summary: raw.summary,
-                        status: raw.status,
-                        urgency: raw.urgency,
-                        priority_id: raw.priority.as_ref().map(|p| p.id.clone()),
-                        priority_name: raw.priority.as_ref().and_then(|p| p.name.clone()),
-                        priority_summary: raw.priority.and_then(|p| p.summary),
-                        service_id: raw.service.as_ref().map(|s| s.id.clone()),
-                        service_summary: raw.service.and_then(|s| s.summary),
-                        created_at: raw.created_at,
-                        resolved_at: raw.resolved_at,
-                        acknowledgements: raw
-                            .acknowledgements
-                            .into_iter()
-                            .map(|ack| IncidentAcknowledgement { at: ack.at })
-                            .collect(),
-                        log_acknowledged_at: None,
-                        log_resolved_at: None,
+                    .map(|raw| {
+                        let (priority_name, priority_summary) = match raw.priority {
+                            Some(priority) => (priority.name, priority.summary),
+                            None => (None, None),
+                        };
+                        Incident {
+                            id: raw.id,
+                            incident_number: raw.incident_number,
+                            title: raw.title,
+                            summary: raw.summary,
+                            status: raw.status,
+                            urgency: raw.urgency,
+                            priority_name,
+                            priority_summary,
+                            service_id: raw.service.as_ref().map(|s| s.id.clone()),
+                            service_summary: raw.service.and_then(|s| s.summary),
+                            created_at: raw.created_at,
+                            resolved_at: raw.resolved_at,
+                            acknowledgements: raw
+                                .acknowledgements
+                                .into_iter()
+                                .map(|ack| IncidentAcknowledgement { at: ack.at })
+                                .collect(),
+                            log_acknowledged_at: None,
+                            log_resolved_at: None,
+                        }
                     })
                     .collect();
                 Some(ClassicPage {
@@ -1201,7 +1203,6 @@ impl PagerdutyClient {
                         id: raw.id,
                         incident_id: raw.incident_id,
                         status: raw.status,
-                        created_at: raw.created_at,
                         completed_at: raw.completed_at,
                         action_item_count: raw.action_item_count,
                         completed_action_item_count: raw.completed_action_item_count,
@@ -1243,7 +1244,6 @@ impl PagerdutyClient {
                         incident_id: raw.incident_id,
                         status: raw.status,
                         completed_at: raw.completed_at,
-                        created_at: raw.created_at,
                     })
                     .collect();
                 Some(CursorPage {
