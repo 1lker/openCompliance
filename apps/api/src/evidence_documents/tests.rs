@@ -635,8 +635,9 @@ async fn a_participant_is_refused_and_recorded_on_a_router_without_upload_limits
     assert_eq!(page["documents"], json!([]));
 }
 
-async fn run_failed_version_write_removes_its_object_unless_a_version_names_it(url: &str) {
-    ScratchDatabase::run(url, "oc_ev_doc_trigger", |pool| async move {
+async fn run_failed_version_write_removes_its_object_unless_a_version_names_it() {
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    ScratchDatabase::run(&url, "oc_ev_doc_trigger", |pool| async move {
         open_compliance_migrations::MIGRATOR
             .run(&pool)
             .await
@@ -658,8 +659,7 @@ async fn run_failed_version_write_removes_its_object_unless_a_version_names_it(u
         let _ = sign_in(&pool, &app, &workspace, "accountable", Role::Operator).await;
 
         let stored = b"%PDF-1.7 synthetic stored document".to_vec();
-        // The bytes carry the workspace: a stored version of the same bytes left in the shared
-        // database by an earlier run would keep the object of the failed write.
+        // The bytes carry the workspace so the failed-write bytes stay distinct from `stored`.
         let unstored =
             format!("%PDF-1.7 synthetic document whose write fails {workspace}").into_bytes();
         let (status, created) = upload(
@@ -810,8 +810,7 @@ async fn run_failed_version_write_removes_its_object_unless_a_version_names_it(u
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_failed_version_write_removes_its_object_unless_a_version_names_it() {
-    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-    run_failed_version_write_removes_its_object_unless_a_version_names_it(&url).await;
+    run_failed_version_write_removes_its_object_unless_a_version_names_it().await;
 }
 
 #[tokio::test]
@@ -819,9 +818,7 @@ async fn a_failed_version_write_removes_its_object_unless_a_version_names_it() {
 async fn ddl_isolation_failed_version_write_does_not_block_shared_main_readers() {
     crate::test_support::ddl_isolation_tests::assert_isolated_from_shared_table_reader(
         "evidence_document_versions",
-        |url| async move {
-            run_failed_version_write_removes_its_object_unless_a_version_names_it(&url).await;
-        },
+        run_failed_version_write_removes_its_object_unless_a_version_names_it,
         "SELECT count(*) FROM pg_trigger t
          JOIN pg_class c ON c.oid = t.tgrelid
          WHERE c.relnamespace = 'public'::regnamespace

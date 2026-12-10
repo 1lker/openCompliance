@@ -746,10 +746,15 @@ fn unfinished_body() -> (Body, tokio::sync::oneshot::Receiver<()>) {
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn slow_uploads_hold_no_database_connection() {
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-    let setup = PgPool::connect(&url).await.unwrap();
-    crate::test_support::migrate_once(&url, &setup).await;
+    let setup = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
     // The server's own pool: a request that waits past its acquire timeout fails.
-    let pool = crate::database_pool().connect(&url).await.unwrap();
+    let pool = crate::database_pool()
+        .connect_with(crate::test_support::test_connect_options(&url))
+        .await
+        .unwrap();
     let root = tempfile::tempdir().unwrap();
     fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let workspace = access::random_token().unwrap();
@@ -829,8 +834,9 @@ async fn slow_uploads_hold_no_database_connection() {
     }
 }
 
-async fn run_failed_document_upload_keeps_a_report_files_object(url: &str) {
-    ScratchDatabase::run(url, "oc_report_trigger", |pool| async move {
+async fn run_failed_document_upload_keeps_a_report_files_object() {
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    ScratchDatabase::run(&url, "oc_report_trigger", |pool| async move {
         open_compliance_migrations::MIGRATOR
             .run(&pool)
             .await
@@ -930,8 +936,7 @@ async fn run_failed_document_upload_keeps_a_report_files_object(url: &str) {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_failed_document_upload_keeps_a_report_files_object() {
-    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-    run_failed_document_upload_keeps_a_report_files_object(&url).await;
+    run_failed_document_upload_keeps_a_report_files_object().await;
 }
 
 #[tokio::test]
@@ -939,9 +944,7 @@ async fn a_failed_document_upload_keeps_a_report_files_object() {
 async fn ddl_isolation_failed_document_upload_does_not_block_shared_main_readers() {
     crate::test_support::ddl_isolation_tests::assert_isolated_from_shared_table_reader(
         "evidence_document_versions",
-        |url| async move {
-            run_failed_document_upload_keeps_a_report_files_object(&url).await;
-        },
+        run_failed_document_upload_keeps_a_report_files_object,
         "SELECT count(*) FROM pg_trigger t
          JOIN pg_class c ON c.oid = t.tgrelid
          WHERE c.relnamespace = 'public'::regnamespace

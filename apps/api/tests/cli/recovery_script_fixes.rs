@@ -20,10 +20,10 @@ use futures_util::FutureExt;
 use open_compliance_core::{
     access,
     evidence_store::{EvidenceStore, MAX_OBJECT_BYTES},
+    scratch_database::ScratchDatabase,
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use sqlx::PgPool;
 use url::Url;
 
 const TEST_DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
@@ -1710,7 +1710,7 @@ impl ScratchDbs {
         let admin_url = admin.to_string();
 
         let suffix = &access::random_token().unwrap()[..14];
-        let admin_pool = PgPool::connect(&admin_url).await.unwrap();
+        let admin_pool = open_compliance_core::test_support::connect_test_pool(&admin_url).await;
         let mut names = Vec::with_capacity(labels.len());
         let mut urls = Vec::with_capacity(labels.len());
         for label in labels {
@@ -1733,7 +1733,9 @@ impl ScratchDbs {
     }
 
     async fn drop_all(self) {
-        if let Ok(admin_pool) = PgPool::connect(&self.admin_url).await {
+        if let Ok(admin_pool) =
+            open_compliance_core::test_support::connect_test_pool_result(&self.admin_url).await
+        {
             for name in &self.names {
                 let _ = sqlx::query(
                     "SELECT pg_terminate_backend(pid)
@@ -1755,272 +1757,284 @@ impl ScratchDbs {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL and psql/pg_dump/pg_restore"]
 async fn atomic_restore_pause_leaves_no_production_window_and_rolls_back_on_pause_failure() {
-    let dbs = ScratchDbs::create(&["src", "dst_fail", "dst_poll", "pre_src", "pre_dst"]).await;
-    let src_url = dbs.urls[0].clone();
-    let dst_fail_url = dbs.urls[1].clone();
-    let dst_poll_url = dbs.urls[2].clone();
-    let pre_src_url = dbs.urls[3].clone();
-    let pre_dst_url = dbs.urls[4].clone();
+    let base_url = std::env::var(TEST_DATABASE).unwrap();
+    ScratchDatabase::run_with_options(
+        &base_url,
+        "oc_31814_src",
+        4,
+        |src_pool, src_options| async move {
+            let mut src_parsed = Url::parse(&base_url).unwrap();
+            src_parsed.set_path(&format!("/{}", src_options.get_database().unwrap()));
+            let src_url = src_parsed.to_string();
 
-    let result = AssertUnwindSafe(async move {
-        let path_env = std::env::var("PATH").unwrap_or_default();
-        let temp = tempfile::tempdir().unwrap();
+            let dbs = ScratchDbs::create(&["dst_fail", "dst_poll", "pre_src", "pre_dst"]).await;
+            let dst_fail_url = dbs.urls[0].clone();
+            let dst_poll_url = dbs.urls[1].clone();
+            let pre_src_url = dbs.urls[2].clone();
+            let pre_dst_url = dbs.urls[3].clone();
 
-        // Seed source DB with full migrations, a production installation_identity row, and a
-        // trigger that fails ONLY when the pause step updates mode -> 'unconfirmed'. Because
-        // pg_restore loads table data before post-data CREATE TRIGGER, restore.sql loads
-        // mode = 'production' and installs the trigger; pause.sql then triggers the error.
-        let src_pool = PgPool::connect(&src_url).await.unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&src_pool)
-            .await
-            .unwrap();
-        sqlx::query("INSERT INTO workspaces (id) VALUES ('ws-318-14')")
-            .execute(&src_pool)
-            .await
-            .unwrap();
-        sqlx::query(
-            "INSERT INTO installation_identity (id, mode, updated_at)
-             VALUES (true, 'production', statement_timestamp())
-             ON CONFLICT (id) DO UPDATE SET mode = 'production', updated_at = statement_timestamp()",
-        )
-        .execute(&src_pool)
-        .await
-        .unwrap();
-        sqlx::query(
-            "CREATE FUNCTION public.fail_pause_for_test() RETURNS trigger LANGUAGE plpgsql AS $$
-             BEGIN
-                 IF NEW.mode = 'unconfirmed' THEN
-                     RAISE EXCEPTION 'simulated pause failure';
-                 END IF;
-                 RETURN NEW;
-             END;
-             $$",
-        )
-        .execute(&src_pool)
-        .await
-        .unwrap();
-        sqlx::query(
-            "CREATE TRIGGER test_fail_pause
-             BEFORE INSERT OR UPDATE ON public.installation_identity
-             FOR EACH ROW EXECUTE FUNCTION public.fail_pause_for_test()",
-        )
-        .execute(&src_pool)
-        .await
-        .unwrap();
-        src_pool.close().await;
+            let result = AssertUnwindSafe(async {
+                let path_env = std::env::var("PATH").unwrap_or_default();
+                let temp = tempfile::tempdir().unwrap();
 
-        let src_url_file = temp.path().join("src-url");
-        let dst_fail_url_file = temp.path().join("dst-fail-url");
-        let dst_poll_url_file = temp.path().join("dst-poll-url");
-        write_file_mode(&src_url_file, src_url.as_bytes(), 0o600);
-        write_file_mode(&dst_fail_url_file, dst_fail_url.as_bytes(), 0o600);
-        write_file_mode(&dst_poll_url_file, dst_poll_url.as_bytes(), 0o600);
-
-        // Part A: Failed pause step rolls back the ENTIRE restore, leaving dst_fail empty.
-        let backup_fail = temp.path().join("backup-fail-pause");
-        let (code, stdout, stderr) = run_recovery_with_path(
-            &[
-                "backup",
-                backup_fail.to_str().unwrap(),
-                "--database-url-file",
-                src_url_file.to_str().unwrap(),
-            ],
-            &path_env,
-            &[],
-        );
-        assert_eq!(code, 0, "backup failed.\nstdout: {stdout}\nstderr: {stderr}");
-
-        let (code, _, stderr) = run_recovery_with_path(
-            &[
-                "restore",
-                backup_fail.to_str().unwrap(),
-                "--database-url-file",
-                dst_fail_url_file.to_str().unwrap(),
-            ],
-            &path_env,
-            &[],
-        );
-        assert_ne!(code, 0, "restore must fail when pause SQL fails");
-        assert!(
-            stderr.contains("simulated pause failure"),
-            "expected simulated pause failure on stderr, got: {stderr}"
-        );
-
-        let dst_fail_pool = PgPool::connect(&dst_fail_url).await.unwrap();
-        let remaining_objects: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM pg_catalog.pg_class WHERE relnamespace = 'public'::regnamespace",
-        )
-        .fetch_one(&dst_fail_pool)
-        .await
-        .unwrap();
-        dst_fail_pool.close().await;
-        assert_eq!(
-            remaining_objects, 0,
-            "failed pause step must roll back the entire restore so nothing commits in production mode"
-        );
-
-        // Part B: Concurrent reader polling during a valid restore never observes mode='production'.
-        let src_pool = PgPool::connect(&src_url).await.unwrap();
-        sqlx::query("DROP TRIGGER test_fail_pause ON public.installation_identity")
-            .execute(&src_pool)
-            .await
-            .unwrap();
-        sqlx::query("DROP FUNCTION public.fail_pause_for_test()")
-            .execute(&src_pool)
-            .await
-            .unwrap();
-        src_pool.close().await;
-
-        let backup_clean = temp.path().join("backup-clean");
-        let (code, stdout, stderr) = run_recovery_with_path(
-            &[
-                "backup",
-                backup_clean.to_str().unwrap(),
-                "--database-url-file",
-                src_url_file.to_str().unwrap(),
-            ],
-            &path_env,
-            &[],
-        );
-        assert_eq!(code, 0, "clean backup failed.\nstdout: {stdout}\nstderr: {stderr}");
-
-        let stop = Arc::new(AtomicBool::new(false));
-        let stop_poller = Arc::clone(&stop);
-        let poll_url = dst_poll_url.clone();
-        let poller = tokio::spawn(async move {
-            let pool = PgPool::connect(&poll_url).await.unwrap();
-            let mut saw_production = false;
-            let mut polls = 0_u64;
-            while !stop_poller.load(Ordering::Relaxed) {
-                polls += 1;
-                if let Ok(mode) = sqlx::query_scalar::<_, String>(
-                    "SELECT mode FROM public.installation_identity WHERE id",
+                // Seed source DB with full migrations, a production installation_identity row, and a
+                // trigger that fails ONLY when the pause step updates mode -> 'unconfirmed'. Because
+                // pg_restore loads table data before post-data CREATE TRIGGER, restore.sql loads
+                // mode = 'production' and installs the trigger; pause.sql then triggers the error.
+                open_compliance_migrations::MIGRATOR
+                    .run(&src_pool)
+                    .await
+                    .unwrap();
+                sqlx::query("INSERT INTO workspaces (id) VALUES ('ws-318-14')")
+                    .execute(&src_pool)
+                    .await
+                    .unwrap();
+                sqlx::query(
+                    "INSERT INTO installation_identity (id, mode, updated_at)
+                     VALUES (true, 'production', statement_timestamp())
+                     ON CONFLICT (id) DO UPDATE SET mode = 'production', updated_at = statement_timestamp()",
                 )
-                .fetch_one(&pool)
-                .await
-                    && mode == "production"
-                {
-                    saw_production = true;
-                }
-                tokio::time::sleep(Duration::from_millis(1)).await;
-            }
-            pool.close().await;
-            (polls, saw_production)
-        });
-
-        let backup_clean_str = backup_clean.to_str().unwrap().to_owned();
-        let dst_poll_url_file_str = dst_poll_url_file.to_str().unwrap().to_owned();
-        let path_for_restore = path_env.clone();
-        let (code, stdout, stderr) = tokio::task::spawn_blocking(move || {
-            run_recovery_with_path(
-                &[
-                    "restore",
-                    &backup_clean_str,
-                    "--database-url-file",
-                    &dst_poll_url_file_str,
-                ],
-                &path_for_restore,
-                &[],
-            )
-        })
-        .await
-        .unwrap();
-
-        stop.store(true, Ordering::Relaxed);
-        let (polls, saw_production) = poller.await.unwrap();
-        assert_eq!(code, 0, "clean restore failed.\nstdout: {stdout}\nstderr: {stderr}");
-        assert!(polls > 0, "expected concurrent reader to poll during restore");
-        assert!(
-            !saw_production,
-            "concurrent reader observed installation_identity.mode='production' during restore"
-        );
-
-        let dst_poll_pool = PgPool::connect(&dst_poll_url).await.unwrap();
-        let final_mode: String =
-            sqlx::query_scalar("SELECT mode FROM public.installation_identity WHERE id")
-                .fetch_one(&dst_poll_pool)
+                .execute(&src_pool)
                 .await
                 .unwrap();
-        dst_poll_pool.close().await;
-        assert_eq!(final_mode, "unconfirmed");
+                sqlx::query(
+                    "CREATE FUNCTION public.fail_pause_for_test() RETURNS trigger LANGUAGE plpgsql AS $$
+                     BEGIN
+                         IF NEW.mode = 'unconfirmed' THEN
+                             RAISE EXCEPTION 'simulated pause failure';
+                         END IF;
+                         RETURN NEW;
+                     END;
+                     $$",
+                )
+                .execute(&src_pool)
+                .await
+                .unwrap();
+                sqlx::query(
+                    "CREATE TRIGGER test_fail_pause
+                     BEFORE INSERT OR UPDATE ON public.installation_identity
+                     FOR EACH ROW EXECUTE FUNCTION public.fail_pause_for_test()",
+                )
+                .execute(&src_pool)
+                .await
+                .unwrap();
 
-        // Part C: Pre-0157 backup (no installation_identity table) atomically stages
-        // public._open_compliance_pending_restore and reports unconfirmed paused state.
-        let pre_src_pool = PgPool::connect(&pre_src_url).await.unwrap();
-        sqlx::query(
-            "CREATE TABLE public._sqlx_migrations (
-                 version bigint PRIMARY KEY,
-                 description text NOT NULL,
-                 installed_on timestamptz NOT NULL DEFAULT now(),
-                 success boolean NOT NULL,
-                 checksum bytea NOT NULL,
-                 execution_time bigint NOT NULL
-             )",
-        )
-        .execute(&pre_src_pool)
-        .await
-        .unwrap();
-        sqlx::query(
-            "INSERT INTO public._sqlx_migrations (version, description, success, checksum, execution_time)
-             VALUES (1, 'initial', true, '\\x01', 1)",
-        )
-        .execute(&pre_src_pool)
-        .await
-        .unwrap();
-        pre_src_pool.close().await;
+                let src_url_file = temp.path().join("src-url");
+                let dst_fail_url_file = temp.path().join("dst-fail-url");
+                let dst_poll_url_file = temp.path().join("dst-poll-url");
+                write_file_mode(&src_url_file, src_url.as_bytes(), 0o600);
+                write_file_mode(&dst_fail_url_file, dst_fail_url.as_bytes(), 0o600);
+                write_file_mode(&dst_poll_url_file, dst_poll_url.as_bytes(), 0o600);
 
-        let pre_src_file = temp.path().join("pre-src-url");
-        let pre_dst_file = temp.path().join("pre-dst-url");
-        write_file_mode(&pre_src_file, pre_src_url.as_bytes(), 0o600);
-        write_file_mode(&pre_dst_file, pre_dst_url.as_bytes(), 0o600);
+                // Part A: Failed pause step rolls back the ENTIRE restore, leaving dst_fail empty.
+                let backup_fail = temp.path().join("backup-fail-pause");
+                let (code, stdout, stderr) = run_recovery_with_path(
+                    &[
+                        "backup",
+                        backup_fail.to_str().unwrap(),
+                        "--database-url-file",
+                        src_url_file.to_str().unwrap(),
+                    ],
+                    &path_env,
+                    &[],
+                );
+                assert_eq!(code, 0, "backup failed.\nstdout: {stdout}\nstderr: {stderr}");
 
-        let pre_backup = temp.path().join("pre-0157-backup");
-        let (code, stdout, stderr) = run_recovery_with_path(
-            &[
-                "backup",
-                pre_backup.to_str().unwrap(),
-                "--database-url-file",
-                pre_src_file.to_str().unwrap(),
-            ],
-            &path_env,
-            &[],
-        );
-        assert_eq!(code, 0, "pre-0157 backup failed.\nstdout: {stdout}\nstderr: {stderr}");
+                let (code, _, stderr) = run_recovery_with_path(
+                    &[
+                        "restore",
+                        backup_fail.to_str().unwrap(),
+                        "--database-url-file",
+                        dst_fail_url_file.to_str().unwrap(),
+                    ],
+                    &path_env,
+                    &[],
+                );
+                assert_ne!(code, 0, "restore must fail when pause SQL fails");
+                assert!(
+                    stderr.contains("simulated pause failure"),
+                    "expected simulated pause failure on stderr, got: {stderr}"
+                );
 
-        let (code, stdout, stderr) = run_recovery_with_path(
-            &[
-                "restore",
-                pre_backup.to_str().unwrap(),
-                "--database-url-file",
-                pre_dst_file.to_str().unwrap(),
-            ],
-            &path_env,
-            &[],
-        );
-        assert_eq!(code, 0, "pre-0157 restore failed.\nstdout: {stdout}\nstderr: {stderr}");
+                let dst_fail_pool =
+                    open_compliance_core::test_support::connect_test_pool(&dst_fail_url).await;
+                let remaining_objects: i64 = sqlx::query_scalar(
+                    "SELECT count(*) FROM pg_catalog.pg_class WHERE relnamespace = 'public'::regnamespace",
+                )
+                .fetch_one(&dst_fail_pool)
+                .await
+                .unwrap();
+                dst_fail_pool.close().await;
+                assert_eq!(
+                    remaining_objects, 0,
+                    "failed pause step must roll back the entire restore so nothing commits in production mode"
+                );
 
-        let output = Command::new(env!("CARGO_BIN_EXE_open-compliance-api"))
-            .arg("instance-identity")
-            .env_clear()
-            .env("DATABASE_URL", &pre_dst_url)
-            .output()
-            .unwrap();
-        assert_eq!(
-            output.status.code(),
-            Some(0),
-            "instance-identity failed on pre-0157 restore: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        let id_json: Value = serde_json::from_slice(&output.stdout).unwrap();
-        assert_eq!(id_json["mode"], "unconfirmed");
-        assert_eq!(id_json["collectionPaused"], true);
-    })
-    .catch_unwind()
+                // Part B: Concurrent reader polling during a valid restore never observes mode='production'.
+                sqlx::query("DROP TRIGGER test_fail_pause ON public.installation_identity")
+                    .execute(&src_pool)
+                    .await
+                    .unwrap();
+                sqlx::query("DROP FUNCTION public.fail_pause_for_test()")
+                    .execute(&src_pool)
+                    .await
+                    .unwrap();
+
+                let backup_clean = temp.path().join("backup-clean");
+                let (code, stdout, stderr) = run_recovery_with_path(
+                    &[
+                        "backup",
+                        backup_clean.to_str().unwrap(),
+                        "--database-url-file",
+                        src_url_file.to_str().unwrap(),
+                    ],
+                    &path_env,
+                    &[],
+                );
+                assert_eq!(code, 0, "clean backup failed.\nstdout: {stdout}\nstderr: {stderr}");
+
+                let stop = Arc::new(AtomicBool::new(false));
+                let stop_poller = Arc::clone(&stop);
+                let poll_url = dst_poll_url.clone();
+                let poller = tokio::spawn(async move {
+                    let pool =
+                        open_compliance_core::test_support::connect_test_pool(&poll_url).await;
+                    let mut saw_production = false;
+                    let mut polls = 0_u64;
+                    while !stop_poller.load(Ordering::Relaxed) {
+                        polls += 1;
+                        if let Ok(mode) = sqlx::query_scalar::<_, String>(
+                            "SELECT mode FROM public.installation_identity WHERE id",
+                        )
+                        .fetch_one(&pool)
+                        .await
+                            && mode == "production"
+                        {
+                            saw_production = true;
+                        }
+                        tokio::time::sleep(Duration::from_millis(1)).await;
+                    }
+                    pool.close().await;
+                    (polls, saw_production)
+                });
+
+                let backup_clean_str = backup_clean.to_str().unwrap().to_owned();
+                let dst_poll_url_file_str = dst_poll_url_file.to_str().unwrap().to_owned();
+                let path_for_restore = path_env.clone();
+                let (code, stdout, stderr) = tokio::task::spawn_blocking(move || {
+                    run_recovery_with_path(
+                        &[
+                            "restore",
+                            &backup_clean_str,
+                            "--database-url-file",
+                            &dst_poll_url_file_str,
+                        ],
+                        &path_for_restore,
+                        &[],
+                    )
+                })
+                .await
+                .unwrap();
+
+                stop.store(true, Ordering::Relaxed);
+                let (polls, saw_production) = poller.await.unwrap();
+                assert_eq!(code, 0, "clean restore failed.\nstdout: {stdout}\nstderr: {stderr}");
+                assert!(polls > 0, "expected concurrent reader to poll during restore");
+                assert!(
+                    !saw_production,
+                    "concurrent reader observed installation_identity.mode='production' during restore"
+                );
+
+                let dst_poll_pool =
+                    open_compliance_core::test_support::connect_test_pool(&dst_poll_url).await;
+                let final_mode: String =
+                    sqlx::query_scalar("SELECT mode FROM public.installation_identity WHERE id")
+                        .fetch_one(&dst_poll_pool)
+                        .await
+                        .unwrap();
+                dst_poll_pool.close().await;
+                assert_eq!(final_mode, "unconfirmed");
+
+                // Part C: Pre-0157 backup (no installation_identity table) atomically stages
+                // public._open_compliance_pending_restore and reports unconfirmed paused state.
+                let pre_src_pool =
+                    open_compliance_core::test_support::connect_test_pool(&pre_src_url).await;
+                sqlx::query(
+                    "CREATE TABLE public._sqlx_migrations (
+                         version bigint PRIMARY KEY,
+                         description text NOT NULL,
+                         installed_on timestamptz NOT NULL DEFAULT now(),
+                         success boolean NOT NULL,
+                         checksum bytea NOT NULL,
+                         execution_time bigint NOT NULL
+                     )",
+                )
+                .execute(&pre_src_pool)
+                .await
+                .unwrap();
+                sqlx::query(
+                    "INSERT INTO public._sqlx_migrations (version, description, success, checksum, execution_time)
+                     VALUES (1, 'initial', true, '\\x01', 1)",
+                )
+                .execute(&pre_src_pool)
+                .await
+                .unwrap();
+                pre_src_pool.close().await;
+
+                let pre_src_file = temp.path().join("pre-src-url");
+                let pre_dst_file = temp.path().join("pre-dst-url");
+                write_file_mode(&pre_src_file, pre_src_url.as_bytes(), 0o600);
+                write_file_mode(&pre_dst_file, pre_dst_url.as_bytes(), 0o600);
+
+                let pre_backup = temp.path().join("pre-0157-backup");
+                let (code, stdout, stderr) = run_recovery_with_path(
+                    &[
+                        "backup",
+                        pre_backup.to_str().unwrap(),
+                        "--database-url-file",
+                        pre_src_file.to_str().unwrap(),
+                    ],
+                    &path_env,
+                    &[],
+                );
+                assert_eq!(code, 0, "pre-0157 backup failed.\nstdout: {stdout}\nstderr: {stderr}");
+
+                let (code, stdout, stderr) = run_recovery_with_path(
+                    &[
+                        "restore",
+                        pre_backup.to_str().unwrap(),
+                        "--database-url-file",
+                        pre_dst_file.to_str().unwrap(),
+                    ],
+                    &path_env,
+                    &[],
+                );
+                assert_eq!(code, 0, "pre-0157 restore failed.\nstdout: {stdout}\nstderr: {stderr}");
+
+                let output = Command::new(env!("CARGO_BIN_EXE_open-compliance-api"))
+                    .arg("instance-identity")
+                    .env_clear()
+                    .env("DATABASE_URL", &pre_dst_url)
+                    .output()
+                    .unwrap();
+                assert_eq!(
+                    output.status.code(),
+                    Some(0),
+                    "instance-identity failed on pre-0157 restore: {}",
+                    String::from_utf8_lossy(&output.stderr)
+                );
+                let id_json: Value = serde_json::from_slice(&output.stdout).unwrap();
+                assert_eq!(id_json["mode"], "unconfirmed");
+                assert_eq!(id_json["collectionPaused"], true);
+            })
+            .catch_unwind()
+            .await;
+
+            dbs.drop_all().await;
+            if let Err(payload) = result {
+                std::panic::resume_unwind(payload);
+            }
+        },
+    )
     .await;
-
-    dbs.drop_all().await;
-    if let Err(payload) = result {
-        std::panic::resume_unwind(payload);
-    }
 }

@@ -2,8 +2,9 @@ use open_compliance_core::scratch_database::ScratchDatabase;
 
 use super::*;
 
-async fn run_records_only_first_committed_control_writes_in_workspace_activity(url: &str) {
-    ScratchDatabase::run(url, "oc_ctrl_activity", |pool| async move {
+async fn run_records_only_first_committed_control_writes_in_workspace_activity() {
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    ScratchDatabase::run(&url, "oc_ctrl_activity", |pool| async move {
         open_compliance_migrations::MIGRATOR
             .run(&pool)
             .await
@@ -231,8 +232,7 @@ async fn run_records_only_first_committed_control_writes_in_workspace_activity(u
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn records_only_first_committed_control_writes_in_workspace_activity() {
-    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-    run_records_only_first_committed_control_writes_in_workspace_activity(&url).await;
+    run_records_only_first_committed_control_writes_in_workspace_activity().await;
 }
 
 #[tokio::test]
@@ -240,9 +240,7 @@ async fn records_only_first_committed_control_writes_in_workspace_activity() {
 async fn ddl_isolation_control_activity_does_not_block_shared_main_readers() {
     crate::test_support::ddl_isolation_tests::assert_isolated_from_shared_table_reader(
         "access_events",
-        |url| async move {
-            run_records_only_first_committed_control_writes_in_workspace_activity(&url).await;
-        },
+        run_records_only_first_committed_control_writes_in_workspace_activity,
         "SELECT count(*) FROM pg_constraint con
          JOIN pg_class c ON c.oid = con.conrelid
          WHERE c.relnamespace = 'public'::regnamespace
