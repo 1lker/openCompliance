@@ -1,7 +1,4 @@
-use axum::{
-    http::{HeaderMap, HeaderValue, header},
-    response::{IntoResponse, Response},
-};
+use axum::{http::HeaderMap, response::Response};
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 
 use super::{
@@ -103,48 +100,7 @@ pub async fn read_stored(store: &EvidenceStore, digest: &str) -> Result<Vec<u8>,
 
 /// Response headers that keep a stored document from rendering or running in the browser.
 pub fn attachment(content_type: &str, file_name: &str, bytes: Vec<u8>) -> Response {
-    let content_type = HeaderValue::from_str(content_type)
-        .unwrap_or(HeaderValue::from_static("application/octet-stream"));
-    let disposition = HeaderValue::from_str(&content_disposition(file_name))
-        .unwrap_or(HeaderValue::from_static("attachment"));
-    (
-        [
-            (header::CONTENT_TYPE, content_type),
-            (header::CONTENT_DISPOSITION, disposition),
-            (
-                header::X_CONTENT_TYPE_OPTIONS,
-                HeaderValue::from_static("nosniff"),
-            ),
-            (
-                header::CONTENT_SECURITY_POLICY,
-                HeaderValue::from_static("sandbox; default-src 'none'"),
-            ),
-        ],
-        bytes,
-    )
-        .into_response()
-}
-
-fn content_disposition(file_name: &str) -> String {
-    let fallback: String = file_name
-        .chars()
-        .map(|character| {
-            if character.is_ascii_alphanumeric() || "-_. ".contains(character) {
-                character
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    let mut encoded = String::new();
-    for byte in file_name.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) {
-            encoded.push(char::from(byte));
-        } else {
-            encoded.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    format!("attachment; filename=\"{fallback}\"; filename*=UTF-8''{encoded}")
+    open_compliance_core::attachment::response(content_type, file_name, bytes)
 }
 
 /// A document in the member's workspace. Another workspace's document is reported exactly

@@ -62,6 +62,7 @@ impl Config<'_> {
 
 pub struct Provider {
     issuer: IssuerUrl,
+    authorization_origin: String,
     client: DiscoveredClient,
     http: BoundedHttp,
     required_acr: Option<String>,
@@ -256,6 +257,11 @@ impl Provider {
         if !http.allows(metadata.authorization_endpoint().url()) {
             return Err(Error::Discovery);
         }
+        let authorization_origin = metadata
+            .authorization_endpoint()
+            .url()
+            .origin()
+            .ascii_serialization();
         let token_endpoint = metadata
             .token_endpoint()
             .filter(|endpoint| http.allows(endpoint.url()))
@@ -279,11 +285,17 @@ impl Provider {
 
         Ok(Self {
             issuer,
+            authorization_origin,
             client,
             http,
             required_acr: config.required_acr.map(str::to_owned),
             advertised_acr,
         })
+    }
+
+    /// ASCII-serialized origin (`scheme://host[:port]`) of the discovered authorization endpoint.
+    pub(crate) fn authorization_origin(&self) -> &str {
+        &self.authorization_origin
     }
 
     pub fn acr_advertisement(&self) -> AcrAdvertisement {

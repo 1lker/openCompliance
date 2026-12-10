@@ -865,7 +865,6 @@ export function idTargets(event: ActivityEvent): IdTarget[] {
       if (event.kind === oktaRosterDecisionKind) return [];
       if (event.kind === entraRosterDecisionKind) return [];
       if (checkExceptionEventLabels.has(event.kind)) return [];
-      if (riskAcceptanceEventLabels.has(event.kind)) return [];
       if (REVISION_FINGERPRINT.test(String(value))) return [];
       if (vendorReadEventLabels.has(event.kind)) {
         return [{ field, label: "Vendor", value: String(value), missingRecord: true }];
