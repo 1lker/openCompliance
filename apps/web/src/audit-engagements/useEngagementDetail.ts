@@ -100,6 +100,7 @@ export function useEngagementDetail({
 
 
   const controllerRef = useRef<AbortController | null>(null);
+  const activeRevokeRef = useRef<AbortSignal | null>(null);
   const hasDetailRef = useRef(false);
   const probedMissingKeyRef = useRef<string | undefined>(undefined);
   const onAuthFailureRef = useRef(onAuthFailure);
@@ -124,7 +125,9 @@ export function useEngagementDetail({
     setCheckEvidence(undefined);
     setReportEvidence(undefined);
     setEvidenceError("");
+    activeRevokeRef.current = null;
     setRevokeOpen(false);
+    setRevokeBusy(false);
     setRevokeError("");
   }, [access.memberId, access.role, access.workspaceId, engagementId]);
 
@@ -331,9 +334,12 @@ export function useEngagementDetail({
     setEvidenceRetry((v) => v + 1);
   }, []);
 
-  const confirmRevoke = useCallback(async () => {
+  const clearRevokeError = useCallback(() => setRevokeError(""), []);
+
+  const confirmRevoke = useCallback(async (): Promise<boolean> => {
     const signal = controllerRef.current?.signal;
-    if (!signal || signal.aborted || revokeBusy) return;
+    if (!signal || signal.aborted || activeRevokeRef.current !== null) return false;
+    activeRevokeRef.current = signal;
     setRevokeBusy(true);
     setRevokeError("");
     try {
@@ -342,8 +348,9 @@ export function useEngagementDetail({
         { workspaceId: access.workspaceId, memberId: access.memberId },
         withRequestTimeout(signal),
       );
-      if (signal.aborted) return;
+      if (signal.aborted) return false;
       setRevokeOpen(false);
+      setRevokeError("");
       setDetail((prev) => {
         if (!prev) return prev;
         const next = { ...prev, engagement: updated };
@@ -351,19 +358,24 @@ export function useEngagementDetail({
         return next;
       });
       onRevoked();
+      return true;
     } catch (failure: unknown) {
-      if (signal.aborted) return;
-      setRevokeOpen(false);
+      if (signal.aborted) return false;
       if (isAuthError(failure)) {
+        setRevokeOpen(false);
         detailCache.clear();
         onAuthFailure(failure);
-        return;
+        return false;
       }
-      setRevokeError("Could not revoke engagement access. Try again.");
+      setRevokeError("Could not revoke engagement access. Nothing was changed. Try again.");
+      return false;
     } finally {
-      if (!signal.aborted) setRevokeBusy(false);
+      if (activeRevokeRef.current === signal) {
+        activeRevokeRef.current = null;
+        setRevokeBusy(false);
+      }
     }
-  }, [access, engagementId, onAuthFailure, onRevoked, revokeBusy]);
+  }, [access, engagementId, onAuthFailure, onRevoked]);
 
   return {
     detail,
@@ -382,6 +394,7 @@ export function useEngagementDetail({
     setRevokeOpen,
     revokeBusy,
     revokeError,
+    clearRevokeError,
     refreshDetail,
     retryEvidence,
     confirmRevoke,
