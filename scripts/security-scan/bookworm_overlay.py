@@ -42,7 +42,7 @@ def build_overlay(overlay_dir, cache_dir, refresh=False, max_age_days=DEFAULT_MA
             if age_days > max_age_days:
                 print(
                     f"WARN: cached Debian index {cached} is {age_days:.1f} days old "
-                    f"(pass --refresh-debian-cache or remove {cache_dir}/*-Packages.xz before release scans)",
+                    f"(refresh via bookworm_overlay.py --refresh or pass --refresh-debian-cache before release scans)",
                     file=sys.stderr,
                 )
         with lzma.open(cached, "rt", encoding="utf-8", errors="replace") as fh:

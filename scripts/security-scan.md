@@ -30,8 +30,8 @@ Supporting bootstrap tool: `uv` `0.13.13` (creates isolated Python virtualenvs f
   - OWASP ZAP runs with `-silent` (disables `callhome` telemetry), `-dir "$TOOLS_DIR/zap-home"` (`0700` under `umask 077`), `telemetry.enabled=false`, all `start.*=false`, and a per-run random `0600` API key deleted on exit. Per-run ZAP session databases (`$TOOLS_DIR/zap-home/session`) and runtime config (`$TOOLS_DIR/zap-home/config.xml`) are deleted automatically after Area 5 finishes or on `SIGINT`/`SIGTERM`.
   - Area 6 compiles fuzz targets offline (`CARGO_NET_OFFLINE=true cargo +nightly --offline fuzz build`) from `$TOOLS_DIR/fuzz-cargo`.
 - **Why online `pnpm audit` is not run:** online `pnpm audit` transmits the repository dependency graph to the public npm registry. Web dependencies are audited offline via `osv-scanner --offline` (local npm OSV database), `trivy fs --scanners vuln --include-dev-deps --skip-db-update`, and offline inspection of `apps/web/pnpm-lock.yaml`.
-- **Docker-less Area 4 methodology:** hosts without a Docker daemon still audit container layers by scanning every digest-pinned image referenced in `Dockerfile`, `compose.yaml`, and `compose.https.yaml` via `trivy image --image-src remote`, synthesizing a Debian Bookworm rootfs overlay for the packages added by `Dockerfile` (`ca-certificates`, `openssl`, `libssl3`) from public Debian `Packages.xz` indexes for `trivy rootfs`, and pairing those results with Area 1's application lockfile scans (`Cargo.lock` and `apps/web/pnpm-lock.yaml`). Runtime filesystem permissions produced only during `docker build` are therefore verified statically from `Dockerfile` rather than from a locally built image tarball.
-- **Filesystem isolation:** `XDG_*`, `CARGO_HOME`, `TRIVY_CACHE_DIR`, `OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY`, `SEMGREP_SETTINGS_FILE`, `UV_CACHE_DIR`, `COREPACK_HOME`, `-Djava.util.prefs.userRoot`, and Area 6's `fuzz-rustup`/`fuzz-cargo` all point inside `$TOOLS_DIR`. Large temporary build directories (`target-clippy.*`, `fuzz-run/target`) are removed automatically on exit, `SIGINT`, or `SIGTERM`.
+- **Docker-less Area 4 methodology:** hosts without a Docker daemon still audit container layers by scanning every digest-pinned image referenced in `Dockerfile`, `compose.yaml`, and `compose.https.yaml` via `trivy image --image-src remote`, synthesizing a Debian Bookworm rootfs overlay for the packages added by `Dockerfile` (`ca-certificates`, `openssl`, `libssl3`) from cached Debian `Packages.xz` indexes (populated during the pre-release refresh) for `trivy rootfs`, and pairing those results with Area 1's application lockfile scans (`Cargo.lock` and `apps/web/pnpm-lock.yaml`). Runtime filesystem permissions produced only during `docker build` are therefore verified statically from `Dockerfile` rather than from a locally built image tarball.
+- **Filesystem isolation:** `XDG_*`, `CARGO_HOME`, `TRIVY_CACHE_DIR`, `OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY`, `SEMGREP_SETTINGS_FILE`, `UV_CACHE_DIR`, `COREPACK_HOME`, `-Djava.util.prefs.userRoot`, and Area 6's `fuzz-rustup`/`fuzz-cargo` all point inside `$TOOLS_DIR`. Large temporary build directories (`target-clippy.*`, `fuzz-work.*`) are removed automatically on exit, `SIGINT`, or `SIGTERM`.
 
 ## User-Level Tools Directory Layout
 
@@ -54,7 +54,7 @@ $TOOLS_DIR/
 
 ## From-Scratch Setup on a Clean Linux Host
 
-Run these steps once from the repository root on a clean Linux `x86_64` host. Host prerequisites: `curl`, `git`, `tar`, `xz`, `python3` (>= 3.10), `node` (>= 22), `pnpm` (or Corepack), `cargo`, `rustc`, `rustup`, and (only if running the optional Area 5 cross-workspace check or a local PostgreSQL preview) `psql` / PostgreSQL.
+Run these steps once from the repository root on a clean Linux `x86_64` host. Host prerequisites: a C and C++ build toolchain (`cc`/`c++`, e.g. `build-essential` or equivalent, required to build `cargo-audit`, `cargo-fuzz`, and `libfuzzer-sys`), `curl`, `git`, `tar`, `xz`, `sha256sum`, `python3` (>= 3.10), `node` (>= 22), `pnpm` (or Corepack), `cargo`, `rustc`, `rustup`, and (only if running the optional Area 5 cross-workspace check or a local PostgreSQL preview) `psql` / PostgreSQL.
 
 ### 1. Create the isolated tools directory and bootstrap environment
 
@@ -108,6 +108,7 @@ DL="$TOOLS_DIR/cache/downloads"
 # uv 0.13.13
 curl -fsSL -o "$DL/uv.tar.gz" \
   "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-unknown-linux-gnu.tar.gz"
+printf '%s  %s\n' "f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9" "$DL/uv.tar.gz" | sha256sum -c -
 tar -xzf "$DL/uv.tar.gz" -C "$DL"
 install -m 0755 "$DL/uv-x86_64-unknown-linux-gnu/uv" "$TOOLS_DIR/bin/uv"
 install -m 0755 "$DL/uv-x86_64-unknown-linux-gnu/uvx" "$TOOLS_DIR/bin/uvx"
@@ -118,17 +119,20 @@ cargo install --locked --root "$TOOLS_DIR" --version 0.23.0 cargo-audit
 # cargo-deny 0.22.3
 curl -fsSL -o "$DL/cargo-deny.tar.gz" \
   "https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-x86_64-unknown-linux-musl.tar.gz"
+printf '%s  %s\n' "f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c" "$DL/cargo-deny.tar.gz" | sha256sum -c -
 tar -xzf "$DL/cargo-deny.tar.gz" -C "$DL"
 install -m 0755 "$DL/cargo-deny-0.22.3-x86_64-unknown-linux-musl/cargo-deny" "$TOOLS_DIR/bin/cargo-deny"
 
 # osv-scanner 2.7.1
-curl -fsSL -o "$TOOLS_DIR/bin/osv-scanner" \
+curl -fsSL -o "$DL/osv-scanner" \
   "https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64"
-chmod 0755 "$TOOLS_DIR/bin/osv-scanner"
+printf '%s  %s\n' "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8" "$DL/osv-scanner" | sha256sum -c -
+install -m 0755 "$DL/osv-scanner" "$TOOLS_DIR/bin/osv-scanner"
 
 # trivy 0.77.0
 curl -fsSL -o "$DL/trivy.tar.gz" \
   "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz"
+printf '%s  %s\n' "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6" "$DL/trivy.tar.gz" | sha256sum -c -
 mkdir -p "$DL/trivy-unpack"
 tar -xzf "$DL/trivy.tar.gz" -C "$DL/trivy-unpack"
 install -m 0755 "$DL/trivy-unpack/trivy" "$TOOLS_DIR/bin/trivy"
@@ -136,6 +140,7 @@ install -m 0755 "$DL/trivy-unpack/trivy" "$TOOLS_DIR/bin/trivy"
 # gitleaks 8.30.1
 curl -fsSL -o "$DL/gitleaks.tar.gz" \
   "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz"
+printf '%s  %s\n' "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb" "$DL/gitleaks.tar.gz" | sha256sum -c -
 mkdir -p "$DL/gitleaks-unpack"
 tar -xzf "$DL/gitleaks.tar.gz" -C "$DL/gitleaks-unpack"
 install -m 0755 "$DL/gitleaks-unpack/gitleaks" "$TOOLS_DIR/bin/gitleaks"
@@ -143,18 +148,21 @@ install -m 0755 "$DL/gitleaks-unpack/gitleaks" "$TOOLS_DIR/bin/gitleaks"
 # trufflehog 3.100.1
 curl -fsSL -o "$DL/trufflehog.tar.gz" \
   "https://github.com/trufflesecurity/trufflehog/releases/download/v3.100.1/trufflehog_3.100.1_linux_amd64.tar.gz"
+printf '%s  %s\n' "b2460688116f29ce33f1afe16d14fef3fa3db928e74ba55a6c9fed392c60ad69" "$DL/trufflehog.tar.gz" | sha256sum -c -
 mkdir -p "$DL/trufflehog-unpack"
 tar -xzf "$DL/trufflehog.tar.gz" -C "$DL/trufflehog-unpack"
 install -m 0755 "$DL/trufflehog-unpack/trufflehog" "$TOOLS_DIR/bin/trufflehog"
 
 # hadolint 2.16.1
-curl -fsSL -o "$TOOLS_DIR/bin/hadolint" \
+curl -fsSL -o "$DL/hadolint" \
   "https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-linux-x86_64"
-chmod 0755 "$TOOLS_DIR/bin/hadolint"
+printf '%s  %s\n' "a61d39d96e6567f80066a978f37374116392ebae7024f1e09130eb1c96402244" "$DL/hadolint" | sha256sum -c -
+install -m 0755 "$DL/hadolint" "$TOOLS_DIR/bin/hadolint"
 
 # shellcheck 0.12.0
 curl -fsSL -o "$DL/shellcheck.tar.xz" \
   "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.xz"
+printf '%s  %s\n' "28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754" "$DL/shellcheck.tar.xz" | sha256sum -c -
 tar -xJf "$DL/shellcheck.tar.xz" -C "$DL"
 install -m 0755 "$DL/shellcheck-v0.12.0/shellcheck" "$TOOLS_DIR/bin/shellcheck"
 ```
@@ -184,6 +192,7 @@ tar -xzf "$DL/jre21.tar.gz" --strip-components=1 -C "$TOOLS_DIR/jre"
 # OWASP ZAP 2.17.1 Cross-Platform (bundles plugin/openapi-beta-58.zap, replacer, spider, pscanrules)
 curl -fsSL -o "$DL/zap.zip" \
   "https://github.com/zaproxy/zaproxy/releases/download/v2.17.1/ZAP_2.17.1_Crossplatform.zip"
+printf '%s  %s\n' "128968bed4afebc7bc4d6170d34d31927f69e2b52913b164450c8567eef7100e" "$DL/zap.zip" | sha256sum -c -
 rm -rf "$DL/zap-unpack" "$TOOLS_DIR/zap"
 mkdir -p "$DL/zap-unpack"
 python3 -m zipfile -e "$DL/zap.zip" "$DL/zap-unpack"
@@ -195,6 +204,19 @@ mv "$DL/zap-unpack/ZAP_2.17.1" "$TOOLS_DIR/zap"
 #     -jar "$TOOLS_DIR/zap/zap-2.17.1.jar" -cmd -dir "$TOOLS_DIR/zap-home" -addoninstall openapi)
 ls -1 "$TOOLS_DIR/zap/plugin"/openapi-*.zap
 ```
+
+Pinned SHA-256 digest sources for Sections 2 and 4:
+
+- `uv 0.13.13`: `uv-x86_64-unknown-linux-gnu.tar.gz.sha256` published in `astral-sh/uv` release `0.13.13` (matches GitHub asset digest).
+- `cargo-deny 0.22.3`: `cargo-deny-0.22.3-x86_64-unknown-linux-musl.tar.gz.sha256` published in `EmbarkStudios/cargo-deny` release `0.22.3` (matches GitHub asset digest).
+- `osv-scanner 2.7.1`: `osv-scanner_SHA256SUMS` published in `google/osv-scanner` release `v2.7.1` (matches GitHub asset digest).
+- `trivy 0.77.0`: `trivy_0.77.0_checksums.txt` published in `aquasecurity/trivy` release `v0.77.0` (matches GitHub asset digest).
+- `gitleaks 8.30.1`: `gitleaks_8.30.1_checksums.txt` published in `gitleaks/gitleaks` release `v8.30.1` (matches GitHub asset digest).
+- `trufflehog 3.100.1`: `trufflehog_3.100.1_checksums.txt` published in `trufflesecurity/trufflehog` release `v3.100.1` (matches GitHub asset digest).
+- `hadolint 2.16.1`: `checksums.sha256` published in `hadolint/hadolint` release `v2.16.1` (matches GitHub asset digest).
+- `shellcheck 0.12.0`: GitHub release asset `digest` on `koalaman/shellcheck` release `v0.12.0` (`shellcheck-v0.12.0.linux.x86_64.tar.xz`).
+- `Adoptium Temurin JRE 21.0.13.1+2`: `OpenJDK21U-jre_x64_linux_hotspot_21.0.13.1_2.tar.gz.sha256.txt` published in `adoptium/temurin21-binaries` release `jdk-21.0.13.1+2` (matches GitHub asset digest).
+- `OWASP ZAP 2.17.1`: GitHub release asset `digest` on `zaproxy/zaproxy` release `v2.17.1` (`ZAP_2.17.1_Crossplatform.zip`).
 
 ### 5. Install isolated Area 6 fuzz toolchain and pre-populate offline fuzz crates
 
@@ -239,7 +261,7 @@ scripts/security-scan.sh --check-tools
 
 ## Fetching and Refreshing Offline Databases Before a Release
 
-Run this block before every release scan (with network access enabled for the refresh step only; the scan itself runs offline):
+Run this block before every release scan with network access enabled for the refresh step. The scan itself runs offline except for the Docker-less Area 4 path (`trivy image --image-src remote`), which still reads public OCI registries during the scan:
 
 ```bash
 export TOOLS_DIR="${SECURITY_SCAN_TOOLS_DIR:-$HOME/work/security-scan}"
@@ -280,8 +302,11 @@ else
 fi
 
 # 6. Refresh Debian Bookworm runtime package indexes (for Area 4 ca-certificates/openssl/libssl3 overlay)
-rm -f "$TOOLS_DIR/cache/debian-bookworm/"*-Packages.xz
-# Area 4 also accepts --refresh-debian-cache to force a fresh download during a run.
+(
+  tmp_overlay="$(mktemp -d)"
+  trap 'rm -rf "$tmp_overlay"' EXIT
+  python3 scripts/security-scan/bookworm_overlay.py "$tmp_overlay" "$TOOLS_DIR/cache/debian-bookworm" --refresh
+)
 
 # 7. Refresh bare git mirror of all branches (for Area 3 full-history secrets scan)
 REPO_URL="$(git remote get-url origin)"
@@ -296,15 +321,24 @@ rm -rf "$TOOLS_DIR/web-check" && mkdir -p "$TOOLS_DIR/web-check"
 tar -C apps/web --exclude='./node_modules' -cf - . | tar -C "$TOOLS_DIR/web-check" -xf -
 pnpm --dir "$TOOLS_DIR/web-check" install --frozen-lockfile --ignore-scripts --store-dir "$TOOLS_DIR/cache/pnpm-store"
 
-# 9. Refresh Area 6 offline fuzz crate cache whenever Cargo.lock changes
-if [[ -f "$TOOLS_DIR/fuzz-run/Cargo.toml" ]]; then
-  (
-    cd "$TOOLS_DIR/fuzz-run"
-    RUSTUP_HOME="$TOOLS_DIR/fuzz-rustup" \
-    CARGO_HOME="$TOOLS_DIR/fuzz-cargo" \
-      cargo +nightly fetch
-  )
-fi
+# 9. Refresh Area 6 fuzz harness and offline crate cache against the current checkout
+mkdir -p "$TOOLS_DIR/fuzz-run/fuzz_targets"
+python3 - scripts/security-scan/fuzz/Cargo.toml.in "$TOOLS_DIR/fuzz-run/Cargo.toml" "$(pwd)" <<'PY'
+import sys
+tmpl, out, src = sys.argv[1:4]
+with open(tmpl, "r", encoding="utf-8") as fh:
+    content = fh.read()
+with open(out, "w", encoding="utf-8") as fh:
+    fh.write(content.replace("@SRC_DIR@", src.replace("\\", "\\\\").replace('"', '\\"')))
+PY
+rm -f "$TOOLS_DIR/fuzz-run/fuzz_targets/"*.rs "$TOOLS_DIR/fuzz-run/Cargo.lock"
+cp scripts/security-scan/fuzz/fuzz_targets/*.rs "$TOOLS_DIR/fuzz-run/fuzz_targets/"
+(
+  cd "$TOOLS_DIR/fuzz-run"
+  RUSTUP_HOME="$TOOLS_DIR/fuzz-rustup" \
+  CARGO_HOME="$TOOLS_DIR/fuzz-cargo" \
+    cargo +nightly fetch
+)
 
 # 10. Verify every tool, populated offline cache, and baseline config
 scripts/security-scan.sh --check-tools
@@ -385,7 +419,6 @@ Run static, dependency, secret, container/IaC, and fuzz scans against a clean co
 scripts/security-scan.sh \
   --all \
   --commit HEAD \
-  --refresh-debian-cache \
   --mirror-repo "$HOME/work/security-scan/mirror.git" \
   --out-dir "$HOME/work/security-scan/reports/release-$(date -u +%Y%m%d)"
 ```
@@ -408,7 +441,7 @@ Run the self-tests for the Python scan helpers (stdlib only, no extra packages):
 python3 -m unittest discover -s scripts/security-scan -v
 ```
 
-Note on Area 6 scope: `--area 6` builds an isolated scratch harness under `$TOOLS_DIR/fuzz-run` from `scripts/security-scan/fuzz/` targeting the public parser entrypoints (`prowler_imports::parser::parse_stream`, `evidence_documents::{verify_import_file, attachment}`, `evidence_retention::redactions::redact_csv_terms_bounded`, `change_records::csv_import::parse_*`, and `platform_migration::{parse_ciso_backup_archive, parse_drata_snapshot, convert_policy_html}`) without modifying the repository tree. Internal `pub(crate)` parsers (`vulnerabilities::import::parse_csv`, `change_records::csv_import::analyze_csv`, and `framework_packs::format::{parse_json, parse_csv}`) can also be fuzzed via a scratch copy or once exposed through public fuzz wrappers.
+Note on Area 6 scope: `--area 6` builds an isolated per-run scratch harness under `$TOOLS_DIR/fuzz-work.*` (reusing `$TOOLS_DIR/fuzz-run/corpus` and `Cargo.lock` without modifying `$TOOLS_DIR/fuzz-run/Cargo.toml`) from `scripts/security-scan/fuzz/` targeting the public parser entrypoints (`prowler_imports::parser::parse_stream`, `evidence_documents::{verify_import_file, attachment}`, `evidence_retention::redactions::redact_csv_terms_bounded`, `change_records::csv_import::parse_*`, and `platform_migration::{parse_ciso_backup_archive, parse_drata_snapshot, convert_policy_html}`) without modifying the repository tree. Internal `pub(crate)` parsers (`vulnerabilities::import::parse_csv`, `change_records::csv_import::analyze_csv`, and `framework_packs::format::{parse_json, parse_csv}`) can also be fuzzed via a scratch copy or once exposed through public fuzz wrappers.
 
 ## Reading the Output Reports
 
