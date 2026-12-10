@@ -39,9 +39,9 @@ use super::{
         PlannedEvidenceDocument, PlannedEvidenceVersion, PlannedPin, PlannedPolicy,
         PlannedPolicyControlLink, PlannedRequirementMapping, WorkspaceSnapshot, clamp_source_id,
         convert_and_plan_policy, file_extension, format_bytes, format_count, format_human_date,
-        format_oversized_detail, match_custom_pack,
-        match_shipped_framework, normalize_policy_title, normalize_token, parse_date_utc, plural,
-        push_finding, resolve_code_in_pack,
+        format_oversized_detail, match_custom_pack, match_shipped_framework,
+        normalize_policy_title, normalize_token, parse_date_utc, plural, push_finding,
+        resolve_code_in_pack,
     },
     types::{
         MigrationCounts, MigrationFindingCategory, MigrationFindingItem,

@@ -1642,7 +1642,10 @@ async fn framework_pack_imports_validate_long_chain_and_enforce_body_limit() {
         "content": "x".repeat(crate::limits::BODY_LIMIT_2M + 1024),
     });
     assert!(oversized.to_string().len() > crate::limits::BODY_LIMIT_2M);
-    for path in [format!("{PACKS}/imports/preview"), format!("{PACKS}/imports")] {
+    for path in [
+        format!("{PACKS}/imports/preview"),
+        format!("{PACKS}/imports"),
+    ] {
         assert_eq!(
             call(&app, &path, Some(&operator), Some(oversized.clone())).await,
             (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"})),

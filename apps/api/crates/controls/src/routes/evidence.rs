@@ -293,10 +293,7 @@ mod tests {
     #[test]
     fn framework_pack_import_routes_declare_explicit_2m_body_limit() {
         let source = include_str!("evidence.rs");
-        let routes_section = source
-            .split("#[cfg(test)]")
-            .next()
-            .expect("routes section");
+        let routes_section = source.split("#[cfg(test)]").next().expect("routes section");
         for path in [
             "\"/framework-packs/imports/preview\"",
             "\"/framework-packs/imports\"",

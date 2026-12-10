@@ -1680,7 +1680,10 @@ mod tests {
         let cyclic_8k = chained_entries(8_000, true);
         let mut cyclic_problems = Vec::new();
         let cyclic_steps = detect_parent_cycles(&cyclic_8k, None, &mut cyclic_problems);
-        assert!(cyclic_steps <= cyclic_8k.len(), "cyclic_steps={cyclic_steps}");
+        assert!(
+            cyclic_steps <= cyclic_8k.len(),
+            "cyclic_steps={cyclic_steps}"
+        );
         assert_eq!(cyclic_problems.len(), 8_000);
         assert_eq!(cyclic_problems[0].line, Some(1));
         assert_eq!(cyclic_problems[0].identifier.as_deref(), Some("R0"));
@@ -1689,7 +1692,9 @@ mod tests {
 
         // Exact parity with the reference per-node walk on tricky graphs: self-loops,
         // lollipops feeding into downstream cycles, missing parents, and shadowed duplicates.
-        let cases: &[(&str, &[(&str, Option<&str>)])] = &[
+        type GraphRow<'a> = (&'a str, Option<&'a str>);
+        type GraphCase<'a> = (&'a str, &'a [GraphRow<'a>]);
+        let cases: &[GraphCase<'_>] = &[
             ("self_loop", &[("A", Some("A"))]),
             ("two_cycle", &[("A", Some("B")), ("B", Some("A"))]),
             (

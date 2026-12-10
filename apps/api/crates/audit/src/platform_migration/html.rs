@@ -379,7 +379,10 @@ mod tests {
 
         for (label, input) in [
             ("repeated_lt", "<".repeat(10_000)),
-            ("repeated_non_tag_lt_with_gt", format!("{}>", "<!".repeat(10_000))),
+            (
+                "repeated_non_tag_lt_with_gt",
+                format!("{}>", "<!".repeat(10_000)),
+            ),
             ("repeated_amp", "&".repeat(10_000)),
             (
                 "repeated_decoy_closing_script",

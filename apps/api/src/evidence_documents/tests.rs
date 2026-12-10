@@ -974,7 +974,11 @@ async fn comment_then_script_upload_is_refused_as_plain_text_and_csv() {
             file_name,
         );
         let (status, body) = upload(&app, &path, &operator, content_type, bytes.clone()).await;
-        assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE, "{request}: {body}");
+        assert_eq!(
+            status,
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "{request}: {body}"
+        );
         assert_eq!(body["error"], "document_type_not_allowed", "{request}");
         assert!(
             verify_import_file(&settings::DocumentLimits::default(), file_name, bytes).is_err(),
