@@ -6,7 +6,7 @@ import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
@@ -113,6 +113,7 @@ export default function ControlDefinitionForm({
   onLoadLatest,
   onSaved,
   onCancel,
+  returnFocusFallbackRef,
 }: {
   access: WorkspaceAccess;
   initial?: Control;
@@ -121,6 +122,7 @@ export default function ControlDefinitionForm({
   onLoadLatest?: (signal: AbortSignal) => Promise<void>;
   onSaved: (result: ControlWriteResult) => void;
   onCancel: () => void;
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
 }) {
   const [title, setTitle] = useState(initial?.title ?? "");
   const [objective, setObjective] = useState(initial?.objective ?? "");
@@ -272,7 +274,8 @@ export default function ControlDefinitionForm({
   const heading = initial ? "Edit control definition" : "New control definition";
   const subtitle = initial ? `Saves revision ${initial.revision + 1} of ${initial.title}` : undefined;
   return (
-    <FormDrawer title={heading} subtitle={subtitle} size="wide" formRef={formRef} onClose={onCancel}
+    <FormDrawer title={heading} subtitle={subtitle} size="wide" formRef={formRef}
+      returnFocusFallbackRef={returnFocusFallbackRef} onClose={onCancel}
       onSubmit={() => void (conflict ? loadLatest() : submit())}
       submitLabel={conflict ? "Load latest revision" : initial ? "Save revision" : "Save control"} isSubmitting={busy} isDirty={isDirty}
       error={error && !problem ? error : undefined} onFormChange={() => setError("")}>
@@ -331,7 +334,7 @@ export default function ControlDefinitionForm({
       />
       <Selector
         label="Evidence type"
-        description="How this control is evidenced. Changing it records a new revision."
+        description={initial ? "Changing it records a new revision." : undefined}
         value={cadence ?? NOT_SET}
         onChange={(value) => chooseType(isEvidenceType(value) ? value : null)}
         options={EVIDENCE_TYPE_OPTIONS}

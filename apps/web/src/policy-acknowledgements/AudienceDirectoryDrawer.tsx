@@ -35,7 +35,7 @@ import {
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
-import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { INACTIVE_PERSON_LABEL, Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -181,6 +181,10 @@ export default function AudienceDirectoryDrawer({
   const recordExclusionBtnRef = useRef<HTMLButtonElement | null>(null);
   const groupAddBtnsRef = useRef(new Map<string, HTMLElement>());
   const personMenuBtnsRef = useRef(new Map<string, HTMLElement>());
+  const isOpenRef = useRef(isOpen);
+  isOpenRef.current = isOpen;
+  const dialogRef = useRef(dialog);
+  dialogRef.current = dialog;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const onScopeErrorRef = useRef(onScopeError);
@@ -409,22 +413,16 @@ export default function AudienceDirectoryDrawer({
     if (!hadDialog || dialog !== null || !isOpen) return;
     const target = subOpenerRef.current;
     subOpenerRef.current = null;
-    const frame = window.requestAnimationFrame(() => {
-      if (target && target.isConnected) {
-        target.focus();
-        return;
-      }
-      const fallback =
-        tab === "groups"
-          ? newGroupBtnRef.current
-          : tab === "people"
-            ? addPersonBtnRef.current
-            : recordExclusionBtnRef.current;
-      if (fallback && fallback.isConnected) {
-        fallback.focus();
-      }
+    const tabFallbackBtn =
+      tab === "groups"
+        ? newGroupBtnRef
+        : tab === "people"
+          ? addPersonBtnRef
+          : recordExclusionBtnRef;
+    return focusAfterClosingModals(() => {
+      if (!isOpenRef.current || dialogRef.current !== null) return null;
+      return target?.isConnected ? target : tabFallbackBtn.current;
     });
-    return () => window.cancelAnimationFrame(frame);
   }, [dialog, isOpen, tab]);
 
   function goToGroupsPage(target: number) {

@@ -1,13 +1,13 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useActionToast } from "../ui/feedback";
 import { formatDateTime } from "../ui/format";
 import { ContentStack, DividerRows, InlineRow, Region, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
-import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText, type Lifecycle } from "../ui/status/LifecycleText";
@@ -119,11 +119,25 @@ export function FollowUpDraft({
   const [reviewing, setReviewing] = useState(false);
   const [generationFailed, setGenerationFailed] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
+  const draftButton = useRef<HTMLButtonElement>(null);
+  const wasReviewing = useRef(false);
   const toast = useActionToast();
 
   const state = load.kind === "ready" ? load.state : load.kind === "failed" ? load.last : undefined;
   const draft = state?.draft ?? null;
   const canDraft = state?.drafting === "available" && (!draft || draft.status !== "pending");
+  const activeDraft = draft && draft.status === "pending" && reviewing ? draft : null;
+  const drawerOpen = activeDraft !== null;
+
+  useLayoutEffect(() => {
+    const hadDrawer = wasReviewing.current;
+    wasReviewing.current = drawerOpen;
+    if (hadDrawer && !drawerOpen) {
+      return focusAfterClosingModals(
+        () => opener.current ?? draftButton.current ?? document.getElementById("follow-up-heading"),
+      );
+    }
+  }, [drawerOpen]);
 
   async function startDraft() {
     setGenerationFailed(false);
@@ -135,12 +149,11 @@ export function FollowUpDraft({
     if (await decide(decision, text)) {
       setReviewing(false);
       toast.done(DONE[decision]);
-      opener.current?.focus();
     }
   }
 
   const action = canDraft ? (
-    <Button label="Draft a follow-up request" variant="secondary" isLoading={busy === "generate"}
+    <Button ref={draftButton} label="Draft a follow-up request" variant="secondary" isLoading={busy === "generate"}
       isDisabled={busy !== null} onClick={() => void startDraft()} />
   ) : draft?.status === "pending" ? (
     <Button ref={opener} label="Review draft" variant="secondary"
@@ -152,6 +165,7 @@ export function FollowUpDraft({
       title="Follow-up request"
       level={3}
       headingId="follow-up-heading"
+      isFocusTarget
       aria-busy={load.kind === "loading"}
       actions={action}
     >
@@ -188,15 +202,15 @@ export function FollowUpDraft({
 
       {state && state.earlier.length > 0 && <EarlierDrafts drafts={state.earlier} />}
 
-      <OverlayPresence value={draft && draft.status === "pending" && reviewing ? draft : null}>
-        {(activeDraft) => (
+      <OverlayPresence value={activeDraft}>
+        {(currentDraft) => (
           <ReviewDraftDrawer
-            draft={activeDraft}
+            draft={currentDraft}
             isOpen
             busy={busy}
             failure={reviewing ? failure : null}
             onDecide={(decision, text) => void onDecide(decision, text)}
-            onClose={() => { setReviewing(false); opener.current?.focus(); }}
+            onClose={() => setReviewing(false)}
           />
         )}
       </OverlayPresence>

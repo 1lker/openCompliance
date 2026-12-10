@@ -356,7 +356,7 @@ export function ApproveDrawer({ access, vendor, today, onClose, onSaved, onAcces
   const missing = !approvedOn ? "Choose the approval date."
     : needsReason && !reason.trim() ? "Record why there is no data processing agreement." : null;
   return (
-    <Shell task="approve" subtitle={vendor.name} busy={write.busy} error={write.error} missing={missing}
+    <Shell task="approve" subtitle={vendor.name} size="wide" busy={write.busy} error={write.error} missing={missing}
       isDirty={approvedOn !== today || conditions !== "" || reason !== ""} onClose={onClose}
       onSubmit={() => {
         if (missing) return;
@@ -656,7 +656,7 @@ export function OffboardDrawer({ access, vendor, today, onClose, onSaved, onAcce
   const missing = !endedOn ? "Choose the end date." : !confirmation.trim() ? "Describe how the return or deletion was confirmed." : null;
   return (
     <>
-      <Shell task="offboard" subtitle={vendor.name} busy={write.busy} error={write.error} missing={missing}
+      <Shell task="offboard" subtitle={vendor.name} size="wide" busy={write.busy} error={write.error} missing={missing}
         isDirty={endedOn !== today || disposition !== OPENING_DISPOSITION || confirmation !== ""} onClose={onClose}
         onSubmit={() => { if (!missing) setConfirming(true); }}>
         <DateField label="Relationship ended on" value={dateValue(endedOn)} onChange={(value) => setEndedOn(value ?? null)} isDisabled={write.busy} />

@@ -13,7 +13,7 @@ import { MemberPerson } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { Actions, ContentStack, Facts, InlineFacts, InlineRow, Region, Rows, TightStack } from "../ui/layout";
-import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { ExceptionStateText, expiryLabel } from "../ui/status/ExceptionStateText";
@@ -262,11 +262,14 @@ export default function ExceptionGovernance({
   });
 
   useLayoutEffect(() => {
-    if (opened.current && !showingForm) {
-      const trigger = lastOpener.current === "menu" ? menuOpener.current : opener.current;
-      (conflictAction.current ?? trigger ?? opener.current ?? document.getElementById(headingId))?.focus();
-    }
+    const wasOpen = opened.current;
     opened.current = Boolean(showingForm);
+    if (wasOpen && !showingForm) {
+      const trigger = lastOpener.current === "menu" ? menuOpener : opener;
+      return focusAfterClosingModals(
+        () => conflictAction.current ?? trigger.current ?? opener.current ?? document.getElementById(headingId),
+      );
+    }
   }, [headingId, showingForm]);
 
   return (

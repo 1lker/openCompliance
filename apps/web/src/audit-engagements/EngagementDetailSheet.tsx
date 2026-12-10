@@ -248,11 +248,22 @@ export function EngagementDetailSheet({
   const policyInspectOpenerRef = useRef<HTMLElement | null>(null);
   const pendingInspectFocusRestoreRef = useRef(false);
   const inspectFocusCleanupRef = useRef<(() => void) | null>(null);
+  const drawerFocusCleanupRef = useRef<(() => void) | null>(null);
+  const addingEvidenceRef = useRef(addingEvidence);
+  addingEvidenceRef.current = addingEvidence;
+  const invitingRef = useRef(inviting);
+  invitingRef.current = inviting;
   const policyPeekActiveRef = useRef(false);
   policyPeekActiveRef.current = Boolean(inspectedPolicy || inspectedPolicyRosterId || policyFeedback);
+  const scheduleDrawerFocus = useCallback((getTarget: () => HTMLElement | null | undefined) => {
+    drawerFocusCleanupRef.current?.();
+    drawerFocusCleanupRef.current = focusAfterClosingModals(getTarget);
+  }, []);
   useEffect(() => () => {
     inspectFocusCleanupRef.current?.();
     inspectFocusCleanupRef.current = null;
+    drawerFocusCleanupRef.current?.();
+    drawerFocusCleanupRef.current = null;
   }, []);
   useEffect(() => {
     const onClickCapture = (event: MouseEvent) => {
@@ -265,6 +276,8 @@ export function EngagementDetailSheet({
   useEffect(() => {
     inspectFocusCleanupRef.current?.();
     inspectFocusCleanupRef.current = null;
+    drawerFocusCleanupRef.current?.();
+    drawerFocusCleanupRef.current = null;
     pendingInspectFocusRestoreRef.current = false;
     policyInspectOpenerRef.current = null;
     setInspectedPolicy(null);
@@ -287,6 +300,8 @@ export function EngagementDetailSheet({
     if (exporting) clearToasts();
   }, [exporting]);
   const [issuedCode, setIssuedCode] = useState<{ name: string; memberId: string; code: OneTimeCode }>();
+  const issuedCodeRef = useRef(issuedCode);
+  issuedCodeRef.current = issuedCode;
   const inviteButton = useRef<HTMLButtonElement>(null);
   const handleTeamChanged = useCallback(() => {
     refreshDetail();
@@ -308,6 +323,8 @@ export function EngagementDetailSheet({
     return active instanceof HTMLElement && active !== document.body ? active : null;
   }
   function clearPageDrawers() {
+    drawerFocusCleanupRef.current?.();
+    drawerFocusCleanupRef.current = null;
     pendingInspectFocusRestoreRef.current = false;
     policyInspectOpenerRef.current = null;
     setInspectedPolicy(null);
@@ -662,7 +679,7 @@ export function EngagementDetailSheet({
     if (await team.command(name, body)) {
       setDialog(undefined);
       if (done) toast.done(done);
-      window.requestAnimationFrame(() => headingRef.current?.focus());
+      scheduleDrawerFocus(() => headingRef.current);
     }
   }
   const manualSelections = canReadPinned ? detail.manualEvidenceSelections ?? [] : [];
@@ -955,7 +972,7 @@ export function EngagementDetailSheet({
             setAddingEvidence(false);
             refreshDetail();
             toast.done(added ? "Evidence added to the engagement" : "The engagement already held this evidence");
-            window.requestAnimationFrame(() => addEvidenceButton.current?.focus());
+            scheduleDrawerFocus(() => (addingEvidenceRef.current ? null : addEvidenceButton.current));
           }}
           onPartialCommit={refreshDetail}
           onEngagementMissing={() => {
@@ -964,7 +981,7 @@ export function EngagementDetailSheet({
           }}
           onClose={() => {
             setAddingEvidence(false);
-            window.requestAnimationFrame(() => addEvidenceButton.current?.focus());
+            scheduleDrawerFocus(() => (addingEvidenceRef.current ? null : addEvidenceButton.current));
           }}
           onAuthFailure={onAuthFailure}
         />
@@ -979,7 +996,7 @@ export function EngagementDetailSheet({
           error={team.error}
           onClose={() => {
             setInviting(false);
-            window.requestAnimationFrame(() => inviteButton.current?.focus());
+            scheduleDrawerFocus(() => (invitingRef.current || issuedCodeRef.current ? null : inviteButton.current));
           }}
           onSubmit={(input, name) => {
             void team.invite(input).then((invited) => {
@@ -991,6 +1008,7 @@ export function EngagementDetailSheet({
                 toast.done(invited.reviewer.signedIn
                   ? `${name} is on the audit team.`
                   : `${name} is invited. The invitation completes at their first sign-in.`);
+                scheduleDrawerFocus(() => (invitingRef.current || issuedCodeRef.current ? null : inviteButton.current));
               }
             });
           }}
@@ -1119,7 +1137,7 @@ export function EngagementDetailSheet({
             code={activeCode.code}
             onClose={() => {
               setIssuedCode(undefined);
-              window.requestAnimationFrame(() => inviteButton.current?.focus());
+              scheduleDrawerFocus(() => (issuedCodeRef.current || invitingRef.current ? null : inviteButton.current));
             }}
           />
         )}

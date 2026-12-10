@@ -150,7 +150,6 @@ export function ConnectDrawer({
       isOpen={isOpen}
       title={title}
       subtitle={authSummary}
-      size="wide"
       submitLabel={submitLabel}
       isSubmitting={busy}
       isDirty={isDirty}

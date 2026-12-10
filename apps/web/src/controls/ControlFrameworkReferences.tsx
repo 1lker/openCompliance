@@ -11,7 +11,7 @@ import { packHref } from "../framework-packs/pack-display";
 import { DateText } from "../ui/DateText";
 import { Actions, InlineRow, Region, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
-import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import { citationsWithoutRequirement } from "./controlFrameworkRows";
@@ -96,10 +96,17 @@ export default function ControlFrameworkReferences({
   const nextBefore = vm.page?.nextBefore ?? null;
   const canAdd = !needsReload && Boolean(vm.page) && meets(access, MANAGE_CONTROL_REQUIRES);
 
+  const formVisible = !needsReload && vm.formOpen;
+  const needsReloadRef = useRef(needsReload);
+  needsReloadRef.current = needsReload;
+
   useLayoutEffect(() => {
-    if (hadForm.current && !vm.formOpen) (needsReload ? reloadButton : addButton).current?.focus();
-    hadForm.current = vm.formOpen;
-  }, [needsReload, vm.formOpen]);
+    const wasOpen = hadForm.current;
+    hadForm.current = formVisible;
+    if (wasOpen && !formVisible) {
+      return focusAfterClosingModals(() => (needsReloadRef.current ? reloadButton.current : addButton.current));
+    }
+  }, [formVisible]);
 
   return (
     <Region
@@ -122,7 +129,7 @@ export default function ControlFrameworkReferences({
           endContent={<Button ref={reloadButton} label="Reload control revision" variant="secondary"
             isLoading={vm.busy} isDisabled={listBusy} onClick={() => void vm.reload()} />} />
       )}
-      <OverlayPresence value={!needsReload && vm.formOpen}>
+      <OverlayPresence value={formVisible}>
         <FrameworkReferenceForm revision={control.revision} busy={vm.busy} error={vm.error}
           onSave={vm.save} onCancel={vm.closeForm} />
       </OverlayPresence>

@@ -94,7 +94,6 @@ export function ConnectWorkspaceDrawer({
       isOpen
       title={title}
       subtitle="Reads the scoped API token from the server token file. Tokens are never entered in the browser."
-      size="wide"
       submitLabel={submitLabel}
       isSubmitting={busy}
       isDirty={dirty}

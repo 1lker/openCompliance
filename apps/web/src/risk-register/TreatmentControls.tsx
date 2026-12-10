@@ -18,7 +18,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { InlineFact, InlineFacts, Region, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
-import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { lacksViewCapability, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import { riskRegisterKeys } from "./queries";
 import TreatmentControlForm from "./TreatmentControlForm";
@@ -72,10 +72,17 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
   const active = all.filter((link) => link.unlinkedAt === null);
   const ended = all.filter((link) => link.unlinkedAt !== null);
 
+  const formVisible = canManage && !needsReload && formOpen;
+  const needsReloadRef = useRef(needsReload);
+  needsReloadRef.current = needsReload;
+
   useLayoutEffect(() => {
-    if (hadForm.current && !formOpen) (needsReload ? reloadButton : addButton).current?.focus();
-    hadForm.current = formOpen;
-  }, [formOpen, needsReload]);
+    const wasOpen = hadForm.current;
+    hadForm.current = formVisible;
+    if (wasOpen && !formVisible) {
+      return focusAfterClosingModals(() => (needsReloadRef.current ? reloadButton.current : addButton.current));
+    }
+  }, [formVisible]);
 
   async function act(run: (signal: AbortSignal) => Promise<unknown>, onFailure: (failure: unknown) => void, forwardAuth = false) {
     const signal = links.mutationSignal();
@@ -213,7 +220,7 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
         )}
         <ScopePageActions label="treatment controls" status={links.status} hasOlder={cursor !== null}
           disabled={busy || formOpen} load={() => void links.load(cursor)} />
-        <OverlayPresence value={canManage && !needsReload && formOpen}>
+        <OverlayPresence value={formVisible}>
           <TreatmentControlForm
             access={access}
             riskRevision={risk.revision}

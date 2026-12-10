@@ -5,7 +5,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, loadSession, type WorkspaceAccess } from "./api";
 import type { components } from "./generated/schema";
 import { CollectionCoverageText } from "./collection-coverage/CollectionCoverageText";
@@ -17,7 +17,7 @@ import ScheduleDrawer, { DEFAULT_INTERVAL_HOURS, isInterval } from "./github-sch
 import { DateText } from "./ui/DateText";
 import { useActionToast } from "./ui/feedback";
 import { Actions, ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, Region, RowWithAction } from "./ui/layout";
-import { OverlayPresence } from "./ui/overlay/OverlayPresence";
+import { focusAfterClosingModals, OverlayPresence } from "./ui/overlay/OverlayPresence";
 import { ConnectionSkeletonBody, PendingBox } from "./ui/states/PageSkeleton";
 import "./ui/icons";
 import { evidenceHref } from "./WorkspaceOverview";
@@ -187,13 +187,23 @@ export default function GitHubSchedule({
   const [backfill, setBackfill] = useState<Run>();
   const pending = useRef(false);
   const scheduleOpener = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(false);
   const revalidation = useRef<object | null>(null);
   const retriedInitialAuth = useRef(false);
   const lifetime = useRef<AbortController | null>(null);
   const enabled = summary?.schedule?.enabled === true;
+  const scheduleDrawerOpen = Boolean(summary?.configured && editing);
   const canBackfill = summary?.configured === true && !summary.requiresScopeRefresh
     && reachesSection(access, "backfillGitHubWindow");
   const backfillSignal = lifetime.current?.signal;
+
+  useLayoutEffect(() => {
+    const hadDrawer = wasEditing.current;
+    wasEditing.current = scheduleDrawerOpen;
+    if (hadDrawer && !scheduleDrawerOpen) {
+      return focusAfterClosingModals(() => scheduleOpener.current);
+    }
+  }, [scheduleDrawerOpen]);
 
   const revalidateAccess = useCallback(
     async (failure: ApiError, signal: AbortSignal, source: "initial" | "action"): Promise<boolean> => {
@@ -290,7 +300,6 @@ export default function GitHubSchedule({
       setBackfill(undefined);
       if (action === "save") {
         setEditing(false);
-        scheduleOpener.current?.focus();
       }
     } catch (failure) {
       if (signal.aborted) return;
@@ -492,7 +501,6 @@ export default function GitHubSchedule({
             onClose={() => {
               setEditing(false);
               setError("");
-              scheduleOpener.current?.focus();
             }}
           />
         )}

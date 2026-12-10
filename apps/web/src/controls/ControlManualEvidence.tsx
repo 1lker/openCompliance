@@ -9,7 +9,7 @@ import { MemberPerson } from "../people/useMemberPeople";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { Identifier } from "../ui/Identifier";
 import { Actions, DividerRows, InlineFacts, InlineRow, Region, TightStack } from "../ui/layout";
-import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { EvidenceAcceptanceText, EvidenceDates, EvidenceFile } from "./ManualEvidenceDetails";
 import ManualEvidenceForm from "./ManualEvidenceForm";
@@ -40,10 +40,17 @@ export default function ControlManualEvidence({
   const reloadButton = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);
 
+  const formVisible = !needsReload && vm.formOpen;
+  const needsReloadRef = useRef(needsReload);
+  needsReloadRef.current = needsReload;
+
   useLayoutEffect(() => {
-    if (wasEditing.current && !vm.formOpen) (needsReload ? reloadButton : recordButton).current?.focus();
-    wasEditing.current = vm.formOpen;
-  }, [needsReload, vm.formOpen]);
+    const wasOpen = wasEditing.current;
+    wasEditing.current = formVisible;
+    if (wasOpen && !formVisible) {
+      return focusAfterClosingModals(() => (needsReloadRef.current ? reloadButton.current : recordButton.current));
+    }
+  }, [formVisible]);
 
   return (
     <Region
@@ -66,7 +73,7 @@ export default function ControlManualEvidence({
           }
         />
       )}
-      <OverlayPresence value={!needsReload && vm.formOpen}>
+      <OverlayPresence value={formVisible}>
         <ManualEvidenceForm
           subtitle={`${control.title} · Revision ${control.revision}`}
           busy={vm.busy}
