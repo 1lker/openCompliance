@@ -3147,7 +3147,9 @@ mod tests {
         let denied_fetch = PaginatedMockFetch { gets: denied_gets };
         let denied_snap = collect::snapshot(&denied_fetch, SUB, TENANT, &e8, now).await;
         assert_eq!(
-            denied_snap.referenced_dcrs.get(&normalize_arm_id(DCR_REMOTE)),
+            denied_snap
+                .referenced_dcrs
+                .get(&normalize_arm_id(DCR_REMOTE)),
             Some(&Err(SourceError::PermissionDenied))
         );
         let denied_check = run_check(&denied_snap, &settings);
@@ -3348,7 +3350,10 @@ mod tests {
             Some(json!("LogToMetric")),
             &[],
         );
-        snap_with_metric.scheduled_query_rules.items.push(metric_rule);
+        snap_with_metric
+            .scheduled_query_rules
+            .items
+            .push(metric_rule);
         assert_replays(&run_check(&snap_with_metric, &settings), Outcome::Passed);
 
         // 6. LogToMetric rule as the ONLY rule matching sec-* -> Failed
@@ -3431,7 +3436,10 @@ mod tests {
 
         // 2. 350 unrelated rules + 2 matching sec-* rules -> fits & verifies cleanly.
         let mut snap_mixed = compliant_snapshot();
-        snap_mixed.scheduled_query_rules.items.extend(unrelated_rules);
+        snap_mixed
+            .scheduled_query_rules
+            .items
+            .extend(unrelated_rules);
         let settings_sec = settings_with_rules(&["sec-*"]);
         let check_mixed = run_check(&snap_mixed, &settings_sec);
         let bundle_mixed = assert_fits_and_verifies(&check_mixed, Outcome::Passed);

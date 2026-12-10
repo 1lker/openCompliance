@@ -3309,7 +3309,12 @@ async fn mfa_create_remediation_requires_explicit_success_outcome() {
     let collected_fc =
         observe_with_mfa(&config, None, &unset_settings(), &sso_false, deadline).await;
     assert_eq!(
-        collected_fc.receipt.mfa_assessment.as_ref().unwrap().outcome,
+        collected_fc
+            .receipt
+            .mfa_assessment
+            .as_ref()
+            .unwrap()
+            .outcome,
         Outcome::Failed
     );
 }
