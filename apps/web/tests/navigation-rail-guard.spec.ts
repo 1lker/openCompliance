@@ -34,6 +34,34 @@ const administratorOnly: WorkspaceAccess = {
   capabilities: [{ capability: "workspace_administration", reach: "workspace" }],
 };
 
+const complianceManager: WorkspaceAccess = {
+  workspaceId: operator.workspaceId,
+  memberId: "sam-manager",
+  role: "operator",
+  presets: ["compliance_manager"],
+  capabilities: [
+    { capability: "program_management", reach: "workspace" },
+    { capability: "contribution", reach: "workspace" },
+    { capability: "approval", reach: "workspace" },
+  ],
+};
+
+const privacyOnlyOperator: WorkspaceAccess = {
+  workspaceId: operator.workspaceId,
+  memberId: "maya-dpo",
+  role: "operator",
+  presets: ["contributor"],
+  capabilities: [{ capability: "privacy", reach: "workspace" }],
+};
+
+const controlOwner: WorkspaceAccess = {
+  workspaceId: operator.workspaceId,
+  memberId: "omar-owner",
+  role: "operator",
+  presets: ["control_owner"],
+  capabilities: [{ capability: "contribution", reach: "own_controls" }],
+};
+
 const pureContributor: WorkspaceAccess = {
   workspaceId: operator.workspaceId,
   memberId: "sam-patel",
@@ -228,6 +256,24 @@ test("role and capability subsets preserve exact group order and never expose de
     resolveWorkflowNavGroups(administratorOnly, "setup-check", { privacyActive: true })
       .flatMap((group) => group.items.map((item) => item.key)),
   ).not.toContain("privacy");
+
+  // Compliance manager gets Connectors routed directly to /connectors/coverage and Settings pinned at foot.
+  const cmConnectors = resolveWorkflowNavGroups(complianceManager, "connector-coverage", { privacyActive: false })
+    .flatMap((group) => group.items)
+    .find((item) => item.key === "connectors");
+  expect(cmConnectors?.href).toBe("/connectors/coverage");
+  expect(resolvePinnedSettingsItem(complianceManager, "program-scope")?.label).toBe("Settings");
+
+  // Privacy-only operator sees Privacy in the rail even without frameworkCounts / privacyActive.
+  const privacyOnlyKeys = resolveWorkflowNavGroups(privacyOnlyOperator, "data-subject-requests", { privacyActive: false })
+    .flatMap((group) => group.items.map((item) => item.key));
+  expect(privacyOnlyKeys).toContain("privacy");
+
+  // Control owner sees neither Connectors nor Settings in the outer rail.
+  const controlOwnerKeys = resolveWorkflowNavGroups(controlOwner, "controls", { privacyActive: false })
+    .flatMap((group) => group.items.map((item) => item.key));
+  expect(controlOwnerKeys).not.toContain("connectors");
+  expect(resolvePinnedSettingsItem(controlOwner, "controls")).toBeUndefined();
 });
 
 test("live operator rail renders 16 items with Settings pinned above the account dock, and toggles Privacy on GDPR activation", async ({ page }) => {

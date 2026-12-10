@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Check } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
@@ -81,7 +81,7 @@ const homeMyWork: MyWork = {
   access: operator,
   asOf: "2026-12-09T09:30:00Z",
   dueSoonDays: 7,
-  asked: ["control_review", "evidence_request", "failed_check"],
+  asked: ["control_review", "evidence_request", "remediation_task", "failed_check"],
   groups: {
     overdue: makeWorkGroup([
       makeWorkItem({
@@ -100,6 +100,15 @@ const homeMyWork: MyWork = {
         title: "Independent approval of production changes",
         detail: "Export the approval history for merged pull requests.",
         dueOn: "2026-12-01",
+      }),
+      makeWorkItem({
+        kind: "remediation_task",
+        primaryAction: "open_check",
+        id: "rem-9",
+        parentId: reviewControl.id,
+        revision: reviewControl.revision,
+        title: "Update quarterly access review checklist",
+        dueOn: "2026-12-04",
       }),
     ]),
     waiting: makeWorkGroup([
@@ -137,6 +146,18 @@ function buildActivityEvents(count: number): ActivityEvent[] {
     auditEngagementId: null,
     auditItemId: null,
   }));
+}
+
+async function readBreadcrumbSegments(nav: Locator): Promise<string[]> {
+  return nav.getByRole("listitem").evaluateAll((items) =>
+    items
+      .map((item) => {
+        const clone = item.cloneNode(true) as HTMLElement;
+        clone.querySelectorAll('[aria-hidden="true"]').forEach((el) => el.remove());
+        return (clone.textContent ?? "").replace(/^\s*\/\s*|\s*\/\s*$/g, "").trim();
+      })
+      .filter(Boolean),
+  );
 }
 
 async function readActiveScrollTop(page: Page): Promise<{ activeTop: number; maxScroll: number }> {
@@ -361,35 +382,29 @@ test("area-down breadcrumbs name the area down to the current record across Cont
     route.fulfill({ json: { access: operator, events: [], nextAfter: null } }),
   );
 
-  // Program / Controls / Periodic access review
+  // Program / Controls / Periodic access review (exact segment array, no duplicates)
   await page.goto("/controls/16");
   await expect(page.getByRole("heading", { level: 1, name: reviewControl.title, exact: true })).toBeVisible();
   const controlCrumb = page.getByRole("navigation", { name: "Control navigation", exact: true });
-  await expect(controlCrumb).toContainText("Program");
-  await expect(controlCrumb).toContainText("Controls");
-  await expect(controlCrumb).toContainText(reviewControl.title);
+  expect(await readBreadcrumbSegments(controlCrumb)).toEqual(["Program", "Controls", reviewControl.title]);
 
-  // Evidence / Connectors / GitHub
+  // Evidence / Connectors / GitHub connection
   await page.goto("/github");
   await expect(page.getByRole("heading", { level: 1, name: /GitHub/ })).toBeVisible();
   const githubCrumb = page.getByRole("navigation", { name: "Connector navigation", exact: true });
-  await expect(githubCrumb).toContainText("Evidence");
-  await expect(githubCrumb).toContainText("Connectors");
+  expect(await readBreadcrumbSegments(githubCrumb)).toEqual(["Evidence", "Connectors", "GitHub connection"]);
 
   // Settings / Members
   await page.goto("/settings/members");
   await expect(page.getByRole("heading", { level: 1, name: "Members", exact: true })).toBeVisible();
   const settingsCrumb = page.getByRole("navigation", { name: "Page location", exact: true });
-  await expect(settingsCrumb).toContainText("Settings");
-  await expect(settingsCrumb).toContainText("Members");
+  expect(await readBreadcrumbSegments(settingsCrumb)).toEqual(["Settings", "Members"]);
 
   // Audits / Audit engagements / FY2026 SOC 2 Type II
   await page.goto("/audits/engagements?engagement=eng-1");
   await expect(page.getByRole("heading", { level: 1, name: "FY2026 SOC 2 Type II", exact: true })).toBeVisible();
   const auditCrumb = page.getByRole("navigation", { name: "Audit engagement navigation", exact: true });
-  await expect(auditCrumb).toContainText("Audits");
-  await expect(auditCrumb).toContainText("Audit engagements");
-  await expect(auditCrumb).toContainText("FY2026 SOC 2 Type II");
+  expect(await readBreadcrumbSegments(auditCrumb)).toEqual(["Audits", "Audit engagements", "FY2026 SOC 2 Type II"]);
 });
 
 test("Home Needs attention items open in place in record peeks and leave Home only via Open with a Home arrival back link", async ({ page }) => {
@@ -436,16 +451,27 @@ test("Home Needs attention items open in place in record peeks and leave Home on
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
 
-  // Path 1: Click "Review control" -> stays on "/" with Control peek open!
+  // Path 1: Click "Review control" -> stays on "/" with Control peek open, and forwards revision on Open full record!
   await page.getByRole("link", { name: "Review control", exact: true }).click();
   expect(new URL(page.url()).pathname).toBe("/");
   expect(new URL(page.url()).searchParams.get("peek")).toBe(`control_review:${reviewControl.id}`);
   const controlPeek = page.getByRole("dialog", { name: reviewControl.title });
   await expect(controlPeek).toBeVisible();
+  const openFullRecord = controlPeek.getByRole("link", { name: "Open full record", exact: true });
+  await expect(openFullRecord).toHaveAttribute("href", new RegExp(`revision=${reviewControl.revision}\\b`));
 
-  // Leaving purposefully via "Open full record" lands on Controls with "Home · Needs attention" back link.
-  await controlPeek.getByRole("link", { name: "Open full record", exact: true }).click();
+  // J/K stepping moves cleanly between work-list peeks without leaving Home.
+  await page.keyboard.press("j");
+  await expect.poll(() => new URL(page.url()).searchParams.get("peek")).toBe("evidence_request:301");
+  await expect(page.getByRole("dialog", { name: "Independent approval of production changes" })).toBeVisible();
+  await page.keyboard.press("k");
+  await expect.poll(() => new URL(page.url()).searchParams.get("peek")).toBe(`control_review:${reviewControl.id}`);
+  await expect(controlPeek).toBeVisible();
+
+  // Leaving purposefully via "Open full record" lands on Controls with revision and "Home · Needs attention" back link.
+  await openFullRecord.click();
   await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/controls/);
+  expect(new URL(page.url()).searchParams.get("revision")).toBe(String(reviewControl.revision));
   await expect(page.getByRole("heading", { level: 1, name: reviewControl.title, exact: true })).toBeVisible();
   const arrivalNav = page.getByRole("navigation", { name: "Back to previous location", exact: true });
   await expect(arrivalNav).toBeVisible();
@@ -478,11 +504,38 @@ test("Home Needs attention items open in place in record peeks and leave Home on
     page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Evidence", exact: true }),
   ).toHaveAttribute("aria-current", "page");
 
-  // Path 3: Return to Home, click evidence request title -> opens peek over Home; Upload evidence opens form drawer in place.
+  // Path 3: Return to Home, verify control_review remediation task opens WorkItemSummaryPeek (not dead-end task drawer),
+  // and transient form drawer (Upload evidence button) does not write ?peek= into the URL.
   await arrivalNav.getByRole("link").click();
   await expect.poll(() => new URL(page.url()).pathname).toBe("/");
   await page.keyboard.press("Escape");
 
+  let taskDrawerReads = 0;
+  await page.route("**/api/remediation-tasks/rem-9*", (route) => {
+    taskDrawerReads += 1;
+    return route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+  await page.getByRole("link", { name: "Open item", exact: true }).click();
+  expect(new URL(page.url()).pathname).toBe("/");
+  expect(new URL(page.url()).searchParams.get("peek")).toBe("remediation_task:rem-9");
+  const remediationPeek = page.getByRole("dialog", { name: "Update quarterly access review checklist" });
+  await expect(remediationPeek).toBeVisible();
+  await expect(remediationPeek.getByRole("link", { name: "Open", exact: true })).toHaveAttribute(
+    "href",
+    `/controls?control=${reviewControl.id}&revision=${reviewControl.revision}`,
+  );
+  expect(taskDrawerReads).toBe(0);
+  await page.keyboard.press("Escape");
+  await expect(remediationPeek).toHaveCount(0);
+
+  // Direct transient form drawer action ("Upload evidence") stays over Home and does NOT write ?peek=.
+  await page.getByRole("button", { name: "Upload evidence", exact: true }).click();
+  expect(new URL(page.url()).pathname).toBe("/");
+  expect(new URL(page.url()).searchParams.get("peek")).toBeNull();
+  await expect(page.getByRole("dialog", { name: "Submit evidence" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Evidence request title opens peek over Home, then Upload evidence opens submission drawer in place.
   await page.getByRole("link", { name: "Independent approval of production changes", exact: true }).click();
   expect(new URL(page.url()).pathname).toBe("/");
   expect(new URL(page.url()).searchParams.get("peek")).toBe("evidence_request:301");
@@ -491,6 +544,103 @@ test("Home Needs attention items open in place in record peeks and leave Home on
   await requestPeek.getByRole("button", { name: "Upload evidence", exact: true }).click();
   expect(new URL(page.url()).pathname).toBe("/");
   await expect(page.getByRole("dialog", { name: "Submit evidence" })).toBeVisible();
+});
+
+test("My work setup_evidence peek resolves its control from parentId, and clicking active container rail item clears arrival origin", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await routeContinuity(page, operator);
+  await mockControl16(page);
+
+  const myWorkWithSetupAndAudit: MyWork = {
+    access: operator,
+    asOf: "2026-12-09T09:30:00Z",
+    dueSoonDays: 7,
+    asked: ["setup_evidence", "engagement"],
+    groups: {
+      overdue: makeWorkGroup([]),
+      dueSoon: makeWorkGroup([]),
+      upcoming: makeWorkGroup([
+        makeWorkItem({
+          kind: "engagement",
+          primaryAction: "review_audit",
+          id: "eng-1",
+          title: "FY2026 SOC 2 Type II",
+          dueOn: "2026-12-20",
+        }),
+      ]),
+      waiting: makeWorkGroup([]),
+      noDate: makeWorkGroup([
+        makeWorkItem({
+          kind: "setup_evidence",
+          primaryAction: "collect_evidence",
+          id: "setup-item-99",
+          parentId: reviewControl.id,
+          title: "Collect quarterly access review export",
+        }),
+      ]),
+    },
+  };
+
+  await page.route("**/api/my-work*", (route) => route.fulfill({ json: myWorkWithSetupAndAudit }));
+  await page.route("**/api/audit-engagements/eng-1", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        engagement: {
+          id: "eng-1",
+          workspaceId: operator.workspaceId,
+          title: "FY2026 SOC 2 Type II",
+          ...releasedTeam,
+          periodFrom: "2026-01-01",
+          periodUntil: "2026-12-31",
+          periodState: "in_progress",
+          createdByMemberId: operator.memberId,
+          createdBy: priya,
+          createdAt: "2026-11-01T09:00:00Z",
+          revokedAt: null,
+          revokedByMemberId: null,
+        },
+        reviewers: [],
+        selections: [],
+        reviewSummary: { accepted: 0, waitingForReview: 0, flagged: 0 },
+      },
+    }),
+  );
+  await page.route("**/api/audit-engagements/eng-1/feedback*", (route) =>
+    route.fulfill({ json: { access: operator, events: [], nextAfter: null } }),
+  );
+
+  await page.goto("/my-work");
+  await expect(page.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
+
+  // setup_evidence resolves control ID from parentId ("16"), not item.id ("setup-item-99").
+  await page.getByRole("link", { name: "Collect evidence", exact: true }).click();
+  expect(new URL(page.url()).pathname).toBe("/my-work");
+  expect(new URL(page.url()).searchParams.get("peek")).toBe("setup_evidence:setup-item-99");
+  const setupControlPeek = page.getByRole("dialog", { name: reviewControl.title });
+  await expect(setupControlPeek).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(setupControlPeek).toHaveCount(0);
+
+  // Arrive cross-area on /audits/engagements?engagement=eng-1 from My work, then click the active container rail item "Audits".
+  await page.getByRole("link", { name: "Review", exact: true }).click();
+  const auditPeek = page.getByRole("dialog", { name: "FY2026 SOC 2 Type II" });
+  await expect(auditPeek).toBeVisible();
+  await auditPeek.getByRole("link", { name: "Open", exact: true }).click();
+
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/audits/engagements");
+  const arrivalNav = page.getByRole("navigation", { name: "Back to previous location", exact: true });
+  await expect(arrivalNav).toBeVisible();
+  await expect(arrivalNav).toContainText("My work");
+
+  const outerAuditsLink = page
+    .getByRole("navigation", { name: "Workspace navigation", exact: true })
+    .getByRole("link", { name: "Audits", exact: true });
+  await expect(outerAuditsLink).toHaveAttribute("aria-current", "page");
+  await outerAuditsLink.click();
+
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/audits/engagements");
+  await expect(arrivalNav).toHaveCount(0);
 });
 
 test("arrival back link restores exact filtered, paged, scrolled register and clears on outer rail click", async ({ page }) => {

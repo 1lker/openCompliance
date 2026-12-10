@@ -90,17 +90,23 @@ test("every legacy path and ?view= query redirects cleanly with replace: true an
     }
   }
 
+  // Legacy #hash preservation on redirect.
+  await page.goto("/members#section", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+  const hashed = new URL(page.url());
+  expect(hashed.pathname).toBe("/settings/members");
+  expect(hashed.hash).toBe("#section");
+
   // Legacy /?view=... query redirects also land on canonical paths with params intact.
-  const legacyViewCases = [
+  const legacyViewCases: readonly { from: string; toPath: string; params?: Record<string, string> }[] = [
     { from: "/?view=members", toPath: "/settings/members" },
     { from: "/?view=setup-check", toPath: "/settings/workspace" },
-    { from: "/?view=connector-coverage&connector=aws", toPath: "/connectors/coverage", key: "connector", value: "aws" },
-    { from: "/?view=engagements&engagement=eng-1", toPath: "/audits/engagements", key: "engagement", value: "eng-1" },
+    { from: "/?view=connector-coverage&connector=aws", toPath: "/connectors/coverage", params: { connector: "aws" } },
+    { from: "/?view=engagements&engagement=eng-1", toPath: "/audits/engagements", params: { engagement: "eng-1" } },
     {
       from: "/?view=iso27001-isms&section=risks",
       toPath: "/frameworks",
-      key: "pack",
-      value: "shipped/iso-iec-27001/2022",
+      params: { pack: "shipped/iso-iec-27001/2022", section: "risks" },
     },
   ];
   for (const item of legacyViewCases) {
@@ -108,8 +114,8 @@ test("every legacy path and ?view= query redirects cleanly with replace: true an
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
     const landed = new URL(page.url());
     expect(landed.pathname, item.from).toBe(item.toPath);
-    if (item.key) {
-      expect(landed.searchParams.get(item.key), `${item.from} preserves ${item.key}`).toBe(item.value);
+    for (const [key, value] of Object.entries(item.params ?? {})) {
+      expect(landed.searchParams.get(key), `${item.from} preserves ${key}`).toBe(value);
     }
   }
 });

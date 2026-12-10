@@ -213,6 +213,11 @@ test("old /iso-27001 lands on inactive ISO page without ISMS sidebar, and activa
     await expect(isoNav.getByRole("link", { name: new RegExp(`^${escapeRegExp(section)}`) })).toBeVisible();
   }
 
+  // "Open ISO 27001 pack" inside active ISO Overview lands directly on section=requirements (not Overview loop).
+  await page.getByRole("link", { name: "Open ISO 27001 pack", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("requirements");
+  await expect(isoNav.getByRole("link", { name: "Requirements", exact: true })).toHaveAttribute("aria-current", "page");
+
   // Navigate between ISO sections and verify Back/Forward.
   await isoNav.getByRole("link", { name: "SoA", exact: true }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("soa");
@@ -315,6 +320,15 @@ test("active non-ISO framework hosts Requirements and Applicability in place wit
   expect(detailUrl.searchParams.get("pack")).toBe(SOC2_PACK_KEY);
   expect(detailUrl.searchParams.get("tab")).toBe("applicability");
   expect(detailUrl.searchParams.get("statement")).toBe("48");
+
+  // Legacy /applicability-statements?statement=48 redirects in place to the active non-ISO framework's Applicability statement.
+  await page.goto("/applicability-statements?statement=48");
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/frameworks");
+  const redirectedStatement = new URL(page.url());
+  expect(redirectedStatement.searchParams.get("pack")).toBe(SOC2_PACK_KEY);
+  expect(redirectedStatement.searchParams.get("tab")).toBe("applicability");
+  expect(redirectedStatement.searchParams.get("statement")).toBe("48");
+  await expect(page.getByRole("heading", { level: 1, name: existingStatement.title, exact: true })).toBeVisible();
 });
 
 test("legacy /applicability-statements redirects to ISO SoA when only ISO 27001 is active", async ({ page }) => {

@@ -107,6 +107,13 @@ test("all 8 Settings sections render at their own URLs with Settings breadcrumbs
   await expect(innerNav).toBeVisible();
   await expect(page.getByText("Access codes", { exact: true })).toBeVisible();
 
+  // Exact 8-section order and count in the Settings inner sidebar.
+  const sectionLabels = (await innerNav.getByRole("link").allInnerTexts())
+    .map((text) => text.trim())
+    .filter(Boolean);
+  expect(sectionLabels).toEqual(ALL_SETTINGS_SECTIONS.map((section) => section.label));
+  expect(sectionLabels).toHaveLength(8);
+
   // Verify every section via inner sidebar click, breadcrumb, heading, and outer Settings selection.
   for (const section of ALL_SETTINGS_SECTIONS) {
     const link = innerNav.getByRole("link", { name: section.label, exact: true });
