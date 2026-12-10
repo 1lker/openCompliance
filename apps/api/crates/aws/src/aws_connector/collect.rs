@@ -246,9 +246,11 @@ pub(crate) async fn read_elb_exposure<S: Source>(
                             tgs
                         }
                         Err(err) => {
-                            entry
-                                .gaps
-                                .push(Gap::call_for(ELB_V2_TARGET_GROUPS_CALL, &lb_label, err));
+                            entry.gaps.push(Gap::call_for(
+                                ELB_V2_TARGET_GROUPS_CALL,
+                                &lb_label,
+                                err,
+                            ));
                             continue;
                         }
                     };
@@ -269,8 +271,11 @@ pub(crate) async fn read_elb_exposure<S: Source>(
                                 continue;
                             }
                         }
-                        let targets = match by(deadline, source.elb_v2_target_health(region, &tg.arn))
-                            .await
+                        let targets = match by(
+                            deadline,
+                            source.elb_v2_target_health(region, &tg.arn),
+                        )
+                        .await
                         {
                             Ok(targets) => {
                                 entry.read_any = true;

@@ -69,7 +69,10 @@ fn find_tag_end(xml: &str, start: usize) -> Option<usize> {
 ///
 /// Each matched child returns `Some(inner)` for `<tag>inner</tag>` or `None` for `<tag/>`.
 /// Returns `Err(())` if any tag in `xml` is unclosed, malformed, or mismatched.
-pub(super) fn direct_children<'a>(xml: &'a str, target_tag: &str) -> Result<Vec<Option<&'a str>>, ()> {
+pub(super) fn direct_children<'a>(
+    xml: &'a str,
+    target_tag: &str,
+) -> Result<Vec<Option<&'a str>>, ()> {
     let mut results = Vec::new();
     let mut stack: Vec<&'a str> = Vec::new();
     let mut capture_start: Option<usize> = None;
@@ -381,7 +384,10 @@ mod tests {
     #[test]
     fn unescape_decodes_named_and_numeric_entities_without_double_decoding() {
         assert_eq!(unescape("&amp;lt;tag&amp;gt;").unwrap(), "&lt;tag&gt;");
-        assert_eq!(unescape("a&#x2F;b&#38;c&quot;d&apos;").unwrap(), "a/b&c\"d'");
+        assert_eq!(
+            unescape("a&#x2F;b&#38;c&quot;d&apos;").unwrap(),
+            "a/b&c\"d'"
+        );
         assert!(unescape("dangling&amp").is_err());
         assert!(unescape("&unknown;").is_err());
     }

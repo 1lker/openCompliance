@@ -251,7 +251,12 @@ async fn alternate_shipper_and_zero_running_ec2_handle_ssm_manage_agent_correctl
     for region in regions() {
         fake.ec2_instances.insert(
             (region, None),
-            page(vec![ec2_instance("i-0stopped000000001", false, true, false)]),
+            page(vec![ec2_instance(
+                "i-0stopped000000001",
+                false,
+                true,
+                false,
+            )]),
         );
     }
     assert_eq!(
@@ -1441,7 +1446,12 @@ async fn load_balancer_targets_classify_private_ec2_exposure_for_alb_nlb_classic
     wire_elb_v2_targets(
         &mut alb_instance,
         US,
-        elb_v2_lb(US, "public-alb", Some("internet-facing"), Some("application")),
+        elb_v2_lb(
+            US,
+            "public-alb",
+            Some("internet-facing"),
+            Some("application"),
+        ),
         elb_v2_tg(US, "web-inst-tg", Some("instance")),
         &[WIN_INSTANCE_ID],
     );
@@ -1462,15 +1472,19 @@ async fn load_balancer_targets_classify_private_ec2_exposure_for_alb_nlb_classic
     wire_elb_v2_targets(
         &mut alb_ip,
         US,
-        elb_v2_lb(US, "public-ip-alb", Some("internet-facing"), Some("application")),
+        elb_v2_lb(
+            US,
+            "public-ip-alb",
+            Some("internet-facing"),
+            Some("application"),
+        ),
         elb_v2_tg(US, "web-ip-tg", Some("ip")),
         &["10.0.1.20"],
     );
     let (eval, finished_at) = eval_rule(&alb_ip, &settings, RULE).await;
     assert_eq!(eval.outcome, Outcome::Passed);
     assert!(
-        details(&eval)
-            .contains("2 internet-facing (ISM-1906), 0 non-internet-facing (ISM-1907)"),
+        details(&eval).contains("2 internet-facing (ISM-1906), 0 non-internet-facing (ISM-1907)"),
         "ALB IP target must promote private EC2 to ISM-1906: {}",
         details(&eval)
     );
@@ -1491,8 +1505,7 @@ async fn load_balancer_targets_classify_private_ec2_exposure_for_alb_nlb_classic
     let (eval, finished_at) = eval_rule(&nlb_direct, &settings, RULE).await;
     assert_eq!(eval.outcome, Outcome::Passed);
     assert!(
-        details(&eval)
-            .contains("2 internet-facing (ISM-1906), 0 non-internet-facing (ISM-1907)"),
+        details(&eval).contains("2 internet-facing (ISM-1906), 0 non-internet-facing (ISM-1907)"),
         "NLB instance target must promote private EC2 to ISM-1906: {}",
         details(&eval)
     );
@@ -1518,9 +1531,10 @@ async fn load_balancer_targets_classify_private_ec2_exposure_for_alb_nlb_classic
         (US.to_owned(), None),
         page(vec![edge_nlb.clone(), internal_alb.clone()]),
     );
-    nlb_to_alb
-        .elb_v2_target_groups
-        .insert((US.to_owned(), edge_nlb.arn, None), page(vec![nlb_tg.clone()]));
+    nlb_to_alb.elb_v2_target_groups.insert(
+        (US.to_owned(), edge_nlb.arn, None),
+        page(vec![nlb_tg.clone()]),
+    );
     nlb_to_alb.elb_v2_target_health.insert(
         (US.to_owned(), nlb_tg.arn),
         Ok(vec![ElbTarget {
@@ -1540,8 +1554,7 @@ async fn load_balancer_targets_classify_private_ec2_exposure_for_alb_nlb_classic
     let (eval, finished_at) = eval_rule(&nlb_to_alb, &settings, RULE).await;
     assert_eq!(eval.outcome, Outcome::Passed);
     assert!(
-        details(&eval)
-            .contains("1 internet-facing (ISM-1906), 0 non-internet-facing (ISM-1907)"),
+        details(&eval).contains("1 internet-facing (ISM-1906), 0 non-internet-facing (ISM-1907)"),
         "NLB -> internal ALB transitive target must promote private EC2 to ISM-1906: {}",
         details(&eval)
     );
@@ -1563,8 +1576,7 @@ async fn load_balancer_targets_classify_private_ec2_exposure_for_alb_nlb_classic
     let (eval, finished_at) = eval_rule(&classic, &settings, RULE).await;
     assert_eq!(eval.outcome, Outcome::Passed);
     assert!(
-        details(&eval)
-            .contains("2 internet-facing (ISM-1906), 0 non-internet-facing (ISM-1907)"),
+        details(&eval).contains("2 internet-facing (ISM-1906), 0 non-internet-facing (ISM-1907)"),
         "Classic internet-facing LB target must promote private EC2 to ISM-1906: {}",
         details(&eval)
     );
@@ -1601,8 +1613,7 @@ async fn load_balancer_targets_classify_private_ec2_exposure_for_alb_nlb_classic
     let (eval, finished_at) = eval_rule(&internal_only, &settings, RULE).await;
     assert_eq!(eval.outcome, Outcome::Passed);
     assert!(
-        details(&eval)
-            .contains("0 internet-facing (ISM-1906), 1 non-internet-facing (ISM-1907)"),
+        details(&eval).contains("0 internet-facing (ISM-1906), 1 non-internet-facing (ISM-1907)"),
         "internal load balancers must keep private EC2 non-internet-facing (ISM-1907): {}",
         details(&eval)
     );
@@ -1638,7 +1649,12 @@ async fn load_balancer_read_failures_yield_insufficient_evidence_never_pass_and_
     // 2. ELBv2 DescribeTargetGroups denied on an internet-facing ALB -> InsufficientEvidence
     //    (and gap observation strips account ID from LB ARN).
     let mut tg_denied = server_logs_healthy();
-    let pub_alb = elb_v2_lb(US, "public-alb", Some("internet-facing"), Some("application"));
+    let pub_alb = elb_v2_lb(
+        US,
+        "public-alb",
+        Some("internet-facing"),
+        Some("application"),
+    );
     tg_denied
         .elb_v2_load_balancers
         .insert((US.to_owned(), None), page(vec![pub_alb.clone()]));
@@ -1698,7 +1714,12 @@ async fn load_balancer_read_failures_yield_insufficient_evidence_never_pass_and_
     let mut unknown_scheme = server_logs_healthy();
     unknown_scheme.elb_v2_load_balancers.insert(
         (US.to_owned(), None),
-        page(vec![elb_v2_lb(US, "mystery-alb", None, Some("application"))]),
+        page(vec![elb_v2_lb(
+            US,
+            "mystery-alb",
+            None,
+            Some("application"),
+        )]),
     );
     let (eval, finished_at) = eval_rule(&unknown_scheme, &settings, RULE).await;
     assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
@@ -1860,7 +1881,10 @@ async fn composite_alarm_with_enabled_actions_satisfies_metric_filter_and_disabl
 
     // 6. Negated suppressor NOT ALARM(metric_alarm) or plain OK(metric_alarm) does NOT count as wired -> Failed.
     for (label, rule) in [
-        ("negated suppressor", format!(r#"ALARM("Other") AND NOT ALARM("{ALARM_NAME}")"#)),
+        (
+            "negated suppressor",
+            format!(r#"ALARM("Other") AND NOT ALARM("{ALARM_NAME}")"#),
+        ),
         ("plain OK state", format!(r#"OK("{ALARM_NAME}")"#)),
         (
             "wrong region ARN",
@@ -1943,9 +1967,10 @@ async fn composite_alarm_with_enabled_actions_satisfies_metric_filter_and_disabl
     );
 
     let mut comp_denied = paged;
-    comp_denied
-        .cloudwatch_composite_alarms
-        .insert((US.to_owned(), Some("comp-page-2".to_owned())), Err(CallError::Denied));
+    comp_denied.cloudwatch_composite_alarms.insert(
+        (US.to_owned(), Some("comp-page-2".to_owned())),
+        Err(CallError::Denied),
+    );
     assert_eq!(
         settled_with(&comp_denied, RULE, &by_filter).await,
         (

@@ -11,19 +11,19 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
+pub(super) use super::policy_match::aws_partition;
 use super::{
     Fact, Sentence, Weight, fact,
     iam::Authorizations,
     policy_match::{
         NegatedPrincipalArnDeny, StatementEffect, action_indices_to_mask_u16,
-        allow_principal_is_approved, classify_negated_principal_arn_deny,
-        compile_resource_pattern, deny_principal_is_wildcard, extract_allow_principals,
-        json_string_list, parse_allow_principal_arn_condition, parse_policy_statements,
-        parse_statement_effect, statement_label, statement_matching_action_indices,
-        tokens_match_all_with_prefix, tokens_match_any_with_prefix, tokens_match_exact,
+        allow_principal_is_approved, classify_negated_principal_arn_deny, compile_resource_pattern,
+        deny_principal_is_wildcard, extract_allow_principals, json_string_list,
+        parse_allow_principal_arn_condition, parse_policy_statements, parse_statement_effect,
+        statement_label, statement_matching_action_indices, tokens_match_all_with_prefix,
+        tokens_match_any_with_prefix, tokens_match_exact,
     },
 };
-pub(super) use super::policy_match::aws_partition;
 use crate::{
     aws_connector::{
         essential_eight_constants::normalize_token,

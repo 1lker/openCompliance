@@ -492,7 +492,9 @@ mod tests {
         );
         assert_eq!(
             build_describe_target_groups_form(
-                Some("arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/web/123"),
+                Some(
+                    "arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/web/123"
+                ),
                 None,
                 ELB_PAGE_SIZE,
                 None

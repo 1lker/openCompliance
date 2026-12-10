@@ -266,12 +266,11 @@ fn parse_alarm_member(alarm_xml: &str) -> Result<CloudWatchMetricAlarm, CallErro
         .map_err(|()| CallError::Unavailable)?
         .ok_or(CallError::Unavailable)?;
 
-    let actions_enabled = match xml::direct_text(alarm_xml, "ActionsEnabled")
-        .map_err(|()| CallError::Unavailable)?
-    {
-        None => None,
-        Some(raw) => Some(xml::parse_bool_strict(&raw).map_err(|()| CallError::Unavailable)?),
-    };
+    let actions_enabled =
+        match xml::direct_text(alarm_xml, "ActionsEnabled").map_err(|()| CallError::Unavailable)? {
+            None => None,
+            Some(raw) => Some(xml::parse_bool_strict(&raw).map_err(|()| CallError::Unavailable)?),
+        };
 
     let alarm_actions = parse_alarm_actions(alarm_xml)?;
 
@@ -378,12 +377,11 @@ fn parse_composite_alarm_member(alarm_xml: &str) -> Result<CloudWatchCompositeAl
     let alarm_name = xml::direct_text(alarm_xml, "AlarmName")
         .map_err(|()| CallError::Unavailable)?
         .ok_or(CallError::Unavailable)?;
-    let actions_enabled = match xml::direct_text(alarm_xml, "ActionsEnabled")
-        .map_err(|()| CallError::Unavailable)?
-    {
-        None => None,
-        Some(raw) => Some(xml::parse_bool_strict(&raw).map_err(|()| CallError::Unavailable)?),
-    };
+    let actions_enabled =
+        match xml::direct_text(alarm_xml, "ActionsEnabled").map_err(|()| CallError::Unavailable)? {
+            None => None,
+            Some(raw) => Some(xml::parse_bool_strict(&raw).map_err(|()| CallError::Unavailable)?),
+        };
     let alarm_actions = parse_alarm_actions(alarm_xml)?;
     let alarm_rule =
         xml::direct_text(alarm_xml, "AlarmRule").map_err(|()| CallError::Unavailable)?;

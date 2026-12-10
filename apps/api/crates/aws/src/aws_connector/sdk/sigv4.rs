@@ -860,8 +860,8 @@ pub(super) async fn post_form_with_retry(
 
 /// Parses an S3 `ListAllMyBucketsResult` XML page (`s3:ListAllMyBuckets`).
 pub(super) fn parse_s3_buckets_xml(xml_body: &str) -> Result<Page<S3Bucket>, CallError> {
-    let Some(root) =
-        xml::single_direct_child(xml_body, "ListAllMyBucketsResult").map_err(|()| CallError::Unavailable)?
+    let Some(root) = xml::single_direct_child(xml_body, "ListAllMyBucketsResult")
+        .map_err(|()| CallError::Unavailable)?
     else {
         return Ok(Page {
             items: Vec::new(),
@@ -905,7 +905,8 @@ pub(super) fn parse_s3_object_lock_xml(xml_body: &str) -> Result<S3ObjectLock, C
             years: None,
         });
     };
-    let enabled = xml::direct_text(root, "ObjectLockEnabled").map_err(|()| CallError::Unavailable)?;
+    let enabled =
+        xml::direct_text(root, "ObjectLockEnabled").map_err(|()| CallError::Unavailable)?;
     let mode = xml::first_text(root, "Mode").map_err(|()| CallError::Unavailable)?;
     let days = match xml::first_text(root, "Days").map_err(|()| CallError::Unavailable)? {
         None => None,

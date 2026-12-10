@@ -311,7 +311,9 @@ impl<'a> AlarmRuleParser<'a> {
                     _ => None,
                 }
             }
-            RuleToken::Word(w) if w.eq_ignore_ascii_case("TRUE") || w.eq_ignore_ascii_case("FALSE") => {
+            RuleToken::Word(w)
+                if w.eq_ignore_ascii_case("TRUE") || w.eq_ignore_ascii_case("FALSE") =>
+            {
                 Some(())
             }
             RuleToken::Word(func)
@@ -534,8 +536,10 @@ fn evaluate_confirmed_no_server_log_groups(
                         }
                     }
                     None => {
-                        acc.gaps
-                            .push(Gap::call(ELB_V2_LOAD_BALANCERS_CALL, CallError::Unavailable));
+                        acc.gaps.push(Gap::call(
+                            ELB_V2_LOAD_BALANCERS_CALL,
+                            CallError::Unavailable,
+                        ));
                         acc.info.push(format!(
                             "Running EC2 servers ({running_total}) exist in this Region, but load-balancer exposure was not read."
                         ));
@@ -804,7 +808,9 @@ fn evaluate_metric_filter_alarms(
         let omitted_via_composite = candidate_pairs.iter().copied().find_map(|(filter, alarm)| {
             feeding_composites(alarm.alarm_name.trim(), &parents_of)
                 .into_iter()
-                .find(|comp| composite_action_state(comp) == AlarmActionState::ActionsEnabledOmitted)
+                .find(|comp| {
+                    composite_action_state(comp) == AlarmActionState::ActionsEnabledOmitted
+                })
                 .map(|comp| (filter, alarm, comp))
         });
         if let Some((filter, alarm, comp)) = omitted_via_composite {
@@ -1297,8 +1303,10 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
                             ));
                         }
                         None => {
-                            acc.gaps
-                                .push(Gap::call(ELB_V2_LOAD_BALANCERS_CALL, CallError::Unavailable));
+                            acc.gaps.push(Gap::call(
+                                ELB_V2_LOAD_BALANCERS_CALL,
+                                CallError::Unavailable,
+                            ));
                             acc.info.push(format!(
                                 "Running EC2 servers ({running_total}) exist in this Region, but load-balancer exposure was not read."
                             ));
@@ -1445,7 +1453,14 @@ mod tests {
         );
 
         // Malformed rules return None.
-        for bad in ["", "ALARM(", "ALARM()", "ALARM(A) AND", "UNKNOWN(A)", "\"unclosed"] {
+        for bad in [
+            "",
+            "ALARM(",
+            "ALARM()",
+            "ALARM(A) AND",
+            "UNKNOWN(A)",
+            "\"unclosed",
+        ] {
             assert_eq!(
                 parse_alarm_rule_positive_refs(bad, "us-east-1", "111122223333"),
                 None,

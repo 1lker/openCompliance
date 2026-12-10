@@ -211,7 +211,12 @@ async fn guardduty_runtime_fails_when_required_features_or_ec2_agent_management_
     let mut fake = healthy();
     fake.ec2_instances.insert(
         (US.to_owned(), None),
-        page(vec![ec2_instance("i-0stopped000000000", false, false, false)]),
+        page(vec![ec2_instance(
+            "i-0stopped000000000",
+            false,
+            false,
+            false,
+        )]),
     );
     fake.guardduty_detector.insert(
         (US.to_owned(), us_det.clone()),
@@ -945,7 +950,12 @@ async fn guardduty_runtime_classifies_alb_nlb_classic_and_internal_load_balancer
     wire_elb_v2_targets(
         &mut alb,
         US,
-        elb_v2_lb(US, "public-alb", Some("internet-facing"), Some("application")),
+        elb_v2_lb(
+            US,
+            "public-alb",
+            Some("internet-facing"),
+            Some("application"),
+        ),
         elb_v2_tg(US, "web-tg", Some("instance")),
         &[WIN_INSTANCE_ID],
     );
@@ -954,7 +964,9 @@ async fn guardduty_runtime_classifies_alb_nlb_classic_and_internal_load_balancer
     let text = details(&eval);
     assert!(
         text.contains(&format!("{WIN_INSTANCE_ID} (internet-facing (ISM-1906))"))
-            && text.contains("running EC2: 2 internet-facing (ISM-1906), 0 non-internet-facing (ISM-1907)"),
+            && text.contains(
+                "running EC2: 2 internet-facing (ISM-1906), 0 non-internet-facing (ISM-1907)"
+            ),
         "ALB target must classify WIN_INSTANCE_ID as ISM-1906: {text}"
     );
     assert_eq!(
@@ -993,18 +1005,20 @@ async fn guardduty_runtime_classifies_alb_nlb_classic_and_internal_load_balancer
         (US.to_owned(), None),
         page(vec![edge_nlb.clone(), int_alb.clone()]),
     );
-    nlb_alb
-        .elb_v2_target_groups
-        .insert((US.to_owned(), edge_nlb.arn, None), page(vec![nlb_tg.clone()]));
+    nlb_alb.elb_v2_target_groups.insert(
+        (US.to_owned(), edge_nlb.arn, None),
+        page(vec![nlb_tg.clone()]),
+    );
     nlb_alb.elb_v2_target_health.insert(
         (US.to_owned(), nlb_tg.arn),
         Ok(vec![ElbTarget {
             id: int_alb.arn.clone(),
         }]),
     );
-    nlb_alb
-        .elb_v2_target_groups
-        .insert((US.to_owned(), int_alb.arn, None), page(vec![alb_tg.clone()]));
+    nlb_alb.elb_v2_target_groups.insert(
+        (US.to_owned(), int_alb.arn, None),
+        page(vec![alb_tg.clone()]),
+    );
     nlb_alb.elb_v2_target_health.insert(
         (US.to_owned(), alb_tg.arn),
         Ok(vec![ElbTarget {
@@ -1083,8 +1097,11 @@ async fn guardduty_runtime_classifies_alb_nlb_classic_and_internal_load_balancer
     assert_eq!(eval.outcome, Outcome::Passed);
     let text = details(&eval);
     assert!(
-        text.contains(&format!("{WIN_INSTANCE_ID} (non-internet-facing (ISM-1907))"))
-            && text.contains("running EC2: 0 internet-facing (ISM-1906), 1 non-internet-facing (ISM-1907)"),
+        text.contains(&format!(
+            "{WIN_INSTANCE_ID} (non-internet-facing (ISM-1907))"
+        )) && text.contains(
+            "running EC2: 0 internet-facing (ISM-1906), 1 non-internet-facing (ISM-1907)"
+        ),
         "internal load balancers must keep private EC2 as ISM-1907: {text}"
     );
     assert_eq!(
@@ -1132,7 +1149,12 @@ async fn guardduty_runtime_elb_read_failure_yields_insufficient_evidence_never_p
 
     // 3. DescribeTargetHealth unavailable on an internet-facing ALB -> InsufficientEvidence.
     let mut health_err = healthy();
-    let alb = elb_v2_lb(US, "public-alb", Some("internet-facing"), Some("application"));
+    let alb = elb_v2_lb(
+        US,
+        "public-alb",
+        Some("internet-facing"),
+        Some("application"),
+    );
     let tg = elb_v2_tg(US, "web-tg", Some("instance"));
     health_err
         .elb_v2_load_balancers

@@ -504,7 +504,9 @@ pub(super) fn parse_allow_principal_arn_condition(
 
 /// Extracts `Principal` or `NotPrincipal` entries from a resource-policy `Allow` statement.
 /// Returns `None` if both/neither are present or the principal shape is invalid.
-pub(super) fn extract_allow_principals(obj: &Map<String, Value>) -> Option<ExtractedAllowPrincipals> {
+pub(super) fn extract_allow_principals(
+    obj: &Map<String, Value>,
+) -> Option<ExtractedAllowPrincipals> {
     match (obj.get("Principal"), obj.get("NotPrincipal")) {
         (None, Some(_)) => Some(ExtractedAllowPrincipals {
             recorded: vec![RecordedAllowPrincipal::Any],
@@ -560,13 +562,13 @@ pub(super) fn deny_principal_is_wildcard(
     }
     match obj.get("Principal") {
         Some(Value::String(s)) => s == "*",
-        Some(Value::Object(kinds)) if allow_multi_aws_array => kinds.get("AWS").is_some_and(|v| {
-            match v {
+        Some(Value::Object(kinds)) if allow_multi_aws_array => {
+            kinds.get("AWS").is_some_and(|v| match v {
                 Value::String(s) => s == "*",
                 Value::Array(items) => items.iter().any(|x| x.as_str() == Some("*")),
                 _ => false,
-            }
-        }),
+            })
+        }
         Some(Value::Object(kinds)) if kinds.len() == 1 => match kinds.get("AWS") {
             Some(Value::String(s)) => s == "*",
             Some(Value::Array(items)) => items.len() == 1 && items[0].as_str() == Some("*"),
