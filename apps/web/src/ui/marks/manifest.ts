@@ -661,6 +661,17 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     rule: "Snyk's official Patch shield emblem from app.snyk.io's icon asset, one full-colour file with white outline and transparent corners that reads on both light and dark.",
     checkedOn: "2026-12-09",
   },
+  people_joins: {
+    decision: "tile",
+    tile: "directory",
+    researchId: "people-joins",
+    researchDecision: "name-only",
+    owner: "none (no external brand)",
+    sourceUrl: "not_found",
+    guidelinesUrl: "not_found",
+    rule: "People joins combines the workspace's own HR roster with operator-uploaded screening and training exports; there is no third-party brand to show.",
+    checkedOn: "2026-12-10",
+  },
 };
 
 /**

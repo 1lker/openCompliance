@@ -689,7 +689,7 @@ volumes:
     image: {json.dumps(image_id)}
     build: !reset null
     networks:
-      - default
+      - frontend
       - ext_pg
 networks:
   ext_pg:

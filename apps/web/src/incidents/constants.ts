@@ -85,9 +85,9 @@ export const NOTIFICATION_DECISION_LABELS: Record<NotificationDecision, string> 
 };
 
 export const ART34_EXEMPTION_LABELS: Record<Art34ExemptionBasis, string> = {
-  encryption_unintelligible: "Data encrypted or otherwise unintelligible — Art. 34(3)(a)",
-  risk_mitigated: "Subsequent measures eliminated high risk — Art. 34(3)(b)",
-  disproportionate_effort_public_notice: "Disproportionate effort; public communication used — Art. 34(3)(c)",
+  encryption_unintelligible: "Data encrypted or otherwise unintelligible (GDPR Art. 34(3)(a))",
+  risk_mitigated: "Subsequent measures eliminated high risk (GDPR Art. 34(3)(b))",
+  disproportionate_effort_public_notice: "Disproportionate effort; public communication used (GDPR Art. 34(3)(c))",
 };
 
 export const DEFAULT_SEVERITY_TIERS: readonly SeverityTierSetting[] = [

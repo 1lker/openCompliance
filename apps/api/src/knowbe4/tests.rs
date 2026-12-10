@@ -8,20 +8,21 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode, header},
 };
-use chrono::Utc;
-use open_compliance_connectors::hr_roster;
+use chrono::{Duration as ChronoDuration, TimeZone, Utc};
+use open_compliance_connectors::{hr_roster, training_roster};
 use open_compliance_core::scratch_database::ScratchDatabase;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    COLLECTOR_VERSION, Config, claim_due, deadline,
+    COLLECTOR_VERSION, Config, RunError, RunTrigger, claim_due, claim_now, deadline, observe,
     rules::{EXCLUDED_EMAILS, ONBOARDING_GRACE_DAYS, Outcome, RULE, Receipt, TRAINING_WINDOW_DAYS},
-    run_scheduled,
+    run_now, run_scheduled, store_run,
     test_support::{
-        ACCOUNT_PATH, API_KEY, ENROLLMENTS_FIRST_PAGE, FakeKnowBe4, Page, complete_roster,
-        incomplete_roster, northwind_roster, secret_file,
+        ACCOUNT_PATH, API_KEY, ENROLLMENTS_FIRST_PAGE, FakeKnowBe4, Page, USERS_FIRST_PAGE,
+        complete_roster, hr_person, incomplete_roster, northwind_roster, secret_file,
+        unset_settings, user_json,
     },
 };
 use crate::{
@@ -1614,4 +1615,673 @@ async fn knowbe4_activity_events_filter_by_kind_connector_and_export_with_labels
     assert!(csv.contains("KnowBe4 check run"), "{csv}");
     assert!(csv.contains("KnowBe4 schedule updated"), "{csv}");
     assert!(!csv.contains("Recorded activity"), "{csv}");
+}
+
+/// Two active HR rosters (BambooHR + Deel) compose end-to-end through PostgreSQL into KnowBe4
+/// with per-person source provenance, active-overrides-leaver, conflict reporting, and offline
+/// replay parity.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn knowbe4_composes_two_hr_rosters_and_reports_conflicts_end_to_end() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let now = Utc::now();
+    let old_start = (now - ChronoDuration::days(200)).date_naive();
+
+    let fake = FakeKnowBe4::start().await;
+    fake.serve_all_completed(now);
+    let (_dir, key_file) = secret_file();
+    let config = Config::fixture(&workspace, fake.origin.clone(), key_file);
+
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    for (key, value) in [
+        (
+            TRAINING_WINDOW_DAYS.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 365}}),
+        ),
+        (
+            ONBOARDING_GRACE_DAYS.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 30}}),
+        ),
+        (EXCLUDED_EMAILS.key, json!({"state": "none"})),
+    ] {
+        let (status, saved) = put(
+            &deployment,
+            &format!("/api/test-catalog/{}/settings/{key}", RULE.id),
+            &operator,
+            value,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{key}: {saved}");
+    }
+
+    // 1. Seed BambooHR + Deel: disjoint completed people + Dev active in BambooHR and leaver in
+    //    Deel (active overrides leaver) -> Passed with per-person HR source provenance.
+    seed_hr_roster(
+        &pool,
+        &workspace,
+        &complete_roster(
+            Provider::Bamboohr,
+            now - ChronoDuration::minutes(10),
+            vec![
+                hr_person(
+                    "b-alice",
+                    hr_roster::Status::Active,
+                    Some("alice@northwind.example"),
+                    Some(old_start),
+                    Some("Engineering"),
+                ),
+                hr_person(
+                    "b-dev",
+                    hr_roster::Status::Active,
+                    Some("dev@northwind.example"),
+                    Some(old_start),
+                    Some("Finance"),
+                ),
+            ],
+        ),
+    )
+    .await;
+    seed_hr_roster(
+        &pool,
+        &workspace,
+        &complete_roster(
+            Provider::Deel,
+            now - ChronoDuration::minutes(15),
+            vec![
+                hr_person(
+                    "d-bob",
+                    hr_roster::Status::Active,
+                    Some("bob@northwind.example"),
+                    Some(old_start),
+                    Some("Sales"),
+                ),
+                hr_person(
+                    "d-dev",
+                    hr_roster::Status::Leaver,
+                    Some("dev@northwind.example"),
+                    Some(old_start),
+                    Some("Finance"),
+                ),
+            ],
+        ),
+    )
+    .await;
+
+    let (status, running) = post(
+        &deployment,
+        "/api/connectors/knowbe4/runs",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{running}");
+    recorded_knowbe4_runs(&pool, &workspace, 1).await;
+
+    let (status, connection) = get(&deployment, "/api/connectors/knowbe4", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{connection}");
+    assert_eq!(connection["latestRun"]["outcome"], "passed");
+    assert_eq!(
+        connection["latestRun"]["assessment"]["rosterSource"],
+        "BambooHR and Deel"
+    );
+    assert_eq!(connection["latestRun"]["assessment"]["inScope"], 3);
+    assert_eq!(connection["latestRun"]["assessment"]["completed"], 3);
+
+    let check_id = connection["latestRun"]["checkId"].as_str().unwrap();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, check_id).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "passed");
+
+    let exported: Value = serde_json::from_slice(&bytes).unwrap();
+    let observations = exported["record"]["observations"].as_array().unwrap();
+    let alice_obs = observations
+        .iter()
+        .find(|obs| obs["key"] == "person-bamboohr:b-alice")
+        .expect("missing person-bamboohr:b-alice");
+    assert!(
+        alice_obs["source"].as_str().unwrap().contains("BambooHR")
+            && !alice_obs["source"].as_str().unwrap().contains("Deel"),
+        "{alice_obs}"
+    );
+    let bob_obs = observations
+        .iter()
+        .find(|obs| obs["key"] == "person-deel:d-bob")
+        .expect("missing person-deel:d-bob");
+    assert!(
+        bob_obs["source"].as_str().unwrap().contains("Deel")
+            && !bob_obs["source"].as_str().unwrap().contains("BambooHR"),
+        "{bob_obs}"
+    );
+    let dev_obs = observations
+        .iter()
+        .find(|obs| obs["key"] == "person-bamboohr:b-dev")
+        .expect("missing person-bamboohr:b-dev");
+    assert!(
+        dev_obs["source"]
+            .as_str()
+            .unwrap()
+            .contains("BambooHR and Deel"),
+        "{dev_obs}"
+    );
+
+    // 2. Introduce a cross-source status conflict (Active vs NotStarted) -> InsufficientEvidence
+    //    with `hr-roster-conflict-0` and matching offline replay.
+    let later = now + ChronoDuration::minutes(5);
+    seed_hr_roster(
+        &pool,
+        &workspace,
+        &complete_roster(
+            Provider::Bamboohr,
+            later,
+            vec![
+                hr_person(
+                    "b-alice",
+                    hr_roster::Status::Active,
+                    Some("alice@northwind.example"),
+                    Some(old_start),
+                    Some("Engineering"),
+                ),
+                hr_person(
+                    "b-clara",
+                    hr_roster::Status::Active,
+                    Some("clara@northwind.example"),
+                    Some(old_start),
+                    Some("Operations"),
+                ),
+            ],
+        ),
+    )
+    .await;
+    seed_hr_roster(
+        &pool,
+        &workspace,
+        &complete_roster(
+            Provider::Deel,
+            later,
+            vec![
+                hr_person(
+                    "d-bob",
+                    hr_roster::Status::Active,
+                    Some("bob@northwind.example"),
+                    Some(old_start),
+                    Some("Sales"),
+                ),
+                hr_person(
+                    "d-clara",
+                    hr_roster::Status::NotStarted,
+                    Some("clara@northwind.example"),
+                    Some((now + ChronoDuration::days(7)).date_naive()),
+                    Some("Operations"),
+                ),
+            ],
+        ),
+    )
+    .await;
+
+    let (status, running) = post(
+        &deployment,
+        "/api/connectors/knowbe4/runs",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{running}");
+    recorded_knowbe4_runs(&pool, &workspace, 2).await;
+
+    let (status, connection) = get(&deployment, "/api/connectors/knowbe4", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{connection}");
+    assert_eq!(connection["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(connection["latestRun"]["assessment"]["undecided"], 1);
+    let check_id = connection["latestRun"]["checkId"].as_str().unwrap();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, check_id).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "insufficient_evidence");
+
+    let exported: Value = serde_json::from_slice(&bytes).unwrap();
+    let conflict_obs = exported["record"]["observations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|obs| obs["key"] == "hr-roster-conflict-0")
+        .expect("missing hr-roster-conflict-0 observation");
+    assert_eq!(conflict_obs["label"], "Conflicting HR record");
+    assert!(
+        conflict_obs["detail"]
+            .as_str()
+            .unwrap()
+            .contains("clara@northwind.example"),
+        "{conflict_obs}"
+    );
+
+    let stored_receipt: Value = sqlx::query_scalar(
+        "SELECT receipt FROM knowbe4_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let receipt: Receipt = serde_json::from_value(stored_receipt).unwrap();
+    assert_eq!(
+        receipt.replay_recorded(),
+        Some(Outcome::InsufficientEvidence)
+    );
+}
+
+/// KnowBe4 persists training completion snapshots to `training_completion_snapshots` across clean,
+/// failed, and anonymized-without-HR-roster runs while enforcing monotonic `as_of` upserts.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn training_snapshot_persists_clean_failed_anonymized_without_roster_and_monotonic_as_of() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let t2 = Utc.with_ymd_and_hms(2026, 12, 9, 12, 0, 0).unwrap();
+    let t1 = t2 - ChronoDuration::minutes(10);
+    let t3 = t2 + ChronoDuration::minutes(1);
+    let t4 = t2 + ChronoDuration::minutes(2);
+    let t5 = t2 + ChronoDuration::minutes(3);
+
+    let fake = FakeKnowBe4::start().await;
+    fake.serve_all_completed(t2);
+    let (_dir, key_file) = secret_file();
+    let config = Config::fixture(&workspace, fake.origin.clone(), key_file);
+
+    let deployment = app(&pool, None);
+    let _operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    let settings = unset_settings();
+
+    // 1. Clean run with NO HR roster seeded -> complete: true snapshot stored.
+    let mut clean = observe(&config, None, &settings, deadline()).await;
+    clean.started_at = t2 - ChronoDuration::seconds(1);
+    clean.receipt.inputs.observed_at = t2;
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        store_run(&mut conn, &config, RunTrigger::Manual, Some("priya"), clean)
+            .await
+            .unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap();
+        assert_eq!(snaps.len(), 1);
+        assert_eq!(snaps[0].0, Provider::Knowbe4);
+        assert!(snaps[0].1.complete);
+        assert_eq!(snaps[0].1.as_of, t2);
+        assert!(!snaps[0].1.records.is_empty());
+    }
+
+    // 2. Older failed run (`t1 < t2`) must NOT overwrite the newer snapshot (monotonic `as_of`).
+    fake.set(
+        ENROLLMENTS_FIRST_PAGE,
+        vec![Page::raw(StatusCode::INTERNAL_SERVER_ERROR, "server error")],
+    );
+    let mut older_failed = observe(&config, None, &settings, deadline()).await;
+    older_failed.started_at = t1 - ChronoDuration::seconds(1);
+    older_failed.receipt.inputs.observed_at = t1;
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        store_run(
+            &mut conn,
+            &config,
+            RunTrigger::Manual,
+            Some("priya"),
+            older_failed,
+        )
+        .await
+        .unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap();
+        assert_eq!(snaps.len(), 1);
+        assert!(snaps[0].1.complete);
+        assert_eq!(snaps[0].1.as_of, t2);
+        assert!(!snaps[0].1.records.is_empty());
+    }
+
+    // 3. Newer failed run (`t3 > t2`) overwrites with `complete: false, records: []`.
+    let mut newer_failed = observe(&config, None, &settings, deadline()).await;
+    newer_failed.started_at = t3 - ChronoDuration::seconds(1);
+    newer_failed.receipt.inputs.observed_at = t3;
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        store_run(
+            &mut conn,
+            &config,
+            RunTrigger::Manual,
+            Some("priya"),
+            newer_failed,
+        )
+        .await
+        .unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap();
+        assert_eq!(snaps.len(), 1);
+        assert!(!snaps[0].1.complete);
+        assert_eq!(snaps[0].1.as_of, t3);
+        assert!(snaps[0].1.records.is_empty());
+    }
+
+    // 4. Newer clean run (`t4 > t3`) restores `complete: true`.
+    fake.serve_all_completed(t4);
+    let mut restored = observe(&config, None, &settings, deadline()).await;
+    restored.started_at = t4 - ChronoDuration::seconds(1);
+    restored.receipt.inputs.observed_at = t4;
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        store_run(
+            &mut conn,
+            &config,
+            RunTrigger::Manual,
+            Some("priya"),
+            restored,
+        )
+        .await
+        .unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap();
+        assert!(snaps[0].1.complete);
+        assert_eq!(snaps[0].1.as_of, t4);
+        assert!(!snaps[0].1.records.is_empty());
+    }
+
+    // 5. Newer anonymized console run WITH NO HR roster (`t5 > t4`) fails closed to
+    //    `complete: false, records: []`.
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::ok(json!([user_json(101, None, Some("active"), &[])]))],
+    );
+    let mut anonymized = observe(&config, None, &settings, deadline()).await;
+    assert!(!anonymized.receipt.assessment.anonymized_console);
+    anonymized.started_at = t5 - ChronoDuration::seconds(1);
+    anonymized.receipt.inputs.observed_at = t5;
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        store_run(
+            &mut conn,
+            &config,
+            RunTrigger::Manual,
+            Some("priya"),
+            anonymized,
+        )
+        .await
+        .unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap();
+        assert_eq!(snaps.len(), 1);
+        assert!(!snaps[0].1.complete);
+        assert_eq!(snaps[0].1.as_of, t5);
+        assert!(snaps[0].1.records.is_empty());
+    }
+}
+
+/// Disconnecting KnowBe4 fences out its pre-disconnect `training_completion_snapshots` row across
+/// disconnect and reconnect without deleting the legally held record, blocks in-flight
+/// pre-disconnect runs from committing stale snapshots across both disconnect and
+/// disconnect+reconnect, and restores active visibility only after a fresh post-reconnect run.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn disconnect_fences_training_snapshot_across_reconnect_and_blocks_in_flight_runs() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let now = Utc::now();
+
+    let fake = FakeKnowBe4::start().await;
+    fake.serve_all_completed(now);
+    let (_dir, key_file) = secret_file();
+    let config = Config::fixture(&workspace, fake.origin.clone(), key_file);
+
+    let deployment = app(&pool, None).layer(Extension(config.clone()));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    // 1. Initial complete run records `training_completion_snapshots` at generation 0.
+    let (status, running) = post(
+        &deployment,
+        "/api/connectors/knowbe4/runs",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{running}");
+    recorded_knowbe4_runs(&pool, &workspace, 1).await;
+
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap();
+        assert_eq!(snaps.len(), 1);
+        assert_eq!(snaps[0].0, Provider::Knowbe4);
+        assert!(snaps[0].1.complete);
+        assert!(!snaps[0].1.records.is_empty());
+    }
+
+    // 2. Place a legal hold on `training_snapshot:knowbe4`.
+    let (status, hold) = post(
+        &deployment,
+        "/api/retention/legal-holds",
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "hold-knowbe4-training-snapshot",
+            "evidenceClass": "people_records",
+            "recordId": "training_snapshot:knowbe4",
+            "title": "Audit preservation for KnowBe4 training snapshot",
+            "reason": "Preserve training completion snapshot across connector disconnect",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{hold}");
+
+    // 3. Simulate an in-flight KnowBe4 run claimed BEFORE first-ever disconnect (`inventory_fence = None`).
+    let claim_before_cycle = {
+        let mut tx = pool.begin().await.unwrap();
+        let claim = claim_now(&mut tx, &workspace)
+            .await
+            .unwrap()
+            .expect("claim before disconnect");
+        tx.commit().await.unwrap();
+        claim
+    };
+
+    // 4. Disconnect KnowBe4: active snapshot disappears while the held record stays intact.
+    let (status, disconnected) = post(
+        &deployment,
+        "/api/connectors/inventory/knowbe4/disconnect",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{disconnected}");
+
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap();
+        assert!(
+            snaps.is_empty(),
+            "disconnected KnowBe4 snapshot must not be returned by training_roster::latest"
+        );
+    }
+    let (status, held_after_disconnect) = get(
+        &deployment,
+        "/api/retention/records/people_records/training_snapshot:knowbe4/status",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{held_after_disconnect}");
+    assert!(
+        held_after_disconnect["blockers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|blocker| blocker["kind"] == "legal_hold"),
+        "expected legal_hold blocker after disconnect: {held_after_disconnect}"
+    );
+
+    // Direct `store_run` while disconnected also refuses with `RunError::Disconnected`.
+    {
+        let collected = observe(&config, None, &unset_settings(), deadline()).await;
+        let mut tx = pool.begin().await.unwrap();
+        let err = store_run(
+            &mut tx,
+            &config,
+            RunTrigger::Manual,
+            Some("priya"),
+            collected,
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, RunError::Disconnected), "{err:?}");
+    }
+
+    // 5. Reconnect KnowBe4 WITHOUT a fresh run: `training_roster::latest` MUST stay empty
+    //    (no stale pre-disconnect snapshot resurrection!), while the held record remains intact.
+    let (status, reconnected) = post(
+        &deployment,
+        "/api/connectors/inventory/knowbe4/reconnect",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reconnected}");
+
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap();
+        assert!(
+            snaps.is_empty(),
+            "reconnecting without a fresh run must not resurrect stale pre-disconnect snapshot: {snaps:?}"
+        );
+    }
+    let (status, held_after_reconnect) = get(
+        &deployment,
+        "/api/retention/records/people_records/training_snapshot:knowbe4/status",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{held_after_reconnect}");
+
+    // The pre-disconnect in-flight claim completing AFTER disconnect+reconnect MUST fail with
+    // `RunError::Disconnected`, release its lease, and leave `training_roster::latest` empty.
+    let err = run_now(&pool, &config, &claim_before_cycle, deadline(), "priya")
+        .await
+        .unwrap_err();
+    assert!(matches!(err, RunError::Disconnected), "{err:?}");
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM knowbe4_runs WHERE workspace_id = $1",
+            &workspace,
+        )
+        .await,
+        1
+    );
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap();
+        assert!(
+            snaps.is_empty(),
+            "stale pre-disconnect run must not write snapshot after reconnect: {snaps:?}"
+        );
+    }
+
+    // 6. Fresh post-reconnect run succeeds (proving lease release) and restores the snapshot at
+    //    the new connection generation.
+    let (status, fresh) = post(
+        &deployment,
+        "/api/connectors/knowbe4/runs",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{fresh}");
+    recorded_knowbe4_runs(&pool, &workspace, 2).await;
+
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap();
+        assert_eq!(snaps.len(), 1);
+        assert_eq!(snaps[0].0, Provider::Knowbe4);
+        assert!(snaps[0].1.complete);
+        assert!(!snaps[0].1.records.is_empty());
+    }
+
+    // 7. Claim taken while an existing inventory row is connected (`inventory_fence = Some(t)`)
+    //    also refuses to commit after a subsequent disconnect.
+    let claim_before_second_disconnect = {
+        let mut tx = pool.begin().await.unwrap();
+        let claim = claim_now(&mut tx, &workspace)
+            .await
+            .unwrap()
+            .expect("claim before second disconnect");
+        tx.commit().await.unwrap();
+        claim
+    };
+    let (status, disconnected_again) = post(
+        &deployment,
+        "/api/connectors/inventory/knowbe4/disconnect",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{disconnected_again}");
+
+    let err = run_now(
+        &pool,
+        &config,
+        &claim_before_second_disconnect,
+        deadline(),
+        "priya",
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(err, RunError::Disconnected), "{err:?}");
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM knowbe4_runs WHERE workspace_id = $1",
+            &workspace,
+        )
+        .await,
+        2
+    );
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        let snaps = training_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap();
+        assert!(snaps.is_empty());
+    }
+
+    // Even an enabled overdue schedule must not be claimed while disconnected.
+    sqlx::query(
+        "UPDATE knowbe4_check_schedules
+         SET interval_hours = 24,
+             enabled = true,
+             next_due_at = statement_timestamp() - interval '1 minute',
+             updated_by_member_id = 'priya'
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        claim_due(&pool, &workspace).await.unwrap().is_none(),
+        "claim_due must return None while KnowBe4 is disconnected"
+    );
 }

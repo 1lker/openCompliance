@@ -55,6 +55,10 @@ fn active_person(id: &str, email: &str) -> Person {
         manager_id: None,
         department: Some("Engineering".to_owned()),
         title: Some("Engineer".to_owned()),
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
     }
 }
 
@@ -78,6 +82,10 @@ fn leaver_person(id: &str, email: Option<&str>, end: Option<NaiveDate>) -> Perso
         manager_id: None,
         department: None,
         title: None,
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
     }
 }
 
@@ -96,6 +104,8 @@ fn roster(complete: bool, people: Vec<Person>) -> Recorded {
             as_of: finished() - ChronoDuration::hours(2),
             complete,
             people,
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     }
 }
@@ -1822,6 +1832,8 @@ async fn run_now_judges_org_accounts_against_hr_roster_and_replays_offline() {
                 as_of: now - ChronoDuration::minutes(10),
                 complete: false,
                 people: Vec::new(),
+                sources: Vec::new(),
+                conflicts: Vec::new(),
             },
         )
         .await
@@ -1845,6 +1857,8 @@ async fn run_now_judges_org_accounts_against_hr_roster_and_replays_offline() {
                     active_person("w-3", "lena@northwind.example"),
                     active_person("w-4", "amara@northwind.example"),
                 ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
             },
         )
         .await
@@ -1870,6 +1884,8 @@ async fn run_now_judges_org_accounts_against_hr_roster_and_replays_offline() {
                     active_person("w-3", "lena@northwind.example"),
                     active_person("w-4", "amara@northwind.example"),
                 ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
             },
         )
         .await
@@ -2010,4 +2026,317 @@ async fn run_now_judges_org_accounts_against_hr_roster_and_replays_offline() {
     assert_eq!(replay_export(test, &dual_id).await.outcome, Outcome::Failed);
 
     test.server.abort();
+}
+
+#[test]
+fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conflicts() {
+    let accounts = org_accounts(
+        vec![
+            account(1, "bhr-dev"),
+            account(2, "deel-dev"),
+            account(3, "conv-dev"),
+        ],
+        Vec::new(),
+        Vec::new(),
+    );
+    let settings = build_settings(
+        Some(&[
+            "bhr-dev:bhr@northwind.example",
+            "deel-dev:deel@northwind.example",
+            "conv-dev:converted@northwind.example",
+        ]),
+        Some(&["ci-bot"]),
+        Some(14),
+    );
+
+    // 1. Two active HR sources (BambooHR + Deel): disjoint people + active-overrides-leaver
+    //    combine with per-person source provenance -> Passed + offline replay.
+    let composed_clean = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: finished() - ChronoDuration::hours(1),
+                complete: true,
+                people: vec![
+                    active_person("b-1", "bhr@northwind.example"),
+                    active_person("b-conv", "converted@northwind.example"),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: finished() - ChronoDuration::hours(2),
+                complete: true,
+                people: vec![
+                    active_person("d-1", "deel@northwind.example"),
+                    leaver_person("d-conv", Some("converted@northwind.example"), Some(ago(30))),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let passed = linked_people::result(
+        WORKSPACE,
+        org_target(),
+        &accounts,
+        &composed_clean,
+        &settings,
+        finished() - ChronoDuration::minutes(1),
+        finished(),
+    );
+    assert_eq!(passed.outcome(), Outcome::Passed);
+    assert_eq!(replayed(&passed), Outcome::Passed);
+    let roster_obs = passed
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "roster")
+        .unwrap();
+    assert!(
+        roster_obs.detail.contains("BambooHR and Deel"),
+        "{roster_obs:?}"
+    );
+    let bhr_obs = passed
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "account-4-member-1")
+        .unwrap();
+    assert!(
+        bhr_obs.detail.contains("BambooHR person bamboohr:b-1"),
+        "{bhr_obs:?}"
+    );
+    assert!(!bhr_obs.detail.contains("Deel"), "{bhr_obs:?}");
+    let deel_obs = passed
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "account-4-member-2")
+        .unwrap();
+    assert!(
+        deel_obs.detail.contains("Deel person deel:d-1"),
+        "{deel_obs:?}"
+    );
+    assert!(!deel_obs.detail.contains("BambooHR"), "{deel_obs:?}");
+    let conv_obs = passed
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "account-4-member-3")
+        .unwrap();
+    assert!(
+        conv_obs
+            .detail
+            .contains("BambooHR and Deel person bamboohr:b-conv"),
+        "{conv_obs:?}"
+    );
+    assert_eq!(conv_obs.label, "Member linked to current person");
+
+    // 2. Incomplete second HR source fails closed naming the incomplete HR source.
+    let incomplete_multi = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: finished() - ChronoDuration::hours(1),
+                complete: true,
+                people: vec![active_person("b-1", "bhr@northwind.example")],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            false,
+            Roster {
+                as_of: finished() - ChronoDuration::hours(2),
+                complete: false,
+                people: Vec::new(),
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let incomplete = linked_people::result(
+        WORKSPACE,
+        org_target(),
+        &accounts,
+        &incomplete_multi,
+        &settings,
+        finished() - ChronoDuration::minutes(1),
+        finished(),
+    );
+    assert_eq!(incomplete.outcome(), Outcome::InsufficientEvidence);
+    let gap_obs = incomplete
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "evidence-gap-roster")
+        .unwrap();
+    assert!(
+        gap_obs.detail.contains("BambooHR and Deel") && gap_obs.detail.contains("Deel"),
+        "{gap_obs:?}"
+    );
+    assert_eq!(replayed(&incomplete), Outcome::InsufficientEvidence);
+
+    // 3. Conflicting person between sources alongside clean accounts prevents false Pass ->
+    //    InsufficientEvidence with `hr-roster-conflict-0` and offline replay parity.
+    let with_conflict = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: finished() - ChronoDuration::hours(1),
+                complete: true,
+                people: vec![
+                    active_person("b-1", "bhr@northwind.example"),
+                    active_person("b-c", "conflict@northwind.example"),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: finished() - ChronoDuration::hours(2),
+                complete: true,
+                people: vec![
+                    active_person("d-1", "deel@northwind.example"),
+                    not_started_person("d-c", "conflict@northwind.example"),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let clean_accounts = org_accounts(
+        vec![account(1, "bhr-dev"), account(2, "deel-dev")],
+        Vec::new(),
+        Vec::new(),
+    );
+    let conflicted = linked_people::result(
+        WORKSPACE,
+        org_target(),
+        &clean_accounts,
+        &with_conflict,
+        &settings,
+        finished() - ChronoDuration::minutes(1),
+        finished(),
+    );
+    assert_eq!(conflicted.outcome(), Outcome::InsufficientEvidence);
+    let conflict_obs = conflicted
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "hr-roster-conflict-0")
+        .expect("missing hr-roster-conflict-0");
+    assert_eq!(conflict_obs.label, "Conflicting HR record");
+    assert!(
+        conflict_obs.detail.contains("conflict@northwind.example"),
+        "{conflict_obs:?}"
+    );
+    assert_eq!(replayed(&conflicted), Outcome::InsufficientEvidence);
+
+    // 4. Conflicting person alongside a definite unmatched failure preserves Failed and replays.
+    let accounts_with_outsider = org_accounts(
+        vec![account(1, "bhr-dev"), account(9, "unknown-outsider")],
+        Vec::new(),
+        Vec::new(),
+    );
+    let failed_with_conflict = linked_people::result(
+        WORKSPACE,
+        org_target(),
+        &accounts_with_outsider,
+        &with_conflict,
+        &settings,
+        finished() - ChronoDuration::minutes(1),
+        finished(),
+    );
+    assert_eq!(failed_with_conflict.outcome(), Outcome::Failed);
+    assert!(
+        failed_with_conflict
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "hr-roster-conflict-0")
+    );
+    assert_eq!(replayed(&failed_with_conflict), Outcome::Failed);
+
+    // 5. All-conflicting composed roster (`people.is_empty() && !conflicts.is_empty()`) reports
+    //    HR conflicts rather than empty roster, keeps linked member undecided (not Failed), and
+    //    prevents a false Pass even when only an approved service account exists.
+    let all_conflicting = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: finished() - ChronoDuration::hours(1),
+                complete: true,
+                people: vec![active_person("b-c", "conflict@northwind.example")],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: finished() - ChronoDuration::hours(2),
+                complete: true,
+                people: vec![not_started_person("d-c", "conflict@northwind.example")],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let linked_to_conflict = org_accounts(vec![account(10, "conf-dev")], Vec::new(), Vec::new());
+    let conflict_settings = build_settings(
+        Some(&["conf-dev:conflict@northwind.example"]),
+        Some(&["ci-bot"]),
+        Some(14),
+    );
+    let all_conf_linked = linked_people::result(
+        WORKSPACE,
+        org_target(),
+        &linked_to_conflict,
+        &all_conflicting,
+        &conflict_settings,
+        finished() - ChronoDuration::minutes(1),
+        finished(),
+    );
+    assert_eq!(all_conf_linked.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        !all_conf_linked
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "evidence-gap-roster"),
+        "all-conflicting roster must not be reported as an empty roster"
+    );
+    assert!(
+        all_conf_linked
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "hr-roster-conflict-0")
+    );
+    assert_eq!(replayed(&all_conf_linked), Outcome::InsufficientEvidence);
+
+    let service_only = org_accounts(vec![account(11, "ci-bot")], Vec::new(), Vec::new());
+    let all_conf_service = linked_people::result(
+        WORKSPACE,
+        org_target(),
+        &service_only,
+        &all_conflicting,
+        &conflict_settings,
+        finished() - ChronoDuration::minutes(1),
+        finished(),
+    );
+    assert_eq!(all_conf_service.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        all_conf_service
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "hr-roster-conflict-0")
+    );
+    assert_eq!(replayed(&all_conf_service), Outcome::InsufficientEvidence);
 }

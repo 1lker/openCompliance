@@ -2262,8 +2262,7 @@ fn knowbe4_offline_check_validates_settings_and_api_key_file_without_leaking_sec
 }
 
 #[test]
-fn offline_check_marks_same_workspace_hr_connector_conflicts_invalid_and_allows_distinct_workspaces()
- {
+fn offline_check_allows_multiple_hr_connectors_for_same_and_distinct_workspaces() {
     let provider = TcpListener::bind("127.0.0.1:0").unwrap();
     let issuer = format!("http://{}/fixture", provider.local_addr().unwrap());
     let store = tempfile::tempdir().unwrap();
@@ -2295,8 +2294,8 @@ fn offline_check_marks_same_workspace_hr_connector_conflicts_invalid_and_allows_
     assert_eq!(single["rippling"], "disabled");
     assert_eq!(single["deel"], "disabled");
 
-    // Two HR providers for the same workspace are both reported invalid and exit 1.
-    let (exit, conflict) = run_offline(&[
+    // Two HR providers for the same workspace both probe cleanly as configured.
+    let (_, combined) = run_offline(&[
         ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
         ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
         (
@@ -2309,10 +2308,9 @@ fn offline_check_marks_same_workspace_hr_connector_conflicts_invalid_and_allows_
             deel_file.to_str().unwrap(),
         ),
     ]);
-    assert_eq!(exit, 1);
-    assert_eq!(conflict["bamboohr"], "invalid");
-    assert_eq!(conflict["deel"], "invalid");
-    assert_eq!(conflict["rippling"], "disabled");
+    assert_eq!(combined["bamboohr"], "configured");
+    assert_eq!(combined["deel"], "configured");
+    assert_eq!(combined["rippling"], "disabled");
 
     // Distinct workspaces in one deployment remain configured.
     let (_, distinct) = run_offline(&[

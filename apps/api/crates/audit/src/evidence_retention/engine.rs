@@ -12,7 +12,8 @@
 //!   (`X`: `execute_retention_run_in_tx`, `execute_erasure`).
 //! - **L2(class)** — `pg_advisory_xact_lock[_shared](hashtextextended('evidence-retention-lifecycle:' || ws || ':' || class, 0))`
 //!   in class rank order: `0: connector_receipts (CR) < 1: uploaded_documents (UD) < 2: people_records (PR) < 3: activity_log (AL)`.
-//!   - `X`: retention runs, DSR erasure, `rules::update_rule(class)`.
+//!   - `X`: retention runs, DSR erasure, `rules::update_rule(class)`,
+//!     `people_joins::store::{insert_screening_import,insert_training_import}(PR)`.
 //!   - `S`: `legal_holds::place_hold`, `create_check_redaction(CR)`, `remediation_tasks::store::open(CR)`,
 //!     `github_remediation_store::{assign,verify}(CR)`, `check_review::exceptions::retest::link(CR)`,
 //!     `github_store`/`github_window_store(CR)`, `audit_engagement::{create,added_evidence}(CR, UD)`,
@@ -52,6 +53,9 @@
 //!   - `PR.7`: `gitlab_project_identities` — `(project_id ASC, username_lower COLLATE "C" ASC)`
 //!   - `PR.8`: `gitlab_observed_mrs` — `(project_id ASC, merge_request_iid ASC)`
 //!   - `PR.9`: `gitlab_retrospective_approvals` — `(project_id ASC, merge_request_iid ASC)`
+//!   - `PR.10`: `training_completion_snapshots` — `(provider COLLATE "C" ASC)`
+//!   - `PR.11`: `people_joins_screening_imports` — `(id ASC)`
+//!   - `PR.12`: `people_joins_training_imports` — `(id ASC)`
 //!   - `AL.0`: `access_events` — `(id ASC)` (numeric integer order)
 //! - **L5(digest)** — `pg_advisory_xact_lock[_shared](hashtextextended('evidence-object:' || digest, 0))`
 //!   in ascending `digest COLLATE "C" ASC` order. `L5(X)` runs only in standalone post-commit blob
@@ -634,6 +638,81 @@ async fn due_candidates(
                         lock_key: CanonicalLockKey::GitLabRetrospectiveApproval(row.pk_a, row.pk_b),
                     });
                 }
+
+                let training_snapshots: Vec<TextPkCandidateRow> = sqlx::query_as(
+                    "SELECT provider AS pk_text,
+                            ('Training snapshot (' || provider || ')') AS label,
+                            as_of AS recorded_at,
+                            retention_due_at
+                     FROM training_completion_snapshots
+                     WHERE workspace_id = $1
+                       AND retention_due_at IS NOT NULL
+                       AND retention_due_at <= statement_timestamp()
+                     ORDER BY retention_due_at ASC, provider COLLATE \"C\" ASC",
+                )
+                .bind(workspace_id)
+                .fetch_all(&mut *connection)
+                .await?;
+                for row in training_snapshots {
+                    out.push(DueCandidate {
+                        evidence_class: class,
+                        record_id: format!("training_snapshot:{}", row.pk_text),
+                        label: row.label,
+                        recorded_at: row.recorded_at,
+                        retention_due_at: row.retention_due_at,
+                        lock_key: CanonicalLockKey::TrainingSnapshot(row.pk_text),
+                    });
+                }
+
+                let pj_screening: Vec<IntPkCandidateRow> = sqlx::query_as(
+                    "SELECT id AS pk_int,
+                            (source_name || ' #' || id::text) AS label,
+                            imported_at AS recorded_at,
+                            retention_due_at
+                     FROM people_joins_screening_imports
+                     WHERE workspace_id = $1
+                       AND retention_due_at IS NOT NULL
+                       AND retention_due_at <= statement_timestamp()
+                     ORDER BY retention_due_at ASC, id ASC",
+                )
+                .bind(workspace_id)
+                .fetch_all(&mut *connection)
+                .await?;
+                for row in pj_screening {
+                    out.push(DueCandidate {
+                        evidence_class: class,
+                        record_id: format!("people_joins_screening_import:{}", row.pk_int),
+                        label: row.label,
+                        recorded_at: row.recorded_at,
+                        retention_due_at: row.retention_due_at,
+                        lock_key: CanonicalLockKey::PeopleJoinsScreeningImport(row.pk_int),
+                    });
+                }
+
+                let pj_training: Vec<IntPkCandidateRow> = sqlx::query_as(
+                    "SELECT id AS pk_int,
+                            (source_name || ' #' || id::text) AS label,
+                            imported_at AS recorded_at,
+                            retention_due_at
+                     FROM people_joins_training_imports
+                     WHERE workspace_id = $1
+                       AND retention_due_at IS NOT NULL
+                       AND retention_due_at <= statement_timestamp()
+                     ORDER BY retention_due_at ASC, id ASC",
+                )
+                .bind(workspace_id)
+                .fetch_all(&mut *connection)
+                .await?;
+                for row in pj_training {
+                    out.push(DueCandidate {
+                        evidence_class: class,
+                        record_id: format!("people_joins_training_import:{}", row.pk_int),
+                        label: row.label,
+                        recorded_at: row.recorded_at,
+                        retention_due_at: row.retention_due_at,
+                        lock_key: CanonicalLockKey::PeopleJoinsTrainingImport(row.pk_int),
+                    });
+                }
             }
             EvidenceRetentionClass::ActivityLog => {
                 let rows: Vec<IntPkCandidateRow> = sqlx::query_as(
@@ -767,6 +846,28 @@ struct HrRosterHashRow {
     as_of: DateTime<Utc>,
     complete: bool,
     roster: Value,
+    retention_due_at: Option<DateTime<Utc>>,
+}
+
+#[derive(FromRow)]
+struct TrainingSnapshotHashRow {
+    as_of: DateTime<Utc>,
+    complete: bool,
+    snapshot: Value,
+    retention_due_at: Option<DateTime<Utc>>,
+}
+
+#[derive(FromRow)]
+struct PeopleJoinsImportHashRow {
+    source_kind: String,
+    source_name: String,
+    file_name: Option<String>,
+    source_sha256: String,
+    complete: bool,
+    record_count: i32,
+    records: Value,
+    imported_by_member_id: String,
+    imported_at: DateTime<Utc>,
     retention_due_at: Option<DateTime<Utc>>,
 }
 
@@ -1231,6 +1332,91 @@ pub async fn compute_original_digest(
                     "approvedAt": row.approved_at,
                 }));
                 Ok(Some((digest, row.approved_at, row.retention_due_at)))
+            }
+            Some(PeopleRecordRef::TrainingSnapshot(provider)) => {
+                let Some(row) = sqlx::query_as::<_, TrainingSnapshotHashRow>(
+                    "SELECT as_of, complete, snapshot, retention_due_at
+                     FROM training_completion_snapshots
+                     WHERE workspace_id = $1 AND provider = $2",
+                )
+                .bind(workspace_id)
+                .bind(provider)
+                .fetch_optional(connection)
+                .await?
+                else {
+                    return Ok(None);
+                };
+                let digest = canonical_sha256_prefixed(&json!({
+                    "workspaceId": workspace_id,
+                    "table": "training_completion_snapshots",
+                    "provider": provider,
+                    "asOf": row.as_of,
+                    "complete": row.complete,
+                    "snapshot": row.snapshot,
+                }));
+                Ok(Some((digest, row.as_of, row.retention_due_at)))
+            }
+            Some(PeopleRecordRef::PeopleJoinsScreeningImport(import_id)) => {
+                let Some(row) = sqlx::query_as::<_, PeopleJoinsImportHashRow>(
+                    "SELECT source_kind, source_name, file_name, source_sha256, complete,
+                            record_count, records, imported_by_member_id, imported_at,
+                            retention_due_at
+                     FROM people_joins_screening_imports
+                     WHERE workspace_id = $1 AND id = $2",
+                )
+                .bind(workspace_id)
+                .bind(import_id)
+                .fetch_optional(connection)
+                .await?
+                else {
+                    return Ok(None);
+                };
+                let digest = canonical_sha256_prefixed(&json!({
+                    "workspaceId": workspace_id,
+                    "table": "people_joins_screening_imports",
+                    "id": import_id,
+                    "sourceKind": row.source_kind,
+                    "sourceName": row.source_name,
+                    "fileName": row.file_name,
+                    "sourceSha256": row.source_sha256,
+                    "complete": row.complete,
+                    "recordCount": row.record_count,
+                    "records": row.records,
+                    "importedByMemberId": row.imported_by_member_id,
+                    "importedAt": row.imported_at,
+                }));
+                Ok(Some((digest, row.imported_at, row.retention_due_at)))
+            }
+            Some(PeopleRecordRef::PeopleJoinsTrainingImport(import_id)) => {
+                let Some(row) = sqlx::query_as::<_, PeopleJoinsImportHashRow>(
+                    "SELECT source_kind, source_name, file_name, source_sha256, complete,
+                            record_count, records, imported_by_member_id, imported_at,
+                            retention_due_at
+                     FROM people_joins_training_imports
+                     WHERE workspace_id = $1 AND id = $2",
+                )
+                .bind(workspace_id)
+                .bind(import_id)
+                .fetch_optional(connection)
+                .await?
+                else {
+                    return Ok(None);
+                };
+                let digest = canonical_sha256_prefixed(&json!({
+                    "workspaceId": workspace_id,
+                    "table": "people_joins_training_imports",
+                    "id": import_id,
+                    "sourceKind": row.source_kind,
+                    "sourceName": row.source_name,
+                    "fileName": row.file_name,
+                    "sourceSha256": row.source_sha256,
+                    "complete": row.complete,
+                    "recordCount": row.record_count,
+                    "records": row.records,
+                    "importedByMemberId": row.imported_by_member_id,
+                    "importedAt": row.imported_at,
+                }));
+                Ok(Some((digest, row.imported_at, row.retention_due_at)))
             }
             None => Ok(None),
         },
@@ -2505,6 +2691,195 @@ pub async fn delete_record_to_tombstone(
                 .bind(params.workspace_id)
                 .bind(project_id)
                 .bind(merge_request_iid)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
+                Ok(DeleteRecordOutcome::Deleted(Box::new(
+                    DeletedRecordOutcome {
+                        tombstone,
+                        candidate_digests,
+                    },
+                )))
+            }
+            Some(PeopleRecordRef::TrainingSnapshot(provider)) => {
+                let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
+                    "SELECT retention_due_at, statement_timestamp() AS now_ts
+                     FROM training_completion_snapshots
+                     WHERE workspace_id = $1 AND provider = $2
+                     FOR UPDATE",
+                )
+                .bind(params.workspace_id)
+                .bind(provider)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                if params.verify_due && row.retention_due_at.is_none_or(|due| due > row.now_ts) {
+                    return Ok(DeleteRecordOutcome::NoLongerDue);
+                }
+                if params.check_blockers {
+                    let blockers = evaluate_blockers(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?;
+                    if !blockers.is_empty() {
+                        return Ok(DeleteRecordOutcome::Held(blockers));
+                    }
+                }
+                let Some((original_digest, recorded_at, retention_due_at)) =
+                    compute_original_digest(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                let tombstone =
+                    insert_tombstone(tx, &params, &original_digest, recorded_at, retention_due_at)
+                        .await
+                        .map_err(database_unavailable)?;
+                sqlx::query(
+                    "DELETE FROM training_completion_snapshots
+                     WHERE workspace_id = $1 AND provider = $2",
+                )
+                .bind(params.workspace_id)
+                .bind(provider)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
+                Ok(DeleteRecordOutcome::Deleted(Box::new(
+                    DeletedRecordOutcome {
+                        tombstone,
+                        candidate_digests,
+                    },
+                )))
+            }
+            Some(PeopleRecordRef::PeopleJoinsScreeningImport(import_id)) => {
+                let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
+                    "SELECT retention_due_at, statement_timestamp() AS now_ts
+                     FROM people_joins_screening_imports
+                     WHERE workspace_id = $1 AND id = $2
+                     FOR UPDATE",
+                )
+                .bind(params.workspace_id)
+                .bind(import_id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                if params.verify_due && row.retention_due_at.is_none_or(|due| due > row.now_ts) {
+                    return Ok(DeleteRecordOutcome::NoLongerDue);
+                }
+                if params.check_blockers {
+                    let blockers = evaluate_blockers(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?;
+                    if !blockers.is_empty() {
+                        return Ok(DeleteRecordOutcome::Held(blockers));
+                    }
+                }
+                let Some((original_digest, recorded_at, retention_due_at)) =
+                    compute_original_digest(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                let tombstone =
+                    insert_tombstone(tx, &params, &original_digest, recorded_at, retention_due_at)
+                        .await
+                        .map_err(database_unavailable)?;
+                sqlx::query(
+                    "DELETE FROM people_joins_screening_imports
+                     WHERE workspace_id = $1 AND id = $2",
+                )
+                .bind(params.workspace_id)
+                .bind(import_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
+                Ok(DeleteRecordOutcome::Deleted(Box::new(
+                    DeletedRecordOutcome {
+                        tombstone,
+                        candidate_digests,
+                    },
+                )))
+            }
+            Some(PeopleRecordRef::PeopleJoinsTrainingImport(import_id)) => {
+                let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
+                    "SELECT retention_due_at, statement_timestamp() AS now_ts
+                     FROM people_joins_training_imports
+                     WHERE workspace_id = $1 AND id = $2
+                     FOR UPDATE",
+                )
+                .bind(params.workspace_id)
+                .bind(import_id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                if params.verify_due && row.retention_due_at.is_none_or(|due| due > row.now_ts) {
+                    return Ok(DeleteRecordOutcome::NoLongerDue);
+                }
+                if params.check_blockers {
+                    let blockers = evaluate_blockers(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?;
+                    if !blockers.is_empty() {
+                        return Ok(DeleteRecordOutcome::Held(blockers));
+                    }
+                }
+                let Some((original_digest, recorded_at, retention_due_at)) =
+                    compute_original_digest(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                let tombstone =
+                    insert_tombstone(tx, &params, &original_digest, recorded_at, retention_due_at)
+                        .await
+                        .map_err(database_unavailable)?;
+                sqlx::query(
+                    "DELETE FROM people_joins_training_imports
+                     WHERE workspace_id = $1 AND id = $2",
+                )
+                .bind(params.workspace_id)
+                .bind(import_id)
                 .execute(&mut *tx)
                 .await
                 .map_err(database_unavailable)?;

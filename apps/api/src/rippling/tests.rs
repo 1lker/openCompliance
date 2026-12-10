@@ -633,10 +633,16 @@ async fn an_older_roster_never_replaces_a_newer_one() {
                 manager_id: None,
                 department: None,
                 title: None,
+                sources: Vec::new(),
+                country: None,
+                candidate_id: None,
+                screening: None,
             }]
         } else {
             Vec::new()
         },
+        sources: Vec::new(),
+        conflicts: Vec::new(),
     };
     let mut connection = pool.acquire().await.unwrap();
     for (as_of, complete, latest_complete) in [

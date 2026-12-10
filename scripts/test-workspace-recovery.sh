@@ -162,6 +162,8 @@ def run(scratch):
         reservation.bind(("127.0.0.1", published_port))
         port = reservation.getsockname()[1]
     origin = f"http://127.0.0.1:{port}"
+    pg_password = secrets.token_hex(16)
+    environment["OPEN_COMPLIANCE_POSTGRES_PASSWORD"] = pg_password
     environment["OPEN_COMPLIANCE_RECOVERY_FIXTURE_MODE"] = ""
     image = environment.get("OPEN_COMPLIANCE_RECOVERY_TEST_IMAGE")
     phase = "preparing the pinned historical release image"
@@ -174,7 +176,7 @@ def run(scratch):
   app:
 {image_override}    environment: !override
       APP_ORIGIN: {json.dumps(origin)}
-      DATABASE_URL: postgres://portable:portable@db:5432/portable
+      DATABASE_URL: postgres://portable:{pg_password}@db:5432/portable
       OPEN_COMPLIANCE_AUTH_MODE: "${{OPEN_COMPLIANCE_RECOVERY_FIXTURE_MODE:-}}"
     ports: !override
       - "127.0.0.1:{port}:3000"
@@ -285,9 +287,9 @@ def run(scratch):
         drift = scratch / "deployed-drift.yaml"
         rejected = scratch / "rejected-drift"
         for service, key, value, diagnostic in [
-            ("app", "DATABASE_URL", "postgres://portable:portable@db:5432/other_database",
+            ("app", "DATABASE_URL", f"postgres://portable:{pg_password}@db:5432/other_database",
              "The deployed app is not using the bundled Compose database."),
-            ("app", "DATABASE_URL", "postgres://portable:portable@example.invalid:5432/portable",
+            ("app", "DATABASE_URL", f"postgres://portable:{pg_password}@example.invalid:5432/portable",
              "The deployed app is not using the bundled Compose database."),
             ("db", "POSTGRES_DB", "other_database",
              "The deployed db does not match the configured Compose database."),
@@ -489,7 +491,7 @@ CREATE OR REPLACE FUNCTION public.recovery_guard(integer) RETURNS boolean LANGUA
       APP_ORIGIN: {json.dumps(origin)}
       OPEN_COMPLIANCE_AUTH_MODE: preview
     networks:
-      - default
+      - frontend
       - ext_pg
 networks:
   ext_pg:
@@ -569,8 +571,8 @@ printf 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %s\
         synth_webhook_secret.chmod(0o644)
         synth_override = scratch / "synth-override.yaml"
         # Share the synthetic_source network namespace with app (Compose network_mode: service:...)
-        # so app reaches db:5432 on Compose default network and reaches the synthetic HTTP source
-        # on loopback 127.0.0.1:18080 without external images or TLS setup.
+        # so app reaches db:5432 on backend, publishes its loopback port on frontend, and reaches
+        # the synthetic HTTP source on loopback 127.0.0.1:18080 without external images or TLS setup.
         # Docs: https://docs.docker.com/reference/compose-file/services/#network_mode
         synth_override.write_text(f"""services:
   synthetic_source:
@@ -578,6 +580,9 @@ printf 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %s\
     entrypoint: ["nc", "-lk", "-p", "18080", "-e", "/synth/handler.sh"]
     ports:
       - "127.0.0.1:{synth_port}:3000"
+    networks:
+      - frontend
+      - backend
     volumes:
       - type: bind
         source: {json.dumps(str(synth_dir))}
@@ -585,11 +590,12 @@ printf 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %s\
   app:
     image: {json.dumps(image_id)}
     build: !reset null
+    networks: !reset {{}}
     network_mode: "service:synthetic_source"
     ports: !reset []
     environment: !override
       APP_ORIGIN: {json.dumps(synth_origin)}
-      DATABASE_URL: postgres://portable:portable@db:5432/portable
+      DATABASE_URL: postgres://portable:{pg_password}@db:5432/portable
       OPEN_COMPLIANCE_AUTH_MODE: preview
       OPEN_COMPLIANCE_WEBHOOK_URL: "http://127.0.0.1:18080/webhook"
       OPEN_COMPLIANCE_WEBHOOK_SECRET_FILE: /run/secrets/synthetic_webhook_secret

@@ -44,7 +44,7 @@ use crate::{
         portable,
     },
     device_roster::Platform,
-    hr_roster::{Person, Roster, Status},
+    hr_roster::{self, Person, Roster, Status},
     server_secret::EncryptionSecret,
     test_settings::{Settings, Value},
 };
@@ -139,6 +139,10 @@ fn person(id: &str, status: Status, email: Option<&str>, end_date: Option<NaiveD
         manager_id: None,
         department: Some("Engineering".to_owned()),
         title: Some("Engineer".to_owned()),
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
     }
 }
 
@@ -149,6 +153,8 @@ fn roster(complete: bool, people: Vec<Person>) -> RecordedRoster {
             as_of: fixed_time("2026-12-07T08:00:00Z"),
             complete,
             people,
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     }
 }
@@ -4911,4 +4917,334 @@ fn jumpcloud_leavers_multiple_hr_sources_fail_closed_and_preserve_legacy_receipt
         )
     );
     assert_offline_replay_matches(&conflict_inputs);
+}
+
+#[test]
+fn jumpcloud_leavers_multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conflicts()
+ {
+    let as_of_bhr = fixed_time("2026-12-07T09:00:00Z");
+    let as_of_deel = fixed_time("2026-12-07T08:00:00Z");
+    let leavers_check = |inputs: &Inputs| -> CheckResult {
+        rules::evaluate_all(WORKSPACE, inputs)
+            .into_iter()
+            .find(|result| result.collection().rule.id == LEAVERS_SUSPENDED.id)
+            .unwrap()
+    };
+
+    // 1. Two active HR sources (BambooHR + Deel): disjoint leavers + active-overrides-leaver
+    //    (marcus active in BambooHR, leaver in Deel -> NOT flagged) -> Passed with per-person
+    //    source provenance and offline replay parity.
+    let composed_clean = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: as_of_bhr,
+                complete: true,
+                people: vec![
+                    person(
+                        "b-former",
+                        Status::Leaver,
+                        Some("former@northwind.example"),
+                        Some(day(2026, 12, 1)),
+                    ),
+                    person(
+                        "b-marcus",
+                        Status::Active,
+                        Some("marcus@northwind.example"),
+                        None,
+                    ),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: as_of_deel,
+                complete: true,
+                people: vec![
+                    person(
+                        "d-removed",
+                        Status::Leaver,
+                        Some("removed@northwind.example"),
+                        Some(day(2026, 11, 20)),
+                    ),
+                    person(
+                        "d-marcus",
+                        Status::Leaver,
+                        Some("marcus@northwind.example"),
+                        Some(day(2026, 11, 1)),
+                    ),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let mut clean_inputs = passing_provider_inputs();
+    clean_inputs.hr_roster = Some(RecordedRoster::from(
+        composed_clean.single().unwrap().clone(),
+    ));
+    let passed = leavers_check(&clean_inputs);
+    assert_eq!(passed.outcome(), ContractOutcome::Passed);
+    let roster_obs = passed
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "roster")
+        .unwrap();
+    assert!(
+        roster_obs.detail.contains("BambooHR and Deel"),
+        "{roster_obs:?}"
+    );
+    let bhr_obs = passed
+        .observations()
+        .iter()
+        .find(|obs| obs.key.ends_with("-bamboohr:b-former"))
+        .unwrap();
+    assert!(
+        bhr_obs.source.contains("BambooHR") && !bhr_obs.source.contains("Deel"),
+        "{bhr_obs:?}"
+    );
+    let deel_obs = passed
+        .observations()
+        .iter()
+        .find(|obs| obs.key.ends_with("-deel:d-removed"))
+        .unwrap();
+    assert!(
+        deel_obs.source.contains("Deel") && !deel_obs.source.contains("BambooHR"),
+        "{deel_obs:?}"
+    );
+    assert!(
+        !passed
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains("marcus@northwind.example")),
+        "active-overrides-leaver person must not be flagged as a leaver"
+    );
+    assert_offline_replay_matches(&clean_inputs);
+
+    // 2. Incomplete second HR source fails closed naming the incomplete HR source.
+    let incomplete_multi = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: as_of_bhr,
+                complete: true,
+                people: vec![person(
+                    "b-former",
+                    Status::Leaver,
+                    Some("former@northwind.example"),
+                    Some(day(2026, 12, 1)),
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            false,
+            Roster {
+                as_of: as_of_deel,
+                complete: false,
+                people: Vec::new(),
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let mut inc_inputs = passing_provider_inputs();
+    inc_inputs.hr_roster = Some(RecordedRoster::from(
+        incomplete_multi.single().unwrap().clone(),
+    ));
+    let incomplete = leavers_check(&inc_inputs);
+    assert_eq!(incomplete.outcome(), ContractOutcome::InsufficientEvidence);
+    let gap_obs = incomplete
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "evidence-gap-roster")
+        .unwrap();
+    assert!(
+        gap_obs.detail.contains("BambooHR and Deel") && gap_obs.detail.contains("Deel"),
+        "{gap_obs:?}"
+    );
+    assert_offline_replay_matches(&inc_inputs);
+
+    // 3. Conflicting person between sources alongside clean leavers prevents false Pass ->
+    //    InsufficientEvidence with `hr-roster-conflict-0` and offline replay parity.
+    let conflict_with_pass = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: as_of_bhr,
+                complete: true,
+                people: vec![
+                    person(
+                        "b-former",
+                        Status::Leaver,
+                        Some("former@northwind.example"),
+                        Some(day(2026, 12, 1)),
+                    ),
+                    person(
+                        "b-conf",
+                        Status::Active,
+                        Some("conflict@northwind.example"),
+                        None,
+                    ),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: as_of_deel,
+                complete: true,
+                people: vec![person(
+                    "d-conf",
+                    Status::NotStarted,
+                    Some("conflict@northwind.example"),
+                    None,
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let mut conf_inputs = passing_provider_inputs();
+    conf_inputs.hr_roster = Some(RecordedRoster::from(
+        conflict_with_pass.single().unwrap().clone(),
+    ));
+    let conflicted = leavers_check(&conf_inputs);
+    assert_eq!(conflicted.outcome(), ContractOutcome::InsufficientEvidence);
+    let conflict_obs = conflicted
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "hr-roster-conflict-0")
+        .expect("missing hr-roster-conflict-0");
+    assert_eq!(conflict_obs.label, "Conflicting HR record");
+    assert!(
+        conflict_obs.detail.contains("conflict@northwind.example"),
+        "{conflict_obs:?}"
+    );
+    assert_offline_replay_matches(&conf_inputs);
+
+    // 4. Conflicting person alongside an active leaver past grace preserves Failed and replays.
+    let conflict_with_fail = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: as_of_bhr,
+                complete: true,
+                people: vec![
+                    person(
+                        "b-marcus-left",
+                        Status::Leaver,
+                        Some("marcus@northwind.example"),
+                        Some(day(2026, 11, 1)),
+                    ),
+                    person(
+                        "b-conf",
+                        Status::Active,
+                        Some("conflict@northwind.example"),
+                        None,
+                    ),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: as_of_deel,
+                complete: true,
+                people: vec![person(
+                    "d-conf",
+                    Status::NotStarted,
+                    Some("conflict@northwind.example"),
+                    None,
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let mut fail_inputs = passing_provider_inputs();
+    fail_inputs.hr_roster = Some(RecordedRoster::from(
+        conflict_with_fail.single().unwrap().clone(),
+    ));
+    let failed = leavers_check(&fail_inputs);
+    assert_eq!(failed.outcome(), ContractOutcome::Failed);
+    assert!(
+        failed
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "hr-roster-conflict-0")
+    );
+    assert_offline_replay_matches(&fail_inputs);
+
+    // 5. All-conflicting composed roster (`people.is_empty() && !conflicts.is_empty()`) reports
+    //    HR conflicts with InsufficientEvidence rather than NotApplicable / empty roster.
+    let all_conflicting = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: as_of_bhr,
+                complete: true,
+                people: vec![person(
+                    "b-conf",
+                    Status::Active,
+                    Some("conflict@northwind.example"),
+                    None,
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: as_of_deel,
+                complete: true,
+                people: vec![person(
+                    "d-conf",
+                    Status::NotStarted,
+                    Some("conflict@northwind.example"),
+                    None,
+                )],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let mut all_conf_inputs = passing_provider_inputs();
+    all_conf_inputs.hr_roster = Some(RecordedRoster::from(
+        all_conflicting.single().unwrap().clone(),
+    ));
+    let all_conf = leavers_check(&all_conf_inputs);
+    assert_eq!(all_conf.outcome(), ContractOutcome::InsufficientEvidence);
+    assert!(
+        !all_conf
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "summary-nobody-left")
+    );
+    assert!(
+        all_conf
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "hr-roster-conflict-0")
+    );
+    assert_offline_replay_matches(&all_conf_inputs);
 }

@@ -2174,28 +2174,46 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
     let observed_at = inputs.observed_at;
     let not_judged = |coverage: Coverage, mut facts: Vec<Observation>, description: String| {
         if let Some(hr) = &inputs.hr_roster {
-            let source = hr_roster::source_name(hr.provider);
+            let source = hr.roster.source_label(hr.provider);
             let leavers = hr
                 .roster
                 .people
                 .iter()
                 .filter(|p| p.status == Status::Leaver)
                 .count();
-            facts.push(obs(
-                "roster",
-                "People roster",
-                if hr.roster.complete {
+            let detail = if hr.roster.complete {
+                if hr.roster.conflicts.is_empty() {
                     format!(
                         "Read from {source} on {}: {} people, {leavers} recorded as having left.",
                         format_when(Some(hr.roster.as_of), "unknown"),
                         hr.roster.people.len(),
                     )
                 } else {
+                    let conflicts = hr.roster.conflicts.len();
                     format!(
-                        "Read from {source} on {}, not in full.",
+                        "Read from {source} on {}: {} people, {leavers} recorded as having left, and {conflicts} conflicting HR {}.",
                         format_when(Some(hr.roster.as_of), "unknown"),
+                        hr.roster.people.len(),
+                        if conflicts == 1 { "record" } else { "records" },
                     )
-                },
+                }
+            } else if hr.roster.sources.len() >= 2 {
+                let incomplete =
+                    hr_roster::format_provider_names(&hr.roster.incomplete_providers(hr.provider));
+                format!(
+                    "Read from {source} on {}, not in full (incomplete: {incomplete}).",
+                    format_when(Some(hr.roster.as_of), "unknown"),
+                )
+            } else {
+                format!(
+                    "Read from {source} on {}, not in full.",
+                    format_when(Some(hr.roster.as_of), "unknown"),
+                )
+            };
+            facts.push(obs(
+                "roster",
+                "People roster",
+                detail,
                 format!("{source} people roster"),
                 observed_at,
             ));
@@ -2270,6 +2288,12 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
     let Some(hr) = inputs.hr_roster.as_ref().filter(|hr| hr.roster.complete) else {
         let detail = match &inputs.hr_roster {
             None => "No HR connector has recorded a people roster for this workspace yet. Connect an HR system such as Rippling, run it, and run this check again.".to_owned(),
+            Some(recorded) if !recorded.roster.sources.is_empty() => {
+                hr_roster::incomplete_roster_detail(&hr_roster::Recorded {
+                    provider: recorded.provider,
+                    roster: recorded.roster.clone(),
+                })
+            }
             Some(recorded) => format!(
                 "The latest people roster from {} on {} was not read in full, so it lists nobody. Run {} again once it reads the complete roster.",
                 hr_roster::source_name(recorded.provider),
@@ -2314,7 +2338,7 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
         );
     }
 
-    let source = hr_roster::source_name(hr.provider);
+    let source = hr.roster.source_label(hr.provider);
     let grace = settings.days(LEAVER_GRACE_DAYS.key).map(u32::from);
     let today = observed_at.date_naive();
 
@@ -2402,8 +2426,10 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
             ))
     });
 
+    let conflicts = hr.roster.conflicts.len();
     let mut judged = LeaverJudged {
         readable: true,
+        undecided: conflicts,
         ..LeaverJudged::default()
     };
     let mut no_account = 0usize;
@@ -2441,7 +2467,7 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
             | LeaverStanding::Ambiguous
             | LeaverStanding::MissingMemberEmail => {
                 undecided_total += 1;
-                judged.undecided += 1;
+                judged.undecided = judged.undecided.saturating_add(1);
             }
         }
     }
@@ -2455,25 +2481,43 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
     if total > 0 && !emailless_members.is_empty() {
         coverage = coverage.and(!by_email.is_empty(), CoverageReason::SourceUnavailable);
     }
+    let roster_detail = if conflicts == 0 {
+        format!(
+            "Read from {source} on {}: {} people, {total} recorded as having left.",
+            format_when(Some(hr.roster.as_of), "unknown"),
+            hr.roster.people.len(),
+        )
+    } else {
+        format!(
+            "Read from {source} on {}: {} people, {total} recorded as having left, and {conflicts} conflicting HR {}.",
+            format_when(Some(hr.roster.as_of), "unknown"),
+            hr.roster.people.len(),
+            if conflicts == 1 { "record" } else { "records" },
+        )
+    };
+    let summary_detail = if conflicts == 0 {
+        format!(
+            "{} of {total} people who left were judged. Removed: {no_account}. Still a Netlify member after grace days: {active_after}. Not due yet: {not_due}. Undecided: {undecided_total}.",
+            no_account + active_after,
+        )
+    } else {
+        format!(
+            "{} of {total} people who left were judged. Removed: {no_account}. Still a Netlify member after grace days: {active_after}. Not due yet: {not_due}. Undecided: {undecided_total}. Conflicting HR records: {conflicts}.",
+            no_account + active_after,
+        )
+    };
     let mut facts = vec![
         obs(
             "roster",
             "People roster",
-            format!(
-                "Read from {source} on {}: {} people, {total} recorded as having left.",
-                format_when(Some(hr.roster.as_of), "unknown"),
-                hr.roster.people.len(),
-            ),
+            roster_detail,
             format!("{source} people roster"),
             observed_at,
         ),
         obs(
             "summary",
             "People who left",
-            format!(
-                "{} of {total} people who left were judged. Removed: {no_account}. Still a Netlify member after grace days: {active_after}. Not due yet: {not_due}. Undecided: {undecided_total}.",
-                no_account + active_after,
-            ),
+            summary_detail,
             format!("{SOURCE} and the {source} people roster"),
             observed_at,
         ),
@@ -2514,7 +2558,7 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
             observed_at,
         ));
     }
-    if total == 0 {
+    if total == 0 && conflicts == 0 {
         facts.push(obs(
             "summary-nobody-left",
             "Nothing to check",
@@ -2527,11 +2571,32 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
         "Netlify team membership of the {total} people who left, from the {source} roster, in team {}.",
         inputs.account_slug
     );
+    let conflict_facts = hr_roster::conflict_observations(&hr.roster.conflicts, observed_at);
+    let failing_count = evaluated_leavers
+        .iter()
+        .take_while(|leaver| leaver.standing.order() == 0)
+        .count();
+    let listable_total = total.saturating_add(conflict_facts.len());
     let judged_value = serde_json::to_value(&judged).unwrap_or_default();
-    fit_observations(workspace, total, |kept| {
+    fit_observations(workspace, listable_total, |kept| {
+        let kept_failing = kept.min(failing_count);
+        let kept_conflicts = kept.saturating_sub(kept_failing).min(conflict_facts.len());
+        let kept_rest = kept
+            .saturating_sub(kept_failing)
+            .saturating_sub(kept_conflicts);
+        let kept_leavers = kept_failing.saturating_add(kept_rest).min(total);
+
         let mut observations = facts.clone();
-        for leaver in &evaluated_leavers[..kept] {
+        observations.extend(conflict_facts[..kept_conflicts].iter().cloned());
+        if kept_conflicts < conflict_facts.len() {
+            observations.push(crate::connector_contract::leavers::unlisted_conflicts_fact(
+                conflict_facts.len() - kept_conflicts,
+                observed_at,
+            ));
+        }
+        for leaver in &evaluated_leavers[..kept_leavers] {
             let person = leaver.person;
+            let person_source = person.source_label(hr.provider);
             let email = person.work_email.as_deref().unwrap_or("no work email");
             let left = person.end_date.map_or_else(
                 || "with no end date recorded".to_owned(),
@@ -2594,7 +2659,7 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
                 LeaverStanding::NoWorkEmail => (
                     "Undecided",
                     format!(
-                        "A person recorded as having left {left} has no work email in {source}, so no Netlify member can be matched."
+                        "A person recorded as having left {left} has no work email in {person_source}, so no Netlify member can be matched."
                     ),
                 ),
                 LeaverStanding::Ambiguous => (
@@ -2605,11 +2670,11 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
                 ),
             };
             let obs_source = if leaver.members.is_empty() {
-                format!("{source} person {}", person.id)
+                format!("{person_source} person {}", person.id)
             } else {
                 let ids: Vec<&str> = leaver.members.iter().map(|m| m.id.as_str()).collect();
                 format!(
-                    "{source} person {}; {SOURCE}, member(s) {}",
+                    "{person_source} person {}; {SOURCE}, member(s) {}",
                     person.id,
                     ids.join(", ")
                 )
@@ -2622,13 +2687,13 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
                 observed_at,
             ));
         }
-        if kept < total {
+        if kept_leavers < total {
             observations.push(obs(
                 "unlisted-leavers",
                 "Not listed",
                 format!(
                     "{} more leavers are counted in the summary and omitted to fit one export.",
-                    total - kept
+                    total - kept_leavers
                 ),
                 format!("{source} people roster"),
                 observed_at,
