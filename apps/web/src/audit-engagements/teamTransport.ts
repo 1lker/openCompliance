@@ -5,11 +5,14 @@ import { isAuditEngagement, isEngagementReviewer, isMember } from "./helpers";
 import { fetchJson, parseErrorResponse } from "./transport";
 import type {
   AuditEngagement,
+  AuditSelection,
   EngagementReviewer,
   InvitedPerson,
   InvitedReviewer,
+  ManualEvidenceSelection,
   PolicyRosterSelection,
   PolicyVersionSelection,
+  ProwlerEvidenceSelection,
 } from "./types";
 
 type EngagementCommand = "release" | "complete" | "reopen" | "access";
@@ -85,7 +88,8 @@ export async function removeReviewer(
 }
 
 /**
- * Adds published policies, frozen policy versions, dated policy acknowledgement rosters, risks,
+ * Adds checks, external reports, manual evidence, Prowler evidence, an applicability statement,
+ * published policies, frozen policy versions, dated policy acknowledgement rosters, risks,
  * governance records and pinned document versions to the engagement; it answers the engagement as
  * it now stands. `added` is false when the engagement already held every item (200), so nothing changed.
  */
@@ -101,6 +105,10 @@ export async function addEngagementEvidence(
     managementReviewIds?: string[];
     nonconformityIds?: string[];
     documentVersionSelections: { controlId: string; pinId: string }[];
+    selections?: AuditSelection[];
+    manualEvidenceSelections?: ManualEvidenceSelection[];
+    prowlerEvidenceSelections?: ProwlerEvidenceSelection[];
+    applicabilityStatementId?: string;
   },
   signal: AbortSignal,
 ): Promise<{ engagement: AuditEngagement; added: boolean }> {

@@ -22,6 +22,7 @@ import { AsOfDateContext } from "./assurance";
 import {
   emptyEvidenceSelectionBundle,
   EngagementEvidencePicker,
+  manualKey,
   type EvidenceSelectionBundle,
 } from "./EngagementEvidencePicker";
 import PolicyRosterPicker, {
@@ -30,14 +31,22 @@ import PolicyRosterPicker, {
   type SelectedPolicyRosterPin,
   type SelectedPolicyVersionPin,
 } from "./PolicyRosterPicker";
+import { buildPolicyRosterTrayItems } from "./policyTrayItems";
 import {
   canonicalizePolicyRosterSelections,
   canonicalizePolicyVersionSelections,
+  canonicalizeProwlerSelections,
+  canonicalizeSelections,
   periodKey,
   policyRosterRecord,
   policyRosterSelectionKey,
   policyVersionRecord,
   policyVersionSelectionKey,
+  prowlerRecordKey,
+  selectionKey,
+  selectionMatches,
+  selectionRecord,
+  type SelectionTitles,
 } from "./helpers";
 import {
   listApprovedIso27001SoaVersions,
@@ -51,16 +60,33 @@ import {
   EngagementApiError,
   MAX_ENGAGEMENT_SELECTIONS,
   type AuditEngagement,
+  type AuditSelection,
   type HeldDocumentVersion,
   type PeriodRecord,
   type RecordPeriod,
 } from "./types";
+import { getCachedEngagementDetail } from "./useEngagementDetail";
+
+function countBundleSlots(target: EvidenceSelectionBundle): number {
+  return canonicalizeSelections(target.selections).length
+    + target.manualEvidence.length
+    + target.prowlerEvidence.length
+    + target.documents.length
+    + target.policies.length
+    + target.risks.length
+    + target.internalAudits.length
+    + target.managementReviews.length
+    + target.nonconformities.length
+    + Number(Boolean(target.statement));
+}
 
 function failureMessage(error: unknown): string {
   if (!(error instanceof EngagementApiError)) return "The evidence could not be added. Try again.";
   switch (error.code) {
     case "selection_unavailable":
-      return "A chosen record is no longer available, or a policy or document is not in force or dated on this engagement's dates. Remove it and try again.";
+      return "A chosen record is unavailable or outside this engagement's dates. Remove it and try again.";
+    case "evidence_tombstoned":
+      return "A chosen record has a deleted check receipt and cannot be added. Remove it and try again.";
     case "iso27001_soa_not_approved":
       return "Only an approved ISO 27001 Statement of Applicability version can be added to an engagement.";
     case "conflict":
@@ -187,6 +213,7 @@ function Iso27001RiskSnapshotSelector({
  * never reads ISO 27001 SoA versions or frozen risk snapshots unless requested.
  */
 function Iso27001EvidenceSelectors({
+  id,
   access,
   heldIsoSoaVersionId,
   heldRiskSnapshotIds,
@@ -197,6 +224,7 @@ function Iso27001EvidenceSelectors({
   onChangeRiskSnapshots,
   busy,
 }: {
+  id?: string;
   access: WorkspaceAccess;
   heldIsoSoaVersionId: string | null;
   heldRiskSnapshotIds: readonly string[];
@@ -218,7 +246,7 @@ function Iso27001EvidenceSelectors({
     .map((item) => ({ value: item.id, label: `Version ${item.versionNumber} · ${item.title}` }));
 
   return (
-    <ContentStack>
+    <ContentStack id={id}>
       <ReadFailure read={soaVersions} noun="ISO 27001 Statements of Applicability" />
       <Selector
         label="Approved ISO 27001 Statement of Applicability"
@@ -304,6 +332,8 @@ export default function AddEvidenceDrawer({
 }) {
   const queryClient = useQueryClient();
   const [bundle, setBundle] = useState<EvidenceSelectionBundle>(emptyEvidenceSelectionBundle);
+  const [selectionLabels, setSelectionLabels] = useState<SelectionTitles>(new Map());
+  const [pendingCheckCount, setPendingCheckCount] = useState(0);
   const [policyVersions, setPolicyVersions] = useState<SelectedPolicyVersionPin[]>([]);
   const [policyRosters, setPolicyRosters] = useState<SelectedPolicyRosterPin[]>([]);
   const [browsingIso27001, setBrowsingIso27001] = useState(false);
@@ -318,34 +348,73 @@ export default function AddEvidenceDrawer({
   const scopeKey = `${access.workspaceId}:${access.memberId}`;
   useEffect(() => {
     setBusy(false);
+    setSelectionLabels(new Map());
+    setPendingCheckCount(0);
     return () => {
       running.current?.abort();
       running.current = null;
     };
   }, [scopeKey]);
 
-  const standardChosen = bundle.policies.length
+  const cachedDetail = getCachedEngagementDetail(access, engagement.id);
+  const canonicalSelections = useMemo(
+    () => canonicalizeSelections(bundle.selections),
+    [bundle.selections],
+  );
+
+  const standardChosen = countBundleSlots(bundle)
     + policyVersions.length
-    + policyRosters.length
-    + bundle.documents.length
-    + bundle.risks.length
-    + bundle.internalAudits.length
-    + bundle.managementReviews.length
-    + bundle.nonconformities.length;
+    + policyRosters.length;
   const isoSoaNewSlots = selectedIsoSoa && !heldIsoSoaVersionId ? 1 : 0;
   const isReplacingIsoSoa = selectedIsoSoa !== null && heldIsoSoaVersionId !== null;
   const isoSlots = isoSoaNewSlots + selectedRiskSnapshots.length;
   const chosenSlots = standardChosen + isoSlots;
   const hasAnySelection = standardChosen > 0 || selectedIsoSoa !== null || selectedRiskSnapshots.length > 0;
   const committedCount = heldCount + chosenSlots;
+  const effectiveCount = committedCount + pendingCheckCount;
   const remainingCapacity = Math.max(MAX_ENGAGEMENT_SELECTIONS - heldCount, 0);
-  const pickerRemainingCapacity = Math.max(MAX_ENGAGEMENT_SELECTIONS - committedCount, 0);
+  const pickerRemainingCapacity = Math.max(MAX_ENGAGEMENT_SELECTIONS - effectiveCount, 0);
   const canAddNewRecords = remainingCapacity > 0;
   const canReplaceIsoSoa = heldIsoSoaVersionId !== null;
   const engagementFull = !canAddNewRecords && !canReplaceIsoSoa;
-  const fits = (count: number) => heldCount + count <= MAX_ENGAGEMENT_SELECTIONS;
-  const canSubmit = !engagementFull && hasAnySelection && committedCount <= MAX_ENGAGEMENT_SELECTIONS;
-  const showIso27001Selectors = browsingIso27001 || selectedIsoSoa !== null || selectedRiskSnapshots.length > 0 || !canAddNewRecords;
+  const fits = (count: number) => heldCount + count + pendingCheckCount <= MAX_ENGAGEMENT_SELECTIONS;
+  const canSubmit = !engagementFull
+    && hasAnySelection
+    && pendingCheckCount === 0
+    && effectiveCount <= MAX_ENGAGEMENT_SELECTIONS;
+  const showIso27001Selectors = browsingIso27001 || !canAddNewRecords;
+
+  const heldCountRef = useRef(heldCount);
+  heldCountRef.current = heldCount;
+  const frozenPolicyCountRef = useRef(policyVersions.length + policyRosters.length);
+  frozenPolicyCountRef.current = policyVersions.length + policyRosters.length;
+  const isoSlotsRef = useRef(isoSlots);
+  isoSlotsRef.current = isoSlots;
+
+  const addSelection = useCallback((selection: AuditSelection, label?: string) => {
+    if (label) setSelectionLabels((prev) => new Map(prev).set(selectionKey(selection), label));
+    setBundle((prev) => {
+      if (prev.selections.some((entry) => selectionMatches(entry, selection))) return prev;
+      const next = { ...prev, selections: [...prev.selections, selection] };
+      if (
+        heldCountRef.current
+        + countBundleSlots(next)
+        + frozenPolicyCountRef.current
+        + isoSlotsRef.current
+        > MAX_ENGAGEMENT_SELECTIONS
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  }, []);
+
+  const removeSelection = useCallback((selection: AuditSelection) => {
+    setBundle((prev) => ({
+      ...prev,
+      selections: prev.selections.filter((entry) => !selectionMatches(entry, selection)),
+    }));
+  }, []);
 
   const isoTrayItems: TrayItem[] = useMemo(() => [
     ...(selectedIsoSoa
@@ -375,7 +444,19 @@ export default function AddEvidenceDrawer({
     internalAuditIds: heldInternalAuditIds,
     managementReviewIds: heldManagementReviewIds,
     nonconformityIds: heldNonconformityIds,
+    checkIds: (cachedDetail?.selections ?? [])
+      .filter((selection) => selection.kind === "check")
+      .map((selection) => selection.checkId),
+    reportKeys: (cachedDetail?.selections ?? [])
+      .filter((selection) => selection.kind === "report")
+      .map((selection) => `${selection.findingId}:${selection.reportId}`),
+    manualEvidenceKeys: (cachedDetail?.manualEvidenceSelections ?? [])
+      .map((item) => manualKey(item.controlId, item.manualEvidenceId)),
+    prowlerEvidenceKeys: (cachedDetail?.prowlerEvidence ?? [])
+      .map((item) => prowlerRecordKey(item.controlId, item.evidence.id)),
+    applicabilityStatementId: cachedDetail?.applicabilityStatement?.id ?? null,
   }), [
+    cachedDetail,
     heldDocuments,
     heldInternalAuditIds,
     heldManagementReviewIds,
@@ -386,6 +467,18 @@ export default function AddEvidenceDrawer({
 
   const selectedRecordKeys = useMemo(
     () => new Set([
+      ...canonicalSelections.map(selectionRecord),
+      ...bundle.manualEvidence.map((item): PeriodRecord => ({
+        kind: "manual_evidence",
+        controlId: item.controlId,
+        manualEvidenceId: item.manualEvidenceId,
+      })),
+      ...bundle.prowlerEvidence.map((item): PeriodRecord => ({
+        kind: "prowler",
+        controlId: item.controlId,
+        controlRevision: item.controlRevision,
+        prowlerEvidenceId: item.prowlerEvidenceId,
+      })),
       ...bundle.policies.map((policy): PeriodRecord => ({ kind: "policy", policyId: policy.id })),
       ...policyVersions.map(policyVersionRecord),
       ...policyRosters.map(policyRosterRecord),
@@ -395,7 +488,15 @@ export default function AddEvidenceDrawer({
         pinId: doc.pinId,
       })),
     ].map(periodKey)),
-    [bundle.documents, bundle.policies, policyRosters, policyVersions],
+    [
+      bundle.documents,
+      bundle.manualEvidence,
+      bundle.policies,
+      bundle.prowlerEvidence,
+      canonicalSelections,
+      policyRosters,
+      policyVersions,
+    ],
   );
   const refused = useMemo(
     () => refusedRecords.filter((entry) => selectedRecordKeys.has(periodKey(entry.record))),
@@ -404,6 +505,29 @@ export default function AddEvidenceDrawer({
   const refusals = useMemo(
     () => new Map(refused.map((entry) => [periodKey(entry.record), entry])),
     [refused],
+  );
+
+  const policyTrayItems = useMemo(
+    () => buildPolicyRosterTrayItems({
+      policyVersions,
+      policyRosters,
+      refusals,
+      window: {
+        asOfDate: engagement.asOfOn ?? undefined,
+        periodFrom: engagement.periodFrom,
+        periodUntil: engagement.periodUntil,
+      },
+      onRemoveVersion: (item) => setPolicyVersions((prev) =>
+        prev.filter((entry) => policyVersionSelectionKey(entry) !== policyVersionSelectionKey(item))),
+      onRemoveRoster: (item) => setPolicyRosters((prev) =>
+        prev.filter((entry) => policyRosterSelectionKey(entry) !== policyRosterSelectionKey(item))),
+    }),
+    [engagement.asOfOn, engagement.periodFrom, engagement.periodUntil, policyRosters, policyVersions, refusals],
+  );
+
+  const extraTrayItems = useMemo(
+    () => [...policyTrayItems, ...isoTrayItems],
+    [isoTrayItems, policyTrayItems],
   );
 
   async function submit() {
@@ -437,6 +561,16 @@ export default function AddEvidenceDrawer({
         const managementReviewIds = bundle.managementReviews.map(({ id }) => id);
         const nonconformityIds = bundle.nonconformities.map(({ id }) => id);
         const documentVersionSelections = bundle.documents.map(({ controlId, pinId }) => ({ controlId, pinId }));
+        const canonicalManualSelections = bundle.manualEvidence
+          .map(({ controlId, manualEvidenceId }) => ({ controlId, manualEvidenceId }))
+          .sort((a, b) => a.controlId.localeCompare(b.controlId) || a.manualEvidenceId.localeCompare(b.manualEvidenceId));
+        const canonicalProwlerSelections = canonicalizeProwlerSelections(
+          bundle.prowlerEvidence.map(({ controlId, controlRevision, prowlerEvidenceId }) => ({
+            controlId,
+            controlRevision,
+            prowlerEvidenceId,
+          })),
+        );
         const { added } = await addEngagementEvidence(access, engagement.id, {
           policyIds,
           ...(canonicalPolicyVersions.length > 0 ? { policyVersionSelections: canonicalPolicyVersions } : {}),
@@ -446,11 +580,16 @@ export default function AddEvidenceDrawer({
           ...(managementReviewIds.length > 0 ? { managementReviewIds } : {}),
           ...(nonconformityIds.length > 0 ? { nonconformityIds } : {}),
           documentVersionSelections,
+          ...(canonicalSelections.length > 0 ? { selections: canonicalSelections } : {}),
+          ...(canonicalManualSelections.length > 0 ? { manualEvidenceSelections: canonicalManualSelections } : {}),
+          ...(canonicalProwlerSelections.length > 0 ? { prowlerEvidenceSelections: canonicalProwlerSelections } : {}),
+          ...(bundle.statement ? { applicabilityStatementId: bundle.statement.id } : {}),
         }, withRequestTimeout(controller.signal));
         if (controller.signal.aborted) return;
         anyAdded = anyAdded || added;
         committedSteps += 1;
         setBundle(emptyEvidenceSelectionBundle());
+        setSelectionLabels(new Map());
         setPolicyVersions([]);
         setPolicyRosters([]);
       }
@@ -513,13 +652,16 @@ export default function AddEvidenceDrawer({
     }
   }
 
-  const browseIso27001Button = !showIso27001Selectors && (
+  const browseIso27001Button = canAddNewRecords && (
     <Actions stretchBelow="narrow">
       <Button
-        label="Browse ISO 27001 records"
+        type="button"
+        label={browsingIso27001 ? "Hide ISO 27001 records" : "Browse ISO 27001 records"}
         variant="secondary"
+        aria-expanded={browsingIso27001}
+        aria-controls={browsingIso27001 ? "add-evidence-iso27001-selectors" : undefined}
         isDisabled={busy}
-        onClick={() => setBrowsingIso27001(true)}
+        onClick={() => setBrowsingIso27001((open) => !open)}
       />
     </Actions>
   );
@@ -528,24 +670,26 @@ export default function AddEvidenceDrawer({
     <FormDrawer
       title="Add evidence"
       size="wide"
-      subtitle="Policies and documents are pinned at their revision on this engagement's dates; risks and governance records are pinned at their current revision. The audit team can read them once added."
+      subtitle="Records are pinned for this engagement's dates and become visible to the audit team once added."
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel="Add evidence"
       isSubmitting={busy}
       isSubmitDisabled={!canSubmit}
-      isDirty={!engagementFull && hasAnySelection}
+      isDirty={!engagementFull && (hasAnySelection || pendingCheckCount > 0)}
       error={error || undefined}
       disabledReason={
         engagementFull
           ? `This engagement already holds ${MAX_ENGAGEMENT_SELECTIONS} records, the most it can hold.`
-          : !hasAnySelection
+          : !hasAnySelection && pendingCheckCount === 0
             ? (canAddNewRecords
               ? "Choose at least one record to add."
               : "Choose an approved ISO 27001 Statement of Applicability version to replace the current one.")
-            : committedCount > MAX_ENGAGEMENT_SELECTIONS
+            : effectiveCount > MAX_ENGAGEMENT_SELECTIONS
               ? `An engagement can hold at most ${MAX_ENGAGEMENT_SELECTIONS} records.`
-              : undefined
+              : pendingCheckCount > 0
+                ? "Waiting for selected checks to finish loading."
+                : undefined
       }
       formRef={formRef}
     >
@@ -583,58 +727,69 @@ export default function AddEvidenceDrawer({
                 periodFrom={engagement.periodFrom}
                 periodUntil={engagement.periodUntil}
                 bundle={bundle}
+                canonicalSelections={canonicalSelections}
+                selectionLabels={selectionLabels}
                 committedCount={committedCount}
                 heldCount={heldCount}
                 held={held}
                 refusals={refusals}
-                extraTrayItems={isoTrayItems}
+                extraTrayItems={extraTrayItems}
                 replacementCount={isReplacingIsoSoa ? 1 : 0}
                 trayExtraNote={isReplacingIsoSoa ? "SoA replacement uses existing slot" : undefined}
+                policyVersionsSlot={(
+                  <PolicyRosterPicker
+                    access={access}
+                    periodFrom={engagement.periodFrom}
+                    periodUntil={engagement.periodUntil}
+                    selectedVersions={policyVersions}
+                    selectedRosters={policyRosters}
+                    heldVersions={heldPolicyVersions}
+                    heldRosters={heldPolicyRosters}
+                    remainingCapacity={pickerRemainingCapacity}
+                    atLimit={effectiveCount >= MAX_ENGAGEMENT_SELECTIONS}
+                    disabled={busy}
+                    inDrawer
+                    embedded
+                    refusals={refusals}
+                    onSelectVersion={(item) => setPolicyVersions((prev) => {
+                      const key = policyVersionSelectionKey(item);
+                      const count = effectiveCount - policyVersions.length + prev.length;
+                      if (count >= MAX_ENGAGEMENT_SELECTIONS
+                        || prev.some((entry) => policyVersionSelectionKey(entry) === key)) return prev;
+                      return [...prev, item];
+                    })}
+                    onSelectVersions={(items) => setPolicyVersions((prev) => {
+                      const existing = new Set(prev.map(policyVersionSelectionKey));
+                      const next = [...prev];
+                      let count = effectiveCount - policyVersions.length + prev.length;
+                      for (const item of items) {
+                        const key = policyVersionSelectionKey(item);
+                        if (count >= MAX_ENGAGEMENT_SELECTIONS || existing.has(key)) continue;
+                        existing.add(key);
+                        next.push(item);
+                        count += 1;
+                      }
+                      return next.length === prev.length ? prev : next;
+                    })}
+                    onRemoveVersion={(item) => setPolicyVersions((prev) =>
+                      prev.filter((entry) => policyVersionSelectionKey(entry) !== policyVersionSelectionKey(item)))}
+                    onSelectRoster={(item) => setPolicyRosters((prev) => {
+                      const key = policyRosterSelectionKey(item);
+                      const count = effectiveCount - policyRosters.length + prev.length;
+                      if (count >= MAX_ENGAGEMENT_SELECTIONS
+                        || prev.some((entry) => policyRosterSelectionKey(entry) === key)) return prev;
+                      return [...prev, item];
+                    })}
+                    onRemoveRoster={(item) => setPolicyRosters((prev) =>
+                      prev.filter((entry) => policyRosterSelectionKey(entry) !== policyRosterSelectionKey(item)))}
+                    onAuthFailure={onAuthFailure}
+                  />
+                )}
                 submitting={busy}
                 onChangeBundle={setBundle}
-                onAuthFailure={onAuthFailure}
-              />
-              <Divider />
-              <PolicyRosterPicker
-                access={access}
-                periodFrom={engagement.periodFrom}
-                periodUntil={engagement.periodUntil}
-                selectedVersions={policyVersions}
-                selectedRosters={policyRosters}
-                heldVersions={heldPolicyVersions}
-                heldRosters={heldPolicyRosters}
-                remainingCapacity={pickerRemainingCapacity}
-                atLimit={committedCount >= MAX_ENGAGEMENT_SELECTIONS}
-                disabled={busy}
-                inDrawer
-                refusals={refusals}
-                onSelectVersion={(item) => setPolicyVersions((prev) => {
-                  const key = policyVersionSelectionKey(item);
-                  if (committedCount >= MAX_ENGAGEMENT_SELECTIONS
-                    || prev.some((entry) => policyVersionSelectionKey(entry) === key)) return prev;
-                  return [...prev, item];
-                })}
-                onSelectVersions={(items) => setPolicyVersions((prev) => {
-                  const existing = new Set(prev.map(policyVersionSelectionKey));
-                  const next = [...prev];
-                  let count = committedCount;
-                  for (const item of items) {
-                    const key = policyVersionSelectionKey(item);
-                    if (count >= MAX_ENGAGEMENT_SELECTIONS || existing.has(key)) continue;
-                    existing.add(key);
-                    next.push(item);
-                    count += 1;
-                  }
-                  return next.length === prev.length ? prev : next;
-                })}
-                onRemoveVersion={(item) => setPolicyVersions((prev) => prev.filter((entry) => entry !== item))}
-                onSelectRoster={(item) => setPolicyRosters((prev) => {
-                  const key = policyRosterSelectionKey(item);
-                  if (committedCount >= MAX_ENGAGEMENT_SELECTIONS
-                    || prev.some((entry) => policyRosterSelectionKey(entry) === key)) return prev;
-                  return [...prev, item];
-                })}
-                onRemoveRoster={(item) => setPolicyRosters((prev) => prev.filter((entry) => entry !== item))}
+                onAddSelection={addSelection}
+                onRemoveSelection={removeSelection}
+                onPendingCountChange={setPendingCheckCount}
                 onAuthFailure={onAuthFailure}
               />
             </AsOfDateContext.Provider>
@@ -675,6 +830,7 @@ export default function AddEvidenceDrawer({
             </Text>
             {showIso27001Selectors && (
               <Iso27001EvidenceSelectors
+                id="add-evidence-iso27001-selectors"
                 access={access}
                 heldIsoSoaVersionId={heldIsoSoaVersionId}
                 heldRiskSnapshotIds={heldRiskSnapshotIds}
