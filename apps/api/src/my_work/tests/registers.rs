@@ -1881,9 +1881,10 @@ async fn processing_activities_without_last_reviewed_on_fall_back_to_created_at_
     // Non-UTC offset crossing midnight: 23:30-04:00 on (today - 28) is 03:30Z on (today - 27),
     // proving review due date uses `(created_at AT TIME ZONE 'UTC')::date` -> today + 3.
     let local_prev_day = behind(today, 28);
-    let due_soon_created = DateTime::parse_from_rfc3339(&format!("{local_prev_day}T23:30:00-04:00"))
-        .unwrap()
-        .with_timezone(&Utc);
+    let due_soon_created =
+        DateTime::parse_from_rfc3339(&format!("{local_prev_day}T23:30:00-04:00"))
+            .unwrap()
+            .with_timezone(&Utc);
     assert_eq!(due_soon_created.date_naive(), behind(today, 27));
     let upcoming_created = today.and_hms_opt(12, 0, 0).unwrap().and_utc();
 
