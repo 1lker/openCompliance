@@ -15,7 +15,9 @@ use utoipa::ToSchema;
 
 use super::{
     Config, Failure, PROVIDER, RunTrigger,
-    rules::{self, Assessment, Outcome, Parameters, Receipt, SourceError},
+    rules::{
+        self, Assessment, MfaAssessment, MfaParameters, Outcome, Parameters, Receipt, SourceError,
+    },
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -32,11 +34,11 @@ use crate::{
 pub const SCOPE_PURPOSES: [(&str, &str); 2] = [
     (
         rules::USERS_SCOPE,
-        "List active and suspended 1Password users to match active workforce enrolment and confirm leaver suspension against the HR people roster.",
+        "List active and suspended 1Password users to match active workforce enrolment, leaver suspension, unmatched accounts, and active-account MFA status.",
     ),
     (
         rules::AUDIT_EVENTS_SCOPE,
-        "Read 1Password audit events (120-day lookback) for per-person MFA and sign-in event metadata; no vault item contents or secrets are read or stored.",
+        "Read 1Password audit events (120-day lookback) to judge unremediated MFA-disable events and record sign-in metadata; no vault item contents or secrets are read or stored.",
     ),
 ];
 
@@ -96,6 +98,12 @@ pub struct Run {
     failure: Option<Failure>,
     check_id: String,
     assessment: Assessment,
+    /// Recorded check ID for `onepassword-mfa-not-disabled@1`, or null for legacy `@1` runs.
+    #[schema(required = true)]
+    mfa_check_id: Option<String>,
+    /// Full assessment for `onepassword-mfa-not-disabled@1`, or null for legacy `@1` runs.
+    #[schema(required = true)]
+    mfa_assessment: Option<MfaAssessment>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -124,8 +132,10 @@ pub struct Connection {
     /// Whether a run currently holds the schedule lease.
     running: bool,
     scopes: Vec<Scope>,
-    /// Current operator parameters resolved from the test's settings; null where unset.
+    /// Current operator parameters resolved from `onepassword-enrolment-and-leavers` settings; null where unset.
     parameters: Parameters,
+    /// Current operator parameters resolved from `onepassword-mfa-not-disabled` settings; null where unset.
+    mfa_parameters: MfaParameters,
     #[schema(required = true)]
     latest_run: Option<Run>,
 }
@@ -223,6 +233,7 @@ async fn read_connection(
             running: false,
             scopes: unread_scopes(),
             parameters: Parameters::default(),
+            mfa_parameters: MfaParameters::default(),
             latest_run: None,
         });
     };
@@ -252,6 +263,8 @@ async fn read_connection(
         == CollectionState::Disconnected;
     let settings = test_settings::resolve(tx, &workspace, &rules::PARAMETERS).await?;
     let parameters = Parameters::from_settings(&settings);
+    let mfa_settings = test_settings::resolve(tx, &workspace, &rules::MFA_PARAMETERS).await?;
+    let mfa_parameters = MfaParameters::from_settings(&mfa_settings);
     let latest = latest_receipt(tx, &workspace, config.account_id(), config.base_url()).await?;
     let mut scopes = unread_scopes();
     let latest_run = latest.map(
@@ -281,6 +294,8 @@ async fn read_connection(
                 failure,
                 check_id,
                 assessment: receipt.assessment,
+                mfa_check_id: receipt.mfa_check_id,
+                mfa_assessment: receipt.mfa_assessment,
             }
         },
     );
@@ -296,6 +311,7 @@ async fn read_connection(
         running,
         scopes,
         parameters,
+        mfa_parameters,
         latest_run,
     })
 }
