@@ -42328,9 +42328,10 @@ export interface operations {
     };
     returnGoogleWorkspaceConsent: {
         parameters: {
-            query: {
-                code: string;
-                state: string;
+            query?: {
+                code?: string;
+                state?: string;
+                error?: string;
             };
             header?: never;
             path?: never;
@@ -42347,8 +42348,15 @@ export interface operations {
                     "text/html": string;
                 };
             };
-            /** @description Invalid Google consent response */
-            400: {
+            /** @description The consent was cancelled or its answer is invalid; back to the Google Workspace screen, which names the reason in the consentError search parameter */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No Google Workspace connector on this server */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
