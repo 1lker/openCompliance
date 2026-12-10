@@ -1,6 +1,10 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use super::*;
+use crate::capabilities::Preset;
 
 const PROGRAM_SCOPE: &str = "/api/program/scope";
+const ACTIVITY: &str = "/api/workspace/activity";
 
 /// The entry fields a scope assignment embeds, without register status and counts.
 fn base(entry: &Value) -> Value {
@@ -554,4 +558,617 @@ async fn program_scope_search_and_kind_filter_page_past_first_page() {
             "query {bad_query}"
         );
     }
+}
+
+async fn create_scope(app: &Router, cookie: &str, payload: Value) -> (String, String, Value) {
+    let (status, created) = call(app, PROGRAM_SCOPE, Some(cookie), Some(payload)).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let entry = created["entry"].clone();
+    let id = entry["id"].as_str().unwrap().to_owned();
+    let period_id = entry["latestPeriodId"].as_str().unwrap().to_owned();
+    (id, period_id, entry)
+}
+
+async fn retire_scope(app: &Router, cookie: &str, id: &str, payload: Value) -> Value {
+    let uri = format!("{PROGRAM_SCOPE}/{id}/retirement");
+    let (status, retired) = call(app, &uri, Some(cookie), Some(payload)).await;
+    assert_eq!(status, StatusCode::CREATED, "{retired}");
+    retired["entry"].clone()
+}
+
+async fn walk_scope(app: &Router, cookie: &str, query: Option<&str>) -> (usize, Vec<Value>) {
+    let mut collected = Vec::new();
+    let mut cursor: Option<String> = None;
+    let mut pages = 0usize;
+    loop {
+        let uri = match (query, &cursor) {
+            (Some(q), Some(before)) => format!("{PROGRAM_SCOPE}?{q}&before={before}"),
+            (Some(q), None) => format!("{PROGRAM_SCOPE}?{q}"),
+            (None, Some(before)) => format!("{PROGRAM_SCOPE}?before={before}"),
+            (None, None) => PROGRAM_SCOPE.to_owned(),
+        };
+        let (status, page) = call(app, &uri, Some(cookie), None).await;
+        assert_eq!(status, StatusCode::OK, "{uri}: {page}");
+        pages += 1;
+        let entries = page["entries"].as_array().unwrap();
+        collected.extend_from_slice(entries);
+        if page["nextBefore"].is_null() {
+            break;
+        }
+        let next = page["nextBefore"].as_str().unwrap();
+        assert_eq!(entries.len(), PAGE_SIZE, "{uri}: {page}");
+        assert_eq!(entries.last().unwrap()["id"].as_str(), Some(next));
+        cursor = Some(next.to_owned());
+    }
+    (pages, collected)
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn program_scope_status_all_pages_active_and_retired_for_activity_filtering() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let tester = sign_in(&pool, &app, &workspace, "tester", Role::Tester).await;
+    let participant = sign_in(&pool, &app, &workspace, "participant", Role::Participant).await;
+    let admin_only = sign_in(&pool, &app, &workspace, "admin-only", Role::Operator).await;
+    let admin_presets: &[Preset] = &[Preset::Administrator];
+    sqlx::query(
+        "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(&workspace)
+    .bind("admin-only")
+    .bind(admin_presets)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let foreign = sign_in(&pool, &app, &foreign_workspace, "operator", Role::Operator).await;
+
+    let all_uri = format!("{PROGRAM_SCOPE}?status=all");
+    let unauthenticated = (
+        StatusCode::UNAUTHORIZED,
+        json!({"error": "sign_in_required"}),
+    );
+    assert_eq!(call(&app, &all_uri, None, None).await, unauthenticated);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"}));
+    for cookie in [&reviewer, &tester, &participant, &admin_only] {
+        let response = call(&app, &all_uri, Some(cookie), None).await;
+        assert_eq!(response, wrong_role);
+    }
+
+    let today: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let past_start = today - chrono::Days::new(90);
+    let past_corrected_1 = today - chrono::Days::new(120);
+    let past_corrected_2 = today - chrono::Days::new(150);
+    let past_retire = today - chrono::Days::new(10);
+    let future_day = today + chrono::Days::new(30);
+    let next_review = today + chrono::Days::new(90);
+
+    // 1. Older retired scope entry (sits on page 2 of status=all) with two first-day corrections.
+    let (older_retired_id, older_retired_period, older_retired_created) = create_scope(
+        &app,
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "status-all-older-retired",
+            "kind": "system",
+            "name": "Legacy Payroll Ledger",
+            "description": "Retired payroll system; batch-mix-30",
+            "inScopeFrom": past_start,
+        }),
+    )
+    .await;
+    assert_eq!(older_retired_created["status"], "active");
+    let older_retired = retire_scope(
+        &app,
+        &operator,
+        &older_retired_id,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "retire-older-retired",
+            "periodId": older_retired_period,
+            "retiredOn": past_retire,
+            "reason": "Payroll system decommissioned.",
+        }),
+    )
+    .await;
+    assert_eq!(older_retired["status"], "retired");
+
+    let first_day_path = format!("{PROGRAM_SCOPE}/{older_retired_id}/first-day");
+    let (status, corrected_1) = call(
+        &app,
+        &first_day_path,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "fix-older-retired-1",
+            "periodId": older_retired_period,
+            "expectedInScopeFrom": past_start,
+            "inScopeFrom": past_corrected_1,
+            "reason": "Payroll ledger went live earlier.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{corrected_1}");
+    assert_eq!(corrected_1["entry"]["status"], "retired");
+    let (status, corrected_2) = call(
+        &app,
+        &first_day_path,
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "fix-older-retired-2",
+            "periodId": older_retired_period,
+            "expectedInScopeFrom": past_corrected_1,
+            "inScopeFrom": past_corrected_2,
+            "reason": "Original payroll cutover verified.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{corrected_2}");
+    assert_eq!(corrected_2["entry"]["status"], "retired");
+
+    // 2. Pending, retiring, and active entries plus bulk active entries (>30 total) and a newer
+    //    retired entry on page 1. Exactly 30 workspace entries match "batch-mix-30".
+    let (older_pending_id, _, older_pending) = create_scope(
+        &app,
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "status-all-pending",
+            "kind": "entity",
+            "name": "Nordic Subsidiary",
+            "description": "Pending regional entity; batch-mix-30",
+            "inScopeFrom": future_day,
+        }),
+    )
+    .await;
+    assert_eq!(older_pending["status"], "pending");
+
+    let (older_retiring_id, older_retiring_period, _) = create_scope(
+        &app,
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "status-all-retiring",
+            "kind": "environment",
+            "name": "Staging Cluster West",
+            "description": "Retiring cluster; batch-mix-30",
+            "inScopeFrom": past_start,
+        }),
+    )
+    .await;
+    let older_retiring = retire_scope(
+        &app,
+        &operator,
+        &older_retiring_id,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "retire-staging-west",
+            "periodId": older_retiring_period,
+            "retiredOn": future_day,
+            "reason": "Scheduled wind-down next month.",
+        }),
+    )
+    .await;
+    assert_eq!(older_retiring["status"], "retiring");
+
+    let (active_payroll_system_id, _, active_payroll_system) = create_scope(
+        &app,
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "status-all-active-payroll-sys",
+            "kind": "system",
+            "name": "Active Payroll Gateway",
+            "description": "Active payroll service; batch-mix-30",
+            "inScopeFrom": past_start,
+        }),
+    )
+    .await;
+    assert_eq!(active_payroll_system["status"], "active");
+
+    let (active_payroll_entity_id, _, active_payroll_entity) = create_scope(
+        &app,
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "status-all-active-payroll-ent",
+            "kind": "entity",
+            "name": "Payroll Operations",
+            "description": "Payroll finance team; batch-mix-30",
+            "inScopeFrom": past_start,
+        }),
+    )
+    .await;
+    assert_eq!(active_payroll_entity["status"], "active");
+
+    let bulk_mix_ids: Vec<i64> = sqlx::query_scalar(
+        "INSERT INTO program_scope_entries
+             (workspace_id, kind, name, description, created_by_member_id, request_id)
+         SELECT $1,
+                CASE WHEN n % 2 = 0
+                    THEN 'environment'::program_scope_kind
+                    ELSE 'system'::program_scope_kind
+                END,
+                'Active scope ' || n,
+                'Active catalog entry; batch-mix-30',
+                'operator',
+                'status-all-mix-' || n
+         FROM generate_series(1, 24) n
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(bulk_mix_ids.len(), 24);
+
+    let extra_active_ids: Vec<i64> = sqlx::query_scalar(
+        "INSERT INTO program_scope_entries
+             (workspace_id, kind, name, description, created_by_member_id, request_id)
+         SELECT $1,
+                'entity'::program_scope_kind,
+                'Supplemental entity ' || n,
+                'Supplemental workspace scope entry',
+                'operator',
+                'status-all-extra-' || n
+         FROM generate_series(1, 5) n
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(extra_active_ids.len(), 5);
+
+    let (newer_retired_id, newer_retired_period, _) = create_scope(
+        &app,
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "status-all-newer-retired",
+            "kind": "system",
+            "name": "Legacy Payroll Archive",
+            "description": "Recently retired archive; batch-mix-30",
+            "inScopeFrom": past_start,
+        }),
+    )
+    .await;
+    let newer_retired = retire_scope(
+        &app,
+        &operator,
+        &newer_retired_id,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "retire-newer-retired",
+            "periodId": newer_retired_period,
+            "retiredOn": past_retire,
+            "reason": "Archive replaced by new store.",
+        }),
+    )
+    .await;
+    assert_eq!(newer_retired["status"], "retired");
+
+    // Foreign workspace entries sharing search terms to verify isolation.
+    let (foreign_active_id, _, foreign_active) = create_scope(
+        &app,
+        &foreign,
+        json!({
+            "workspaceId": foreign_workspace,
+            "memberId": "operator",
+            "requestId": "foreign-active",
+            "kind": "system",
+            "name": "Legacy Payroll Gateway",
+            "description": "Foreign active; batch-mix-30",
+            "inScopeFrom": past_start,
+        }),
+    )
+    .await;
+    assert_eq!(foreign_active["status"], "active");
+
+    let (foreign_retired_id, foreign_retired_period, _) = create_scope(
+        &app,
+        &foreign,
+        json!({
+            "workspaceId": foreign_workspace,
+            "memberId": "operator",
+            "requestId": "foreign-retired",
+            "kind": "system",
+            "name": "Legacy Payroll Ledger",
+            "description": "Foreign retired; batch-mix-30",
+            "inScopeFrom": past_start,
+        }),
+    )
+    .await;
+    let foreign_retired = retire_scope(
+        &app,
+        &foreign,
+        &foreign_retired_id,
+        json!({
+            "workspaceId": foreign_workspace,
+            "memberId": "operator",
+            "requestId": "retire-foreign-retired",
+            "periodId": foreign_retired_period,
+            "retiredOn": past_retire,
+            "reason": "Foreign system retired.",
+        }),
+    )
+    .await;
+    assert_eq!(foreign_retired["status"], "retired");
+
+    // Push older_retired_id's activity events off page 1 of GET /api/workspace/activity.
+    for n in 1..=31 {
+        let control = json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": format!("activity-filler-{n}"),
+            "title": format!("Activity filler control {n}"),
+            "objective": "Push older scope activity past page one.",
+            "scope": "Workspace controls",
+            "ownerMemberId": "operator",
+            "applicability": "applicable",
+            "nextReviewOn": next_review,
+        });
+        let (status, created) = call(&app, CONTROLS, Some(&operator), Some(control)).await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+    }
+
+    let mut expected_statuses: BTreeMap<String, String> = BTreeMap::from([
+        (older_retired_id.clone(), "retired".to_owned()),
+        (older_pending_id.clone(), "pending".to_owned()),
+        (older_retiring_id.clone(), "retiring".to_owned()),
+        (active_payroll_system_id.clone(), "active".to_owned()),
+        (active_payroll_entity_id.clone(), "active".to_owned()),
+        (newer_retired_id.clone(), "retired".to_owned()),
+    ]);
+    for id in bulk_mix_ids.iter().chain(extra_active_ids.iter()) {
+        expected_statuses.insert(id.to_string(), "active".to_owned());
+    }
+    assert_eq!(expected_statuses.len(), 35);
+
+    // 3. Default and ?status=active omit retired entries; ?status=retired returns only retired.
+    let (default_pages, default_entries) = walk_scope(&app, &operator, None).await;
+    let (active_pages, active_entries) = walk_scope(&app, &operator, Some("status=active")).await;
+    let default_ids: Vec<String> = default_entries
+        .iter()
+        .map(|entry| entry["id"].as_str().unwrap().to_owned())
+        .collect();
+    let active_ids: Vec<String> = active_entries
+        .iter()
+        .map(|entry| entry["id"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(default_pages, 2);
+    assert_eq!(active_pages, 2);
+    assert_eq!(default_ids, active_ids);
+    assert_eq!(default_ids.len(), 33);
+    assert!(!default_ids.contains(&older_retired_id));
+    assert!(!default_ids.contains(&newer_retired_id));
+    assert!(default_ids.contains(&older_pending_id));
+    assert!(default_ids.contains(&older_retiring_id));
+
+    let retired_uri = format!("{PROGRAM_SCOPE}?status=retired");
+    let (status, retired_page) = call(&app, &retired_uri, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{retired_page}");
+    assert!(retired_page["nextBefore"].is_null());
+    let retired_entries = retired_page["entries"].as_array().unwrap();
+    let retired_ids: Vec<&str> = retired_entries
+        .iter()
+        .map(|entry| entry["id"].as_str().unwrap())
+        .collect();
+    let expected_retired = [newer_retired_id.as_str(), older_retired_id.as_str()];
+    assert_eq!(retired_ids, expected_retired);
+    let all_retired = retired_entries
+        .iter()
+        .all(|entry| entry["status"] == "retired");
+    assert!(all_retired);
+
+    // 4. Walking ?status=all returns every entry across all four statuses strictly descending,
+    //    with newer_retired_id on page 1, older_retired_id on page 2, and zero foreign leakage.
+    let (status, all_page1) = call(&app, &all_uri, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{all_page1}");
+    let all_page1_ids: Vec<&str> = all_page1["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(all_page1_ids.len(), PAGE_SIZE);
+    assert!(all_page1["nextBefore"].is_string());
+    assert!(all_page1_ids.contains(&newer_retired_id.as_str()));
+    assert!(!all_page1_ids.contains(&older_retired_id.as_str()));
+
+    let (all_pages, all_entries) = walk_scope(&app, &operator, Some("status=all")).await;
+    assert_eq!(all_pages, 2);
+    assert_eq!(all_entries.len(), 35);
+    let all_numeric_ids: Vec<i64> = all_entries
+        .iter()
+        .map(|entry| entry["id"].as_str().unwrap().parse::<i64>().unwrap())
+        .collect();
+    let strictly_descending = all_numeric_ids.windows(2).all(|pair| pair[0] > pair[1]);
+    assert!(strictly_descending, "{all_numeric_ids:?}");
+    let collected_statuses: BTreeMap<String, String> = all_entries
+        .iter()
+        .map(|entry| {
+            (
+                entry["id"].as_str().unwrap().to_owned(),
+                entry["status"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(collected_statuses, expected_statuses);
+    assert!(!collected_statuses.contains_key(&foreign_active_id));
+    assert!(!collected_statuses.contains_key(&foreign_retired_id));
+    let statuses: BTreeSet<&str> = collected_statuses.values().map(String::as_str).collect();
+    let all_four = BTreeSet::from(["active", "pending", "retired", "retiring"]);
+    assert_eq!(statuses, all_four);
+
+    let (status, foreign_all) = call(&app, &all_uri, Some(&foreign), None).await;
+    assert_eq!(status, StatusCode::OK, "{foreign_all}");
+    assert!(foreign_all["nextBefore"].is_null());
+    let foreign_entries = foreign_all["entries"].as_array().unwrap();
+    let foreign_pairs: Vec<(&str, &str)> = foreign_entries
+        .iter()
+        .map(|entry| {
+            (
+                entry["id"].as_str().unwrap(),
+                entry["status"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    let expected_foreign = [
+        (foreign_retired_id.as_str(), "retired"),
+        (foreign_active_id.as_str(), "active"),
+    ];
+    assert_eq!(foreign_pairs, expected_foreign);
+
+    // 5. Exact PAGE_SIZE (30) boundary with status=all returns nextBefore: null, and status=all
+    //    composes with search and kind across active and retired entries.
+    let exact_uri = format!("{PROGRAM_SCOPE}?status=all&search=batch-mix-30");
+    let (status, exact_page) = call(&app, &exact_uri, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{exact_page}");
+    let exact_entries = exact_page["entries"].as_array().unwrap();
+    assert_eq!(exact_entries.len(), PAGE_SIZE);
+    assert!(exact_page["nextBefore"].is_null());
+    let exact_ids: BTreeSet<&str> = exact_entries
+        .iter()
+        .map(|entry| entry["id"].as_str().unwrap())
+        .collect();
+    assert!(exact_ids.contains(older_retired_id.as_str()));
+    assert!(exact_ids.contains(newer_retired_id.as_str()));
+    assert!(exact_ids.contains(older_pending_id.as_str()));
+    assert!(exact_ids.contains(older_retiring_id.as_str()));
+    assert!(exact_ids.contains(active_payroll_system_id.as_str()));
+    assert!(!exact_ids.contains(foreign_active_id.as_str()));
+    assert!(!exact_ids.contains(foreign_retired_id.as_str()));
+
+    let search_uri = format!("{PROGRAM_SCOPE}?status=all&search=payroll");
+    let (status, search_all) = call(&app, &search_uri, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{search_all}");
+    assert!(search_all["nextBefore"].is_null());
+    let search_all_ids: Vec<&str> = search_all["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["id"].as_str().unwrap())
+        .collect();
+    let expected_search_all = [
+        newer_retired_id.as_str(),
+        active_payroll_entity_id.as_str(),
+        active_payroll_system_id.as_str(),
+        older_retired_id.as_str(),
+    ];
+    assert_eq!(search_all_ids, expected_search_all);
+
+    let search_kind_uri = format!("{PROGRAM_SCOPE}?status=all&search=payroll&kind=system");
+    let (status, search_kind) = call(&app, &search_kind_uri, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{search_kind}");
+    assert!(search_kind["nextBefore"].is_null());
+    let search_kind_ids: Vec<&str> = search_kind["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["id"].as_str().unwrap())
+        .collect();
+    let expected_search_kind = [
+        newer_retired_id.as_str(),
+        active_payroll_system_id.as_str(),
+        older_retired_id.as_str(),
+    ];
+    assert_eq!(search_kind_ids, expected_search_kind);
+
+    let kind_uri = format!("{PROGRAM_SCOPE}?status=all&kind=system,environment");
+    let (status, kind_all) = call(&app, &kind_uri, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{kind_all}");
+    let kind_entries = kind_all["entries"].as_array().unwrap();
+    assert_eq!(kind_entries.len(), 28);
+    assert!(kind_all["nextBefore"].is_null());
+    let only_sys_env = kind_entries
+        .iter()
+        .all(|entry| matches!(entry["kind"].as_str(), Some("system" | "environment")));
+    assert!(only_sys_env);
+
+    // 6. Combining status=all with period filters or sending invalid status values returns 400.
+    let invalid = (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"}));
+    for bad_query in [
+        "status=all&periodFrom=2025-01-01&periodUntil=2025-02-01",
+        "status=all&periodFrom=2025-01-01",
+        "status=all&periodUntil=2025-02-01",
+        "status=gone",
+        "status=ALL",
+        "status=",
+        "status=all&search=%00",
+        "status=all&kind=unknown",
+    ] {
+        let uri = format!("{PROGRAM_SCOPE}?{bad_query}");
+        let response = call(&app, &uri, Some(&operator), None).await;
+        assert_eq!(response, invalid, "query {bad_query}");
+    }
+
+    // 7. Unfiltered Activity page 1 omits older_retired_id's events, while recordType=scope_entry
+    //    and recordId=<older_retired_id> returns all of them (and foreign workspace gets none).
+    let (status, activity_page1) = call(&app, ACTIVITY, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{activity_page1}");
+    let page1_events = activity_page1["events"].as_array().unwrap();
+    assert_eq!(page1_events.len(), PAGE_SIZE);
+    assert!(activity_page1["nextBefore"].is_string());
+    let on_page1 = page1_events
+        .iter()
+        .any(|event| event["scopeEntryId"].as_str() == Some(older_retired_id.as_str()));
+    assert!(!on_page1, "{activity_page1}");
+
+    let activity_uri = format!("{ACTIVITY}?recordType=scope_entry&recordId={older_retired_id}");
+    let (status, filtered_activity) = call(&app, &activity_uri, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{filtered_activity}");
+    assert!(filtered_activity["nextBefore"].is_null());
+    let filtered_events = filtered_activity["events"].as_array().unwrap();
+    assert_eq!(filtered_events.len(), 2, "{filtered_activity}");
+    for event in filtered_events {
+        assert_eq!(event["kind"], "scope_entry_first_day_corrected");
+        assert_eq!(event["scopeEntryId"], older_retired_id.as_str());
+        assert_eq!(event["scopeEntryName"], "Legacy Payroll Ledger");
+    }
+    assert_eq!(
+        filtered_events[0]["scopeFirstDayReason"],
+        "Original payroll cutover verified."
+    );
+    assert_eq!(
+        filtered_events[1]["scopeFirstDayReason"],
+        "Payroll ledger went live earlier."
+    );
+
+    let (status, foreign_activity) = call(&app, &activity_uri, Some(&foreign), None).await;
+    assert_eq!(status, StatusCode::OK, "{foreign_activity}");
+    assert_eq!(foreign_activity["events"], json!([]));
+    assert!(foreign_activity["nextBefore"].is_null());
 }
