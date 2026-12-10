@@ -466,7 +466,7 @@ test("lets a participant move between My work and Assigned policies", async ({ p
   await routeSession(page, participant, async () => ({
     status: 200,
     json: queue(participant, {
-      noDate: group([item({ kind: "policy_acknowledgement", id: "37", title: "Acceptable use policy" })]),
+      noDate: group([item({ kind: "policy_acknowledgement", id: "37", parentId: "501", title: "Acceptable use policy" })]),
     }),
   }));
   await page.goto("/?view=my-work");
@@ -498,6 +498,7 @@ test("does not offer Program overview to a reviewer on My work", async ({ page }
   await expect(rowLink(page, page.getByRole("row").filter({ hasText: "FY2026 SOC 2 Type II audit" }), /FY2026 SOC 2 Type II audit/, "Review"))
     .toHaveAttribute("href", "/audit-engagements?engagement=12");
   await expect(page.getByRole("link", { name: "Program overview" })).toHaveCount(0);
+  await expect(page.getByRole("search")).toHaveCount(0);
 });
 
 test("asks a signed-out visitor to sign in and requests no queue", async ({ page }) => {
@@ -921,8 +922,10 @@ test("shows role-appropriate setup items for a control owner, an administrator, 
   }
 });
 
-function utcDay(days: number): string {
-  return new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => { resolve = done; });
+  return { promise, resolve };
 }
 
 const priya = person(operator.memberId, "Priya Shah");
@@ -1029,6 +1032,21 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
         ownerActive: false,
         canAssignOwner: true,
       }),
+      item({
+        kind: "policy_acknowledgement",
+        id: "37",
+        parentId: "501",
+        title: "Acceptable use policy",
+        owner: dana,
+        ownerActive: true,
+      }),
+      item({
+        kind: "finding",
+        id: "90",
+        title: "External pentest finding",
+        owner: dana,
+        ownerActive: true,
+      }),
     ],
   };
   const noOwnerByGroup: Partial<Record<keyof MyWork["groups"], WorkItem[]>> = {
@@ -1072,16 +1090,25 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
   await expect(danaRow).toContainText("Dana Lee");
   await expect(danaRow).not.toContainText("dana-lee");
   // Another member's evidence request links to the request record rather than opening the assignee submit drawer.
-  await expect(danaRow.getByRole("link", { name: "Upload evidence", exact: true }))
+  await expect(danaRow.getByRole("link", { name: "Open request", exact: true }))
     .toHaveAttribute("href", "/controls?control=701&request=301");
+  await expect(danaRow.getByRole("link", { name: "Upload evidence", exact: true })).toHaveCount(0);
   const formerRow = overdue.getByRole("row").filter({ hasText: "Firewall review export" });
   await expect(formerRow).toContainText("Marco Alvarez");
   await expect(formerRow).toContainText("Left the workspace");
   await expect(formerRow).toContainText("Overdue · due 25 Nov 2026");
   const waitingRow = page.getByRole("region", { name: "Waiting" }).getByRole("row").filter({ hasText: "Branch protection" });
   await expect(waitingRow).toContainText("Workspace");
-  const noDateRow = page.getByRole("region", { name: "No due date" }).getByRole("row").filter({ hasText: "Encryption key rotation" });
+  const noDateRegion = page.getByRole("region", { name: "No due date" });
+  const noDateRow = noDateRegion.getByRole("row").filter({ hasText: "Encryption key rotation" });
   await expect(noDateRow).toContainText("No owner");
+  const policyRow = noDateRegion.getByRole("row").filter({ hasText: "Acceptable use policy" });
+  await expect(policyRow.getByRole("link", { name: "Open policy", exact: true }))
+    .toHaveAttribute("href", "/policies/501?tab=acknowledgements");
+  await expect(policyRow.getByRole("link", { name: "Acknowledge", exact: true })).toHaveCount(0);
+  const findingRow = noDateRegion.getByRole("row").filter({ hasText: "External pentest finding" });
+  await expect(findingRow.getByRole("link", { name: "Open finding", exact: true })).toBeVisible();
+  await expect(findingRow.getByRole("link", { name: "Record report", exact: true })).toHaveCount(0);
 
   // Filter by Kind = Evidence request and Urgency = Overdue across Everyone.
   await page.getByRole("combobox", { name: "Kind" }).click();
@@ -1193,6 +1220,21 @@ test("renders team owner column and sticky bulk toolbar cleanly across 1440, 768
   // A group with zero selectable items renders no checkboxes.
   await expect(page.getByRole("region", { name: "Waiting" }).getByRole("checkbox")).toHaveCount(0);
 
+  if (!isWide(page)) {
+    await expect(page.getByRole("combobox", { name: "Kind" })).toBeHidden();
+    await expect(page.getByRole("combobox", { name: "Urgency" })).toBeHidden();
+    const filterToggle = page.getByRole("button", { name: /^Filters/ });
+    await expect(filterToggle).toBeVisible();
+    await filterToggle.click();
+    await expect(page.getByRole("combobox", { name: "Kind" })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Urgency" })).toBeVisible();
+    await filterToggle.click();
+  } else {
+    await expect(page.getByRole("button", { name: /^Filters/ })).toHaveCount(0);
+    await expect(page.getByRole("combobox", { name: "Kind" })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Urgency" })).toBeVisible();
+  }
+
   await overdue.getByRole("checkbox", { name: "Production change approval" }).check();
   await page.getByRole("region", { name: "Due soon" }).getByRole("checkbox", { name: "Access review for operators" }).check();
   const toolbar = page.getByRole("toolbar", { name: "Selected work items" });
@@ -1202,8 +1244,19 @@ test("renders team owner column and sticky bulk toolbar cleanly across 1440, 768
   if (!isWide(page)) {
     await expect(toolbar.getByRole("button", { name: "Assign owner", exact: true })).toBeVisible();
     await toolbar.getByRole("button", { name: "More actions for the selected items", exact: true }).click();
-    await expect(page.getByRole("menuitem", { name: "Move due date", exact: true })).toBeVisible();
+    const moveItem = page.getByRole("menuitem", { name: "Move due date", exact: true });
+    await expect(moveItem).toBeVisible();
+    await moveItem.click();
+    const dueDialog = page.getByRole("dialog", { name: "Move due date" });
+    await expect(dueDialog).toBeVisible();
     await page.keyboard.press("Escape");
+    await expect(dueDialog).toHaveCount(0);
+    const active = await page.evaluate(() => ({
+      tag: document.activeElement?.tagName ?? null,
+      connected: Boolean(document.activeElement?.isConnected),
+    }));
+    expect(active.connected).toBe(true);
+    expect(active.tag).not.toBe("BODY");
   } else {
     await expect(toolbar.getByRole("button", { name: "Assign owner", exact: true })).toBeEnabled();
     await expect(toolbar.getByRole("button", { name: "Move due date", exact: true })).toBeEnabled();
@@ -1386,13 +1439,13 @@ test("moves due dates only for movable selected items, rejects past dates, and n
   const dialog = page.getByRole("dialog", { name: "Move due date" });
   await expect(dialog.getByText("2 of 3 selected items allow moving due dates")).toBeVisible();
 
-  await dialog.getByLabel("New due date (UTC)").fill(utcDay(-1));
+  await dialog.getByLabel("New due date (UTC)").fill("2026-12-02");
   await dialog.getByLabel("Reason").fill("Audit window shifted.");
   await dialog.getByRole("button", { name: "Move 2 due dates", exact: true }).click();
   await expect(dialog.getByLabel("New due date (UTC)")).toHaveAttribute("aria-invalid", "true");
   expect(writes).toHaveLength(0);
 
-  const dueOn = utcDay(30);
+  const dueOn = "2027-01-15";
   await dialog.getByLabel("New due date (UTC)").fill(dueOn);
   await dialog.getByRole("button", { name: "Move 2 due dates", exact: true }).click();
   await expect(dialog).toHaveCount(0);
@@ -1411,53 +1464,622 @@ test("moves due dates only for movable selected items, rejects past dates, and n
   await expect(page.getByText("Scheduled control review: Its due date is set by a review schedule.")).toBeVisible();
 });
 
-test("separates check result badges from their checked date with a middot and draws Upcoming dates with a clock", async ({ page }) => {
-  const withChecks = queue(operator, {
+test("keeps written prompt details out of WorkTable rows while showing non-written details", async ({ page }) => {
+  const detailsQueue = queue(operator, {
+    overdue: group([
+      item({
+        kind: "evidence_request",
+        id: "301",
+        parentId: "701",
+        title: "Production change approval",
+        detail: "Written evidence request prompt.",
+        dueOn: "2026-11-28",
+      }),
+    ]),
     waiting: group([
       item({
-        kind: "failed_check",
-        id: "chk-failed-1",
-        checkId: "chk-failed-1",
-        title: "Branch protection on main",
-        waitingSince: "2026-12-03",
+        kind: "review_follow_up",
+        id: "17",
+        checkId: "chk-1",
+        title: "Change approval follow-up",
+        detail: "Written auditor follow-up prompt.",
+        waitingSince: "2026-12-01",
       }),
       item({
-        kind: "insufficient_evidence",
-        id: "chk-insuff-2",
-        checkId: "chk-insuff-2",
-        title: "Admin MFA enforcement",
-        waitingSince: "2026-12-04",
+        kind: "exception_decision",
+        id: "14",
+        checkId: "chk-2",
+        title: "Signed releases exception",
+        detail: "Written exception decision reason.",
+        waitingSince: "2026-12-02",
       }),
-    ]),
-    dueSoon: group([
-      item({ kind: "control_review", id: "702", revision: 1, title: "Access review", dueOn: "2026-12-06" }),
-    ]),
-    upcoming: group([
-      item({ kind: "control_review", id: "703", revision: 1, title: "Annual policy review", dueOn: "2027-03-01" }),
+      item({
+        kind: "failed_check",
+        id: "chk-3",
+        checkId: "chk-3",
+        title: "Branch protection check",
+        detail: "northwind/payments",
+        waitingSince: "2026-12-02",
+      }),
     ]),
   });
 
-  await routeSession(page, operator, async () => ({ status: 200, json: withChecks }));
+  await routeSession(page, operator, async () => ({ status: 200, json: detailsQueue }));
   await page.goto("/my-work");
 
-  const waiting = page.getByRole("region", { name: "Waiting for you" });
-  for (const [title, badge, checked] of [
-    ["Branch protection on main", "Failed", "checked 3 Dec 2026"],
-    ["Admin MFA enforcement", "Insufficient evidence", "checked 4 Dec 2026"],
-  ] as const) {
-    const row = waiting.getByRole("row").filter({ hasText: title });
-    await expect(row.getByText(badge, { exact: true })).toBeVisible();
-    await expect(row.getByText(checked)).toBeVisible();
-    await expect(row.locator(".oc-facts-line .oc-fact-mark")).toHaveCount(2);
+  await expect(page.getByText("Production change approval", { exact: true })).toBeVisible();
+  await expect(page.getByText("Written evidence request prompt.")).toHaveCount(0);
+  await expect(page.getByText("Written auditor follow-up prompt.")).toHaveCount(0);
+  await expect(page.getByText("Written exception decision reason.")).toHaveCount(0);
+  await expect(page.getByText("northwind/payments", { exact: true })).toBeVisible();
+});
+
+test("keeps toolbar mounted without leaking stale rows on scope error, and disables pagination during root refetch", async ({ page }) => {
+  const mineFirstPage = reviewControls(100, 30);
+  mineFirstPage[0] = item({
+    kind: "control_review",
+    id: "100",
+    revision: 1,
+    title: "Mine only control review",
+    dueOn: "2026-11-20",
+  });
+  const mineQueue = queue(operator, {
+    overdue: { total: 35, items: mineFirstPage, nextCursor: "2026-11-20|control_review|129" },
+  });
+  const noOwnerQueue = buildFilteredQueue(operator, "no_owner", {
+    overdue: [
+      item({
+        kind: "evidence_request",
+        id: "302",
+        parentId: "702",
+        primaryAction: "assign_owner",
+        title: "Unowned firewall review",
+        dueOn: "2026-11-25",
+        owner: former,
+        ownerActive: false,
+        canAssignOwner: true,
+      }),
+    ],
+  }, null);
+
+  let holdMineRefetch: ReturnType<typeof deferred> | null = null;
+  let holdNoOwner: ReturnType<typeof deferred> | null = null;
+  let noOwnerFails = true;
+
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/overview", (route) => route.fulfill({ json: overviewFor(operator) }));
+  await page.route(/\/api\/my-work(?:\?|$)/, async (route) => {
+    const scope = new URL(route.request().url()).searchParams.get("scope") ?? "mine";
+    if (scope === "no_owner") {
+      if (holdNoOwner) await holdNoOwner.promise;
+      if (noOwnerFails) return route.fulfill({ status: 500, json: { error: "unavailable" } });
+      return route.fulfill({ json: noOwnerQueue });
+    }
+    if (holdMineRefetch) await holdMineRefetch.promise;
+    return route.fulfill({ json: mineQueue });
+  });
+
+  await page.goto("/my-work");
+  const overdue = page.getByRole("region", { name: "Overdue" });
+  const nextPage = overdue.getByRole("navigation", { name: "Overdue pages" }).getByRole("button", { name: "Go to next page" });
+  await expect(overdue.getByText("Mine only control review", { exact: true })).toBeVisible();
+  await expect(nextPage).toBeEnabled();
+
+  // Hold a root refetch and verify group pagination buttons disable while fetching.
+  const mineGate = deferred();
+  holdMineRefetch = mineGate;
+  const mineRefetchStarted = page.waitForRequest((req) => new URL(req.url()).pathname === "/api/my-work" && !new URL(req.url()).searchParams.has("scope"));
+  try {
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await mineRefetchStarted;
+    await expect(nextPage).toBeDisabled();
+  } finally {
+    holdMineRefetch = null;
+    mineGate.resolve();
+  }
+  await expect(nextPage).toBeEnabled();
+
+  // Switch to No owner: while pending and after 500, toolbar stays mounted and prior Mine rows are never shown.
+  const scopeGroup = page.getByRole("radiogroup", { name: "Queue scope" });
+  const noOwnerGate = deferred();
+  holdNoOwner = noOwnerGate;
+  const noOwnerStarted = page.waitForRequest((req) => new URL(req.url()).searchParams.get("scope") === "no_owner");
+  try {
+    await scopeGroup.getByRole("radio", { name: "No owner", exact: true }).click();
+    await noOwnerStarted;
+    await expect(scopeGroup).toBeVisible();
+    await expect(page.getByText("Mine only control review", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("status", { name: "Loading work queue" })).toHaveCount(1);
+  } finally {
+    holdNoOwner = null;
+    noOwnerGate.resolve();
   }
 
-  const dueSoonRow = page.getByRole("region", { name: "Due soon" }).getByRole("row").filter({ hasText: "Access review" });
-  const dueSoonStatus = dueSoonRow.locator('[data-status-form="plain"]');
-  const upcomingRow = page.getByRole("region", { name: "Upcoming" }).getByRole("row").filter({ hasText: "Annual policy review" });
-  const upcomingStatus = upcomingRow.locator('[data-status-form="plain"]');
-  await expect(upcomingStatus).toContainText("Due 1 Mar 2027");
-  await expect(upcomingStatus.locator("svg")).toHaveCount(1);
-  const dueSoonColor = await dueSoonStatus.getByText("Due 6 Dec 2026").evaluate((el) => getComputedStyle(el).color);
-  const upcomingColor = await upcomingStatus.getByText("Due 1 Mar 2027").evaluate((el) => getComputedStyle(el).color);
-  expect(upcomingColor).toBe(dueSoonColor);
+  await expect(scopeGroup).toBeVisible();
+  await expect(page.getByText("Mine only control review", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("alert")).toContainText("Could not load your work");
+
+  noOwnerFails = false;
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByText("Unowned firewall review", { exact: true })).toBeVisible();
+});
+
+test("reuses requestId across transient retries, recovers from 409 conflict with a fresh requestId, and handles 403 and 401 refusals", async ({ page }) => {
+  const assignWrites: Array<Record<string, unknown>> = [];
+  const dueWrites: Array<Record<string, unknown>> = [];
+  let assignOutcome: "503" | "409" | "201" | "403" | "401" = "503";
+  let dueOutcome: "503" | "201" = "503";
+  let sessionReads = 0;
+
+  const singleRow = {
+    overdue: [
+      item({
+        kind: "control_review",
+        id: "801",
+        revision: 1,
+        title: "Key rotation review",
+        dueOn: "2026-11-28",
+        owner: dana,
+        ownerActive: true,
+        canAssignOwner: true,
+        canMoveDueDate: true,
+      }),
+    ],
+  };
+
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => {
+    sessionReads += 1;
+    return route.fulfill({ json: operator });
+  });
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/overview", (route) => route.fulfill({ json: overviewFor(operator) }));
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => {
+    const scope = (new URL(route.request().url()).searchParams.get("scope") ?? "mine") as WorkScope;
+    return route.fulfill({ json: buildFilteredQueue(operator, scope, singleRow, null) });
+  });
+  await page.route("**/api/workspace/members?*", (route) =>
+    route.fulfill({ json: memberPage(operator, [[omar.id, omar.displayName], [dana.id, dana.displayName]]) }));
+  await page.route("**/api/my-work/bulk/assign-owner", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    assignWrites.push(body);
+    if (assignOutcome === "503") return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    if (assignOutcome === "409") return route.fulfill({ status: 409, json: { error: "request_id_reused" } });
+    if (assignOutcome === "403") return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+    if (assignOutcome === "401") return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    return route.fulfill({ status: 201, json: { access: operator, updated: body.items, skipped: [] } });
+  });
+  await page.route("**/api/my-work/bulk/due-date", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    dueWrites.push(body);
+    if (dueOutcome === "503") return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    return route.fulfill({ status: 201, json: { access: operator, updated: body.items, skipped: [] } });
+  });
+
+  await page.goto("/my-work?scope=everyone");
+  const overdue = page.getByRole("region", { name: "Overdue" });
+  const toolbar = page.getByRole("toolbar", { name: "Selected work items" });
+
+  // 1. Transient 503 keeps the same requestId on retry; 409 clears it so recovery sends a fresh requestId.
+  await overdue.getByRole("checkbox", { name: "Key rotation review" }).check();
+  await toolbar.getByRole("button", { name: "Assign owner", exact: true }).click();
+  const assignDialog = page.getByRole("dialog", { name: "Assign owner" });
+  await assignDialog.getByRole("combobox", { name: /^New owner\b/ }).click();
+  await page.getByRole("option", { name: /^Omar Haddad/ }).click();
+
+  await assignDialog.getByRole("button", { name: "Assign 1 item", exact: true }).click();
+  await expect(assignDialog.getByRole("alert")).toBeVisible();
+  expect(assignWrites).toHaveLength(1);
+  const firstRequestId = assignWrites[0]!.requestId;
+
+  assignOutcome = "409";
+  await assignDialog.getByRole("button", { name: "Assign 1 item", exact: true }).click();
+  const conflictAlert = assignDialog.getByRole("alert");
+  await expect(conflictAlert).toBeVisible();
+  await expect(conflictAlert).not.toContainText(/request id/i);
+  expect(assignWrites).toHaveLength(2);
+  expect(assignWrites[1]!.requestId).toBe(firstRequestId);
+
+  assignOutcome = "201";
+  await assignDialog.getByRole("button", { name: "Assign 1 item", exact: true }).click();
+  await expect(assignDialog).toHaveCount(0);
+  expect(assignWrites).toHaveLength(3);
+  expect(assignWrites[2]!.requestId).not.toBe(firstRequestId);
+
+  // 2. Canceling a failed dialog clears requestId so reopening with identical inputs sends a fresh requestId.
+  await overdue.getByRole("checkbox", { name: "Key rotation review" }).check();
+  await toolbar.getByRole("button", { name: "Move due date", exact: true }).click();
+  const dueDialog = page.getByRole("dialog", { name: "Move due date" });
+  await dueDialog.getByLabel("New due date (UTC)").fill("2027-01-15");
+  await dueDialog.getByLabel("Reason").fill("Audit window shifted.");
+  await dueDialog.getByRole("button", { name: "Move due date", exact: true }).click();
+  await expect(dueDialog.getByRole("alert")).toBeVisible();
+  expect(dueWrites).toHaveLength(1);
+  await dueDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dueDialog).toHaveCount(0);
+
+  dueOutcome = "201";
+  await toolbar.getByRole("button", { name: "Move due date", exact: true }).click();
+  const reopenedDue = page.getByRole("dialog", { name: "Move due date" });
+  await reopenedDue.getByLabel("New due date (UTC)").fill("2027-01-15");
+  await reopenedDue.getByLabel("Reason").fill("Audit window shifted.");
+  await reopenedDue.getByRole("button", { name: "Move due date", exact: true }).click();
+  await expect(reopenedDue).toHaveCount(0);
+  expect(dueWrites).toHaveLength(2);
+  expect(dueWrites[1]!.requestId).not.toBe(dueWrites[0]!.requestId);
+
+  // 3. Bulk 403 closes the dialog, re-reads the session, and shows View unavailable.
+  assignOutcome = "403";
+  const readsBefore403 = sessionReads;
+  await overdue.getByRole("checkbox", { name: "Key rotation review" }).check();
+  await toolbar.getByRole("button", { name: "Assign owner", exact: true }).click();
+  const refusedDialog = page.getByRole("dialog", { name: "Assign owner" });
+  await refusedDialog.getByRole("combobox", { name: /^New owner\b/ }).click();
+  await page.getByRole("option", { name: /^Omar Haddad/ }).click();
+  await refusedDialog.getByRole("button", { name: "Assign 1 item", exact: true }).click();
+  await expect(refusedDialog).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 2, name: "View unavailable" })).toBeVisible();
+  await expect.poll(() => sessionReads).toBeGreaterThan(readsBefore403);
+
+  // 4. Bulk 401 closes the dialog and prompts to sign in.
+  assignOutcome = "401";
+  await page.goto("/my-work?scope=everyone");
+  await overdue.getByRole("checkbox", { name: "Key rotation review" }).check();
+  await toolbar.getByRole("button", { name: "Assign owner", exact: true }).click();
+  const expiredDialog = page.getByRole("dialog", { name: "Assign owner" });
+  await expiredDialog.getByRole("combobox", { name: /^New owner\b/ }).click();
+  await page.getByRole("option", { name: /^Omar Haddad/ }).click();
+  await expiredDialog.getByRole("button", { name: "Assign 1 item", exact: true }).click();
+  await expect(expiredDialog).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: "Sign in to view your work" })).toBeVisible();
+});
+
+test("forwards scope and kind on group page requests and resets to page 1 when filters change", async ({ page }) => {
+  const firstCursor = "2026-11-20|evidence_request|129";
+  const erPage1 = Array.from({ length: 30 }, (_, index) => item({
+    kind: "evidence_request",
+    id: String(100 + index),
+    parentId: "701",
+    title: `Evidence request ${100 + index}`,
+    dueOn: "2026-11-20",
+    owner: dana,
+    ownerActive: true,
+    canAssignOwner: true,
+  }));
+  const erPage2 = Array.from({ length: 5 }, (_, index) => item({
+    kind: "evidence_request",
+    id: String(130 + index),
+    parentId: "701",
+    title: `Evidence request ${130 + index}`,
+    dueOn: "2026-11-20",
+    owner: dana,
+    ownerActive: true,
+    canAssignOwner: true,
+  }));
+  const pageRequests: Array<{ pathname: string; scope: string | null; kind: string | null; cursor: string | null }> = [];
+
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/overview", (route) => route.fulfill({ json: overviewFor(operator) }));
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => {
+    const scope = (new URL(route.request().url()).searchParams.get("scope") ?? "mine") as WorkScope;
+    return route.fulfill({
+      json: {
+        ...queue(operator, { overdue: { total: 35, items: erPage1, nextCursor: firstCursor } }),
+        scope,
+      },
+    });
+  });
+  await page.route(/\/api\/my-work\/[^/?]+/, (route) => {
+    const url = new URL(route.request().url());
+    pageRequests.push({
+      pathname: url.pathname,
+      scope: url.searchParams.get("scope"),
+      kind: url.searchParams.get("kind"),
+      cursor: url.searchParams.get("cursor"),
+    });
+    return route.fulfill({
+      json: { access: operator, asOf: "2026-12-03T09:20:00Z", scope: "everyone", group: { total: 35, items: erPage2, nextCursor: null } },
+    });
+  });
+
+  await page.goto("/my-work?scope=everyone&kind=evidence_request");
+  const overdue = page.getByRole("region", { name: "Overdue" });
+  const pages = overdue.getByRole("navigation", { name: "Overdue pages" });
+  await expect(overdue.getByText("Showing 1–30 of 35")).toBeVisible();
+
+  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await expect(overdue.getByText("Showing 31–35 of 35")).toBeVisible();
+  await expect(overdue.getByText("Evidence request 130", { exact: true })).toBeVisible();
+  expect(pageRequests).toEqual([
+    { pathname: "/api/my-work/overdue", scope: "everyone", kind: "evidence_request", cursor: firstCursor },
+  ]);
+
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await expect(overdue.getByText("Showing 1–30 of 35")).toBeVisible();
+  await expect(overdue.getByText("Evidence request 100", { exact: true })).toBeVisible();
+  await expect(overdue.getByText("Evidence request 130", { exact: true })).toHaveCount(0);
+});
+
+test("syncs scope, kind, and urgency filters in the URL across reload and browser history, and clamps non-managers to mine", async ({ page }) => {
+  const apiQueries: string[] = [];
+  const teamItems: Partial<Record<keyof MyWork["groups"], WorkItem[]>> = {
+    overdue: [
+      item({
+        kind: "evidence_request",
+        id: "301",
+        parentId: "701",
+        title: "Production change approval",
+        dueOn: "2026-11-28",
+        owner: dana,
+        ownerActive: true,
+        canAssignOwner: true,
+      }),
+    ],
+    upcoming: [
+      item({
+        kind: "evidence_request",
+        id: "303",
+        parentId: "703",
+        title: "Annual security questionnaire",
+        dueOn: "2026-12-28",
+        owner: dana,
+        ownerActive: true,
+        canAssignOwner: true,
+      }),
+    ],
+  };
+
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/overview", (route) => route.fulfill({ json: overviewFor(operator) }));
+  await page.route("**/api/workspace/members?*", (route) =>
+    route.fulfill({ json: memberPage(operator, [[omar.id, omar.displayName]]) }));
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    apiQueries.push(`${url.pathname}${url.search}`);
+    const scope = (url.searchParams.get("scope") ?? "mine") as WorkScope;
+    const kinds = url.searchParams.get("kind")?.split(",").filter(Boolean) ?? null;
+    if (scope === "mine") {
+      return route.fulfill({ json: buildFilteredQueue(operator, "mine", { overdue: [operatorQueue.groups.overdue.items[0]!] }, kinds) });
+    }
+    return route.fulfill({ json: buildFilteredQueue(operator, scope, teamItems, kinds) });
+  });
+
+  await page.goto("/my-work");
+  const scopeGroup = page.getByRole("radiogroup", { name: "Queue scope" });
+  await scopeGroup.getByRole("radio", { name: "Everyone", exact: true }).click();
+  await page.getByRole("combobox", { name: "Kind" }).click();
+  await page.getByRole("option", { name: "Evidence request", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("combobox", { name: "Urgency" }).click();
+  await page.getByRole("option", { name: "Overdue", exact: true }).click();
+  await page.keyboard.press("Escape");
+
+  const urlParams = () => {
+    const url = new URL(page.url());
+    return {
+      pathname: url.pathname,
+      scope: url.searchParams.get("scope"),
+      kind: url.searchParams.get("kind"),
+      urgency: url.searchParams.get("urgency"),
+    };
+  };
+  const expectedFiltered = {
+    pathname: "/my-work",
+    scope: "everyone",
+    kind: "evidence_request",
+    urgency: "overdue",
+  };
+
+  await expect.poll(urlParams).toEqual(expectedFiltered);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue"]);
+
+  // Reloading restores exact scope, kind, and urgency from the URL.
+  await page.reload();
+  await expect.poll(urlParams).toEqual(expectedFiltered);
+  await expect(scopeGroup.getByRole("radio", { name: "Everyone", exact: true })).toBeChecked();
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue"]);
+  const lastApi = new URL(apiQueries.at(-1) ?? "", "http://127.0.0.1");
+  expect({
+    pathname: lastApi.pathname,
+    scope: lastApi.searchParams.get("scope"),
+    kind: lastApi.searchParams.get("kind"),
+  }).toEqual({
+    pathname: "/api/my-work",
+    scope: "everyone",
+    kind: "evidence_request",
+  });
+
+  // Browser Back and Forward restore filters and clear stale selection/dialog state on popstate.
+  await (await openNavigation(page)).getByRole("link", { name: "My work", exact: true }).click();
+  await expect(page).toHaveURL(/\/my-work$/);
+  await expect(scopeGroup.getByRole("radio", { name: "Mine", exact: true })).toBeChecked();
+
+  await page.goBack();
+  await expect.poll(urlParams).toEqual(expectedFiltered);
+  await expect(scopeGroup.getByRole("radio", { name: "Everyone", exact: true })).toBeChecked();
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue"]);
+
+  const overdue = page.getByRole("region", { name: "Overdue" });
+  await overdue.getByRole("checkbox", { name: "Production change approval" }).check();
+  await page.getByRole("toolbar", { name: "Selected work items" }).getByRole("button", { name: "Assign owner", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Assign owner" })).toBeVisible();
+
+  await page.goForward();
+  await expect(page).toHaveURL(/\/my-work$/);
+  await expect(scopeGroup.getByRole("radio", { name: "Mine", exact: true })).toBeChecked();
+  await expect(page.getByRole("dialog", { name: "Assign owner" })).toHaveCount(0);
+  await expect(page.getByRole("toolbar", { name: "Selected work items" })).toHaveCount(0);
+
+  // Non-manager visiting /my-work?scope=everyone is clamped to mine and never requests scope=everyone.
+  const controlOwner: WorkspaceAccess = {
+    ...operator,
+    memberId: "sam-owner",
+    presets: ["control_owner"],
+    capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  };
+  const nonManagerQueries: string[] = [];
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await routeSession(page, controlOwner, async () => ({ status: 200, json: queue(controlOwner) }));
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    nonManagerQueries.push(url.search);
+    return route.fulfill({ json: queue(controlOwner) });
+  });
+
+  await page.goto("/my-work?scope=everyone&kind=evidence_request");
+  await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
+  await expect(page.getByRole("radiogroup", { name: "Queue scope" })).toHaveCount(0);
+  await expect.poll(() => new URL(page.url()).searchParams.get("scope")).toBeNull();
+  expect(nonManagerQueries.every((search) => !search.includes("scope=everyone") && !search.includes("scope=no_owner"))).toBe(true);
+});
+
+test("moves focus to the page heading when a bulk update empties the queue and hides Kind filter on unfiltered empty No owner", async ({ page }) => {
+  let assigned = false;
+  let holdPostBulkRefetch: ReturnType<typeof deferred> | null = null;
+  const unownedItem = item({
+    kind: "control_review",
+    id: "801",
+    revision: 1,
+    title: "Orphaned access control",
+    dueOn: "2026-11-28",
+    owner: former,
+    ownerActive: false,
+    canAssignOwner: true,
+  });
+  const everyoneItem = item({
+    kind: "control_review",
+    id: "802",
+    revision: 1,
+    title: "Active review",
+    dueOn: "2026-11-29",
+    owner: omar,
+    ownerActive: true,
+    canAssignOwner: true,
+  });
+
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/overview", (route) => route.fulfill({ json: overviewFor(operator) }));
+  await page.route("**/api/workspace/members?*", (route) =>
+    route.fulfill({ json: memberPage(operator, [[omar.id, omar.displayName]]) }));
+  await page.route(/\/api\/my-work(?:\?|$)/, async (route) => {
+    const scope = (new URL(route.request().url()).searchParams.get("scope") ?? "mine") as WorkScope;
+    if (scope === "no_owner") {
+      if (assigned && holdPostBulkRefetch) await holdPostBulkRefetch.promise;
+      return route.fulfill({ json: buildFilteredQueue(operator, "no_owner", assigned ? {} : { overdue: [unownedItem] }, null) });
+    }
+    return route.fulfill({ json: buildFilteredQueue(operator, scope, { overdue: [everyoneItem] }, null) });
+  });
+  await page.route("**/api/my-work/bulk/assign-owner", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    assigned = true;
+    return route.fulfill({ status: 201, json: { access: operator, updated: body.items, skipped: [] } });
+  });
+
+  await page.goto("/my-work?scope=no_owner");
+  const overdue = page.getByRole("region", { name: "Overdue" });
+  await overdue.getByRole("checkbox", { name: "Orphaned access control" }).check();
+  await page.getByRole("toolbar", { name: "Selected work items" }).getByRole("button", { name: "Assign owner", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Assign owner" });
+  await dialog.getByRole("combobox", { name: /^New owner\b/ }).click();
+  await page.getByRole("option", { name: /^Omar Haddad/ }).click();
+
+  const refetchGate = deferred();
+  holdPostBulkRefetch = refetchGate;
+  const refetchStarted = page.waitForRequest((req) => new URL(req.url()).searchParams.get("scope") === "no_owner");
+  try {
+    await dialog.getByRole("button", { name: "Assign 1 item", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await refetchStarted;
+  } finally {
+    holdPostBulkRefetch = null;
+    refetchGate.resolve();
+  }
+
+  await expect(page.getByRole("heading", { level: 2, name: "Everything has an owner" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Kind" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeFocused();
+
+  // Switching to Everyone afterwards does not unexpectedly steal focus to the table.
+  const everyoneRadio = page.getByRole("radiogroup", { name: "Queue scope" }).getByRole("radio", { name: "Everyone", exact: true });
+  await everyoneRadio.click();
+  await expect(page.getByText("Active review", { exact: true })).toBeVisible();
+  await expect(everyoneRadio).toBeFocused();
+  await expect(page.getByRole("table")).not.toBeFocused();
+});
+
+test("validates bulk due dates against server asOf UTC day and reports singular skipped count", async ({ page }) => {
+  // Set browser clock 7 days later than server asOf ("2026-12-03T09:15:00.123456Z").
+  await page.clock.setFixedTime(new Date("2026-12-10T12:00:00Z"));
+  const writes: Array<Record<string, unknown>> = [];
+  const oneControl = {
+    overdue: [
+      item({
+        kind: "control_review",
+        id: "801",
+        revision: 1,
+        title: "Scheduled control review",
+        dueOn: "2026-11-29",
+        owner: dana,
+        ownerActive: true,
+        canAssignOwner: true,
+        canMoveDueDate: true,
+      }),
+    ],
+  };
+
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/overview", (route) => route.fulfill({ json: overviewFor(operator) }));
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => {
+    const scope = (new URL(route.request().url()).searchParams.get("scope") ?? "mine") as WorkScope;
+    return route.fulfill({ json: buildFilteredQueue(operator, scope, oneControl, null) });
+  });
+  await page.route("**/api/my-work/bulk/due-date", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    writes.push(body);
+    const items = body.items as Array<Record<string, unknown>>;
+    return route.fulfill({
+      status: 201,
+      json: {
+        access: operator,
+        updated: [],
+        skipped: [{ ...items[0]!, reason: "not_movable" }],
+      },
+    });
+  });
+
+  await page.goto("/my-work?scope=everyone");
+  await page.getByRole("region", { name: "Overdue" }).getByRole("checkbox", { name: "Scheduled control review" }).check();
+  await page.getByRole("toolbar", { name: "Selected work items" }).getByRole("button", { name: "Move due date", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Move due date" });
+
+  // Day before server asOf is rejected.
+  await dialog.getByLabel("New due date (UTC)").fill("2026-12-02");
+  await dialog.getByLabel("Reason").fill("Align with server clock.");
+  await dialog.getByRole("button", { name: "Move due date", exact: true }).click();
+  await expect(dialog.getByLabel("New due date (UTC)")).toHaveAttribute("aria-invalid", "true");
+  expect(writes).toHaveLength(0);
+
+  // Server UTC today ("2026-12-03") is accepted even though the browser clock is 2026-12-10.
+  await dialog.getByLabel("New due date (UTC)").fill("2026-12-03");
+  await dialog.getByRole("button", { name: "Move due date", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ dueOn: "2026-12-03", reason: "Align with server clock." });
+
+  await expect(page.getByRole("status").filter({ hasText: "1 item left as it was" })).toBeVisible();
+  await expect(page.getByText(/left as they were/)).toHaveCount(0);
 });

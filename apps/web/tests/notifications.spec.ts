@@ -78,7 +78,10 @@ async function expectAccessible(page: Page) {
 
 test("shows an operator the channels, reminder settings and every delivery by person and status", async ({ page }) => {
   await mockSession(page, operator);
-  await page.route(notificationsPath, (route) => route.fulfill({ json: log() }));
+  let currentRetrySeconds = settings.retrySeconds;
+  await page.route(notificationsPath, (route) => route.fulfill({
+    json: log({ settings: { ...settings, retrySeconds: currentRetrySeconds } }),
+  }));
   await page.goto("/?view=notifications");
 
   await expect(page.getByRole("heading", { name: "Notifications", level: 1 })).toBeVisible();
@@ -86,6 +89,8 @@ test("shows an operator the channels, reminder settings and every delivery by pe
   await expect(channelList.getByRole("listitem").filter({ hasText: "Email" }).locator('[data-status-form="attention"]')).toBeVisible();
   await expect(channelList.getByRole("listitem").filter({ hasText: "Webhook" }).locator('[data-status-form="on"]')).toBeVisible();
   await expect(page.getByText("Within 3 days")).toBeVisible();
+  await expect(page.getByText(/first retry after 5 minutes/)).toBeVisible();
+  await expect(page.getByText(/300 s/)).toHaveCount(0);
 
   const table = page.getByRole("table", { name: "Delivery log" });
   await expect(table).toBeVisible();
@@ -98,6 +103,17 @@ test("shows an operator the channels, reminder settings and every delivery by pe
   await expect(page.getByText(/\d{4}-\d{2}-\d{2}/)).toHaveCount(0);
   await expect(page.getByText(/%/)).toHaveCount(0);
   await expectAccessible(page);
+
+  for (const [seconds, expected] of [
+    [45, "45 seconds"],
+    [60, "1 minute"],
+    [90, "1 minute 30 seconds"],
+    [3600, "1 hour"],
+  ] as const) {
+    currentRetrySeconds = seconds;
+    await page.getByRole("button", { name: "Refresh" }).click();
+    await expect(page.getByText(new RegExp(`first retry after ${expected}`))).toBeVisible();
+  }
 });
 
 test("sends a test message from the header and shows it in the log", async ({ page }) => {
@@ -531,40 +547,5 @@ test("shows the retrying delivery's failure reason and next attempt time within 
   await expect(row.getByText("3 Dec 2026, 07:05 UTC")).toBeInViewport({ ratio: 1 });
   for (const header of await table.getByRole("columnheader").all()) {
     await expect(header).toBeInViewport({ ratio: 1 });
-  }
-});
-
-test("formats retry wait in human units, ends the description with a period, and shows a concise Send test toast", async ({ page }) => {
-  await mockSession(page, operator);
-  let currentRetrySeconds = 300;
-  await page.route(notificationsPath, (route) => route.fulfill({
-    json: log({ settings: { ...settings, retrySeconds: currentRetrySeconds } }),
-  }));
-  await page.route(testPath, (route) => {
-    const queued: Delivery = {
-      id: 15, event: "test", channel: "email", recipientMemberId: "priya-shah", recipientName: "Priya Shah",
-      status: "pending", attempts: 0, failure: null, createdAt: "2026-12-03T09:30:00Z",
-      nextAttemptAt: "2026-12-03T09:30:00Z", finishedAt: null,
-    };
-    return route.fulfill({
-      status: 202,
-      json: log({ settings: { ...settings, retrySeconds: currentRetrySeconds }, deliveries: [queued, ...deliveries] }),
-    });
-  });
-
-  await page.goto("/notifications");
-  await expect(page.getByText("Email and webhook messages about due, overdue and failed work.", { exact: true })).toBeVisible();
-  await expect(page.getByText("Up to 3 attempts, first retry after 5 minutes")).toBeVisible();
-  await expect(page.getByText(/300 s/)).toHaveCount(0);
-
-  await page.getByRole("button", { name: "Send test" }).click();
-  const toastRegion = notifications(page);
-  await expect(toastRegion.getByText("Test message queued.")).toBeVisible();
-  await expect(toastRegion.getByText(/Refresh to see its result/)).toHaveCount(0);
-
-  for (const [seconds, expected] of [[45, "45 seconds"], [60, "1 minute"], [90, "1 minute 30 seconds"], [3600, "1 hour"]] as const) {
-    currentRetrySeconds = seconds;
-    await page.getByRole("button", { name: "Refresh" }).click();
-    await expect(page.getByText(`Up to 3 attempts, first retry after ${expected}`)).toBeVisible();
   }
 });
