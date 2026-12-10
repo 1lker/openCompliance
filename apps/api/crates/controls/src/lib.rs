@@ -57,6 +57,7 @@ use open_compliance_onepassword::onepassword;
 use open_compliance_pagerduty::pagerduty_connector;
 use open_compliance_render::render_connector;
 use open_compliance_slack::slack_connector;
+use open_compliance_snyk::snyk;
 use open_compliance_supabase::supabase;
 use open_compliance_vercel::vercel;
 
