@@ -143,6 +143,7 @@ export function OverviewRemediationSection({
             isCompact
             headingLevel={3}
             title="No GitHub remediation tasks yet"
+            description="Tracked fixes for failed checks appear here."
           />
         ) : (
           <ContentStack>
