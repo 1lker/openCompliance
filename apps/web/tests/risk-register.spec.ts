@@ -19,6 +19,7 @@ type CreateRisk = components["schemas"]["CreateProgramRisk"];
 type ReviseRisk = components["schemas"]["ReviseProgramRisk"];
 type ScopeEntry = components["schemas"]["ScopeEntry"];
 const riskPath = /\/api\/program\/risks(?:\?|$)/;
+const riskDetailPath = /\/api\/program\/risks\/(29|32)(?:\?|$)/;
 const scopePath = /\/api\/program\/scope(?:\?|$)/;
 const revisionsPath = /\/api\/program\/risks\/(29|32)\/revisions(?:\?|$)/;
 const operator = { workspaceId: "risk-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
@@ -192,8 +193,8 @@ test("records qualitative risk and treatment in a FormDrawer with RecordPicker s
   const catalogCursors: Array<string | null> = [];
   const riskCursors: Array<string | null> = [];
   let receipt: Risk | undefined;
-  await page.route("**/api/program/risks/32/revisions", (route) =>
-    route.fulfill({ json: { access: operator, revisions: receipt ? [receipt] : [], nextBefore: null } }));
+  await page.route("**/api/program/risks/32", (route) =>
+    route.fulfill({ json: { access: operator, risk: receipt } }));
   await page.route(scopePath, (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
     catalogCursors.push(before);
@@ -474,6 +475,8 @@ test("prefills existing choices in Reassess FormDrawer, reloads a stale risk and
   const cursors: Array<string | null> = [];
   let revisionFour: Risk | undefined;
   await page.route(riskPath, (route) => route.fulfill({ json: { access: operator, risks: [revisionTwo], nextBefore: null } }));
+  await page.route("**/api/program/risks/29", (route) =>
+    route.fulfill({ json: { access: operator, risk: revisionFour ?? revisionThree } }));
   await page.route("**/api/program/risks/29/treatment-controls*", (route) =>
     route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
   await page.route(revisionsPath, (route) => {
@@ -573,14 +576,16 @@ for (const mode of ["create", "reassess"] as const) {
     });
     await page.route("**/api/program/risks/29/treatment-controls*", (route) =>
       route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
-    await page.route(revisionsPath, (route) => {
-      if (route.request().method() === "POST") return submit(route);
+    await page.route(riskDetailPath, (route) => {
       reads += 1;
-      expect(new URL(route.request().url()).searchParams.has("before")).toBe(false);
       if (reads === 1) return route.fulfill({ status: 503, json: { error: "unavailable" } });
       const latest = { ...receipt!, revision: isCreate ? 2 : 3, title: "Latest remote risk revision",
         revisedAt: "2026-12-07T12:00:00Z", revisedByMemberId: "different-operator", revisedBy: person("different-operator", "Dana Okafor") };
-      return route.fulfill({ json: { access: operator, revisions: [latest, receipt], nextBefore: null } });
+      return route.fulfill({ json: { access: operator, risk: latest } });
+    });
+    await page.route(revisionsPath, (route) => {
+      if (route.request().method() === "POST") return submit(route);
+      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
     });
     function submit(route: Route) {
       const body: CreateRisk | ReviseRisk = route.request().postDataJSON();
@@ -712,9 +717,9 @@ test("deep-linking a risk off page 1 loads via readRisk, handles 404 Risk not fo
 
   // 1. Deep-linking a risk not in page 1 loads via readRisk in both RiskPeek and RiskRecordPage.
   let detailReads = 0;
-  await page.route(/\/api\/program\/risks\/99\/revisions(?:\?|$)/, (route) => {
+  await page.route(/\/api\/program\/risks\/99(?:\?|$)/, (route) => {
     detailReads += 1;
-    return route.fulfill({ json: { access: operator, revisions: [offPageRisk], nextBefore: null } });
+    return route.fulfill({ json: { access: operator, risk: offPageRisk } });
   });
   await page.goto("/risk-register?peek=risk:99");
   const peek = page.getByRole("dialog", { name: offPageRisk.title, exact: true });
@@ -726,7 +731,7 @@ test("deep-linking a risk off page 1 loads via readRisk, handles 404 Risk not fo
   await expect(page.getByRole("heading", { name: offPageRisk.title, level: 1 })).toBeVisible();
 
   // 2. 404 renders Risk not found in both RiskPeek and RiskRecordPage.
-  await page.route(/\/api\/program\/risks\/999\/revisions(?:\?|$)/, (route) =>
+  await page.route(/\/api\/program\/risks\/999(?:\?|$)/, (route) =>
     route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.goto("/risk-register?peek=risk:999");
   const missingPeek = page.getByRole("dialog", { name: "Risk", exact: true });
@@ -741,12 +746,12 @@ test("deep-linking a risk off page 1 loads via readRisk, handles 404 Risk not fo
     const retryRisk: Risk = { ...offPageRisk, id: "98", title: `Recovered ${mode} risk` };
     let fail = true;
     let attempts = 0;
-    await page.unroute(/\/api\/program\/risks\/98\/revisions(?:\?|$)/);
-    await page.route(/\/api\/program\/risks\/98\/revisions(?:\?|$)/, (route) => {
+    await page.unroute(/\/api\/program\/risks\/98(?:\?|$)/);
+    await page.route(/\/api\/program\/risks\/98(?:\?|$)/, (route) => {
       attempts += 1;
       return fail
         ? route.fulfill({ status: 503, json: { error: "unavailable" } })
-        : route.fulfill({ json: { access: operator, revisions: [retryRisk], nextBefore: null } });
+        : route.fulfill({ json: { access: operator, risk: retryRisk } });
     });
     await page.route("**/api/program/risks/98/treatment-controls*", (route) =>
       route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
@@ -815,8 +820,8 @@ test("risk scope picker searches past page 1 on the server and submits both page
   const writes: CreateRisk[] = [];
   let createdRisk: Risk | undefined;
 
-  await page.route("**/api/program/risks/32/revisions", (route) =>
-    route.fulfill({ json: { access: operator, revisions: createdRisk ? [createdRisk] : [], nextBefore: null } }));
+  await page.route("**/api/program/risks/32", (route) =>
+    route.fulfill({ json: { access: operator, risk: createdRisk } }));
   await page.route(scopePath, (route) => {
     const url = new URL(route.request().url());
     scopeRequests.push(url);

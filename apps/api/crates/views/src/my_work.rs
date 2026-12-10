@@ -57,6 +57,7 @@ pub enum WorkKind {
     ConnectorAttention,
     RiskAcceptanceDecision,
     RiskAcceptanceReview,
+    RiskOwnerAcceptance,
     ManagementReview,
     InternalAudit,
     CorrectiveAction,
@@ -64,10 +65,16 @@ pub enum WorkKind {
     SetupEvidence,
     SetupPolicy,
     SetupStep,
+    ProcessingActivity,
+    DataSubjectRequest,
+    Vulnerability,
+    ChangeRecord,
+    SecurityIncident,
+    IncidentFollowUp,
 }
 
 impl WorkKind {
-    const ALL: [Self; 25] = [
+    const ALL: [Self; 32] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -86,6 +93,7 @@ impl WorkKind {
         Self::ConnectorAttention,
         Self::RiskAcceptanceDecision,
         Self::RiskAcceptanceReview,
+        Self::RiskOwnerAcceptance,
         Self::ManagementReview,
         Self::InternalAudit,
         Self::CorrectiveAction,
@@ -93,6 +101,12 @@ impl WorkKind {
         Self::SetupEvidence,
         Self::SetupPolicy,
         Self::SetupStep,
+        Self::ProcessingActivity,
+        Self::DataSubjectRequest,
+        Self::Vulnerability,
+        Self::ChangeRecord,
+        Self::SecurityIncident,
+        Self::IncidentFollowUp,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -115,6 +129,7 @@ impl WorkKind {
             Self::ConnectorAttention => "connector_attention",
             Self::RiskAcceptanceDecision => "risk_acceptance_decision",
             Self::RiskAcceptanceReview => "risk_acceptance_review",
+            Self::RiskOwnerAcceptance => "risk_owner_acceptance",
             Self::ManagementReview => "management_review",
             Self::InternalAudit => "internal_audit",
             Self::CorrectiveAction => "corrective_action",
@@ -122,6 +137,12 @@ impl WorkKind {
             Self::SetupEvidence => "setup_evidence",
             Self::SetupPolicy => "setup_policy",
             Self::SetupStep => "setup_step",
+            Self::ProcessingActivity => "processing_activity",
+            Self::DataSubjectRequest => "data_subject_request",
+            Self::Vulnerability => "vulnerability",
+            Self::ChangeRecord => "change_record",
+            Self::SecurityIncident => "security_incident",
+            Self::IncidentFollowUp => "incident_follow_up",
         }
     }
 
@@ -162,6 +183,7 @@ pub(crate) enum WorkAction {
     VerifyFix,
     DecideRiskAcceptance,
     ReviewRiskAcceptance,
+    AcceptResidualRisk,
     OpenManagementReview,
     OpenInternalAudit,
     OpenCorrectiveAction,
@@ -169,6 +191,12 @@ pub(crate) enum WorkAction {
     CollectEvidence,
     PublishPolicy,
     CompleteSetup,
+    OpenProcessingActivity,
+    OpenDataSubjectRequest,
+    OpenVulnerability,
+    OpenChangeRecord,
+    OpenIncident,
+    OpenIncidentFollowUp,
 }
 
 impl WorkAction {
@@ -188,6 +216,7 @@ impl WorkAction {
             Self::VerifyFix => "verify_fix",
             Self::DecideRiskAcceptance => "decide_risk_acceptance",
             Self::ReviewRiskAcceptance => "review_risk_acceptance",
+            Self::AcceptResidualRisk => "accept_residual_risk",
             Self::OpenManagementReview => "open_management_review",
             Self::OpenInternalAudit => "open_internal_audit",
             Self::OpenCorrectiveAction => "open_corrective_action",
@@ -195,6 +224,12 @@ impl WorkAction {
             Self::CollectEvidence => "collect_evidence",
             Self::PublishPolicy => "publish_policy",
             Self::CompleteSetup => "complete_setup",
+            Self::OpenProcessingActivity => "open_processing_activity",
+            Self::OpenDataSubjectRequest => "open_data_subject_request",
+            Self::OpenVulnerability => "open_vulnerability",
+            Self::OpenChangeRecord => "open_change_record",
+            Self::OpenIncident => "open_incident",
+            Self::OpenIncidentFollowUp => "open_incident_follow_up",
         }
     }
 }
@@ -219,9 +254,12 @@ pub struct Source {
     /// frameworks' required policy entries (`entry_id`, `policy_title`, `unconditional`).
     /// Columns, in any order: `id`, `parent_id`, `revision`, `check_id`, `evidence_revision_digest`,
     /// `title`, `detail`, `due_on`, `waiting_since`, `owner_member_id`, `owner_active`,
-    /// `can_move_due_date`. `due_on` is a deadline; `waiting_since` is the day the member was asked,
-    /// for work that has no deadline. A source sets at most one of the two and returns `NULL::date`
-    /// for the other. Items that are done or withdrawn are not returned.
+    /// `can_move_due_date`, plus an optional `state_override` text column for timestamp-clock
+    /// sources (`change_record` and `security_incident`) whose UTC instant or workspace hour
+    /// window overrides date-based state classification. `due_on` is a deadline; `waiting_since`
+    /// is the day the member was asked, for work that has no deadline. A source sets at most one
+    /// of the two and returns `NULL::date` for the other. Items that are done or withdrawn are
+    /// not returned.
     pub items: fn() -> String,
     /// Open items across the workspace for `scope=everyone`, or `None` when a source stays
     /// `mine`-only (for example external reviewer engagements).
@@ -255,11 +293,10 @@ struct WorkItem {
     primary_action: WorkAction,
     /// Record ID, unique within its kind.
     id: String,
-    /// Control that holds an evidence request or whose review opened a remediation task; for a
-    /// vendor finding's remediation task, its vendor.
+    /// Control that holds an evidence request or whose review opened a remediation task; for a vendor finding's remediation task, its vendor; for an incident closing follow-up, its parent incident.
     #[schema(required = true)]
     parent_id: Option<String>,
-    /// Control revision the link opens.
+    /// Control or processing activity revision the link opens.
     #[schema(required = true)]
     revision: Option<i32>,
     #[schema(required = true)]
@@ -389,9 +426,9 @@ impl WorkGroup {
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkGroups {
-    /// Dated work whose date is before today in UTC, oldest first.
+    /// Dated work past its deadline in UTC (before today for date-based items, or past the UTC timestamp for sub-day clocks), oldest first.
     overdue: WorkGroup,
-    /// Dated work due within the configured window, soonest first. Empty when no window is configured.
+    /// Dated work due within the configured due-soon window (deployment days window, or workspace breach warning hours for personal data breaches), soonest first. Empty when neither window applies.
     due_soon: WorkGroup,
     /// Other dated work, soonest first.
     upcoming: WorkGroup,
@@ -577,7 +614,7 @@ const EMPTY_ITEMS: &str = "SELECT NULL::text AS kind,NULL::text AS action,NULL::
     NULL::text AS check_id,NULL::text AS evidence_revision_digest,NULL::text AS title,NULL::text AS detail,
     NULL::date AS due_on,NULL::date AS waiting_since,NULL::boolean AS self_reported,
     NULL::timestamptz AS connector_disconnected_at,NULL::text AS owner_member_id,
-    NULL::boolean AS owner_active,NULL::boolean AS can_move_due_date
+    NULL::boolean AS owner_active,NULL::boolean AS can_move_due_date,NULL::text AS state_override
     WHERE false AND $1::text IS NULL AND $2::text IS NULL AND $9::bigint[] IS NULL
       AND $10::text[] IS NULL AND $11::text IS NULL AND $12::bigint[] IS NULL
       AND $13::text[] IS NULL AND $14::text[] IS NULL AND $15::text[] IS NULL
@@ -665,7 +702,7 @@ pub(crate) fn queue_sql_for(
             format!(
                 "{sql} UNION ALL SELECT '{kind}','{action}',item.id,item.parent_id,item.revision,item.check_id,
                     item.evidence_revision_digest,item.title,item.detail,item.due_on,item.waiting_since,{self_reported},{disconnected_at},
-                    item.owner_member_id,item.owner_active,item.can_move_due_date
+                    item.owner_member_id,item.owner_active,item.can_move_due_date,{state_override}
                  FROM ({items}) item",
                 kind = source.kind.as_str(),
                 action = source.action.as_str(),
@@ -679,6 +716,11 @@ pub(crate) fn queue_sql_for(
                     REMEDIATION_CONNECTOR_DISCONNECTED_AT
                 } else {
                     "NULL::timestamptz"
+                },
+                state_override = if matches!(source.kind, WorkKind::ChangeRecord | WorkKind::SecurityIncident) {
+                    "item.state_override"
+                } else {
+                    "NULL::text"
                 },
             )
         });
@@ -698,7 +740,8 @@ pub(crate) fn queue_sql_for(
         "WITH items AS ({items}), classified AS (
              SELECT items.*,
                     COALESCE(due_on,waiting_since,'infinity'::date) AS sort_on,
-                    CASE WHEN due_on IS NULL AND waiting_since IS NULL THEN 'no_date'
+                    CASE WHEN state_override IS NOT NULL THEN state_override
+                         WHEN due_on IS NULL AND waiting_since IS NULL THEN 'no_date'
                          WHEN due_on IS NULL THEN 'waiting'
                          ELSE {dated_state} END AS state
              FROM items

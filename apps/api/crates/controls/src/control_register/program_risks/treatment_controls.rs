@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use utoipa::ToSchema;
 
-use super::revisions::{current_revision, require_risk};
+use super::revisions::{current_revision, require_readable_risk, require_risk};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::Member,
@@ -117,6 +117,7 @@ pub struct TreatmentControlPage {
         (status = 200, description = "Up to 30 treatment controls across risk revisions, current and ended, newest links first", body = TreatmentControlPage),
         (status = 400, description = "Invalid risk ID or page cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Role not allowed", body = ApiError),
         (status = 404, description = "Risk unavailable in this scope", body = ApiError),
         (status = 500, description = "Treatment controls could not be read", body = ApiError)
     )
@@ -131,7 +132,7 @@ pub async fn list(
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
-    require_risk(&mut tx, &member, id, false).await?;
+    require_readable_risk(&mut tx, &member, id).await?;
     let mut links = sqlx::query_as::<_, TreatmentControlLink>(&format!(
         "SELECT {FIELDS} FROM risk_treatment_controls link {CONTROL_JOIN}
          WHERE link.workspace_id=$1 AND link.risk_id=$2 AND ($3::bigint IS NULL OR link.id < $3)

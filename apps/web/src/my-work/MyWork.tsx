@@ -204,6 +204,7 @@ const askedPhrases: Record<WorkKind, string> = {
   connector_attention: "connections that need attention",
   risk_acceptance_decision: "risk acceptances to decide",
   risk_acceptance_review: "risk acceptances due for review",
+  risk_owner_acceptance: "residual risks to accept",
   management_review: "management reviews",
   internal_audit: "internal audits",
   corrective_action: "corrective actions",
@@ -211,6 +212,12 @@ const askedPhrases: Record<WorkKind, string> = {
   setup_evidence: "required evidence",
   setup_policy: "required policies",
   setup_step: "setup steps",
+  processing_activity: "processing activities",
+  data_subject_request: "data subject requests",
+  vulnerability: "vulnerabilities",
+  change_record: "change records",
+  security_incident: "security incidents",
+  incident_follow_up: "incident follow-ups",
 };
 
 /** Who sends an external member their work, said after what arrives in an empty queue. */

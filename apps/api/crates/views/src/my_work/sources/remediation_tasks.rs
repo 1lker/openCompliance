@@ -54,10 +54,12 @@ pub(super) const VERIFICATIONS: Source = Source {
 fn verifications_where(filter: &str) -> String {
     let on_time = fixed_on_time("task.fixed_at", "task.due_on");
     format!(
-        "SELECT task.id::text AS id,COALESCE(task.vendor_id,task.control_id) AS parent_id,
+        "SELECT task.id::text AS id,
+                COALESCE(task.vendor_id,task.control_id,CASE WHEN task.dsr_id IS NOT NULL THEN 'dsr:' || task.dsr_id END) AS parent_id,
                 task.control_revision AS revision,
                 task.failure_check_id AS check_id,NULL::text AS evidence_revision_digest,
-                task.title AS title,task.vendor_name AS detail,
+                task.title AS title,
+                COALESCE(task.vendor_name,CASE WHEN task.dsr_id IS NOT NULL THEN 'Data subject request' END) AS detail,
                 CASE WHEN {on_time} THEN NULL ELSE task.due_on END AS due_on,
                 CASE WHEN {on_time} THEN (task.fixed_at AT TIME ZONE 'UTC')::date END AS waiting_since,
                 NULL::text AS owner_member_id,NULL::boolean AS owner_active,
@@ -82,10 +84,13 @@ fn everyone_verifications() -> String {
 /// Open remediation tasks of the workspace that match `filter`, a predicate on `task`.
 pub(super) fn open(filter: &str) -> String {
     format!(
-        "SELECT task.id::text AS id,COALESCE(task.vendor_id,task.control_id) AS parent_id,
+        "SELECT task.id::text AS id,
+                COALESCE(task.vendor_id,task.control_id,CASE WHEN task.dsr_id IS NOT NULL THEN 'dsr:' || task.dsr_id END) AS parent_id,
                 task.control_revision AS revision,
                 task.failure_check_id AS check_id,NULL::text AS evidence_revision_digest,
-                task.title AS title,task.vendor_name AS detail,task.due_on AS due_on,
+                task.title AS title,
+                COALESCE(task.vendor_name,CASE WHEN task.dsr_id IS NOT NULL THEN 'Data subject request' END) AS detail,
+                task.due_on AS due_on,
                 NULL::date AS waiting_since,
                 task.owner_member_id AS owner_member_id,
                 ({owned}) AS owner_active,

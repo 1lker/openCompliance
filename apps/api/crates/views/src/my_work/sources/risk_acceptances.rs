@@ -1,7 +1,7 @@
 use super::super::{Source, WorkAction, WorkKind};
 use crate::{
     control_register::{OPERATOR_MEMBER, date_overdue, member_admitted},
-    route_guard::{APPROVE, MANAGE_PROGRAM},
+    route_guard::{ANY_INTERNAL_MEMBER, APPROVE, MANAGE_PROGRAM},
 };
 
 /// SQL: each risk's newest acceptance of its current revision, with its decision, the risk's
@@ -55,6 +55,19 @@ pub(super) const REVIEWS: Source = Source {
     no_owner_items: Some(no_owner_reviews),
 };
 
+/// Risks whose current treatment is "accept" and whose current revision has not yet been accepted
+/// by the risk owner. Any internal member who owns the risk is asked; the work has no deadline and
+/// is dated by the day that revision was recorded.
+pub(super) const OWNER_ACCEPTANCES: Source = Source {
+    kind: WorkKind::RiskOwnerAcceptance,
+    action: WorkAction::AcceptResidualRisk,
+    asks: ANY_INTERNAL_MEMBER,
+    grouped: false,
+    items: owner_acceptances,
+    everyone_items: Some(everyone_owner_acceptances),
+    no_owner_items: None,
+};
+
 fn decisions_where(extra: &str) -> String {
     format!(
         "SELECT current.risk_id::text AS id,current.acceptance_id::text AS parent_id,current.revision AS revision,
@@ -103,4 +116,46 @@ fn everyone_reviews() -> String {
 
 fn no_owner_reviews() -> String {
     reviews_where(&format!(" AND NOT {OPERATOR_MEMBER}"))
+}
+
+const OWNER_ACCEPTANCE_ACTIVE: &str = "EXISTS (
+    SELECT 1 FROM workspace_members member
+    WHERE member.workspace_id=$1
+      AND member.member_id=head.owner_member_id
+      AND member.role='operator'
+)";
+
+fn owner_acceptances_where(extra: &str) -> String {
+    format!(
+        "SELECT risk.id::text AS id,NULL::text AS parent_id,head.revision AS revision,
+                NULL::text AS check_id,NULL::text AS evidence_revision_digest,head.title AS title,
+                NULL::text AS detail,NULL::date AS due_on,
+                (head.revised_at AT TIME ZONE 'UTC')::date AS waiting_since,
+                head.owner_member_id AS owner_member_id,
+                ({OWNER_ACCEPTANCE_ACTIVE}) AS owner_active,
+                FALSE AS can_move_due_date
+         FROM program_risks risk
+         JOIN LATERAL (
+             SELECT revision,title,owner_member_id,treatment_strategy,revised_at
+             FROM program_risk_snapshots snapshot
+             WHERE (snapshot.workspace_id,snapshot.risk_id)=(risk.workspace_id,risk.id)
+             ORDER BY revision DESC LIMIT 1
+         ) head ON TRUE
+         WHERE risk.workspace_id=$1
+           AND head.treatment_strategy='accept'
+           AND NOT EXISTS (
+               SELECT 1 FROM program_risk_owner_acceptances owner_acceptance
+               WHERE (owner_acceptance.workspace_id,owner_acceptance.risk_id,owner_acceptance.risk_revision)
+                     =(risk.workspace_id,risk.id,head.revision)
+           ){extra}"
+    )
+}
+
+fn owner_acceptances() -> String {
+    owner_acceptances_where(" AND head.owner_member_id=$2")
+}
+
+fn everyone_owner_acceptances() -> String {
+    // Disjoint from `missing_owners::RISKS`: unowned risks surface once as `risk_owner`.
+    owner_acceptances_where(&format!(" AND {OWNER_ACCEPTANCE_ACTIVE}"))
 }

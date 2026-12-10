@@ -9,7 +9,7 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import {
   ADOPT_STARTER_CONTROLS_REQUIRES, CHANGE_CONTROL_REQUIRES, changesControl, CREATE_CONTROL_REQUIRES, lacksViewCapability,
-  MANAGE_CONTROL_REQUIRES, meets, READ_VENDOR_CATALOG_REQUIRES, sectionRequirements, viewRequirements,
+  MANAGE_CONTROL_REQUIRES, meets, reachesSection, READ_VENDOR_CATALOG_REQUIRES, sectionRequirements, viewRequirements,
 } from "../src/workspace-session/capabilities";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
@@ -226,6 +226,26 @@ test("a member's served capabilities decide which views they see", () => {
   expect(lacksViewCapability(contributor, "controls")).toBe(true);
   expect(lacksViewCapability(contributor, "overview")).toBe(true);
 
+  const approverOnly = member([{ capability: "approval", reach: "workspace" }]);
+  expect(lacksViewCapability(approverOnly, "my-work")).toBe(false);
+  expect(lacksViewCapability(approverOnly, "policies")).toBe(false);
+  expect(lacksViewCapability(approverOnly, "vendors")).toBe(false);
+  expect(lacksViewCapability(approverOnly, "evidence")).toBe(false);
+  expect(lacksViewCapability(approverOnly, "risk-register")).toBe(false);
+  expect(lacksViewCapability(approverOnly, "overview")).toBe(true);
+  expect(lacksViewCapability(approverOnly, "controls")).toBe(true);
+  expect(lacksViewCapability(approverOnly, "members")).toBe(true);
+  expect(lacksViewCapability(approverOnly, "connectors")).toBe(true);
+  expect(reachesSection(approverOnly, "reviewPolicy")).toBe(true);
+  expect(reachesSection(approverOnly, "publishPolicy")).toBe(true);
+  expect(reachesSection(approverOnly, "approveVendor")).toBe(true);
+  expect(reachesSection(approverOnly, "decideException")).toBe(true);
+  expect(reachesSection(approverOnly, "decideRiskAcceptance")).toBe(true);
+  expect(reachesSection(approverOnly, "managePolicies")).toBe(false);
+  expect(reachesSection(approverOnly, "manageVendors")).toBe(false);
+  expect(reachesSection(approverOnly, "manageRisks")).toBe(false);
+  expect(reachesSection(approverOnly, "remediationTasks")).toBe(false);
+
   const manager = member([
     { capability: "workspace_administration", reach: "workspace" },
     { capability: "program_management", reach: "workspace" },
@@ -295,6 +315,10 @@ const contributor: WorkspaceAccess = {
   workspaceId: "northwind", memberId: "cara", role: "operator", presets: ["contributor"],
   capabilities: [{ capability: "contribution", reach: "assigned_work" }],
 };
+const approverPreset: WorkspaceAccess = {
+  workspaceId: "northwind", memberId: "alex", role: "operator", presets: ["approver"],
+  capabilities: [{ capability: "approval", reach: "workspace" }],
+};
 const ownControl: Control = {
   id: "12", title: "Review privileged access", objective: "Review who holds administrator access.",
   scope: "Production accounts", ownerMemberId: "omar", ownerActive: true, owner: person("omar", "Omar Haddad"),
@@ -359,6 +383,7 @@ test("a control owner changes only their own controls and sees no workspace admi
 
   const navigation = await workspaceNavigation(page);
   await expect(navigation.getByRole("link", { name: "Controls" })).toBeVisible();
+  await expect(navigation.getByRole("link", { name: "Risk register", exact: true })).toBeVisible();
   for (const hidden of ["Members", "Connectors", "GitHub connection", "Audit engagements"]) {
     await expect(navigation.getByRole("link", { name: hidden, exact: true }), hidden).toHaveCount(0);
   }
@@ -400,12 +425,13 @@ const refusal = { status: 403, json: { error: "role_not_allowed" } };
 
 /** The kinds of work the API asks each of these members for, by their presets. */
 const askedOf: Record<string, string[]> = {
-  cara: ["evidence_request", "remediation_task"],
-  ada: ["connector_attention"],
-  omar: ["control_review", "evidence_request", "remediation_task"],
+  alex: ["exception_decision", "policy_approval", "risk_acceptance_decision", "risk_owner_acceptance"],
+  cara: ["evidence_request", "remediation_task", "risk_owner_acceptance"],
+  ada: ["risk_owner_acceptance", "connector_attention"],
+  omar: ["control_review", "evidence_request", "remediation_task", "risk_owner_acceptance"],
   mia: [
     "control_review", "evidence_request", "remediation_task", "expired_exception", "vendor_review", "vendor_certificate",
-    "failed_check", "insufficient_evidence", "policy_approval", "control_owner", "risk_owner",
+    "failed_check", "insufficient_evidence", "policy_approval", "control_owner", "risk_owner", "risk_owner_acceptance",
   ],
 };
 
@@ -441,7 +467,7 @@ for (const access of [administrator]) {
   });
 }
 
-for (const access of [contributor, administrator]) {
+for (const access of [contributor, administrator, approverPreset]) {
   test(`a member without Overview (${access.presets?.join(", ")}) who opens the home path or Overview starts on their work`, { tag: "@narrow" }, async ({ page }) => {
     await signedInAs(page, access);
     await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(access) }));
@@ -957,6 +983,334 @@ test("only program management holds the capability to bulk reassign control owne
   expect(meets(controlOwner, requirement)).toBe(false);
   expect(meets(contributor, requirement)).toBe(false);
   expect(meets(administrator, requirement)).toBe(false);
+  expect(meets(approverPreset, requirement)).toBe(false);
+});
+
+test("an Approver opens each approval queue item from My work and approves policies, exceptions, risk acceptances and vendors without editing", async ({ page }) => {
+  const priya = person("priya", "Priya Shah");
+  const alex = person("alex", "Alex Approver");
+  const digest = `sha256:${"a".repeat(64)}`;
+  const policyRevision: components["schemas"]["PolicyRevision"] = {
+    policyId: "17", revision: 1, title: "Access control policy", state: "in_review", change: null,
+    content: "Privileged access is reviewed quarterly.",
+    createdAt: "2026-12-01T08:00:00Z", createdByMemberId: "priya", createdBy: priya,
+    submission: { submittedAt: "2026-12-01T09:00:00Z", submittedByMemberId: "priya", submittedBy: priya },
+    review: null, publication: null,
+  };
+  const policySummary: components["schemas"]["PolicySummary"] = {
+    id: "17", title: policyRevision.title, currentRevision: 1, currentState: "in_review",
+    latestPublishedRevision: null, lastPublishedAt: null, createdAt: policyRevision.createdAt,
+    createdByMemberId: "priya", createdBy: priya, ownerMemberId: "priya", owner: priya,
+    reviewIntervalMonths: 12, inForceRevision: null, effectiveFrom: null, nextReviewOn: null,
+    reviewDue: false, retiredAt: null,
+  };
+  let currentPolicy = policySummary;
+  let currentPolicyRev = policyRevision;
+
+  const failedCheck = {
+    id: "chk-exc-1", title: "Main branch protection", description: "Main takes reviewed pull requests only.",
+    repository: "northwind/payments", checkedAt: "2026-12-01T09:00:00Z", status: "failed",
+    rule: "Branch protection requires review.", observations: [],
+    source: { provider: "aws", targetName: "prod-account", coverage: "complete", coverageReasons: [], health: "verified" },
+  } as const;
+  let exceptionRecord: Record<string, unknown> = {
+    id: "77", checkId: failedCheck.id, evidenceRevisionDigest: digest, state: "pending",
+    ownerMemberId: "priya", owner: priya, proposedByMemberId: "priya", proposedBy: priya,
+    proposedAt: "2026-12-02T09:00:00Z", expiresAt: "2027-01-15T00:00:00Z",
+    reasonCode: "RESIDUAL_RISK_WITHIN_APPETITE", reason: "Legacy branch retiring this month.",
+    compensatingControl: null, riskId: null, riskTitle: null, decision: null, verifiedRetest: null,
+  };
+
+  let riskRecord: components["schemas"]["ProgramRisk"] = {
+    id: "29", title: "Legacy TLS on internal collector", riskStatement: "Collector speaks TLS 1.2 on private VPC.",
+    ownerMemberId: "priya", ownerActive: true, owner: priya, scopeEntries: [],
+    likelihood: "low", impact: "medium", residualLikelihood: null, residualImpact: null,
+    treatment: { strategy: "accept", rationale: "Isolated on private VPC until Q3." },
+    annexACodes: [], treatmentItemCounts: { total: 0, open: 0, inProgress: 0, completed: 0, overdue: 0 },
+    createdAt: "2026-12-01T08:00:00Z", createdByMemberId: "priya", createdBy: priya,
+    revision: 1, revisedAt: "2026-12-01T08:00:00Z", revisedByMemberId: "priya", revisedBy: priya,
+    exceptions: [],
+    acceptance: {
+      id: "55", riskRevision: 1, state: "pending", reasonCode: "RESIDUAL_RISK_WITHIN_APPETITE",
+      reason: "Bounded blast radius inside private VPC.", reviewOn: "2027-06-01",
+      proposedAt: "2026-12-02T10:00:00Z", proposedByMemberId: "priya", proposedBy: priya, decision: null,
+    },
+    ownerAcceptance: null,
+  };
+
+  const tiering: components["schemas"]["Tiering"] = {
+    formatVersion: 1,
+    note: "Defaults",
+    dataShared: { source: "GDPR Art. 28", tiers: { none: "low", internal: "medium", personal: "high", special_category: "high" } },
+    questions: [],
+    tiers: [{ id: "low", reviewInterval: "yearly", reviewMustExamineOneOf: ["report"], source: "Internal" }],
+  };
+  let vendorRecord: components["schemas"]["Vendor"] = {
+    id: "31", name: "Northwind Mail", service: "Transactional email", ownerMemberId: "priya", owner: priya,
+    status: "proposed", dataShared: "none", processingRole: "none", country: "Ireland",
+    contractReference: null, contractSignedOn: null, dpaReference: null, dpaSignedOn: null, dpaExemptionReason: null,
+    tier: null, tierAnswers: null, tierAssessedOn: null, lastReviewedOn: null,
+    nextReviewOn: null, reviewState: "not_scheduled", certificateState: "no_certificate", certificateName: null,
+    certificateExpiresOn: null, approvedOn: null, approvedByMemberId: null, approvedBy: null, approvalConditions: null,
+    endedOn: null, dataDisposition: null, dispositionConfirmation: null, change: "created", revision: 1,
+    legalEntity: null, website: null, trustPageUrl: null, securityPageUrl: null, dpaUrl: null, subprocessorsUrl: null,
+    catalogVendorId: null, createdAt: "2026-12-01T09:00:00Z", createdByMemberId: "priya",
+    revisedAt: "2026-12-01T09:00:00Z", revisedByMemberId: "priya", revisedBy: priya,
+  };
+
+  const policyReviews: unknown[] = [];
+  const exceptionDecisions: unknown[] = [];
+  const riskDecisions: unknown[] = [];
+  const vendorApprovals: unknown[] = [];
+
+  await signedInAs(page, approverPreset);
+  const refusedCalls = await refuseAndRecord(page, [
+    /\/api\/program\/policies\/required(?:\?|$)/,
+    /\/api\/program\/policies\/templates(?:\?|$)/,
+    /\/api\/starter-controls(?:\?|$)/,
+    /\/api\/vendors\/catalog(?:\?|$)/,
+    /\/api\/vendors\/\d+\/review-questions(?:\?|$)/,
+    /\/api\/remediations(?:\?|$)/,
+    /\/api\/checks\/[^/]+\/drafts(?:\?|$)/,
+    /\/api\/program\/risks\/\d+\/revisions(?:\?|$)/,
+    /\/api\/program\/policy-audience\//,
+  ]);
+
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: {
+    ...workQueue(approverPreset),
+    groups: {
+      overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, noDate: emptyGroup,
+      waiting: {
+        total: 3,
+        nextCursor: null,
+        items: [
+          {
+            kind: "policy_approval", primaryAction: "review_policy", id: "17", parentId: null, revision: 1,
+            checkId: null, evidenceRevisionDigest: null, title: policySummary.title, detail: null,
+            dueOn: null, waitingSince: "2026-12-01", count: 1,
+          },
+          {
+            kind: "exception_decision", primaryAction: "decide_exception", id: "77", parentId: null, revision: null,
+            checkId: failedCheck.id, evidenceRevisionDigest: digest, title: failedCheck.title, detail: "Legacy branch retiring this month.",
+            dueOn: null, waitingSince: "2026-12-02", count: 1,
+          },
+          {
+            kind: "risk_acceptance_decision", primaryAction: "decide_risk_acceptance", id: "29", parentId: "55", revision: 1,
+            checkId: null, evidenceRevisionDigest: null, title: riskRecord.title, detail: null,
+            dueOn: null, waitingSince: "2026-12-02", count: 1,
+          },
+        ],
+      },
+    },
+  } }));
+
+  // Policy routes.
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: approverPreset, policies: [currentPolicy], nextBefore: null } }));
+  await page.route(/\/api\/program\/policies\/17(?:\?|$)/, (route) =>
+    route.fulfill({ json: {
+      access: approverPreset, policy: currentPolicy, currentRevision: currentPolicyRev,
+      lastPublishedRevision: null, inForceRevision: null,
+    } }));
+  await page.route(/\/api\/program\/policies\/17\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: {
+      access: approverPreset,
+      links: [{
+        id: "1",
+        policy: {
+          policyId: "17", title: currentPolicy.title, state: currentPolicy.currentState,
+          currentRevision: 1, inForceRevision: null, nextReviewOn: null, reviewDue: false,
+        },
+        policyRevision: 1, controlId: "12", controlRevision: 1, controlTitle: "Review privileged access",
+        requirements: [], linkedAt: "2026-12-01T08:30:00Z", linkedByMemberId: "priya", linkedBy: priya,
+        unlinkedAt: null, unlinkedByMemberId: null, unlinkedBy: null, current: true,
+      }],
+      nextBefore: null,
+    } }));
+  await page.route(/\/api\/program\/policies\/17\/distribution(?:\?|$)/, (route) =>
+    route.fulfill({ json: {
+      access: approverPreset, policyId: "17", inForceRevision: null,
+      settings: { dueDays: 14, renewalIntervalMonths: null, updatedAt: null, updatedByMemberId: null, updatedBy: null },
+      audienceRules: { groups: [], people: [] }, rounds: [], nextBefore: null,
+      latestOpenRoundId: null, latestOpenCounts: null, renewalDueOn: null,
+      legacyAssignmentsCount: 0, legacyAcknowledgedCount: 0,
+    } }));
+  await page.route("**/api/program/policies/17/revisions/1/review", (route) => {
+    policyReviews.push(route.request().postDataJSON());
+    currentPolicyRev = {
+      ...currentPolicyRev, state: "approved",
+      review: {
+        decision: "approved", reason: "Approved by compliance approver.", reviewedAt: "2026-12-03T10:00:00Z",
+        reviewedByMemberId: "alex", reviewedBy: alex, singleOperator: false,
+      },
+    };
+    currentPolicy = { ...currentPolicy, currentState: "approved" };
+    return route.fulfill({ status: 201, json: { access: approverPreset, revision: currentPolicyRev } });
+  });
+
+  // Check exception routes.
+  await routeChecks(page, (route) => route.fulfill({ json: { access: approverPreset, checks: [failedCheck] } }));
+  await page.route(`**/api/checks/${failedCheck.id}/review*`, (route) => route.fulfill({ json: {
+    ...approverPreset, checkId: failedCheck.id, evidenceRevisionDigest: digest, evidence: failedCheck,
+    disposition: "pending_review", currentDisposition: null, dispositionHistory: [], followUps: [],
+  } }));
+  await page.route(`**/api/checks/${failedCheck.id}/exceptions*`, (route) => route.fulfill({ json: {
+    access: approverPreset, checkId: failedCheck.id, evidenceRevisionDigest: digest,
+    eligible: true, exception: exceptionRecord, earlier: [], earlierNextBefore: null,
+  } }));
+  await page.route(`**/api/checks/${failedCheck.id}/exceptions/77/decision`, (route) => {
+    exceptionDecisions.push(route.request().postDataJSON());
+    exceptionRecord = {
+      ...exceptionRecord, state: "approved",
+      decision: {
+        decision: "approved", reason: "Acceptable for current release.", decidedAt: "2026-12-03T10:05:00Z",
+        decidedByMemberId: "alex", decidedBy: alex, decidedAs: "operator", singleOperator: false,
+      },
+    };
+    return route.fulfill({ json: {
+      access: approverPreset, checkId: failedCheck.id, evidenceRevisionDigest: digest,
+      eligible: true, exception: exceptionRecord, earlier: [], earlierNextBefore: null,
+    } });
+  });
+  await page.route(`**/api/checks/${failedCheck.id}/exceptions/77/covered-runs*`, (route) =>
+    route.fulfill({ json: { exceptionId: "77", runs: [], nextBefore: null } }));
+
+  // Risk acceptance routes.
+  await page.route(/\/api\/program\/risks(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: approverPreset, risks: [riskRecord], nextBefore: null } }));
+  await page.route(/\/api\/program\/risks\/29(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: approverPreset, risk: riskRecord } }));
+  await page.route("**/api/program/risks/29/treatment-controls*", (route) =>
+    route.fulfill({ json: { access: approverPreset, links: [], nextBefore: null } }));
+  await page.route("**/api/program/risks/29/treatment-items*", (route) =>
+    route.fulfill({ json: { access: approverPreset, items: [], nextAfter: null } }));
+  await page.route("**/api/program/risks/29/acceptances/55/decision", (route) => {
+    riskDecisions.push(route.request().postDataJSON());
+    riskRecord = {
+      ...riskRecord,
+      acceptance: {
+        ...riskRecord.acceptance!, state: "approved",
+        decision: {
+          decision: "approved", reason: "Within risk appetite.", decidedAt: "2026-12-03T10:10:00Z",
+          decidedByMemberId: "alex", decidedBy: alex, singleOperator: false,
+        },
+      },
+    };
+    return route.fulfill({ json: { access: approverPreset, risk: riskRecord } });
+  });
+
+  // Vendor routes.
+  await page.route(/\/api\/vendors(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: approverPreset, tiering, vendors: [vendorRecord], total: 1, nextBefore: null, owners: [priya] } }));
+  await page.route(/\/api\/vendors\/31(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: approverPreset, tiering, vendor: vendorRecord, reviews: [], revisions: [vendorRecord], revisionsNextBefore: null } }));
+  await page.route("**/api/vendors/31/approval", (route) => {
+    vendorApprovals.push(route.request().postDataJSON());
+    vendorRecord = {
+      ...vendorRecord, status: "approved", revision: 2, change: "approved",
+      approvedOn: "2026-12-03", approvedByMemberId: "alex", approvedBy: alex,
+    };
+    return route.fulfill({ status: 201, json: { access: approverPreset, vendor: vendorRecord } });
+  });
+
+  // 1. My work & navigation visibility.
+  await page.goto("/my-work");
+  await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
+  const navigation = await workspaceNavigation(page);
+  for (const visible of ["My work", "Policies", "Vendors", "Evidence", "Risk register"]) {
+    await expect(navigation.getByRole("link", { name: visible, exact: true }), visible).toBeVisible();
+  }
+  for (const hidden of ["Home", "Controls", "Members", "Connectors", "Frameworks"]) {
+    await expect(navigation.getByRole("link", { name: hidden, exact: true }), hidden).toHaveCount(0);
+  }
+
+  // 2. Policy approval from My work -> read-only Policy record -> approve revision.
+  await page.getByRole("row").filter({ hasText: policySummary.title }).getByRole("link", { name: "Review policy", exact: true }).click();
+  await expect(page).toHaveURL(/\/policies\?policy=17/);
+  await expect(page.getByRole("heading", { name: policySummary.title, level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Review revision", exact: true })).toBeVisible();
+  for (const absent of ["New draft revision", "Assign", "More policy actions"]) {
+    await expect(page.getByRole("button", { name: absent, exact: true }), absent).toHaveCount(0);
+  }
+  await page.getByRole("button", { name: "Controls", exact: true }).click();
+  await expect(page.getByText("Review privileged access", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Review privileged access" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Link controls" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Acknowledgements", exact: true }).click();
+  await expect(page.getByText("No distribution rounds yet", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send reminders" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Start renewal round" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "More acknowledgement actions" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Revision", exact: true }).click();
+  await page.getByRole("button", { name: "Review revision", exact: true }).click();
+  const reviewDrawer = page.getByRole("dialog", { name: "Review revision" });
+  await reviewDrawer.getByRole("radio", { name: /^Approve/ }).check();
+  await reviewDrawer.getByLabel("Review reason").fill("Approved by compliance approver.");
+  await reviewDrawer.getByLabel("Effective from").fill("4 Jan 2027");
+  await reviewDrawer.getByLabel("Effective from").press("Enter");
+  await reviewDrawer.getByRole("button", { name: "Record review", exact: true }).click();
+  await expect(reviewDrawer).toHaveCount(0);
+  expect(policyReviews).toHaveLength(1);
+
+  // Policies list stays read-only (no New policy / Start from template).
+  await page.goto("/policies");
+  await expect(page.getByRole("heading", { name: "All policies" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New policy" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Start from template" })).toHaveCount(0);
+
+  // 3. Check exception decision from My work -> Evidence -> decide without proposing or editing.
+  await page.goto("/my-work");
+  await page.getByRole("row").filter({ hasText: failedCheck.title }).getByRole("link", { name: "Decide", exact: true }).click();
+  await expect(page).toHaveURL(/\/evidence\?check=chk-exc-1/);
+  await expect(page.getByRole("button", { name: "Record exception decision", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Propose exception" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Choose verified retest" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Record exception decision", exact: true }).click();
+  const excDrawer = page.getByRole("dialog", { name: "Record exception decision" });
+  await excDrawer.getByRole("radio", { name: "Approve", exact: true }).check();
+  await excDrawer.getByLabel("Decision rationale").fill("Acceptable for current release.");
+  await excDrawer.getByRole("button", { name: "Save exception decision", exact: true }).click();
+  await expect(excDrawer).toHaveCount(0);
+  expect(exceptionDecisions).toHaveLength(1);
+
+  // 4. Risk acceptance decision from My work -> Acceptance tab directly -> decide without editing/proposing.
+  await page.goto("/my-work");
+  await page.getByRole("row").filter({ hasText: riskRecord.title }).getByRole("link", { name: "Decide", exact: true }).click();
+  await expect(page).toHaveURL(/\/risk-register\?risk=29&tab=acceptance$/);
+  await expect(page.getByRole("heading", { name: riskRecord.title, level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Decide acceptance", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reassess" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Propose acceptance" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Decide acceptance", exact: true }).click();
+  const riskDrawer = page.getByRole("dialog", { name: "Decide acceptance" });
+  await riskDrawer.getByRole("radio", { name: "Approve", exact: true }).check();
+  await riskDrawer.getByLabel("Decision rationale").fill("Within risk appetite.");
+  await riskDrawer.getByRole("button", { name: "Save acceptance decision", exact: true }).click();
+  await expect(riskDrawer).toHaveCount(0);
+  expect(riskDecisions).toHaveLength(1);
+  await page.getByRole("navigation", { name: "Risk navigation" }).getByRole("link", { name: "Risk register", exact: true }).click();
+  await expect(page).toHaveURL(/\/risk-register$/);
+  await expect(page.getByRole("table", { name: "Recorded risks" }).getByText(riskRecord.title)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add risk" })).toHaveCount(0);
+
+  // 5. Vendors read-only + Approve proposed vendor (even without tier) -> no edit actions.
+  await page.goto("/vendors");
+  await expect(page.getByRole("link", { name: vendorRecord.name })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add vendor" })).toHaveCount(0);
+  await page.goto("/vendors?vendor=31");
+  await expect(page.getByRole("heading", { name: vendorRecord.name, level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: `More actions for ${vendorRecord.name}` })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Answer questions" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  const approveDrawer = page.getByRole("dialog", { name: "Approve vendor" });
+  await approveDrawer.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(approveDrawer).toHaveCount(0);
+  expect(vendorApprovals).toHaveLength(1);
+  await expect(page.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Mark in use" })).toHaveCount(0);
+
+  expect(refusedCalls).toEqual([]);
 });
 
 test("a control owner requests and reviews evidence only on controls they own, and is not offered reassign", async ({ page }) => {

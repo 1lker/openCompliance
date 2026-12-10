@@ -18,6 +18,7 @@ import { useIsCompact, useIsNarrow } from "../ui/breakpoints";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import {
+  Actions,
   ContentStack,
   Facts,
   FilterBar,
@@ -199,9 +200,16 @@ export default function VulnerabilitiesView({
   const policyQuery = useVulnerabilityPolicy(access, operator && (formModal !== null || policyOpen));
 
   const pageData = list.data;
+  const currentData = list.current;
   const rows = pageData?.vulnerabilities ?? [];
-  const nextBefore = list.current?.nextBefore ?? null;
+  const nextBefore = currentData?.nextBefore ?? null;
   const hasFilters = hasActiveVulnerabilityFilters(route.filters);
+  const isEmptyRegister = Boolean(
+    currentData && !hasFilters && route.page === 1 && currentData.summary.total === 0 && currentData.vulnerabilities.length === 0,
+  );
+  const showListChrome = hasFilters
+    || route.page > 1
+    || Boolean(pageData && (!currentData || currentData.summary.total > 0 || currentData.vulnerabilities.length > 0));
   const hasDateFilter = Boolean(route.filters.foundFrom || route.filters.foundTo);
   const secondaryFilterCount = [
     route.filters.status,
@@ -226,6 +234,10 @@ export default function VulnerabilitiesView({
   const clearFilters = () => {
     setSearchDraft("");
     navigateRoute({ filters: {}, before: null, page: 1, peekId: null }, true);
+  };
+
+  const goToFirstPage = () => {
+    navigateRoute({ filters: route.filters, before: null, page: 1, peekId: null }, true);
   };
 
   const openPeek = (id: string) => {
@@ -349,7 +361,7 @@ export default function VulnerabilitiesView({
     </InlineRow>
   );
 
-  const countText = pageData
+  const countText = pageData && (currentData || rows.length > 0)
     ? `${rows.length} ${rows.length === 1 ? "vulnerability" : "vulnerabilities"} shown · ${pageData.summary.total} total`
     : undefined;
 
@@ -513,31 +525,69 @@ export default function VulnerabilitiesView({
     );
   }
 
+  const importButton = (
+    <Button
+      label="Import CSV"
+      variant="secondary"
+      onClick={() => setImportOpen(true)}
+    />
+  );
+  const addButton = (
+    <Button
+      label="Add vulnerability"
+      variant="primary"
+      onClick={() => setFormModal("create")}
+    />
+  );
+  const registerMenu = (
+    <PageHeaderMenu
+      label="More vulnerability register actions"
+      items={[
+        { label: "Deadline policy", onClick: () => setPolicyOpen(true) },
+      ]}
+    />
+  );
+  const headerActions = operator ? (
+    stacked ? (
+      <>
+        <Actions>{importButton}</Actions>
+        <Actions>
+          {addButton}
+          {registerMenu}
+        </Actions>
+      </>
+    ) : (
+      <>
+        {importButton}
+        {addButton}
+        {registerMenu}
+      </>
+    )
+  ) : undefined;
+
+  const showErrorBanner = Boolean(list.failure && (!pageData || (!currentData && rows.length === 0)));
+  const staleBanner = list.failure && pageData && !showErrorBanner ? (
+    <Banner
+      status="warning"
+      role="status"
+      title={<Heading level={isEmptyRegister ? 2 : 3}>Could not refresh vulnerabilities</Heading>}
+      description={list.loadedAt ? (
+        <>
+          Showing the last loaded list from{" "}
+          <DateText value={new Date(list.loadedAt).toISOString()} withTime />.
+        </>
+      ) : "Showing the last loaded list."}
+      endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
+    />
+  ) : undefined;
+
   return (
     <Page
       type="register"
-      actions={operator ? (
-        <>
-          <Button
-            label="Import CSV"
-            variant="secondary"
-            onClick={() => setImportOpen(true)}
-          />
-          <Button
-            label="Add vulnerability"
-            variant="primary"
-            onClick={() => setFormModal("create")}
-          />
-          <PageHeaderMenu
-            label="More vulnerability register actions"
-            items={[
-              { label: "Deadline policy", onClick: () => setPolicyOpen(true) },
-            ]}
-          />
-        </>
-      ) : undefined}
-      toolbar={toolbar}
-      facts={pageData ? <SummaryStrip summary={pageData.summary} route={route} /> : undefined}
+      actions={headerActions}
+      toolbar={showListChrome ? toolbar : undefined}
+      notice={isEmptyRegister ? staleBanner : undefined}
+      facts={showListChrome && pageData ? <SummaryStrip summary={pageData.summary} route={route} /> : undefined}
       overlays={(
         <>
           <VulnerabilityPeek
@@ -611,81 +661,85 @@ export default function VulnerabilitiesView({
         </>
       )}
     >
-      <Region
-        title="Recorded vulnerabilities"
-        meta={countText}
-        actions={hasFilters ? <Button label="Clear filters" variant="secondary" onClick={clearFilters} /> : undefined}
-      >
-        <ContentStack>
-          {list.failure && pageData && (
-            <Banner
-              status="warning"
-              role="status"
-              title={<Heading level={3}>Could not refresh vulnerabilities</Heading>}
-              description={list.loadedAt ? (
-                <>
-                  Showing the last loaded list from{" "}
-                  <DateText value={new Date(list.loadedAt).toISOString()} withTime />.
-                </>
-              ) : "Showing the last loaded list."}
-              endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
-            />
-          )}
+      {isEmptyRegister ? (
+        <EmptyState
+          headingLevel={2}
+          title="No vulnerabilities recorded"
+          description={operator
+            ? "Set fix-by deadlines, or add or import vulnerabilities."
+            : "Vulnerabilities selected in your audit engagements appear here."}
+          actions={operator
+            ? <Button label="Deadline policy" variant="secondary" onClick={() => setPolicyOpen(true)} />
+            : undefined}
+        />
+      ) : (
+        <Region
+          title="Recorded vulnerabilities"
+          meta={countText}
+          actions={hasFilters ? <Button label="Clear filters" variant="secondary" onClick={clearFilters} /> : undefined}
+        >
+          <ContentStack>
+            {staleBanner}
 
-          {!pageData && list.failure ? (
-            <Banner
-              status="error"
-              role="alert"
-              title={<Heading level={3}>Could not load vulnerabilities</Heading>}
-              description="Try loading the vulnerability register again."
-              endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
-            />
-          ) : !pageData ? (
-            <RegionSkeleton label="Loading vulnerabilities" rows={4} />
-          ) : rows.length > 0 ? (
-            <RegisterTable
-              kind="records"
-              aria-label="Vulnerabilities"
-              data={rows}
-              idKey="id"
-              columns={desktopColumns}
-              narrowColumns={narrowColumns}
-              verticalAlign="middle"
-              pagination={(route.page > 1 || nextBefore !== null) ? (
-                <Pagination
-                  variant="none"
-                  label="Vulnerability pages"
-                  page={route.page}
-                  hasMore={nextBefore !== null}
-                  onChange={() => undefined}
-                  getPageHref={getPageHref}
-                  isDisabled={!list.settled}
-                />
-              ) : undefined}
-            />
-          ) : hasFilters ? (
-            <EmptyState
-              isCompact
-              headingLevel={3}
-              title="No vulnerabilities match"
-              description="Adjust or clear the active filters to see recorded vulnerabilities."
-              actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
-            />
-          ) : (
-            <EmptyState
-              isCompact
-              headingLevel={3}
-              title="No vulnerabilities recorded"
-              description={operator
-                ? "Add a vulnerability manually or import a scanner CSV report to track remediation against policy deadlines."
-                : "Vulnerabilities selected in your audit engagements appear here."}
-              actions={operator
-                ? <Button label="Add vulnerability" variant="secondary" onClick={() => setFormModal("create")} />
-                : undefined}
-            />
-          )}
-        </ContentStack>
-      </Region>
+            {showErrorBanner ? (
+              <Banner
+                status="error"
+                role="alert"
+                title={<Heading level={3}>Could not load vulnerabilities</Heading>}
+                description="Try loading the vulnerability register again."
+                endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
+              />
+            ) : !pageData || (!currentData && rows.length === 0) ? (
+              <RegionSkeleton label="Loading vulnerabilities" rows={4} />
+            ) : rows.length > 0 ? (
+              <RegisterTable
+                kind="records"
+                aria-label="Vulnerabilities"
+                data={rows}
+                idKey="id"
+                columns={desktopColumns}
+                narrowColumns={narrowColumns}
+                verticalAlign="middle"
+                pagination={(route.page > 1 || nextBefore !== null) ? (
+                  <Pagination
+                    variant="none"
+                    label="Vulnerability pages"
+                    page={route.page}
+                    hasMore={nextBefore !== null}
+                    onChange={() => undefined}
+                    getPageHref={getPageHref}
+                    isDisabled={!list.settled}
+                  />
+                ) : undefined}
+              />
+            ) : route.page > 1 ? (
+              <EmptyState
+                isCompact
+                headingLevel={3}
+                title="No vulnerabilities on this page"
+                description="The list changed since this page was opened."
+                actions={<Button label="Go to the first page" variant="secondary" onClick={goToFirstPage} />}
+              />
+            ) : hasFilters ? (
+              <EmptyState
+                isCompact
+                headingLevel={3}
+                title="No vulnerabilities match"
+                description="Adjust or clear the active filters to see recorded vulnerabilities."
+                actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
+              />
+            ) : (
+              <EmptyState
+                isCompact
+                headingLevel={3}
+                title="No vulnerabilities on this page"
+                description="Refresh to load the latest vulnerability list."
+                actions={<Button label="Refresh" variant="secondary" onClick={list.retry} />}
+              />
+            )}
+          </ContentStack>
+        </Region>
+      )}
     </Page>
   );
 }

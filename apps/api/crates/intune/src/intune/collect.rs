@@ -204,17 +204,30 @@ pub struct CollectScope {
     pub selected_policy_ids: Vec<String>,
     pub defender_included_owner_types: Option<Vec<OwnerType>>,
     pub defender_excluded_device_ids: Vec<String>,
+    pub tamper_included_owner_types: Option<Vec<OwnerType>>,
+    pub tamper_excluded_device_ids: Vec<String>,
 }
 
 impl CollectScope {
+    fn in_rule_scope(
+        device: &ManagedDevice,
+        owner: OwnerType,
+        included_owners: Option<&[OwnerType]>,
+        excluded_ids: &BTreeSet<String>,
+    ) -> bool {
+        if excluded_ids.contains(&device.id) {
+            return false;
+        }
+        included_owners.is_some_and(|owners| !owners.is_empty() && owners.contains(&owner))
+    }
+
     fn should_read_protection_state(
         &self,
         device: &ManagedDevice,
-        excluded_ids: &BTreeSet<String>,
+        defender_excluded_ids: &BTreeSet<String>,
+        tamper_excluded_ids: &BTreeSet<String>,
     ) -> bool {
-        if excluded_ids.contains(&device.id)
-            || is_config_manager_agent(device.management_agent.as_deref())
-        {
+        if is_config_manager_agent(device.management_agent.as_deref()) {
             return false;
         }
         if classify_graph_os(device.operating_system.as_deref())
@@ -222,13 +235,6 @@ impl CollectScope {
         {
             return false;
         }
-        let Some(included_owners) = self
-            .defender_included_owner_types
-            .as_deref()
-            .filter(|owners| !owners.is_empty())
-        else {
-            return false;
-        };
         let Some(owner) = device
             .managed_device_owner_type
             .as_deref()
@@ -236,7 +242,17 @@ impl CollectScope {
         else {
             return false;
         };
-        included_owners.contains(&owner)
+        Self::in_rule_scope(
+            device,
+            owner,
+            self.defender_included_owner_types.as_deref(),
+            defender_excluded_ids,
+        ) || Self::in_rule_scope(
+            device,
+            owner,
+            self.tamper_included_owner_types.as_deref(),
+            tamper_excluded_ids,
+        )
     }
 }
 
@@ -962,15 +978,23 @@ pub async fn snapshot(
         }
     }
 
-    let excluded_ids: BTreeSet<String> = scope
+    let defender_excluded_ids: BTreeSet<String> = scope
         .defender_excluded_device_ids
+        .iter()
+        .map(|id| id.trim().to_ascii_lowercase())
+        .filter(|id| !id.is_empty())
+        .collect();
+    let tamper_excluded_ids: BTreeSet<String> = scope
+        .tamper_excluded_device_ids
         .iter()
         .map(|id| id.trim().to_ascii_lowercase())
         .filter(|id| !id.is_empty())
         .collect();
     let windows_device_ids: Vec<&str> = managed_devices
         .iter()
-        .filter(|device| scope.should_read_protection_state(device, &excluded_ids))
+        .filter(|device| {
+            scope.should_read_protection_state(device, &defender_excluded_ids, &tamper_excluded_ids)
+        })
         .map(|device| device.id.as_str())
         .collect();
 

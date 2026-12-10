@@ -13,9 +13,9 @@ use super::{
         policy_setting_summaries_url, windows_protection_state_url,
     },
     rules::{
-        ANTIMALWARE_POLICY_PARAMETERS, DEFENDER_PROTECTION_PARAMETERS, DISK_ENCRYPTION_PARAMETERS,
-        EXCLUDED_DEVICE_IDS, INCLUDED_OWNER_TYPES, INCLUDED_PLATFORMS, MAX_DAYS_SINCE_LAST_SYNC,
-        RuleSettings, SELECTED_COMPLIANCE_POLICY_IDS,
+        ANTIMALWARE_POLICY_PARAMETERS, DEFENDER_PROTECTION_PARAMETERS, DEFENDER_TAMPER_PARAMETERS,
+        DISK_ENCRYPTION_PARAMETERS, EXCLUDED_DEVICE_IDS, INCLUDED_OWNER_TYPES, INCLUDED_PLATFORMS,
+        MAX_DAYS_SINCE_LAST_SYNC, RuleSettings, SELECTED_COMPLIANCE_POLICY_IDS,
     },
 };
 use crate::test_settings::{Settings, Value as SettingValue};
@@ -254,10 +254,25 @@ pub fn configured_settings() -> RuleSettings {
                 names: vec![DEV_LAB_EXCLUDED.to_owned()],
             },
         );
+    let defender_tamper_protection = Settings::defaults(DEFENDER_TAMPER_PARAMETERS.parameters)
+        .with(MAX_DAYS_SINCE_LAST_SYNC.key, SettingValue::Days { days: 7 })
+        .with(
+            INCLUDED_OWNER_TYPES.key,
+            SettingValue::Names {
+                names: vec!["company".to_owned()],
+            },
+        )
+        .with(
+            EXCLUDED_DEVICE_IDS.key,
+            SettingValue::Names {
+                names: vec![DEV_LAB_EXCLUDED.to_owned()],
+            },
+        );
     RuleSettings {
         disk_encryption,
         antimalware_policy,
         defender_protection_state,
+        defender_tamper_protection,
     }
 }
 

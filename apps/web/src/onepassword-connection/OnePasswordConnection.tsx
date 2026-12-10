@@ -41,6 +41,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
 import OnePasswordAccessRegion, { onePasswordRegionLabel } from "./OnePasswordAccessRegion";
+import OnePasswordMfaRegion from "./OnePasswordMfaRegion";
 import OnePasswordNotice, {
   PARAMETER_LABELS,
   type DataFailure,
@@ -52,6 +53,7 @@ import {
   onePasswordTestsQuery,
 } from "./queries";
 import {
+  ONEPASSWORD_MFA_RULE_ID,
   ONEPASSWORD_RULE_ID,
   runOnePasswordCheck,
   scheduleOnePasswordCheck,
@@ -74,6 +76,10 @@ const SHIPPED_TESTS = [
   {
     ruleId: ONEPASSWORD_RULE_ID,
     title: "1Password workforce enrolment and leaver suspension",
+  },
+  {
+    ruleId: ONEPASSWORD_MFA_RULE_ID,
+    title: "1Password active accounts have no unremediated MFA disable events",
   },
 ] as const;
 
@@ -124,6 +130,7 @@ function buildTestRows(
     const scope = latestScope(entry, connection.accountId);
     const run = connection.latestRun;
     const isEnrolmentRule = ruleId === ONEPASSWORD_RULE_ID;
+    const isMfaRule = ruleId === ONEPASSWORD_MFA_RULE_ID;
     const summaryParts: string[] = [];
     if (isEnrolmentRule && run && run.failure === null && hasCompleteCollection(run.assessment)) {
       if (run.assessment.activePeople > 0) {
@@ -131,6 +138,30 @@ function buildTestRows(
       }
       if (run.assessment.leaversTotal > 0) {
         summaryParts.push(`${run.assessment.leaversSatisfied} of ${run.assessment.leaversTotal} leavers suspended or absent`);
+      }
+      if ((run.assessment.unmatchedActiveUnapproved ?? 0) > 0) {
+        const count = run.assessment.unmatchedActiveUnapproved ?? 0;
+        summaryParts.push(count === 1 ? "1 unapproved unmatched account" : `${count} unapproved unmatched accounts`);
+      }
+    }
+    if (isMfaRule && run && run.failure === null && run.mfaAssessment && hasCompleteCollection(run.mfaAssessment)) {
+      const mfa = run.mfaAssessment;
+      if (mfa.outcome === "not_applicable") {
+        summaryParts.push("Unlock with SSO enforced");
+      } else if (mfa.activeMfaDisabled > 0) {
+        summaryParts.push(
+          mfa.activeMfaDisabled === 1
+            ? "1 active account with unremediated MFA disable"
+            : `${mfa.activeMfaDisabled} active accounts with unremediated MFA disable`,
+        );
+      } else if (mfa.unattributedUserMfaDisableEvents > 0) {
+        summaryParts.push(
+          mfa.unattributedUserMfaDisableEvents === 1
+            ? "1 unattributed MFA-disable event"
+            : `${mfa.unattributedUserMfaDisableEvents} unattributed MFA-disable events`,
+        );
+      } else if (mfa.undecided === 0 && mfa.activeAccounts > 0) {
+        summaryParts.push(`${mfa.activeClean + mfa.activeReenrolled} of ${mfa.activeAccounts} active clean`);
       }
     }
     const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
@@ -156,6 +187,31 @@ function buildTestRows(
         ),
         checkedAt: run.finishedAt,
         checkId: run.checkId || null,
+      };
+    }
+
+    if (isMfaRule && run && run.mfaAssessment && (!scope || runFinishedAt >= timestampMs(scope.checkedAt))) {
+      const mfa = run.mfaAssessment;
+      const scopeMatchesRun = scope !== undefined
+        && ((run.mfaCheckId !== null && run.mfaCheckId !== "" && scope.checkId === run.mfaCheckId)
+          || (Number.isFinite(runFinishedAt) && timestampMs(scope.checkedAt) === runFinishedAt));
+      return {
+        ruleId,
+        title: entry?.title ?? fallbackTitle,
+        summaryParts,
+        status: "ready",
+        result: mfa.outcome,
+        coverage: COVERAGE_KINDS[mfa.coverage],
+        coverageReasons: mfa.coverageReasons,
+        unsetSettings: resolveRunUnsetSettings(
+          mfa.coverageReasons,
+          scope,
+          scopeMatchesRun,
+          mfa.missingParameters,
+          (name) => PARAMETER_LABELS[name] ?? name,
+        ),
+        checkedAt: run.finishedAt,
+        checkId: run.mfaCheckId || null,
       };
     }
 
@@ -496,7 +552,7 @@ export default function OnePasswordConnection({ access }: {
           capability="1Password"
           labelledBy={headingId}
           access={access}
-          consequence="Workforce enrolment and leaver suspension checks cannot run until the server administrator connects a Business or Enterprise account (not Teams) with a server-side OAuth client secret file."
+          consequence="Workforce enrolment, leaver suspension, and MFA-disable checks cannot run until the server administrator connects a Business or Enterprise account (not Teams) with a server-side OAuth client secret file."
         />
         <OnePasswordAccessRegion
           scopes={connection.scopes}
@@ -645,17 +701,19 @@ export default function OnePasswordConnection({ access }: {
       <Region
         title="Tests"
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
-        description="The 1Password check that runs on this account. Open the test to inspect its history and configure its settings."
+        description="Open a test for its run history and settings."
       >
         <OnePasswordTestsTable rows={testRows} running={running} />
       </Region>
 
       <OnePasswordPeopleRegion connection={connection} />
 
+      <OnePasswordMfaRegion connection={connection} />
+
       <OnePasswordAccessRegion
         scopes={connection.scopes}
         configured
-        description="The read-only OAuth scopes required on the 1Password app. Each run reads the operator-managed client secret file fresh on the server and exchanges it for a short-lived token in memory."
+        description="Read-only OAuth scopes granted to the 1Password app."
       />
     </Page>
   );
