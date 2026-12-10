@@ -373,7 +373,10 @@ fn not_found_distinguishes_resource_not_found_licence_refusal_and_unknown_codes(
 
 #[test]
 fn unauthorized_is_never_classified_as_missing_permission() {
-    assert_eq!(classify(StatusCode::UNAUTHORIZED), SourceError::Unauthorized);
+    assert_eq!(
+        classify(StatusCode::UNAUTHORIZED),
+        SourceError::Unauthorized
+    );
     for code in [
         "InvalidAuthenticationToken",
         "ExpiredAuthenticationToken",
@@ -633,7 +636,10 @@ async fn graph_token_never_reaches_non_graph_hosts_or_off_host_next_links_or_red
     )
     .to_owned();
     let (port, count, seen) = tcp_listener(Some(reply)).await;
-    let graph = Graph::new(http_client().unwrap(), "local-graph-bearer-token".to_owned());
+    let graph = Graph::new(
+        http_client().unwrap(),
+        "local-graph-bearer-token".to_owned(),
+    );
 
     let non_graph_urls = [
         format!("http://127.0.0.1:{port}/v1.0/users/u1"),
@@ -675,7 +681,10 @@ async fn graph_token_never_reaches_non_graph_hosts_or_off_host_next_links_or_red
             "value": [{ "id": "dev-1" }],
             "@odata.nextLink": format!("http://127.0.0.1:{port}/v1.0/deviceManagement/managedDevices?$skiptoken=2"),
         }),
-        graph: Graph::new(http_client().unwrap(), "local-graph-bearer-token".to_owned()),
+        graph: Graph::new(
+            http_client().unwrap(),
+            "local-graph-bearer-token".to_owned(),
+        ),
     };
     let listing = list_all(&fetch, start).await;
     assert_eq!(listing.items.len(), 1);
@@ -1095,9 +1104,10 @@ async fn token_auth_handles_secret_rsa_cert_non_rsa_key_and_error_classification
         .await
         .unwrap();
     assert_eq!(got, "secret-tok");
-    let form: HashMap<String, String> = url::form_urlencoded::parse(server.join().unwrap().as_bytes())
-        .map(|(k, v)| (k.into_owned(), v.into_owned()))
-        .collect();
+    let form: HashMap<String, String> =
+        url::form_urlencoded::parse(server.join().unwrap().as_bytes())
+            .map(|(k, v)| (k.into_owned(), v.into_owned()))
+            .collect();
     assert_eq!(
         form.get("grant_type").map(String::as_str),
         Some("client_credentials")
@@ -1144,9 +1154,12 @@ async fn token_auth_handles_secret_rsa_cert_non_rsa_key_and_error_classification
     let header = jsonwebtoken::decode_header(jwt).unwrap();
     assert_eq!(header.alg, jsonwebtoken::Algorithm::PS256);
     assert_eq!(header.x5t_s256, thumbprint(pem));
-    let claims: Value =
-        serde_json::from_slice(&URL_SAFE_NO_PAD.decode(jwt.split('.').nth(1).unwrap()).unwrap())
-            .unwrap();
+    let claims: Value = serde_json::from_slice(
+        &URL_SAFE_NO_PAD
+            .decode(jwt.split('.').nth(1).unwrap())
+            .unwrap(),
+    )
+    .unwrap();
     assert_eq!(claims["aud"], token_endpoint(TEST_TENANT).as_str());
     assert_eq!(claims["iss"], TEST_CLIENT_ID);
     assert_eq!(claims["sub"], TEST_CLIENT_ID);
@@ -1154,7 +1167,14 @@ async fn token_auth_handles_secret_rsa_cert_non_rsa_key_and_error_classification
     // 3. EC private key is classified as NotRsaKey, while missing/empty file is Unreadable.
     let ec_key = dir.path().join("ec-key.pem");
     let generated = Command::new("openssl")
-        .args(["ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out"])
+        .args([
+            "ecparam",
+            "-name",
+            "prime256v1",
+            "-genkey",
+            "-noout",
+            "-out",
+        ])
         .arg(&ec_key)
         .output()
         .unwrap();
@@ -1263,14 +1283,21 @@ async fn paging_supports_lease_callback_and_deadline_cutoff_without_losing_prior
         page1: page1.clone(),
         page2: page2.clone(),
     };
-    let bounded = list_all_until(&slow, page1.clone(), Instant::now() + Duration::from_millis(50))
-        .await;
+    let bounded = list_all_until(
+        &slow,
+        page1.clone(),
+        Instant::now() + Duration::from_millis(50),
+    )
+    .await;
     assert!(bounded.deadline_exceeded);
     assert_eq!(bounded.gap, Some(SourceError::Unavailable));
     assert_eq!(bounded.items.len(), 1);
 
     // 4. list_all_until preserves RateLimited even if the deadline passes right as it returns.
-    let rate_limited = StaticFetch(HashMap::from([(page1.clone(), Err(SourceError::RateLimited))]));
+    let rate_limited = StaticFetch(HashMap::from([(
+        page1.clone(),
+        Err(SourceError::RateLimited),
+    )]));
     let bounded_rl = list_all_until(
         &rate_limited,
         page1.clone(),
@@ -1281,7 +1308,7 @@ async fn paging_supports_lease_callback_and_deadline_cutoff_without_losing_prior
     assert_eq!(bounded_rl.gap, Some(SourceError::RateLimited));
 
     // 5. Missing value array and non-string @odata.nextLink fail closed.
-    let missing_value = StaticFetch(HashMap::from([(page1.clone(), Ok(json!({})) )]));
+    let missing_value = StaticFetch(HashMap::from([(page1.clone(), Ok(json!({})))]));
     assert_eq!(
         list_all(&missing_value, page1.clone()).await.gap,
         Some(SourceError::Unavailable)

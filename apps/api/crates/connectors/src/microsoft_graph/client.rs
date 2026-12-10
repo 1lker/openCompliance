@@ -76,7 +76,11 @@ fn graph_error_codes(body: Option<&Value>) -> Vec<&str> {
     let Some(error) = body.and_then(|value| value.get("error")) else {
         return codes;
     };
-    if let Some(code) = error.as_str().map(str::trim).filter(|code| !code.is_empty()) {
+    if let Some(code) = error
+        .as_str()
+        .map(str::trim)
+        .filter(|code| !code.is_empty())
+    {
         codes.push(code);
         return codes;
     }
@@ -509,7 +513,12 @@ impl Fetch for Graph {
                     });
                 }
             };
-            return decode_response(status, &bytes, self.allow_no_content, self.unknown_forbidden);
+            return decode_response(
+                status,
+                &bytes,
+                self.allow_no_content,
+                self.unknown_forbidden,
+            );
         }
     }
 
