@@ -15,7 +15,7 @@ use axum::{
 };
 use chrono::{Duration, Utc};
 use open_compliance_connectors::{
-    hr_roster::{self, Person, Roster, Status},
+    hr_roster::{self, Person, PersonScreening, Roster, Status},
     training_roster::{self, TrainingSnapshot},
 };
 use serde_json::{Value, json};
@@ -814,7 +814,8 @@ async fn permission_cross_workspace_and_input_validation_boundaries() {
     }
 
     // 2. External roles (Reviewer, Tester, Participant) and non-admin internal presets
-    //    (ComplianceManager, ControlOwner, Contributor) receive 403 role_not_allowed on every route.
+    //    (ComplianceManager, ControlOwner, Contributor, Approver) receive 403 role_not_allowed on
+    //    every route.
     let forbidden_cookies = [
         (
             "reviewer",
@@ -861,6 +862,18 @@ async fn permission_cross_workspace_and_input_validation_boundaries() {
                 "ct",
                 Role::Operator,
                 &[Preset::Contributor],
+            )
+            .await,
+        ),
+        (
+            "approver",
+            sign_in_with_presets(
+                &pool,
+                &deployment,
+                &ws_a,
+                "ap",
+                Role::Operator,
+                &[Preset::Approver],
             )
             .await,
         ),
@@ -1132,16 +1145,18 @@ async fn import_endpoints_reject_urls_in_metadata_or_cells_and_mismatched_source
         assert_eq!(body["error"], "invalid_request");
     }
 
-    // 4. Matching hris_fields + records succeeds on both endpoints.
+    // 4. Matching hris_fields + records succeeds on both endpoints (including multi-HR namespaced
+    //    person_id values such as `bamboohr:1` and ordinary colon titles such as `Security: Part 1`).
     let (status, scr_ok) = post(
         &deployment,
         "/api/people-joins/screening-imports",
         &admin,
         json!({
             "sourceKind": "hris_fields",
-            "sourceName": "BambooHR screening fields",
+            "sourceName": "BambooHR: Screening Fields",
             "records": [{
                 "workEmail": "alice@northwind.example",
+                "personId": "bamboohr:1",
                 "status": "completed",
                 "outcomeCategory": "clear",
                 "completedOn": "2026-03-01",
@@ -1158,10 +1173,10 @@ async fn import_endpoints_reject_urls_in_metadata_or_cells_and_mismatched_source
         &admin,
         json!({
             "sourceKind": "hris_fields",
-            "sourceName": "BambooHR training fields",
+            "sourceName": "BambooHR: Training Fields",
             "records": [{
                 "workEmail": "alice@northwind.example",
-                "contentName": "Security Onboarding",
+                "contentName": "Security: Part 1",
                 "status": "completed",
                 "completedOn": "2026-03-01",
             }],
@@ -1170,4 +1185,356 @@ async fn import_endpoints_reject_urls_in_metadata_or_cells_and_mismatched_source
     .await;
     assert_eq!(status, StatusCode::CREATED, "{trn_ok}");
     assert_eq!(trn_ok["import"]["sourceKind"], "hris_fields");
+
+    // 5. Hardened URL/path rejection: schemeless URLs, non-`://` schemes, and file paths are
+    //    refused in sourceName, fileName, and import cells without echoing secrets.
+    for (path, payload, sentinel) in [
+        (
+            "/api/people-joins/screening-imports",
+            json!({
+                "sourceKind": "screening_csv",
+                "sourceName": "www.checkr.invalid/reports/secret-token-412",
+                "csv": "work_email,status\nalice@northwind.example,completed\n",
+            }),
+            "secret-token-412",
+        ),
+        (
+            "/api/people-joins/screening-imports",
+            json!({
+                "sourceKind": "screening_csv",
+                "sourceName": "Checkr export",
+                "fileName": "/var/hr/secret-screening-412.csv",
+                "csv": "work_email,status\nalice@northwind.example,completed\n",
+            }),
+            "secret-screening-412",
+        ),
+        (
+            "/api/people-joins/screening-imports",
+            json!({
+                "sourceKind": "screening_csv",
+                "sourceName": "s3:secret-bucket-412",
+                "csv": "work_email,status\nalice@northwind.example,completed\n",
+            }),
+            "secret-bucket-412",
+        ),
+        (
+            "/api/people-joins/training-imports",
+            json!({
+                "sourceKind": "knowbe4_csv",
+                "sourceName": "checkr.invalid?token=secret-query-412",
+                "csv": "work_email,status\nalice@northwind.example,completed\n",
+            }),
+            "secret-query-412",
+        ),
+        (
+            "/api/people-joins/training-imports",
+            json!({
+                "sourceKind": "knowbe4_csv",
+                "sourceName": "KnowBe4 export",
+                "fileName": r"\\fileserver\share\secret-training-412.csv",
+                "csv": "work_email,status\nalice@northwind.example,completed\n",
+            }),
+            "secret-training-412",
+        ),
+        (
+            "/api/people-joins/training-imports",
+            json!({
+                "sourceKind": "knowbe4_csv",
+                "sourceName": "report data:text,secret-data-412",
+                "csv": "work_email,status\nalice@northwind.example,completed\n",
+            }),
+            "secret-data-412",
+        ),
+        (
+            "/api/people-joins/training-imports",
+            json!({
+                "sourceKind": "knowbe4_csv",
+                "sourceName": "blob:null-secret-blob-412",
+                "csv": "work_email,status\nalice@northwind.example,completed\n",
+            }),
+            "secret-blob-412",
+        ),
+    ] {
+        let (status, body) = post(&deployment, path, &admin, payload).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{path}: {body}");
+        assert_eq!(body["error"], "invalid_request");
+        assert!(!body.to_string().contains(sentinel));
+    }
+
+    // 6. Malformed JSON returns 400 invalid_request without echoing payload bytes.
+    let malformed_sentinel = "SECRET_MALFORMED_JSON_PAYLOAD_412";
+    for path in [
+        "/api/people-joins/screening-imports",
+        "/api/people-joins/training-imports",
+        "/api/people-joins/runs",
+    ] {
+        let (status, bytes) = raw_request(
+            &deployment,
+            Method::POST,
+            path,
+            Some(&admin),
+            Some(ROUTER_ORIGIN),
+            Some("application/json"),
+            Body::from(format!(r#"{{"broken":"{malformed_sentinel}"#)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{path}");
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["error"], "invalid_request", "{path}: {body}");
+        assert!(!body.to_string().contains(malformed_sentinel));
+    }
+
+    // 7. Unknown PII field `"ssn"` in `hris_fields` is rejected by deny_unknown_fields with
+    //    400 invalid_request and zero echo of the field name or value.
+    let ssn_sentinel = "SECRET_SSN_PII_VALUE_987654321";
+    for (path, payload) in [
+        (
+            "/api/people-joins/screening-imports",
+            json!({
+                "sourceKind": "hris_fields",
+                "sourceName": "HRIS screening",
+                "records": [{
+                    "workEmail": "alice@northwind.example",
+                    "status": "completed",
+                    "outcomeCategory": "clear",
+                    "completedOn": "2026-03-01",
+                    "ssn": ssn_sentinel,
+                }],
+            }),
+        ),
+        (
+            "/api/people-joins/training-imports",
+            json!({
+                "sourceKind": "hris_fields",
+                "sourceName": "HRIS training",
+                "records": [{
+                    "workEmail": "alice@northwind.example",
+                    "contentName": "Security Onboarding",
+                    "status": "completed",
+                    "completedOn": "2026-03-01",
+                    "ssn": ssn_sentinel,
+                }],
+            }),
+        ),
+    ] {
+        let (status, body) = post(&deployment, path, &admin, payload).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{path}: {body}");
+        assert_eq!(body["error"], "invalid_request", "{path}: {body}");
+        let serialized = body.to_string();
+        assert!(!serialized.contains("ssn"), "{serialized}");
+        assert!(!serialized.contains(ssn_sentinel), "{serialized}");
+    }
+
+    // 8. CSV query validation: `sourceKind=hris_fields` is rejected on text/csv, and CSV-only
+    //    query params are rejected on application/json requests.
+    let (status, bytes) = raw_request(
+        &deployment,
+        Method::POST,
+        "/api/people-joins/training-imports?sourceKind=hris_fields&sourceName=Bad",
+        Some(&admin),
+        Some(ROUTER_ORIGIN),
+        Some("text/csv"),
+        Body::from("work_email,status\nalice@northwind.example,completed\n"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(body["error"], "invalid_request");
+
+    for (path, payload) in [
+        (
+            "/api/people-joins/screening-imports?sourceName=QuerySource",
+            json!({
+                "sourceKind": "screening_csv",
+                "sourceName": "JsonSource",
+                "csv": "work_email,status\nalice@northwind.example,completed\n",
+            }),
+        ),
+        (
+            "/api/people-joins/training-imports?sourceKind=knowbe4_csv",
+            json!({
+                "sourceKind": "knowbe4_csv",
+                "sourceName": "JsonSource",
+                "csv": "work_email,status\nalice@northwind.example,completed\n",
+            }),
+        ),
+    ] {
+        let (status, body) = post(&deployment, path, &admin, payload).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{path}: {body}");
+        assert_eq!(body["error"], "invalid_request", "{path}: {body}");
+    }
+
+    // 9. Oversized imports (> BODY_LIMIT_3M) return 413 import_too_large.
+    for path in [
+        "/api/people-joins/screening-imports",
+        "/api/people-joins/training-imports",
+    ] {
+        let (status, bytes) = raw_request(
+            &deployment,
+            Method::POST,
+            path,
+            Some(&admin),
+            Some(ROUTER_ORIGIN),
+            Some("text/csv"),
+            Body::from(vec![b'a'; crate::limits::BODY_LIMIT_3M + 1]),
+        )
+        .await;
+        assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{path}");
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["error"], "import_too_large", "{path}: {body}");
+    }
+
+    // 10. POST /api/people-joins/runs accepts an empty body (201) and rejects > BODY_LIMIT_8K
+    //     with 413 payload_too_large.
+    let (status, empty_run_bytes) = raw_request(
+        &deployment,
+        Method::POST,
+        "/api/people-joins/runs",
+        Some(&admin),
+        Some(ROUTER_ORIGIN),
+        None,
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&empty_run_bytes)
+    );
+
+    let (status, oversized_run_bytes) = raw_request(
+        &deployment,
+        Method::POST,
+        "/api/people-joins/runs",
+        Some(&admin),
+        Some(ROUTER_ORIGIN),
+        Some("application/json"),
+        Body::from(vec![b' '; crate::limits::BODY_LIMIT_8K + 1]),
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    let oversized_run: Value = serde_json::from_slice(&oversized_run_bytes).unwrap();
+    assert_eq!(oversized_run["error"], "payload_too_large");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn unsanitized_hris_person_screening_fails_closed_and_scrubs_receipt_and_observations() {
+    let pool = pool().await;
+    let deployment = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let operator =
+        sign_in_with_presets(&pool, &deployment, &workspace, "priya", Role::Operator, &[]).await;
+
+    configure_all_settings(&deployment, &operator).await;
+
+    let today = Utc::now().date_naive();
+    let screened_on = today - Duration::days(22);
+    let secret_url = "https://token:secret@vendor.invalid/report.pdf";
+    let secret_path = "/var/hr/secret-adjudication-412.pdf";
+
+    let mut alice = hr_person("bhr-1", "alice@northwind.example", 20);
+    alice.screening = Some(PersonScreening {
+        record_id: Some(secret_url.to_owned()),
+        status: "completed".to_owned(),
+        outcome_category: Some("clear".to_owned()),
+        completed_on: Some(screened_on),
+    });
+    let mut bob = hr_person("bhr-2", "bob@northwind.example", 15);
+    bob.screening = Some(PersonScreening {
+        record_id: Some("chk-002".to_owned()),
+        status: "completed".to_owned(),
+        outcome_category: Some(secret_path.to_owned()),
+        completed_on: Some(screened_on),
+    });
+
+    seed_hr_roster(&pool, &workspace, Provider::Bamboohr, vec![alice, bob]).await;
+
+    let (status, run_resp) =
+        post(&deployment, "/api/people-joins/runs", &operator, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{run_resp}");
+    assert_eq!(
+        run_resp["backgroundCheck"]["outcome"],
+        "insufficient_evidence",
+        "{run_resp}"
+    );
+    let run_id: i64 = run_resp["run"]["id"].as_str().unwrap().parse().unwrap();
+    let bg_check_id = run_resp["backgroundCheck"]["checkId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let forbidden_fragments = [
+        secret_url,
+        "vendor.invalid",
+        "token:secret",
+        "report.pdf",
+        secret_path,
+        "secret-adjudication-412",
+        "/var/hr/",
+    ];
+
+    // 1. Raw persisted PostgreSQL receipt must contain ZERO raw URL/path bytes.
+    let db_receipt_text: String = sqlx::query_scalar(
+        "SELECT receipt::text FROM people_joins_runs WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(run_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    for fragment in forbidden_fragments {
+        assert!(
+            !db_receipt_text.contains(fragment),
+            "persisted receipt leaked `{fragment}`: {db_receipt_text}"
+        );
+    }
+
+    // 2. API run detail contains zero raw URL/path bytes and replays offline to InsufficientEvidence.
+    let (status, run_detail) = get(
+        &deployment,
+        &format!("/api/people-joins/runs/{run_id}"),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{run_detail}");
+    let run_detail_text = run_detail.to_string();
+    for fragment in forbidden_fragments {
+        assert!(
+            !run_detail_text.contains(fragment),
+            "run detail leaked `{fragment}`"
+        );
+    }
+    let receipt: Receipt = serde_json::from_value(run_detail["receipt"].clone()).unwrap();
+    let replayed = receipt.replay();
+    assert_eq!(
+        replayed.background_check.outcome(),
+        ContractOutcome::InsufficientEvidence
+    );
+
+    // 3. Exported connector check record & its observations contain ZERO raw URL/path bytes and
+    //    verify offline to InsufficientEvidence.
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, &bg_check_id).await;
+    let export_text = String::from_utf8(bytes.clone()).unwrap();
+    for fragment in forbidden_fragments {
+        assert!(
+            !export_text.contains(fragment),
+            "exported check leaked `{fragment}`: {export_text}"
+        );
+    }
+    let export_json: Value = serde_json::from_slice(&bytes).unwrap();
+    let observations_text = export_json["record"]["observations"].to_string();
+    for fragment in forbidden_fragments {
+        assert!(
+            !observations_text.contains(fragment),
+            "exported observations leaked `{fragment}`: {observations_text}"
+        );
+    }
+    let rules: Vec<_> = replayable_rules().collect();
+    let judges = replay_judges();
+    let verified =
+        portable::verify_judged(bytes.as_slice(), &digest, rules.iter().copied(), &judges).unwrap();
+    assert_eq!(verified.check_id, bg_check_id);
+    assert_eq!(verified.outcome, ContractOutcome::InsufficientEvidence);
 }

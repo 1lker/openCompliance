@@ -11,7 +11,8 @@ use utoipa::ToSchema;
 use super::{
     COLLECTOR_VERSION, PROVIDER,
     parser::{
-        ScreeningRecord, ScreeningStatus, TrainingImportRecord, normalize_hris_screening_status,
+        INVALID_HRIS_SCREENING_SENTINEL, ScreeningRecord, ScreeningStatus, TrainingImportRecord,
+        sanitize_hris_screening, sha256_hex,
     },
 };
 use crate::{
@@ -22,7 +23,10 @@ use crate::{
         leavers::fit_within_export,
         portable::{Judge, Judged},
     },
-    hr_roster::{self, Person, Recorded, Roster, Status},
+    hr_roster::{
+        self, FieldConflictKind, Person, PersonFieldConflict, PersonScreening, Recorded, Roster,
+        Status,
+    },
     limits,
     test_settings::{
         self, Bounds, Control, Kind, MAX_DAYS, Parameter, ParameterInput, RuleParameterInput,
@@ -89,10 +93,10 @@ pub const CATALOG: [CatalogRule; 3] = [
     CatalogRule {
         rule: BACKGROUND_CHECK_BEFORE_START,
         resource_scope: "Joiners on the workspace's HR people roster joined against structured pre-employment screening imports or HRIS screening fields.",
-        how_to_fix: "Complete pre-employment screening with an accepted outcome for each listed joiner, resolve any conflicting HR records, and upload an updated structured screening CSV or HRIS fields export. No direct pre-employment screening connector exists until a vendor confirms a read-only credential. When evidence is insufficient, connect an HR connector with a complete people roster, upload a complete screening import, configure this test's settings, and run the check again.",
+        how_to_fix: "Complete pre-employment screening with an accepted outcome for each listed joiner, resolve any conflicting HR records, and upload an updated structured screening CSV or HRIS fields export. When evidence is insufficient, connect an HR connector with a complete people roster, upload a complete screening import, configure this test's settings, and run the check again.",
         versions: &[RuleVersion {
             version: BACKGROUND_CHECK_BEFORE_START.version,
-            checks: "Joins joiners from the workspace's complete HR people roster within the lookback window against sanitized pre-employment screening records (CSV export or HRIS screening fields) by the configured match key (work_email, candidate_id, or person_id) and checks status, outcome category, completion date versus start date plus tolerance, and unmatched coverage.",
+            checks: "Checks that every recent joiner completed pre-employment screening with an accepted outcome before starting. Joins joiners from the workspace's complete HR people roster within the lookback window against sanitized pre-employment screening records (CSV export or HRIS screening fields) by the configured match key and checks status, outcome category, completion date versus start date plus tolerance, and unmatched coverage.",
             passes_when: "Both the HR people roster and screening records are complete, required settings are configured, unmatched joiners are within the configured limit, and every non-exempt joiner has a completed screening with an accepted outcome dated on or before their start date plus tolerance.",
             fails_when: "Both listings are complete, unmatched joiners are within the configured limit, settings allow deciding, and at least one non-exempt joiner has a rejected outcome, a screening completed after start date plus tolerance, a pending screening past tolerance, or no matching screening record.",
             insufficient_when: "No HR connector has recorded a complete people roster, the screening import is missing, incomplete, or unparseable, required operator settings are unset, unmatched joiners exceed the operator's limit, a pending screening is still within tolerance, a joiner lacks a match key, outcome, or completion date, or HR records conflict across connected HR systems.",
@@ -104,7 +108,7 @@ pub const CATALOG: [CatalogRule; 3] = [
         how_to_fix: "Enrol each listed joiner in the required onboarding security awareness training and verify completion within the configured onboarding window, then upload an updated training completion export. When evidence is insufficient, connect an HR connector with a complete people roster, upload a complete training CSV or HRIS export, configure this test's settings, and run the check again.",
         versions: &[RuleVersion {
             version: TRAINING_COMPLETED_ON_HIRE.version,
-            checks: "Joins joiners from the workspace's complete HR people roster within the lookback window by normalized work email against the latest uploaded training completion export (KnowBe4 CSV export, HR training CSV, or HRIS fields), filtering by selected training content and ignoring cancelled enrolments.",
+            checks: "Checks that every recent joiner completed onboarding security awareness training on time. Joins joiners from the workspace's complete HR people roster within the lookback window by normalized work email against the latest uploaded training completion export (KnowBe4 CSV export, HR training CSV, or HRIS fields), filtering by selected training content and ignoring cancelled enrolments.",
             passes_when: "Both the HR people roster and training export are complete, required settings are configured, unmatched past-due joiners are within the configured limit, and every non-exempt joiner either completed required training within the configured days of starting or is still within the due window.",
             fails_when: "Both listings are complete, unmatched past-due joiners are within the configured limit, settings allow deciding, and at least one non-exempt joiner completed training late, has an overdue/past-due enrolment, or was never enrolled past the onboarding due window.",
             insufficient_when: "No HR connector has recorded a complete people roster, the training export is missing, incomplete, empty, or unparseable, required operator settings are unset, unmatched past-due joiners exceed the operator's limit, a joiner lacks a work email or has an undated/unknown training record, or HR records conflict across connected HR systems.",
@@ -116,7 +120,7 @@ pub const CATALOG: [CatalogRule; 3] = [
         how_to_fix: "Enrol each listed active person in recurring security awareness training and ensure completion within the recurrence period, then refresh KnowBe4 or upload an updated training completion export. When evidence is insufficient, ensure the HR people roster and every active training source are complete, configure this test's settings, and run the check again.",
         versions: &[RuleVersion {
             version: TRAINING_COMPLETED_ANNUALLY.version,
-            checks: "Joins active people on the workspace's complete HR people roster employed for at least the recurrence period by normalized work email against the workspace's uploaded training exports and/or KnowBe4 Reporting API completion snapshots, filtering by selected training content and ignoring cancelled enrolments.",
+            checks: "Checks that every tenured active person completed recurring security awareness training in period. Joins active people on the workspace's complete HR people roster employed for at least the recurrence period by normalized work email against the workspace's uploaded training exports and/or KnowBe4 Reporting API completion snapshots, filtering by selected training content and ignoring cancelled enrolments.",
             passes_when: "The HR people roster and every active training source are complete, required settings are configured, unmatched active people are within the configured limit, and every non-exempt tenured active person completed required training within the recurrence period with no overdue enrolment.",
             fails_when: "All active listings are complete, unmatched active people are within the configured limit, settings allow deciding, and at least one non-exempt tenured active person was never enrolled, has an overdue or incomplete enrolment, or has an expired completion older than the recurrence period.",
             insufficient_when: "No HR connector has recorded a complete people roster, no training source exists or any active training source (upload or KnowBe4 API snapshot) is incomplete, empty, or unparseable, required operator settings are unset, unmatched active people exceed the operator's limit, an active person lacks a start date or work email or has an undated/unknown record, or HR records conflict across connected HR systems.",
@@ -150,7 +154,7 @@ pub fn valid_list_token(value: &str) -> bool {
 pub const LOOKBACK_DAYS: Parameter = Parameter {
     key: "lookback_days",
     label: "Joiner lookback days",
-    description: "Number of calendar days back from the run date used to select joiners by HR start date (1..=65535).",
+    description: "Calendar days back from the run date used to select joiners by HR start date.",
     kind: Kind::Days,
     default: None,
     valid_name: test_settings::valid_positive_days,
@@ -194,7 +198,7 @@ pub const EXEMPT_ROLES_OR_COUNTRIES: Parameter = Parameter {
 pub const MATCH_KEY: Parameter = Parameter {
     key: "match_key",
     label: "Screening match key",
-    description: "Field used to match HR joiners to screening records (work_email, candidate_id, or person_id; personal email is never read).",
+    description: "Work email, candidate ID, or HR person ID used to match joiners to screening records (personal email is never read).",
     kind: Kind::Label,
     default: None,
     valid_name: valid_match_key,
@@ -238,7 +242,7 @@ pub const SELECTED_TRAINING_CONTENT: Parameter = Parameter {
 pub const RECURRENCE_DAYS: Parameter = Parameter {
     key: "recurrence_days",
     label: "Training recurrence days",
-    description: "Whole days between recurring security awareness training completions (1..=65535); also determines minimum tenure.",
+    description: "Whole days between recurring security awareness training completions, also setting minimum tenure.",
     kind: Kind::Days,
     default: None,
     valid_name: test_settings::valid_positive_days,
@@ -397,8 +401,32 @@ pub struct RecordedRoster {
     pub roster: Roster,
 }
 
+fn scrub_hris_screening(slot: &mut Option<PersonScreening>) {
+    if let Some(raw) = slot.as_ref()
+        && sanitize_hris_screening(raw).is_none()
+    {
+        *slot = Some(PersonScreening {
+            record_id: None,
+            status: INVALID_HRIS_SCREENING_SENTINEL.to_owned(),
+            outcome_category: None,
+            completed_on: None,
+        });
+    }
+}
+
 impl From<Recorded> for RecordedRoster {
-    fn from(recorded: Recorded) -> Self {
+    fn from(mut recorded: Recorded) -> Self {
+        for person in &mut recorded.roster.people {
+            scrub_hris_screening(&mut person.screening);
+            for source in &mut person.sources {
+                scrub_hris_screening(&mut source.screening);
+            }
+        }
+        for conflict in &mut recorded.roster.conflicts {
+            for record in &mut conflict.records {
+                scrub_hris_screening(&mut record.screening);
+            }
+        }
         Self {
             provider: recorded.provider,
             roster: recorded.roster,
@@ -654,32 +682,92 @@ fn person_is_exempt(person: &Person, exempt_tokens: &[String]) -> bool {
     false
 }
 
+fn exemption_read_fields(exempt_tokens: &[String]) -> Vec<FieldConflictKind> {
+    let mut reads_title = false;
+    let mut reads_department = false;
+    let mut reads_country = false;
+    for raw in exempt_tokens {
+        let token = raw.trim().to_ascii_lowercase();
+        if token.is_empty() {
+            continue;
+        }
+        if let Some(role) = token.strip_prefix("role:").map(str::trim) {
+            if !role.is_empty() {
+                reads_title = true;
+                reads_department = true;
+            }
+        } else if let Some(country) = token.strip_prefix("country:").map(str::trim) {
+            if !country.is_empty() {
+                reads_country = true;
+            }
+        } else {
+            reads_title = true;
+            reads_department = true;
+            reads_country = true;
+        }
+    }
+    let mut fields = Vec::new();
+    if reads_title {
+        fields.push(FieldConflictKind::Title);
+    }
+    if reads_department {
+        fields.push(FieldConflictKind::Department);
+    }
+    if reads_country {
+        fields.push(FieldConflictKind::Country);
+    }
+    fields
+}
+
+fn person_exemption_field_conflict(
+    person: &Person,
+    exempt_tokens: &[String],
+) -> Option<PersonFieldConflict> {
+    exemption_read_fields(exempt_tokens)
+        .into_iter()
+        .find_map(|kind| person.field_conflict(kind))
+}
+
+fn field_conflict_observation(
+    key: String,
+    subject: &str,
+    person: &Person,
+    person_source: &str,
+    start: NaiveDate,
+    conflict: &PersonFieldConflict,
+    observed_at: DateTime<Utc>,
+) -> Observation {
+    let providers = hr_roster::format_provider_names(&conflict.providers);
+    let field = conflict.field.label();
+    Observation {
+        key,
+        label: format!("{subject} HR field conflict ({field})"),
+        detail: format!(
+            "{subject} {} from {} (start {start}) has conflicting HR '{field}' values across {providers} and cannot be judged.",
+            person.id, person_source
+        ),
+        source: SOURCE_LABEL.to_owned(),
+        observed_at,
+    }
+}
+
 fn checked_inc(slot: &mut u32) -> Option<()> {
     *slot = slot.checked_add(1)?;
     Some(())
 }
 
-fn checked_map_sum<K>(map: &BTreeMap<K, u32>) -> Option<u32> {
-    let mut sum = 0u32;
-    for &count in map.values() {
-        if count == 0 {
-            return None;
-        }
-        sum = sum.checked_add(count)?;
-    }
-    Some(sum)
+fn update_max(slot: &mut Option<u32>, value: u32) {
+    *slot = Some(slot.map_or(value, |existing| existing.max(value)));
 }
 
-fn checked_nested_sum<K1, K2>(map: &BTreeMap<K1, BTreeMap<K2, u32>>) -> Option<u32> {
-    let mut sum = 0u32;
-    for inner in map.values() {
-        if inner.is_empty() {
-            return None;
-        }
-        let inner_sum = checked_map_sum(inner)?;
-        sum = sum.checked_add(inner_sum)?;
-    }
-    Some(sum)
+fn update_min(slot: &mut Option<u32>, value: u32) {
+    *slot = Some(slot.map_or(value, |existing| existing.min(value)));
+}
+
+fn accepted_outcomes_digest(accepted: &BTreeSet<String>) -> String {
+    let canonical: Vec<&str> = accepted.iter().map(String::as_str).collect();
+    let bytes = serde_json::to_vec(&canonical).unwrap_or_default();
+    sha256_hex(&bytes)
 }
 
 fn has_non_empty_exempt_tokens(settings: &Settings) -> bool {
@@ -836,7 +924,7 @@ fn unlisted_items_fact(
 // Rule 1: people-joins-background-check-before-start
 // ---------------------------------------------------------------------------
 
-/// Compact zero-PII judged inputs recorded on `people-joins-background-check-before-start@1`
+/// Compact zero-PII O(1) judged inputs recorded on `people-joins-background-check-before-start@1`
 /// so [`portable::Bundle::replay_judged`] deterministically recomputes the outcome offline.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -844,8 +932,21 @@ pub struct BackgroundCheckJudgedInputs {
     pub evaluated: bool,
     pub in_scope: u32,
     pub exempt: u32,
-    pub completed_by_outcome_and_days_late: BTreeMap<String, BTreeMap<u32, u32>>,
-    pub pending_days_past_start: BTreeMap<i64, u32>,
+    pub completed_accepted_count: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_completed_accepted_days_late: Option<u32>,
+    /// SHA-256 hex digest of the canonical sorted lowercase `accepted_outcomes` list when
+    /// `completed_accepted_count > 0 || completed_rejected_count > 0`, binding the partition to
+    /// `settings.accepted_outcomes` so mutating `accepted_outcomes` in a bundle is rejected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accepted_outcomes_sha256: Option<String>,
+    pub completed_rejected_count: u32,
+    pub completed_unclassified_count: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_completed_unclassified_days_late: Option<u32>,
+    pub pending_count: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_pending_days_past_start: Option<u32>,
     pub unmatched_joiners: u32,
     pub undecided_joiners: u32,
     pub conflicts: u32,
@@ -860,32 +961,38 @@ impl BackgroundCheckJudgedInputs {
         if !self.evaluated {
             return self.in_scope == 0
                 && self.exempt == 0
-                && self.completed_by_outcome_and_days_late.is_empty()
-                && self.pending_days_past_start.is_empty()
+                && self.completed_accepted_count == 0
+                && self.max_completed_accepted_days_late.is_none()
+                && self.accepted_outcomes_sha256.is_none()
+                && self.completed_rejected_count == 0
+                && self.completed_unclassified_count == 0
+                && self.max_completed_unclassified_days_late.is_none()
+                && self.pending_count == 0
+                && self.max_pending_days_past_start.is_none()
                 && self.unmatched_joiners == 0
                 && self.undecided_joiners == 0
                 && self.conflicts == 0;
         }
-        if self
-            .completed_by_outcome_and_days_late
-            .keys()
-            .any(|outcome| outcome.is_empty() || *outcome != outcome.trim().to_ascii_lowercase())
+        if (self.completed_accepted_count > 0) != self.max_completed_accepted_days_late.is_some()
+            || (self.completed_unclassified_count > 0)
+                != self.max_completed_unclassified_days_late.is_some()
+            || (self.pending_count > 0) != self.max_pending_days_past_start.is_some()
         {
             return false;
         }
-        if self.pending_days_past_start.keys().any(|&days| days < 0) {
+        let has_classified = self.completed_accepted_count > 0 || self.completed_rejected_count > 0;
+        if self.accepted_outcomes_sha256.is_some() != has_classified {
             return false;
         }
-        let Some(completed) = checked_nested_sum(&self.completed_by_outcome_and_days_late) else {
+        if self.completed_unclassified_count > 0 && has_classified {
             return false;
-        };
-        let Some(pending) = checked_map_sum(&self.pending_days_past_start) else {
-            return false;
-        };
+        }
         let total = self
             .exempt
-            .checked_add(completed)
-            .and_then(|v| v.checked_add(pending))
+            .checked_add(self.completed_accepted_count)
+            .and_then(|v| v.checked_add(self.completed_rejected_count))
+            .and_then(|v| v.checked_add(self.completed_unclassified_count))
+            .and_then(|v| v.checked_add(self.pending_count))
             .and_then(|v| v.checked_add(self.unmatched_joiners))
             .and_then(|v| v.checked_add(self.undecided_joiners));
         total == Some(self.in_scope)
@@ -896,7 +1003,7 @@ impl BackgroundCheckJudgedInputs {
             return None;
         }
         if !self.evaluated {
-            return Some((Outcome::NotApplicable, Vec::new()));
+            return Some((Outcome::InsufficientEvidence, Vec::new()));
         }
         let lookback = settings.days(LOOKBACK_DAYS.key).filter(|&d| d >= 1)?;
         let _match_key = settings
@@ -906,13 +1013,51 @@ impl BackgroundCheckJudgedInputs {
         if self.exempt > 0 && !has_non_empty_exempt_tokens(settings) {
             return None;
         }
-        let max_days = i64::from(lookback);
+        let max_days = u32::from(lookback);
         if self
-            .pending_days_past_start
-            .keys()
-            .any(|&days| days < 0 || days > max_days)
+            .max_completed_accepted_days_late
+            .is_some_and(|days| days > max_days)
+            || self
+                .max_completed_unclassified_days_late
+                .is_some_and(|days| days > max_days)
+            || self
+                .max_pending_days_past_start
+                .is_some_and(|days| days > max_days)
         {
             return None;
+        }
+
+        let accepted_outcomes: Option<BTreeSet<String>> =
+            settings.names(ACCEPTED_OUTCOMES.key).map(|names| {
+                names
+                    .into_iter()
+                    .map(|name| name.trim().to_ascii_lowercase())
+                    .filter(|name| !name.is_empty())
+                    .collect()
+            });
+        match &accepted_outcomes {
+            Some(accepted) => {
+                if self.completed_unclassified_count > 0 {
+                    return None;
+                }
+                if self.completed_accepted_count > 0 && accepted.is_empty() {
+                    return None;
+                }
+                if self.completed_accepted_count > 0 || self.completed_rejected_count > 0 {
+                    let expected = accepted_outcomes_digest(accepted);
+                    if self.accepted_outcomes_sha256.as_deref() != Some(expected.as_str()) {
+                        return None;
+                    }
+                }
+            }
+            None => {
+                if self.completed_accepted_count > 0
+                    || self.completed_rejected_count > 0
+                    || self.accepted_outcomes_sha256.is_some()
+                {
+                    return None;
+                }
+            }
         }
 
         let non_exempt = self.in_scope.checked_sub(self.exempt)?;
@@ -930,66 +1075,38 @@ impl BackgroundCheckJudgedInputs {
         }
         let unmatched_blocks = self.unmatched_joiners > 0 && max_unmatched.is_none();
 
-        let accepted_outcomes: Option<BTreeSet<String>> =
-            settings.names(ACCEPTED_OUTCOMES.key).map(|names| {
-                names
-                    .into_iter()
-                    .map(|name| name.trim().to_ascii_lowercase())
-                    .filter(|name| !name.is_empty())
-                    .collect()
-            });
         let tolerance = settings.days(START_DATE_TOLERANCE_DAYS.key);
         let exempt_set = settings.names(EXEMPT_ROLES_OR_COUNTRIES.key);
 
-        let mut has_failure = self.unmatched_joiners > 0
-            && max_unmatched.is_some_and(|limit| self.unmatched_joiners <= limit);
-        let mut has_undecided = self.undecided_joiners > 0 || self.conflicts > 0;
-        let mut needs_accepted = false;
-        let mut needs_tolerance = false;
+        let needs_accepted = accepted_outcomes.is_none() && self.completed_unclassified_count > 0;
+        let needs_tolerance = tolerance.is_none()
+            && (self
+                .max_completed_accepted_days_late
+                .is_some_and(|days| days > 0)
+                || self
+                    .max_completed_unclassified_days_late
+                    .is_some_and(|days| days > 0)
+                || self.max_pending_days_past_start.is_some_and(|days| days > 0));
+        let has_failure = (self.unmatched_joiners > 0
+            && max_unmatched.is_some_and(|limit| self.unmatched_joiners <= limit))
+            || self.completed_rejected_count > 0
+            || tolerance.is_some_and(|tol| {
+                self.max_completed_accepted_days_late
+                    .is_some_and(|days| days > u32::from(tol))
+                    || self
+                        .max_pending_days_past_start
+                        .is_some_and(|days| days > u32::from(tol))
+            });
+        let has_undecided = self.undecided_joiners > 0
+            || self.conflicts > 0
+            || (self.pending_count > 0
+                && (tolerance.is_some_and(|tol| {
+                    self.max_pending_days_past_start
+                        .is_some_and(|days| days <= u32::from(tol))
+                }) || (tolerance.is_none() && self.max_pending_days_past_start == Some(0))));
 
-        for (outcome, by_days) in &self.completed_by_outcome_and_days_late {
-            match &accepted_outcomes {
-                None => {
-                    needs_accepted = true;
-                    if tolerance.is_none() && by_days.keys().any(|&days_late| days_late > 0) {
-                        needs_tolerance = true;
-                    }
-                }
-                Some(accepted) => {
-                    if !accepted.contains(outcome) {
-                        has_failure = true;
-                    } else {
-                        for &days_late in by_days.keys() {
-                            if days_late > 0 {
-                                match tolerance {
-                                    None => needs_tolerance = true,
-                                    Some(tol) if days_late > u32::from(tol) => has_failure = true,
-                                    Some(_) => {}
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        for &days_past in self.pending_days_past_start.keys() {
-            match tolerance {
-                Some(tol) => {
-                    if days_past > i64::from(tol) {
-                        has_failure = true;
-                    } else {
-                        has_undecided = true;
-                    }
-                }
-                None => {
-                    if days_past > 0 {
-                        needs_tolerance = true;
-                    } else {
-                        has_undecided = true;
-                    }
-                }
-            }
+        if exempt_set.is_some() && !unmatched_blocks && has_failure {
+            return Some((Outcome::Failed, Vec::new()));
         }
 
         let mut blocking = Vec::new();
@@ -1008,8 +1125,6 @@ impl BackgroundCheckJudgedInputs {
 
         if !blocking.is_empty() {
             Some((Outcome::InsufficientEvidence, blocking))
-        } else if has_failure {
-            Some((Outcome::Failed, Vec::new()))
         } else if has_undecided {
             Some((Outcome::InsufficientEvidence, Vec::new()))
         } else {
@@ -1023,10 +1138,13 @@ fn judge_background_check(judged: &Judged<'_>) -> Option<Outcome> {
         return None;
     }
     let inputs: BackgroundCheckJudgedInputs = serde_json::from_value(judged.judged.clone()).ok()?;
-    if !inputs.evaluated && judged.coverage_state() == Some(CoverageState::Complete) {
+    let (outcome, blocking) = inputs.decide(&judged.settings)?;
+    if (!inputs.evaluated || !blocking.is_empty())
+        && judged.coverage_state() == Some(CoverageState::Complete)
+    {
         return None;
     }
-    inputs.decide(&judged.settings).map(|(outcome, _)| outcome)
+    Some(outcome)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -1096,11 +1214,13 @@ pub fn evaluate_background_check(
     }
     let recorded = roster.expect("checked above");
     let hr_source_label = recorded.roster.source_label(recorded.provider);
-    let has_hris_screening = recorded
-        .roster
-        .people
-        .iter()
-        .any(|person| person.screening.is_some());
+    let has_hris_screening = recorded.roster.people.iter().any(|person| {
+        person.screening.is_some()
+            || person
+                .sources
+                .iter()
+                .any(|source| source.screening.is_some())
+    });
 
     // 2. Check screening source availability.
     let (screening_records, screening_source_label): (&[ScreeningRecord], String) =
@@ -1287,15 +1407,19 @@ pub fn evaluate_background_check(
         }
     }
 
-    // Select joiners: start_date in [cutoff, today], plus Status::Other people with missing or
-    // in-window start date so unmapped HR statuses never silently pass.
+    // Select joiners: start_date in [cutoff, today], plus people missing start_date unless they
+    // are NotStarted or a Leaver proven to have left strictly before cutoff.
     let mut joiners: Vec<&Person> = recorded
         .roster
         .people
         .iter()
         .filter(|person| match person.start_date {
             Some(start) => cutoff <= start && start <= today,
-            None => person.status == Status::Other,
+            None => match person.status {
+                Status::Active | Status::Other => true,
+                Status::Leaver => person.end_date.is_none_or(|end| end >= cutoff),
+                Status::NotStarted => false,
+            },
         })
         .collect();
     joiners.sort_by(|a, b| (a.start_date, &a.id).cmp(&(b.start_date, &b.id)));
@@ -1307,6 +1431,7 @@ pub fn evaluate_background_check(
     };
     let mut passed_count = 0u32;
     let mut failed_count = 0u32;
+    let mut summary_undecided_count = 0u32;
     let mut detail_items: Vec<(ScreeningPriority, Observation)> = Vec::new();
     let mut matched_screening_indices: BTreeSet<usize> = BTreeSet::new();
 
@@ -1316,6 +1441,7 @@ pub fn evaluate_background_check(
 
         if person.status == Status::Other {
             let _ = checked_inc(&mut judged.undecided_joiners);
+            summary_undecided_count = summary_undecided_count.saturating_add(1);
             detail_items.push((
                 ScreeningPriority::Undecided,
                 Observation {
@@ -1332,20 +1458,16 @@ pub fn evaluate_background_check(
             continue;
         }
 
-        let start = person
-            .start_date
-            .expect("non-Other joiners have start_date");
-        if let Some(tokens) = exempt_tokens.as_deref()
-            && person_is_exempt(person, tokens)
-        {
-            let _ = checked_inc(&mut judged.exempt);
+        let Some(start) = person.start_date else {
+            let _ = checked_inc(&mut judged.undecided_joiners);
+            summary_undecided_count = summary_undecided_count.saturating_add(1);
             detail_items.push((
-                ScreeningPriority::Exempt,
+                ScreeningPriority::Undecided,
                 Observation {
                     key: format!("joiner-{idx}"),
-                    label: "Joiner exempt".to_owned(),
+                    label: "Joiner missing start date".to_owned(),
                     detail: format!(
-                        "Person {} from {} (start {start}) is exempt under exempt_roles_or_countries.",
+                        "Person {} from {} has no HR start date, so joiner eligibility within the {lookback_days}-day lookback window cannot be verified.",
                         person.id, person_source
                     ),
                     source: SOURCE_LABEL.to_owned(),
@@ -1353,11 +1475,69 @@ pub fn evaluate_background_check(
                 },
             ));
             continue;
+        };
+
+        if let Some(tokens) = exempt_tokens.as_deref() {
+            if let Some(conflict) = person_exemption_field_conflict(person, tokens) {
+                let _ = checked_inc(&mut judged.undecided_joiners);
+                summary_undecided_count = summary_undecided_count.saturating_add(1);
+                detail_items.push((
+                    ScreeningPriority::Undecided,
+                    field_conflict_observation(
+                        format!("joiner-{idx}"),
+                        "Joiner",
+                        person,
+                        &person_source,
+                        start,
+                        &conflict,
+                        finished_at,
+                    ),
+                ));
+                continue;
+            }
+            if person_is_exempt(person, tokens) {
+                let _ = checked_inc(&mut judged.exempt);
+                detail_items.push((
+                    ScreeningPriority::Exempt,
+                    Observation {
+                        key: format!("joiner-{idx}"),
+                        label: "Joiner exempt".to_owned(),
+                        detail: format!(
+                            "Person {} from {} (start {start}) is exempt under exempt_roles_or_countries.",
+                            person.id, person_source
+                        ),
+                        source: SOURCE_LABEL.to_owned(),
+                        observed_at: finished_at,
+                    },
+                ));
+                continue;
+            }
+        }
+
+        if match_key == ScreeningMatchKey::CandidateId
+            && let Some(conflict) = person.field_conflict(FieldConflictKind::CandidateId)
+        {
+            let _ = checked_inc(&mut judged.undecided_joiners);
+            summary_undecided_count = summary_undecided_count.saturating_add(1);
+            detail_items.push((
+                ScreeningPriority::Undecided,
+                field_conflict_observation(
+                    format!("joiner-{idx}"),
+                    "Joiner",
+                    person,
+                    &person_source,
+                    start,
+                    &conflict,
+                    finished_at,
+                ),
+            ));
+            continue;
         }
 
         let keys = person_match_keys(person, match_key);
         if keys.is_empty() {
             let _ = checked_inc(&mut judged.undecided_joiners);
+            summary_undecided_count = summary_undecided_count.saturating_add(1);
             detail_items.push((
                 ScreeningPriority::Undecided,
                 Observation {
@@ -1386,6 +1566,7 @@ pub fn evaluate_background_check(
             });
         if let Some(colliding_key) = colliding_key {
             let _ = checked_inc(&mut judged.undecided_joiners);
+            summary_undecided_count = summary_undecided_count.saturating_add(1);
             detail_items.push((
                 ScreeningPriority::Undecided,
                 Observation {
@@ -1403,6 +1584,24 @@ pub fn evaluate_background_check(
         }
 
         let display_key = keys.display_key();
+
+        if let Some(conflict) = person.field_conflict(FieldConflictKind::Screening) {
+            let _ = checked_inc(&mut judged.undecided_joiners);
+            summary_undecided_count = summary_undecided_count.saturating_add(1);
+            detail_items.push((
+                ScreeningPriority::Undecided,
+                field_conflict_observation(
+                    format!("joiner-{idx}"),
+                    "Joiner",
+                    person,
+                    &person_source,
+                    start,
+                    &conflict,
+                    finished_at,
+                ),
+            ));
+            continue;
+        }
 
         // Gather unique matching screening import rows across candidate keys.
         let mut matched_rows: Vec<&ScreeningRecord> = Vec::new();
@@ -1423,15 +1622,65 @@ pub fn evaluate_background_check(
             }
         }
 
+        let sanitized_hris_screening = match person.screening.as_ref() {
+            Some(raw) => match sanitize_hris_screening(raw) {
+                Some(sanitized) => Some(sanitized),
+                None => {
+                    let _ = checked_inc(&mut judged.undecided_joiners);
+                    summary_undecided_count = summary_undecided_count.saturating_add(1);
+                    detail_items.push((
+                        ScreeningPriority::Undecided,
+                        Observation {
+                            key: format!("joiner-{idx}"),
+                            label: "Joiner HRIS screening field invalid".to_owned(),
+                            detail: format!(
+                                "Person {} from {} (start {start}) has an invalid or disallowed HRIS screening field value and cannot be judged.",
+                                person.id, person_source
+                            ),
+                            source: SOURCE_LABEL.to_owned(),
+                            observed_at: finished_at,
+                        },
+                    ));
+                    continue;
+                }
+            },
+            None => {
+                if person.sources.iter().any(|source| {
+                    source
+                        .screening
+                        .as_ref()
+                        .is_some_and(|raw| sanitize_hris_screening(raw).is_none())
+                }) {
+                    let _ = checked_inc(&mut judged.undecided_joiners);
+                    summary_undecided_count = summary_undecided_count.saturating_add(1);
+                    detail_items.push((
+                        ScreeningPriority::Undecided,
+                        Observation {
+                            key: format!("joiner-{idx}"),
+                            label: "Joiner HRIS screening field invalid".to_owned(),
+                            detail: format!(
+                                "Person {} from {} (start {start}) has an invalid or disallowed HRIS screening field value and cannot be judged.",
+                                person.id, person_source
+                            ),
+                            source: SOURCE_LABEL.to_owned(),
+                            observed_at: finished_at,
+                        },
+                    ));
+                    continue;
+                }
+                None
+            }
+        };
+
         let hris_fallback = if matched_rows.is_empty() {
-            person.screening.as_ref().map(|screening| ScreeningRecord {
+            sanitized_hris_screening.as_ref().map(|hris| ScreeningRecord {
                 work_email: normalized_lower(person.work_email.as_deref()),
                 candidate_id: person.candidate_id.clone(),
                 person_id: Some(person.id.clone()),
-                record_id: screening.record_id.clone(),
-                status: normalize_hris_screening_status(&screening.status),
-                outcome_category: normalized_lower(screening.outcome_category.as_deref()),
-                completed_on: screening.completed_on,
+                record_id: hris.record_id.clone(),
+                status: hris.status,
+                outcome_category: hris.outcome_category.clone(),
+                completed_on: hris.completed_on,
             })
         } else {
             None
@@ -1439,6 +1688,7 @@ pub fn evaluate_background_check(
 
         let resolved: Option<&ScreeningRecord> = if matched_rows.len() > 1 {
             let _ = checked_inc(&mut judged.undecided_joiners);
+            summary_undecided_count = summary_undecided_count.saturating_add(1);
             detail_items.push((
                 ScreeningPriority::Undecided,
                 Observation {
@@ -1456,6 +1706,32 @@ pub fn evaluate_background_check(
             ));
             continue;
         } else if let Some(only) = matched_rows.first().copied() {
+            if let Some(hris) = sanitized_hris_screening.as_ref() {
+                let import_key = (
+                    only.status,
+                    normalized_lower(only.outcome_category.as_deref()),
+                    only.completed_on,
+                );
+                let hris_key = (hris.status, hris.outcome_category.clone(), hris.completed_on);
+                if import_key != hris_key {
+                    let _ = checked_inc(&mut judged.undecided_joiners);
+                    summary_undecided_count = summary_undecided_count.saturating_add(1);
+                    detail_items.push((
+                        ScreeningPriority::Undecided,
+                        Observation {
+                            key: format!("joiner-{idx}"),
+                            label: "Joiner screening conflict between HRIS and import".to_owned(),
+                            detail: format!(
+                                "Person {} from {} (start {start}, key {display_key}) has conflicting screening records between HRIS fields and {screening_source_label}.",
+                                person.id, person_source
+                            ),
+                            source: SOURCE_LABEL.to_owned(),
+                            observed_at: finished_at,
+                        },
+                    ));
+                    continue;
+                }
+            }
             Some(only)
         } else {
             hris_fallback.as_ref()
@@ -1480,13 +1756,14 @@ pub fn evaluate_background_check(
         };
 
         let check_ref = rec.record_id.as_deref().unwrap_or("unnumbered");
-        match &rec.status {
+        match rec.status {
             ScreeningStatus::Pending => {
-                let days_past = today.signed_duration_since(start).num_days();
-                let entry = judged.pending_days_past_start.entry(days_past).or_default();
-                let _ = checked_inc(entry);
+                let days_past =
+                    u32::try_from(today.signed_duration_since(start).num_days()).unwrap_or(0);
+                let _ = checked_inc(&mut judged.pending_count);
+                update_max(&mut judged.max_pending_days_past_start, days_past);
                 let (priority, label, detail) = match tolerance {
-                    Some(tol) if days_past > i64::from(tol) => {
+                    Some(tol) if days_past > u32::from(tol) => {
                         failed_count = failed_count.saturating_add(1);
                         (
                             ScreeningPriority::Failed,
@@ -1497,22 +1774,28 @@ pub fn evaluate_background_check(
                             ),
                         )
                     }
-                    Some(tol) => (
-                        ScreeningPriority::Undecided,
-                        "Joiner screening pending within tolerance",
-                        format!(
-                            "Person {} from {} (start {start}, screening {check_ref}) is pending ({days_past} days after start; tolerance {tol} days).",
-                            person.id, person_source
-                        ),
-                    ),
-                    None => (
-                        ScreeningPriority::Undecided,
-                        "Joiner screening pending",
-                        format!(
-                            "Person {} from {} (start {start}, screening {check_ref}) is pending ({days_past} days after start; start-date tolerance is not set).",
-                            person.id, person_source
-                        ),
-                    ),
+                    Some(tol) => {
+                        summary_undecided_count = summary_undecided_count.saturating_add(1);
+                        (
+                            ScreeningPriority::Undecided,
+                            "Joiner screening pending within tolerance",
+                            format!(
+                                "Person {} from {} (start {start}, screening {check_ref}) is pending ({days_past} days after start; tolerance {tol} days).",
+                                person.id, person_source
+                            ),
+                        )
+                    }
+                    None => {
+                        summary_undecided_count = summary_undecided_count.saturating_add(1);
+                        (
+                            ScreeningPriority::Undecided,
+                            "Joiner screening pending",
+                            format!(
+                                "Person {} from {} (start {start}, screening {check_ref}) is pending ({days_past} days after start; start-date tolerance is not set).",
+                                person.id, person_source
+                            ),
+                        )
+                    }
                 };
                 detail_items.push((
                     priority,
@@ -1531,6 +1814,7 @@ pub fn evaluate_background_check(
                     normalized_lower(rec.outcome_category.as_deref()),
                 ) else {
                     let _ = checked_inc(&mut judged.undecided_joiners);
+                    summary_undecided_count = summary_undecided_count.saturating_add(1);
                     detail_items.push((
                         ScreeningPriority::Undecided,
                         Observation {
@@ -1546,30 +1830,47 @@ pub fn evaluate_background_check(
                     ));
                     continue;
                 };
+                if completed_on > today {
+                    let _ = checked_inc(&mut judged.undecided_joiners);
+                    summary_undecided_count = summary_undecided_count.saturating_add(1);
+                    detail_items.push((
+                        ScreeningPriority::Undecided,
+                        Observation {
+                            key: format!("joiner-{idx}"),
+                            label: "Joiner screening has future completion date".to_owned(),
+                            detail: format!(
+                                "Person {} from {} (start {start}, screening {check_ref}) has a screening completion date ({completed_on}) after the run date ({today}) and cannot be judged.",
+                                person.id, person_source
+                            ),
+                            source: SOURCE_LABEL.to_owned(),
+                            observed_at: finished_at,
+                        },
+                    ));
+                    continue;
+                }
                 let days_between = completed_on.signed_duration_since(start).num_days();
                 let days_late = if days_between <= 0 {
                     0
                 } else {
                     u32::try_from(days_between).unwrap_or(u32::MAX)
                 };
-                let bucket = judged
-                    .completed_by_outcome_and_days_late
-                    .entry(outcome.clone())
-                    .or_default()
-                    .entry(days_late)
-                    .or_default();
-                let _ = checked_inc(bucket);
 
                 let (priority, label, detail) = match &accepted_outcomes {
-                    None => (
-                        ScreeningPriority::Undecided,
-                        "Joiner screening waiting on accepted outcomes",
-                        format!(
-                            "Person {} from {} (start {start}, screening {check_ref}) completed on {completed_on} with outcome '{outcome}' ({days_between} days vs start); accepted outcomes are not set.",
-                            person.id, person_source
-                        ),
-                    ),
+                    None => {
+                        let _ = checked_inc(&mut judged.completed_unclassified_count);
+                        update_max(&mut judged.max_completed_unclassified_days_late, days_late);
+                        summary_undecided_count = summary_undecided_count.saturating_add(1);
+                        (
+                            ScreeningPriority::Undecided,
+                            "Joiner screening waiting on accepted outcomes",
+                            format!(
+                                "Person {} from {} (start {start}, screening {check_ref}) completed on {completed_on} with outcome '{outcome}' ({days_between} days vs start); accepted outcomes are not set.",
+                                person.id, person_source
+                            ),
+                        )
+                    }
                     Some(accepted) if !accepted.contains(&outcome) => {
+                        let _ = checked_inc(&mut judged.completed_rejected_count);
                         failed_count = failed_count.saturating_add(1);
                         (
                             ScreeningPriority::Failed,
@@ -1580,49 +1881,58 @@ pub fn evaluate_background_check(
                             ),
                         )
                     }
-                    Some(_) if days_late == 0 => {
-                        passed_count = passed_count.saturating_add(1);
-                        (
-                            ScreeningPriority::Passed,
-                            "Joiner screening completed on time",
-                            format!(
-                                "Person {} from {} (start {start}, screening {check_ref}) completed on {completed_on} with accepted outcome '{outcome}' ({days_between} days vs start).",
-                                person.id, person_source
-                            ),
-                        )
-                    }
-                    Some(_) => match tolerance {
-                        None => (
-                            ScreeningPriority::Undecided,
-                            "Joiner screening waiting on tolerance",
-                            format!(
-                                "Person {} from {} (start {start}, screening {check_ref}) completed on {completed_on} ({days_late} days after start) with accepted outcome '{outcome}'; start-date tolerance is not set.",
-                                person.id, person_source
-                            ),
-                        ),
-                        Some(tol) if days_late <= u32::from(tol) => {
+                    Some(_) => {
+                        let _ = checked_inc(&mut judged.completed_accepted_count);
+                        update_max(&mut judged.max_completed_accepted_days_late, days_late);
+                        if days_late == 0 {
                             passed_count = passed_count.saturating_add(1);
                             (
                                 ScreeningPriority::Passed,
-                                "Joiner screening completed within tolerance",
+                                "Joiner screening completed on time",
                                 format!(
-                                    "Person {} from {} (start {start}, screening {check_ref}) completed on {completed_on} ({days_late} days after start, within {tol}-day tolerance) with accepted outcome '{outcome}'.",
+                                    "Person {} from {} (start {start}, screening {check_ref}) completed on {completed_on} with accepted outcome '{outcome}' ({days_between} days vs start).",
                                     person.id, person_source
                                 ),
                             )
+                        } else {
+                            match tolerance {
+                                None => {
+                                    summary_undecided_count =
+                                        summary_undecided_count.saturating_add(1);
+                                    (
+                                        ScreeningPriority::Undecided,
+                                        "Joiner screening waiting on tolerance",
+                                        format!(
+                                            "Person {} from {} (start {start}, screening {check_ref}) completed on {completed_on} ({days_late} days after start) with accepted outcome '{outcome}'; start-date tolerance is not set.",
+                                            person.id, person_source
+                                        ),
+                                    )
+                                }
+                                Some(tol) if days_late <= u32::from(tol) => {
+                                    passed_count = passed_count.saturating_add(1);
+                                    (
+                                        ScreeningPriority::Passed,
+                                        "Joiner screening completed within tolerance",
+                                        format!(
+                                            "Person {} from {} (start {start}, screening {check_ref}) completed on {completed_on} ({days_late} days after start, within {tol}-day tolerance) with accepted outcome '{outcome}'.",
+                                            person.id, person_source
+                                        ),
+                                    )
+                                }
+                                Some(tol) => {
+                                    failed_count = failed_count.saturating_add(1);
+                                    (
+                                        ScreeningPriority::Failed,
+                                        "Joiner screening completed late",
+                                        format!(
+                                            "Person {} from {} (start {start}, screening {check_ref}) completed on {completed_on} ({days_late} days after start, exceeding {tol}-day tolerance) with outcome '{outcome}'.",
+                                            person.id, person_source
+                                        ),
+                                    )
+                                }
+                            }
                         }
-                        Some(tol) => {
-                            failed_count = failed_count.saturating_add(1);
-                            (
-                                ScreeningPriority::Failed,
-                                "Joiner screening completed late",
-                                format!(
-                                    "Person {} from {} (start {start}, screening {check_ref}) completed on {completed_on} ({days_late} days after start, exceeding {tol}-day tolerance) with outcome '{outcome}'.",
-                                    person.id, person_source
-                                ),
-                            )
-                        }
-                    },
+                    }
                 };
                 detail_items.push((
                     priority,
@@ -1635,15 +1945,16 @@ pub fn evaluate_background_check(
                     },
                 ));
             }
-            ScreeningStatus::Unknown { value } => {
+            ScreeningStatus::Unknown => {
                 let _ = checked_inc(&mut judged.undecided_joiners);
+                summary_undecided_count = summary_undecided_count.saturating_add(1);
                 detail_items.push((
                     ScreeningPriority::Undecided,
                     Observation {
                         key: format!("joiner-{idx}"),
                         label: "Joiner screening unknown status".to_owned(),
                         detail: format!(
-                            "Person {} from {} (start {start}, screening {check_ref}) has unrecognized screening status '{value}'.",
+                            "Person {} from {} (start {start}, screening {check_ref}) has an unrecognized screening status.",
                             person.id, person_source
                         ),
                         source: SOURCE_LABEL.to_owned(),
@@ -1652,6 +1963,12 @@ pub fn evaluate_background_check(
                 ));
             }
         }
+    }
+
+    if let Some(accepted) = &accepted_outcomes
+        && (judged.completed_accepted_count > 0 || judged.completed_rejected_count > 0)
+    {
+        judged.accepted_outcomes_sha256 = Some(accepted_outcomes_digest(accepted));
     }
 
     // Also identify unmatched screening rows (rows matching no HR person on the roster).
@@ -1701,12 +2018,8 @@ pub fn evaluate_background_check(
         key: "summary".to_owned(),
         label: "Pre-employment screening summary".to_owned(),
         detail: format!(
-            "Checked {} joiner(s) from {hr_source_label} against {screening_source_label} (lookback {lookback_days} days): {passed_count} passed, {failed_count} failed, {} unmatched joiner(s), {} undecided, {} exempt, {} HR conflict(s), {unmatched_import_count} unmatched screening record(s).",
-            judged.in_scope,
-            judged.unmatched_joiners,
-            judged.undecided_joiners,
-            judged.exempt,
-            judged.conflicts,
+            "Checked {} joiner(s) from {hr_source_label} against {screening_source_label} (lookback {lookback_days} days): {passed_count} passed, {failed_count} failed, {} unmatched joiner(s), {summary_undecided_count} undecided, {} exempt, {} HR conflict(s), {unmatched_import_count} unmatched screening record(s).",
+            judged.in_scope, judged.unmatched_joiners, judged.exempt, judged.conflicts,
         ),
         source: SOURCE_LABEL.to_owned(),
         observed_at: finished_at,
@@ -1774,17 +2087,35 @@ pub fn evaluate_background_check(
 // Rule 2: people-joins-training-completed-on-hire
 // ---------------------------------------------------------------------------
 
-/// Compact zero-PII judged inputs recorded on `people-joins-training-completed-on-hire@1`.
+/// Compact zero-PII O(1) judged inputs recorded on `people-joins-training-completed-on-hire@1`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TrainingOnHireJudgedInputs {
     pub evaluated: bool,
     pub in_scope: u32,
     pub exempt: u32,
-    pub completed_days_after_start: BTreeMap<u32, u32>,
-    pub incomplete_days_since_start: BTreeMap<i64, u32>,
+    pub completed_only_dated_count: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_completed_only_dated_days_after: Option<u32>,
+    /// Dated + undated completions preserved for replay under mutated `training_due_days`.
+    pub completed_also_undated_count: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_completed_also_undated_days_after: Option<u32>,
+    pub incomplete_count: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_incomplete_days_since_start: Option<u32>,
     pub explicit_past_due: u32,
-    pub no_record_days_since_start: BTreeMap<i64, u32>,
+    /// Joiners with no record whose `days_since_start <= due_days` (or all no-record joiners when
+    /// `due_days` is unset).
+    pub no_record_not_due_count: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_no_record_not_due_days: Option<u32>,
+    /// Joiners with no record whose `days_since_start > due_days` (0 when `due_days` is unset).
+    pub no_record_past_due_count: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_no_record_past_due_days: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_no_record_past_due_days: Option<u32>,
     pub undecided_joiners: u32,
     pub conflicts: u32,
 }
@@ -1798,49 +2129,53 @@ impl TrainingOnHireJudgedInputs {
         if !self.evaluated {
             return self.in_scope == 0
                 && self.exempt == 0
-                && self.completed_days_after_start.is_empty()
-                && self.incomplete_days_since_start.is_empty()
+                && self.completed_only_dated_count == 0
+                && self.max_completed_only_dated_days_after.is_none()
+                && self.completed_also_undated_count == 0
+                && self.max_completed_also_undated_days_after.is_none()
+                && self.incomplete_count == 0
+                && self.max_incomplete_days_since_start.is_none()
                 && self.explicit_past_due == 0
-                && self.no_record_days_since_start.is_empty()
+                && self.no_record_not_due_count == 0
+                && self.max_no_record_not_due_days.is_none()
+                && self.no_record_past_due_count == 0
+                && self.min_no_record_past_due_days.is_none()
+                && self.max_no_record_past_due_days.is_none()
                 && self.undecided_joiners == 0
                 && self.conflicts == 0;
         }
-        if self
-            .incomplete_days_since_start
-            .keys()
-            .any(|&days| days < 0)
-            || self.no_record_days_since_start.keys().any(|&days| days < 0)
+        if (self.completed_only_dated_count > 0)
+            != self.max_completed_only_dated_days_after.is_some()
+            || (self.completed_also_undated_count > 0)
+                != self.max_completed_also_undated_days_after.is_some()
+            || (self.incomplete_count > 0) != self.max_incomplete_days_since_start.is_some()
+            || (self.no_record_not_due_count > 0) != self.max_no_record_not_due_days.is_some()
+            || (self.no_record_past_due_count > 0) != self.min_no_record_past_due_days.is_some()
+            || (self.no_record_past_due_count > 0) != self.max_no_record_past_due_days.is_some()
         {
             return false;
         }
-        let Some(completed) = checked_map_sum(&self.completed_days_after_start) else {
-            return false;
-        };
-        let Some(incomplete) = checked_map_sum(&self.incomplete_days_since_start) else {
-            return false;
-        };
-        let Some(no_record) = checked_map_sum(&self.no_record_days_since_start) else {
-            return false;
-        };
-        let total = self
-            .exempt
-            .checked_add(completed)
-            .and_then(|v| v.checked_add(incomplete))
-            .and_then(|v| v.checked_add(self.explicit_past_due))
-            .and_then(|v| v.checked_add(no_record))
-            .and_then(|v| v.checked_add(self.undecided_joiners));
-        total == Some(self.in_scope)
-    }
-
-    fn unmatched_past_due(&self, due_days: u16) -> Option<u32> {
-        let mut sum = 0u32;
-        let limit = i64::from(due_days);
-        for (&days_since_start, &count) in &self.no_record_days_since_start {
-            if days_since_start > limit {
-                sum = sum.checked_add(count)?;
+        if let (Some(min_days), Some(max_days)) = (
+            self.min_no_record_past_due_days,
+            self.max_no_record_past_due_days,
+        ) {
+            if min_days > max_days {
+                return false;
+            }
+            if self.no_record_past_due_count == 1 && min_days != max_days {
+                return false;
             }
         }
-        Some(sum)
+        let total = self
+            .exempt
+            .checked_add(self.completed_only_dated_count)
+            .and_then(|v| v.checked_add(self.completed_also_undated_count))
+            .and_then(|v| v.checked_add(self.incomplete_count))
+            .and_then(|v| v.checked_add(self.explicit_past_due))
+            .and_then(|v| v.checked_add(self.no_record_not_due_count))
+            .and_then(|v| v.checked_add(self.no_record_past_due_count))
+            .and_then(|v| v.checked_add(self.undecided_joiners));
+        total == Some(self.in_scope)
     }
 
     fn decide(&self, settings: &Settings) -> Option<(Outcome, Vec<&'static str>)> {
@@ -1848,21 +2183,52 @@ impl TrainingOnHireJudgedInputs {
             return None;
         }
         if !self.evaluated {
-            return Some((Outcome::NotApplicable, Vec::new()));
+            return Some((Outcome::InsufficientEvidence, Vec::new()));
         }
         let lookback = settings.days(LOOKBACK_DAYS.key).filter(|&d| d >= 1)?;
         let _selected_content = settings.names(SELECTED_TRAINING_CONTENT.key)?;
         if self.exempt > 0 && !has_non_empty_exempt_tokens(settings) {
             return None;
         }
-        let max_days = i64::from(lookback);
+        let max_days = u32::from(lookback);
         if self
-            .incomplete_days_since_start
-            .keys()
-            .chain(self.no_record_days_since_start.keys())
-            .any(|&days| days < 0 || days > max_days)
+            .max_completed_only_dated_days_after
+            .is_some_and(|days| days > max_days)
+            || self
+                .max_completed_also_undated_days_after
+                .is_some_and(|days| days > max_days)
+            || self
+                .max_incomplete_days_since_start
+                .is_some_and(|days| days > max_days)
+            || self
+                .max_no_record_not_due_days
+                .is_some_and(|days| days > max_days)
+            || self
+                .max_no_record_past_due_days
+                .is_some_and(|days| days > max_days)
         {
             return None;
+        }
+
+        let due_days = settings.days(TRAINING_DUE_DAYS.key);
+        match due_days {
+            None => {
+                if self.no_record_past_due_count > 0 {
+                    return None;
+                }
+            }
+            Some(due) => {
+                let due_u32 = u32::from(due);
+                if self
+                    .max_no_record_not_due_days
+                    .is_some_and(|days| days > due_u32)
+                    || self
+                        .min_no_record_past_due_days
+                        .is_some_and(|days| days <= due_u32)
+                {
+                    return None;
+                }
+            }
         }
 
         let non_exempt = self.in_scope.checked_sub(self.exempt)?;
@@ -1874,39 +2240,51 @@ impl TrainingOnHireJudgedInputs {
             };
         }
 
-        let due_days = settings.days(TRAINING_DUE_DAYS.key);
         let exempt_set = settings.names(EXEMPT_ROLES_OR_COUNTRIES.key);
         let max_unmatched = settings.count(MAX_UNMATCHED_RECORDS.key);
 
-        let needs_due_days = due_days.is_none()
-            && (self.completed_days_after_start.keys().any(|&d| d > 0)
-                || !self.incomplete_days_since_start.is_empty()
-                || !self.no_record_days_since_start.is_empty());
-
-        let unmatched_joiners = match due_days {
-            Some(due) => self.unmatched_past_due(due)?,
-            None => 0,
-        };
+        let unmatched_joiners = self.no_record_past_due_count;
         if max_unmatched.is_some_and(|limit| unmatched_joiners > limit) {
             return Some((Outcome::InsufficientEvidence, Vec::new()));
         }
         let unmatched_blocks = unmatched_joiners > 0 && max_unmatched.is_none();
+        let no_record_could_exceed_unmatched = due_days.is_none()
+            && self.no_record_not_due_count > 0
+            && max_unmatched.is_none_or(|limit| self.no_record_not_due_count > limit);
 
-        let has_late_completion = due_days.is_some_and(|due| {
-            self.completed_days_after_start
-                .keys()
-                .any(|&days_after| days_after > u32::from(due))
-        });
-        let has_overdue_incomplete = due_days.is_some_and(|due| {
-            self.incomplete_days_since_start
-                .keys()
-                .any(|&days_since| days_since > i64::from(due))
-        });
+        let needs_due_days = due_days.is_none()
+            && (self
+                .max_completed_only_dated_days_after
+                .is_some_and(|days| days > 0)
+                || self
+                    .max_completed_also_undated_days_after
+                    .is_some_and(|days| days > 0)
+                || self.incomplete_count > 0
+                || self.no_record_not_due_count > 0);
         let has_failure = self.explicit_past_due > 0
-            || has_late_completion
-            || has_overdue_incomplete
+            || due_days.is_some_and(|due| {
+                self.max_completed_only_dated_days_after
+                    .is_some_and(|days| days > u32::from(due))
+                    || self
+                        .max_incomplete_days_since_start
+                        .is_some_and(|days| days > u32::from(due))
+            })
             || (unmatched_joiners > 0
                 && max_unmatched.is_some_and(|limit| unmatched_joiners <= limit));
+        let has_undecided = self.undecided_joiners > 0
+            || self.conflicts > 0
+            || due_days.is_some_and(|due| {
+                self.max_completed_also_undated_days_after
+                    .is_some_and(|days| days > u32::from(due))
+            });
+
+        if exempt_set.is_some()
+            && !unmatched_blocks
+            && !no_record_could_exceed_unmatched
+            && has_failure
+        {
+            return Some((Outcome::Failed, Vec::new()));
+        }
 
         let mut blocking = Vec::new();
         if needs_due_days {
@@ -1921,9 +2299,7 @@ impl TrainingOnHireJudgedInputs {
 
         if !blocking.is_empty() {
             Some((Outcome::InsufficientEvidence, blocking))
-        } else if has_failure {
-            Some((Outcome::Failed, Vec::new()))
-        } else if self.undecided_joiners > 0 || self.conflicts > 0 {
+        } else if has_undecided {
             Some((Outcome::InsufficientEvidence, Vec::new()))
         } else {
             Some((Outcome::Passed, Vec::new()))
@@ -1936,10 +2312,13 @@ fn judge_training_on_hire(judged: &Judged<'_>) -> Option<Outcome> {
         return None;
     }
     let inputs: TrainingOnHireJudgedInputs = serde_json::from_value(judged.judged.clone()).ok()?;
-    if !inputs.evaluated && judged.coverage_state() == Some(CoverageState::Complete) {
+    let (outcome, blocking) = inputs.decide(&judged.settings)?;
+    if (!inputs.evaluated || !blocking.is_empty())
+        && judged.coverage_state() == Some(CoverageState::Complete)
+    {
         return None;
     }
-    inputs.decide(&judged.settings).map(|(outcome, _)| outcome)
+    Some(outcome)
 }
 
 #[derive(Clone, Debug)]
@@ -2208,7 +2587,11 @@ pub fn evaluate_training_on_hire(
         .iter()
         .filter(|person| match person.start_date {
             Some(start) => cutoff <= start && start <= today,
-            None => person.status == Status::Other,
+            None => match person.status {
+                Status::Active | Status::Other => true,
+                Status::Leaver => person.end_date.is_none_or(|end| end >= cutoff),
+                Status::NotStarted => false,
+            },
         })
         .collect();
     joiners.sort_by(|a, b| (a.start_date, &a.id).cmp(&(b.start_date, &b.id)));
@@ -2221,6 +2604,7 @@ pub fn evaluate_training_on_hire(
     let mut passed_count = 0u32;
     let mut not_due_count = 0u32;
     let mut failed_count = 0u32;
+    let mut summary_undecided_count = 0u32;
     let mut detail_items: Vec<(ScreeningPriority, Observation)> = Vec::new();
 
     for (idx, person) in joiners.iter().enumerate() {
@@ -2229,6 +2613,7 @@ pub fn evaluate_training_on_hire(
 
         if person.status == Status::Other {
             let _ = checked_inc(&mut judged.undecided_joiners);
+            summary_undecided_count = summary_undecided_count.saturating_add(1);
             detail_items.push((
                 ScreeningPriority::Undecided,
                 Observation {
@@ -2245,20 +2630,16 @@ pub fn evaluate_training_on_hire(
             continue;
         }
 
-        let start = person
-            .start_date
-            .expect("non-Other joiners have start_date");
-        if let Some(tokens) = exempt_tokens.as_deref()
-            && person_is_exempt(person, tokens)
-        {
-            let _ = checked_inc(&mut judged.exempt);
+        let Some(start) = person.start_date else {
+            let _ = checked_inc(&mut judged.undecided_joiners);
+            summary_undecided_count = summary_undecided_count.saturating_add(1);
             detail_items.push((
-                ScreeningPriority::Exempt,
+                ScreeningPriority::Undecided,
                 Observation {
                     key: format!("joiner-{idx}"),
-                    label: "Joiner exempt".to_owned(),
+                    label: "Joiner missing start date".to_owned(),
                     detail: format!(
-                        "Person {} from {} (start {start}) is exempt under exempt_roles_or_countries.",
+                        "Person {} from {} has no HR start date, so joiner eligibility within the {lookback_days}-day lookback window cannot be verified.",
                         person.id, person_source
                     ),
                     source: SOURCE_LABEL.to_owned(),
@@ -2266,10 +2647,48 @@ pub fn evaluate_training_on_hire(
                 },
             ));
             continue;
+        };
+
+        if let Some(tokens) = exempt_tokens.as_deref() {
+            if let Some(conflict) = person_exemption_field_conflict(person, tokens) {
+                let _ = checked_inc(&mut judged.undecided_joiners);
+                summary_undecided_count = summary_undecided_count.saturating_add(1);
+                detail_items.push((
+                    ScreeningPriority::Undecided,
+                    field_conflict_observation(
+                        format!("joiner-{idx}"),
+                        "Joiner",
+                        person,
+                        &person_source,
+                        start,
+                        &conflict,
+                        finished_at,
+                    ),
+                ));
+                continue;
+            }
+            if person_is_exempt(person, tokens) {
+                let _ = checked_inc(&mut judged.exempt);
+                detail_items.push((
+                    ScreeningPriority::Exempt,
+                    Observation {
+                        key: format!("joiner-{idx}"),
+                        label: "Joiner exempt".to_owned(),
+                        detail: format!(
+                            "Person {} from {} (start {start}) is exempt under exempt_roles_or_countries.",
+                            person.id, person_source
+                        ),
+                        source: SOURCE_LABEL.to_owned(),
+                        observed_at: finished_at,
+                    },
+                ));
+                continue;
+            }
         }
 
         let Some(email) = normalized_lower(person.work_email.as_deref()) else {
             let _ = checked_inc(&mut judged.undecided_joiners);
+            summary_undecided_count = summary_undecided_count.saturating_add(1);
             detail_items.push((
                 ScreeningPriority::Undecided,
                 Observation {
@@ -2288,6 +2707,7 @@ pub fn evaluate_training_on_hire(
 
         if hr_email_counts.get(&email).copied().unwrap_or(0) > 1 {
             let _ = checked_inc(&mut judged.undecided_joiners);
+            summary_undecided_count = summary_undecided_count.saturating_add(1);
             detail_items.push((
                 ScreeningPriority::Undecided,
                 Observation {
@@ -2315,58 +2735,8 @@ pub fn evaluate_training_on_hire(
             })
             .collect();
 
-        let days_since_start = today.signed_duration_since(start).num_days();
-
-        if qualifying.is_empty() {
-            let entry = judged
-                .no_record_days_since_start
-                .entry(days_since_start)
-                .or_default();
-            let _ = checked_inc(entry);
-            let (priority, label, detail) = match due_days {
-                None => (
-                    ScreeningPriority::Undecided,
-                    "Joiner waiting on training due days",
-                    format!(
-                        "Person {} from {} (start {start}, {email}) has no qualifying training record; onboarding training due days is not set.",
-                        person.id, person_source
-                    ),
-                ),
-                Some(due) if days_since_start <= i64::from(due) => {
-                    not_due_count = not_due_count.saturating_add(1);
-                    (
-                        ScreeningPriority::Passed,
-                        "Joiner training not due yet",
-                        format!(
-                            "Person {} from {} (start {start}, {email}) has no completion yet ({days_since_start} days since start, within {due}-day due window).",
-                            person.id, person_source
-                        ),
-                    )
-                }
-                Some(due) => {
-                    failed_count = failed_count.saturating_add(1);
-                    (
-                        ScreeningPriority::Failed,
-                        "Joiner never enrolled in training",
-                        format!(
-                            "Person {} from {} (start {start}, {email}) has no qualifying training record {days_since_start} days after start (due within {due} days).",
-                            person.id, person_source
-                        ),
-                    )
-                }
-            };
-            detail_items.push((
-                priority,
-                Observation {
-                    key: format!("joiner-{idx}"),
-                    label: label.to_owned(),
-                    detail,
-                    source: SOURCE_LABEL.to_owned(),
-                    observed_at: finished_at,
-                },
-            ));
-            continue;
-        }
+        let days_since_start =
+            u32::try_from(today.signed_duration_since(start).num_days()).unwrap_or(0);
 
         if qualifying
             .iter()
@@ -2395,6 +2765,7 @@ pub fn evaluate_training_on_hire(
             .any(|row| row.status == TrainingStatus::Unknown)
         {
             let _ = checked_inc(&mut judged.undecided_joiners);
+            summary_undecided_count = summary_undecided_count.saturating_add(1);
             detail_items.push((
                 ScreeningPriority::Undecided,
                 Observation {
@@ -2411,137 +2782,55 @@ pub fn evaluate_training_on_hire(
             continue;
         }
 
-        let completed_rows: Vec<&NormalizedTrainingRow> = qualifying
-            .iter()
-            .copied()
-            .filter(|row| row.status == TrainingStatus::Completed)
-            .collect();
-
-        if !completed_rows.is_empty() {
-            let earliest_dated = completed_rows
-                .iter()
-                .filter_map(|row| row.completed_on)
-                .min();
-            let has_undated = completed_rows.iter().any(|row| row.completed_on.is_none());
-            let Some(completed_on) = earliest_dated else {
-                let _ = checked_inc(&mut judged.undecided_joiners);
-                detail_items.push((
-                    ScreeningPriority::Undecided,
-                    Observation {
-                        key: format!("joiner-{idx}"),
-                        label: "Joiner completion date missing".to_owned(),
-                        detail: format!(
-                            "Person {} from {} (start {start}, {email}) has a completed training record with no completion date.",
-                            person.id, person_source
-                        ),
-                        source: SOURCE_LABEL.to_owned(),
-                        observed_at: finished_at,
-                    },
-                ));
-                continue;
-            };
-            let diff = completed_on.signed_duration_since(start).num_days();
-            let days_after = if diff <= 0 {
-                0
-            } else {
-                u32::try_from(diff).unwrap_or(u32::MAX)
-            };
-            if has_undated
-                && days_after > 0
-                && due_days.is_some_and(|due| days_after > u32::from(due))
-            {
-                let _ = checked_inc(&mut judged.undecided_joiners);
-                detail_items.push((
-                    ScreeningPriority::Undecided,
-                    Observation {
-                        key: format!("joiner-{idx}"),
-                        label: "Joiner has undated completion".to_owned(),
-                        detail: format!(
-                            "Person {} from {} (start {start}, {email}) has a late dated completion on {completed_on} alongside an undated completion.",
-                            person.id, person_source
-                        ),
-                        source: SOURCE_LABEL.to_owned(),
-                        observed_at: finished_at,
-                    },
-                ));
-                continue;
-            }
-            let entry = judged
-                .completed_days_after_start
-                .entry(days_after)
-                .or_default();
-            let _ = checked_inc(entry);
-            let (priority, label, detail) = if days_after == 0 {
-                passed_count = passed_count.saturating_add(1);
-                (
-                    ScreeningPriority::Passed,
-                    "Joiner training completed on time",
-                    format!(
-                        "Person {} from {} (start {start}, {email}) completed training on {completed_on}.",
-                        person.id, person_source
-                    ),
-                )
-            } else {
-                match due_days {
-                    None => (
-                        ScreeningPriority::Undecided,
-                        "Joiner waiting on training due days",
-                        format!(
-                            "Person {} from {} (start {start}, {email}) completed training on {completed_on} ({days_after} days after start); onboarding training due days is not set.",
-                            person.id, person_source
-                        ),
-                    ),
-                    Some(due) if days_after <= u32::from(due) => {
-                        passed_count = passed_count.saturating_add(1);
-                        (
-                            ScreeningPriority::Passed,
-                            "Joiner training completed on time",
-                            format!(
-                                "Person {} from {} (start {start}, {email}) completed training on {completed_on} ({days_after} days after start, within {due}-day window).",
-                                person.id, person_source
-                            ),
-                        )
-                    }
-                    Some(due) => {
-                        failed_count = failed_count.saturating_add(1);
-                        (
-                            ScreeningPriority::Failed,
-                            "Joiner training completed late",
-                            format!(
-                                "Person {} from {} (start {start}, {email}) completed training on {completed_on} ({days_after} days after start, exceeding {due}-day window).",
-                                person.id, person_source
-                            ),
-                        )
-                    }
-                }
-            };
+        if qualifying.iter().any(|row| {
+            row.status == TrainingStatus::Completed && row.completed_on.is_some_and(|d| d > today)
+        }) {
+            let _ = checked_inc(&mut judged.undecided_joiners);
+            summary_undecided_count = summary_undecided_count.saturating_add(1);
             detail_items.push((
-                priority,
+                ScreeningPriority::Undecided,
                 Observation {
                     key: format!("joiner-{idx}"),
-                    label: label.to_owned(),
-                    detail,
+                    label: "Joiner training has future completion date".to_owned(),
+                    detail: format!(
+                        "Person {} from {} (start {start}, {email}) has a training completion date after the run date ({today}) and cannot be judged.",
+                        person.id, person_source
+                    ),
                     source: SOURCE_LABEL.to_owned(),
                     observed_at: finished_at,
                 },
             ));
-        } else {
-            // Only active Incomplete records remain.
-            let entry = judged
-                .incomplete_days_since_start
-                .entry(days_since_start)
-                .or_default();
-            let _ = checked_inc(entry);
+            continue;
+        }
+
+        let has_incomplete = qualifying
+            .iter()
+            .any(|row| row.status == TrainingStatus::Incomplete);
+        let completed_rows: Vec<&NormalizedTrainingRow> = qualifying
+            .iter()
+            .copied()
+            .filter(|row| {
+                row.status == TrainingStatus::Completed
+                    && row.completed_on.is_none_or(|d| d >= start)
+            })
+            .collect();
+
+        if has_incomplete {
+            let _ = checked_inc(&mut judged.incomplete_count);
+            update_max(&mut judged.max_incomplete_days_since_start, days_since_start);
             let (priority, label, detail) = match due_days {
-                None => (
-                    ScreeningPriority::Undecided,
-                    "Joiner waiting on training due days",
-                    format!(
-                        "Person {} from {} (start {start}, {email}) has an incomplete training enrolment ({days_since_start} days since start); onboarding training due days is not set.",
-                        person.id, person_source
-                    ),
-                ),
-                Some(due) if days_since_start <= i64::from(due) => {
+                None => {
+                    summary_undecided_count = summary_undecided_count.saturating_add(1);
+                    (
+                        ScreeningPriority::Undecided,
+                        "Joiner waiting on training due days",
+                        format!(
+                            "Person {} from {} (start {start}, {email}) has an incomplete training enrolment ({days_since_start} days since start); onboarding training due days is not set.",
+                            person.id, person_source
+                        ),
+                    )
+                }
+                Some(due) if days_since_start <= u32::from(due) => {
                     not_due_count = not_due_count.saturating_add(1);
                     (
                         ScreeningPriority::Passed,
@@ -2562,6 +2851,160 @@ pub fn evaluate_training_on_hire(
                             person.id, person_source
                         ),
                     )
+                }
+            };
+            detail_items.push((
+                priority,
+                Observation {
+                    key: format!("joiner-{idx}"),
+                    label: label.to_owned(),
+                    detail,
+                    source: SOURCE_LABEL.to_owned(),
+                    observed_at: finished_at,
+                },
+            ));
+        } else if completed_rows.is_empty() {
+            let (priority, label, detail) = match due_days {
+                None => {
+                    let _ = checked_inc(&mut judged.no_record_not_due_count);
+                    update_max(&mut judged.max_no_record_not_due_days, days_since_start);
+                    summary_undecided_count = summary_undecided_count.saturating_add(1);
+                    (
+                        ScreeningPriority::Undecided,
+                        "Joiner waiting on training due days",
+                        format!(
+                            "Person {} from {} (start {start}, {email}) has no qualifying training record; onboarding training due days is not set.",
+                            person.id, person_source
+                        ),
+                    )
+                }
+                Some(due) if days_since_start <= u32::from(due) => {
+                    let _ = checked_inc(&mut judged.no_record_not_due_count);
+                    update_max(&mut judged.max_no_record_not_due_days, days_since_start);
+                    not_due_count = not_due_count.saturating_add(1);
+                    (
+                        ScreeningPriority::Passed,
+                        "Joiner training not due yet",
+                        format!(
+                            "Person {} from {} (start {start}, {email}) has no completion yet ({days_since_start} days since start, within {due}-day due window).",
+                            person.id, person_source
+                        ),
+                    )
+                }
+                Some(due) => {
+                    let _ = checked_inc(&mut judged.no_record_past_due_count);
+                    update_min(&mut judged.min_no_record_past_due_days, days_since_start);
+                    update_max(&mut judged.max_no_record_past_due_days, days_since_start);
+                    failed_count = failed_count.saturating_add(1);
+                    (
+                        ScreeningPriority::Failed,
+                        "Joiner never enrolled in training",
+                        format!(
+                            "Person {} from {} (start {start}, {email}) has no qualifying training record {days_since_start} days after start (due within {due} days).",
+                            person.id, person_source
+                        ),
+                    )
+                }
+            };
+            detail_items.push((
+                priority,
+                Observation {
+                    key: format!("joiner-{idx}"),
+                    label: label.to_owned(),
+                    detail,
+                    source: SOURCE_LABEL.to_owned(),
+                    observed_at: finished_at,
+                },
+            ));
+        } else {
+            let earliest_dated = completed_rows
+                .iter()
+                .filter_map(|row| row.completed_on)
+                .min();
+            let has_undated = completed_rows.iter().any(|row| row.completed_on.is_none());
+            let Some(completed_on) = earliest_dated else {
+                let _ = checked_inc(&mut judged.undecided_joiners);
+                summary_undecided_count = summary_undecided_count.saturating_add(1);
+                detail_items.push((
+                    ScreeningPriority::Undecided,
+                    Observation {
+                        key: format!("joiner-{idx}"),
+                        label: "Joiner completion date missing".to_owned(),
+                        detail: format!(
+                            "Person {} from {} (start {start}, {email}) has a completed training record with no completion date.",
+                            person.id, person_source
+                        ),
+                        source: SOURCE_LABEL.to_owned(),
+                        observed_at: finished_at,
+                    },
+                ));
+                continue;
+            };
+            let days_after =
+                u32::try_from(completed_on.signed_duration_since(start).num_days()).unwrap_or(0);
+            if has_undated {
+                let _ = checked_inc(&mut judged.completed_also_undated_count);
+                update_max(&mut judged.max_completed_also_undated_days_after, days_after);
+            } else {
+                let _ = checked_inc(&mut judged.completed_only_dated_count);
+                update_max(&mut judged.max_completed_only_dated_days_after, days_after);
+            }
+            let (priority, label, detail) = if days_after == 0 {
+                passed_count = passed_count.saturating_add(1);
+                (
+                    ScreeningPriority::Passed,
+                    "Joiner training completed on time",
+                    format!(
+                        "Person {} from {} (start {start}, {email}) completed training on {completed_on}.",
+                        person.id, person_source
+                    ),
+                )
+            } else {
+                match due_days {
+                    None => {
+                        summary_undecided_count = summary_undecided_count.saturating_add(1);
+                        (
+                            ScreeningPriority::Undecided,
+                            "Joiner waiting on training due days",
+                            format!(
+                                "Person {} from {} (start {start}, {email}) completed training on {completed_on} ({days_after} days after start); onboarding training due days is not set.",
+                                person.id, person_source
+                            ),
+                        )
+                    }
+                    Some(due) if days_after <= u32::from(due) => {
+                        passed_count = passed_count.saturating_add(1);
+                        (
+                            ScreeningPriority::Passed,
+                            "Joiner training completed on time",
+                            format!(
+                                "Person {} from {} (start {start}, {email}) completed training on {completed_on} ({days_after} days after start, within {due}-day window).",
+                                person.id, person_source
+                            ),
+                        )
+                    }
+                    Some(_) if has_undated => {
+                        summary_undecided_count = summary_undecided_count.saturating_add(1);
+                        (
+                            ScreeningPriority::Undecided,
+                            "Joiner has undated completion",
+                            format!(
+                                "Person {} from {} (start {start}, {email}) has a late dated completion on {completed_on} alongside an undated completion.",
+                                person.id, person_source
+                            ),
+                        )
+                    }
+                    Some(due) => {
+                        failed_count = failed_count.saturating_add(1);
+                        (
+                            ScreeningPriority::Failed,
+                            "Joiner training completed late",
+                            format!(
+                                "Person {} from {} (start {start}, {email}) completed training on {completed_on} ({days_after} days after start, exceeding {due}-day window).",
+                                person.id, person_source
+                            ),
+                        )
+                    }
                 }
             };
             detail_items.push((
@@ -2613,16 +3056,14 @@ pub fn evaluate_training_on_hire(
     } else {
         Coverage::complete().and(true, CoverageReason::SettingNotSet)
     };
-    let unmatched_past_due = due_days
-        .and_then(|due| judged.unmatched_past_due(due))
-        .unwrap_or(0);
+    let unmatched_past_due = judged.no_record_past_due_count;
 
     let mut base_facts = vec![Observation {
         key: "summary".to_owned(),
         label: "Onboarding training summary".to_owned(),
         detail: format!(
-            "Checked {} joiner(s) from {hr_source_label} against {training_source_label} (lookback {lookback_days} days): {passed_count} completed on time, {not_due_count} not due yet, {failed_count} failed ({unmatched_past_due} past-due never enrolled), {} undecided, {} exempt, {} HR conflict(s), {unmatched_import_count} unmatched training record(s).",
-            judged.in_scope, judged.undecided_joiners, judged.exempt, judged.conflicts,
+            "Checked {} joiner(s) from {hr_source_label} against {training_source_label} (lookback {lookback_days} days): {passed_count} completed on time, {not_due_count} not due yet, {failed_count} failed ({unmatched_past_due} past-due never enrolled), {summary_undecided_count} undecided, {} exempt, {} HR conflict(s), {unmatched_import_count} unmatched training record(s).",
+            judged.in_scope, judged.exempt, judged.conflicts,
         ),
         source: SOURCE_LABEL.to_owned(),
         observed_at: finished_at,
@@ -2689,14 +3130,20 @@ pub fn evaluate_training_on_hire(
 // Rule 3: people-joins-training-completed-annually
 // ---------------------------------------------------------------------------
 
-/// Compact zero-PII judged inputs recorded on `people-joins-training-completed-annually@1`.
+/// Compact zero-PII O(1) judged inputs recorded on `people-joins-training-completed-annually@1`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TrainingAnnualJudgedInputs {
     pub evaluated: bool,
     pub in_scope: u32,
     pub exempt: u32,
-    pub completed_age_days: BTreeMap<u32, u32>,
+    pub completed_only_dated_count: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_completed_only_dated_age_days: Option<u32>,
+    /// Dated + undated completions preserved for replay under mutated `recurrence_days`.
+    pub completed_also_undated_count: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_completed_also_undated_age_days: Option<u32>,
     pub incomplete_or_past_due: u32,
     pub unmatched_people: u32,
     pub undecided_people: u32,
@@ -2712,18 +3159,25 @@ impl TrainingAnnualJudgedInputs {
         if !self.evaluated {
             return self.in_scope == 0
                 && self.exempt == 0
-                && self.completed_age_days.is_empty()
+                && self.completed_only_dated_count == 0
+                && self.max_completed_only_dated_age_days.is_none()
+                && self.completed_also_undated_count == 0
+                && self.max_completed_also_undated_age_days.is_none()
                 && self.incomplete_or_past_due == 0
                 && self.unmatched_people == 0
                 && self.undecided_people == 0
                 && self.conflicts == 0;
         }
-        let Some(completed) = checked_map_sum(&self.completed_age_days) else {
+        if (self.completed_only_dated_count > 0) != self.max_completed_only_dated_age_days.is_some()
+            || (self.completed_also_undated_count > 0)
+                != self.max_completed_also_undated_age_days.is_some()
+        {
             return false;
-        };
+        }
         let total = self
             .exempt
-            .checked_add(completed)
+            .checked_add(self.completed_only_dated_count)
+            .and_then(|v| v.checked_add(self.completed_also_undated_count))
             .and_then(|v| v.checked_add(self.incomplete_or_past_due))
             .and_then(|v| v.checked_add(self.unmatched_people))
             .and_then(|v| v.checked_add(self.undecided_people));
@@ -2735,7 +3189,7 @@ impl TrainingAnnualJudgedInputs {
             return None;
         }
         if !self.evaluated {
-            return Some((Outcome::NotApplicable, Vec::new()));
+            return Some((Outcome::InsufficientEvidence, Vec::new()));
         }
         let recurrence = settings.days(RECURRENCE_DAYS.key).filter(|&d| d >= 1)?;
         let _selected_content = settings.names(SELECTED_TRAINING_CONTENT.key)?;
@@ -2760,13 +3214,21 @@ impl TrainingAnnualJudgedInputs {
         let unmatched_blocks = self.unmatched_people > 0 && max_unmatched.is_none();
 
         let has_expired = self
-            .completed_age_days
-            .keys()
-            .any(|&age| age > u32::from(recurrence));
+            .max_completed_only_dated_age_days
+            .is_some_and(|age| age > u32::from(recurrence));
+        let also_undated_expired = self
+            .max_completed_also_undated_age_days
+            .is_some_and(|age| age > u32::from(recurrence));
         let has_failure = has_expired
             || self.incomplete_or_past_due > 0
             || (self.unmatched_people > 0
                 && max_unmatched.is_some_and(|limit| self.unmatched_people <= limit));
+        let has_undecided =
+            self.undecided_people > 0 || self.conflicts > 0 || also_undated_expired;
+
+        if exempt_set.is_some() && !unmatched_blocks && has_failure {
+            return Some((Outcome::Failed, Vec::new()));
+        }
 
         let mut blocking = Vec::new();
         if exempt_set.is_none() && has_failure {
@@ -2778,9 +3240,7 @@ impl TrainingAnnualJudgedInputs {
 
         if !blocking.is_empty() {
             Some((Outcome::InsufficientEvidence, blocking))
-        } else if has_failure {
-            Some((Outcome::Failed, Vec::new()))
-        } else if self.undecided_people > 0 || self.conflicts > 0 {
+        } else if has_undecided {
             Some((Outcome::InsufficientEvidence, Vec::new()))
         } else {
             Some((Outcome::Passed, Vec::new()))
@@ -2793,10 +3253,13 @@ fn judge_training_annual(judged: &Judged<'_>) -> Option<Outcome> {
         return None;
     }
     let inputs: TrainingAnnualJudgedInputs = serde_json::from_value(judged.judged.clone()).ok()?;
-    if !inputs.evaluated && judged.coverage_state() == Some(CoverageState::Complete) {
+    let (outcome, blocking) = inputs.decide(&judged.settings)?;
+    if (!inputs.evaluated || !blocking.is_empty())
+        && judged.coverage_state() == Some(CoverageState::Complete)
+    {
         return None;
     }
-    inputs.decide(&judged.settings).map(|(outcome, _)| outcome)
+    Some(outcome)
 }
 
 /// Evaluates `people-joins-training-completed-annually@1`.
@@ -3004,13 +3467,11 @@ pub fn evaluate_training_annual(
     let max_unmatched = settings.count(MAX_UNMATCHED_RECORDS.key);
 
     let mut hr_all_emails: BTreeSet<String> = BTreeSet::new();
-    let mut active_email_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut hr_email_counts: BTreeMap<String, usize> = BTreeMap::new();
     for person in &recorded.roster.people {
         if let Some(email) = normalized_lower(person.work_email.as_deref()) {
             hr_all_emails.insert(email.clone());
-            if person.status == Status::Active {
-                *active_email_counts.entry(email).or_default() += 1;
-            }
+            *hr_email_counts.entry(email).or_default() += 1;
         }
     }
     for conflict in &recorded.roster.conflicts {
@@ -3035,6 +3496,7 @@ pub fn evaluate_training_annual(
     let mut under_tenure_count = 0u32;
     let mut passed_count = 0u32;
     let mut failed_count = 0u32;
+    let mut summary_undecided_count = 0u32;
     let mut detail_items: Vec<(ScreeningPriority, Observation)> = Vec::new();
 
     let mut candidates: Vec<&Person> = recorded
@@ -3051,6 +3513,7 @@ pub fn evaluate_training_annual(
         if person.status == Status::Other {
             let _ = checked_inc(&mut judged.in_scope);
             let _ = checked_inc(&mut judged.undecided_people);
+            summary_undecided_count = summary_undecided_count.saturating_add(1);
             detail_items.push((
                 ScreeningPriority::Undecided,
                 Observation {
@@ -3070,6 +3533,7 @@ pub fn evaluate_training_annual(
         let Some(start) = person.start_date else {
             let _ = checked_inc(&mut judged.in_scope);
             let _ = checked_inc(&mut judged.undecided_people);
+            summary_undecided_count = summary_undecided_count.saturating_add(1);
             detail_items.push((
                 ScreeningPriority::Undecided,
                 Observation {
@@ -3093,28 +3557,46 @@ pub fn evaluate_training_annual(
         }
 
         let _ = checked_inc(&mut judged.in_scope);
-        if let Some(tokens) = exempt_tokens.as_deref()
-            && person_is_exempt(person, tokens)
-        {
-            let _ = checked_inc(&mut judged.exempt);
-            detail_items.push((
-                ScreeningPriority::Exempt,
-                Observation {
-                    key: format!("person-{idx}"),
-                    label: "Person exempt".to_owned(),
-                    detail: format!(
-                        "Active person {} from {} (start {start}) is exempt under exempt_roles_or_countries.",
-                        person.id, person_source
+        if let Some(tokens) = exempt_tokens.as_deref() {
+            if let Some(conflict) = person_exemption_field_conflict(person, tokens) {
+                let _ = checked_inc(&mut judged.undecided_people);
+                summary_undecided_count = summary_undecided_count.saturating_add(1);
+                detail_items.push((
+                    ScreeningPriority::Undecided,
+                    field_conflict_observation(
+                        format!("person-{idx}"),
+                        "Active person",
+                        person,
+                        &person_source,
+                        start,
+                        &conflict,
+                        finished_at,
                     ),
-                    source: SOURCE_LABEL.to_owned(),
-                    observed_at: finished_at,
-                },
-            ));
-            continue;
+                ));
+                continue;
+            }
+            if person_is_exempt(person, tokens) {
+                let _ = checked_inc(&mut judged.exempt);
+                detail_items.push((
+                    ScreeningPriority::Exempt,
+                    Observation {
+                        key: format!("person-{idx}"),
+                        label: "Person exempt".to_owned(),
+                        detail: format!(
+                            "Active person {} from {} (start {start}) is exempt under exempt_roles_or_countries.",
+                            person.id, person_source
+                        ),
+                        source: SOURCE_LABEL.to_owned(),
+                        observed_at: finished_at,
+                    },
+                ));
+                continue;
+            }
         }
 
         let Some(email) = normalized_lower(person.work_email.as_deref()) else {
             let _ = checked_inc(&mut judged.undecided_people);
+            summary_undecided_count = summary_undecided_count.saturating_add(1);
             detail_items.push((
                 ScreeningPriority::Undecided,
                 Observation {
@@ -3131,15 +3613,16 @@ pub fn evaluate_training_annual(
             continue;
         };
 
-        if active_email_counts.get(&email).copied().unwrap_or(0) > 1 {
+        if hr_email_counts.get(&email).copied().unwrap_or(0) > 1 {
             let _ = checked_inc(&mut judged.undecided_people);
+            summary_undecided_count = summary_undecided_count.saturating_add(1);
             detail_items.push((
                 ScreeningPriority::Undecided,
                 Observation {
                     key: format!("person-{idx}"),
                     label: "Active person email ambiguous".to_owned(),
                     detail: format!(
-                        "Active person {} from {} (start {start}, {email}) shares a work email with another active HR record.",
+                        "Active person {} from {} (start {start}, {email}) shares a work email with another HR record.",
                         person.id, person_source
                     ),
                     source: SOURCE_LABEL.to_owned(),
@@ -3206,6 +3689,7 @@ pub fn evaluate_training_annual(
             .any(|row| row.status == TrainingStatus::Unknown)
         {
             let _ = checked_inc(&mut judged.undecided_people);
+            summary_undecided_count = summary_undecided_count.saturating_add(1);
             detail_items.push((
                 ScreeningPriority::Undecided,
                 Observation {
@@ -3213,6 +3697,27 @@ pub fn evaluate_training_annual(
                     label: "Active person training status unknown".to_owned(),
                     detail: format!(
                         "Active person {} from {} (start {start}, {email}) has a training record with an unrecognized status.",
+                        person.id, person_source
+                    ),
+                    source: SOURCE_LABEL.to_owned(),
+                    observed_at: finished_at,
+                },
+            ));
+            continue;
+        }
+
+        if qualifying.iter().any(|row| {
+            row.status == TrainingStatus::Completed && row.completed_on.is_some_and(|d| d > today)
+        }) {
+            let _ = checked_inc(&mut judged.undecided_people);
+            summary_undecided_count = summary_undecided_count.saturating_add(1);
+            detail_items.push((
+                ScreeningPriority::Undecided,
+                Observation {
+                    key: format!("person-{idx}"),
+                    label: "Active person training has future completion date".to_owned(),
+                    detail: format!(
+                        "Active person {} from {} (start {start}, {email}) has a training completion date after the run date ({today}) and cannot be judged.",
                         person.id, person_source
                     ),
                     source: SOURCE_LABEL.to_owned(),
@@ -3236,6 +3741,7 @@ pub fn evaluate_training_annual(
             let has_undated = completed_rows.iter().any(|row| row.completed_on.is_none());
             let Some(completed_on) = latest_dated else {
                 let _ = checked_inc(&mut judged.undecided_people);
+                summary_undecided_count = summary_undecided_count.saturating_add(1);
                 detail_items.push((
                     ScreeningPriority::Undecided,
                     Observation {
@@ -3251,31 +3757,15 @@ pub fn evaluate_training_annual(
                 ));
                 continue;
             };
-            let diff = today.signed_duration_since(completed_on).num_days();
-            let age_days = if diff <= 0 {
-                0
+            let age_days =
+                u32::try_from(today.signed_duration_since(completed_on).num_days()).unwrap_or(0);
+            if has_undated {
+                let _ = checked_inc(&mut judged.completed_also_undated_count);
+                update_max(&mut judged.max_completed_also_undated_age_days, age_days);
             } else {
-                u32::try_from(diff).unwrap_or(u32::MAX)
-            };
-            if age_days > u32::from(recurrence_days) && has_undated {
-                let _ = checked_inc(&mut judged.undecided_people);
-                detail_items.push((
-                    ScreeningPriority::Undecided,
-                    Observation {
-                        key: format!("person-{idx}"),
-                        label: "Active person has undated completion".to_owned(),
-                        detail: format!(
-                            "Active person {} from {} (start {start}, {email}) has a dated completion on {completed_on} older than {recurrence_days} days alongside an undated completion.",
-                            person.id, person_source
-                        ),
-                        source: SOURCE_LABEL.to_owned(),
-                        observed_at: finished_at,
-                    },
-                ));
-                continue;
+                let _ = checked_inc(&mut judged.completed_only_dated_count);
+                update_max(&mut judged.max_completed_only_dated_age_days, age_days);
             }
-            let entry = judged.completed_age_days.entry(age_days).or_default();
-            let _ = checked_inc(entry);
             let (priority, label, detail) = if age_days <= u32::from(recurrence_days) {
                 passed_count = passed_count.saturating_add(1);
                 (
@@ -3283,6 +3773,16 @@ pub fn evaluate_training_annual(
                     "Active person training current",
                     format!(
                         "Active person {} from {} (start {start}, {email}) completed training on {completed_on} ({age_days} days ago, within {recurrence_days}-day recurrence).",
+                        person.id, person_source
+                    ),
+                )
+            } else if has_undated {
+                summary_undecided_count = summary_undecided_count.saturating_add(1);
+                (
+                    ScreeningPriority::Undecided,
+                    "Active person has undated completion",
+                    format!(
+                        "Active person {} from {} (start {start}, {email}) has a dated completion on {completed_on} older than {recurrence_days} days alongside an undated completion.",
                         person.id, person_source
                     ),
                 )
@@ -3368,12 +3868,8 @@ pub fn evaluate_training_annual(
         key: "summary".to_owned(),
         label: "Annual training summary".to_owned(),
         detail: format!(
-            "Checked {} tenured active person(s) from {hr_source_label} against {training_sources_label} (recurrence {recurrence_days} days; {under_tenure_count} active under tenure excluded): {passed_count} current, {failed_count} failed ({} never enrolled), {} undecided, {} exempt, {} HR conflict(s), {unmatched_training_count} unmatched training record(s).",
-            judged.in_scope,
-            judged.unmatched_people,
-            judged.undecided_people,
-            judged.exempt,
-            judged.conflicts,
+            "Checked {} tenured active person(s) from {hr_source_label} against {training_sources_label} (recurrence {recurrence_days} days; {under_tenure_count} active under tenure excluded): {passed_count} current, {failed_count} failed ({} never enrolled), {summary_undecided_count} undecided, {} exempt, {} HR conflict(s), {unmatched_training_count} unmatched training record(s).",
+            judged.in_scope, judged.unmatched_people, judged.exempt, judged.conflicts,
         ),
         source: SOURCE_LABEL.to_owned(),
         observed_at: finished_at,

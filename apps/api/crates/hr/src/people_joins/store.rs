@@ -4,6 +4,8 @@
 //! Only strictly sanitized records (never raw CSV bytes, report contents, or personal PII) are
 //! stored in PostgreSQL.
 
+use std::collections::BTreeSet;
+
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, types::Json};
@@ -12,11 +14,14 @@ use utoipa::ToSchema;
 use super::{
     PROVIDER,
     parser::{ScreeningRecord, ScreeningSourceKind, TrainingImportRecord, TrainingSourceKind},
-    rules::{Receipt, RunOutcomes},
+    rules::{
+        BACKGROUND_CHECK_BEFORE_START, Receipt, RunOutcomes, RunSettings,
+        TRAINING_COMPLETED_ANNUALLY, TRAINING_COMPLETED_ON_HIRE, evaluate_run,
+    },
 };
 use crate::{
     connector_contract::{
-        Provider,
+        Outcome, Provider,
         health::{self, HealthState},
     },
     hr_roster::Recorded,
@@ -168,12 +173,33 @@ pub struct NewRun<'a> {
     pub receipt: &'a Receipt,
 }
 
-/// Persists a sanitized pre-employment screening import and returns its summary metadata.
+/// Acquires `L2(X, people_records)` in the canonical evidence-retention lock order before
+/// inserting and pruning superseded people-joins import rows.
+async fn lock_people_records_lifecycle_exclusive(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(
+             hashtextextended('evidence-retention-lifecycle:' || $1 || ':people_records', 0)
+         )",
+    )
+    .bind(workspace_id)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+/// Persists a sanitized pre-employment screening import, prunes superseded unheld imports in
+/// canonical ascending primary-key order under `L2(X, people_records)`, and returns its summary
+/// metadata.
 pub async fn insert_screening_import(
     connection: &mut PgConnection,
     new: NewScreeningImport<'_>,
 ) -> Result<ScreeningImportSummary, sqlx::Error> {
     let record_count = i32::try_from(new.records.len()).unwrap_or(i32::MAX);
+    lock_people_records_lifecycle_exclusive(&mut *connection, new.workspace_id).await?;
+
     let (id, imported_at): (i64, DateTime<Utc>) = sqlx::query_as(
         "INSERT INTO people_joins_screening_imports
              (workspace_id, source_kind, source_name, file_name, source_sha256, complete,
@@ -190,7 +216,33 @@ pub async fn insert_screening_import(
     .bind(record_count)
     .bind(Json(new.records))
     .bind(new.imported_by_member_id)
-    .fetch_one(connection)
+    .fetch_one(&mut *connection)
+    .await?;
+
+    sqlx::query(
+        "WITH doomed AS MATERIALIZED (
+             SELECT p.id
+             FROM people_joins_screening_imports p
+             WHERE p.workspace_id = $1
+               AND p.id < $2
+               AND NOT EXISTS (
+                   SELECT 1 FROM evidence_legal_holds h
+                   WHERE h.workspace_id = p.workspace_id
+                     AND h.evidence_class = 'people_records'
+                     AND h.released_at IS NULL
+                     AND (h.record_id IS NULL
+                          OR h.record_id = 'people_joins_screening_import:' || p.id::text)
+               )
+             ORDER BY p.id ASC
+             FOR UPDATE
+         )
+         DELETE FROM people_joins_screening_imports p
+         USING doomed d
+         WHERE p.workspace_id = $1 AND p.id = d.id",
+    )
+    .bind(new.workspace_id)
+    .bind(id)
+    .execute(connection)
     .await?;
 
     Ok(ScreeningImportSummary {
@@ -227,7 +279,7 @@ pub async fn latest_screening_import_summary(
                 record_count, imported_by_member_id, imported_at
          FROM people_joins_screening_imports
          WHERE workspace_id = $1
-         ORDER BY imported_at DESC, id DESC
+         ORDER BY id DESC
          LIMIT 1",
     )
     .bind(workspace)
@@ -285,7 +337,7 @@ pub async fn latest_screening_import(
                 record_count, records, imported_by_member_id, imported_at
          FROM people_joins_screening_imports
          WHERE workspace_id = $1
-         ORDER BY imported_at DESC, id DESC
+         ORDER BY id DESC
          LIMIT 1",
     )
     .bind(workspace)
@@ -325,12 +377,15 @@ pub async fn latest_screening_import(
     )))
 }
 
-/// Persists a sanitized training completion import and returns its summary metadata.
+/// Persists a sanitized training completion import, prunes superseded unheld imports in canonical
+/// ascending primary-key order under `L2(X, people_records)`, and returns its summary metadata.
 pub async fn insert_training_import(
     connection: &mut PgConnection,
     new: NewTrainingImport<'_>,
 ) -> Result<TrainingImportSummary, sqlx::Error> {
     let record_count = i32::try_from(new.records.len()).unwrap_or(i32::MAX);
+    lock_people_records_lifecycle_exclusive(&mut *connection, new.workspace_id).await?;
+
     let (id, imported_at): (i64, DateTime<Utc>) = sqlx::query_as(
         "INSERT INTO people_joins_training_imports
              (workspace_id, source_kind, source_name, file_name, source_sha256, complete,
@@ -347,7 +402,33 @@ pub async fn insert_training_import(
     .bind(record_count)
     .bind(Json(new.records))
     .bind(new.imported_by_member_id)
-    .fetch_one(connection)
+    .fetch_one(&mut *connection)
+    .await?;
+
+    sqlx::query(
+        "WITH doomed AS MATERIALIZED (
+             SELECT p.id
+             FROM people_joins_training_imports p
+             WHERE p.workspace_id = $1
+               AND p.id < $2
+               AND NOT EXISTS (
+                   SELECT 1 FROM evidence_legal_holds h
+                   WHERE h.workspace_id = p.workspace_id
+                     AND h.evidence_class = 'people_records'
+                     AND h.released_at IS NULL
+                     AND (h.record_id IS NULL
+                          OR h.record_id = 'people_joins_training_import:' || p.id::text)
+               )
+             ORDER BY p.id ASC
+             FOR UPDATE
+         )
+         DELETE FROM people_joins_training_imports p
+         USING doomed d
+         WHERE p.workspace_id = $1 AND p.id = d.id",
+    )
+    .bind(new.workspace_id)
+    .bind(id)
+    .execute(connection)
     .await?;
 
     Ok(TrainingImportSummary {
@@ -384,7 +465,7 @@ pub async fn latest_training_import_summary(
                 record_count, imported_by_member_id, imported_at
          FROM people_joins_training_imports
          WHERE workspace_id = $1
-         ORDER BY imported_at DESC, id DESC
+         ORDER BY id DESC
          LIMIT 1",
     )
     .bind(workspace)
@@ -442,7 +523,7 @@ pub async fn latest_training_import(
                 record_count, records, imported_by_member_id, imported_at
          FROM people_joins_training_imports
          WHERE workspace_id = $1
-         ORDER BY imported_at DESC, id DESC
+         ORDER BY id DESC
          LIMIT 1",
     )
     .bind(workspace)
@@ -596,7 +677,7 @@ pub async fn latest_run_summary(
                 background_check_id, training_on_hire_check_id, training_annual_check_id, receipt
          FROM people_joins_runs
          WHERE workspace_id = $1
-         ORDER BY finished_at DESC, id DESC
+         ORDER BY id DESC
          LIMIT 1",
     )
     .bind(workspace)
@@ -628,8 +709,74 @@ pub async fn latest_run_summary(
     ))
 }
 
-/// Whether `workspace` has any active (non-disconnected) HR people roster or any people-joins
-/// screening/training import or evaluation run.
+fn outcome_is_decided(outcome: Outcome) -> bool {
+    matches!(outcome, Outcome::Passed | Outcome::Failed)
+}
+
+/// Returns the set of `people-joins` rule IDs whose latest run recorded a decided outcome
+/// (`Passed` or `Failed`) AND whose stored receipt still evaluates to a decided outcome under
+/// current resolved `settings`.
+pub async fn latest_decided_rules(
+    connection: &mut PgConnection,
+    workspace: &str,
+    settings: RunSettings<'_>,
+) -> Result<BTreeSet<&'static str>, sqlx::Error> {
+    let row: Option<Json<serde_json::Value>> = sqlx::query_scalar(
+        "SELECT receipt
+         FROM people_joins_runs
+         WHERE workspace_id = $1
+         ORDER BY id DESC
+         LIMIT 1",
+    )
+    .bind(workspace)
+    .fetch_optional(connection)
+    .await?;
+
+    let Some(Json(raw_receipt)) = row else {
+        return Ok(BTreeSet::new());
+    };
+    let Ok(receipt) = serde_json::from_value::<Receipt>(raw_receipt) else {
+        return Ok(BTreeSet::new());
+    };
+    if receipt.workspace_id != workspace {
+        return Ok(BTreeSet::new());
+    }
+    if !outcome_is_decided(receipt.outcomes.background_check)
+        && !outcome_is_decided(receipt.outcomes.training_on_hire)
+        && !outcome_is_decided(receipt.outcomes.training_annual)
+    {
+        return Ok(BTreeSet::new());
+    }
+
+    let replayed = evaluate_run(
+        workspace,
+        &receipt.inputs,
+        settings,
+        receipt.started_at,
+        receipt.finished_at,
+    );
+
+    let mut decided = BTreeSet::new();
+    if outcome_is_decided(receipt.outcomes.background_check)
+        && outcome_is_decided(replayed.outcomes.background_check)
+    {
+        decided.insert(BACKGROUND_CHECK_BEFORE_START.id);
+    }
+    if outcome_is_decided(receipt.outcomes.training_on_hire)
+        && outcome_is_decided(replayed.outcomes.training_on_hire)
+    {
+        decided.insert(TRAINING_COMPLETED_ON_HIRE.id);
+    }
+    if outcome_is_decided(receipt.outcomes.training_annual)
+        && outcome_is_decided(replayed.outcomes.training_annual)
+    {
+        decided.insert(TRAINING_COMPLETED_ANNUALLY.id);
+    }
+    Ok(decided)
+}
+
+/// Whether `workspace` has any active (non-disconnected, current-generation) HR people roster or
+/// any people-joins screening/training import or evaluation run.
 pub async fn has_workspace_activity(
     connection: &mut PgConnection,
     workspace: &str,
@@ -638,14 +785,12 @@ pub async fn has_workspace_activity(
         "SELECT EXISTS (
              SELECT 1
              FROM hr_rosters r
+             LEFT JOIN connector_inventory ci
+               ON ci.workspace_id = r.workspace_id
+              AND ci.provider = r.provider
              WHERE r.workspace_id = $1
-               AND NOT EXISTS (
-                   SELECT 1
-                   FROM connector_inventory ci
-                   WHERE ci.workspace_id = r.workspace_id
-                     AND ci.provider = r.provider
-                     AND ci.disconnected_at IS NOT NULL
-               )
+               AND ci.disconnected_at IS NULL
+               AND r.connection_generation = COALESCE(ci.connection_generation, 0)
          ) OR EXISTS (
              SELECT 1 FROM people_joins_screening_imports WHERE workspace_id = $1
          ) OR EXISTS (

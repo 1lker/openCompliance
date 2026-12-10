@@ -21,7 +21,7 @@ use super::{
     COLLECTED, PROVIDER, SCREENING_IMPORTED, SETUP_NOTE, TRAINING_IMPORTED,
     parser::{
         ImportParseError, RawScreeningRecord, RawTrainingRecord, ScreeningSourceKind,
-        TrainingSourceKind, looks_like_url, parse_screening_csv, parse_screening_records,
+        TrainingSourceKind, looks_like_url_or_path, parse_screening_csv, parse_screening_records,
         parse_training_csv, parse_training_records,
     },
     rules::{
@@ -59,6 +59,18 @@ pub struct ImportErrorBody {
     pub detail: ImportParseError,
 }
 
+/// Body of a 400 refusal from a people-joins import endpoint: either [`ImportErrorBody`]
+/// (`people_joins_import_invalid`) when CSV or structured records fail validation, or [`ApiError`]
+/// (`invalid_request`) when the request body or query parameters are malformed.
+#[derive(Serialize, ToSchema)]
+#[serde(untagged)]
+#[allow(dead_code)]
+#[schema(as = PeopleJoinsImportBadRequest)]
+pub enum ImportBadRequest {
+    ImportInvalid(ImportErrorBody),
+    InvalidRequest(ApiError),
+}
+
 /// Workspace status returned by `GET /api/people-joins`.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -78,14 +90,24 @@ pub struct StatusResponse {
     pub setup_note: &'static str,
 }
 
-/// Query parameters accepted when uploading a raw `text/csv` screening export.
+/// Query parameters accepted only when uploading a raw `text/csv` screening export
+/// (omit on `application/json` requests).
 #[derive(Deserialize, IntoParams)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[into_params(parameter_in = Query)]
 pub struct ScreeningCsvQuery {
+    /// Source display name (applies only to `text/csv` uploads; omit on `application/json`).
     pub source_name: Option<String>,
+    /// Original file name (applies only to `text/csv` uploads; omit on `application/json`).
     pub file_name: Option<String>,
+    /// Whether the CSV export is complete (applies only to `text/csv` uploads; omit on `application/json`).
     pub complete: Option<bool>,
+}
+
+impl ScreeningCsvQuery {
+    fn is_empty(&self) -> bool {
+        self.source_name.is_none() && self.file_name.is_none() && self.complete.is_none()
+    }
 }
 
 /// JSON request payload accepted by `POST /api/people-joins/screening-imports`.
@@ -110,16 +132,50 @@ pub struct ScreeningImportResponse {
     pub import: ScreeningImportSummary,
 }
 
-/// Query parameters accepted when uploading a raw `text/csv` training export.
+/// Supported CSV sources accepted via query parameter on raw `text/csv` uploads to
+/// `POST /api/people-joins/training-imports`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = PeopleJoinsTrainingCsvSourceKind)]
+#[allow(clippy::enum_variant_names)]
+pub enum TrainingCsvSourceKind {
+    Knowbe4Csv,
+    HrisTrainingCsv,
+}
+
+impl From<TrainingCsvSourceKind> for TrainingSourceKind {
+    fn from(kind: TrainingCsvSourceKind) -> Self {
+        match kind {
+            TrainingCsvSourceKind::Knowbe4Csv => Self::Knowbe4Csv,
+            TrainingCsvSourceKind::HrisTrainingCsv => Self::HrisTrainingCsv,
+        }
+    }
+}
+
+/// Query parameters accepted only when uploading a raw `text/csv` training export
+/// (omit on `application/json` requests).
 #[derive(Deserialize, IntoParams)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[into_params(parameter_in = Query)]
 pub struct TrainingCsvQuery {
+    /// CSV source kind (applies only to `text/csv` uploads; omit on `application/json`).
     #[param(inline)]
-    pub source_kind: Option<TrainingSourceKind>,
+    pub source_kind: Option<TrainingCsvSourceKind>,
+    /// Source display name (applies only to `text/csv` uploads; omit on `application/json`).
     pub source_name: Option<String>,
+    /// Original file name (applies only to `text/csv` uploads; omit on `application/json`).
     pub file_name: Option<String>,
+    /// Whether the CSV export is complete (applies only to `text/csv` uploads; omit on `application/json`).
     pub complete: Option<bool>,
+}
+
+impl TrainingCsvQuery {
+    fn is_empty(&self) -> bool {
+        self.source_kind.is_none()
+            && self.source_name.is_none()
+            && self.file_name.is_none()
+            && self.complete.is_none()
+    }
 }
 
 /// JSON request payload accepted by `POST /api/people-joins/training-imports`.
@@ -218,7 +274,11 @@ fn upload_media_type(headers: &HeaderMap) -> Result<UploadMediaType, AppError> {
     }
 }
 
-async fn read_limited(mut body: Body, max_bytes: usize) -> Result<Bytes, AppError> {
+async fn read_limited(
+    mut body: Body,
+    max_bytes: usize,
+    too_large: ErrorCode,
+) -> Result<Bytes, AppError> {
     let mut bytes = Vec::new();
     while let Some(frame) = poll_fn(|context| Pin::new(&mut body).poll_frame(context)).await {
         let Ok(data) = frame.map_err(|_| invalid())?.into_data() else {
@@ -226,7 +286,7 @@ async fn read_limited(mut body: Body, max_bytes: usize) -> Result<Bytes, AppErro
         };
         let remaining = max_bytes.saturating_sub(bytes.len());
         if data.len() > remaining {
-            return Err(AppError::payload_too_large(ErrorCode::ImportTooLarge));
+            return Err(AppError::payload_too_large(too_large));
         }
         bytes.extend_from_slice(&data);
     }
@@ -238,7 +298,7 @@ fn normalize_source_name(raw: Option<&str>, fallback: &str) -> Result<String, Ap
     if chosen.is_empty()
         || chosen.chars().count() > limits::TITLE_MAX
         || chosen.chars().any(char::is_control)
-        || looks_like_url(chosen)
+        || looks_like_url_or_path(chosen)
     {
         return Err(invalid());
     }
@@ -250,7 +310,7 @@ fn normalize_required_source_name(raw: &str) -> Result<String, AppError> {
     if trimmed.is_empty()
         || trimmed.chars().count() > limits::TITLE_MAX
         || trimmed.chars().any(char::is_control)
-        || looks_like_url(trimmed)
+        || looks_like_url_or_path(trimmed)
     {
         return Err(invalid());
     }
@@ -264,10 +324,8 @@ fn normalize_optional_file_name(raw: Option<&str>) -> Result<Option<String>, App
     let trimmed = raw.trim();
     if trimmed.is_empty()
         || trimmed.chars().count() > limits::TITLE_MAX
-        || trimmed.contains('/')
-        || trimmed.contains('\\')
         || trimmed.chars().any(char::is_control)
-        || looks_like_url(trimmed)
+        || looks_like_url_or_path(trimmed)
     {
         return Err(invalid());
     }
@@ -360,10 +418,16 @@ pub async fn status(
     path = "/api/people-joins/screening-imports",
     operation_id = "importPeopleJoinsScreening",
     params(ScreeningCsvQuery),
-    request_body = ScreeningImportRequest,
+    request_body(
+        content(
+            (ScreeningImportRequest = "application/json"),
+            (String = "text/csv")
+        ),
+        description = "JSON screening import payload or raw text/csv screening export"
+    ),
     responses(
         (status = 201, description = "Sanitized pre-employment screening records stored (no raw CSV or personal PII persisted)", body = ScreeningImportResponse),
-        (status = 400, description = "Invalid request or malformed/unparseable screening import (people_joins_import_invalid)", body = ImportErrorBody),
+        (status = 400, description = "Invalid request (invalid_request) or malformed/unparseable screening import (people_joins_import_invalid)", body = ImportBadRequest),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
         (status = 413, description = "Upload exceeds BODY_LIMIT_3M (import_too_large)", body = ApiError),
@@ -384,7 +448,10 @@ pub async fn import_screening(
     }
     let Query(query) = query.map_err(|_| invalid())?;
     let media_type = upload_media_type(&headers)?;
-    let bytes = read_limited(body, limits::BODY_LIMIT_3M).await?;
+    if matches!(media_type, UploadMediaType::Json) && !query.is_empty() {
+        return Err(invalid());
+    }
+    let bytes = read_limited(body, limits::BODY_LIMIT_3M, ErrorCode::ImportTooLarge).await?;
 
     let (source_kind, source_name, file_name, complete, parsed) = match media_type {
         UploadMediaType::Json => {
@@ -471,10 +538,16 @@ pub async fn import_screening(
     path = "/api/people-joins/training-imports",
     operation_id = "importPeopleJoinsTraining",
     params(TrainingCsvQuery),
-    request_body = TrainingImportRequest,
+    request_body(
+        content(
+            (TrainingImportRequest = "application/json"),
+            (String = "text/csv")
+        ),
+        description = "JSON training import payload or raw text/csv training export"
+    ),
     responses(
         (status = 201, description = "Sanitized training completion records stored (no raw CSV or personal PII persisted)", body = TrainingImportResponse),
-        (status = 400, description = "Invalid request or malformed/unparseable training import (people_joins_import_invalid)", body = ImportErrorBody),
+        (status = 400, description = "Invalid request (invalid_request) or malformed/unparseable training import (people_joins_import_invalid)", body = ImportBadRequest),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
         (status = 413, description = "Upload exceeds BODY_LIMIT_3M (import_too_large)", body = ApiError),
@@ -495,7 +568,10 @@ pub async fn import_training(
     }
     let Query(query) = query.map_err(|_| invalid())?;
     let media_type = upload_media_type(&headers)?;
-    let bytes = read_limited(body, limits::BODY_LIMIT_3M).await?;
+    if matches!(media_type, UploadMediaType::Json) && !query.is_empty() {
+        return Err(invalid());
+    }
+    let bytes = read_limited(body, limits::BODY_LIMIT_3M, ErrorCode::ImportTooLarge).await?;
 
     let (source_kind, source_name, file_name, complete, parsed) = match media_type {
         UploadMediaType::Json => {
@@ -519,10 +595,10 @@ pub async fn import_training(
             (req.source_kind, source_name, file_name, complete, parsed)
         }
         UploadMediaType::Csv => {
-            let source_kind = query.source_kind.unwrap_or(TrainingSourceKind::Knowbe4Csv);
-            if source_kind == TrainingSourceKind::HrisFields {
-                return Err(invalid());
-            }
+            let source_kind: TrainingSourceKind = query
+                .source_kind
+                .unwrap_or(TrainingCsvSourceKind::Knowbe4Csv)
+                .into();
             let source_name =
                 normalize_source_name(query.source_name.as_deref(), "Training completion CSV")?;
             let file_name = normalize_optional_file_name(query.file_name.as_deref())?;
@@ -579,12 +655,17 @@ pub async fn import_training(
     post,
     path = "/api/people-joins/runs",
     operation_id = "runPeopleJoinsChecks",
-    request_body = RunChecksRequest,
+    request_body(
+        content = Option<RunChecksRequest>,
+        description = "Optional empty JSON object"
+    ),
     responses(
         (status = 201, description = "All three people-joins checks evaluated and recorded with an offline-replayable receipt", body = RunChecksResponse),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
+        (status = 409, description = "Conflicting check record", body = ApiError),
+        (status = 413, description = "Request body exceeds BODY_LIMIT_8K (payload_too_large)", body = ApiError),
         (status = 500, description = "People-joins run could not be recorded", body = ApiError)
     )
 )]
@@ -598,7 +679,7 @@ pub async fn run_checks(
     if member.workspace_id == access::DEMO_WORKSPACE {
         return Err(errors::forbidden(ErrorCode::PermissionDenied));
     }
-    let bytes = read_limited(body, limits::BODY_LIMIT_8K).await?;
+    let bytes = read_limited(body, limits::BODY_LIMIT_8K, ErrorCode::PayloadTooLarge).await?;
     if !bytes.is_empty() {
         let _: RunChecksRequest = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
     }

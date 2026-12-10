@@ -461,6 +461,7 @@ define_error_codes! {
     PackInactive => "pack_inactive",
     PagerdutyRunInProgress => "pagerduty_run_in_progress",
     PauseIntervalOverlaps => "pause_interval_overlaps",
+    PayloadTooLarge => "payload_too_large",
     PeopleJoinsImportInvalid => "people_joins_import_invalid",
     PeriodChanged => "period_changed",
     PeriodNotRequired => "period_not_required",

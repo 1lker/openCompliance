@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
-use crate::{limits, training_roster::TrainingStatus};
+use crate::{hr_roster::PersonScreening, limits, training_roster::TrainingStatus};
 
 /// Supported sources for pre-employment screening imports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -69,14 +69,27 @@ impl TrainingSourceKind {
     }
 }
 
-/// Normalized screening completion state.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+/// Normalized screening completion state. Never stores raw unrecognized text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
 #[schema(as = PeopleJoinsScreeningStatus)]
 pub enum ScreeningStatus {
     Completed,
     Pending,
-    Unknown { value: String },
+    Unknown,
+}
+
+/// Sentinel written into scrubbed `hr_roster::PersonScreening.status` fields when an HRIS
+/// screening payload fails sanitization before entering a persisted `people_joins_runs.receipt`.
+pub const INVALID_HRIS_SCREENING_SENTINEL: &str = "__invalid_hris_screening__";
+
+/// Sanitized representation of an HRIS `hr_roster::PersonScreening` payload.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SanitizedHrisScreening {
+    pub record_id: Option<String>,
+    pub status: ScreeningStatus,
+    pub outcome_category: Option<String>,
+    pub completed_on: Option<NaiveDate>,
 }
 
 /// One sanitized pre-employment screening record. Holds only whitelisted match keys, opaque check
@@ -188,17 +201,135 @@ fn has_control_chars(value: &str) -> bool {
     value.chars().any(char::is_control)
 }
 
-pub(crate) fn looks_like_url(value: &str) -> bool {
-    let lower = value.trim().to_ascii_lowercase();
-    lower.contains("://")
-        || lower.starts_with("//")
-        || lower.starts_with("http:")
-        || lower.starts_with("https:")
-        || lower.starts_with("file:")
-        || lower.starts_with("data:")
-        || lower.starts_with("ftp:")
-        || lower.starts_with("mailto:")
-        || lower.starts_with("javascript:")
+const DISALLOWED_URI_SCHEMES: &[&str] = &[
+    "http:",
+    "https:",
+    "ftp:",
+    "ftps:",
+    "sftp:",
+    "file:",
+    "data:",
+    "blob:",
+    "javascript:",
+    "vbscript:",
+    "mailto:",
+    "tel:",
+    "ws:",
+    "wss:",
+    "ssh:",
+    "git:",
+    "s3:",
+    "gs:",
+    "gcs:",
+    "az:",
+    "abfs:",
+    "abfss:",
+    "smb:",
+    "nfs:",
+    "ldap:",
+    "ldaps:",
+    "urn:",
+    "about:",
+    "chrome:",
+    "view-source:",
+    "filesystem:",
+];
+
+fn has_disallowed_scheme_prefix(token: &str) -> bool {
+    DISALLOWED_URI_SCHEMES.iter().any(|scheme| {
+        token
+            .strip_prefix(scheme)
+            .is_some_and(|rest| !rest.is_empty())
+    })
+}
+
+fn is_www_token(token: &str) -> bool {
+    let host = token.split(['?', '#']).next().unwrap_or(token);
+    host.strip_prefix("www.")
+        .is_some_and(|rest| !rest.is_empty() && !host.contains('@'))
+}
+
+fn is_dot_separated_domain(raw: &str) -> bool {
+    let host = match raw.rsplit_once(':') {
+        Some((host, port)) if !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) => host,
+        _ => raw,
+    };
+    if host.is_empty() || host.contains('@') {
+        return false;
+    }
+    let mut count = 0usize;
+    let mut last_label = "";
+    let mut all_ipv4_octets = true;
+    for label in host.split('.') {
+        if !valid_hostname_label(label) {
+            return false;
+        }
+        if label.parse::<u8>().is_err() {
+            all_ipv4_octets = false;
+        }
+        last_label = label;
+        count += 1;
+    }
+    count >= 2
+        && (last_label.bytes().any(|byte| byte.is_ascii_alphabetic())
+            || (count == 4 && all_ipv4_octets))
+}
+
+fn token_looks_like_url(token: &str) -> bool {
+    if has_disallowed_scheme_prefix(token) || is_www_token(token) {
+        return true;
+    }
+    if let Some(pos) = token.find(['?', '#'])
+        && is_dot_separated_domain(&token[..pos])
+    {
+        return true;
+    }
+    let before_query = token.split(['?', '#']).next().unwrap_or(token);
+    if let Some((lhs, _)) = before_query.split_once('=') {
+        let rhs_with_query = &token[lhs.len() + 1..];
+        if !rhs_with_query.is_empty()
+            && (has_disallowed_scheme_prefix(rhs_with_query)
+                || is_www_token(rhs_with_query)
+                || rhs_with_query
+                    .find(['?', '#'])
+                    .is_some_and(|pos| is_dot_separated_domain(&rhs_with_query[..pos])))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// Returns `true` when `value` resembles a URL, storage/browser URI, or file path, while
+/// preserving valid multi-HR namespaced identifiers such as `bamboohr:1`, `deel:1`, and
+/// `rippling:42`, as well as ordinary labels like `"Security: Part 1"`.
+pub(crate) fn looks_like_url_or_path(value: &str) -> bool {
+    if value.contains('/') || value.contains('\\') {
+        return true;
+    }
+    let lower = value.to_ascii_lowercase();
+    for ws_token in lower.split_whitespace() {
+        let candidate = ws_token
+            .trim_start_matches(['(', '[', '{', '<', '"', '\''])
+            .trim_end_matches([')', ']', '}', '>', '"', '\'']);
+        if candidate.is_empty() {
+            continue;
+        }
+        if token_looks_like_url(candidate) {
+            return true;
+        }
+        if candidate.contains([',', ';']) {
+            for piece in candidate.split([',', ';']) {
+                let piece = piece
+                    .trim_start_matches(['(', '[', '{', '<', '"', '\''])
+                    .trim_end_matches([')', ']', '}', '>', '"', '\'']);
+                if !piece.is_empty() && token_looks_like_url(piece) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
 }
 
 fn valid_hostname_label(label: &str) -> bool {
@@ -221,7 +352,7 @@ pub fn valid_work_email(value: &str) -> bool {
     if trimmed.len() < 3 || trimmed.len() > limits::EMAIL_MAX {
         return false;
     }
-    if looks_like_url(trimmed) {
+    if looks_like_url_or_path(trimmed) {
         return false;
     }
     if trimmed.chars().any(|ch| {
@@ -294,7 +425,7 @@ fn normalize_optional_id(
     let Some(value) = normalize_optional_text(raw, max_len, row)? else {
         return Ok(None);
     };
-    if looks_like_url(&value) {
+    if looks_like_url_or_path(&value) {
         return Err(ImportParseError::InvalidRow { row });
     }
     Ok(Some(value))
@@ -307,7 +438,7 @@ fn normalize_optional_record_id(
     let Some(value) = normalize_optional_text(raw, limits::TITLE_MAX, row)? else {
         return Ok(None);
     };
-    if looks_like_url(&value) {
+    if looks_like_url_or_path(&value) {
         return Err(ImportParseError::InvalidRecordId { row });
     }
     Ok(Some(value))
@@ -370,18 +501,16 @@ fn normalize_screening_status(raw: &str, row: usize) -> Result<ScreeningStatus, 
     if trimmed.chars().count() > limits::ID_MAX {
         return Err(ImportParseError::FieldTooLong { row });
     }
+    if looks_like_url_or_path(trimmed) {
+        return Err(ImportParseError::InvalidRow { row });
+    }
     let lower = trimmed.to_ascii_lowercase();
     match lower.as_str() {
         "complete" | "completed" | "finished" => Ok(ScreeningStatus::Completed),
         "pending" | "in_progress" | "in progress" | "processing" | "queued" | "invited" => {
             Ok(ScreeningStatus::Pending)
         }
-        _ => {
-            if looks_like_url(&lower) {
-                return Err(ImportParseError::InvalidRow { row });
-            }
-            Ok(ScreeningStatus::Unknown { value: lower })
-        }
+        _ => Ok(ScreeningStatus::Unknown),
     }
 }
 
@@ -393,8 +522,77 @@ pub fn normalize_hris_screening_status(raw: &str) -> ScreeningStatus {
         "pending" | "in_progress" | "in progress" | "processing" | "queued" | "invited" => {
             ScreeningStatus::Pending
         }
-        _ => ScreeningStatus::Unknown { value: lower },
+        _ => ScreeningStatus::Unknown,
     }
+}
+
+/// Validates and sanitizes an HRIS [`PersonScreening`] payload, rejecting control characters,
+/// oversized fields, URLs/file paths, out-of-range dates, and [`INVALID_HRIS_SCREENING_SENTINEL`].
+pub(crate) fn sanitize_hris_screening(raw: &PersonScreening) -> Option<SanitizedHrisScreening> {
+    if has_control_chars(&raw.status) {
+        return None;
+    }
+    let status_trimmed = raw.status.trim();
+    if status_trimmed.is_empty()
+        || status_trimmed.chars().count() > limits::ID_MAX
+        || status_trimmed.eq_ignore_ascii_case(INVALID_HRIS_SCREENING_SENTINEL)
+        || looks_like_url_or_path(status_trimmed)
+    {
+        return None;
+    }
+
+    let record_id = match raw.record_id.as_deref() {
+        None => None,
+        Some(raw_id) => {
+            if has_control_chars(raw_id) {
+                return None;
+            }
+            let trimmed = raw_id.trim();
+            if trimmed.is_empty() {
+                None
+            } else if trimmed.chars().count() > limits::TITLE_MAX
+                || trimmed.eq_ignore_ascii_case(INVALID_HRIS_SCREENING_SENTINEL)
+                || looks_like_url_or_path(trimmed)
+            {
+                return None;
+            } else {
+                Some(trimmed.to_owned())
+            }
+        }
+    };
+
+    let outcome_category = match raw.outcome_category.as_deref() {
+        None => None,
+        Some(raw_outcome) => {
+            if has_control_chars(raw_outcome) {
+                return None;
+            }
+            let trimmed = raw_outcome.trim();
+            if trimmed.is_empty() {
+                None
+            } else if trimmed.chars().count() > limits::ID_MAX
+                || trimmed.eq_ignore_ascii_case(INVALID_HRIS_SCREENING_SENTINEL)
+                || looks_like_url_or_path(trimmed)
+            {
+                return None;
+            } else {
+                Some(trimmed.to_ascii_lowercase())
+            }
+        }
+    };
+
+    if let Some(date) = raw.completed_on
+        && !(1900..=9999).contains(&date.year())
+    {
+        return None;
+    }
+
+    Some(SanitizedHrisScreening {
+        record_id,
+        status: normalize_hris_screening_status(status_trimmed),
+        outcome_category,
+        completed_on: raw.completed_on,
+    })
 }
 
 fn normalize_training_status(raw: &str, row: usize) -> Result<TrainingStatus, ImportParseError> {
@@ -408,6 +606,9 @@ fn normalize_training_status(raw: &str, row: usize) -> Result<TrainingStatus, Im
     if trimmed.chars().count() > limits::ID_MAX {
         return Err(ImportParseError::FieldTooLong { row });
     }
+    if looks_like_url_or_path(trimmed) {
+        return Err(ImportParseError::InvalidRow { row });
+    }
     let lower = trimmed.to_ascii_lowercase();
     match lower.as_str() {
         "completed" | "passed" => Ok(TrainingStatus::Completed),
@@ -416,12 +617,7 @@ fn normalize_training_status(raw: &str, row: usize) -> Result<TrainingStatus, Im
             Ok(TrainingStatus::Incomplete)
         }
         "cancelled" | "canceled" => Ok(TrainingStatus::Cancelled),
-        _ => {
-            if looks_like_url(&lower) {
-                return Err(ImportParseError::InvalidRow { row });
-            }
-            Ok(TrainingStatus::Unknown)
-        }
+        _ => Ok(TrainingStatus::Unknown),
     }
 }
 
@@ -741,4 +937,242 @@ pub fn parse_training_records(
         records,
         source_sha256,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn looks_like_url_or_path_rejects_urls_schemes_and_paths_while_preserving_valid_ids() {
+        for rejected in [
+            "/var/hr/reports/alice.pdf",
+            r"\\fileserver\hr\alice.pdf",
+            r"C:\hr\reports\alice.pdf",
+            "www.checkr.com",
+            "WWW.CHECKR.COM",
+            "www.checkr.com/reports/alice-ssn.pdf",
+            "checkr.com/reports/123?token=secret",
+            "checkr.com?token=secret",
+            "checkr.com#fragment",
+            "https://vendor.invalid/report/1",
+            "//vendor.invalid/report/1",
+            "blob:uuid",
+            "blob:null/uuid",
+            "s3:bucket",
+            "s3:hr-bucket/alice.pdf",
+            "see http:vendor.invalid",
+            "report data:text,secret",
+            "report data:,secret",
+            "report data:;base64,abc",
+            "file:etc",
+            "mailto:alice@example.test",
+            "javascript:alert(1)",
+            "gs:hr-bucket",
+            "view-source:example.com",
+            "url=http:vendor.invalid",
+            "ref=www.checkr.com",
+        ] {
+            assert!(
+                looks_like_url_or_path(rejected),
+                "expected URL/path rejection for {rejected:?}"
+            );
+        }
+
+        for allowed in [
+            "bamboohr:1",
+            "deel:1",
+            "rippling:42",
+            "Security: Part 1",
+            "Data: Overview",
+            "Annual Security 2026",
+            "chk-101",
+            "clear",
+            "alice@northwind.example",
+            "www.ops@northwind.example",
+            "screening-2026-q1.csv",
+            "Phase 1.2?",
+            "Security #1",
+        ] {
+            assert!(
+                !looks_like_url_or_path(allowed),
+                "expected valid value to be accepted: {allowed:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn screening_status_unknown_discards_raw_text_and_valid_multi_hr_person_ids_parse() {
+        let csv = b"person_id,record_id,status,outcome_category,completed_on\n\
+bamboohr:1,chk-1,adverse: prior conviction 2019,clear,2026-03-01\n\
+deel:1,chk-2,completed,clear,2026-03-02\n\
+rippling:42,chk-3,pending,,\n";
+        let parsed = parse_screening_csv(csv).expect("valid multi-HR person_ids parse cleanly");
+        assert_eq!(parsed.records.len(), 3);
+        assert_eq!(parsed.records[0].person_id.as_deref(), Some("bamboohr:1"));
+        assert_eq!(parsed.records[0].status, ScreeningStatus::Unknown);
+        assert_eq!(parsed.records[1].person_id.as_deref(), Some("deel:1"));
+        assert_eq!(parsed.records[1].status, ScreeningStatus::Completed);
+        assert_eq!(parsed.records[2].person_id.as_deref(), Some("rippling:42"));
+        assert_eq!(parsed.records[2].status, ScreeningStatus::Pending);
+
+        let json = serde_json::to_string(&parsed.records).unwrap();
+        assert!(
+            !json.contains("prior conviction"),
+            "unknown screening status must never serialize raw text: {json}"
+        );
+        assert!(json.contains("\"status\":\"unknown\""), "{json}");
+    }
+
+    #[test]
+    fn sanitize_hris_screening_rejects_unsafe_or_sentinel_values() {
+        let valid = PersonScreening {
+            record_id: Some(" chk-42 ".to_owned()),
+            status: " Completed ".to_owned(),
+            outcome_category: Some(" Clear ".to_owned()),
+            completed_on: NaiveDate::from_ymd_opt(2026, 3, 1),
+        };
+        assert_eq!(
+            sanitize_hris_screening(&valid),
+            Some(SanitizedHrisScreening {
+                record_id: Some("chk-42".to_owned()),
+                status: ScreeningStatus::Completed,
+                outcome_category: Some("clear".to_owned()),
+                completed_on: NaiveDate::from_ymd_opt(2026, 3, 1),
+            })
+        );
+
+        let sentinel = PersonScreening {
+            record_id: None,
+            status: INVALID_HRIS_SCREENING_SENTINEL.to_owned(),
+            outcome_category: None,
+            completed_on: None,
+        };
+        assert_eq!(sanitize_hris_screening(&sentinel), None);
+
+        for bad in [
+            PersonScreening {
+                record_id: Some("https://token:secret@vendor.invalid/report.pdf".to_owned()),
+                status: "completed".to_owned(),
+                outcome_category: Some("clear".to_owned()),
+                completed_on: None,
+            },
+            PersonScreening {
+                record_id: Some("chk-1".to_owned()),
+                status: "blob:uuid".to_owned(),
+                outcome_category: Some("clear".to_owned()),
+                completed_on: None,
+            },
+            PersonScreening {
+                record_id: Some("chk-1".to_owned()),
+                status: "completed".to_owned(),
+                outcome_category: Some("www.checkr.com/r".to_owned()),
+                completed_on: None,
+            },
+            PersonScreening {
+                record_id: Some("chk-1\nnewline".to_owned()),
+                status: "completed".to_owned(),
+                outcome_category: Some("clear".to_owned()),
+                completed_on: None,
+            },
+            PersonScreening {
+                record_id: Some("x".repeat(limits::TITLE_MAX + 1)),
+                status: "completed".to_owned(),
+                outcome_category: Some("clear".to_owned()),
+                completed_on: None,
+            },
+            PersonScreening {
+                record_id: None,
+                status: "completed".to_owned(),
+                outcome_category: Some("x".repeat(limits::ID_MAX + 1)),
+                completed_on: None,
+            },
+            PersonScreening {
+                record_id: None,
+                status: "   ".to_owned(),
+                outcome_category: None,
+                completed_on: None,
+            },
+        ] {
+            assert_eq!(
+                sanitize_hris_screening(&bad),
+                None,
+                "expected invalid HRIS screening to be rejected: {bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn csv_and_record_parsers_reject_schemeless_urls_schemes_and_paths() {
+        for payload in [
+            "www.checkr.com/reports/alice-ssn.pdf",
+            "checkr.com/reports/123?token=secret",
+            "checkr.com?token=secret",
+            "blob:uuid",
+            "s3:bucket",
+            "report data:text,secret",
+            "/var/hr/reports/alice.pdf",
+            r"\\fileserver\hr\alice.pdf",
+        ] {
+            let scr_record_id = format!(
+                "work_email,report_id,status,outcome_category\nalice@northwind.example,\"{payload}\",completed,clear\n"
+            );
+            assert_eq!(
+                parse_screening_csv(scr_record_id.as_bytes()),
+                Err(ImportParseError::InvalidRecordId { row: 2 }),
+                "screening report_id must reject {payload:?}"
+            );
+
+            let scr_outcome = format!(
+                "work_email,status,outcome_category\nalice@northwind.example,completed,\"{payload}\"\n"
+            );
+            assert_eq!(
+                parse_screening_csv(scr_outcome.as_bytes()),
+                Err(ImportParseError::InvalidRow { row: 2 }),
+                "screening outcome_category must reject {payload:?}"
+            );
+
+            let scr_status = format!("work_email,status\nalice@northwind.example,\"{payload}\"\n");
+            assert_eq!(
+                parse_screening_csv(scr_status.as_bytes()),
+                Err(ImportParseError::InvalidRow { row: 2 }),
+                "screening status must reject {payload:?}"
+            );
+
+            let trn_content = format!(
+                "work_email,content_name,status\nalice@northwind.example,\"{payload}\",completed\n"
+            );
+            assert_eq!(
+                parse_training_csv(trn_content.as_bytes()),
+                Err(ImportParseError::InvalidRow { row: 2 }),
+                "training content_name must reject {payload:?}"
+            );
+
+            assert_eq!(
+                parse_screening_records(&[RawScreeningRecord {
+                    work_email: Some("alice@northwind.example".to_owned()),
+                    candidate_id: Some(payload.to_owned()),
+                    person_id: None,
+                    record_id: None,
+                    status: "completed".to_owned(),
+                    outcome_category: Some("clear".to_owned()),
+                    completed_on: None,
+                }]),
+                Err(ImportParseError::InvalidRow { row: 1 }),
+                "screening structured candidate_id must reject {payload:?}"
+            );
+
+            assert_eq!(
+                parse_training_records(&[RawTrainingRecord {
+                    work_email: "alice@northwind.example".to_owned(),
+                    record_id: Some(payload.to_owned()),
+                    content_name: Some("Annual Security".to_owned()),
+                    status: "completed".to_owned(),
+                    completed_on: None,
+                }]),
+                Err(ImportParseError::InvalidRecordId { row: 1 }),
+                "training structured record_id must reject {payload:?}"
+            );
+        }
+    }
 }
