@@ -13,7 +13,7 @@ use crate::{
 
 pub(super) const AUTHORIZATION: &str = "IAM GetAccountAuthorizationDetails";
 /// The AWS managed policy that allows every action on every resource, after the partition.
-const ADMINISTRATOR_ACCESS: &str = ":iam::aws:policy/AdministratorAccess";
+pub(crate) const ADMINISTRATOR_ACCESS: &str = ":iam::aws:policy/AdministratorAccess";
 /// An AWS managed policy's ARN carries `aws` where a customer managed one carries the
 /// account ID.
 const AWS_MANAGED: &str = ":iam::aws:policy/";
