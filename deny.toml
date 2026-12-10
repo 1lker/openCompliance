@@ -1,0 +1,70 @@
+# cargo-deny configuration for Open Compliance (tested with cargo-deny 0.22.3).
+# Every ignored advisory and allowed license is reviewed and documented below.
+
+[graph]
+all-features = false
+no-default-features = false
+
+[output]
+feature-depth = 1
+
+[advisories]
+ignore = [
+    # Reason: Accepted risk (A1-11, reviewed 2026-12-10). Transitive via openidconnect 4.1.0; app uses RSA only for OIDC ID token public-key signature verification, never PKCS#1 v1.5 decryption (Marvin Attack not applicable). Track upstream openidconnect migration to rsa >= 0.10.
+    { id = "RUSTSEC-2023-0071", reason = "Transitive via openidconnect 4.1.0; app performs RSA signature verification only, not PKCS#1 v1.5 decryption" },
+    # Reason: Accepted risk (A1-12, reviewed 2026-12-10). Informational unmaintained advisory (no CVE); used directly and via sqlx 0.8 / oauth2 5.0. Tracked for future migration to jiff/time.
+    { id = "RUSTSEC-2026-0543", reason = "Informational unmaintained advisory (no CVE); transitive via sqlx/oauth2; tracked for migration to jiff/time" },
+    # Reason: Temporary baseline ignore (A1-03, reviewed 2026-12-10) on scanned commit 80a35bbe0 (no Cargo.lock edits in scan PR). RawValue is unused directly in workspace; remove once serde_json >= 1.0.157 in Fix Job 1.
+    { id = "RUSTSEC-2026-0649", reason = "Temporary baseline pending Fix Job 1 (serde_json 1.0.154 -> >=1.0.157); RawValue unused directly" },
+    # Reason: Temporary baseline ignore (A1-01, HIGH, reviewed 2026-12-10) on scanned commit 80a35bbe0 (no Cargo.lock edits in scan PR). Remove immediately once serde_json >= 1.0.157 in Fix Job 1.
+    { id = "RUSTSEC-2026-0650", reason = "Temporary baseline pending Fix Job 1 (HIGH: serde_json 1.0.154 -> >=1.0.157)" },
+    # Reason: Temporary baseline ignore (A1-04, reviewed 2026-12-10) on scanned commit 80a35bbe0 (no Cargo.lock edits in scan PR). No HashMap<bool, _> or BTreeMap<bool, _> in workspace; remove once serde_json >= 1.0.157 in Fix Job 1.
+    { id = "RUSTSEC-2026-0659", reason = "Temporary baseline pending Fix Job 1 (serde_json 1.0.154 -> >=1.0.157); no bool map keys in workspace" },
+    # Reason: False positive (A1-14, reviewed 2026-12-10). lettre file-transport-envelope feature is disabled; also resolved once lettre >= 0.11.26 in Fix Job 1.
+    { id = "RUSTSEC-2026-0665", reason = "Unreachable: lettre file-transport-envelope feature is disabled; resolved in Fix Job 1 (>=0.11.26)" },
+    # Reason: Temporary baseline ignore (A1-02, MEDIUM, reviewed 2026-12-10) on scanned commit 80a35bbe0 (no Cargo.lock edits in scan PR). Remove immediately once lettre >= 0.11.26 in Fix Job 1.
+    { id = "RUSTSEC-2026-0666", reason = "Temporary baseline pending Fix Job 1 (MEDIUM: lettre 0.11.25 -> >=0.11.26)" },
+    # Reason: False positive (A1-15, reviewed 2026-12-10). Affects wasm32/wasm64 targets only; server builds for Linux x86_64; also resolved once lettre >= 0.11.26 in Fix Job 1.
+    { id = "RUSTSEC-2026-0667", reason = "Unreachable: wasm32/wasm64 target only, server builds for Linux x86_64; resolved in Fix Job 1 (>=0.11.26)" },
+    # Reason: Temporary baseline ignore (A1-05, reviewed 2026-12-10) on scanned commit 80a35bbe0 (no Cargo.lock edits in scan PR). No untrusted custom header names; remove once lettre >= 0.11.26 in Fix Job 1.
+    { id = "RUSTSEC-2026-0668", reason = "Temporary baseline pending Fix Job 1 (lettre 0.11.25 -> >=0.11.26); no untrusted custom header names" },
+    # Reason: Temporary baseline ignore (A1-06, reviewed 2026-12-10) on scanned commit 80a35bbe0 (no Cargo.lock edits in scan PR). No custom SMTP command args; remove once lettre >= 0.11.26 in Fix Job 1.
+    { id = "RUSTSEC-2026-0669", reason = "Temporary baseline pending Fix Job 1 (lettre 0.11.25 -> >=0.11.26); no custom SMTP command args" },
+]
+
+[licenses]
+# Exact minimal permissive allowlist verified against commit 80a35bbe0 (0 errors, 0 unused-license warnings).
+allow = [
+    # Reason: OSI-approved Zero-Clause BSD; used by quoted_printable@0.5.2 (via lettre) and adler2.
+    "0BSD",
+    # Reason: Primary project license and majority of Rust ecosystem crates.
+    "Apache-2.0",
+    # Reason: Permissive BSD-3-Clause; used by curve25519-dalek, ed25519-dalek, matchit, subtle.
+    "BSD-3-Clause",
+    # Reason: Permissive data license for Mozilla root certificates in webpki-roots.
+    "CDLA-Permissive-2.0",
+    # Reason: Permissive ISC license; used by ring, rustls, rustls-webpki, untrusted.
+    "ISC",
+    # Reason: Standard permissive MIT license across Rust ecosystem crates.
+    "MIT",
+    # Reason: Unicode Consortium license; used by icu4x/unicode-* crates.
+    "Unicode-3.0",
+    # Reason: Permissive Zlib license; used by foldhash, miniz_oxide, tinyvec.
+    "Zlib",
+]
+confidence-threshold = 0.8
+
+[bans]
+# Reason: Warn on duplicate crate major versions (32 transitive duplicates present; non-blocking hygiene).
+multiple-versions = "warn"
+# Reason: Deny wildcard version requirements for external registry crates while allowing internal workspace path deps.
+wildcards = "deny"
+allow-wildcard-paths = true
+highlight = "all"
+
+[sources]
+# Reason: Allow crates.io registry only; forbid arbitrary git or third-party registries.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

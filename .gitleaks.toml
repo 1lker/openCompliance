@@ -1,0 +1,49 @@
+title = "Open Compliance gitleaks baseline"
+
+[extend]
+useDefault = true
+
+# Regex-only allowlists (no path-level exclusions) ensure every file in the working tree
+# and git history is scanned while suppressing only reviewed synthetic test fixtures and
+# non-secret code identifiers.
+
+[[allowlists]]
+description = "Reviewed non-secret code identifiers and synthetic test sentinels (IAN-391 Area 3, reviewed 2026-12-10)"
+regexTarget = "line"
+regexes = [
+  # Reason: UI capability section identifier "approveIso27001Soa" in apps/web/src/iso27001-isms/Iso27001IsmsWorkspace.tsx:57 (false positive on generic-api-key).
+  '''reachesSection\(access,\s*"approveIso27001Soa"\)''',
+  # Reason: Synthetic test observation keys, rule IDs, and allowed-origin test domains (non-secrets).
+  '''obs\.key == "(?:who-left-2-p-ana-notdue|ticket-ENG-[0-9]+-(?:iss|emg)-[0-9]+)"''',
+  '''o\.key == "missing-os-inventory-351"''',
+  '''key: "(?:historical-v1|SNYK-JS-[A-Z0-9-]+)"''',
+  '''fact\.key == "unapproved-owner-[12]"''',
+  '''"catalogRuleIds": \["aws-''',
+  '''https://acme-prod-1\.api\.iru\.com''',
+  # Reason: Mock HTTP 404 secret-echo test sentinel in HR connector test_support harnesses.
+  '''"secretEcho": "must-never-echo-404"''',
+  # Reason: Synthetic GitLab PAT strings in unit/integration redaction and tier-detection tests.
+  '''glpat-(?:SYNTHETIC-SECRET-NEVER-LEAK-987654321|db-tier-(?:57|run1-66|probe-66)|router-(?:secret-never-leak-8842|e2e-secret-5591))''',
+  # Reason: Synthetic Supabase, BambooHR, Intune, Slack, Linear test sentinels (never live credentials).
+  '''sbp_fc_(?:bad_)?sentinel_(?:must_never_leak_001|002)''',
+  '''bamboohr-live-probe-(?:key|token)-sentinel-(?:9a8b7c|1d2e3f)''',
+  '''northwind-intune-204-secret''',
+  '''xoxp-1111-2222-3333-northwind''',
+  '''lin-tok-after-429''',
+  # Reason: Synthetic log-redaction unit-test fixtures in apps/api/src/logging/tests.rs (IAN-86).
+  '''xoxb-0000000000-0000000000-fixtureSlackTokenIan86''',
+  '''AKIAFIXTUREKEYIAN860''',
+  '''eyJhbGciOiJSUzI1NiJ9\.eyJzdWIiOiJmaXh0dXJlLWlhbjg2In0\.fixtureSignatureIan86''',
+  '''(?:11223344556677889900aabbccddeeff|aa11bb22cc33dd44ee55ff6600778899){2}''',
+  '''-----BEGIN PRIVATE KEY-----\\n\{github_pem_body\}\\n-----END PRIVATE KEY-----''',
+  # Reason: Synthetic placeholder PEM in Playwright GitHub App manifest creation spec.
+  '''-----BEGIN RSA PRIVATE KEY-----\\nsynthetic\\n-----END RSA PRIVATE KEY-----''',
+]
+
+[[allowlists]]
+description = "Reviewed synthetic multiline PEM format template in log-redaction unit test (IAN-391 Area 3, reviewed 2026-12-10)"
+regexTarget = "match"
+regexes = [
+  # Reason: Gitleaks decode-depth:1 / multiline private-key match spanning format!("-----BEGIN PRIVATE KEY-----\n{github_pem_body}\n-----END PRIVATE KEY-----") in apps/api/src/logging/tests.rs:99.
+  '''-----BEGIN PRIVATE KEY-----\\n\{github_pem_body\}\\n-----END PRIVATE KEY-----''',
+]
