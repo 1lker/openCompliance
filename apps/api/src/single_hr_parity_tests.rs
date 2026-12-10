@@ -2487,7 +2487,7 @@ async fn azure_devops_single_hr_complete_and_incomplete_origin_main_parity() {
             "users-linked-summary",
             "Users linked to current people",
             "latest HR people roster is incomplete or empty",
-            format!("{}, northwind", ado_rules::SOURCE_NAME),
+            "Azure DevOps Services REST API, northwind",
             finished_at,
         )],
         format!(
