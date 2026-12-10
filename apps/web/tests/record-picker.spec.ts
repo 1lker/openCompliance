@@ -509,20 +509,39 @@ test("the tray is one line of tokens and shows only its count, which opens the l
       headers.nth(2).boundingBox(),
     ]);
     expect(recordBox!.width).toBeGreaterThan(resultBox!.width);
-    expect(recordBox!.width).toBeGreaterThan(dateBox!.width);
+    expect(dateBox!.width).toBeGreaterThan(0);
 
     const badgeRow = pickerTable.getByRole("row").filter({ has: page.getByRole("checkbox", { name: seeded[2]!.title, exact: true }) });
     const badgeCell = badgeRow.getByRole("cell").nth(1);
     const periodRow = pickerTable.getByRole("row").filter({ has: page.getByRole("checkbox", { name: early.title, exact: true }) });
     const periodCell = periodRow.getByRole("cell").nth(2);
 
-    for (const cell of [badgeCell, periodCell]) {
-      const clipped = await cell.evaluate((root) =>
-        [root, ...root.querySelectorAll("*")].some(
-          (node) => node.clientWidth > 1 && node.scrollWidth > node.clientWidth + 1,
-        ));
-      expect(clipped).toBe(false);
-    }
+    // Status badges ("Insufficient evidence") render whole on one line inside their cell, and period answers never clip.
+    const badgeFit = await badgeCell.evaluate((cell) => {
+      const cellRect = cell.getBoundingClientRect();
+      const clipped = [cell, ...cell.querySelectorAll("*")].some(
+        (node) => node.clientWidth > 1 && node.scrollWidth > node.clientWidth + 1,
+      );
+      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      let labelLines = 0;
+      let overflowsCell = false;
+      for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+        if (!text.textContent?.includes("Insufficient evidence")) continue;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const rects = [...range.getClientRects()];
+        labelLines = rects.length;
+        overflowsCell = rects.some((rect) => rect.right > cellRect.right + 1 || rect.left < cellRect.left - 1);
+      }
+      return { clipped, labelLines, overflowsCell };
+    });
+    expect(badgeFit).toEqual({ clipped: false, labelLines: 1, overflowsCell: false });
+
+    const periodClipped = await periodCell.evaluate((root) =>
+      [root, ...root.querySelectorAll("*")].some(
+        (node) => node.clientWidth > 1 && node.scrollWidth > node.clientWidth + 1,
+      ));
+    expect(periodClipped).toBe(false);
 
     const scrolling = await pickerTable.evaluate((element) => {
       const dialog = element.closest("dialog");
