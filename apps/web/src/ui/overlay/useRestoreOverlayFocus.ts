@@ -3,6 +3,34 @@ import { useCallback, useEffect, useRef, type RefObject } from "react";
 const TRANSIENT_OPENER_SELECTOR =
   'dialog, [popover], [role="menu"], [role="menubar"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="listbox"], [role="option"]';
 
+function isElementVisible(element: HTMLElement): boolean {
+  const rect = element.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) return true;
+  if (rect.bottom <= 0 || rect.top >= window.innerHeight || rect.right <= 0 || rect.left >= window.innerWidth) {
+    return false;
+  }
+  let parent = element.parentElement;
+  while (parent) {
+    const style = getComputedStyle(parent);
+    const clipsY = /(auto|scroll|hidden|clip)/.test(style.overflowY);
+    const clipsX = /(auto|scroll|hidden|clip)/.test(style.overflowX);
+    if (clipsY || clipsX) {
+      const bounds = parent.getBoundingClientRect();
+      if (clipsY && (rect.bottom <= bounds.top || rect.top >= bounds.bottom)) return false;
+      if (clipsX && (rect.right <= bounds.left || rect.left >= bounds.right)) return false;
+    }
+    parent = parent.parentElement;
+  }
+  return true;
+}
+
+function focusRestoredTarget(target: HTMLElement): void {
+  target.focus({ preventScroll: true });
+  if (!isElementVisible(target)) {
+    target.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+}
+
 /**
  * Captures the opening control synchronously before a dialog or drawer moves focus, and restores
  * focus cleanly when the overlay closes or unmounts. Guards against React 18 StrictMode double
@@ -55,12 +83,12 @@ export function useRestoreOverlayFocus(
       || Boolean(ownDialog?.contains(active));
     if (!focusIsOrphaned) return;
     if (opener?.isConnected) {
-      opener.focus({ preventScroll: true });
+      focusRestoredTarget(opener);
       return;
     }
     const fallback = fallbackRefLatest.current?.current;
     if (fallback?.isConnected) {
-      fallback.focus({ preventScroll: true });
+      focusRestoredTarget(fallback);
     }
   }, []);
 
