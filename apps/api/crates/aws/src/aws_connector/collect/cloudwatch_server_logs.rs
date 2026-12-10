@@ -252,103 +252,116 @@ fn resolve_alarm_ref(raw_ref: &str, region: &str, account_id: &str) -> Option<St
     }
 }
 
-struct AlarmRuleParser<'a> {
-    tokens: &'a [RuleToken],
-    pos: usize,
-    region: &'a str,
-    account_id: &'a str,
-    positive_refs: BTreeSet<String>,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RuleOp {
+    LParen,
+    Or,
+    And,
+    Not,
 }
 
-impl<'a> AlarmRuleParser<'a> {
-    fn peek(&self) -> Option<&'a RuleToken> {
-        self.tokens.get(self.pos)
-    }
+enum RuleValue {
+    Const(bool),
+    Expr {
+        pos_refs: BTreeSet<String>,
+        neg_refs: BTreeSet<String>,
+    },
+}
 
-    fn bump(&mut self) -> Option<&'a RuleToken> {
-        let tok = self.tokens.get(self.pos)?;
-        self.pos += 1;
-        Some(tok)
+fn merge_sets(mut a: BTreeSet<String>, mut b: BTreeSet<String>) -> BTreeSet<String> {
+    if a.len() < b.len() {
+        std::mem::swap(&mut a, &mut b);
     }
+    a.extend(b);
+    a
+}
 
-    fn peek_keyword(&self, kw: &str) -> bool {
-        matches!(self.peek(), Some(RuleToken::Word(w)) if w.eq_ignore_ascii_case(kw))
-    }
-
-    fn parse_or(&mut self, negated: bool) -> Option<()> {
-        self.parse_and(negated)?;
-        while self.peek_keyword("OR") {
-            self.bump();
-            self.parse_and(negated)?;
-        }
-        Some(())
-    }
-
-    fn parse_and(&mut self, negated: bool) -> Option<()> {
-        self.parse_not(negated)?;
-        while self.peek_keyword("AND") {
-            self.bump();
-            self.parse_not(negated)?;
-        }
-        Some(())
-    }
-
-    fn parse_not(&mut self, negated: bool) -> Option<()> {
-        if self.peek_keyword("NOT") {
-            self.bump();
-            self.parse_not(!negated)
-        } else {
-            self.parse_primary(negated)
+impl RuleValue {
+    fn negate(self) -> Self {
+        match self {
+            Self::Const(value) => Self::Const(!value),
+            Self::Expr { pos_refs, neg_refs } => Self::Expr {
+                pos_refs: neg_refs,
+                neg_refs: pos_refs,
+            },
         }
     }
 
-    fn parse_primary(&mut self, negated: bool) -> Option<()> {
-        match self.bump()? {
-            RuleToken::LParen => {
-                self.parse_or(negated)?;
-                match self.bump()? {
-                    RuleToken::RParen => Some(()),
-                    _ => None,
-                }
-            }
-            RuleToken::Word(w)
-                if w.eq_ignore_ascii_case("TRUE") || w.eq_ignore_ascii_case("FALSE") =>
-            {
-                Some(())
-            }
-            RuleToken::Word(func)
-                if func.eq_ignore_ascii_case("ALARM")
-                    || func.eq_ignore_ascii_case("OK")
-                    || func.eq_ignore_ascii_case("INSUFFICIENT_DATA") =>
-            {
-                if !matches!(self.bump()?, RuleToken::LParen) {
-                    return None;
-                }
-                let raw_ref = match self.bump()? {
-                    RuleToken::Quoted(s) | RuleToken::Word(s) => s.as_str(),
-                    _ => return None,
-                };
-                if !matches!(self.bump()?, RuleToken::RParen) {
-                    return None;
-                }
-                let counts_as_feed = (func.eq_ignore_ascii_case("ALARM") && !negated)
-                    || (func.eq_ignore_ascii_case("OK") && negated);
-                if counts_as_feed
-                    && let Some(resolved) = resolve_alarm_ref(raw_ref, self.region, self.account_id)
-                {
-                    self.positive_refs.insert(resolved);
-                }
-                Some(())
-            }
-            _ => None,
+    fn and(self, rhs: Self) -> Self {
+        match (self, rhs) {
+            (Self::Const(false), _) | (_, Self::Const(false)) => Self::Const(false),
+            (Self::Const(true), other) | (other, Self::Const(true)) => other,
+            (
+                Self::Expr {
+                    pos_refs: l_pos,
+                    neg_refs: l_neg,
+                },
+                Self::Expr {
+                    pos_refs: r_pos,
+                    neg_refs: r_neg,
+                },
+            ) => Self::Expr {
+                pos_refs: merge_sets(l_pos, r_pos),
+                neg_refs: merge_sets(l_neg, r_neg),
+            },
+        }
+    }
+
+    fn or(self, rhs: Self) -> Self {
+        match (self, rhs) {
+            (Self::Const(true), _) | (_, Self::Const(true)) => Self::Const(true),
+            (Self::Const(false), other) | (other, Self::Const(false)) => other,
+            (
+                Self::Expr {
+                    pos_refs: l_pos,
+                    neg_refs: l_neg,
+                },
+                Self::Expr {
+                    pos_refs: r_pos,
+                    neg_refs: r_neg,
+                },
+            ) => Self::Expr {
+                pos_refs: merge_sets(l_pos, r_pos),
+                neg_refs: merge_sets(l_neg, r_neg),
+            },
+        }
+    }
+
+    fn into_positive_refs(self) -> BTreeSet<String> {
+        match self {
+            Self::Const(_) => BTreeSet::new(),
+            Self::Expr { pos_refs, .. } => pos_refs,
         }
     }
 }
 
-/// Parses a CloudWatch composite alarm `AlarmRule` boolean expression and returns the child alarm
-/// names in `(region, account_id)` that positively feed it (`ALARM(ref)` at even negation depth,
-/// or `NOT OK(ref)` at odd negation depth). Suppressors such as `NOT ALARM(ref)` and plain
-/// `OK(ref)` / `INSUFFICIENT_DATA(ref)` are excluded.
+fn apply_rule_op(op: RuleOp, values: &mut Vec<RuleValue>) -> Option<()> {
+    match op {
+        RuleOp::Not => {
+            let value = values.pop()?;
+            values.push(value.negate());
+            Some(())
+        }
+        RuleOp::And => {
+            let rhs = values.pop()?;
+            let lhs = values.pop()?;
+            values.push(lhs.and(rhs));
+            Some(())
+        }
+        RuleOp::Or => {
+            let rhs = values.pop()?;
+            let lhs = values.pop()?;
+            values.push(lhs.or(rhs));
+            Some(())
+        }
+        RuleOp::LParen => None,
+    }
+}
+
+/// Iteratively parses a CloudWatch composite alarm `AlarmRule` boolean expression on an explicit
+/// stack, evaluates `TRUE` / `FALSE` constants (including absorption through `AND`, `OR`, and
+/// `NOT`), and returns the child alarm names in `(region, account_id)` whose `ALARM` state can
+/// move the composite into `ALARM`.
 ///
 /// Source: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Create_Composite_Alarm.html
 fn parse_alarm_rule_positive_refs(
@@ -360,18 +373,133 @@ fn parse_alarm_rule_positive_refs(
     if tokens.is_empty() {
         return None;
     }
-    let mut parser = AlarmRuleParser {
-        tokens: &tokens,
-        pos: 0,
-        region,
-        account_id,
-        positive_refs: BTreeSet::new(),
-    };
-    parser.parse_or(false)?;
-    if parser.pos != tokens.len() {
+    let mut ops: Vec<RuleOp> = Vec::new();
+    let mut values: Vec<RuleValue> = Vec::new();
+    let mut expect_operand = true;
+    let mut pos = 0usize;
+
+    while pos < tokens.len() {
+        if expect_operand {
+            match &tokens[pos] {
+                RuleToken::LParen => {
+                    ops.push(RuleOp::LParen);
+                    pos += 1;
+                }
+                RuleToken::Word(w) if w.eq_ignore_ascii_case("NOT") => {
+                    ops.push(RuleOp::Not);
+                    pos += 1;
+                }
+                RuleToken::Word(w) if w.eq_ignore_ascii_case("TRUE") => {
+                    values.push(RuleValue::Const(true));
+                    pos += 1;
+                    expect_operand = false;
+                }
+                RuleToken::Word(w) if w.eq_ignore_ascii_case("FALSE") => {
+                    values.push(RuleValue::Const(false));
+                    pos += 1;
+                    expect_operand = false;
+                }
+                RuleToken::Word(func)
+                    if func.eq_ignore_ascii_case("ALARM")
+                        || func.eq_ignore_ascii_case("OK")
+                        || func.eq_ignore_ascii_case("INSUFFICIENT_DATA") =>
+                {
+                    if !matches!(tokens.get(pos + 1), Some(RuleToken::LParen)) {
+                        return None;
+                    }
+                    let raw_ref = match tokens.get(pos + 2)? {
+                        RuleToken::Quoted(s) | RuleToken::Word(s) => s.as_str(),
+                        _ => return None,
+                    };
+                    if !matches!(tokens.get(pos + 3), Some(RuleToken::RParen)) {
+                        return None;
+                    }
+                    let mut pos_refs = BTreeSet::new();
+                    let mut neg_refs = BTreeSet::new();
+                    if let Some(resolved) = resolve_alarm_ref(raw_ref, region, account_id) {
+                        if func.eq_ignore_ascii_case("ALARM") {
+                            pos_refs.insert(resolved);
+                        } else if func.eq_ignore_ascii_case("OK") {
+                            neg_refs.insert(resolved);
+                        }
+                    }
+                    values.push(RuleValue::Expr { pos_refs, neg_refs });
+                    pos += 4;
+                    expect_operand = false;
+                }
+                _ => return None,
+            }
+        } else {
+            match &tokens[pos] {
+                RuleToken::Word(w) if w.eq_ignore_ascii_case("AND") => {
+                    while matches!(ops.last(), Some(RuleOp::Not | RuleOp::And)) {
+                        let op = ops.pop()?;
+                        apply_rule_op(op, &mut values)?;
+                    }
+                    ops.push(RuleOp::And);
+                    pos += 1;
+                    expect_operand = true;
+                }
+                RuleToken::Word(w) if w.eq_ignore_ascii_case("OR") => {
+                    while matches!(ops.last(), Some(RuleOp::Not | RuleOp::And | RuleOp::Or)) {
+                        let op = ops.pop()?;
+                        apply_rule_op(op, &mut values)?;
+                    }
+                    ops.push(RuleOp::Or);
+                    pos += 1;
+                    expect_operand = true;
+                }
+                RuleToken::RParen => {
+                    loop {
+                        match ops.pop()? {
+                            RuleOp::LParen => break,
+                            op => apply_rule_op(op, &mut values)?,
+                        }
+                    }
+                    pos += 1;
+                }
+                _ => return None,
+            }
+        }
+    }
+
+    if expect_operand {
         return None;
     }
-    Some(parser.positive_refs)
+    while let Some(op) = ops.pop() {
+        apply_rule_op(op, &mut values)?;
+    }
+    if values.len() != 1 {
+        return None;
+    }
+    Some(values.pop()?.into_positive_refs())
+}
+
+fn unreadable_descendants<'a, 'b>(
+    start_name: &'b str,
+    children_of: &'b BTreeMap<&'a str, BTreeSet<String>>,
+    unparseable_names: &BTreeSet<&'a str>,
+) -> BTreeSet<&'a str> {
+    let mut found = BTreeSet::new();
+    let mut visited: BTreeSet<&'b str> = BTreeSet::new();
+    let mut queue: VecDeque<&'b str> = VecDeque::new();
+    if !start_name.is_empty() && visited.insert(start_name) {
+        queue.push_back(start_name);
+    }
+    while let Some(current) = queue.pop_front() {
+        if let Some(&name) = unparseable_names.get(current) {
+            found.insert(name);
+        }
+        if let Some(children) = children_of.get(current) {
+            for child in children {
+                let child_name = child.as_str();
+                if !child_name.is_empty() && visited.insert(child_name) {
+                    queue.push_back(child_name);
+                }
+            }
+        }
+    }
+    found
 }
 
 fn feeding_composites<'a>(
@@ -640,7 +768,9 @@ fn evaluate_metric_filter_alarms(
     acc: &mut RegionAccumulator,
 ) {
     let mut parents_of: BTreeMap<String, Vec<&CloudWatchCompositeAlarm>> = BTreeMap::new();
-    let mut unparseable_composites: BTreeSet<&str> = BTreeSet::new();
+    let mut children_of: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+    let mut unparseable_composites: Vec<&CloudWatchCompositeAlarm> = Vec::new();
+    let mut unparseable_names: BTreeSet<&str> = BTreeSet::new();
     for comp in composite_alarms {
         let comp_name = comp.alarm_name.trim();
         let parsed = comp
@@ -651,17 +781,52 @@ fn evaluate_metric_filter_alarms(
             .and_then(|rule| parse_alarm_rule_positive_refs(rule, region, account_id));
         match parsed {
             Some(child_refs) => {
-                for child in child_refs {
-                    parents_of.entry(child).or_default().push(comp);
+                for child in &child_refs {
+                    parents_of.entry(child.clone()).or_default().push(comp);
+                }
+                if !comp_name.is_empty() {
+                    children_of
+                        .entry(comp_name)
+                        .or_default()
+                        .extend(child_refs);
                 }
             }
             None => {
+                unparseable_composites.push(comp);
                 if !comp_name.is_empty() {
-                    unparseable_composites.insert(comp_name);
+                    unparseable_names.insert(comp_name);
                 }
             }
         }
     }
+
+    let is_potentially_enabled = |comp: &CloudWatchCompositeAlarm| {
+        matches!(
+            composite_action_state(comp),
+            AlarmActionState::Enabled | AlarmActionState::ActionsEnabledOmitted
+        )
+    };
+    let mut actionable_unreadable_names: BTreeSet<&str> = BTreeSet::new();
+    let mut has_unnamed_actionable_unreadable = false;
+    for comp in &unparseable_composites {
+        let can_alert = is_potentially_enabled(comp)
+            || feeding_composites(comp.alarm_name.trim(), &parents_of)
+                .into_iter()
+                .any(is_potentially_enabled);
+        if can_alert {
+            let name = comp.alarm_name.trim();
+            if name.is_empty() {
+                has_unnamed_actionable_unreadable = true;
+            } else {
+                actionable_unreadable_names.insert(name);
+            }
+        }
+    }
+    let actionable_unreadable_labels: Vec<&str> = actionable_unreadable_names
+        .iter()
+        .copied()
+        .chain(has_unnamed_actionable_unreadable.then_some("(unnamed)"))
+        .collect();
 
     for required in required_names {
         let req = required.trim();
@@ -845,8 +1010,18 @@ fn evaluate_metric_filter_alarms(
             continue;
         }
 
-        // 5. Linked metric/composite alarms exist, but none have enabled actions -> Failed.
+        // 5. Linked metric/composite alarms exist, but none have a readable enabled action path.
+        //    If any composite alarm that can alert (directly or through a nested composite chain)
+        //    has an omitted, blank, or unparseable AlarmRule, wiring through it cannot be ruled
+        //    out -> unproven (InsufficientEvidence), never Failed.
         if !candidate_pairs.is_empty() {
+            if !actionable_unreadable_labels.is_empty() {
+                acc.unproven.push(format!(
+                    "CloudWatch log group {group_name} required alert {req} has no readable enabled action path, and composite alarm(s) {} reported an omitted, blank, or unrecognized AlarmRule.",
+                    actionable_unreadable_labels.join(", ")
+                ));
+                continue;
+            }
             for (filter, alarm) in candidate_pairs {
                 let composites = feeding_composites(alarm.alarm_name.trim(), &parents_of);
                 if composites.is_empty() {
@@ -882,6 +1057,13 @@ fn evaluate_metric_filter_alarms(
         }
 
         if !composite_matches.is_empty() {
+            if !actionable_unreadable_labels.is_empty() {
+                acc.unproven.push(format!(
+                    "CloudWatch log group {group_name} required composite alarm {req} has no readable enabled action path, and composite alarm(s) {} reported an omitted, blank, or unrecognized AlarmRule.",
+                    actionable_unreadable_labels.join(", ")
+                ));
+                continue;
+            }
             for (filter, alarm, comp) in composite_matches {
                 match composite_action_state(comp) {
                     AlarmActionState::Disabled => acc.failures.push(format!(
@@ -908,13 +1090,26 @@ fn evaluate_metric_filter_alarms(
                 "CloudWatch alarm {req} is not linked to any metric filter on log group {group_name}."
             ));
         } else if !matching_composites.is_empty() {
-            if matching_composites
-                .iter()
-                .any(|c| unparseable_composites.contains(c.alarm_name.trim()))
-            {
-                acc.unproven.push(format!(
-                    "CloudWatch composite alarm {req} reported an omitted or unrecognized AlarmRule."
+            let mut unreadable_chain: BTreeSet<&str> = BTreeSet::new();
+            for comp in &matching_composites {
+                unreadable_chain.extend(unreadable_descendants(
+                    comp.alarm_name.trim(),
+                    &children_of,
+                    &unparseable_names,
                 ));
+            }
+            if !unreadable_chain.is_empty() {
+                let names: Vec<&str> = unreadable_chain.into_iter().collect();
+                if names.len() == 1 && names[0] == req {
+                    acc.unproven.push(format!(
+                        "CloudWatch composite alarm {req} reported an omitted, blank, or unrecognized AlarmRule."
+                    ));
+                } else {
+                    acc.unproven.push(format!(
+                        "CloudWatch composite alarm {req} could not be verified on log group {group_name} because composite alarm(s) {} reported an omitted, blank, or unrecognized AlarmRule.",
+                        names.join(", ")
+                    ));
+                }
             } else {
                 acc.failures.push(format!(
                     "CloudWatch composite alarm {req} is not linked to any metric filter on log group {group_name}."
@@ -1455,9 +1650,14 @@ mod tests {
         // Malformed rules return None.
         for bad in [
             "",
+            "()",
             "ALARM(",
             "ALARM()",
             "ALARM(A) AND",
+            "ALARM(A) NOT ALARM(B)",
+            "ALARM(A) ALARM(B)",
+            "(ALARM(A)",
+            "ALARM(A))",
             "UNKNOWN(A)",
             "\"unclosed",
         ] {
@@ -1467,5 +1667,116 @@ mod tests {
                 "malformed AlarmRule {bad:?} must fail parsing"
             );
         }
+    }
+
+    #[test]
+    fn alarm_rule_parser_evaluates_boolean_constants_and_absorption() {
+        let parse = |rule: &str| {
+            parse_alarm_rule_positive_refs(rule, "us-east-1", "111122223333").unwrap()
+        };
+
+        // Conjunctions with constant FALSE (directly, via NOT TRUE, or via De Morgan) wire nothing.
+        for dead in [
+            r#"ALARM("x") AND FALSE"#,
+            r#"FALSE AND ALARM("x")"#,
+            r#"ALARM("x") AND NOT TRUE"#,
+            r#"NOT (NOT ALARM("x") OR TRUE)"#,
+            r#"NOT (OK("x") OR TRUE)"#,
+            r#"(ALARM("x") OR ALARM("y")) AND FALSE"#,
+            "FALSE",
+            "NOT TRUE",
+        ] {
+            assert_eq!(
+                parse(dead),
+                BTreeSet::new(),
+                "identically false rule {dead:?} must wire no alarm"
+            );
+        }
+
+        // Disjunctions with constant TRUE no longer depend on other terms and wire nothing.
+        for tautology in [
+            r#"ALARM("x") OR TRUE"#,
+            r#"TRUE OR ALARM("x")"#,
+            r#"ALARM("x") OR NOT FALSE"#,
+            r#"NOT (NOT ALARM("x") AND FALSE)"#,
+            r#"NOT (OK("x") AND FALSE)"#,
+            "TRUE",
+            "NOT FALSE",
+        ] {
+            assert_eq!(
+                parse(tautology),
+                BTreeSet::new(),
+                "identically true rule {tautology:?} must wire no alarm"
+            );
+        }
+
+        // Constant identities and precedence preserve only alarms that can move the rule to ALARM.
+        assert_eq!(parse(r#"ALARM("x") AND TRUE"#), BTreeSet::from(["x".to_owned()]));
+        assert_eq!(parse(r#"ALARM("x") OR FALSE"#), BTreeSet::from(["x".to_owned()]));
+        assert_eq!(
+            parse(r#"NOT (NOT ALARM("x") OR FALSE)"#),
+            BTreeSet::from(["x".to_owned()])
+        );
+        assert_eq!(
+            parse(r#"NOT (OK("x") OR FALSE)"#),
+            BTreeSet::from(["x".to_owned()])
+        );
+        assert_eq!(
+            parse(r#"(ALARM("x") AND FALSE) OR ALARM("y")"#),
+            BTreeSet::from(["y".to_owned()])
+        );
+        assert_eq!(
+            parse(r#"(ALARM("x") OR TRUE) AND ALARM("y")"#),
+            BTreeSet::from(["y".to_owned()])
+        );
+        assert_eq!(
+            parse(r#"ALARM("a") OR ALARM("b") AND FALSE"#),
+            BTreeSet::from(["a".to_owned()])
+        );
+        assert_eq!(
+            parse(r#"ALARM("a") AND FALSE OR ALARM("b")"#),
+            BTreeSet::from(["b".to_owned()])
+        );
+    }
+
+    #[test]
+    fn alarm_rule_parser_handles_deeply_nested_rules_without_stack_overflow() {
+        const DEPTH: usize = 20_000;
+        let handle = std::thread::Builder::new()
+            .name("alarm-rule-deep-nesting".to_owned())
+            .stack_size(512 * 1024)
+            .spawn(move || {
+                let nested_parens = format!(
+                    "{}ALARM(\"DeepAlarm\"){}",
+                    "(".repeat(DEPTH),
+                    ")".repeat(DEPTH)
+                );
+                assert_eq!(
+                    parse_alarm_rule_positive_refs(&nested_parens, "us-east-1", "111122223333"),
+                    Some(BTreeSet::from(["DeepAlarm".to_owned()]))
+                );
+
+                let even_nots = format!("{}ALARM(\"DeepAlarm\")", "NOT ".repeat(DEPTH));
+                assert_eq!(
+                    parse_alarm_rule_positive_refs(&even_nots, "us-east-1", "111122223333"),
+                    Some(BTreeSet::from(["DeepAlarm".to_owned()]))
+                );
+
+                let odd_nots = format!("{}ALARM(\"DeepAlarm\")", "NOT ".repeat(DEPTH + 1));
+                assert_eq!(
+                    parse_alarm_rule_positive_refs(&odd_nots, "us-east-1", "111122223333"),
+                    Some(BTreeSet::new())
+                );
+
+                let unclosed = format!("{}ALARM(\"DeepAlarm\")", "(".repeat(DEPTH));
+                assert_eq!(
+                    parse_alarm_rule_positive_refs(&unclosed, "us-east-1", "111122223333"),
+                    None
+                );
+            })
+            .expect("spawn deep nesting test thread");
+        handle
+            .join()
+            .expect("deep nesting test must not overflow stack");
     }
 }

@@ -1196,3 +1196,50 @@ async fn guardduty_runtime_elb_read_failure_yields_insufficient_evidence_never_p
         )
     );
 }
+
+#[tokio::test]
+async fn guardduty_runtime_empty_target_group_keeps_read_complete_and_exposes_no_instance() {
+    let defaults = EssentialEightSettings::defaults();
+    let mut fake = healthy();
+    fake.ec2_instances.insert(
+        (US.to_owned(), None),
+        page(vec![running_ec2_with_private_ips(
+            WIN_INSTANCE_ID,
+            &["10.0.1.20"],
+            true,
+        )]),
+    );
+    wire_elb_v2_targets(
+        &mut fake,
+        US,
+        elb_v2_lb(
+            US,
+            "public-empty-alb",
+            Some("internet-facing"),
+            Some("application"),
+        ),
+        elb_v2_tg(US, "empty-tg", Some("instance")),
+        &[],
+    );
+
+    assert_eq!(
+        settled_with(&fake, RULE, &defaults).await,
+        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    );
+    let (eval, finished_at) = eval_rule(&fake, &defaults, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    assert_eq!(eval.coverage.state(), CoverageState::Complete);
+    let text = details(&eval);
+    assert!(
+        text.contains(&format!(
+            "{WIN_INSTANCE_ID} (non-internet-facing (ISM-1907))"
+        )) && text.contains(
+            "running EC2: 0 internet-facing (ISM-1906), 1 non-internet-facing (ISM-1907)"
+        ),
+        "empty target group must expose no instance and keep read complete: {text}"
+    );
+    assert_eq!(
+        replay_eval(&fake, RULE, eval, finished_at).unwrap(),
+        Outcome::Passed
+    );
+}

@@ -1980,3 +1980,294 @@ async fn composite_alarm_with_enabled_actions_satisfies_metric_filter_and_disabl
         )
     );
 }
+
+#[tokio::test]
+async fn composite_alarm_constant_false_or_true_absorption_does_not_wire_metric_filter() {
+    const COMPOSITE_NAME: &str = "ConstantAbsorbedComposite";
+    let by_filter = metric_alarm_settings(&[FILTER_NAME]);
+    let by_metric_alarm = metric_alarm_settings(&[ALARM_NAME]);
+
+    for (label, rule) in [
+        ("AND FALSE", format!(r#"ALARM("{ALARM_NAME}") AND FALSE"#)),
+        (
+            "AND NOT TRUE",
+            format!(r#"ALARM("{ALARM_NAME}") AND NOT TRUE"#),
+        ),
+        (
+            "De Morgan FALSE",
+            format!(r#"NOT (NOT ALARM("{ALARM_NAME}") OR TRUE)"#),
+        ),
+        ("OR TRUE", format!(r#"ALARM("{ALARM_NAME}") OR TRUE"#)),
+        (
+            "OR NOT FALSE",
+            format!(r#"ALARM("{ALARM_NAME}") OR NOT FALSE"#),
+        ),
+        (
+            "De Morgan TRUE",
+            format!(r#"NOT (NOT ALARM("{ALARM_NAME}") AND FALSE)"#),
+        ),
+    ] {
+        let mut fake = server_logs_healthy();
+        wire_metric_filter_and_alarm(&mut fake, Some(true), false);
+        for region in regions() {
+            fake.cloudwatch_composite_alarms.insert(
+                (region.clone(), None),
+                page(vec![composite_alarm(
+                    COMPOSITE_NAME,
+                    Some(true),
+                    vec![alarm_topic_arn(&region)],
+                    Some(&rule),
+                )]),
+            );
+        }
+        for (lookup, settings) in [("by filter", &by_filter), ("by alarm", &by_metric_alarm)] {
+            let (eval, finished_at) = eval_rule(&fake, settings, RULE).await;
+            assert_eq!(
+                eval.outcome,
+                Outcome::Failed,
+                "{label} ({lookup}) must fail rather than pass"
+            );
+            assert_eq!(eval.coverage.state(), CoverageState::Complete, "{label} ({lookup})");
+            assert_eq!(
+                replay_eval(&fake, RULE, eval, finished_at).unwrap(),
+                Outcome::Failed,
+                "{label} ({lookup})"
+            );
+        }
+    }
+
+    // Constant identity (AND TRUE, OR FALSE, or a live branch beside a FALSE branch) still wires.
+    for (label, rule) in [
+        ("AND TRUE", format!(r#"ALARM("{ALARM_NAME}") AND TRUE"#)),
+        (
+            "FALSE branch OR live branch",
+            format!(r#"(ALARM("OtherAlarm") AND FALSE) OR ALARM("{ALARM_NAME}")"#),
+        ),
+    ] {
+        let mut fake = server_logs_healthy();
+        wire_metric_filter_and_alarm(&mut fake, Some(true), false);
+        for region in regions() {
+            fake.cloudwatch_composite_alarms.insert(
+                (region.clone(), None),
+                page(vec![composite_alarm(
+                    COMPOSITE_NAME,
+                    Some(true),
+                    vec![alarm_topic_arn(&region)],
+                    Some(&rule),
+                )]),
+            );
+        }
+        assert_eq!(
+            settled_with(&fake, RULE, &by_filter).await,
+            (Outcome::Passed, CoverageState::Complete, Vec::new()),
+            "{label} must still wire the metric filter"
+        );
+    }
+}
+
+#[tokio::test]
+async fn unreadable_composite_alarm_rule_yields_insufficient_evidence_never_failed() {
+    const OPAQUE_NAME: &str = "OpaqueServerComposite";
+    const MID_OPAQUE: &str = "MidOpaqueComposite";
+    const TOP_COMPOSITE: &str = "TopServerComposite";
+    let by_filter = metric_alarm_settings(&[FILTER_NAME]);
+    let by_metric_alarm = metric_alarm_settings(&[ALARM_NAME]);
+    let by_top = metric_alarm_settings(&[TOP_COMPOSITE]);
+
+    // 1. Step 5: enabled composite with actions and omitted, blank, or unparseable AlarmRule
+    //    turns an otherwise unwired required filter or metric alarm into InsufficientEvidence
+    //    (never Failed) and names the unreadable composite.
+    for (label, rule) in [
+        ("omitted rule", None),
+        ("blank rule", Some("   ")),
+        ("unparseable rule", Some("ALARM(")),
+    ] {
+        let mut fake = server_logs_healthy();
+        wire_metric_filter_and_alarm(&mut fake, Some(true), false);
+        for region in regions() {
+            fake.cloudwatch_composite_alarms.insert(
+                (region.clone(), None),
+                page(vec![composite_alarm(
+                    OPAQUE_NAME,
+                    Some(true),
+                    vec![alarm_topic_arn(&region)],
+                    rule,
+                )]),
+            );
+        }
+        for (lookup, settings) in [("by filter", &by_filter), ("by alarm", &by_metric_alarm)] {
+            let (eval, finished_at) = eval_rule(&fake, settings, RULE).await;
+            assert_eq!(
+                eval.outcome,
+                Outcome::InsufficientEvidence,
+                "{label} ({lookup}) must be InsufficientEvidence, never Failed"
+            );
+            assert_eq!(eval.coverage.state(), CoverageState::Complete);
+            let text = details(&eval);
+            assert!(
+                text.contains(OPAQUE_NAME),
+                "{label} ({lookup}) must name the unreadable composite {OPAQUE_NAME}: {text}"
+            );
+            assert_eq!(
+                replay_eval(&fake, RULE, eval, finished_at).unwrap(),
+                Outcome::InsufficientEvidence,
+                "{label} ({lookup})"
+            );
+        }
+    }
+
+    // 2. Nested chain: TopComposite (enabled with actions, readable ALARM(MidOpaque)) depends on
+    //    MidOpaque (no actions, omitted/unparseable AlarmRule). All three lookup modes (filter,
+    //    metric alarm, and TopComposite) yield InsufficientEvidence naming MidOpaque.
+    for (label, mid_rule) in [("omitted mid", None), ("unparseable mid", Some("ALARM("))] {
+        let mut nested = server_logs_healthy();
+        wire_metric_filter_and_alarm(&mut nested, Some(true), false);
+        for region in regions() {
+            nested.cloudwatch_composite_alarms.insert(
+                (region.clone(), None),
+                page(vec![
+                    composite_alarm(MID_OPAQUE, Some(false), Vec::new(), mid_rule),
+                    composite_alarm(
+                        TOP_COMPOSITE,
+                        Some(true),
+                        vec![alarm_topic_arn(&region)],
+                        Some(&format!(r#"ALARM("{MID_OPAQUE}")"#)),
+                    ),
+                ]),
+            );
+        }
+        for (lookup, settings) in [
+            ("by filter", &by_filter),
+            ("by alarm", &by_metric_alarm),
+            ("by top composite", &by_top),
+        ] {
+            let (eval, finished_at) = eval_rule(&nested, settings, RULE).await;
+            assert_eq!(
+                eval.outcome,
+                Outcome::InsufficientEvidence,
+                "{label} ({lookup}) must be InsufficientEvidence, never Failed"
+            );
+            let text = details(&eval);
+            assert!(
+                text.contains(MID_OPAQUE),
+                "{label} ({lookup}) must name the unreadable nested composite {MID_OPAQUE}: {text}"
+            );
+            assert_eq!(
+                replay_eval(&nested, RULE, eval, finished_at).unwrap(),
+                Outcome::InsufficientEvidence,
+                "{label} ({lookup})"
+            );
+        }
+    }
+
+    // 3. Step 5b: required composite matches a metric filter with disabled actions, while an
+    //    enabled unreadable parent composite exists -> InsufficientEvidence naming it.
+    let mut named_mid = server_logs_healthy();
+    wire_metric_filter_and_alarm(&mut named_mid, Some(true), false);
+    for region in regions() {
+        named_mid.cloudwatch_composite_alarms.insert(
+            (region.clone(), None),
+            page(vec![
+                composite_alarm(
+                    "MidReadableComposite",
+                    Some(false),
+                    Vec::new(),
+                    Some(&format!(r#"ALARM("{ALARM_NAME}")"#)),
+                ),
+                composite_alarm(OPAQUE_NAME, Some(true), vec![alarm_topic_arn(&region)], None),
+            ]),
+        );
+    }
+    let by_mid = metric_alarm_settings(&["MidReadableComposite"]);
+    let (eval, finished_at) = eval_rule(&named_mid, &by_mid, RULE).await;
+    assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
+    assert!(
+        details(&eval).contains(OPAQUE_NAME),
+        "expected {OPAQUE_NAME} in observation: {}",
+        details(&eval)
+    );
+    assert_eq!(
+        replay_eval(&named_mid, RULE, eval, finished_at).unwrap(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 4. A readable enabled path still passes even when an unrelated unreadable composite exists.
+    let mut readable_wins = server_logs_healthy();
+    wire_metric_filter_and_alarm(&mut readable_wins, Some(true), false);
+    for region in regions() {
+        readable_wins.cloudwatch_composite_alarms.insert(
+            (region.clone(), None),
+            page(vec![
+                composite_alarm(OPAQUE_NAME, Some(true), vec![alarm_topic_arn(&region)], None),
+                composite_alarm(
+                    "WorkingComposite",
+                    Some(true),
+                    vec![alarm_topic_arn(&region)],
+                    Some(&format!(r#"ALARM("{ALARM_NAME}")"#)),
+                ),
+            ]),
+        );
+    }
+    assert_eq!(
+        settled_with(&readable_wins, RULE, &by_filter).await,
+        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    );
+
+    // 5. A disabled unreadable composite that feeds no enabled composite cannot wire the alarm,
+    //    so an unwired metric alarm still fails.
+    let mut disabled_opaque = server_logs_healthy();
+    wire_metric_filter_and_alarm(&mut disabled_opaque, Some(true), false);
+    for region in regions() {
+        disabled_opaque.cloudwatch_composite_alarms.insert(
+            (region.clone(), None),
+            page(vec![composite_alarm(OPAQUE_NAME, Some(false), Vec::new(), None)]),
+        );
+    }
+    assert_eq!(
+        settled_with(&disabled_opaque, RULE, &by_filter).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+}
+
+#[tokio::test]
+async fn empty_target_group_keeps_read_complete_and_exposes_no_instance() {
+    let settings = siem_settings();
+    let mut fake = server_logs_healthy();
+    fake.ec2_instances.insert(
+        (US.to_owned(), None),
+        page(vec![running_ec2_with_private_ips(
+            WIN_INSTANCE_ID,
+            &["10.0.1.20"],
+            true,
+        )]),
+    );
+    wire_elb_v2_targets(
+        &mut fake,
+        US,
+        elb_v2_lb(
+            US,
+            "public-empty-alb",
+            Some("internet-facing"),
+            Some("application"),
+        ),
+        elb_v2_tg(US, "empty-tg", Some("instance")),
+        &[],
+    );
+
+    assert_eq!(
+        settled_with(&fake, RULE, &settings).await,
+        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    );
+    let (eval, finished_at) = eval_rule(&fake, &settings, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    assert_eq!(eval.coverage.state(), CoverageState::Complete);
+    let text = details(&eval);
+    assert!(
+        text.contains("0 internet-facing (ISM-1906), 1 non-internet-facing (ISM-1907)"),
+        "empty target group must expose no instance and keep read complete: {text}"
+    );
+    assert_eq!(
+        replay_eval(&fake, RULE, eval, finished_at).unwrap(),
+        Outcome::Passed
+    );
+}
