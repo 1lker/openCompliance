@@ -512,7 +512,8 @@ test("an engagement without an audit type offers the operator to set one, from t
   await expect(page.getByRole("option", { name: /^SOC 2 Type 1/ })).toHaveCount(0);
   await page.getByRole("option", { name: /^SOC 2 Type 2/ }).click();
   const submit = dialog.getByRole("button", { name: "Set audit type", exact: true });
-  await submit.click();
+  await expect(submit).toBeDisabled();
+  await expect(dialog.getByRole("status").filter({ hasText: /\S/ })).toBeVisible();
   // Released to its audit team, the change needs a reason.
   expect(world.writes.filter(({ path }) => path === "assurance")).toHaveLength(0);
   await dialog.getByLabel("Reason").fill("The engagement letter names a Type 2.");
