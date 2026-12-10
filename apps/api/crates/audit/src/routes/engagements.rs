@@ -86,6 +86,13 @@ pub(super) fn routes() -> ApiRoutes {
             ),
         )
         .route(
+            "/audit-engagements/{id}/export-preview",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                audit_engagement::handoff::preview,
+            ),
+        )
+        .route(
             "/audit-engagements/{id}/export",
             route_guard::post(
                 Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),

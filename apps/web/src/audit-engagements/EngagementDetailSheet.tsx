@@ -177,6 +177,7 @@ export function EngagementDetailSheet({
     setRevokeOpen,
     revokeBusy,
     revokeError,
+    clearRevokeError,
     refreshDetail,
     retryEvidence,
     confirmRevoke,
@@ -241,6 +242,7 @@ export function EngagementDetailSheet({
     mode: Exclude<FeedbackDrawerKind, null>;
   } | null>(null);
   const addEvidenceButton = useRef<HTMLButtonElement>(null);
+  const actionsMenuRef = useRef<HTMLButtonElement>(null);
   const pinnedHeadingRef = useRef<HTMLHeadingElement>(null);
   const [exporting, setExporting] = useState(false);
   const [inlineFeedbackCloseSignal, setInlineFeedbackCloseSignal] = useState(0);
@@ -602,7 +604,7 @@ export function EngagementDetailSheet({
       ? [{ label: "Reopen", onClick: () => { clearActiveDrawers(); setDialog("reopen" as const); } }] : []),
     ...(operator && !revoked ? [
       { type: "divider" as const },
-      { label: "Revoke engagement", variant: "destructive" as const, onClick: () => { clearActiveDrawers(); setRevokeOpen(true); } },
+      { label: "Revoke engagement", variant: "destructive" as const, onClick: () => { clearActiveDrawers(); clearRevokeError(); setRevokeOpen(true); } },
     ] : []),
   ];
   function openWithdrawSelection(selection: PinnedSelection) {
@@ -746,7 +748,7 @@ export function EngagementDetailSheet({
         />
       )}
       {menuItems.length > 0 && (
-        <PageHeaderMenu label="More engagement actions" items={menuItems} />
+        <PageHeaderMenu ref={actionsMenuRef} label="More engagement actions" items={menuItems} />
       )}
     </>
   ) : undefined;
@@ -768,7 +770,7 @@ export function EngagementDetailSheet({
 
   const hasNotice = Boolean(
     (detailStale && detailLoadedAt)
-    || revokeError
+    || (revokeError && !revokeOpen)
     || (team.error && !dialog && !inviting)
     || (revoked && access.role === "operator")
     || (completed && !revoked),
@@ -786,7 +788,7 @@ export function EngagementDetailSheet({
         />
       )}
 
-      {revokeError && <Banner status="error" role="alert" title={revokeError} />}
+      {revokeError && !revokeOpen && <Banner status="error" role="alert" title={revokeError} />}
       {team.error && !dialog && !inviting && <Banner status="error" role="alert" title={team.error} />}
 
       {revoked && access.role === "operator" && (
@@ -852,9 +854,11 @@ export function EngagementDetailSheet({
       <EngagementCommandDialogs
         open={revokeOpen ? "revoke" : dialog}
         engagement={engagement}
+        reviewers={detail.reviewers}
+        menuTriggerRef={actionsMenuRef}
         busy={team.busy || revokeBusy}
-        error={team.error}
-        onClose={() => { setDialog(undefined); setRevokeOpen(false); team.clearError(); }}
+        error={revokeOpen ? revokeError : team.error}
+        onClose={() => { setDialog(undefined); setRevokeOpen(false); team.clearError(); clearRevokeError(); }}
         onRelease={() => {
           // The page shows a failure: the confirmation has no room for it.
           setDialog(undefined);
@@ -863,7 +867,13 @@ export function EngagementDetailSheet({
         onExtend={(input) => void runCommand("access", input, "Access extended.")}
         onReopen={(input) => void runCommand("reopen", input, "Engagement reopened.")}
         onComplete={() => void runCommand("complete", {}, "Engagement completed.")}
-        onRevoke={() => void confirmRevoke()}
+        onRevoke={() => {
+          void confirmRevoke().then((revokedNow) => {
+            if (!revokedNow) return;
+            toast.done("Engagement access revoked");
+            scheduleDrawerFocus(() => headingRef.current);
+          });
+        }}
       />
 
       <HandoffExportPanel

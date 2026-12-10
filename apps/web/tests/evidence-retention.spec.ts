@@ -15,6 +15,7 @@ import { mockPeriodPreview } from "./periodPreviewMock";
 import { releasedTeam } from "./support/auditTeam";
 import { chooseAuditType, routeAssuranceChoices, routeContinuity } from "./support/engagementAssurance";
 import { checkCandidate, routeEvidenceCandidates } from "./support/engagementPicker";
+import { makeHandoffPreview, routeHandoffPreview } from "./support/handoffPreview";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 
@@ -1559,6 +1560,12 @@ test("operator configures restricted exports, handles 409 redacted_derivative_re
       },
     }),
   );
+  await routeHandoffPreview(page, "eng-1", () =>
+    makeHandoffPreview(fullOperator, {
+      restrictedExportClasses,
+      sections: { checks: 1, reports: 1, documentVersions: 1 },
+    }),
+  );
   await page.route("**/api/audit-engagements/eng-1/export", (route) =>
     route.fulfill({
       status: 409,
@@ -1674,7 +1681,9 @@ test("operator configures restricted exports, handles 409 redacted_derivative_re
   const exportPanel = page.getByRole("dialog", { name: "Export handoff package" });
   await expect(exportPanel).toContainText("Uploaded documents, Connector check receipts");
   await expect(exportPanel.getByRole("list", { name: "Past exports" })).toContainText(truncateMiddle(DIGEST_EXPORT_MANIFEST));
-  await exportPanel.getByRole("button", { name: "Export package" }).click();
+  const exportButton = exportPanel.getByRole("button", { name: "Export package" });
+  await expect(exportButton).toBeEnabled();
+  await exportButton.click();
   const exportAlert = exportPanel.getByRole("alert");
   await expect(exportAlert).toBeVisible();
   await expect(exportAlert).toContainText("Access review register v1");

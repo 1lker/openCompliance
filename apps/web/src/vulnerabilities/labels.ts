@@ -134,6 +134,8 @@ export const historyKindLabels: Record<string, string> = {
   imported_created: "Imported from scan",
   imported_updated: "Updated by scan import",
   imported_closed_fixed: "Closed as fixed by complete scan",
+  upstream_ignored: "Ignored in scanner",
+  upstream_unignored: "Un-ignored in scanner",
   reviewer_selected: "Shared with audit engagement",
   reviewer_unselected: "Removed from audit engagement",
 };
