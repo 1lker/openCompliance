@@ -788,6 +788,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         control_register::program_scope::revisions::append,
         control_register::program_scope::periods::retire,
         control_register::program_scope::periods::reenter,
+        control_register::program_scope::periods::correct_first_day,
         control_register::program_scope::periods::coverage,
         control_register::program_scope::periods::open_work,
         control_register::program_risks::list,
@@ -3666,6 +3667,16 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             route_guard::post(
                 Members(MANAGE_PROGRAM),
                 control_register::program_scope::periods::reenter,
+            )
+            .layer(DefaultBodyLimit::max(
+                control_register::program_scope::BODY_LIMIT,
+            )),
+        )
+        .route(
+            "/program/scope/{id}/first-day",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_scope::periods::correct_first_day,
             )
             .layer(DefaultBodyLimit::max(
                 control_register::program_scope::BODY_LIMIT,

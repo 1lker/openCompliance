@@ -29,7 +29,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
   return (
     <ContentStack as="section" aria-labelledby={id}>
-      <Heading level={4} accessibilityLevel={3} id={id}>{title}</Heading>
+      <Heading level={3} id={id}>{title}</Heading>
       {children}
     </ContentStack>
   );
