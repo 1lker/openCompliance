@@ -922,6 +922,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         audit_engagement::feedback::list,
         audit_engagement::feedback::thread,
         audit_engagement::feedback::record,
+        audit_engagement::handoff::preview,
         audit_engagement::handoff::export,
         evidence_documents::list,
         evidence_documents::upload,
@@ -3421,6 +3422,13 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             route_guard::get(
                 Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
                 audit_engagement::policy_rosters::export_engagement_policy_roster,
+            ),
+        )
+        .route(
+            "/audit-engagements/{id}/export-preview",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                audit_engagement::handoff::preview,
             ),
         )
         .route(

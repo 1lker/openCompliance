@@ -1,10 +1,15 @@
+use std::{io::Cursor, sync::Arc};
+
+use axum::http::Method;
 use base64::Engine;
+use chrono::Days;
 use sha2::{Digest, Sha256};
+use tempfile::TempDir;
 
 use super::*;
-use std::sync::Arc;
 
 use crate::{
+    evidence_store::EvidenceStore,
     github_routes::Connection,
     github_transport::{AppCredentials, GitHubTransport},
     handoff_package::{
@@ -28,14 +33,22 @@ struct Fixture {
     engagement: String,
 }
 
-fn state(pool: &PgPool, github: Option<Arc<Connection>>) -> AppState {
+fn state_with_store(
+    pool: &PgPool,
+    evidence_store: Option<EvidenceStore>,
+    github: Option<Arc<Connection>>,
+) -> AppState {
     AppState {
         pool: pool.clone(),
-        evidence_store: None,
+        evidence_store,
         access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
         oidc: None,
         github: github.map(|connection| connection as Arc<dyn std::any::Any + Send + Sync>),
     }
+}
+
+fn state(pool: &PgPool, github: Option<Arc<Connection>>) -> AppState {
+    state_with_store(pool, None, github)
 }
 
 /// The workspace's GitHub App connection, for installation 2. The export reads only what the
@@ -152,6 +165,16 @@ impl Fixture {
         call(
             &self.app,
             &format!("{ENGAGEMENTS}/{}/exports", self.engagement),
+            cookie,
+            None,
+        )
+        .await
+    }
+
+    async fn preview(&self, cookie: &str) -> (StatusCode, Value) {
+        call(
+            &self.app,
+            &format!("{ENGAGEMENTS}/{}/export-preview", self.engagement),
             cookie,
             None,
         )
@@ -335,6 +358,11 @@ async fn only_the_engagement_team_and_operators_reach_its_packages_and_keys() {
         let (status, _, _) = f.export(cookie, member).await;
         assert_eq!(status, refused, "{member}");
         assert_eq!(f.history(cookie).await.0, refused, "{member}");
+        let (preview_status, preview_body) = f.preview(cookie).await;
+        assert_eq!(preview_status, refused, "{member}: {preview_body}");
+        if refused == StatusCode::FORBIDDEN {
+            assert_eq!(preview_body["error"], "role_not_allowed", "{member}: {preview_body}");
+        }
     }
     let foreign_export = send(
         &f.app,
@@ -345,10 +373,40 @@ async fn only_the_engagement_team_and_operators_reach_its_packages_and_keys() {
     .await;
     assert_eq!(foreign_export.status(), StatusCode::NOT_FOUND);
     assert_eq!(f.history(&foreign).await.0, StatusCode::NOT_FOUND);
+    let foreign_preview = send(
+        &f.app,
+        &format!("{ENGAGEMENTS}/{}/export-preview", f.engagement),
+        Some(&foreign),
+        None,
+    )
+    .await;
+    assert_eq!(foreign_preview.status(), StatusCode::NOT_FOUND);
+    let foreign_preview_body = to_bytes(foreign_preview.into_body(), usize::MAX).await.unwrap();
+    let missing_preview = send(
+        &f.app,
+        &format!("{ENGAGEMENTS}/nonexistent-engagement/export-preview"),
+        Some(&foreign),
+        None,
+    )
+    .await;
+    assert_eq!(missing_preview.status(), StatusCode::NOT_FOUND);
+    let missing_preview_body = to_bytes(missing_preview.into_body(), usize::MAX).await.unwrap();
+    assert_eq!(foreign_preview_body, missing_preview_body);
     assert_eq!(
         send(
             &f.app,
             &format!("{ENGAGEMENTS}/{}/exports", f.engagement),
+            None,
+            None
+        )
+        .await
+        .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        send(
+            &f.app,
+            &format!("{ENGAGEMENTS}/{}/export-preview", f.engagement),
             None,
             None
         )
@@ -430,6 +488,13 @@ async fn without_signing_set_up_no_package_is_exported() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(history["signingConfigured"], false);
     assert_eq!(history["exports"], json!([]));
+    // Preview still works without signing configured and writes no export or key records.
+    let (status, preview) = f.preview(&f.auditor).await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["restrictedExportClasses"], json!([]));
+    assert_eq!(preview["sections"]["checks"], 1);
+    assert_eq!(preview["sections"]["auditTeam"], 1);
+    assert_eq!(preview["blocking"]["awaitingRedaction"], 0);
     let recorded: i64 =
         sqlx::query_scalar("SELECT count(*) FROM audit_handoff_exports WHERE workspace_id = $1")
             .bind(&f.workspace)
@@ -437,6 +502,14 @@ async fn without_signing_set_up_no_package_is_exported() {
             .await
             .unwrap();
     assert_eq!(recorded, 0);
+    let keys_recorded: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM handoff_signing_keys WHERE workspace_id = $1")
+            .bind(&f.workspace)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+    assert_eq!(keys_recorded, 0);
+    assert_eq!(f.events("audit_handoff_exported").await, 0);
 }
 
 /// Waits until `sessions` database sessions are queued behind a lock one of the sessions
@@ -823,4 +896,1306 @@ async fn the_package_carries_active_reports_without_membership_state() {
     let (status, operator_after_removal, _) = f.export(&f.operator, "operator").await;
     assert_eq!(status, StatusCode::OK);
     assert_clean_package(&operator_after_removal, &fingerprint);
+}
+
+fn sha256_prefixed(bytes: &[u8]) -> String {
+    format!("sha256:{:x}", Sha256::digest(bytes))
+}
+
+async fn send_raw(
+    app: &Router,
+    method: Method,
+    path: &str,
+    cookie: &str,
+    content_type: Option<&str>,
+    body: Vec<u8>,
+) -> (StatusCode, Vec<u8>) {
+    let mut request = Request::builder()
+        .method(method.clone())
+        .uri(path)
+        .header(header::COOKIE, cookie);
+    if method != Method::GET {
+        request = request.header(header::ORIGIN, ORIGIN);
+    }
+    if let Some(content_type) = content_type {
+        request = request.header(header::CONTENT_TYPE, content_type);
+    }
+    let response = app
+        .clone()
+        .oneshot(request.body(Body::from(body)).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap().to_vec();
+    (status, bytes)
+}
+
+async fn put_json(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Value) {
+    let (status, bytes) = send_raw(
+        app,
+        Method::PUT,
+        path,
+        cookie,
+        Some("application/json"),
+        body.to_string().into_bytes(),
+    )
+    .await;
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+async fn upload_pdf_document(
+    app: &Router,
+    workspace: &str,
+    cookie: &str,
+    request_id: &str,
+    title: &str,
+    file_name: &str,
+    bytes: &[u8],
+) -> String {
+    let uri = format!(
+        "/api/documents?workspaceId={workspace}&memberId=operator&requestId={request_id}\
+         &title={title}&classification=confidential&ownerMemberId=operator\
+         &fileName={file_name}&sha256={}",
+        sha256_prefixed(bytes)
+    );
+    let (status, body) = send_raw(
+        app,
+        Method::POST,
+        &uri,
+        cookie,
+        Some("application/pdf"),
+        bytes.to_vec(),
+    )
+    .await;
+    let parsed: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(status, StatusCode::CREATED, "{parsed}");
+    parsed["document"]["id"].as_str().unwrap().to_owned()
+}
+
+async fn pin_document_version(
+    app: &Router,
+    workspace: &str,
+    cookie: &str,
+    control_id: &str,
+    document_id: &str,
+    evidence_on: &str,
+    request_id: &str,
+) -> String {
+    let (status, body) = call(
+        app,
+        &format!("/api/controls/{control_id}/document-pins"),
+        cookie,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": request_id,
+            "expectedRevision": 1,
+            "documentId": document_id,
+            "version": 1,
+            "evidenceOn": evidence_on,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    body["pin"]["id"].as_str().unwrap().to_owned()
+}
+
+async fn insert_check_with_observation(
+    pool: &PgPool,
+    workspace: &str,
+    check_id: &str,
+    checked_at: &str,
+    observation_detail: &str,
+) {
+    sqlx::query(
+        "INSERT INTO checks
+             (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, $2, 'Branch protection check', 'Synthetic check description',
+                 'northwind/payments-api', $3::timestamptz, 'passed', 'change-approval')",
+    )
+    .bind(workspace)
+    .bind(check_id)
+    .bind(checked_at)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO observations
+             (workspace_id, id, check_id, label, detail, recorded_at, source)
+         VALUES ($1, $2, $3, 'PR author', $4, $5::timestamptz,
+                 'https://github.com/northwind/payments-api/pull/42')",
+    )
+    .bind(workspace)
+    .bind(format!("obs-{check_id}"))
+    .bind(check_id)
+    .bind(observation_detail)
+    .bind(checked_at)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+async fn tombstone_check(pool: &PgPool, workspace: &str, check_id: &str) {
+    sqlx::query(
+        "UPDATE review_evidence_receipts
+         SET evidence = jsonb_build_object(
+                 'tombstoned', true,
+                 'originalDigest', evidence_revision_digest
+             ),
+             capture_digest = NULL,
+             tombstoned_at = statement_timestamp()
+         WHERE workspace_id = $1 AND check_id = $2",
+    )
+    .bind(workspace)
+    .bind(check_id)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE checks
+         SET tombstoned_at = statement_timestamp(),
+             description = '[Deleted under retention]',
+             repository = '[deleted]'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace)
+    .bind(check_id)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+async fn tombstone_document_version(pool: &PgPool, workspace: &str, document_id: &str) {
+    sqlx::query(
+        "UPDATE evidence_document_versions
+         SET tombstoned_at = statement_timestamp(),
+             file_name = '[deleted]'
+         WHERE workspace_id = $1 AND document_id = $2 AND version = 1",
+    )
+    .bind(workspace)
+    .bind(document_id.parse::<i64>().unwrap())
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_audit_team: usize) {
+    let sections = preview["sections"].as_object().unwrap();
+    assert_eq!(sections.len(), 19, "{preview}");
+    assert!(sections.get("vendors").is_none(), "{preview}");
+    assert!(sections.get("vendorIds").is_none(), "{preview}");
+    assert!(handoff.get("vendors").is_none(), "{handoff}");
+
+    let checks = handoff["checks"].as_array().unwrap();
+    let active_checks = checks
+        .iter()
+        .filter(|check| {
+            check.get("withdrawn").and_then(Value::as_bool) != Some(true)
+                && check.get("tombstoned").and_then(Value::as_bool) != Some(true)
+        })
+        .count();
+    let withdrawn_checks = checks
+        .iter()
+        .filter(|check| check.get("withdrawn").and_then(Value::as_bool) == Some(true))
+        .count();
+    let tombstoned_checks = checks
+        .iter()
+        .filter(|check| {
+            check.get("tombstoned").and_then(Value::as_bool) == Some(true)
+                && check.get("withdrawn").and_then(Value::as_bool) != Some(true)
+        })
+        .count();
+
+    let reports = handoff["reports"].as_array().unwrap();
+    let active_reports = reports
+        .iter()
+        .filter(|report| report.get("withdrawn").and_then(Value::as_bool) != Some(true))
+        .count();
+    let withdrawn_reports = reports
+        .iter()
+        .filter(|report| report.get("withdrawn").and_then(Value::as_bool) == Some(true))
+        .count();
+
+    let doc_versions = handoff["documentVersions"].as_array().unwrap();
+    let active_docs = doc_versions
+        .iter()
+        .filter(|doc| doc.get("file").is_some_and(Value::is_string))
+        .count();
+    let withdrawn_docs = doc_versions
+        .iter()
+        .filter(|doc| doc.get("withdrawnAt").is_some_and(Value::is_string))
+        .count();
+    let tombstoned_docs = doc_versions
+        .iter()
+        .filter(|doc| {
+            doc.get("file").is_none()
+                && doc.get("withdrawnAt").is_none_or(Value::is_null)
+                && doc.get("tombstonedAt").is_some_and(Value::is_string)
+        })
+        .count();
+
+    let expected_sections = json!({
+        "checks": active_checks,
+        "reports": active_reports,
+        "documentVersions": active_docs,
+        "manualEvidence": handoff["manualEvidence"].as_array().unwrap().len(),
+        "prowlerEvidence": handoff["prowlerEvidence"].as_array().unwrap().len(),
+        "policies": handoff["policies"].as_array().unwrap().len(),
+        "policyRosters": handoff["policyRosters"].as_array().unwrap().len(),
+        "risks": handoff["risks"].as_array().unwrap().len(),
+        "riskSnapshots": handoff["riskSnapshots"].as_array().unwrap().len(),
+        "iso27001Soa": usize::from(handoff.get("iso27001Soa").is_some_and(|v| !v.is_null())),
+        "applicabilityStatement": usize::from(
+            handoff
+                .get("applicabilityStatement")
+                .is_some_and(|v| !v.is_null())
+        ),
+        "githubWindowSample": usize::from(
+            handoff
+                .get("githubWindowSample")
+                .is_some_and(|v| !v.is_null())
+        ),
+        "githubRepositories": handoff["githubRepositories"]["repositories"]
+            .as_array()
+            .unwrap()
+            .len(),
+        "internalAudits": handoff["internalAudits"].as_array().unwrap().len(),
+        "managementReviews": handoff["managementReviews"].as_array().unwrap().len(),
+        "nonconformities": handoff["nonconformities"].as_array().unwrap().len(),
+        "scopeEntries": handoff["engagement"]["scopeEntries"]
+            .as_array()
+            .unwrap()
+            .len(),
+        "feedback": handoff["feedback"].as_array().unwrap().len(),
+        "auditTeam": handoff["auditTeam"].as_array().unwrap().len(),
+    });
+    assert_eq!(preview["sections"], expected_sections, "{preview}");
+    assert_eq!(preview["sections"]["auditTeam"], expected_audit_team);
+    assert_eq!(preview["redacted"], handoff["redactions"].as_array().unwrap().len());
+    assert_eq!(
+        preview["omitted"],
+        json!({
+            "withdrawn": withdrawn_checks + withdrawn_reports + withdrawn_docs,
+            "tombstoned": tombstoned_checks + tombstoned_docs,
+        })
+    );
+    assert_eq!(preview["blocking"], json!({ "awaitingRedaction": 0 }));
+    assert_eq!(preview["restrictedExportClasses"], json!([]));
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn export_preview_matches_exported_handoff_package_and_reports_blocking_redactions() {
+    let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
+    let workspace = access::random_token().unwrap();
+    let dir = TempDir::new().unwrap();
+    let store = EvidenceStore::create(dir.path().join("evidence")).unwrap();
+    let github = Some(Arc::new(github_connection(&workspace)));
+    let app = signed_app(state_with_store(&pool, Some(store), github), Path::new("unused"));
+
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    let approver = sign_in(&app, &pool, &workspace, "approver", Role::Operator, None).await;
+    let auditor = sign_in(&app, &pool, &workspace, "auditor", Role::Reviewer, None).await;
+    let _removed_auditor = sign_in(
+        &app,
+        &pool,
+        &workspace,
+        "removed-auditor",
+        Role::Reviewer,
+        None,
+    )
+    .await;
+    let tester = sign_in(&app, &pool, &workspace, "tester", Role::Tester, None).await;
+    let _participant = sign_in(
+        &app,
+        &pool,
+        &workspace,
+        "participant",
+        Role::Participant,
+        None,
+    )
+    .await;
+    for (member, display_name) in [
+        ("operator", "Priya Shah"),
+        ("approver", "Marcus Lee"),
+        ("auditor", "Daniel Okafor"),
+        ("removed-auditor", "Mina Kaya"),
+        ("tester", "Samira Patel"),
+        ("participant", "Alex Chen"),
+    ] {
+        name(&pool, &workspace, member, display_name).await;
+    }
+
+    let today: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let period_from = today.checked_sub_days(Days::new(30)).unwrap();
+    let period_until = today.checked_add_days(Days::new(2)).unwrap();
+    let mid = today.checked_sub_days(Days::new(15)).unwrap();
+    let mid_date = mid.to_string();
+    let mid_ts = format!("{mid}T12:00:00Z");
+    let window_from = format!("{mid}T00:00:00Z");
+    let window_until = format!("{}T00:00:00Z", mid.checked_add_days(Days::new(1)).unwrap());
+    let next_year = today.checked_add_days(Days::new(365)).unwrap().to_string();
+
+    // 1. Program scope entry (1) and GitHub installation repositories (2: 1 selected + 1 undecided).
+    let (status, scope_resp) = call(
+        &app,
+        "/api/program/scope",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "preview-scope-1",
+            "kind": "system",
+            "name": "Payments platform",
+            "description": "Core payment services",
+            "inScopeFrom": period_from,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{scope_resp}");
+    let scope_entry_id = scope_resp["entry"]["id"].as_str().unwrap().to_owned();
+    let scope_entry_num: i64 = scope_entry_id.parse().unwrap();
+    sqlx::query(
+        "INSERT INTO github_repositories
+             (workspace_id, installation_id, repository_id, full_name, accessible, observed_at,
+              decision, scope_entry_id, decided_name, decided_by_member_id, decided_at)
+         VALUES ($1, 2, 101, 'northwind/payments-api', true, statement_timestamp(),
+                 'selected', $2, 'northwind/payments-api', 'operator', statement_timestamp()),
+                ($1, 2, 102, 'northwind/website', true, statement_timestamp(),
+                 NULL, NULL, NULL, NULL, NULL)",
+    )
+    .bind(&workspace)
+    .bind(scope_entry_num)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // 2. Control, manual evidence (1), Prowler evidence (1), applicability statement (1).
+    let (status, control_resp) = call(
+        &app,
+        "/api/controls",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "preview-ctrl-1",
+            "title": "Change approval control",
+            "objective": "Ensure production changes are independently reviewed.",
+            "scope": "Production",
+            "ownerMemberId": "operator",
+            "applicability": "applicable",
+            "nextReviewOn": next_year,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{control_resp}");
+    let control_id = control_resp["control"]["id"].as_str().unwrap().to_owned();
+
+    let (status, manual_resp) = call(
+        &app,
+        &format!("/api/controls/{control_id}/manual-evidence"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "preview-manual-1",
+            "expectedRevision": 1,
+            "title": "Custodian quarterly signoff",
+            "documentReference": "custodian-signoff.pdf",
+            "documentDigest": sha256_prefixed(b"manual-evidence-fixture"),
+            "evidenceOn": mid_date,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{manual_resp}");
+    let manual_id = manual_resp["evidence"]["id"].as_str().unwrap().to_owned();
+
+    let prowler_id: String = sqlx::query_scalar(
+        "INSERT INTO control_prowler_evidence
+             (workspace_id, control_id, control_revision, scanner_version, account_id, check_id,
+              resource_id, observed_at, source_digest, reported_verdict, reported_coverage,
+              submitted_by_member_id, request_id)
+         VALUES ($1, $2, 1, '5.53.0', '111122223333', 's3_account_level_public_access_blocks',
+                 'arn:aws:s3:us-east-1:111122223333:account', $3::text::timestamptz,
+                 $4, 'pass', 'partial', 'operator', 'preview-prowler-1')
+         RETURNING id::text",
+    )
+    .bind(&workspace)
+    .bind(control_id.parse::<i64>().unwrap())
+    .bind(&mid_ts)
+    .bind(sha256_prefixed(b"prowler-source-fixture"))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let (status, stmt_resp) = call(
+        &app,
+        "/api/program/applicability-statements",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "preview-stmt-1",
+            "title": "Preview Applicability Statement",
+            "entries": [{ "controlId": control_id, "controlRevision": 1 }],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{stmt_resp}");
+    let statement_id = stmt_resp["statement"]["id"].as_str().unwrap().to_owned();
+
+    // 3. Document versions (4): normal active, redacted+tombstoned, unredacted tombstoned, withdrawn.
+    let doc_normal_bytes = format!("%PDF-1.7 normal doc {workspace}").into_bytes();
+    let doc_red_orig_bytes = format!("%PDF-1.7 redacted original {workspace}").into_bytes();
+    let doc_red_copy_bytes = format!("%PDF-1.7 redacted derivative {workspace}").into_bytes();
+    let doc_unred_tomb_bytes = format!("%PDF-1.7 unredacted tomb {workspace}").into_bytes();
+    let doc_withdrawn_bytes = format!("%PDF-1.7 withdrawn doc {workspace}").into_bytes();
+
+    let doc_normal = upload_pdf_document(
+        &app,
+        &workspace,
+        &operator,
+        "preview-doc-1",
+        "NormalDoc",
+        "normal.pdf",
+        &doc_normal_bytes,
+    )
+    .await;
+    let pin_normal = pin_document_version(
+        &app,
+        &workspace,
+        &operator,
+        &control_id,
+        &doc_normal,
+        &mid_date,
+        "preview-pin-1",
+    )
+    .await;
+
+    let doc_red_tomb = upload_pdf_document(
+        &app,
+        &workspace,
+        &operator,
+        "preview-doc-2",
+        "RedactedTombDoc",
+        "redacted-orig.pdf",
+        &doc_red_orig_bytes,
+    )
+    .await;
+    let pin_red_tomb = pin_document_version(
+        &app,
+        &workspace,
+        &operator,
+        &control_id,
+        &doc_red_tomb,
+        &mid_date,
+        "preview-pin-2",
+    )
+    .await;
+    let doc_red_uri = format!(
+        "/api/documents/{doc_red_tomb}/versions/1/redactions?workspaceId={workspace}\
+         &memberId=operator&requestId=preview-doc-red-1&fileName=redacted-copy.pdf\
+         &sha256={}&redactedFields=email&reason=Mask%20email",
+        sha256_prefixed(&doc_red_copy_bytes)
+    );
+    let (status, doc_red_raw) = send_raw(
+        &app,
+        Method::POST,
+        &doc_red_uri,
+        &operator,
+        Some("application/pdf"),
+        doc_red_copy_bytes,
+    )
+    .await;
+    let doc_red_resp: Value = serde_json::from_slice(&doc_red_raw).unwrap();
+    assert_eq!(status, StatusCode::CREATED, "{doc_red_resp}");
+    let doc_red_id: i64 = doc_red_resp["redaction"]["id"].as_str().unwrap().parse().unwrap();
+
+    let doc_unred_tomb = upload_pdf_document(
+        &app,
+        &workspace,
+        &operator,
+        "preview-doc-3",
+        "UnredactedTombDoc",
+        "tomb.pdf",
+        &doc_unred_tomb_bytes,
+    )
+    .await;
+    let pin_unred_tomb = pin_document_version(
+        &app,
+        &workspace,
+        &operator,
+        &control_id,
+        &doc_unred_tomb,
+        &mid_date,
+        "preview-pin-3",
+    )
+    .await;
+
+    let doc_withdrawn = upload_pdf_document(
+        &app,
+        &workspace,
+        &operator,
+        "preview-doc-4",
+        "WithdrawnDoc",
+        "withdrawn.pdf",
+        &doc_withdrawn_bytes,
+    )
+    .await;
+    let pin_withdrawn = pin_document_version(
+        &app,
+        &workspace,
+        &operator,
+        &control_id,
+        &doc_withdrawn,
+        &mid_date,
+        "preview-pin-4",
+    )
+    .await;
+
+    // 4. Checks (5): normal active (also GitHub window sample), redacted active,
+    //    redacted+tombstoned, unredacted tombstoned, withdrawn (+tombstoned for precedence).
+    let gh_check_id = capture(&pool, &workspace, 701, Some(&mid_ts)).await;
+    let chk_normal_sel = check_selection(&app, &operator, &gh_check_id).await;
+    sqlx::query(
+        "INSERT INTO github_collection_checkpoints (workspace_id, installation_id, repository_id)
+         VALUES ($1, 2, 800) ON CONFLICT DO NOTHING",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let gh_run_id: String = sqlx::query_scalar(
+        "INSERT INTO github_collection_runs
+             (workspace_id, installation_id, repository_id, window_from, window_until,
+              captured, check_ids, failure)
+         VALUES ($1, 2, 800, $2::text::timestamptz, $3::text::timestamptz, 1, $4, NULL)
+         RETURNING id::text",
+    )
+    .bind(&workspace)
+    .bind(&window_from)
+    .bind(&window_until)
+    .bind(std::slice::from_ref(&gh_check_id))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    insert_check_with_observation(
+        &pool,
+        &workspace,
+        "chk-redacted",
+        &mid_ts,
+        "secret.active@example.com approved change",
+    )
+    .await;
+    let chk_redacted_sel = check_selection(&app, &operator, "chk-redacted").await;
+    let (status, chk_red_resp) = call(
+        &app,
+        &format!(
+            "/api/checks/chk-redacted/revisions/{}/redactions",
+            chk_redacted_sel["evidenceRevisionDigest"].as_str().unwrap()
+        ),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "preview-chk-red-1",
+            "redactedFields": ["observations.detail", "repository"],
+            "reason": "Mask author email",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{chk_red_resp}");
+    let chk_red_id: i64 = chk_red_resp["redaction"]["id"].as_str().unwrap().parse().unwrap();
+
+    insert_check_with_observation(
+        &pool,
+        &workspace,
+        "chk-redacted-tomb",
+        &mid_ts,
+        "secret.tomb@example.com approved change",
+    )
+    .await;
+    let chk_red_tomb_sel = check_selection(&app, &operator, "chk-redacted-tomb").await;
+    let (status, chk_red_tomb_resp) = call(
+        &app,
+        &format!(
+            "/api/checks/chk-redacted-tomb/revisions/{}/redactions",
+            chk_red_tomb_sel["evidenceRevisionDigest"].as_str().unwrap()
+        ),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "preview-chk-red-2",
+            "redactedFields": ["observations.detail", "repository"],
+            "reason": "Mask author email before retention",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{chk_red_tomb_resp}");
+    let chk_red_tomb_id: i64 = chk_red_tomb_resp["redaction"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+
+    insert_check_with_observation(
+        &pool,
+        &workspace,
+        "chk-unred-tomb",
+        &mid_ts,
+        "unredacted tombstoned receipt",
+    )
+    .await;
+    let chk_unred_tomb_sel = check_selection(&app, &operator, "chk-unred-tomb").await;
+
+    insert_check_with_observation(
+        &pool,
+        &workspace,
+        "chk-withdrawn",
+        &mid_ts,
+        "withdrawn check receipt",
+    )
+    .await;
+    let chk_withdrawn_sel = check_selection(&app, &operator, "chk-withdrawn").await;
+
+    // 5. External reports (2): 1 active, 1 withdrawn.
+    let (status, finding_resp) = call(
+        &app,
+        FINDINGS,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "preview-finding-1",
+            "title": "External assessment",
+            "scope": "Fixture",
+            "testerMemberId": "tester",
+            "remediationOwnerMemberId": "operator",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{finding_resp}");
+    let finding_id = finding_resp["id"].as_str().unwrap().to_owned();
+
+    let (status, rep_active) = call(
+        &app,
+        &format!("{FINDINGS}/{finding_id}/reports"),
+        &tester,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "tester",
+            "requestId": "preview-rep-1",
+            "assessedOn": mid_date,
+            "outcome": "finding_confirmed",
+            "documentReference": "active-report.pdf",
+            "documentDigest": sha256_prefixed(b"active-report"),
+            "summary": "Active external report",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{rep_active}");
+    let rep_active_id = rep_active["id"].as_str().unwrap().to_owned();
+
+    let (status, rep_withdrawn) = call(
+        &app,
+        &format!("{FINDINGS}/{finding_id}/reports"),
+        &tester,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "tester",
+            "requestId": "preview-rep-2",
+            "assessedOn": mid_date,
+            "outcome": "finding_confirmed",
+            "documentReference": "withdrawn-report.pdf",
+            "documentDigest": sha256_prefixed(b"withdrawn-report"),
+            "summary": "Withdrawn external report",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{rep_withdrawn}");
+    let rep_withdrawn_id = rep_withdrawn["id"].as_str().unwrap().to_owned();
+
+    // 6. Policy version (1) and policy roster (1).
+    let (status, pol_resp) = call(
+        &app,
+        "/api/program/policies",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "preview-pol-create",
+            "title": "Change Management Policy",
+            "content": "All production changes require review.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{pol_resp}");
+    let policy_id = pol_resp["revision"]["policyId"].as_str().unwrap().to_owned();
+    let (status, pol_rev) = call(
+        &app,
+        &format!("/api/program/policies/{policy_id}/revisions/1/review"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "preview-pol-review",
+            "decision": "approved",
+            "reason": "Approved for preview test.",
+            "singleOperator": true,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{pol_rev}");
+    let (status, pol_pub) = call(
+        &app,
+        &format!("/api/program/policies/{policy_id}/revisions/1/publish"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "preview-pol-publish",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{pol_pub}");
+    sqlx::query(
+        "UPDATE program_policy_publications
+         SET effective_from = $3
+         WHERE workspace_id = $1 AND policy_id = $2 AND revision = 1",
+    )
+    .bind(&workspace)
+    .bind(policy_id.parse::<i64>().unwrap())
+    .bind(period_from)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, round_resp) = call(
+        &app,
+        &format!("/api/program/policies/{policy_id}/distribution/rounds"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "preview-pol-round",
+            "trigger": "initial",
+            "memberIds": ["participant"],
+            "dueDays": 14,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{round_resp}");
+
+    // 7. Risk (1), risk snapshot (1), and approved ISO 27001 SoA (1).
+    let (status, risk_resp) = call(
+        &app,
+        "/api/program/risks",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "preview-risk-1",
+            "title": "Backup exposure",
+            "riskStatement": "Unencrypted backup snapshot risk.",
+            "ownerMemberId": "operator",
+            "likelihood": "low",
+            "impact": "medium",
+            "treatment": {
+                "strategy": "mitigate",
+                "rationale": "Encrypt all snapshots."
+            },
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{risk_resp}");
+    let risk_id = risk_resp["risk"]["id"].as_str().unwrap().to_owned();
+
+    let (status, snap_resp) = call(
+        &app,
+        "/api/program/risks/snapshots",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "preview-snap-1",
+            "title": "Q1 Risk Snapshot",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{snap_resp}");
+    let risk_snapshot_id = snap_resp["snapshot"]["id"].as_str().unwrap().to_owned();
+
+    let (status, soa_draft) = call(
+        &app,
+        "/api/iso-27001/soa-versions",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "preview-soa-1",
+            "title": "ISO 27001 SoA v1",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{soa_draft}");
+    let soa_id = soa_draft["version"]["id"].as_str().unwrap().to_owned();
+    let (status, soa_approved) = call(
+        &app,
+        &format!("/api/iso-27001/soa-versions/{soa_id}/approve"),
+        &approver,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "approver",
+            "requestId": "preview-soa-approve",
+            "expectedRevision": 1,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{soa_approved}");
+
+    // 8. Governance records: internal audit (1), management review (1), nonconformity (1).
+    let (status, audit_resp) = call(
+        &app,
+        "/api/internal-audits",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "preview-ia-1",
+            "title": "ISO 27001 Internal Audit",
+            "scope": "Change management",
+            "criteria": "ISO/IEC 27001:2022",
+            "frameworkCodes": ["iso-iec-27001:2022"],
+            "plannedDate": mid_date,
+            "auditorName": "Nadia Okafor",
+            "auditorAffiliation": "Independent Assurance",
+            "independenceNote": "Independent auditor.",
+            "auditedControlIds": [&control_id],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{audit_resp}");
+    let internal_audit_id = audit_resp["audit"]["id"].as_str().unwrap().to_owned();
+
+    let (status, mr_resp) = call(
+        &app,
+        "/api/management-reviews",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "preview-mr-1",
+            "title": "Q1 Management Review",
+            "reviewDate": mid_date,
+            "attendees": [
+                { "memberId": "operator", "name": "Priya Shah", "roleTitle": "ISMS Manager" }
+            ],
+            "inputs": [
+                { "key": "prior_actions", "status": "addressed", "summary": "Closed prior actions." }
+            ],
+            "internalAuditIds": [&internal_audit_id],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{mr_resp}");
+    let management_review_id = mr_resp["review"]["id"].as_str().unwrap().to_owned();
+
+    let (status, nc_resp) = call(
+        &app,
+        "/api/nonconformities",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "preview-nc-1",
+            "sourceKind": "review",
+            "managementReviewId": &management_review_id,
+            "title": "Late access review",
+            "description": "Quarterly review missed target date.",
+            "severity": "high",
+            "ownerMemberId": "operator",
+            "discoveredOn": mid_date,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{nc_resp}");
+    let nonconformity_id = nc_resp["nonconformity"]["id"].as_str().unwrap().to_owned();
+
+    // 9. Vendor (1): attached to engagement and verified excluded from preview and handoff.json.
+    let (status, vendor_resp) = call(
+        &app,
+        "/api/vendors",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "preview-vendor-1",
+            "name": "Courier Mail",
+            "service": "Transactional email",
+            "ownerMemberId": "operator",
+            "dataShared": "none",
+            "processingRole": "none",
+            "country": "Ireland",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{vendor_resp}");
+    let vendor_id = vendor_resp["vendor"]["id"].as_str().unwrap().to_owned();
+
+    // 10. Create engagement holding all sections, attach risk + GitHub window sample,
+    //     invite & remove second reviewer, release, bind redactions, withdraw & tombstone, record feedback.
+    let (status, created) = call(
+        &app,
+        ENGAGEMENTS,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "preview-eng-1",
+            "title": "Comprehensive preview parity audit",
+            "reviewerMemberId": "auditor",
+            "periodFrom": period_from,
+            "periodUntil": period_until,
+            "accessStartsOn": period_from,
+            "accessEndsOn": "2999-12-31",
+            "selections": [
+                chk_normal_sel,
+                chk_redacted_sel,
+                chk_red_tomb_sel,
+                chk_unred_tomb_sel,
+                chk_withdrawn_sel,
+                { "kind": "report", "findingId": finding_id, "reportId": rep_active_id },
+                { "kind": "report", "findingId": finding_id, "reportId": rep_withdrawn_id },
+            ],
+            "documentVersionSelections": [
+                { "controlId": control_id, "pinId": pin_normal },
+                { "controlId": control_id, "pinId": pin_red_tomb },
+                { "controlId": control_id, "pinId": pin_unred_tomb },
+                { "controlId": control_id, "pinId": pin_withdrawn },
+            ],
+            "manualEvidenceSelections": [
+                { "controlId": control_id, "manualEvidenceId": manual_id },
+            ],
+            "prowlerEvidenceSelections": [
+                { "controlId": control_id, "controlRevision": 1, "prowlerEvidenceId": prowler_id },
+            ],
+            "policyVersionSelections": [
+                { "policyId": policy_id, "revision": 1 },
+            ],
+            "policyRosterSelections": [
+                { "policyId": policy_id, "revision": 1, "asOfOn": today.to_string() },
+            ],
+            "riskSnapshotIds": [risk_snapshot_id],
+            "iso27001SoaVersionId": soa_id,
+            "applicabilityStatementId": statement_id,
+            "internalAuditIds": [internal_audit_id],
+            "managementReviewIds": [management_review_id],
+            "nonconformityIds": [nonconformity_id],
+            "scopeEntryIds": [scope_entry_id],
+            "vendorIds": [vendor_id],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let eng_id = created["id"].as_str().unwrap().to_owned();
+
+    let (status, added_risk) = call(
+        &app,
+        &format!("{ENGAGEMENTS}/{eng_id}/evidence"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "riskIds": [risk_id],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{added_risk}");
+
+    let (status, pinned_window) = call(
+        &app,
+        &format!("{ENGAGEMENTS}/{eng_id}/github-window-sample"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "collectionRunId": gh_run_id,
+            "samples": [{
+                "checkId": gh_check_id,
+                "evidenceRevisionDigest": chk_normal_sel["evidenceRevisionDigest"],
+            }],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{pinned_window}");
+
+    let (status, invited) = call(
+        &app,
+        &format!("{ENGAGEMENTS}/{eng_id}/reviewers"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "preview-invite-second",
+            "person": { "kind": "member", "memberId": "removed-auditor" },
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{invited}");
+
+    let (status, released) = call(
+        &app,
+        &format!("{ENGAGEMENTS}/{eng_id}/release"),
+        &operator,
+        Some(json!({ "workspaceId": workspace, "memberId": "operator" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{released}");
+
+    let (status, removed) = call(
+        &app,
+        &format!("{ENGAGEMENTS}/{eng_id}/reviewers/removed-auditor/remove"),
+        &operator,
+        Some(json!({ "workspaceId": workspace, "memberId": "operator" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{removed}");
+
+    // Bind per-record redactions for the 2 redacted checks and 1 redacted doc version.
+    for (check_id, redaction_id) in [
+        ("chk-redacted", chk_red_id),
+        ("chk-redacted-tomb", chk_red_tomb_id),
+    ] {
+        sqlx::query(
+            "UPDATE audit_engagement_checks
+             SET redaction_id = $4
+             WHERE workspace_id = $1 AND engagement_id = $2 AND check_id = $3",
+        )
+        .bind(&workspace)
+        .bind(&eng_id)
+        .bind(check_id)
+        .bind(redaction_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query(
+        "UPDATE audit_engagement_document_versions
+         SET redaction_id = $4
+         WHERE workspace_id = $1 AND engagement_id = $2 AND document_id = $3",
+    )
+    .bind(&workspace)
+    .bind(&eng_id)
+    .bind(doc_red_tomb.parse::<i64>().unwrap())
+    .bind(doc_red_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Withdraw 1 check, 1 report, and 1 document version via real HTTP routes.
+    let (status, w_chk) = call(
+        &app,
+        &format!(
+            "{ENGAGEMENTS}/{eng_id}/checks/chk-withdrawn/revisions/{}/withdraw",
+            chk_withdrawn_sel["evidenceRevisionDigest"].as_str().unwrap()
+        ),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "preview-w-chk",
+            "reason": "Withdrawn from audit scope",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{w_chk}");
+
+    let (status, w_rep) = call(
+        &app,
+        &format!(
+            "{ENGAGEMENTS}/{eng_id}/findings/{finding_id}/reports/{rep_withdrawn_id}/withdraw"
+        ),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "preview-w-rep",
+            "reason": "Report superseded",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{w_rep}");
+
+    let (status, w_doc) = call(
+        &app,
+        &format!("{ENGAGEMENTS}/{eng_id}/documents/{doc_withdrawn}/versions/1/withdraw"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "reason": "Document superseded",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{w_doc}");
+
+    // Tombstone originals: redacted+tombstoned (stays active+redacted), unredacted tombstoned
+    // (omitted.tombstoned), and withdrawn+tombstoned (withdrawn precedence -> omitted.withdrawn).
+    tombstone_check(&pool, &workspace, "chk-redacted-tomb").await;
+    tombstone_check(&pool, &workspace, "chk-unred-tomb").await;
+    tombstone_check(&pool, &workspace, "chk-withdrawn").await;
+    tombstone_document_version(&pool, &workspace, &doc_red_tomb).await;
+    tombstone_document_version(&pool, &workspace, &doc_unred_tomb).await;
+    tombstone_document_version(&pool, &workspace, &doc_withdrawn).await;
+
+    // Record 2 feedback events (1 disposition + 1 follow-up) as the active lead reviewer.
+    let (status, disp) = call(
+        &app,
+        &format!("{ENGAGEMENTS}/{eng_id}/feedback"),
+        &auditor,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "auditor",
+            "requestId": "preview-fb-1",
+            "action": "disposition",
+            "selection": chk_normal_sel,
+            "disposition": "accepted",
+            "rationale": "Change approval verified.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{disp}");
+
+    let (status, follow_up) = call(
+        &app,
+        &format!("{ENGAGEMENTS}/{eng_id}/feedback"),
+        &auditor,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "auditor",
+            "requestId": "preview-fb-2",
+            "action": "follow_up",
+            "selection": chk_normal_sel,
+            "prompt": "Confirm deployment ticket ID.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{follow_up}");
+
+    // Confirm the vendor really is attached to the engagement detail while excluded from handoff.
+    let (status, detail) = call(&app, &format!("{ENGAGEMENTS}/{eng_id}"), &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["vendorIds"], json!([vendor_id]));
+
+    let f = Fixture {
+        app,
+        pool,
+        workspace,
+        operator,
+        auditor,
+        engagement: eng_id,
+    };
+
+    // 11. Preview as operator and reviewer BEFORE any export; confirm read-only (zero writes).
+    let (status, op_preview) = f.preview(&f.operator).await;
+    assert_eq!(status, StatusCode::OK, "{op_preview}");
+    let (status, rev_preview) = f.preview(&f.auditor).await;
+    assert_eq!(status, StatusCode::OK, "{rev_preview}");
+
+    let export_rows: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM audit_handoff_exports WHERE workspace_id = $1")
+            .bind(&f.workspace)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+    let key_rows: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM handoff_signing_keys WHERE workspace_id = $1")
+            .bind(&f.workspace)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+    assert_eq!(export_rows, 0);
+    assert_eq!(key_rows, 0);
+    assert_eq!(f.events("audit_handoff_exported").await, 0);
+    assert_eq!(f.events("document_downloaded").await, 0);
+
+    // 12. Export as operator and as reviewer, verify both signed ZIPs, and check exact parity!
+    let (status, op_zip, _) = f.export(&f.operator, "operator").await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, rev_zip, _) = f.export(&f.auditor, "auditor").await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, history) = f.history(&f.operator).await;
+    assert_eq!(status, StatusCode::OK, "{history}");
+    let fingerprint = history["signingFingerprint"].as_str().unwrap().to_owned();
+
+    for (preview, zip, expected_team) in [
+        (&op_preview, &op_zip, 2usize),
+        (&rev_preview, &rev_zip, 1usize),
+    ] {
+        let verified = verify(&mut Cursor::new(zip), Some(&fingerprint));
+        assert!(verified.passed(), "{}", verified.render());
+        let (_, handoff_bytes) = files(zip)
+            .into_iter()
+            .find(|(name, _)| name == HANDOFF_FILE)
+            .unwrap();
+        let handoff: Value = serde_json::from_slice(&handoff_bytes).unwrap();
+        assert_preview_matches_handoff(preview, &handoff, expected_team);
+    }
+
+    // Spot-check exact fixture expectations: 3 active checks, 1 active report, 2 active docs,
+    // 3 redacted, 3 withdrawn (precedence over tombstone), 2 tombstoned, 2 feedback, 2 GitHub repos.
+    assert_eq!(op_preview["sections"]["checks"], 3);
+    assert_eq!(op_preview["sections"]["reports"], 1);
+    assert_eq!(op_preview["sections"]["documentVersions"], 2);
+    assert_eq!(op_preview["sections"]["githubRepositories"], 2);
+    assert_eq!(op_preview["sections"]["feedback"], 2);
+    assert_eq!(op_preview["redacted"], 3);
+    assert_eq!(op_preview["omitted"]["withdrawn"], 3);
+    assert_eq!(op_preview["omitted"]["tombstoned"], 2);
+    assert_eq!(op_preview["sections"]["auditTeam"], 2);
+    assert_eq!(rev_preview["sections"]["auditTeam"], 1);
+
+    // 13. Restrict check_receipts + document_versions -> normal check + normal doc await redaction!
+    let (status, restricted) = put_json(
+        &f.app,
+        &format!("{ENGAGEMENTS}/{}/export-restrictions", f.engagement),
+        &f.operator,
+        json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "restrictedExportClasses": ["check_receipts", "document_versions"],
+            "reason": "Require redacted copies for export",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{restricted}");
+
+    for (cookie, expected_team) in [(&f.operator, 2), (&f.auditor, 1)] {
+        let (status, blocked_preview) = f.preview(cookie).await;
+        assert_eq!(status, StatusCode::OK, "{blocked_preview}");
+        let classes = blocked_preview["restrictedExportClasses"].as_array().unwrap();
+        assert_eq!(classes.len(), 2, "{blocked_preview}");
+        assert!(classes.contains(&json!("check_receipts")));
+        assert!(classes.contains(&json!("document_versions")));
+        assert_eq!(blocked_preview["blocking"]["awaitingRedaction"], 2);
+        assert_eq!(blocked_preview["sections"]["checks"], 2);
+        assert_eq!(blocked_preview["sections"]["documentVersions"], 1);
+        assert_eq!(blocked_preview["redacted"], 3);
+        assert_eq!(blocked_preview["omitted"]["withdrawn"], 3);
+        assert_eq!(blocked_preview["omitted"]["tombstoned"], 2);
+        assert_eq!(blocked_preview["sections"]["auditTeam"], expected_team);
+    }
+
+    let (status, conflict_body, _) = f.export(&f.operator, "operator").await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let conflict_json: Value = serde_json::from_slice(&conflict_body).unwrap();
+    assert_eq!(conflict_json["error"], "redacted_derivative_required", "{conflict_json}");
+    assert_eq!(conflict_json["missing"].as_array().unwrap().len(), 2, "{conflict_json}");
 }
