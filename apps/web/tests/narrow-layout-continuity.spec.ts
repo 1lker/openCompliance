@@ -317,7 +317,7 @@ test("typed FilterBar text, focus, and DOM identity survive crossing 640 px", { 
   await setViewportAcross640(page, 768);
   await page.goto("/controls");
 
-  const searchInput = page.getByRole("searchbox", { name: "Search", exact: true });
+  const searchInput = page.getByRole("searchbox", { name: "Search controls", exact: true });
   await expect(searchInput).toBeVisible();
   await searchInput.focus();
   await page.keyboard.type("quarterly");
