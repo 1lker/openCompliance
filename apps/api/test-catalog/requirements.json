@@ -11299,7 +11299,7 @@
     {
       "rule": "google-workspace.alert-center-alerts-triaged",
       "source": {
-        "file": "tests-google-workspace.json",
+        "file": "tests-e8-cc.json",
         "test": "google-workspace-alert-center-alerts-triaged"
       },
       "review": "Evidences that non-deleted Google Workspace Alert Center alerts at or above the configured minimum severity are triaged within the workspace's configured per-severity SLA (and optional IN_PROGRESS cap) via GET https://alertcenter.googleapis.com/v1beta1/alerts. Directly evidences SOC 2 evaluation of detected security events within SLA (CC7.3). Provides partial automated evidence for Essential Eight cross-cutting control ISM-1228 [ML2, ML3] (timely analysis of cyber security events) covering Google Workspace Alert Center alerts only; broader SIEM, endpoint, and network event analysis is evidenced separately and E8-CC remains unmapped in au-essential-eight.",
@@ -16332,7 +16332,7 @@
     {
       "rule": "okta.log-streaming-enabled",
       "source": {
-        "file": "tests-okta.json",
+        "file": "tests-e8-cc.json",
         "test": "okta-log-streaming-enabled"
       },
       "review": "Evidences that at least one active Okta Log Stream (AWS EventBridge or Splunk Cloud) exports Okta System Log events in near real time to an external destination, matching any optional operator stream type or stream name allowlist. Partial coverage for Essential Eight cross-cutting controls: ISM-1815 [ML2, ML3] (exports events before Okta's 90-day System Log expiry, while destination-side log immutability and tamper protection are verified separately) and ISM-1228 [ML2, ML3] (delivers identity events toward a SIEM/EventBridge destination, while downstream SIEM alerting and timely analyst triage are verified separately); both remain unmapped under E8-CC. SOC 2 CC7.2 is omitted to match peer log-export rules that verify export configuration rather than anomaly detection. For the EU, UK, and Turkish packs, continuous identity audit log export directly evidences ISO 27001 A.8.15, EU/UK GDPR Article 32, TR KVKK MADDE-12-1, TR BIG Rehberi (3.1.8.1, 3.1.8.6, 4.3.1.13), NIS2 monitoring and logging (CIR-3.2.1), and DORA logging and simplified operations security (RTS-1774-ART-12, RTS-1774-ART-34).",
