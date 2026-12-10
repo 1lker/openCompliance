@@ -189,7 +189,102 @@ test("persists URL search, facet, and period filters in API requests and clears 
   await expect(page).toHaveURL(/\/vulnerabilities\?timeliness=late$/);
   await expect(table).toContainText(fixedLateFinding.title);
   await expect(table).not.toContainText(openPastDueFinding.title);
+
+  // Interactive filter controls narrow the populated register.
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await expect(page).toHaveURL(/\/vulnerabilities$/);
+  await expect(table).toContainText(openPastDueFinding.title);
+  await expect(table).toContainText(fixedLateFinding.title);
+
+  await page.getByRole("combobox", { name: "Severity", exact: true }).click();
+  await page.getByRole("option", { name: "High", exact: true }).click();
+  await expect(page).toHaveURL(/\/vulnerabilities\?severity=high$/);
+  await expect(table).toContainText(openPastDueFinding.title);
+  await expect(table).not.toContainText(fixedLateFinding.title);
 });
+
+test(
+  "hides filters and zero counts on an empty register, keeps the empty state in view at 360 px, and opens Deadline policy directly",
+  { tag: "@narrow" },
+  async ({ page }) => {
+    await mockSession(page, () => operator);
+    const emptySummary: VulnerabilitySummary = {
+      total: 0,
+      open: 0,
+      inProgress: 0,
+      openPastDue: 0,
+      fixedOnTime: 0,
+      fixedLate: 0,
+      accepted: 0,
+      falsePositive: 0,
+    };
+    let populated = false;
+
+    await page.route(/\/api\/vulnerabilities\/policy(?:\?|$)/, (route) =>
+      route.fulfill({
+        json: {
+          access: operator,
+          policy: {
+            criticalDays: 30,
+            highDays: 30,
+            mediumDays: 90,
+            lowDays: 180,
+            defaultSeverityScale: "cvss_v3",
+            closeMissingOnCompleteScan: false,
+            isDefault: true,
+            defaultSourceCitation: "FedRAMP POA&M (Critical 30d, High 30d, Medium 90d, Low 180d)",
+            updatedAt: null,
+            updatedByMemberId: null,
+            updatedBy: null,
+          },
+        },
+      }),
+    );
+
+    await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      const items = populated && params.get("severity") !== "critical" ? [openPastDueFinding] : [];
+      return route.fulfill({
+        json: {
+          access: operator,
+          vulnerabilities: items,
+          nextBefore: null,
+          summary: populated ? defaultSummary : emptySummary,
+        },
+      });
+    });
+
+    await page.goto("/vulnerabilities");
+    await expect(page.getByRole("heading", { name: "Vulnerabilities", level: 1 })).toBeVisible();
+
+    // Empty register hides search, facet selectors, date filter, and zero-count summary strip.
+    await expect(page.getByRole("searchbox")).toHaveCount(0);
+    await expect(page.getByRole("combobox")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Filter by found date|More filters/ })).toHaveCount(0);
+    await expect(page.getByLabel("Vulnerability summary")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /^Open:/ })).toHaveCount(0);
+
+    // Empty state and its Deadline policy trigger stay in view without scrolling at 1440 px and 360 px.
+    const emptyHeading = page.getByRole("main").getByRole("heading", { level: 2 });
+    const policyButton = page.getByRole("button", { name: "Deadline policy", exact: true });
+    await expect(emptyHeading).toBeInViewport({ ratio: 1 });
+    await expect(policyButton).toBeInViewport({ ratio: 1 });
+
+    // Deadline policy opens directly without opening the overflow menu.
+    await policyButton.click();
+    const policyDrawer = page.getByRole("dialog", { name: "Deadline policy" });
+    await expect(policyDrawer).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(policyDrawer).toHaveCount(0);
+
+    // Filtered-to-zero on a populated register keeps filters and Clear filters visible.
+    populated = true;
+    await page.goto("/vulnerabilities?severity=critical");
+    await expect(page.getByRole("searchbox")).toBeVisible();
+    await expect(page.getByLabel("Vulnerability summary")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Clear filters", exact: true }).first()).toBeVisible();
+  },
+);
 
 test("pages forward and backward with URL cursors and keeps loaded rows visible on Retry failure", async ({ page }) => {
   await mockSession(page, () => operator);
