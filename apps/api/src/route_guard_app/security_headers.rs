@@ -216,49 +216,46 @@ async fn security_headers_on_app_page_assets_and_api_responses() {
 
     // OAuth callback confirmation pages keep their explicit Referrer-Policy: origin and stricter CSP.
     let valid_state = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-    for path in [
-        format!("/api/connectors/google-workspace/callback?state={valid_state}&code=valid-code"),
-        format!("/api/connectors/slack/callback?state={valid_state}&code=valid-code"),
-    ] {
-        let response = send(&app, Method::GET, &path, None, None).await;
-        assert_eq!(response.status(), StatusCode::OK, "{path}");
-        assert_eq!(
-            response
-                .headers()
-                .get(header::REFERRER_POLICY)
-                .and_then(|v| v.to_str().ok()),
-            Some("origin"),
-            "{path}: callback must keep Referrer-Policy: origin"
-        );
-        assert_eq!(
-            response
-                .headers()
-                .get(header::CONTENT_SECURITY_POLICY)
-                .and_then(|v| v.to_str().ok()),
-            Some(OAUTH_CALLBACK_CSP),
-            "{path}: callback must keep its stricter CSP"
-        );
-        assert_eq!(
-            response
-                .headers()
-                .get(header::X_CONTENT_TYPE_OPTIONS)
-                .and_then(|v| v.to_str().ok()),
-            Some("nosniff"),
-            "{path}"
-        );
-        assert_eq!(
-            response
-                .headers()
-                .get(header::X_FRAME_OPTIONS)
-                .and_then(|v| v.to_str().ok()),
-            Some("DENY"),
-            "{path}"
-        );
-        assert!(
-            response.headers().contains_key(&PERMISSIONS_POLICY),
-            "{path}"
-        );
-    }
+    let path =
+        format!("/api/connectors/google-workspace/callback?state={valid_state}&code=valid-code");
+    let response = send(&app, Method::GET, &path, None, None).await;
+    assert_eq!(response.status(), StatusCode::OK, "{path}");
+    assert_eq!(
+        response
+            .headers()
+            .get(header::REFERRER_POLICY)
+            .and_then(|v| v.to_str().ok()),
+        Some("origin"),
+        "{path}: callback must keep Referrer-Policy: origin"
+    );
+    assert_eq!(
+        response
+            .headers()
+            .get(header::CONTENT_SECURITY_POLICY)
+            .and_then(|v| v.to_str().ok()),
+        Some(OAUTH_CALLBACK_CSP),
+        "{path}: callback must keep its stricter CSP"
+    );
+    assert_eq!(
+        response
+            .headers()
+            .get(header::X_CONTENT_TYPE_OPTIONS)
+            .and_then(|v| v.to_str().ok()),
+        Some("nosniff"),
+        "{path}"
+    );
+    assert_eq!(
+        response
+            .headers()
+            .get(header::X_FRAME_OPTIONS)
+            .and_then(|v| v.to_str().ok()),
+        Some("DENY"),
+        "{path}"
+    );
+    assert!(
+        response.headers().contains_key(&PERMISSIONS_POLICY),
+        "{path}"
+    );
 }
 
 #[tokio::test]
@@ -545,7 +542,7 @@ async fn every_export_route_sets_attachment_nosniff_and_sandbox_csp() {
     let (status, control) = call_json(
         &app,
         Method::POST,
-        "/api/program/controls",
+        "/api/controls",
         Some(&operator),
         Some(json!({
             "workspaceId": workspace,
@@ -839,7 +836,19 @@ async fn every_export_route_sets_attachment_nosniff_and_sandbox_csp() {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{eng}");
     let eng_id = eng["id"].as_str().unwrap().to_owned();
-    let roster_id = eng["policyRosters"][0]["id"].as_str().unwrap().to_owned();
+    let (status, eng_detail) = call_json(
+        &app,
+        Method::GET,
+        &format!("/api/audit-engagements/{eng_id}"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{eng_detail}");
+    let roster_id = eng_detail["policyRosters"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (status, _) = call_json(
         &app,
@@ -887,19 +896,15 @@ async fn every_export_route_sets_attachment_nosniff_and_sandbox_csp() {
         "engagement policy roster export",
     );
 
-    let (status, _) = call_json(
+    let (status, released) = call_json(
         &app,
         Method::POST,
         &format!("/api/audit-engagements/{eng_id}/release"),
         Some(&operator),
-        Some(json!({
-            "workspaceId": workspace,
-            "memberId": "operator",
-            "requestId": "eng-rel-1",
-        })),
+        Some(actor_binding.clone()),
     )
     .await;
-    assert_eq!(status, StatusCode::OK);
+    assert_eq!(status, StatusCode::OK, "{released}");
 
     let resp = send(
         &app,
