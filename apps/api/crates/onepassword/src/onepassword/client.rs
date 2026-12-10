@@ -527,6 +527,16 @@ fn is_failed_outcome(outcome: Option<&RawEventOutcome>) -> bool {
         .is_some_and(|result| matches!(result.as_str(), "failure" | "denied" | "timeout"))
 }
 
+fn is_success_outcome(outcome: Option<&RawEventOutcome>) -> bool {
+    outcome
+        .and_then(|o| o.result.as_deref())
+        .is_some_and(|result| result.trim().eq_ignore_ascii_case("success"))
+}
+
+fn valid_user_identifier(value: &str) -> bool {
+    !value.is_empty() && !value.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
 fn record_mfa_disable(state: &mut UserMfaEventState, create_time: Option<DateTime<Utc>>) {
     state.disable_count = state.disable_count.saturating_add(1);
     match create_time {
@@ -840,7 +850,7 @@ impl OnePassword {
                     .id
                     .as_deref()
                     .map(str::trim)
-                    .filter(|value| !value.is_empty())
+                    .filter(|value| valid_user_identifier(value))
                     .map(str::to_owned)
                 else {
                     return Listing {
@@ -856,7 +866,7 @@ impl OnePassword {
                     .email
                     .as_deref()
                     .map(str::trim)
-                    .filter(|value| !value.is_empty())
+                    .filter(|value| valid_user_identifier(value))
                     .map(str::to_owned)
                 else {
                     return Listing {
@@ -1153,7 +1163,9 @@ impl OnePassword {
                                 .unattributed_user_mfa_disable_events
                                 .saturating_add(1);
                         }
-                    } else if !failed_outcome && action == "user.mfa.create" {
+                    } else if is_success_outcome(event.outcome.as_ref())
+                        && action == "user.mfa.create"
+                    {
                         if let Some(uid) = resolved_id {
                             let state = summary
                                 .mfa_state_by_user_id

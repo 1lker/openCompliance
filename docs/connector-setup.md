@@ -2669,8 +2669,8 @@ The 1Password connector lists active and suspended 1Password users and 120-day M
 
    | Scope | UI label | What it lets the connector read |
    | --- | --- | --- |
-   | `users.view` | View users | Lists active and suspended 1Password users (`GET /v1/accounts/{account}/users`) to match active workforce enrolment and confirm leaver suspension against the HR people roster. |
-   | `audit-events.view` | View audit events | Reads 1Password audit events (`GET /v3/accounts/{account}/audit-events`, 120-day lookback) for per-person MFA and sign-in event metadata; no vault item contents or secrets are read or stored. |
+   | `users.view` | View users | Lists active and suspended 1Password users (`GET /v1/accounts/{account}/users`) to match active workforce enrolment, leaver suspension, unmatched accounts, and active-account MFA status. |
+   | `audit-events.view` | View audit events | Reads 1Password audit events (`GET /v3/accounts/{account}/audit-events`, 120-day lookback) to judge unremediated MFA-disable events and record sign-in metadata; no vault item contents or secrets are read or stored. |
 
    Never grant any user-management, group-management, or vault-item write or read scope.
 
@@ -2692,7 +2692,7 @@ An operator starts a manual run with `POST /api/connectors/onepassword/runs` and
 
 ### HR people roster prerequisite, SCIM caveat, and test settings
 
-This connector reads no HR system directly. Each run reads the latest HR people roster recorded for the same workspace by an HR connector such as Rippling (see [Rippling setup](#rippling-setup)). Without a recorded roster, or when the latest roster is incomplete, the run records insufficient evidence naming why while leaving 1Password connection health `verified`.
+This connector reads no HR system directly. For `onepassword-enrolment-and-leavers@2`, each run reads the latest HR people roster recorded for the same workspace by an HR connector such as Rippling (see [Rippling setup](#rippling-setup)); without a recorded roster, or when the latest roster is incomplete, `onepassword-enrolment-and-leavers@2` records insufficient evidence naming why while leaving 1Password connection health `verified`. `onepassword-mfa-not-disabled@1` does not require an HR people roster.
 
 - **SCIM automated provisioning caveat:** 1Password does not support the Users API (`GET /v1/accounts/{account}/users`) on accounts that use SCIM automated provisioning. When 1Password returns a SCIM/precondition refusal (`failed_precondition`, `unimplemented`, or a provisioning error), Open Compliance records `insufficient_evidence` explaining the SCIM limitation rather than passing or failing.
 - **Unmatched 1Password accounts:** Active 1Password accounts whose normalized email matches no HR roster entry fail `onepassword-enrolment-and-leavers@2` unless the operator approves their email or 1Password user ID in `approved_unmatched_accounts` (suspended unmatched accounts do not fail).

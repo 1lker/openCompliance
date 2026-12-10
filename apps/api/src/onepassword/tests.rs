@@ -1,7 +1,7 @@
 //! 1Password router and database integration tests against a disposable PostgreSQL database and
 //! synthetic local 1Password server. No test calls live 1Password APIs.
 
-use std::path::Path;
+use std::{path::Path, time::Duration};
 
 use axum::{
     Extension, Router,
@@ -21,9 +21,9 @@ use super::{
     },
     run_scheduled,
     test_support::{
-        ACCESS_TOKEN, ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET, FakeOnePassword, Page,
-        USERS_FIRST_PAGE, complete_roster, events_page, hr_person, incomplete_roster, mfa_event,
-        op_user, secret_file, users_page,
+        ACCESS_TOKEN, ACCOUNT_ID, AUDIT_EVENTS_PATH, CLIENT_ID, CLIENT_SECRET, FakeOnePassword,
+        Page, USERS_FIRST_PAGE, complete_roster, events_page, hr_person, incomplete_roster,
+        mfa_event, op_user, secret_file, sign_in_event, users_page,
     },
 };
 use crate::{
@@ -1860,4 +1860,163 @@ async fn unmatched_accounts_and_mfa_disable_end_to_end_settings_coverage_and_rep
         ],
         &[CLIENT_SECRET, ACCESS_TOKEN],
     );
+}
+
+/// Verifies missing (`ScopeDenied`), unauthorized (`Authentication`), rate-limited
+/// (`RateLimited`), and truncated (`PaginationGap`) Events API v3 reads yield
+/// `insufficient_evidence`, `covers: false`, and expected coverage reasons on
+/// `onepassword-mfa-not-disabled@1` under both `sso_enforced = false` and `sso_enforced = true`.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn mfa_audit_events_gaps_yield_insufficient_evidence_and_no_coverage() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let fake = FakeOnePassword::start().await;
+    let now = Utc::now();
+    let (_dir, secret_path) = secret_file();
+    let config = Config::fixture_with_backoff(
+        &workspace,
+        fake.origin.clone(),
+        ACCOUNT_ID,
+        CLIENT_ID,
+        secret_path,
+        Duration::from_millis(5),
+    );
+
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    activate_iso_27001(&deployment, &operator, &workspace, "priya").await;
+    let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
+
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::ok(users_page(
+            vec![op_user(
+                "U1",
+                "ana@northwind.example",
+                Some("Ana Silva"),
+                Some("ACTIVE"),
+            )],
+            None,
+        ))],
+    );
+
+    let cases: Vec<(&str, &str, Vec<Page>, Option<Page>)> = vec![
+        (
+            "permission_denied",
+            "missing_permission",
+            vec![Page::json_status(
+                StatusCode::FORBIDDEN,
+                json!({ "code": "permission_denied", "message": "missing audit-events.view" }),
+            )],
+            None,
+        ),
+        (
+            "authentication_empty_403",
+            "source_unavailable",
+            vec![Page::empty(StatusCode::FORBIDDEN)],
+            None,
+        ),
+        (
+            "rate_limited_429",
+            "rate_limit",
+            vec![Page::json_status(
+                StatusCode::TOO_MANY_REQUESTS,
+                json!({ "code": "slow_down" }),
+            )],
+            None,
+        ),
+        (
+            "pagination_gap_page2",
+            "pagination_gap",
+            vec![Page::ok(events_page(
+                vec![sign_in_event(
+                    "evt-router-p1",
+                    now - chrono::Duration::hours(1),
+                    Some("U1"),
+                    Some("ana@northwind.example"),
+                    true,
+                    "success",
+                )],
+                Some("cursor-router-gap"),
+            ))],
+            Some(Page::json_status(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                json!({ "code": "internal", "message": "page 2 failed" }),
+            )),
+        ),
+    ];
+
+    let mut run_number = 0i64;
+    for sso_label in ["false", "true"] {
+        let (status, _) = put(
+            &deployment,
+            &format!(
+                "/api/test-catalog/{}/settings/{}",
+                MFA_RULE.id, SSO_ENFORCED.key
+            ),
+            &operator,
+            json!({"state": "operator", "value": {"kind": "label", "label": sso_label}}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        for (label, expected_reason, first_pages, page2) in &cases {
+            fake.set_first_events_pages(first_pages.clone());
+            if let Some(p2) = page2 {
+                fake.set(
+                    &format!("{AUDIT_EVENTS_PATH}?page_token=cursor-router-gap"),
+                    vec![p2.clone()],
+                );
+            }
+
+            let (status, _) = post(
+                &deployment,
+                "/api/connectors/onepassword/runs",
+                &operator,
+                member_body.clone(),
+            )
+            .await;
+            assert_eq!(status, StatusCode::ACCEPTED, "case {label} sso={sso_label}");
+            run_number += 1;
+            recorded_onepassword_runs(&pool, &workspace, run_number).await;
+
+            let (_, conn) = get(&deployment, "/api/connectors/onepassword", &operator).await;
+            assert_eq!(
+                conn["latestRun"]["mfaAssessment"]["outcome"], "insufficient_evidence",
+                "case {label} sso={sso_label}: {conn}"
+            );
+            assert_eq!(
+                conn["latestRun"]["mfaAssessment"]["coverageReasons"],
+                json!([expected_reason]),
+                "case {label} sso={sso_label}: {conn}"
+            );
+            let mfa_check_id = conn["latestRun"]["mfaCheckId"]
+                .as_str()
+                .expect("mfaCheckId present")
+                .to_owned();
+            let (bytes, digest) =
+                export_check(&deployment, &operator, &workspace, &mfa_check_id).await;
+            assert_eq!(
+                portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges())
+                    .unwrap()
+                    .outcome
+                    .as_str(),
+                "insufficient_evidence",
+                "offline replay case {label} sso={sso_label}"
+            );
+
+            let cov = onepassword_coverage_connector(&deployment, &operator).await;
+            let mfa_cov = coverage_rule_by_id(&cov, MFA_RULE.id);
+            assert_eq!(
+                mfa_cov["covers"], false,
+                "case {label} sso={sso_label}: {mfa_cov}"
+            );
+            assert_eq!(
+                mfa_cov["partialReasons"],
+                json!([expected_reason]),
+                "case {label} sso={sso_label}: {mfa_cov}"
+            );
+        }
+    }
 }

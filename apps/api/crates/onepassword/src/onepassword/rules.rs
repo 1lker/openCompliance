@@ -519,9 +519,11 @@ impl AuditEventsSummary {
         }
     }
 
-    /// Merges disjointly indexed per-user MFA disable/create event state for `user`, falling back
-    /// to legacy `@1` `UserEventMetadata` when replaying receipts collected before `mfa_state_by_*`
-    /// existed.
+    /// Merges disjointly indexed per-user MFA disable/create event state for `user`.
+    ///
+    /// Never synthesizes disable state from `by_user_id` / `by_email` when `mfa_state_by_*` is
+    /// empty: `UserEventMetadata` also records failed/denied MFA attempts and other MFA actions
+    /// (`user.mfa.update`), and historical `@1` receipts predate `onepassword-mfa-not-disabled@1`.
     pub fn mfa_state_for_user(&self, user: &User) -> UserMfaEventState {
         let by_id = self.mfa_state_by_user_id.get(user.id.trim());
         let norm_email = leavers::normalize_email(&user.email);
@@ -532,25 +534,7 @@ impl AuditEventsSummary {
             (Some(a), Some(b)) => a.merge(b),
             (Some(a), None) => a.clone(),
             (None, Some(b)) => b.clone(),
-            (None, None) => {
-                if self.mfa_state_by_user_id.is_empty()
-                    && self.mfa_state_by_email.is_empty()
-                    && self.mfa_events_total > 0
-                {
-                    let legacy = self.for_user(user);
-                    if legacy.last_mfa_event_action.as_deref() == Some("user.mfa.disable") {
-                        return UserMfaEventState {
-                            disable_count: 1,
-                            last_disable_at: legacy.last_mfa_event_at,
-                            disable_without_time: legacy.last_mfa_event_at.is_none(),
-                            create_count: 0,
-                            last_create_at: None,
-                            create_without_time: false,
-                        };
-                    }
-                }
-                UserMfaEventState::default()
-            }
+            (None, None) => UserMfaEventState::default(),
         }
     }
 }
@@ -1053,6 +1037,11 @@ impl JudgedInputsV2 {
                 return None;
             }
             if approved.is_some() && self.omitted_unmatched_waiting > 0 {
+                return None;
+            }
+            if self.omitted_unmatched_approved > 0
+                && approved.as_ref().is_none_or(BTreeSet::is_empty)
+            {
                 return None;
             }
         }
