@@ -380,6 +380,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/risk-register/TreatmentItemsSection.tsx": { count: 1, reason: "Treatment item optimistic-concurrency conflict warning." },
   "src/scoped-control-evidence/ScopedControlEvidence.tsx": { count: 2, reason: "Home section scope-withdrawal unavailable notices." },
   "src/slack-connection/SlackConnection.tsx": { count: 2, reason: "Enterprise reconnect and missing-scope connector notices." },
+  "src/snyk-connection/SnykNotice.tsx": { count: 9, reason: "Connector disconnected, run failure, credential, permission, throttling, pagination, degraded-health, and parameter notices." },
   "src/starter-controls/ControlListImport.tsx": { count: 1, reason: "Starter control list import validation problems error." },
   "src/supabase-connection/SupabaseConnection.tsx": { count: 3, reason: "Connector disconnected, run failure, and missing-permission notices." },
   "src/vercel-connection/VercelConnection.tsx": { count: 4, reason: "Connector disconnected, run failure, revoked token, and missing-permission notices." },
