@@ -8,15 +8,16 @@
 //! [`CheckResult`] so both [`RuleReceipt::replay_recorded`] and portable check replay reproduce
 //! the exact outcome offline.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::rules::{
-    COLLECTOR_VERSION, HOSTS_SCOPE, Host, Inputs, Outcome, SOURCE, SourceError,
-    SpotlightVulnerability, VULNERABILITIES_SCOPE, coverage_reason, latest_by_id, rebuilt_coverage,
-    source_error_detail, when,
+    COLLECTOR_VERSION, HOSTS_SCOPE, Host, Inputs, MAX_CLOCK_SKEW, Outcome, SOURCE, SourceError,
+    SpotlightExposureClaim, SpotlightHostExposure, SpotlightSummary, VULNERABILITIES_SCOPE,
+    coverage_reason, latest_by_id, rebuilt_coverage, source_error_detail, summarize_spotlight,
+    when,
 };
 use crate::{
     connector_contract::{
@@ -186,10 +187,10 @@ pub const CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Repair stale or reduced-functionality Falcon sensors, confirm Falcon Spotlight is licensed and actively evaluating hosts, grant Hosts: READ and Vulnerabilities: READ, configure max_evaluation_age_days on this test's Settings page, and run again.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
-        checks: "Reads active Falcon hosts (last_seen, reduced_functionality_mode, groups, tags) from GET /devices/combined/devices/v1 and Falcon Spotlight vulnerability evaluations (updated_timestamp, created_timestamp, status, cve, host_info) from GET /spotlight/combined/vulnerabilities/v1. Partial coverage: Falcon Spotlight is a cloud-managed zero-scan vulnerability engine with no local database file and no public standalone vulnerability-database version endpoint, covering Falcon-sensor hosts only.",
-        passes_when: "Both host and Spotlight listings completed in full, required settings are configured, at least one active Falcon host and at least one Spotlight vulnerability record exist, every host has reduced_functionality_mode != yes and last_seen within its cadence (internet_facing_max_seen_hours for internet-facing hosts, internal_max_seen_days for internal hosts), and the newest Spotlight updated_timestamp is within max_evaluation_age_days.",
-        fails_when: "Listings completed in full, required settings are configured, active hosts and Spotlight records exist, and any host is in reduced_functionality_mode = yes or stale beyond its cadence, or Spotlight evaluations are older than max_evaluation_age_days while open or reopened vulnerabilities exist.",
-        insufficient_when: "Hosts: READ or Vulnerabilities: READ is missing, Falcon Spotlight is unlicensed (HTTP 403), credentials are refused or expired (HTTP 401), HTTP 429 exceeded retries, pagination truncated, zero active hosts or zero historical/open Spotlight records were returned (making activation indistinguishable), required settings are unset, host last_seen or reduced_functionality_mode is unknown, or Spotlight evaluations are stale or missing updated_timestamp with zero open vulnerabilities.",
+        checks: "Reads active Falcon hosts (last_seen, reduced_functionality_mode, internet_exposure, groups, tags) from GET /devices/combined/devices/v1 and bounded Falcon Spotlight vulnerability evaluations (open/reopened and newest closed records with host_info facet: updated_timestamp, created_timestamp, status, host_info) from GET /spotlight/combined/vulnerabilities/v1. Partial coverage: Falcon Spotlight is a cloud-managed zero-scan vulnerability engine with no local database file and no public standalone vulnerability-database version endpoint, covering Falcon-sensor hosts only.",
+        passes_when: "Both host and Spotlight listings completed in full, required settings are configured, at least one active Falcon host and at least one Spotlight vulnerability record exist, every host has reduced_functionality_mode != yes, known internet exposure, and non-future last_seen within its cadence (internet_facing_max_seen_hours for internet-facing hosts, internal_max_seen_days for internal hosts), and the newest non-expired, non-future Spotlight updated_timestamp is within max_evaluation_age_days with zero unknown-status or far-future vulnerability records.",
+        fails_when: "Listings completed in full, required settings are configured, active hosts and Spotlight records exist, and any host is in reduced_functionality_mode = yes or stale beyond its cadence, or Spotlight evaluations are older than max_evaluation_age_days while open or reopened vulnerabilities exist and no unknown-status or far-future records obscure freshness.",
+        insufficient_when: "Hosts: READ or Vulnerabilities: READ is missing, Falcon Spotlight is unlicensed (HTTP 403), credentials are refused or expired (HTTP 401), HTTP 429 exceeded retries, pagination truncated, zero active hosts or zero open/closed Spotlight records were returned (making activation indistinguishable), required settings are unset, any host has missing/future last_seen, unknown/pending internet exposure, or unknown reduced_functionality_mode, or Spotlight evaluations contain unknown statuses, far-future timestamps, missing updated_timestamp, expired-only records, or stale evaluations with zero open vulnerabilities.",
     }],
 };
 
@@ -249,6 +250,7 @@ impl Parameters {
 pub enum HostExposure {
     InternetFacing,
     Internal,
+    Unknown,
 }
 
 impl HostExposure {
@@ -256,6 +258,7 @@ impl HostExposure {
         match self {
             Self::InternetFacing => "internet-facing",
             Self::Internal => "internal",
+            Self::Unknown => "unknown",
         }
     }
 }
@@ -268,6 +271,8 @@ pub enum HostStanding {
     ReducedFunctionality,
     Stale,
     LastSeenUnknown,
+    FutureLastSeen,
+    ExposureUnknown,
     RfmUnknown,
     NotDecided,
 }
@@ -280,6 +285,8 @@ pub enum SpotlightApiStatus {
     StaleEvaluations,
     StaleNoOpenVulnerabilities,
     TimestampUnknown,
+    StatusUnknown,
+    FutureTimestamps,
     NoRecords,
     NotDecided,
     Error { error: SourceError },
@@ -315,8 +322,16 @@ pub struct Assessment {
     pub undecided_hosts: u32,
     pub internet_facing_hosts: u32,
     pub internal_hosts: u32,
+    #[serde(default)]
+    pub unknown_exposure_hosts: u32,
+    #[serde(default)]
+    pub hosts_future_last_seen: u32,
     pub evaluated_vulnerabilities: u32,
     pub open_vulnerabilities: u32,
+    #[serde(default)]
+    pub unknown_status_vulnerabilities: u32,
+    #[serde(default)]
+    pub future_timestamp_vulnerabilities: u32,
     pub newest_updated_timestamp: Option<DateTime<Utc>>,
     pub newest_created_timestamp: Option<DateTime<Utc>>,
     pub hosts: Vec<HostEvaluation>,
@@ -334,17 +349,23 @@ pub struct JudgedInputs {
     pub oldest_internet_facing_last_seen: Option<DateTime<Utc>>,
     pub internal_hosts_with_last_seen: u32,
     pub oldest_internal_last_seen: Option<DateTime<Utc>>,
+    pub hosts_unknown_exposure: u32,
+    pub oldest_unknown_exposure_last_seen: Option<DateTime<Utc>>,
     pub hosts_missing_last_seen: u32,
+    pub hosts_future_last_seen: u32,
     pub hosts_unknown_rfm: u32,
     pub evaluated_vulnerabilities: u32,
     pub open_vulnerabilities: u32,
+    pub unknown_status_vulnerabilities: u32,
+    pub future_timestamp_vulnerabilities: u32,
     pub newest_updated_timestamp: Option<DateTime<Utc>>,
     pub newest_created_timestamp: Option<DateTime<Utc>>,
 }
 
 impl JudgedInputs {
-    /// Checks structural consistency and overflow safety using checked arithmetic.
-    pub fn consistent(&self) -> bool {
+    /// Checks structural consistency, forward clock-skew bounds, and overflow safety using checked
+    /// arithmetic.
+    pub fn consistent(&self, observed_at: DateTime<Utc>) -> bool {
         if !self.judged {
             return self.total_hosts == 0
                 && self.rfm_hosts == 0
@@ -352,10 +373,15 @@ impl JudgedInputs {
                 && self.oldest_internet_facing_last_seen.is_none()
                 && self.internal_hosts_with_last_seen == 0
                 && self.oldest_internal_last_seen.is_none()
+                && self.hosts_unknown_exposure == 0
+                && self.oldest_unknown_exposure_last_seen.is_none()
                 && self.hosts_missing_last_seen == 0
+                && self.hosts_future_last_seen == 0
                 && self.hosts_unknown_rfm == 0
                 && self.evaluated_vulnerabilities == 0
                 && self.open_vulnerabilities == 0
+                && self.unknown_status_vulnerabilities == 0
+                && self.future_timestamp_vulnerabilities == 0
                 && self.newest_updated_timestamp.is_none()
                 && self.newest_created_timestamp.is_none();
         }
@@ -367,10 +393,15 @@ impl JudgedInputs {
         if (self.internal_hosts_with_last_seen > 0) != self.oldest_internal_last_seen.is_some() {
             return false;
         }
+        if (self.hosts_unknown_exposure > 0) != self.oldest_unknown_exposure_last_seen.is_some() {
+            return false;
+        }
         let Some(non_rfm_hosts) = self
             .internet_facing_hosts_with_last_seen
             .checked_add(self.internal_hosts_with_last_seen)
+            .and_then(|count| count.checked_add(self.hosts_unknown_exposure))
             .and_then(|count| count.checked_add(self.hosts_missing_last_seen))
+            .and_then(|count| count.checked_add(self.hosts_future_last_seen))
         else {
             return false;
         };
@@ -380,11 +411,33 @@ impl JudgedInputs {
         if non_rfm_hosts.checked_add(self.rfm_hosts) != Some(self.total_hosts) {
             return false;
         }
-        if self.open_vulnerabilities > self.evaluated_vulnerabilities {
+        let Some(open_and_unknown) = self
+            .open_vulnerabilities
+            .checked_add(self.unknown_status_vulnerabilities)
+        else {
+            return false;
+        };
+        if open_and_unknown > self.evaluated_vulnerabilities {
             return false;
         }
         if self.evaluated_vulnerabilities == 0
-            && (self.newest_updated_timestamp.is_some() || self.newest_created_timestamp.is_some())
+            && (self.newest_updated_timestamp.is_some()
+                || self.newest_created_timestamp.is_some()
+                || self.future_timestamp_vulnerabilities > 0)
+        {
+            return false;
+        }
+        let max_allowed = observed_at + MAX_CLOCK_SKEW;
+        if [
+            self.oldest_internet_facing_last_seen,
+            self.oldest_internal_last_seen,
+            self.oldest_unknown_exposure_last_seen,
+            self.newest_updated_timestamp,
+            self.newest_created_timestamp,
+        ]
+        .into_iter()
+        .flatten()
+        .any(|ts| ts > max_allowed)
         {
             return false;
         }
@@ -397,7 +450,7 @@ impl JudgedInputs {
         parameters: &Parameters,
         observed_at: DateTime<Utc>,
     ) -> Option<ContractOutcome> {
-        if !self.consistent() {
+        if !self.consistent(observed_at) {
             return None;
         }
         if !self.judged {
@@ -429,12 +482,30 @@ impl JudgedInputs {
         let internal_stale = self
             .oldest_internal_last_seen
             .is_some_and(|last_seen| observed_at - last_seen > internal_window);
-        let host_failed = self.rfm_hosts > 0 || internet_stale || internal_stale;
-        let host_undecided = self.hosts_missing_last_seen > 0 || self.hosts_unknown_rfm > 0;
+        let max_host_window = internet_window.max(internal_window);
+        let unknown_exposure_stale = self
+            .oldest_unknown_exposure_last_seen
+            .is_some_and(|last_seen| observed_at - last_seen > max_host_window);
+        let host_failed =
+            self.rfm_hosts > 0 || internet_stale || internal_stale || unknown_exposure_stale;
+        let host_undecided = self.hosts_unknown_exposure > 0
+            || self.hosts_missing_last_seen > 0
+            || self.hosts_future_last_seen > 0
+            || self.hosts_unknown_rfm > 0;
 
         let (spotlight_failed, spotlight_undecided) = match self.newest_updated_timestamp {
             None => (false, true),
-            Some(newest) if observed_at - newest <= eval_window => (false, false),
+            Some(newest) if observed_at - newest <= eval_window => (
+                false,
+                self.unknown_status_vulnerabilities > 0
+                    || self.future_timestamp_vulnerabilities > 0,
+            ),
+            Some(_)
+                if self.future_timestamp_vulnerabilities > 0
+                    || self.unknown_status_vulnerabilities > 0 =>
+            {
+                (false, true)
+            }
             Some(_) if self.open_vulnerabilities > 0 => (true, false),
             Some(_) => (false, true),
         };
@@ -502,50 +573,59 @@ fn classify_rfm(value: Option<&str>) -> RfmState {
     }
 }
 
-fn is_open_vulnerability(status: Option<&str>) -> bool {
-    matches!(
-        status.map(|s| s.trim().to_ascii_lowercase()).as_deref(),
-        Some("open" | "reopen")
-    )
-}
-
-fn spotlight_exposed_hosts(
-    vulnerabilities: &[&SpotlightVulnerability],
-) -> (BTreeSet<String>, BTreeSet<String>) {
-    let mut aids = BTreeSet::new();
-    let mut hostnames = BTreeSet::new();
-    for vuln in vulnerabilities {
-        let exposed = vuln
-            .internet_exposure
-            .as_deref()
-            .is_some_and(|value| value.trim().eq_ignore_ascii_case("yes"));
-        if !exposed {
+fn spotlight_exposure_maps(
+    host_exposures: &[SpotlightHostExposure],
+) -> (
+    BTreeMap<String, SpotlightExposureClaim>,
+    BTreeMap<String, SpotlightExposureClaim>,
+) {
+    let mut by_aid: BTreeMap<String, SpotlightExposureClaim> = BTreeMap::new();
+    let mut by_hostname: BTreeMap<String, SpotlightExposureClaim> = BTreeMap::new();
+    for entry in host_exposures {
+        let Some(claim) = entry.internet_exposure else {
             continue;
-        }
-        if let Some(aid) = vuln
+        };
+        if let Some(aid) = entry
             .aid
             .as_deref()
             .map(|value| value.trim().to_ascii_lowercase())
             .filter(|value| !value.is_empty())
         {
-            aids.insert(aid);
-        } else if let Some(hostname) = vuln
+            by_aid
+                .entry(aid)
+                .and_modify(|existing| *existing = SpotlightExposureClaim::merge(*existing, claim))
+                .or_insert(claim);
+        } else if let Some(hostname) = entry
             .hostname
             .as_deref()
             .and_then(device_roster::normalize_hostname)
         {
-            hostnames.insert(hostname);
+            by_hostname
+                .entry(hostname)
+                .and_modify(|existing| *existing = SpotlightExposureClaim::merge(*existing, claim))
+                .or_insert(claim);
         }
     }
-    (aids, hostnames)
+    (by_aid, by_hostname)
+}
+
+fn merge_optional_claim(
+    a: Option<SpotlightExposureClaim>,
+    b: Option<SpotlightExposureClaim>,
+) -> Option<SpotlightExposureClaim> {
+    match (a, b) {
+        (Some(x), Some(y)) => Some(SpotlightExposureClaim::merge(x, y)),
+        (Some(x), None) | (None, Some(x)) => Some(x),
+        (None, None) => None,
+    }
 }
 
 fn host_exposure(
     host: &Host,
     configured_groups: &BTreeSet<String>,
     configured_tags: &BTreeSet<String>,
-    exposed_aids: &BTreeSet<String>,
-    exposed_hostnames: &BTreeSet<String>,
+    exposure_by_aid: &BTreeMap<String, SpotlightExposureClaim>,
+    exposure_by_hostname: &BTreeMap<String, SpotlightExposureClaim>,
 ) -> HostExposure {
     let group_match = host
         .groups
@@ -555,16 +635,26 @@ fn host_exposure(
         .tags
         .iter()
         .any(|tag| configured_tags.contains(&tag.trim().to_ascii_lowercase()));
-    let aid_match = exposed_aids.contains(&host.device_id.trim().to_ascii_lowercase());
-    let hostname_match = host
+    if group_match || tag_match {
+        return HostExposure::InternetFacing;
+    }
+
+    let host_claim = SpotlightExposureClaim::parse(host.internet_exposure.as_deref());
+    let aid_claim = exposure_by_aid
+        .get(&host.device_id.trim().to_ascii_lowercase())
+        .copied();
+    let hostname_claim = host
         .hostname
         .as_deref()
         .and_then(device_roster::normalize_hostname)
-        .is_some_and(|hostname| exposed_hostnames.contains(&hostname));
-    if group_match || tag_match || aid_match || hostname_match {
-        HostExposure::InternetFacing
-    } else {
-        HostExposure::Internal
+        .and_then(|hostname| exposure_by_hostname.get(&hostname).copied());
+
+    match merge_optional_claim(host_claim, merge_optional_claim(aid_claim, hostname_claim)) {
+        Some(SpotlightExposureClaim::Yes) => HostExposure::InternetFacing,
+        Some(SpotlightExposureClaim::Pending | SpotlightExposureClaim::Unknown) => {
+            HostExposure::Unknown
+        }
+        Some(SpotlightExposureClaim::No) | None => HostExposure::Internal,
     }
 }
 
@@ -596,7 +686,7 @@ fn blocking_setting_keys(missing_parameters: &[String]) -> Vec<&'static str> {
 
 fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInputs) {
     if inputs.hosts_error.is_some() || inputs.spotlight_vulnerabilities_error.is_some() {
-        let observed_any = !inputs.hosts.is_empty() || !inputs.spotlight_vulnerabilities.is_empty();
+        let observed_any = !inputs.hosts.is_empty() || inputs.has_spotlight_records();
         let mut coverage = Coverage::complete();
         if let Some(error) = inputs.hosts_error {
             coverage = coverage.and(observed_any, coverage_reason(error));
@@ -606,7 +696,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
         }
         let spotlight_api_status = match inputs.spotlight_vulnerabilities_error {
             Some(error) => SpotlightApiStatus::Error { error },
-            None if inputs.spotlight_vulnerabilities.is_empty() => SpotlightApiStatus::NoRecords,
+            None if !inputs.has_spotlight_records() => SpotlightApiStatus::NoRecords,
             None => SpotlightApiStatus::NotDecided,
         };
         return (
@@ -623,8 +713,12 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                 undecided_hosts: 0,
                 internet_facing_hosts: 0,
                 internal_hosts: 0,
+                unknown_exposure_hosts: 0,
+                hosts_future_last_seen: 0,
                 evaluated_vulnerabilities: 0,
                 open_vulnerabilities: 0,
+                unknown_status_vulnerabilities: 0,
+                future_timestamp_vulnerabilities: 0,
                 newest_updated_timestamp: None,
                 newest_created_timestamp: None,
                 hosts: Vec::new(),
@@ -633,8 +727,44 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
         );
     }
 
+    let skew_limit = inputs.observed_at + MAX_CLOCK_SKEW;
     let hosts = latest_by_id(&inputs.hosts, |host| host.device_id.trim());
-    let vulnerabilities = latest_by_id(&inputs.spotlight_vulnerabilities, |vuln| vuln.id.trim());
+    let mut overflow = false;
+
+    let summary = match inputs.spotlight_summary.as_ref() {
+        Some(stored) => {
+            let mut validated = stored.clone();
+            let mut saw_future_summary_ts = false;
+            if validated
+                .newest_updated_timestamp
+                .is_some_and(|ts| ts > skew_limit)
+            {
+                validated.newest_updated_timestamp = None;
+                saw_future_summary_ts = true;
+            }
+            if validated
+                .newest_created_timestamp
+                .is_some_and(|ts| ts > skew_limit)
+            {
+                validated.newest_created_timestamp = None;
+                saw_future_summary_ts = true;
+            }
+            if saw_future_summary_ts
+                && validated.evaluated_records > 0
+                && !checked_inc(&mut validated.future_timestamp_records)
+            {
+                overflow = true;
+            }
+            validated
+        }
+        None => match summarize_spotlight(&inputs.spotlight_vulnerabilities, inputs.observed_at) {
+            Some(summarized) => summarized,
+            None => {
+                overflow = true;
+                SpotlightSummary::default()
+            }
+        },
+    };
 
     let configured_groups: BTreeSet<String> = parameters
         .internet_facing_host_groups
@@ -650,7 +780,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
         .unwrap_or_default()
         .into_iter()
         .collect();
-    let (exposed_aids, exposed_hostnames) = spotlight_exposed_hosts(&vulnerabilities);
+    let (exposure_by_aid, exposure_by_hostname) = spotlight_exposure_maps(&summary.host_exposures);
 
     let eval_window = parameters
         .max_evaluation_age_days
@@ -667,36 +797,14 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
 
     let mut judged = JudgedInputs {
         judged: true,
+        evaluated_vulnerabilities: summary.evaluated_records,
+        open_vulnerabilities: summary.open_records,
+        unknown_status_vulnerabilities: summary.unknown_status_records,
+        future_timestamp_vulnerabilities: summary.future_timestamp_records,
+        newest_updated_timestamp: summary.newest_updated_timestamp,
+        newest_created_timestamp: summary.newest_created_timestamp,
         ..JudgedInputs::default()
     };
-
-    let mut overflow = false;
-    for vuln in &vulnerabilities {
-        if !checked_inc(&mut judged.evaluated_vulnerabilities) {
-            overflow = true;
-            break;
-        }
-        if is_open_vulnerability(vuln.status.as_deref())
-            && !checked_inc(&mut judged.open_vulnerabilities)
-        {
-            overflow = true;
-            break;
-        }
-        if let Some(updated) = vuln.updated_timestamp {
-            judged.newest_updated_timestamp = Some(
-                judged
-                    .newest_updated_timestamp
-                    .map_or(updated, |newest| newest.max(updated)),
-            );
-        }
-        if let Some(created) = vuln.created_timestamp {
-            judged.newest_created_timestamp = Some(
-                judged
-                    .newest_created_timestamp
-                    .map_or(created, |newest| newest.max(created)),
-            );
-        }
-    }
 
     let mut host_evaluations = Vec::with_capacity(hosts.len());
     let mut healthy_hosts = 0u32;
@@ -705,8 +813,12 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
     let mut undecided_hosts = 0u32;
     let mut internet_facing_hosts = 0u32;
     let mut internal_hosts = 0u32;
+    let mut unknown_exposure_hosts = 0u32;
 
     for host in &hosts {
+        if overflow {
+            break;
+        }
         if !checked_inc(&mut judged.total_hosts) {
             overflow = true;
             break;
@@ -715,12 +827,13 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
             host,
             &configured_groups,
             &configured_tags,
-            &exposed_aids,
-            &exposed_hostnames,
+            &exposure_by_aid,
+            &exposure_by_hostname,
         );
         let exposure_counter = match exposure {
             HostExposure::InternetFacing => &mut internet_facing_hosts,
             HostExposure::Internal => &mut internal_hosts,
+            HostExposure::Unknown => &mut unknown_exposure_hosts,
         };
         if !checked_inc(exposure_counter) {
             overflow = true;
@@ -741,6 +854,19 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                     |days| format!("{days} days"),
                 ),
             ),
+            HostExposure::Unknown => (
+                internet_window.zip(internal_window).map(|(a, b)| a.max(b)),
+                match (
+                    parameters.internet_facing_max_seen_hours,
+                    parameters.internal_max_seen_days,
+                ) {
+                    (Some(hours), Some(days)) => {
+                        format!("internet-facing ({hours} hours) / internal ({days} days)")
+                    }
+                    (None, _) => INTERNET_FACING_MAX_SEEN_PARAMETER.to_owned(),
+                    (_, None) => INTERNAL_MAX_SEEN_PARAMETER.to_owned(),
+                },
+            ),
         };
         let rfm = classify_rfm(host.reduced_functionality_mode.as_deref());
         let (standing, reason) = match rfm {
@@ -752,6 +878,10 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                     break;
                 }
                 let cadence_note = match (host.last_seen, window) {
+                    (Some(last_seen), _) if last_seen > skew_limit => {
+                        " Host last_seen is also in the future beyond clock-skew tolerance."
+                            .to_owned()
+                    }
                     (Some(last_seen), Some(limit)) if inputs.observed_at - last_seen > limit => {
                         format!(
                             " Host last_seen is also older than the {} cadence ({window_label}).",
@@ -772,6 +902,19 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                     break;
                 }
                 match host.last_seen {
+                    Some(last_seen) if last_seen > skew_limit => {
+                        if !checked_inc(&mut judged.hosts_future_last_seen)
+                            || !checked_inc(&mut undecided_hosts)
+                        {
+                            overflow = true;
+                            break;
+                        }
+                        (
+                            HostStanding::FutureLastSeen,
+                            "Host last_seen timestamp exceeds the forward clock-skew tolerance and cannot be trusted."
+                                .to_owned(),
+                        )
+                    }
                     Some(last_seen) => {
                         match exposure {
                             HostExposure::InternetFacing => {
@@ -796,6 +939,17 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                                         .map_or(last_seen, |oldest| oldest.min(last_seen)),
                                 );
                             }
+                            HostExposure::Unknown => {
+                                if !checked_inc(&mut judged.hosts_unknown_exposure) {
+                                    overflow = true;
+                                    break;
+                                }
+                                judged.oldest_unknown_exposure_last_seen = Some(
+                                    judged
+                                        .oldest_unknown_exposure_last_seen
+                                        .map_or(last_seen, |oldest| oldest.min(last_seen)),
+                                );
+                            }
                         }
                         match window {
                             Some(limit) if inputs.observed_at - last_seen > limit => {
@@ -809,6 +963,17 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                                         "Host last_seen exceeds the {} cadence of {window_label}.",
                                         exposure.as_label()
                                     ),
+                                )
+                            }
+                            Some(_) if exposure == HostExposure::Unknown => {
+                                if !checked_inc(&mut undecided_hosts) {
+                                    overflow = true;
+                                    break;
+                                }
+                                (
+                                    HostStanding::ExposureUnknown,
+                                    "Host internet exposure is pending or unrecognized, so cadence tier cannot be judged."
+                                        .to_owned(),
                                 )
                             }
                             Some(_) if rfm == RfmState::Unknown => {
@@ -893,8 +1058,12 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                 undecided_hosts: 0,
                 internet_facing_hosts: 0,
                 internal_hosts: 0,
+                unknown_exposure_hosts: 0,
+                hosts_future_last_seen: 0,
                 evaluated_vulnerabilities: 0,
                 open_vulnerabilities: 0,
+                unknown_status_vulnerabilities: 0,
+                future_timestamp_vulnerabilities: 0,
                 newest_updated_timestamp: None,
                 newest_created_timestamp: None,
                 hosts: Vec::new(),
@@ -910,8 +1079,26 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
         SpotlightApiStatus::NoRecords
     } else if let Some(window) = eval_window {
         match judged.newest_updated_timestamp {
+            None if judged.future_timestamp_vulnerabilities > 0 => {
+                SpotlightApiStatus::FutureTimestamps
+            }
+            None if judged.unknown_status_vulnerabilities > 0 => SpotlightApiStatus::StatusUnknown,
             None => SpotlightApiStatus::TimestampUnknown,
-            Some(newest) if inputs.observed_at - newest <= window => SpotlightApiStatus::Active,
+            Some(newest) if inputs.observed_at - newest <= window => {
+                if judged.unknown_status_vulnerabilities > 0 {
+                    SpotlightApiStatus::StatusUnknown
+                } else if judged.future_timestamp_vulnerabilities > 0 {
+                    SpotlightApiStatus::FutureTimestamps
+                } else {
+                    SpotlightApiStatus::Active
+                }
+            }
+            Some(_) if judged.future_timestamp_vulnerabilities > 0 => {
+                SpotlightApiStatus::FutureTimestamps
+            }
+            Some(_) if judged.unknown_status_vulnerabilities > 0 => {
+                SpotlightApiStatus::StatusUnknown
+            }
             Some(_) if judged.open_vulnerabilities > 0 => SpotlightApiStatus::StaleEvaluations,
             Some(_) => SpotlightApiStatus::StaleNoOpenVulnerabilities,
         }
@@ -943,8 +1130,12 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
             undecided_hosts,
             internet_facing_hosts,
             internal_hosts,
+            unknown_exposure_hosts,
+            hosts_future_last_seen: judged.hosts_future_last_seen,
             evaluated_vulnerabilities: judged.evaluated_vulnerabilities,
             open_vulnerabilities: judged.open_vulnerabilities,
+            unknown_status_vulnerabilities: judged.unknown_status_vulnerabilities,
+            future_timestamp_vulnerabilities: judged.future_timestamp_vulnerabilities,
             newest_updated_timestamp: judged.newest_updated_timestamp,
             newest_created_timestamp: judged.newest_created_timestamp,
             hosts: host_evaluations,
@@ -969,7 +1160,7 @@ fn judge_spotlight(judged: &Judged<'_>) -> Option<ContractOutcome> {
     }
     let inputs = serde_json::from_value::<JudgedInputs>(judged.judged.clone())
         .ok()
-        .filter(JudgedInputs::consistent)?;
+        .filter(|inputs| inputs.consistent(judged.finished_at))?;
     inputs.outcome(
         &Parameters::from_settings(&judged.settings),
         judged.finished_at,
@@ -1001,8 +1192,20 @@ fn spotlight_status_summary(assessment: &Assessment, inputs: &Inputs) -> String 
             assessment.evaluated_vulnerabilities,
         ),
         SpotlightApiStatus::TimestampUnknown => format!(
-            "Spotlight API returned {} vulnerability records ({} open/reopened), but none carried a usable updated_timestamp (newest created {newest_created}), so evaluation freshness cannot be judged.",
+            "Spotlight API returned {} vulnerability records ({} open/reopened), but none carried a usable non-expired updated_timestamp (newest created {newest_created}), so evaluation freshness cannot be judged.",
             assessment.evaluated_vulnerabilities, assessment.open_vulnerabilities,
+        ),
+        SpotlightApiStatus::StatusUnknown => format!(
+            "Spotlight API returned {} vulnerability records including {} with missing or unrecognized status ({} open/reopened; newest updated {newest_updated}; newest created {newest_created}), so evaluation freshness cannot be judged.",
+            assessment.evaluated_vulnerabilities,
+            assessment.unknown_status_vulnerabilities,
+            assessment.open_vulnerabilities,
+        ),
+        SpotlightApiStatus::FutureTimestamps => format!(
+            "Spotlight API returned {} vulnerability records including {} with future timestamps beyond clock-skew tolerance ({} open/reopened; newest valid updated {newest_updated}; newest valid created {newest_created}), so evaluation freshness cannot be judged.",
+            assessment.evaluated_vulnerabilities,
+            assessment.future_timestamp_vulnerabilities,
+            assessment.open_vulnerabilities,
         ),
         SpotlightApiStatus::NoRecords => format!(
             "Spotlight API returned 0 historical or open vulnerability records (newest updated {newest_updated}; newest created {newest_created}); Spotlight module activation cannot be distinguished.",
@@ -1072,10 +1275,11 @@ pub fn result(
             .to_owned()
     } else {
         format!(
-            "{} active Falcon hosts ({} internet-facing, {} internal): {} healthy, {} reduced functionality mode, {} stale beyond cadence, {} undecided.",
+            "{} active Falcon hosts ({} internet-facing, {} internal, {} unknown exposure): {} healthy, {} reduced functionality mode, {} stale beyond cadence, {} undecided.",
             assessment.total_hosts,
             assessment.internet_facing_hosts,
             assessment.internal_hosts,
+            assessment.unknown_exposure_hosts,
             assessment.healthy_hosts,
             assessment.reduced_functionality_hosts,
             assessment.stale_hosts,
@@ -1146,9 +1350,11 @@ pub fn result(
     listed.sort_by_key(|host| {
         let priority = match host.standing {
             HostStanding::ReducedFunctionality | HostStanding::Stale => 0,
-            HostStanding::LastSeenUnknown | HostStanding::RfmUnknown | HostStanding::NotDecided => {
-                1
-            }
+            HostStanding::LastSeenUnknown
+            | HostStanding::FutureLastSeen
+            | HostStanding::ExposureUnknown
+            | HostStanding::RfmUnknown
+            | HostStanding::NotDecided => 1,
             HostStanding::Healthy => 2,
         };
         (priority, host.device_id.as_str())
@@ -1239,6 +1445,7 @@ mod tests {
     };
 
     use axum::http::StatusCode;
+    use chrono::TimeZone;
     use open_compliance_google_workspace::portable::digest;
     use serde_json::{Value, json};
 
@@ -1247,12 +1454,13 @@ mod tests {
         connector_contract::health::HealthState,
         crowdstrike_falcon::{
             Config,
-            client::{ClientSecret, SPOTLIGHT_PAGE_LIMIT},
+            client::{ClientSecret, SPOTLIGHT_CLOSED_PROBE_LIMIT, SPOTLIGHT_PAGE_LIMIT},
             deadline, observe_all,
-            rules::RuleSettings,
+            rules::{RuleSettings, SpotlightVulnerability},
             test_support::{
                 ACCESS_TOKEN, CLIENT_ID, CLIENT_SECRET, FakeFalcon, HOSTS_FIRST_PAGE, Page,
-                after_page, hosts_page, secret_file, spotlight_vulnerabilities_path,
+                after_page, hosts_page, secret_file, spotlight_closed_probe_path,
+                spotlight_vulnerabilities_path,
             },
         },
         test_settings::Value as SettingValue,
@@ -1365,7 +1573,7 @@ mod tests {
             },
             "host_info": {
                 "hostname": aid.map(|id| format!("{id}.example")),
-                "platform_name": "Linux",
+                "platform": "Linux",
                 "internet_exposure": internet_exposure,
             },
         })
@@ -1389,6 +1597,7 @@ mod tests {
             status: Some("normal".to_owned()),
             reduced_functionality_mode: rfm.map(str::to_owned),
             product_type_desc: Some("Server".to_owned()),
+            internet_exposure: None,
             groups: groups.iter().map(|g| (*g).to_owned()).collect(),
             tags: tags.iter().map(|t| (*t).to_owned()).collect(),
             sensor_update_policy: None,
@@ -1506,29 +1715,36 @@ mod tests {
         fake.set(
             &spotlight_vulnerabilities_path(None),
             vec![Page::ok(after_page(
-                vec![
-                    vuln_json(
-                        "vuln-1",
-                        Some("aid-web-1"),
-                        "open",
-                        Some(created_older),
-                        Some(updated_recent),
-                        "CVE-2026-0001",
-                        Some("Yes"),
-                    ),
-                    vuln_json(
-                        "vuln-2",
-                        Some("aid-app-3"),
-                        "closed",
-                        Some(created_newer),
-                        Some(updated_newer),
-                        "CVE-2026-0002",
-                        Some("No"),
-                    ),
-                ],
+                vec![vuln_json(
+                    "vuln-1",
+                    Some("aid-web-1"),
+                    "open",
+                    Some(created_older),
+                    Some(updated_recent),
+                    "CVE-2026-0001",
+                    Some("Yes"),
+                )],
                 None,
                 Some(SPOTLIGHT_PAGE_LIMIT),
-                Some(2),
+                Some(1),
+                Vec::new(),
+            ))],
+        );
+        fake.set(
+            &spotlight_closed_probe_path(),
+            vec![Page::ok(after_page(
+                vec![vuln_json(
+                    "vuln-2",
+                    Some("aid-app-3"),
+                    "closed",
+                    Some(created_newer),
+                    Some(updated_newer),
+                    "CVE-2026-0002",
+                    Some("No"),
+                )],
+                None,
+                Some(SPOTLIGHT_CLOSED_PROBE_LIMIT),
+                Some(1),
                 Vec::new(),
             ))],
         );
@@ -2433,7 +2649,7 @@ mod tests {
                 )],
                 Some("loop-tok"),
                 Some(SPOTLIGHT_PAGE_LIMIT),
-                Some(2),
+                Some(3),
                 Vec::new(),
             ))],
         );
@@ -2451,7 +2667,7 @@ mod tests {
                 )],
                 Some("loop-tok"),
                 Some(SPOTLIGHT_PAGE_LIMIT),
-                Some(2),
+                Some(3),
                 Vec::new(),
             ))],
         );
@@ -2613,7 +2829,7 @@ mod tests {
             oldest_internet_facing_last_seen: Some(now),
             ..JudgedInputs::default()
         };
-        assert!(!overflow.consistent());
+        assert!(!overflow.consistent(now));
         assert!(
             overflow
                 .outcome(&Parameters::from_settings(&settings), now)
@@ -2629,7 +2845,7 @@ mod tests {
             oldest_internal_last_seen: Some(now),
             ..JudgedInputs::default()
         };
-        assert!(!sum_mismatch.consistent());
+        assert!(!sum_mismatch.consistent(now));
 
         // Missing oldest timestamp when host count > 0.
         let missing_oldest = JudgedInputs {
@@ -2639,25 +2855,44 @@ mod tests {
             oldest_internal_last_seen: None,
             ..JudgedInputs::default()
         };
-        assert!(!missing_oldest.consistent());
+        assert!(!missing_oldest.consistent(now));
 
-        // open_vulnerabilities > evaluated_vulnerabilities.
+        // Missing oldest timestamp when hosts_unknown_exposure > 0.
+        let missing_unknown_exposure_oldest = JudgedInputs {
+            judged: true,
+            total_hosts: 1,
+            hosts_unknown_exposure: 1,
+            oldest_unknown_exposure_last_seen: None,
+            ..JudgedInputs::default()
+        };
+        assert!(!missing_unknown_exposure_oldest.consistent(now));
+
+        // open_vulnerabilities + unknown_status_vulnerabilities > evaluated_vulnerabilities.
         let bad_vuln_counts = JudgedInputs {
             judged: true,
             evaluated_vulnerabilities: 1,
-            open_vulnerabilities: 2,
+            open_vulnerabilities: 1,
+            unknown_status_vulnerabilities: 1,
             ..JudgedInputs::default()
         };
-        assert!(!bad_vuln_counts.consistent());
+        assert!(!bad_vuln_counts.consistent(now));
 
-        // evaluated_vulnerabilities == 0 with non-null newest_updated_timestamp.
+        // evaluated_vulnerabilities == 0 with non-null newest_updated_timestamp or future counts.
         let phantom_ts = JudgedInputs {
             judged: true,
             evaluated_vulnerabilities: 0,
             newest_updated_timestamp: Some(now),
             ..JudgedInputs::default()
         };
-        assert!(!phantom_ts.consistent());
+        assert!(!phantom_ts.consistent(now));
+
+        let phantom_future = JudgedInputs {
+            judged: true,
+            evaluated_vulnerabilities: 0,
+            future_timestamp_vulnerabilities: 1,
+            ..JudgedInputs::default()
+        };
+        assert!(!phantom_future.consistent(now));
 
         // Non-conforming settings label in portable replay must be rejected.
         let mut bad_settings = bundle.record;
@@ -2849,5 +3084,932 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[tokio::test]
+    async fn after_cursor_trailing_token_completes_and_stalled_pages_fail_closed() {
+        let now = Utc::now();
+        let spotlight_settings = settings_with(Some(7), None, None, None, None);
+
+        // 1. Final short page with `seen_ids.len() == total` and non-empty trailing `after` token
+        //    terminates cleanly without issuing a redundant follow-up fetch.
+        {
+            let fake = FakeFalcon::start().await;
+            fake.serve_extra_endpoints_empty();
+            fake.set(
+                HOSTS_FIRST_PAGE,
+                vec![Page::ok(hosts_page(
+                    vec![host_json(
+                        "aid-1",
+                        "host-1.example",
+                        Some(now - Duration::hours(1)),
+                        Some("no"),
+                        &[],
+                        &[],
+                    )],
+                    None,
+                    None,
+                    Some(1),
+                    Vec::new(),
+                ))],
+            );
+            fake.set(
+                &spotlight_vulnerabilities_path(None),
+                vec![Page::ok(after_page(
+                    vec![vuln_json(
+                        "v-final-1",
+                        Some("aid-1"),
+                        "open",
+                        Some(now - Duration::days(2)),
+                        Some(now - Duration::hours(1)),
+                        "CVE-2026-0201",
+                        Some("No"),
+                    )],
+                    Some("trailing-tok"),
+                    Some(SPOTLIGHT_PAGE_LIMIT),
+                    Some(1),
+                    Vec::new(),
+                ))],
+            );
+            let (_dir, secret) = secret_file();
+            let config = Config::fixture_with_backoff(
+                WORKSPACE,
+                fake.origin.clone(),
+                CLIENT_ID,
+                secret,
+                FAST_BACKOFF,
+            );
+            let collected = observe_all(
+                &config,
+                None,
+                &rule_settings(spotlight_settings.clone()),
+                deadline(),
+            )
+            .await;
+            assert_eq!(
+                collected.receipt.inputs.spotlight_vulnerabilities_error,
+                None
+            );
+            assert_eq!(
+                fake.hits(&spotlight_vulnerabilities_path(Some("trailing-tok"))),
+                0
+            );
+            let (assessment, _, _) = verify_portable_result(
+                &collected.receipt.inputs,
+                &spotlight_settings,
+                collected.started_at,
+            );
+            assert_eq!(assessment.outcome, Outcome::Passed);
+            assert_eq!(assessment.evaluated_vulnerabilities, 1);
+        }
+
+        // 2. Stalled empty page with rotating `after` cursor while `seen < total` returns
+        //    PaginationGap immediately.
+        {
+            let fake = FakeFalcon::start().await;
+            fake.serve_extra_endpoints_empty();
+            fake.set(
+                HOSTS_FIRST_PAGE,
+                vec![Page::ok(hosts_page(
+                    vec![host_json(
+                        "aid-1",
+                        "host-1.example",
+                        Some(now - Duration::hours(1)),
+                        Some("no"),
+                        &[],
+                        &[],
+                    )],
+                    None,
+                    None,
+                    Some(1),
+                    Vec::new(),
+                ))],
+            );
+            fake.set(
+                &spotlight_vulnerabilities_path(None),
+                vec![Page::ok(after_page(
+                    Vec::new(),
+                    Some("stalled-empty-tok"),
+                    Some(SPOTLIGHT_PAGE_LIMIT),
+                    Some(5),
+                    Vec::new(),
+                ))],
+            );
+            let (_dir, secret) = secret_file();
+            let config = Config::fixture_with_backoff(
+                WORKSPACE,
+                fake.origin.clone(),
+                CLIENT_ID,
+                secret,
+                FAST_BACKOFF,
+            );
+            let collected = observe_all(
+                &config,
+                None,
+                &rule_settings(spotlight_settings.clone()),
+                deadline(),
+            )
+            .await;
+            assert_eq!(
+                collected.receipt.inputs.spotlight_vulnerabilities_error,
+                Some(SourceError::PaginationGap)
+            );
+            assert_eq!(
+                fake.hits(&spotlight_vulnerabilities_path(Some("stalled-empty-tok"))),
+                0
+            );
+            let (assessment, _, _) = verify_portable_result(
+                &collected.receipt.inputs,
+                &spotlight_settings,
+                collected.started_at,
+            );
+            assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
+            assert_eq!(
+                assessment.coverage_reasons,
+                vec![CoverageReason::PaginationGap]
+            );
+        }
+
+        // 3. Stalled all-duplicate-ID page with rotating `after` cursor while `seen < total`
+        //    returns PaginationGap immediately.
+        {
+            let fake = FakeFalcon::start().await;
+            fake.serve_extra_endpoints_empty();
+            fake.set(
+                HOSTS_FIRST_PAGE,
+                vec![Page::ok(hosts_page(
+                    vec![host_json(
+                        "aid-1",
+                        "host-1.example",
+                        Some(now - Duration::hours(1)),
+                        Some("no"),
+                        &[],
+                        &[],
+                    )],
+                    None,
+                    None,
+                    Some(1),
+                    Vec::new(),
+                ))],
+            );
+            fake.set(
+                &spotlight_vulnerabilities_path(None),
+                vec![Page::ok(after_page(
+                    vec![vuln_json(
+                        "v-dup",
+                        Some("aid-1"),
+                        "open",
+                        Some(now - Duration::days(2)),
+                        Some(now - Duration::hours(1)),
+                        "CVE-2026-0202",
+                        Some("No"),
+                    )],
+                    Some("dup-tok-2"),
+                    Some(SPOTLIGHT_PAGE_LIMIT),
+                    Some(5),
+                    Vec::new(),
+                ))],
+            );
+            fake.set(
+                &spotlight_vulnerabilities_path(Some("dup-tok-2")),
+                vec![Page::ok(after_page(
+                    vec![vuln_json(
+                        "v-dup",
+                        Some("aid-1"),
+                        "open",
+                        Some(now - Duration::days(2)),
+                        Some(now - Duration::hours(1)),
+                        "CVE-2026-0202",
+                        Some("No"),
+                    )],
+                    Some("dup-tok-3"),
+                    Some(SPOTLIGHT_PAGE_LIMIT),
+                    Some(5),
+                    Vec::new(),
+                ))],
+            );
+            let (_dir, secret) = secret_file();
+            let config = Config::fixture_with_backoff(
+                WORKSPACE,
+                fake.origin.clone(),
+                CLIENT_ID,
+                secret,
+                FAST_BACKOFF,
+            );
+            let collected = observe_all(
+                &config,
+                None,
+                &rule_settings(spotlight_settings.clone()),
+                deadline(),
+            )
+            .await;
+            assert_eq!(
+                collected.receipt.inputs.spotlight_vulnerabilities_error,
+                Some(SourceError::PaginationGap)
+            );
+            assert_eq!(
+                fake.hits(&spotlight_vulnerabilities_path(Some("dup-tok-3"))),
+                0
+            );
+            let (assessment, _, _) = verify_portable_result(
+                &collected.receipt.inputs,
+                &spotlight_settings,
+                collected.started_at,
+            );
+            assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
+            assert_eq!(
+                assessment.coverage_reasons,
+                vec![CoverageReason::PaginationGap]
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn spotlight_bounded_queries_drop_cve_facet_bound_closed_probe_and_compact_receipt() {
+        let now = Utc::now();
+        let open_path = spotlight_vulnerabilities_path(None);
+        let closed_path = spotlight_closed_probe_path();
+        assert!(!open_path.contains("facet=cve"));
+        assert!(!closed_path.contains("facet=cve"));
+        assert!(open_path.contains("facet=host_info"));
+        assert!(closed_path.contains("facet=host_info"));
+        assert!(!open_path.contains("expired"));
+        assert!(!closed_path.contains("expired"));
+
+        let run_case = |device_exposure: &str| {
+            let open_path = open_path.clone();
+            let closed_path = closed_path.clone();
+            let device_exposure = device_exposure.to_owned();
+            async move {
+                let fake = FakeFalcon::start().await;
+                fake.serve_extra_endpoints_empty();
+
+                let mut edge_host = host_json(
+                    "aid-edge-no-open",
+                    "edge-clean.example",
+                    Some(now - Duration::hours(48)),
+                    Some("no"),
+                    &[],
+                    &[],
+                );
+                edge_host["internet_exposure"] = json!(device_exposure);
+
+                fake.set(
+                    HOSTS_FIRST_PAGE,
+                    vec![Page::ok(hosts_page(
+                        vec![
+                            host_json(
+                                "aid-1",
+                                "srv-1.example",
+                                Some(now - Duration::hours(1)),
+                                Some("no"),
+                                &[],
+                                &[],
+                            ),
+                            host_json(
+                                "aid-2",
+                                "srv-2.example",
+                                Some(now - Duration::hours(1)),
+                                Some("no"),
+                                &[],
+                                &[],
+                            ),
+                            host_json(
+                                "aid-3",
+                                "srv-3.example",
+                                Some(now - Duration::hours(1)),
+                                Some("no"),
+                                &[],
+                                &[],
+                            ),
+                            edge_host,
+                        ],
+                        None,
+                        None,
+                        Some(4),
+                        Vec::new(),
+                    ))],
+                );
+
+                let open_vulns: Vec<Value> = (0..250usize)
+                    .map(|idx| {
+                        let aid = format!("aid-{}", (idx % 3) + 1);
+                        vuln_json(
+                            &format!("v-open-{idx:04}"),
+                            Some(&aid),
+                            if idx % 2 == 0 { "open" } else { "reopen" },
+                            Some(now - Duration::days(10)),
+                            Some(now - Duration::days(5)),
+                            "CVE-2026-0300",
+                            Some("No"),
+                        )
+                    })
+                    .collect();
+                fake.set(
+                    &open_path,
+                    vec![Page::ok(after_page(
+                        open_vulns,
+                        None,
+                        Some(SPOTLIGHT_PAGE_LIMIT),
+                        Some(250),
+                        Vec::new(),
+                    ))],
+                );
+                fake.set(
+                    &closed_path,
+                    vec![Page::ok(after_page(
+                        vec![vuln_json(
+                            "v-closed-newest",
+                            Some("aid-1"),
+                            "closed",
+                            Some(now - Duration::days(4)),
+                            Some(now - Duration::days(3)),
+                            "CVE-2026-0301",
+                            Some("No"),
+                        )],
+                        Some("more-closed-history"),
+                        Some(SPOTLIGHT_CLOSED_PROBE_LIMIT),
+                        Some(100_000),
+                        Vec::new(),
+                    ))],
+                );
+
+                let (_dir, secret) = secret_file();
+                let config = Config::fixture_with_backoff(
+                    WORKSPACE,
+                    fake.origin.clone(),
+                    CLIENT_ID,
+                    secret,
+                    FAST_BACKOFF,
+                );
+                let settings = settings_with(Some(7), None, None, None, None);
+                let collected =
+                    observe_all(&config, None, &rule_settings(settings), deadline()).await;
+                (fake, collected)
+            }
+        };
+
+        // 1. Device-level `internet_exposure = "Yes"` on a host with 0 open vulns (and closed
+        //    vulns past the 100-item probe) is preserved and fails the 24h cadence at 48h.
+        let (fake_yes, collected_yes) = run_case("Yes").await;
+        assert_eq!(fake_yes.hits(&open_path), 1);
+        assert_eq!(fake_yes.hits(&closed_path), 1);
+        assert_eq!(
+            collected_yes.receipt.inputs.spotlight_vulnerabilities_error,
+            None
+        );
+        assert!(
+            collected_yes
+                .receipt
+                .inputs
+                .spotlight_vulnerabilities
+                .is_empty()
+        );
+        assert!(collected_yes.receipt.inputs.has_spotlight_records());
+        let summary = collected_yes
+            .receipt
+            .inputs
+            .spotlight_summary
+            .as_ref()
+            .expect("compact SpotlightSummary stored");
+        assert_eq!(summary.evaluated_records, 251);
+        assert_eq!(summary.open_records, 250);
+        assert_eq!(summary.closed_records, 1);
+        assert_eq!(summary.host_exposures.len(), 3);
+
+        let default_7d = settings_with(Some(7), None, None, None, None);
+        let (a_yes, _, _) = verify_portable_result(
+            &collected_yes.receipt.inputs,
+            &default_7d,
+            collected_yes.started_at,
+        );
+        assert_eq!(a_yes.outcome, Outcome::Failed);
+        assert_eq!(a_yes.internet_facing_hosts, 1);
+        assert_eq!(a_yes.stale_hosts, 1);
+
+        // Lossless offline replay of the compact receipt with relaxed host cadence toggles
+        // Passed <-> Failed purely by changing max_evaluation_age_days (7d vs 1d).
+        let relaxed_7d = settings_with(Some(7), Some(72), None, None, None);
+        let relaxed_1d = settings_with(Some(1), Some(72), None, None, None);
+        assert_eq!(
+            collected_yes
+                .receipt
+                .replay_rule(RULE_ID, Some(&relaxed_7d)),
+            Some(Outcome::Passed)
+        );
+        assert_eq!(
+            collected_yes
+                .receipt
+                .replay_rule(RULE_ID, Some(&relaxed_1d)),
+            Some(Outcome::Failed)
+        );
+
+        // 2. Device-level `internet_exposure = "Pending"` on a host with 0 open vulns yields
+        //    InsufficientEvidence (ExposureUnknown), never downgraded to 14d Internal.
+        let (_, collected_pending) = run_case("Pending").await;
+        let (a_pending, _, _) = verify_portable_result(
+            &collected_pending.receipt.inputs,
+            &default_7d,
+            collected_pending.started_at,
+        );
+        assert_eq!(a_pending.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(a_pending.unknown_exposure_hosts, 1);
+        let edge = a_pending
+            .hosts
+            .iter()
+            .find(|h| h.device_id == "aid-edge-no-open")
+            .unwrap();
+        assert_eq!(edge.exposure, HostExposure::Unknown);
+        assert_eq!(edge.standing, HostStanding::ExposureUnknown);
+    }
+
+    #[test]
+    fn spotlight_unknown_status_fails_closed_and_expired_never_proves_active_scan() {
+        let now = Utc::now();
+        let settings = settings_with(Some(7), None, None, None, None);
+
+        // 1. Missing or unrecognized Spotlight status with fresh updated_timestamp fails closed
+        //    (InsufficientEvidence, never Passed).
+        for bad_status in [None, Some(""), Some("suppressed")] {
+            let mut inputs = Inputs::empty(now);
+            inputs.hosts = vec![make_host(
+                "aid-1",
+                Some(now - Duration::hours(1)),
+                Some("no"),
+                &[],
+                &[],
+            )];
+            inputs.spotlight_vulnerabilities = vec![make_vuln(
+                "v-unknown-status",
+                Some("aid-1"),
+                bad_status,
+                Some(now - Duration::days(1)),
+                Some(now - Duration::hours(1)),
+                Some("No"),
+            )];
+            let (assessment, _, _) = verify_portable_result(&inputs, &settings, now);
+            assert_eq!(
+                assessment.outcome,
+                Outcome::InsufficientEvidence,
+                "status={bad_status:?}"
+            );
+            assert_eq!(assessment.unknown_status_vulnerabilities, 1);
+            assert_eq!(
+                assessment.spotlight_api_status,
+                SpotlightApiStatus::StatusUnknown
+            );
+        }
+
+        // 2. Unknown-status record still merges `host_info.internet_exposure = "Yes"` so a host
+        //    stale at 25h still fails instead of hiding exposure.
+        let mut unknown_but_exposed = Inputs::empty(now);
+        unknown_but_exposed.hosts = vec![make_host(
+            "aid-exposed",
+            Some(now - Duration::hours(25)),
+            Some("no"),
+            &[],
+            &[],
+        )];
+        unknown_but_exposed.spotlight_vulnerabilities = vec![make_vuln(
+            "v-unk-exposed",
+            Some("aid-exposed"),
+            Some("suppressed"),
+            Some(now - Duration::days(1)),
+            Some(now - Duration::hours(1)),
+            Some("Yes"),
+        )];
+        let (a_exp, _, _) = verify_portable_result(&unknown_but_exposed, &settings, now);
+        assert_eq!(a_exp.outcome, Outcome::Failed);
+        assert_eq!(a_exp.internet_facing_hosts, 1);
+        assert_eq!(a_exp.stale_hosts, 1);
+
+        // 3. Stale open vulnerability (30d > 7d) + fresh `expired` decommissioned-host record
+        //    (1h ago) MUST FAIL — `expired` never refreshes newest_updated_timestamp.
+        let mut stale_with_expired = Inputs::empty(now);
+        stale_with_expired.hosts = vec![make_host(
+            "aid-1",
+            Some(now - Duration::hours(1)),
+            Some("no"),
+            &[],
+            &[],
+        )];
+        stale_with_expired.spotlight_vulnerabilities = vec![
+            make_vuln(
+                "v-open-stale",
+                Some("aid-1"),
+                Some("open"),
+                Some(now - Duration::days(40)),
+                Some(now - Duration::days(30)),
+                Some("No"),
+            ),
+            make_vuln(
+                "v-expired-fresh",
+                Some("aid-decommissioned"),
+                Some("expired"),
+                Some(now - Duration::days(10)),
+                Some(now - Duration::hours(1)),
+                Some("Yes"),
+            ),
+        ];
+        let (a_stale, _, _) = verify_portable_result(&stale_with_expired, &settings, now);
+        assert_eq!(a_stale.outcome, Outcome::Failed);
+        assert_eq!(
+            a_stale.spotlight_api_status,
+            SpotlightApiStatus::StaleEvaluations
+        );
+        assert_eq!(a_stale.open_vulnerabilities, 1);
+
+        // 4. `expired`-only records (even with fresh updated_timestamp) yield
+        //    InsufficientEvidence, never Passed.
+        let mut expired_only = Inputs::empty(now);
+        expired_only.hosts = vec![make_host(
+            "aid-1",
+            Some(now - Duration::hours(1)),
+            Some("no"),
+            &[],
+            &[],
+        )];
+        expired_only.spotlight_vulnerabilities = vec![make_vuln(
+            "v-expired-only",
+            Some("aid-decommissioned"),
+            Some("expired"),
+            Some(now - Duration::days(2)),
+            Some(now - Duration::hours(1)),
+            Some("No"),
+        )];
+        let (a_expired, _, _) = verify_portable_result(&expired_only, &settings, now);
+        assert_eq!(a_expired.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(a_expired.newest_updated_timestamp, None);
+    }
+
+    #[test]
+    fn spotlight_pending_and_unknown_internet_exposure_yields_insufficient_evidence() {
+        let now = Utc::now();
+        let settings = settings_with(Some(7), None, None, None, None);
+
+        // 1. Spotlight host_info.internet_exposure = "Pending" and unrecognized values with
+        //    last_seen = 48h ago yield InsufficientEvidence + ExposureUnknown (never downgraded
+        //    to 14-day Internal).
+        for raw_exposure in ["Pending", "pending", "UnrecognizedExposure"] {
+            let mut inputs = Inputs::empty(now);
+            inputs.hosts = vec![make_host(
+                "aid-pending",
+                Some(now - Duration::hours(48)),
+                Some("no"),
+                &[],
+                &[],
+            )];
+            inputs.spotlight_vulnerabilities = vec![make_vuln(
+                "v-1",
+                Some("aid-pending"),
+                Some("open"),
+                Some(now - Duration::days(2)),
+                Some(now - Duration::hours(1)),
+                Some(raw_exposure),
+            )];
+            let (assessment, _, _) = verify_portable_result(&inputs, &settings, now);
+            assert_eq!(
+                assessment.outcome,
+                Outcome::InsufficientEvidence,
+                "exposure={raw_exposure}"
+            );
+            assert_eq!(assessment.unknown_exposure_hosts, 1);
+            assert_eq!(assessment.hosts[0].exposure, HostExposure::Unknown);
+            assert_eq!(assessment.hosts[0].standing, HostStanding::ExposureUnknown);
+        }
+
+        // 2. Host-level `device.internet_exposure = "Pending"` / `"Yes"` with 0 matching Spotlight
+        //    vulns preserves exposure (InsufficientEvidence for Pending, Failed for Yes at 48h).
+        for (device_exp, expected_outcome, expected_standing) in [
+            (
+                "Pending",
+                Outcome::InsufficientEvidence,
+                HostStanding::ExposureUnknown,
+            ),
+            ("Yes", Outcome::Failed, HostStanding::Stale),
+        ] {
+            let mut inputs = Inputs::empty(now);
+            let mut host = make_host(
+                "aid-dev-exp",
+                Some(now - Duration::hours(48)),
+                Some("no"),
+                &[],
+                &[],
+            );
+            host.internet_exposure = Some(device_exp.to_owned());
+            inputs.hosts = vec![host];
+            inputs.spotlight_vulnerabilities = vec![make_vuln(
+                "v-other",
+                Some("aid-unrelated"),
+                Some("closed"),
+                Some(now - Duration::days(2)),
+                Some(now - Duration::hours(1)),
+                Some("No"),
+            )];
+            let (assessment, _, _) = verify_portable_result(&inputs, &settings, now);
+            assert_eq!(assessment.outcome, expected_outcome, "exp={device_exp}");
+            assert_eq!(
+                assessment.hosts[0].standing, expected_standing,
+                "exp={device_exp}"
+            );
+        }
+
+        // 3. Unknown exposure host that exceeds BOTH internet (24h) and internal (14d) cadences
+        //    definitely fails (Stale -> Failed).
+        let mut stale_unknown = Inputs::empty(now);
+        stale_unknown.hosts = vec![make_host(
+            "aid-stale-pending",
+            Some(now - Duration::days(20)),
+            Some("no"),
+            &[],
+            &[],
+        )];
+        stale_unknown.spotlight_vulnerabilities = vec![make_vuln(
+            "v-1",
+            Some("aid-stale-pending"),
+            Some("open"),
+            Some(now - Duration::days(2)),
+            Some(now - Duration::hours(1)),
+            Some("Pending"),
+        )];
+        let (a_stale, _, _) = verify_portable_result(&stale_unknown, &settings, now);
+        assert_eq!(a_stale.outcome, Outcome::Failed);
+        assert_eq!(a_stale.hosts[0].exposure, HostExposure::Unknown);
+        assert_eq!(a_stale.hosts[0].standing, HostStanding::Stale);
+
+        // 4. Operator group/tag selector still classifies host as InternetFacing even when
+        //    Spotlight reports "Pending".
+        let mut selector_inputs = Inputs::empty(now);
+        selector_inputs.hosts = vec![make_host(
+            "aid-dmz",
+            Some(now - Duration::hours(12)),
+            Some("no"),
+            &["GRP-DMZ"],
+            &[],
+        )];
+        selector_inputs.spotlight_vulnerabilities = vec![make_vuln(
+            "v-1",
+            Some("aid-dmz"),
+            Some("open"),
+            Some(now - Duration::days(2)),
+            Some(now - Duration::hours(1)),
+            Some("Pending"),
+        )];
+        let group_settings = settings_with(Some(7), None, None, Some(vec!["grp-dmz"]), None);
+        let (a_sel, _, _) = verify_portable_result(&selector_inputs, &group_settings, now);
+        assert_eq!(a_sel.outcome, Outcome::Passed);
+        assert_eq!(a_sel.hosts[0].exposure, HostExposure::InternetFacing);
+        assert_eq!(a_sel.hosts[0].standing, HostStanding::Healthy);
+    }
+
+    #[test]
+    fn far_future_timestamps_do_not_mask_stale_fleets_scans_or_evaluations() {
+        let now = Utc.with_ymd_and_hms(2026, 12, 9, 12, 0, 0).unwrap();
+        let far_future = Utc.with_ymd_and_hms(2099, 1, 1, 0, 0, 0).unwrap();
+        let settings = settings_with(Some(7), None, None, None, None);
+
+        // 1. Existential Spotlight evaluation check: stale open vuln (45d) + corrupt 2099 open
+        //    vuln yields InsufficientEvidence (never Passed).
+        let mut future_eval = Inputs::empty(now);
+        future_eval.hosts = vec![make_host(
+            "aid-1",
+            Some(now - Duration::hours(1)),
+            Some("no"),
+            &[],
+            &[],
+        )];
+        future_eval.spotlight_vulnerabilities = vec![
+            make_vuln(
+                "v-stale",
+                Some("aid-1"),
+                Some("open"),
+                Some(now - Duration::days(50)),
+                Some(now - Duration::days(45)),
+                Some("No"),
+            ),
+            make_vuln(
+                "v-future",
+                Some("aid-1"),
+                Some("open"),
+                Some(now - Duration::days(2)),
+                Some(far_future),
+                Some("No"),
+            ),
+        ];
+        let (a_eval, _, _) = verify_portable_result(&future_eval, &settings, now);
+        assert_eq!(a_eval.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(a_eval.future_timestamp_vulnerabilities, 1);
+        assert_eq!(
+            a_eval.spotlight_api_status,
+            SpotlightApiStatus::FutureTimestamps
+        );
+
+        // 2. Stored SpotlightSummary carrying a tampered 2099 timestamp is caught by evaluate().
+        let mut tampered_summary = Inputs::empty(now);
+        tampered_summary.hosts = future_eval.hosts.clone();
+        tampered_summary.spotlight_summary = Some(SpotlightSummary {
+            evaluated_records: 1,
+            open_records: 1,
+            closed_records: 0,
+            expired_records: 0,
+            unknown_status_records: 0,
+            future_timestamp_records: 0,
+            newest_updated_timestamp: Some(far_future),
+            newest_created_timestamp: Some(now - Duration::days(1)),
+            host_exposures: Vec::new(),
+        });
+        let (a_tampered_summary, _, _) = verify_portable_result(&tampered_summary, &settings, now);
+        assert_eq!(a_tampered_summary.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(a_tampered_summary.future_timestamp_vulnerabilities, 1);
+        assert_eq!(a_tampered_summary.newest_updated_timestamp, None);
+
+        // 3. Universal host check: healthy host + 2099 host yields InsufficientEvidence.
+        let fresh_vuln = make_vuln(
+            "v-fresh",
+            Some("aid-healthy"),
+            Some("open"),
+            Some(now - Duration::days(2)),
+            Some(now - Duration::hours(1)),
+            Some("No"),
+        );
+        let mut healthy_plus_future = Inputs::empty(now);
+        healthy_plus_future.hosts = vec![
+            make_host(
+                "aid-healthy",
+                Some(now - Duration::hours(1)),
+                Some("no"),
+                &[],
+                &[],
+            ),
+            make_host("aid-future", Some(far_future), Some("no"), &[], &[]),
+        ];
+        healthy_plus_future.spotlight_vulnerabilities = vec![fresh_vuln.clone()];
+        let (a_hf, _, _) = verify_portable_result(&healthy_plus_future, &settings, now);
+        assert_eq!(a_hf.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(a_hf.hosts_future_last_seen, 1);
+        let future_host = a_hf
+            .hosts
+            .iter()
+            .find(|h| h.device_id == "aid-future")
+            .unwrap();
+        assert_eq!(future_host.standing, HostStanding::FutureLastSeen);
+
+        // 4. Universal host check: stale 45d host + 2099 host yields Failed (definite host
+        //    staleness takes precedence).
+        let mut stale_plus_future = Inputs::empty(now);
+        stale_plus_future.hosts = vec![
+            make_host(
+                "aid-stale",
+                Some(now - Duration::days(45)),
+                Some("no"),
+                &[],
+                &[],
+            ),
+            make_host("aid-future", Some(far_future), Some("no"), &[], &[]),
+        ];
+        stale_plus_future.spotlight_vulnerabilities = vec![fresh_vuln];
+        let (a_sf, _, _) = verify_portable_result(&stale_plus_future, &settings, now);
+        assert_eq!(a_sf.outcome, Outcome::Failed);
+        assert_eq!(a_sf.stale_hosts, 1);
+        assert_eq!(a_sf.hosts_future_last_seen, 1);
+
+        // 5. Small +2 min NTP skew still passes.
+        let mut skew_ok = Inputs::empty(now);
+        skew_ok.hosts = vec![make_host(
+            "aid-skew",
+            Some(now + MAX_CLOCK_SKEW),
+            Some("no"),
+            &[],
+            &[],
+        )];
+        skew_ok.spotlight_vulnerabilities = vec![make_vuln(
+            "v-skew",
+            Some("aid-skew"),
+            Some("open"),
+            Some(now - Duration::days(1)),
+            Some(now + MAX_CLOCK_SKEW),
+            Some("No"),
+        )];
+        let (a_skew, _, _) = verify_portable_result(&skew_ok, &settings, now);
+        assert_eq!(a_skew.outcome, Outcome::Passed);
+
+        // 6. Portable replay rejects tampered JudgedInputs containing future timestamps.
+        let base = JudgedInputs {
+            judged: true,
+            total_hosts: 1,
+            internal_hosts_with_last_seen: 1,
+            oldest_internal_last_seen: Some(now - Duration::hours(1)),
+            evaluated_vulnerabilities: 1,
+            open_vulnerabilities: 1,
+            newest_updated_timestamp: Some(now - Duration::hours(1)),
+            newest_created_timestamp: Some(now - Duration::days(1)),
+            ..JudgedInputs::default()
+        };
+        assert!(base.consistent(now));
+
+        let mut bad_eval = base.clone();
+        bad_eval.newest_updated_timestamp = Some(far_future);
+        assert!(!bad_eval.consistent(now));
+        let bad_eval_json = serde_json::to_value(&bad_eval).unwrap();
+        assert_eq!(
+            (JUDGE.judge)(&Judged {
+                settings: settings.clone(),
+                judged: &bad_eval_json,
+                finished_at: now,
+            }),
+            None
+        );
+
+        let mut bad_host = base;
+        bad_host.oldest_internal_last_seen = Some(far_future);
+        assert!(!bad_host.consistent(now));
+        let bad_host_json = serde_json::to_value(&bad_host).unwrap();
+        assert_eq!(
+            (JUDGE.judge)(&Judged {
+                settings,
+                judged: &bad_host_json,
+                finished_at: now,
+            }),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn spotlight_deserializes_swagger_host_info_platform_field() {
+        let now = Utc::now();
+        let fake = FakeFalcon::start().await;
+        fake.serve_extra_endpoints_empty();
+        fake.set(
+            HOSTS_FIRST_PAGE,
+            vec![Page::ok(hosts_page(
+                vec![host_json(
+                    "aid-linux-1",
+                    "srv-1",
+                    Some(now - Duration::hours(1)),
+                    Some("no"),
+                    &[],
+                    &[],
+                )],
+                None,
+                None,
+                Some(1),
+                Vec::new(),
+            ))],
+        );
+        fake.set(
+            &spotlight_vulnerabilities_path(None),
+            vec![Page::ok(after_page(
+                vec![json!({
+                    "id": "v-platform-1",
+                    "aid": "aid-linux-1",
+                    "status": "open",
+                    "created_timestamp": (now - Duration::days(2)).to_rfc3339(),
+                    "updated_timestamp": (now - Duration::hours(1)).to_rfc3339(),
+                    "host_info": {
+                        "hostname": "srv-1",
+                        "platform": "Linux",
+                        "internet_exposure": "No",
+                    }
+                })],
+                None,
+                Some(SPOTLIGHT_PAGE_LIMIT),
+                Some(1),
+                Vec::new(),
+            ))],
+        );
+
+        let (_dir, secret) = secret_file();
+        let config = Config::fixture_with_backoff(
+            WORKSPACE,
+            fake.origin.clone(),
+            CLIENT_ID,
+            secret,
+            FAST_BACKOFF,
+        );
+        let spotlight_settings = settings_with(Some(7), None, None, None, None);
+        let collected = observe_all(
+            &config,
+            None,
+            &rule_settings(spotlight_settings.clone()),
+            deadline(),
+        )
+        .await;
+
+        let summary = collected
+            .receipt
+            .inputs
+            .spotlight_summary
+            .as_ref()
+            .expect("SpotlightSummary recorded");
+        assert_eq!(summary.host_exposures.len(), 1);
+        assert_eq!(summary.host_exposures[0].aid.as_deref(), Some("aid-linux-1"));
+        assert_eq!(summary.host_exposures[0].hostname.as_deref(), Some("srv-1"));
+        assert_eq!(summary.host_exposures[0].platform.as_deref(), Some("Linux"));
+        let (assessment, _, _) = verify_portable_result(
+            &collected.receipt.inputs,
+            &spotlight_settings,
+            collected.started_at,
+        );
+        assert_eq!(assessment.outcome, Outcome::Passed);
     }
 }

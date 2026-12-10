@@ -18,7 +18,7 @@ use url::Url;
 
 use super::rules::{
     Alert, DiscoverHost, Host, HostSensorUpdatePolicy, NetworkScan, NetworkScanRun,
-    SensorUpdatePolicy, SourceError, SpotlightVulnerability,
+    SensorUpdatePolicy, SourceError, SpotlightAccumulator, SpotlightSummary,
 };
 
 /// Official CrowdStrike Falcon cloud API origins and their region labels.
@@ -41,6 +41,8 @@ const ALERTS_ENTITIES_PATH: &str = "/alerts/entities/alerts/v2";
 pub(crate) const ALERTS_QUERY_FILTER: &str = "status:!'closed'";
 /// Falcon Discover combined hosts endpoint path (`Assets: READ`).
 const DISCOVER_HOSTS_PATH: &str = "/discover/combined/hosts/v1";
+/// Required FQL filter covering all documented Discover host entity types (`Assets: READ`).
+pub(crate) const DISCOVER_HOSTS_FILTER: &str = "entity_type:['managed','unmanaged','unsupported']";
 /// Falcon Network Scan scan-ID query endpoint path (`Network scanning: READ`).
 const NETSCAN_SCANS_QUERY_PATH: &str = "/netscan/queries/scans/v1";
 /// Falcon Network Scan scan-entity endpoint path (`Network scanning: READ`).
@@ -53,14 +55,20 @@ const NETSCAN_RUNS_ENTITIES_PATH: &str = "/netscan/entities/scan-runs/v1";
 const SENSOR_UPDATE_POLICIES_PATH: &str = "/policy/combined/sensor-update/v2";
 /// Falcon Spotlight combined vulnerabilities endpoint path (`Vulnerabilities: READ`).
 const SPOTLIGHT_VULNS_PATH: &str = "/spotlight/combined/vulnerabilities/v1";
-/// FQL filter covering open and historical Spotlight records so zero-record tenants remain
-/// distinguishable from active tenants with closed findings.
-pub(crate) const SPOTLIGHT_FILTER: &str = "status:['open','reopen','closed','expired']";
+/// FQL filter covering active open and reopened Spotlight vulnerabilities
+/// (`Vulnerabilities: READ`).
+pub(crate) const SPOTLIGHT_OPEN_FILTER: &str = "status:['open','reopen']";
+/// FQL filter for the single-page newest-first closed Spotlight evaluation probe.
+pub(crate) const SPOTLIGHT_CLOSED_FILTER: &str = "status:'closed'";
+/// Sort order for Spotlight combined vulnerability queries (dot notation per Falcon SDKs).
+pub(crate) const SPOTLIGHT_SORT: &str = "updated_timestamp.desc";
 
 /// Maximum page size documented by CrowdStrike's Hosts collection (`limit` 1..=10000).
 pub(crate) const PAGE_LIMIT: usize = 10_000;
 /// Maximum page size documented by CrowdStrike's Alerts v2 query collection (`limit` 1..=10000).
 pub(crate) const ALERTS_QUERY_PAGE_LIMIT: usize = 10_000;
+/// Maximum `offset + limit` window enforced by CrowdStrike's Alerts v2 query endpoint (`10,000`).
+pub(crate) const ALERTS_QUERY_MAX_WINDOW: usize = 10_000;
 /// Entity hydration batch size for `POST /alerts/entities/alerts/v2`, aligned to the documented
 /// default query page size (`limit=100`) because CrowdStrike's public Alerts v2 reference does not
 /// publish an explicit `maxItems` for `composite_ids`.
@@ -75,6 +83,8 @@ pub(crate) const SENSOR_UPDATE_POLICIES_PAGE_LIMIT: usize = 5_000;
 /// Maximum page size documented by CrowdStrike's Spotlight combined vulnerabilities collection
 /// (`1..=5000`).
 pub(crate) const SPOTLIGHT_PAGE_LIMIT: usize = 5_000;
+/// Bounded single-page limit for the newest-first closed Spotlight probe (`100`).
+pub(crate) const SPOTLIGHT_CLOSED_PROBE_LIMIT: usize = 100;
 
 /// Documented lifetime of a Falcon OAuth2 bearer token, in minutes (CrowdStrike reference).
 pub const TOKEN_LIFETIME_MINUTES: u32 = 30;
@@ -183,6 +193,13 @@ pub struct NetscanListing {
     pub error: Option<SourceError>,
 }
 
+/// Compact Spotlight summary listing returned by `Falcon::spotlight_vulnerabilities`.
+#[derive(Debug)]
+pub struct SpotlightListing {
+    pub summary: Option<SpotlightSummary>,
+    pub error: Option<SourceError>,
+}
+
 #[derive(Deserialize)]
 struct TokenResponse {
     access_token: String,
@@ -244,6 +261,8 @@ struct RawHostSensorUpdatePolicy {
     #[serde(default)]
     applied: Option<bool>,
     #[serde(default)]
+    exempt: Option<bool>,
+    #[serde(default)]
     uninstall_protection: Option<String>,
 }
 
@@ -274,6 +293,8 @@ struct RawHost {
     reduced_functionality_mode: Option<String>,
     #[serde(default)]
     product_type_desc: Option<String>,
+    #[serde(default)]
+    internet_exposure: Option<String>,
     #[serde(default, deserialize_with = "deserialize_string_vec")]
     groups: Vec<String>,
     #[serde(default, deserialize_with = "deserialize_string_vec")]
@@ -313,6 +334,8 @@ struct RawAlert {
     #[serde(default)]
     technique: Option<String>,
     #[serde(default)]
+    agent_id: Option<String>,
+    #[serde(default)]
     device: Option<RawAlertDevice>,
     #[serde(default, deserialize_with = "deserialize_lossy_timestamp")]
     created_timestamp: Option<DateTime<Utc>>,
@@ -336,17 +359,34 @@ struct RawDiscoverHost {
     last_discoverer_aid: Option<String>,
 }
 
-/// Strictly allowlisted Network Scan configuration wire struct (never deserializes credentials).
+#[derive(Deserialize)]
+struct RawNetworkScanScheduling {
+    #[serde(default)]
+    frequency: Option<String>,
+    #[serde(default)]
+    end_date: Option<String>,
+}
+
+/// Strictly allowlisted Network Scan configuration wire struct (`nvaapi.Scan`, never deserializes
+/// credentials).
 #[derive(Deserialize)]
 struct RawNetworkScan {
     id: String,
     #[serde(default)]
     name: Option<String>,
     #[serde(default)]
-    enabled: Option<bool>,
+    frequency: Option<String>,
+    #[serde(default, rename = "type")]
+    scan_type: Option<String>,
+    #[serde(default)]
+    scheduling: Option<RawNetworkScanScheduling>,
+    #[serde(default, deserialize_with = "deserialize_lossy_timestamp")]
+    next_run_timestamp: Option<DateTime<Utc>>,
 }
 
-/// Strictly allowlisted Network Scan run wire struct.
+/// Strictly allowlisted Network Scan run wire struct (`nvaapi.ScanRun`). Never substitutes
+/// `updated_timestamp` or `created_timestamp` for `start_timestamp` or `end_timestamp`, and never
+/// retains the raw `config` payload.
 #[derive(Deserialize)]
 struct RawNetworkScanRun {
     id: String,
@@ -354,22 +394,14 @@ struct RawNetworkScanRun {
     scan_id: Option<String>,
     #[serde(default)]
     status: Option<String>,
+    #[serde(default)]
+    trigger_type: Option<String>,
+    #[serde(default)]
+    config: Option<serde_json::Value>,
     #[serde(default, deserialize_with = "deserialize_lossy_timestamp")]
-    start_time: Option<DateTime<Utc>>,
+    start_timestamp: Option<DateTime<Utc>>,
     #[serde(default, deserialize_with = "deserialize_lossy_timestamp")]
-    started_timestamp: Option<DateTime<Utc>>,
-    #[serde(default, deserialize_with = "deserialize_lossy_timestamp")]
-    created_timestamp: Option<DateTime<Utc>>,
-    #[serde(default, deserialize_with = "deserialize_lossy_timestamp")]
-    end_time: Option<DateTime<Utc>>,
-    #[serde(default, deserialize_with = "deserialize_lossy_timestamp")]
-    completed_timestamp: Option<DateTime<Utc>>,
-    #[serde(default, deserialize_with = "deserialize_lossy_timestamp")]
-    finished_at: Option<DateTime<Utc>>,
-    #[serde(default, deserialize_with = "deserialize_lossy_timestamp")]
-    updated_timestamp: Option<DateTime<Utc>>,
-    #[serde(default, deserialize_with = "deserialize_lossy_timestamp")]
-    last_updated: Option<DateTime<Utc>>,
+    end_timestamp: Option<DateTime<Utc>>,
 }
 
 #[derive(Deserialize)]
@@ -395,19 +427,11 @@ struct RawSensorUpdatePolicy {
 }
 
 #[derive(Deserialize)]
-struct RawSpotlightCve {
-    #[serde(default)]
-    id: Option<String>,
-    #[serde(default)]
-    severity: Option<String>,
-}
-
-#[derive(Deserialize)]
 struct RawSpotlightHostInfo {
     #[serde(default)]
     hostname: Option<String>,
-    #[serde(default)]
-    platform_name: Option<String>,
+    #[serde(default, alias = "platform_name")]
+    platform: Option<String>,
     #[serde(default)]
     internet_exposure: Option<String>,
 }
@@ -423,8 +447,6 @@ struct RawSpotlightVulnerability {
     created_timestamp: Option<DateTime<Utc>>,
     #[serde(default, deserialize_with = "deserialize_lossy_timestamp")]
     updated_timestamp: Option<DateTime<Utc>>,
-    #[serde(default)]
-    cve: Option<RawSpotlightCve>,
     #[serde(default)]
     host_info: Option<RawSpotlightHostInfo>,
 }
@@ -499,8 +521,9 @@ where
     Ok(Option::<Vec<String>>::deserialize(deserializer)?.unwrap_or_default())
 }
 
-/// Parses an optional RFC 3339 timestamp; null, empty or unparseable strings yield `None` so one
-/// record with a malformed timestamp stays undecided rather than failing the whole page.
+/// Parses an optional RFC 3339 timestamp; null, empty, unparseable, or Go zero/sentinel timestamps
+/// (`year <= 1`, such as `"0001-01-01T00:00:00Z"` on in-progress runs) yield `None` so one record
+/// with an unset or malformed timestamp stays undecided rather than failing the whole page.
 fn deserialize_lossy_timestamp<'de, D>(deserializer: D) -> Result<Option<DateTime<Utc>>, D::Error>
 where
     D: Deserializer<'de>,
@@ -514,6 +537,7 @@ where
         DateTime::parse_from_rfc3339(trimmed)
             .ok()
             .map(|dt| dt.with_timezone(&Utc))
+            .filter(|dt| dt.year() > 1)
     }))
 }
 
@@ -701,12 +725,12 @@ impl Falcon {
         url
     }
 
-    fn alerts_query_url(&self, offset: Option<usize>) -> Url {
+    fn alerts_query_url(&self, offset: Option<usize>, limit: usize) -> Url {
         let mut url = self.endpoint_url(ALERTS_QUERY_PATH);
         {
             let mut pairs = url.query_pairs_mut();
             pairs.append_pair("filter", ALERTS_QUERY_FILTER);
-            let limit = ALERTS_QUERY_PAGE_LIMIT.to_string();
+            let limit = limit.to_string();
             pairs.append_pair("limit", &limit);
             if let Some(offset) = offset {
                 pairs.append_pair("offset", &offset.to_string());
@@ -719,6 +743,7 @@ impl Falcon {
         let mut url = self.endpoint_url(DISCOVER_HOSTS_PATH);
         {
             let mut pairs = url.query_pairs_mut();
+            pairs.append_pair("filter", DISCOVER_HOSTS_FILTER);
             let limit = DISCOVER_PAGE_LIMIT.to_string();
             pairs.append_pair("limit", &limit);
             if let Some(after) = after {
@@ -728,11 +753,11 @@ impl Falcon {
         url
     }
 
-    fn netscan_query_url(&self, path: &str, offset: Option<usize>) -> Url {
+    fn netscan_query_url(&self, path: &str, offset: Option<usize>, limit: usize) -> Url {
         let mut url = self.endpoint_url(path);
         {
             let mut pairs = url.query_pairs_mut();
-            let limit = NETSCAN_PAGE_LIMIT.to_string();
+            let limit = limit.to_string();
             pairs.append_pair("limit", &limit);
             if let Some(offset) = offset {
                 pairs.append_pair("offset", &offset.to_string());
@@ -765,14 +790,14 @@ impl Falcon {
         url
     }
 
-    fn spotlight_url(&self, after: Option<&str>) -> Url {
+    fn spotlight_url(&self, filter: &str, limit: usize, after: Option<&str>) -> Url {
         let mut url = self.endpoint_url(SPOTLIGHT_VULNS_PATH);
         {
             let mut pairs = url.query_pairs_mut();
-            pairs.append_pair("filter", SPOTLIGHT_FILTER);
-            pairs.append_pair("facet", "cve");
+            pairs.append_pair("filter", filter);
             pairs.append_pair("facet", "host_info");
-            let limit = SPOTLIGHT_PAGE_LIMIT.to_string();
+            pairs.append_pair("sort", SPOTLIGHT_SORT);
+            let limit = limit.to_string();
             pairs.append_pair("limit", &limit);
             if let Some(after) = after {
                 pairs.append_pair("after", after);
@@ -1029,6 +1054,7 @@ impl Falcon {
                     .map(|policy| HostSensorUpdatePolicy {
                         policy_id: policy.policy_id,
                         applied: policy.applied,
+                        exempt: policy.exempt,
                         uninstall_protection: policy.uninstall_protection,
                     });
                 items.push(Host {
@@ -1042,6 +1068,7 @@ impl Falcon {
                     status: host.status,
                     reduced_functionality_mode: host.reduced_functionality_mode,
                     product_type_desc: host.product_type_desc,
+                    internet_exposure: host.internet_exposure,
                     groups: host.groups,
                     tags: host.tags,
                     sensor_update_policy,
@@ -1096,13 +1123,110 @@ impl Falcon {
         }
     }
 
+    /// Paginates an `after`-cursor combined endpoint (`Discover`, `Spotlight`) until all records
+    /// have been read, invoking `on_page` on each validated page's `resources`. Terminates cleanly
+    /// once `seen_ids.len() >= total` even if a trailing `after` token is present, and fails closed
+    /// with `SourceError::PaginationGap` on missing pagination metadata, empty or zero-progress
+    /// pages before completion, repeated cursors, or missing cursor before `total` / on a full page
+    /// when `total` is omitted.
+    async fn paginate_after<R>(
+        &self,
+        make_url: impl Fn(Option<&str>) -> Url,
+        page_limit: usize,
+        token: &AccessToken,
+        deadline: Instant,
+        mut on_page: impl FnMut(Vec<R>, bool, &mut HashSet<String>) -> Result<(), SourceError>,
+    ) -> Result<(), SourceError>
+    where
+        R: de::DeserializeOwned,
+    {
+        let mut after: Option<String> = None;
+        let mut seen_cursors = BTreeSet::new();
+        let mut seen_ids = HashSet::new();
+        let mut expected_total: Option<usize> = None;
+        let mut page_number = 0usize;
+
+        loop {
+            page_number += 1;
+            let first = page_number == 1;
+            let url = make_url(after.as_deref());
+            let bytes = self
+                .fetch_get(url, token, deadline)
+                .await
+                .map_err(|error| page_error(error, first))?;
+            let page: Envelope<R> = serde_json::from_slice(&bytes)
+                .map_err(|_| page_error(SourceError::InvalidResponse, first))?;
+            if let Some(errors) = page.errors.as_deref()
+                && !errors.is_empty()
+            {
+                return Err(page_error(classify_api_errors(errors), first));
+            }
+            let resources = page
+                .resources
+                .ok_or_else(|| page_error(SourceError::InvalidResponse, first))?;
+            let pagination = page
+                .meta
+                .as_ref()
+                .and_then(|meta| meta.pagination.as_ref())
+                .ok_or(SourceError::PaginationGap)?;
+
+            let page_len = resources.len();
+            let before_seen = seen_ids.len();
+            on_page(resources, first, &mut seen_ids)?;
+
+            if let Some(total) = pagination.total {
+                expected_total = Some(total);
+            }
+
+            if let Some(total) = expected_total {
+                if seen_ids.len() >= total {
+                    return Ok(());
+                }
+                if page_len == 0 || seen_ids.len() == before_seen {
+                    return Err(SourceError::PaginationGap);
+                }
+                let Some(cursor) = pagination.after.clone() else {
+                    return Err(SourceError::PaginationGap);
+                };
+                if !seen_cursors.insert(cursor.clone()) {
+                    return Err(SourceError::PaginationGap);
+                }
+                after = Some(cursor);
+            } else {
+                match pagination.after.clone() {
+                    Some(cursor) => {
+                        if page_len == 0
+                            || seen_ids.len() == before_seen
+                            || !seen_cursors.insert(cursor.clone())
+                        {
+                            return Err(SourceError::PaginationGap);
+                        }
+                        after = Some(cursor);
+                    }
+                    None => {
+                        let effective_limit = pagination
+                            .limit
+                            .filter(|&limit| limit > 0)
+                            .map_or(page_limit, |limit| limit.min(page_limit));
+                        if page_len >= effective_limit {
+                            return Err(SourceError::PaginationGap);
+                        }
+                        return Ok(());
+                    }
+                }
+            }
+        }
+    }
+
     /// Paginates an integer-`offset` ID query endpoint (`resources: Vec<String>`) until
     /// `meta.pagination.total` is reached, failing closed on missing pagination metadata,
-    /// repeated/stalled offsets, empty pages before `total`, or `seen < total`.
+    /// repeated/stalled offsets, empty pages before `total`, `seen < total`, or exceeding
+    /// `max_window` (`offset + limit <= ceiling`) while records remain.
     async fn query_offset_ids(
         &self,
-        make_url: impl Fn(Option<usize>) -> Url,
+        make_url: impl Fn(Option<usize>, usize) -> Url,
         page_limit: usize,
+        max_window: Option<usize>,
         token: &AccessToken,
         deadline: Instant,
     ) -> Result<Vec<String>, SourceError> {
@@ -1117,7 +1241,16 @@ impl Falcon {
             page_number += 1;
             let first = page_number == 1;
             let req_offset = current_offset.unwrap_or(0);
-            let url = make_url(current_offset);
+            let req_limit = match max_window {
+                Some(ceiling) => {
+                    if req_offset >= ceiling {
+                        return Err(SourceError::PaginationGap);
+                    }
+                    page_limit.min(ceiling - req_offset)
+                }
+                None => page_limit,
+            };
+            let url = make_url(current_offset, req_limit);
             let bytes = self
                 .fetch_get(url, token, deadline)
                 .await
@@ -1167,7 +1300,10 @@ impl Falcon {
                     .filter(|&next| next > req_offset)
                     .or_else(|| req_offset.checked_add(page_len))
                     .ok_or(SourceError::PaginationGap)?;
-                if next_offset <= req_offset || !seen_offsets.insert(next_offset) {
+                if next_offset <= req_offset
+                    || max_window.is_some_and(|ceiling| next_offset >= ceiling)
+                    || !seen_offsets.insert(next_offset)
+                {
                     return Err(SourceError::PaginationGap);
                 }
                 current_offset = Some(next_offset);
@@ -1175,7 +1311,7 @@ impl Falcon {
                 let effective_limit = pagination
                     .limit
                     .filter(|&limit| limit > 0)
-                    .map_or(page_limit, |limit| limit.min(page_limit));
+                    .map_or(req_limit, |limit| limit.min(req_limit));
                 if let Some(next_offset) = pagination
                     .offset
                     .as_deref()
@@ -1184,6 +1320,7 @@ impl Falcon {
                 {
                     if page_len == 0
                         || seen_ids.len() == before_seen
+                        || max_window.is_some_and(|ceiling| next_offset >= ceiling)
                         || !seen_offsets.insert(next_offset)
                     {
                         return Err(SourceError::PaginationGap);
@@ -1203,8 +1340,9 @@ impl Falcon {
     pub async fn alerts(&self, token: &AccessToken, deadline: Instant) -> Listing<Alert> {
         let ids = match self
             .query_offset_ids(
-                |offset| self.alerts_query_url(offset),
+                |offset, limit| self.alerts_query_url(offset, limit),
                 ALERTS_QUERY_PAGE_LIMIT,
+                Some(ALERTS_QUERY_MAX_WINDOW),
                 token,
                 deadline,
             )
@@ -1277,10 +1415,22 @@ impl Falcon {
                     };
                 }
                 returned_ids.insert(composite_id.clone());
-                let (device_id, hostname) = match alert.device {
+                let (device_device_id, hostname) = match alert.device {
                     Some(device) => (device.device_id, device.hostname),
                     None => (None, None),
                 };
+                let device_id = device_device_id
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|id| !id.is_empty())
+                    .or_else(|| {
+                        alert
+                            .agent_id
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|id| !id.is_empty())
+                    })
+                    .map(str::to_owned);
                 items.push(Alert {
                     composite_id,
                     severity: alert.severity,
@@ -1306,123 +1456,51 @@ impl Falcon {
     }
 
     /// Lists Falcon Discover host discovery entities via `GET /discover/combined/hosts/v1` using
-    /// `after` cursor pagination (`limit=1000`).
+    /// `after` cursor pagination (`limit=1000`) and the required `entity_type` FQL filter.
     pub async fn discover_hosts(
         &self,
         token: &AccessToken,
         deadline: Instant,
     ) -> Listing<DiscoverHost> {
-        let mut after: Option<String> = None;
-        let mut seen_cursors = BTreeSet::new();
-        let mut seen_ids = HashSet::new();
         let mut items = Vec::new();
-        let mut expected_total: Option<usize> = None;
-        let mut page_number = 0usize;
-
-        loop {
-            page_number += 1;
-            let first = page_number == 1;
-            let url = self.discover_hosts_url(after.as_deref());
-            let bytes = match self.fetch_get(url, token, deadline).await {
-                Ok(bytes) => bytes,
-                Err(error) => {
-                    return Listing {
-                        items,
-                        error: Some(page_error(error, first)),
-                    };
-                }
-            };
-            let page: Envelope<RawDiscoverHost> = match serde_json::from_slice(&bytes) {
-                Ok(page) => page,
-                Err(_) => {
-                    return Listing {
-                        items,
-                        error: Some(page_error(SourceError::InvalidResponse, first)),
-                    };
-                }
-            };
-            if let Some(errors) = page.errors.as_deref()
-                && !errors.is_empty()
-            {
-                return Listing {
-                    items,
-                    error: Some(page_error(classify_api_errors(errors), first)),
-                };
-            }
-            let Some(resources) = page.resources else {
-                return Listing {
-                    items,
-                    error: Some(page_error(SourceError::InvalidResponse, first)),
-                };
-            };
-            let Some(pagination) = page.meta.as_ref().and_then(|meta| meta.pagination.as_ref())
-            else {
-                return Listing {
-                    items,
-                    error: Some(SourceError::PaginationGap),
-                };
-            };
-
-            let page_len = resources.len();
-            for host in resources {
-                let id = host
-                    .id
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .or_else(|| {
-                        host.device_id
+        let error = self
+            .paginate_after::<RawDiscoverHost>(
+                |after| self.discover_hosts_url(after),
+                DISCOVER_PAGE_LIMIT,
+                token,
+                deadline,
+                |resources, first, seen_ids| {
+                    for host in resources {
+                        let id = host
+                            .id
                             .as_deref()
                             .map(str::trim)
                             .filter(|s| !s.is_empty())
-                    })
-                    .map(str::to_owned);
-                let Some(id) = id else {
-                    return Listing {
-                        items,
-                        error: Some(page_error(SourceError::InvalidResponse, first)),
-                    };
-                };
-                seen_ids.insert(id.clone());
-                items.push(DiscoverHost {
-                    id,
-                    entity_type: host.entity_type,
-                    last_seen_timestamp: host.last_seen_timestamp,
-                    first_discoverer_aid: host.first_discoverer_aid,
-                    last_discoverer_aid: host.last_discoverer_aid,
-                });
-            }
-
-            if let Some(total) = pagination.total {
-                expected_total = Some(total);
-            }
-            match pagination.after.clone() {
-                Some(cursor) => {
-                    if !seen_cursors.insert(cursor.clone()) {
-                        return Listing {
-                            items,
-                            error: Some(SourceError::PaginationGap),
+                            .or_else(|| {
+                                host.device_id
+                                    .as_deref()
+                                    .map(str::trim)
+                                    .filter(|s| !s.is_empty())
+                            })
+                            .map(str::to_owned);
+                        let Some(id) = id else {
+                            return Err(page_error(SourceError::InvalidResponse, first));
                         };
+                        seen_ids.insert(id.clone());
+                        items.push(DiscoverHost {
+                            id,
+                            entity_type: host.entity_type,
+                            last_seen_timestamp: host.last_seen_timestamp,
+                            first_discoverer_aid: host.first_discoverer_aid,
+                            last_discoverer_aid: host.last_discoverer_aid,
+                        });
                     }
-                    after = Some(cursor);
-                }
-                None => {
-                    let effective_limit = pagination
-                        .limit
-                        .filter(|&limit| limit > 0)
-                        .map_or(DISCOVER_PAGE_LIMIT, |limit| limit.min(DISCOVER_PAGE_LIMIT));
-                    if expected_total.is_some_and(|total| seen_ids.len() < total)
-                        || (pagination.total.is_none() && page_len >= effective_limit)
-                    {
-                        return Listing {
-                            items,
-                            error: Some(SourceError::PaginationGap),
-                        };
-                    }
-                    return Listing { items, error: None };
-                }
-            }
-        }
+                    Ok(())
+                },
+            )
+            .await
+            .err();
+        Listing { items, error }
     }
 
     /// Reads Falcon Network Scan configurations and scan runs (`Network scanning: READ`), hydrating
@@ -1430,8 +1508,9 @@ impl Falcon {
     pub async fn netscan(&self, token: &AccessToken, deadline: Instant) -> NetscanListing {
         let scan_ids = match self
             .query_offset_ids(
-                |offset| self.netscan_query_url(NETSCAN_SCANS_QUERY_PATH, offset),
+                |offset, limit| self.netscan_query_url(NETSCAN_SCANS_QUERY_PATH, offset, limit),
                 NETSCAN_PAGE_LIMIT,
+                None,
                 token,
                 deadline,
             )
@@ -1498,10 +1577,18 @@ impl Falcon {
                     };
                 }
                 returned_ids.insert(id.clone());
+                let (scheduling_frequency, scheduling_end_date) = match scan.scheduling {
+                    Some(scheduling) => (scheduling.frequency, scheduling.end_date),
+                    None => (None, None),
+                };
                 scans.push(NetworkScan {
                     id,
                     name: scan.name,
-                    enabled: scan.enabled,
+                    frequency: scan.frequency,
+                    scan_type: scan.scan_type,
+                    scheduling_frequency,
+                    scheduling_end_date,
+                    next_run_timestamp: scan.next_run_timestamp,
                 });
             }
             if !chunk.iter().all(|id| returned_ids.contains(id)) {
@@ -1515,8 +1602,9 @@ impl Falcon {
 
         let run_ids = match self
             .query_offset_ids(
-                |offset| self.netscan_query_url(NETSCAN_RUNS_QUERY_PATH, offset),
+                |offset, limit| self.netscan_query_url(NETSCAN_RUNS_QUERY_PATH, offset, limit),
                 NETSCAN_PAGE_LIMIT,
+                None,
                 token,
                 deadline,
             )
@@ -1583,22 +1671,14 @@ impl Falcon {
                     };
                 }
                 returned_ids.insert(id.clone());
-                let started_at = run
-                    .start_time
-                    .or(run.started_timestamp)
-                    .or(run.created_timestamp);
-                let completed_at = run
-                    .end_time
-                    .or(run.completed_timestamp)
-                    .or(run.finished_at)
-                    .or(run.updated_timestamp)
-                    .or(run.last_updated);
                 runs.push(NetworkScanRun {
                     id,
                     scan_id: run.scan_id,
                     status: run.status,
-                    started_at,
-                    completed_at,
+                    trigger_type: run.trigger_type,
+                    has_config: run.config.is_some(),
+                    started_at: run.start_timestamp,
+                    completed_at: run.end_timestamp,
                 });
             }
             if !chunk.iter().all(|id| returned_ids.contains(id)) {
@@ -1808,127 +1888,135 @@ impl Falcon {
         }
     }
 
-    /// Lists Falcon Spotlight vulnerability evaluations via
-    /// `GET /spotlight/combined/vulnerabilities/v1` using `after` cursor pagination (`limit=5000`).
+    /// Reads Falcon Spotlight vulnerability evaluations via two bounded queries on
+    /// `GET /spotlight/combined/vulnerabilities/v1` (`Vulnerabilities: READ`):
+    ///
+    /// 1. Full `after`-cursor pagination over active open/reopen records
+    ///    (`filter=status:['open','reopen']`, `facet=host_info`, `sort=updated_timestamp.desc`,
+    ///    `limit=5000`).
+    /// 2. A single newest-first closed probe (`filter=status:'closed'`, `facet=host_info`,
+    ///    `sort=updated_timestamp.desc`, `limit=100`) that never paginates historical closed rows.
+    ///
+    /// Streams both responses into a compact `O(hosts)` [`SpotlightSummary`] without requesting
+    /// `facet=cve` or `status:'expired'`.
     pub async fn spotlight_vulnerabilities(
         &self,
         token: &AccessToken,
+        started_at: DateTime<Utc>,
         deadline: Instant,
-    ) -> Listing<SpotlightVulnerability> {
-        let mut after: Option<String> = None;
-        let mut seen_cursors = BTreeSet::new();
-        let mut seen_ids = HashSet::new();
-        let mut items = Vec::new();
-        let mut expected_total: Option<usize> = None;
-        let mut page_number = 0usize;
+    ) -> SpotlightListing {
+        let mut acc = SpotlightAccumulator::new(Utc::now().max(started_at));
 
-        loop {
-            page_number += 1;
-            let first = page_number == 1;
-            let url = self.spotlight_url(after.as_deref());
-            let bytes = match self.fetch_get(url, token, deadline).await {
-                Ok(bytes) => bytes,
-                Err(error) => {
-                    return Listing {
-                        items,
-                        error: Some(page_error(error, first)),
-                    };
-                }
+        let open_result = self
+            .paginate_after::<RawSpotlightVulnerability>(
+                |after| self.spotlight_url(SPOTLIGHT_OPEN_FILTER, SPOTLIGHT_PAGE_LIMIT, after),
+                SPOTLIGHT_PAGE_LIMIT,
+                token,
+                deadline,
+                |resources, first, seen_ids| {
+                    fold_spotlight_page(&mut acc, resources, started_at, first, Some(seen_ids))
+                },
+            )
+            .await;
+        if let Err(error) = open_result {
+            return SpotlightListing {
+                summary: acc.has_records().then(|| acc.finish()),
+                error: Some(error),
             };
-            let page: Envelope<RawSpotlightVulnerability> = match serde_json::from_slice(&bytes) {
-                Ok(page) => page,
-                Err(_) => {
-                    return Listing {
-                        items,
-                        error: Some(page_error(SourceError::InvalidResponse, first)),
-                    };
-                }
-            };
-            if let Some(errors) = page.errors.as_deref()
-                && !errors.is_empty()
-            {
-                return Listing {
-                    items,
-                    error: Some(page_error(classify_api_errors(errors), first)),
-                };
-            }
-            let Some(resources) = page.resources else {
-                return Listing {
-                    items,
-                    error: Some(page_error(SourceError::InvalidResponse, first)),
-                };
-            };
-            let Some(pagination) = page.meta.as_ref().and_then(|meta| meta.pagination.as_ref())
-            else {
-                return Listing {
-                    items,
-                    error: Some(SourceError::PaginationGap),
-                };
-            };
+        }
 
-            let page_len = resources.len();
-            for vuln in resources {
-                let id = vuln.id.trim().to_owned();
-                if id.is_empty() {
-                    return Listing {
-                        items,
-                        error: Some(page_error(SourceError::InvalidResponse, first)),
-                    };
-                }
-                seen_ids.insert(id.clone());
-                let (cve_id, cve_severity) = match vuln.cve {
-                    Some(cve) => (cve.id, cve.severity),
-                    None => (None, None),
+        let closed_url =
+            self.spotlight_url(SPOTLIGHT_CLOSED_FILTER, SPOTLIGHT_CLOSED_PROBE_LIMIT, None);
+        let bytes = match self.fetch_get(closed_url, token, deadline).await {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                return SpotlightListing {
+                    summary: acc.has_records().then(|| acc.finish()),
+                    error: Some(page_error(error, false)),
                 };
-                let (hostname, platform_name, internet_exposure) = match vuln.host_info {
-                    Some(info) => (info.hostname, info.platform_name, info.internet_exposure),
-                    None => (None, None, None),
-                };
-                items.push(SpotlightVulnerability {
-                    id,
-                    aid: vuln.aid,
-                    status: vuln.status,
-                    created_timestamp: vuln.created_timestamp,
-                    updated_timestamp: vuln.updated_timestamp,
-                    cve_id,
-                    cve_severity,
-                    hostname,
-                    platform_name,
-                    internet_exposure,
-                });
             }
+        };
+        let page: Envelope<RawSpotlightVulnerability> = match serde_json::from_slice(&bytes) {
+            Ok(page) => page,
+            Err(_) => {
+                return SpotlightListing {
+                    summary: acc.has_records().then(|| acc.finish()),
+                    error: Some(page_error(SourceError::InvalidResponse, false)),
+                };
+            }
+        };
+        if let Some(errors) = page.errors.as_deref()
+            && !errors.is_empty()
+        {
+            return SpotlightListing {
+                summary: acc.has_records().then(|| acc.finish()),
+                error: Some(page_error(classify_api_errors(errors), false)),
+            };
+        }
+        let Some(resources) = page.resources else {
+            return SpotlightListing {
+                summary: acc.has_records().then(|| acc.finish()),
+                error: Some(page_error(SourceError::InvalidResponse, false)),
+            };
+        };
+        if page
+            .meta
+            .as_ref()
+            .and_then(|meta| meta.pagination.as_ref())
+            .is_none()
+        {
+            return SpotlightListing {
+                summary: acc.has_records().then(|| acc.finish()),
+                error: Some(SourceError::PaginationGap),
+            };
+        }
 
-            if let Some(total) = pagination.total {
-                expected_total = Some(total);
-            }
-            match pagination.after.clone() {
-                Some(cursor) => {
-                    if !seen_cursors.insert(cursor.clone()) {
-                        return Listing {
-                            items,
-                            error: Some(SourceError::PaginationGap),
-                        };
-                    }
-                    after = Some(cursor);
-                }
-                None => {
-                    let effective_limit = pagination
-                        .limit
-                        .filter(|&limit| limit > 0)
-                        .map_or(SPOTLIGHT_PAGE_LIMIT, |limit| {
-                            limit.min(SPOTLIGHT_PAGE_LIMIT)
-                        });
-                    if expected_total.is_some_and(|total| seen_ids.len() < total)
-                        || (pagination.total.is_none() && page_len >= effective_limit)
-                    {
-                        return Listing {
-                            items,
-                            error: Some(SourceError::PaginationGap),
-                        };
-                    }
-                    return Listing { items, error: None };
-                }
-            }
+        if let Err(error) = fold_spotlight_page(&mut acc, resources, started_at, false, None) {
+            return SpotlightListing {
+                summary: acc.has_records().then(|| acc.finish()),
+                error: Some(error),
+            };
+        }
+
+        SpotlightListing {
+            summary: Some(acc.finish()),
+            error: None,
         }
     }
+}
+
+fn fold_spotlight_page(
+    acc: &mut SpotlightAccumulator,
+    resources: Vec<RawSpotlightVulnerability>,
+    started_at: DateTime<Utc>,
+    first: bool,
+    mut seen_ids: Option<&mut HashSet<String>>,
+) -> Result<(), SourceError> {
+    acc.set_reference_time(Utc::now().max(started_at));
+    for vuln in resources {
+        let id = vuln.id.trim().to_owned();
+        if id.is_empty() {
+            return Err(page_error(SourceError::InvalidResponse, first));
+        }
+        if let Some(seen) = &mut seen_ids {
+            seen.insert(id.clone());
+        }
+        let (hostname, platform, internet_exposure) = match vuln.host_info {
+            Some(info) => (info.hostname, info.platform, info.internet_exposure),
+            None => (None, None, None),
+        };
+        if !acc.push(
+            &id,
+            vuln.aid.as_deref(),
+            vuln.status.as_deref(),
+            vuln.created_timestamp,
+            vuln.updated_timestamp,
+            hostname.as_deref(),
+            platform.as_deref(),
+            internet_exposure.as_deref(),
+        ) {
+            return Err(SourceError::InvalidResponse);
+        }
+    }
+    Ok(())
 }

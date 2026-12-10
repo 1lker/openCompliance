@@ -11,13 +11,13 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::rules::{
-    ASSETS_SCOPE, COLLECTOR_VERSION, DiscoverHost, Inputs, NETWORK_SCANNING_SCOPE, NetworkScanRun,
-    Outcome, SOURCE, SourceError, coverage_reason, latest_by_id, rebuilt_coverage,
-    source_error_detail, when,
+    ASSETS_SCOPE, COLLECTOR_VERSION, DiscoverHost, Inputs, MAX_CLOCK_SKEW, NETWORK_SCANNING_SCOPE,
+    NetworkScan, NetworkScanRun, Outcome, SOURCE, SourceError, coverage_reason, latest_by_id,
+    rebuilt_coverage, source_error_detail, when,
 };
 use crate::{
     connector_contract::{
@@ -64,7 +64,7 @@ pub const MAX_DISCOVERY_AGE_DAYS: Parameter = Parameter {
 pub const REQUIRE_NETWORK_SCANS: Parameter = Parameter {
     key: "require_network_scans",
     label: "Require Falcon Network Scans",
-    description: "Whether enabled CrowdStrike Falcon Network Scans must also have a completed scan run within the discovery window.",
+    description: "Whether recurring scheduled CrowdStrike Falcon Network Scans must also have a completed scan run within the discovery window.",
     kind: Kind::Label,
     default: None,
     valid_name: test_settings::valid_bool_label,
@@ -109,19 +109,19 @@ pub const RULE: RuleIdentity = RuleIdentity {
     check_prefix: RULE_ID,
     record_addressed: true,
     title: "CrowdStrike Falcon Discover and Network Scan perform automated asset discovery at least fortnightly",
-    statement: "CrowdStrike Falcon Discover (and enabled Falcon Network Scans when required) must record automated asset discovery within the operator's discovery age window.",
+    statement: "CrowdStrike Falcon Discover (and recurring scheduled Falcon Network Scans when required) must record automated asset discovery within the operator's discovery age window.",
 };
 
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "Falcon Discover host discovery entities (GET /discover/combined/hosts/v1) and optional Falcon Network Scan configurations and scan runs (GET /netscan/queries/scans/v1, /netscan/entities/scans/v1, /netscan/queries/scan-runs/v1, /netscan/entities/scan-runs/v1). Covers internal network segments visible to Falcon sensors and configured Network Scan zones only; external internet-facing discovery requires external ASM or a dedicated scanner.",
-    how_to_fix: "Ensure Falcon Discover sensors report active asset discovery within the configured window and that every enabled Falcon Network Scan completes a scan run within the window when network scans are required. When evidence is insufficient, grant the API client Assets: READ (and Network scanning: READ when network scans are required), confirm Falcon Discover is licensed, configure settings on this test's Settings page, and run the check again.",
+    how_to_fix: "Ensure Falcon Discover sensors report active asset discovery within the configured window and that every recurring scheduled Falcon Network Scan completes a scan run within the window when network scans are required. When evidence is insufficient, grant the API client Assets: READ (and Network scanning: READ when network scans are required), confirm Falcon Discover is licensed, configure settings on this test's Settings page, and run the check again.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
         checks: "Reads Falcon Discover host discovery entities (entity_type, last_seen_timestamp, first_discoverer_aid, last_discoverer_aid) and optional Falcon Network Scan configurations and scan runs to verify automated asset discovery occurred within max_discovery_age_days (default 14 days per ISM-1807).",
-        passes_when: "Falcon Discover hosts (and Falcon Network Scans when require_network_scans is true) were read in full, settings are configured, at least one Discover host was seen within max_discovery_age_days, and when require_network_scans is true at least one enabled Network Scan exists and every enabled Network Scan has a completed run within max_discovery_age_days.",
-        fails_when: "Listings completed in full, settings are configured, and zero Discover hosts were seen within max_discovery_age_days, or require_network_scans is true and either zero enabled Network Scans exist or an enabled Network Scan has no completed run within max_discovery_age_days.",
-        insufficient_when: "Assets: READ is missing or Falcon Discover is unlicensed (HTTP 403), Network scanning: READ is missing when require_network_scans is true, credentials are refused (HTTP 401), HTTP 429 exceeded retries, pagination truncated or looped, required settings are unset, or host/scan-run timestamps or statuses are missing or inconsistent.",
+        passes_when: "Falcon Discover hosts (and Falcon Network Scans when require_network_scans is true) were read in full, settings are configured, every Discover host has a recognized entity_type and valid non-future last_seen_timestamp with at least one host seen within max_discovery_age_days, and when require_network_scans is true at least one recurring scheduled Network Scan exists and every recurring scheduled Network Scan has a completed (done) run within max_discovery_age_days.",
+        fails_when: "Listings completed in full, settings are configured, and zero Discover hosts were seen within max_discovery_age_days (with no ambiguous host entity types or timestamps), or require_network_scans is true and either zero recurring scheduled Network Scans exist or a recurring scheduled Network Scan has no completed (done) run within max_discovery_age_days.",
+        insufficient_when: "Assets: READ is missing or Falcon Discover is unlicensed (HTTP 403), Network scanning: READ is missing or Network Scan failed when require_network_scans is true, credentials are refused (HTTP 401), HTTP 429 exceeded retries, pagination truncated or looped, required settings are unset, or host/scan/scan-run types, schedules, timestamps, or statuses are missing, unrecognized, or inconsistent.",
     }],
 };
 
@@ -151,24 +151,26 @@ impl Parameters {
     }
 }
 
-/// Evaluation standing for one Falcon Network Scan configuration.
+/// Evaluation standing for one Falcon Network Scan configuration (`nvaapi.Scan`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NetworkScanStanding {
-    /// Enabled scan has a completed run within `maxDiscoveryAgeDays`.
+    /// Recurring scheduled scan has a completed (`done`) run within `maxDiscoveryAgeDays`.
     Current,
-    /// Enabled scan has completed run(s), all older than `maxDiscoveryAgeDays`.
+    /// Recurring scheduled scan has completed (`done`) run(s), all older than `maxDiscoveryAgeDays`.
     Stale,
-    /// Enabled scan has no completed run.
+    /// Recurring scheduled scan has no completed (`done`) run.
     NoCompletedRun,
-    /// Scan is disabled (`enabled == false`).
-    Disabled,
-    /// Scan `enabled` state was missing from the API response.
-    EnabledUnknown,
-    /// Enabled scan lacks a fresh completed run and has a run with unknown status or
-    /// missing/inconsistent timestamps.
+    /// Scan is not actively recurring (`not_scheduled`, `once`, or expired `scheduling.end_date`).
+    NotScheduled,
+    /// Scan type, frequency, scheduling frequency, or end date was missing, unrecognized, or
+    /// contradictory.
+    ScheduleUnknown,
+    /// Recurring scheduled scan lacks a fresh completed run and has a run with unknown status or
+    /// missing/inconsistent/future timestamps.
     RunUnknown,
-    /// Enabled scan could not be judged because `maxDiscoveryAgeDays` is unset or invalid.
+    /// Recurring scheduled scan could not be judged because `maxDiscoveryAgeDays` is unset or
+    /// invalid.
     NotDecided,
 }
 
@@ -179,7 +181,11 @@ pub enum NetworkScanStanding {
 pub struct NetworkScanResult {
     pub id: String,
     pub name: Option<String>,
-    pub enabled: Option<bool>,
+    #[serde(default)]
+    pub frequency: Option<String>,
+    #[serde(default)]
+    pub scan_type: Option<String>,
+    pub scheduled: Option<bool>,
     pub latest_run_id: Option<String>,
     pub latest_run_status: Option<String>,
     pub latest_run_timestamp: Option<DateTime<Utc>>,
@@ -204,6 +210,8 @@ pub struct Assessment {
     pub other_entity_type_hosts: u32,
     pub fresh_hosts: u32,
     pub hosts_without_last_seen: u32,
+    #[serde(default)]
+    pub hosts_future_last_seen: u32,
     pub newest_last_seen_timestamp: Option<DateTime<Utc>>,
     pub sensor_discovered_hosts: u32,
     pub fresh_sensor_discovered_hosts: u32,
@@ -226,13 +234,15 @@ pub struct Assessment {
 pub struct JudgedInputs {
     pub discover_complete: bool,
     pub netscan_complete: bool,
-    pub netscan_scope_denied: bool,
+    pub netscan_auth_failed: bool,
     pub managed_hosts: u32,
     pub unmanaged_hosts: u32,
     pub unsupported_hosts: u32,
     pub other_entity_type_hosts: u32,
     pub hosts_with_last_seen: u32,
     pub hosts_without_last_seen: u32,
+    pub hosts_future_last_seen: u32,
+    pub recognized_hosts_with_valid_last_seen: u32,
     pub newest_last_seen_timestamp: Option<DateTime<Utc>>,
     pub sensor_discovered_hosts_with_last_seen: u32,
     pub newest_sensor_discovered_last_seen: Option<DateTime<Utc>>,
@@ -247,10 +257,15 @@ pub struct JudgedInputs {
     pub unattributed_or_corrupt_runs: u32,
 }
 
+fn within_clock_skew(ts: DateTime<Utc>, observed_at: DateTime<Utc>) -> bool {
+    ts.signed_duration_since(observed_at) <= MAX_CLOCK_SKEW
+}
+
 impl JudgedInputs {
-    /// Verifies structural consistency and checked-arithmetic overflow safety on replayed inputs.
-    pub fn consistent(&self) -> bool {
-        if self.netscan_complete && self.netscan_scope_denied {
+    /// Verifies structural consistency, forward clock-skew bounds, and checked-arithmetic overflow
+    /// safety on replayed inputs.
+    pub fn consistent(&self, observed_at: DateTime<Utc>) -> bool {
+        if self.netscan_complete && self.netscan_auth_failed {
             return false;
         }
         if !self.discover_complete {
@@ -260,6 +275,8 @@ impl JudgedInputs {
                 && self.other_entity_type_hosts == 0
                 && self.hosts_with_last_seen == 0
                 && self.hosts_without_last_seen == 0
+                && self.hosts_future_last_seen == 0
+                && self.recognized_hosts_with_valid_last_seen == 0
                 && self.newest_last_seen_timestamp.is_none()
                 && self.sensor_discovered_hosts_with_last_seen == 0
                 && self.newest_sensor_discovered_last_seen.is_none();
@@ -267,31 +284,57 @@ impl JudgedInputs {
                 return false;
             }
         } else {
-            let Some(total_by_type) = self
+            let Some(recognized) = self
                 .managed_hosts
                 .checked_add(self.unmanaged_hosts)
                 .and_then(|n| n.checked_add(self.unsupported_hosts))
-                .and_then(|n| n.checked_add(self.other_entity_type_hosts))
             else {
+                return false;
+            };
+            let Some(total_by_type) = recognized.checked_add(self.other_entity_type_hosts) else {
                 return false;
             };
             let Some(total_by_seen) = self
                 .hosts_with_last_seen
                 .checked_add(self.hosts_without_last_seen)
+                .and_then(|n| n.checked_add(self.hosts_future_last_seen))
             else {
                 return false;
             };
             if total_by_type != total_by_seen {
                 return false;
             }
-            if (self.hosts_with_last_seen > 0) != self.newest_last_seen_timestamp.is_some() {
+            if self.recognized_hosts_with_valid_last_seen > recognized
+                || self.recognized_hosts_with_valid_last_seen > self.hosts_with_last_seen
+                || self.hosts_with_last_seen - self.recognized_hosts_with_valid_last_seen
+                    > self.other_entity_type_hosts
+            {
                 return false;
             }
-            if self.sensor_discovered_hosts_with_last_seen > self.hosts_with_last_seen {
+            if (self.recognized_hosts_with_valid_last_seen > 0)
+                != self.newest_last_seen_timestamp.is_some()
+            {
+                return false;
+            }
+            if self
+                .newest_last_seen_timestamp
+                .is_some_and(|ts| !within_clock_skew(ts, observed_at))
+            {
+                return false;
+            }
+            if self.sensor_discovered_hosts_with_last_seen
+                > self.recognized_hosts_with_valid_last_seen
+            {
                 return false;
             }
             if (self.sensor_discovered_hosts_with_last_seen > 0)
                 != self.newest_sensor_discovered_last_seen.is_some()
+            {
+                return false;
+            }
+            if self
+                .newest_sensor_discovered_last_seen
+                .is_some_and(|ts| !within_clock_skew(ts, observed_at))
             {
                 return false;
             }
@@ -322,8 +365,20 @@ impl JudgedInputs {
             {
                 return false;
             }
+            if self
+                .oldest_clean_completed_at
+                .is_some_and(|ts| !within_clock_skew(ts, observed_at))
+            {
+                return false;
+            }
             if (self.enabled_scans_completed_with_undecided_run > 0)
                 != self.oldest_ambiguous_completed_at.is_some()
+            {
+                return false;
+            }
+            if self
+                .oldest_ambiguous_completed_at
+                .is_some_and(|ts| !within_clock_skew(ts, observed_at))
             {
                 return false;
             }
@@ -349,13 +404,10 @@ impl JudgedInputs {
         parameters: &Parameters,
         observed_at: DateTime<Utc>,
     ) -> Option<ContractOutcome> {
-        if !self.consistent() {
+        if !self.consistent(observed_at) {
             return None;
         }
-        if !self.discover_complete {
-            return Some(ContractOutcome::InsufficientEvidence);
-        }
-        if !self.netscan_complete && !self.netscan_scope_denied {
+        if !self.discover_complete || self.netscan_auth_failed {
             return Some(ContractOutcome::InsufficientEvidence);
         }
         let Some(days) = parameters.max_discovery_age_days.filter(|&days| days >= 1) else {
@@ -371,9 +423,12 @@ impl JudgedInputs {
 
         let discover_fresh = self
             .newest_last_seen_timestamp
-            .is_some_and(|ts| observed_at - ts <= window);
-        let discover_failed = !discover_fresh && self.hosts_without_last_seen == 0;
-        let discover_undecided = !discover_fresh && self.hosts_without_last_seen > 0;
+            .is_some_and(|ts| observed_at.signed_duration_since(ts) <= window);
+        let discover_has_ambiguous_hosts = self.hosts_without_last_seen > 0
+            || self.hosts_future_last_seen > 0
+            || self.other_entity_type_hosts > 0;
+        let discover_failed = !discover_fresh && !discover_has_ambiguous_hosts;
+        let discover_undecided = discover_has_ambiguous_hosts;
 
         let (netscan_failed, netscan_undecided) = if !require_netscan {
             (false, false)
@@ -385,10 +440,10 @@ impl JudgedInputs {
                 .checked_add(self.enabled_scans_undecided_without_completed_run)?;
             let any_clean_stale = self
                 .oldest_clean_completed_at
-                .is_some_and(|ts| observed_at - ts > window);
+                .is_some_and(|ts| observed_at.signed_duration_since(ts) > window);
             let any_ambiguous_stale = self
                 .oldest_ambiguous_completed_at
-                .is_some_and(|ts| observed_at - ts > window);
+                .is_some_and(|ts| observed_at.signed_duration_since(ts) > window);
             let failed = (total_enabled == 0 && self.unknown_enabled_scans == 0)
                 || self.enabled_scans_without_completed_run > 0
                 || any_clean_stale;
@@ -438,6 +493,13 @@ impl RuleReceipt {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ScanScheduleState {
+    ActiveScheduled,
+    NotScheduled,
+    Unknown,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum RunKind {
     Completed(DateTime<Utc>),
@@ -455,18 +517,123 @@ fn has_sensor_discoverer(host: &DiscoverHost) -> bool {
             .is_some_and(|aid| !aid.trim().is_empty())
 }
 
-fn run_effective_timestamp(run: &NetworkScanRun) -> Option<DateTime<Utc>> {
+/// Classifies an `nvaapi.Scan` schedule conservatively from CrowdStrike's published fields.
+/// Any missing, unrecognized, contradictory, or unparseable scheduling field yields `Unknown`.
+fn classify_scan_schedule(scan: &NetworkScan, observed_at: DateTime<Utc>) -> ScanScheduleState {
+    let Some(scan_type) = scan
+        .scan_type
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_ascii_lowercase)
+    else {
+        return ScanScheduleState::Unknown;
+    };
+    if !matches!(scan_type.as_str(), "discovery" | "assessment") {
+        return ScanScheduleState::Unknown;
+    }
+
+    let Some(frequency) = scan
+        .frequency
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_ascii_lowercase)
+    else {
+        return ScanScheduleState::Unknown;
+    };
+    let candidate = match frequency.as_str() {
+        "daily" | "weekly" | "biweekly" | "monthly" => ScanScheduleState::ActiveScheduled,
+        "not_scheduled" | "once" => ScanScheduleState::NotScheduled,
+        _ => return ScanScheduleState::Unknown,
+    };
+
+    if let Some(sched_freq) = scan
+        .scheduling_frequency
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_ascii_lowercase)
+    {
+        let sched_state = match sched_freq.as_str() {
+            "daily" | "weekly" | "biweekly" | "monthly" => ScanScheduleState::ActiveScheduled,
+            "not_scheduled" | "one-time" | "once" => ScanScheduleState::NotScheduled,
+            _ => return ScanScheduleState::Unknown,
+        };
+        if sched_state != candidate {
+            return ScanScheduleState::Unknown;
+        }
+    }
+
+    if let Some(raw_end) = scan
+        .scheduling_end_date
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        if let Ok(end_dt) = DateTime::parse_from_rfc3339(raw_end) {
+            if end_dt.with_timezone(&Utc) < observed_at {
+                return ScanScheduleState::NotScheduled;
+            }
+        } else if raw_end.len() == 10
+            && let Ok(end_date) = NaiveDate::parse_from_str(raw_end, "%Y-%m-%d")
+        {
+            if end_date < observed_at.date_naive() {
+                return ScanScheduleState::NotScheduled;
+            }
+        } else {
+            return ScanScheduleState::Unknown;
+        }
+    }
+
+    candidate
+}
+
+/// Identifies documented ad-hoc / on-demand `nvaapi.ScanRun` records whose `scan_id` is empty.
+fn is_adhoc_scan_run(run: &NetworkScanRun) -> bool {
+    let has_scan_id = run
+        .scan_id
+        .as_deref()
+        .map(str::trim)
+        .is_some_and(|id| !id.is_empty());
+    if has_scan_id {
+        return false;
+    }
+    match run
+        .trigger_type
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("on-demand" | "one-time") => true,
+        None => run.has_config,
+        Some(_) => false,
+    }
+}
+
+/// Display-only timestamp for sorting scan runs in observations; never used to judge completion.
+fn run_display_timestamp(run: &NetworkScanRun) -> Option<DateTime<Utc>> {
     run.completed_at.or(run.started_at)
 }
 
-fn run_has_impossible_timestamps(run: &NetworkScanRun) -> bool {
-    run.started_at
+fn run_has_impossible_timestamps(run: &NetworkScanRun, observed_at: DateTime<Utc>) -> bool {
+    let inverted = run
+        .started_at
         .zip(run.completed_at)
-        .is_some_and(|(start, end)| end < start)
+        .is_some_and(|(start, end)| end < start);
+    let future_start = run
+        .started_at
+        .is_some_and(|ts| !within_clock_skew(ts, observed_at));
+    let future_end = run
+        .completed_at
+        .is_some_and(|ts| !within_clock_skew(ts, observed_at));
+    inverted || future_start || future_end
 }
 
-fn classify_scan_run(run: &NetworkScanRun) -> RunKind {
-    if run_has_impossible_timestamps(run) {
+fn classify_scan_run(run: &NetworkScanRun, observed_at: DateTime<Utc>) -> RunKind {
+    if run_has_impossible_timestamps(run, observed_at) {
         return RunKind::Undecided;
     }
     let Some(status) = run
@@ -479,12 +646,11 @@ fn classify_scan_run(run: &NetworkScanRun) -> RunKind {
         return RunKind::Undecided;
     };
     match status.as_str() {
-        "completed" => match run_effective_timestamp(run) {
-            Some(ts) => RunKind::Completed(ts),
+        "done" => match run.completed_at {
+            Some(end_ts) => RunKind::Completed(end_ts),
             None => RunKind::Undecided,
         },
-        "queued" | "pending" | "scheduled" | "running" | "in_progress" | "failed" | "error"
-        | "cancelled" | "canceled" | "stopped" | "aborted" | "timed_out" | "skipped" => {
+        "created" | "pending" | "running" | "cancel_pending" | "canceled" | "error" => {
             RunKind::NotCompleted
         }
         _ => RunKind::Undecided,
@@ -515,12 +681,13 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
 
     let discover_complete = inputs.discover_hosts_error.is_none();
     let netscan_complete = inputs.netscan_error.is_none();
+    let netscan_auth_failed = inputs.netscan_error == Some(SourceError::Authentication);
     let netscan_scope_denied = inputs.netscan_error == Some(SourceError::ScopeDenied);
 
     let mut judged = JudgedInputs {
         discover_complete,
         netscan_complete,
-        netscan_scope_denied,
+        netscan_auth_failed,
         ..JudgedInputs::default()
     };
 
@@ -537,15 +704,32 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                 .as_deref()
                 .map(str::trim)
                 .map(str::to_ascii_lowercase);
-            let type_slot = match entity.as_deref() {
-                Some("managed") => &mut judged.managed_hosts,
-                Some("unmanaged") => &mut judged.unmanaged_hosts,
-                Some("unsupported") => &mut judged.unsupported_hosts,
-                _ => &mut judged.other_entity_type_hosts,
+            let recognized_entity = match entity.as_deref() {
+                Some("managed") => {
+                    if !checked_inc(&mut judged.managed_hosts) {
+                        overflow = true;
+                    }
+                    true
+                }
+                Some("unmanaged") => {
+                    if !checked_inc(&mut judged.unmanaged_hosts) {
+                        overflow = true;
+                    }
+                    true
+                }
+                Some("unsupported") => {
+                    if !checked_inc(&mut judged.unsupported_hosts) {
+                        overflow = true;
+                    }
+                    true
+                }
+                _ => {
+                    if !checked_inc(&mut judged.other_entity_type_hosts) {
+                        overflow = true;
+                    }
+                    false
+                }
             };
-            if !checked_inc(type_slot) {
-                overflow = true;
-            }
 
             let sensor_discovered = has_sensor_discoverer(host);
             if sensor_discovered && !checked_inc(&mut sensor_discovered_hosts) {
@@ -553,31 +737,42 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
             }
 
             match host.last_seen_timestamp {
-                Some(ts) => {
+                Some(ts) if within_clock_skew(ts, inputs.observed_at) => {
                     if !checked_inc(&mut judged.hosts_with_last_seen) {
                         overflow = true;
                     }
-                    judged.newest_last_seen_timestamp = Some(
-                        judged
-                            .newest_last_seen_timestamp
-                            .map_or(ts, |newest| newest.max(ts)),
-                    );
-                    let is_fresh = window.is_some_and(|w| inputs.observed_at - ts <= w);
-                    if is_fresh && !checked_inc(&mut fresh_hosts) {
-                        overflow = true;
-                    }
-                    if sensor_discovered {
-                        if !checked_inc(&mut judged.sensor_discovered_hosts_with_last_seen) {
+                    if recognized_entity {
+                        if !checked_inc(&mut judged.recognized_hosts_with_valid_last_seen) {
                             overflow = true;
                         }
-                        judged.newest_sensor_discovered_last_seen = Some(
+                        judged.newest_last_seen_timestamp = Some(
                             judged
-                                .newest_sensor_discovered_last_seen
+                                .newest_last_seen_timestamp
                                 .map_or(ts, |newest| newest.max(ts)),
                         );
-                        if is_fresh && !checked_inc(&mut fresh_sensor_discovered_hosts) {
+                        let is_fresh = window
+                            .is_some_and(|w| inputs.observed_at.signed_duration_since(ts) <= w);
+                        if is_fresh && !checked_inc(&mut fresh_hosts) {
                             overflow = true;
                         }
+                        if sensor_discovered {
+                            if !checked_inc(&mut judged.sensor_discovered_hosts_with_last_seen) {
+                                overflow = true;
+                            }
+                            judged.newest_sensor_discovered_last_seen = Some(
+                                judged
+                                    .newest_sensor_discovered_last_seen
+                                    .map_or(ts, |newest| newest.max(ts)),
+                            );
+                            if is_fresh && !checked_inc(&mut fresh_sensor_discovered_hosts) {
+                                overflow = true;
+                            }
+                        }
+                    }
+                }
+                Some(_) => {
+                    if !checked_inc(&mut judged.hosts_future_last_seen) {
+                        overflow = true;
                     }
                 }
                 None => {
@@ -601,9 +796,11 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
         let runs = latest_by_id(&inputs.netscan_runs, |run| run.id.as_str());
         let mut runs_by_scan: BTreeMap<&str, Vec<&NetworkScanRun>> = BTreeMap::new();
         for run in runs {
-            if run_has_impossible_timestamps(run)
-                && !checked_inc(&mut judged.unattributed_or_corrupt_runs)
-            {
+            if is_adhoc_scan_run(run) {
+                continue;
+            }
+            let impossible = run_has_impossible_timestamps(run, inputs.observed_at);
+            if impossible && !checked_inc(&mut judged.unattributed_or_corrupt_runs) {
                 overflow = true;
             }
             match run
@@ -614,9 +811,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
             {
                 Some(scan_id) => runs_by_scan.entry(scan_id).or_default().push(run),
                 None => {
-                    if !run_has_impossible_timestamps(run)
-                        && !checked_inc(&mut judged.unattributed_or_corrupt_runs)
-                    {
+                    if !impossible && !checked_inc(&mut judged.unattributed_or_corrupt_runs) {
                         overflow = true;
                     }
                 }
@@ -628,15 +823,15 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                 .get(scan.id.as_str())
                 .map_or(&[], Vec::as_slice);
             let latest_run = scan_runs.iter().copied().max_by(|a, b| {
-                let ts_a = run_effective_timestamp(a);
-                let ts_b = run_effective_timestamp(b);
+                let ts_a = run_display_timestamp(a);
+                let ts_b = run_display_timestamp(b);
                 (ts_a.is_some(), ts_a, a.id.as_str()).cmp(&(ts_b.is_some(), ts_b, b.id.as_str()))
             });
 
             let mut latest_completed_at: Option<DateTime<Utc>> = None;
             let mut has_undecided_run = false;
             for run in scan_runs {
-                match classify_scan_run(run) {
+                match classify_scan_run(run, inputs.observed_at) {
                     RunKind::Completed(ts) => {
                         latest_completed_at =
                             Some(latest_completed_at.map_or(ts, |cur| cur.max(ts)));
@@ -648,17 +843,19 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                 }
             }
 
-            let (standing, reason) = match scan.enabled {
-                Some(false) => {
+            let schedule_state = classify_scan_schedule(scan, inputs.observed_at);
+            let (scheduled, standing, reason) = match schedule_state {
+                ScanScheduleState::NotScheduled => {
                     if !checked_inc(&mut judged.disabled_scans) {
                         overflow = true;
                     }
                     (
-                        NetworkScanStanding::Disabled,
-                        "Network Scan is disabled.".to_owned(),
+                        Some(false),
+                        NetworkScanStanding::NotScheduled,
+                        "Network Scan is not on an active recurring schedule.".to_owned(),
                     )
                 }
-                None => {
+                ScanScheduleState::Unknown => {
                     if !checked_inc(&mut judged.unknown_enabled_scans) {
                         overflow = true;
                     }
@@ -666,12 +863,13 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                         overflow = true;
                     }
                     (
-                        NetworkScanStanding::EnabledUnknown,
-                        "Network Scan enabled flag is missing, so scan requirement is undecided."
+                        None,
+                        NetworkScanStanding::ScheduleUnknown,
+                        "Network Scan type, frequency, or schedule end date is missing, unrecognized, or contradictory, so scan requirement is undecided."
                             .to_owned(),
                     )
                 }
-                Some(true) => {
+                ScanScheduleState::ActiveScheduled => {
                     if !checked_inc(&mut enabled_network_scans) {
                         overflow = true;
                     }
@@ -711,14 +909,17 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                         }
                     }
 
-                    match (latest_completed_at, has_undecided_run, window) {
-                        (Some(ts), _, Some(w)) if inputs.observed_at - ts <= w => {
+                    let (standing, reason) = match (latest_completed_at, has_undecided_run, window)
+                    {
+                        (Some(ts), _, Some(w))
+                            if inputs.observed_at.signed_duration_since(ts) <= w =>
+                        {
                             if !checked_inc(&mut current_network_scans) {
                                 overflow = true;
                             }
                             (
                                 NetworkScanStanding::Current,
-                                "Enabled Network Scan completed a run within the discovery window."
+                                "Scheduled Network Scan completed a run within the discovery window."
                                     .to_owned(),
                             )
                         }
@@ -767,20 +968,23 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                             }
                             (
                                 NetworkScanStanding::NoCompletedRun,
-                                "Enabled Network Scan has no completed scan run.".to_owned(),
+                                "Scheduled Network Scan has no completed scan run.".to_owned(),
                             )
                         }
-                    }
+                    };
+                    (Some(true), standing, reason)
                 }
             };
 
             network_scans.push(NetworkScanResult {
                 id: scan.id.clone(),
                 name: scan.name.clone(),
-                enabled: scan.enabled,
+                frequency: scan.frequency.clone(),
+                scan_type: scan.scan_type.clone(),
+                scheduled,
                 latest_run_id: latest_run.map(|run| run.id.clone()),
                 latest_run_status: latest_run.and_then(|run| run.status.clone()),
-                latest_run_timestamp: latest_run.and_then(run_effective_timestamp),
+                latest_run_timestamp: latest_run.and_then(run_display_timestamp),
                 latest_completed_at,
                 standing,
                 reason,
@@ -791,6 +995,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
     let total_hosts = judged
         .hosts_with_last_seen
         .checked_add(judged.hosts_without_last_seen)
+        .and_then(|n| n.checked_add(judged.hosts_future_last_seen))
         .unwrap_or_else(|| {
             overflow = true;
             u32::MAX
@@ -814,7 +1019,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
         coverage = coverage.and(observed_any, coverage_reason(error));
     }
     if let Some(error) = inputs.netscan_error
-        && (error != SourceError::ScopeDenied || parameters.require_network_scans == Some(true))
+        && (error == SourceError::Authentication || parameters.require_network_scans == Some(true))
     {
         let netscan_observed = observed_any || discover_complete;
         coverage = coverage.and(netscan_observed, coverage_reason(error));
@@ -840,6 +1045,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
             other_entity_type_hosts: judged.other_entity_type_hosts,
             fresh_hosts,
             hosts_without_last_seen: judged.hosts_without_last_seen,
+            hosts_future_last_seen: judged.hosts_future_last_seen,
             newest_last_seen_timestamp: judged.newest_last_seen_timestamp,
             sensor_discovered_hosts,
             fresh_sensor_discovered_hosts,
@@ -872,7 +1078,7 @@ fn judge_discover(judged: &Judged<'_>) -> Option<ContractOutcome> {
     }
     let inputs = serde_json::from_value::<JudgedInputs>(judged.judged.clone())
         .ok()
-        .filter(JudgedInputs::consistent)?;
+        .filter(|inputs| inputs.consistent(judged.finished_at))?;
     inputs.outcome(
         &Parameters::from_settings(&judged.settings),
         judged.finished_at,
@@ -897,18 +1103,20 @@ fn scan_observation(scan: &NetworkScanResult, observed_at: DateTime<Utc>) -> Obs
         .map(str::trim)
         .filter(|name| !name.is_empty())
         .unwrap_or(&scan.id);
-    let enabled_text = match scan.enabled {
-        Some(true) => "enabled",
-        Some(false) => "disabled",
+    let schedule_text = match scan.scheduled {
+        Some(true) => "scheduled",
+        Some(false) => "not_scheduled",
         None => "unknown",
     };
     Observation {
         key: format!("network-scan-{}", scan.id),
         label: format!("Network Scan {display_name}"),
         detail: format!(
-            "Scan ID {}; name {}; state {enabled_text}; latest run status {}; latest run timestamp {}; latest completed {}. {}",
+            "Scan ID {}; name {}; type {}; frequency {}; schedule {schedule_text}; latest run status {}; latest run timestamp {}; latest completed {}. {}",
             scan.id,
             scan.name.as_deref().unwrap_or("unnamed"),
+            scan.scan_type.as_deref().unwrap_or("unknown"),
+            scan.frequency.as_deref().unwrap_or("unknown"),
             scan.latest_run_status.as_deref().unwrap_or("none"),
             when(scan.latest_run_timestamp),
             when(scan.latest_completed_at),
@@ -970,15 +1178,36 @@ pub fn result(
                 assessment.hosts_without_last_seen
             ));
         }
+        if assessment.hosts_future_last_seen > 0 {
+            detail.push_str(&format!(
+                " {} host(s) had a future last_seen_timestamp beyond allowed clock skew.",
+                assessment.hosts_future_last_seen
+            ));
+        }
         detail
     };
 
     let netscan_detail = match inputs.netscan_error {
+        Some(SourceError::Authentication) => source_error_detail(
+            SourceError::Authentication,
+            "GET /netscan/queries/scans/v1",
+            NETWORK_SCANNING_SCOPE,
+            "Falcon Network Scans",
+        ),
         Some(SourceError::ScopeDenied) if parameters.require_network_scans == Some(false) => {
             "Falcon Network Scan endpoints returned HTTP 403 (Network scanning: READ not granted or module unlicensed); skipped because requireNetworkScans is false.".to_owned()
         }
         Some(SourceError::ScopeDenied) if parameters.require_network_scans.is_none() => {
             "Falcon Network Scan endpoints returned HTTP 403 (Network scanning: READ not granted or module unlicensed); configure requireNetworkScans on this test's Settings page.".to_owned()
+        }
+        Some(error) if parameters.require_network_scans == Some(false) => {
+            let detail = source_error_detail(
+                error,
+                "GET /netscan/queries/scans/v1",
+                NETWORK_SCANNING_SCOPE,
+                "Falcon Network Scans",
+            );
+            format!("{detail} Ignored because requireNetworkScans is false.")
         }
         Some(error) => source_error_detail(
             error,
@@ -993,7 +1222,7 @@ pub fn result(
                 None => "pending requireNetworkScans setting",
             };
             let mut detail = format!(
-                "Falcon Network Scans ({mode}): {} enabled ({} current, {} stale, {} with no completed run, {} undecided), {} disabled.",
+                "Falcon Network Scans ({mode}): {} scheduled ({} current, {} stale, {} with no completed run, {} undecided), {} not scheduled.",
                 assessment.enabled_network_scans,
                 assessment.current_network_scans,
                 assessment.stale_network_scans,
@@ -1003,7 +1232,7 @@ pub fn result(
             );
             if assessment.unattributed_or_corrupt_runs > 0 {
                 detail.push_str(&format!(
-                    " {} scan run(s) lacked a scan_id or had inconsistent timestamps.",
+                    " {} scan run(s) lacked a scan_id or had inconsistent or future timestamps.",
                     assessment.unattributed_or_corrupt_runs
                 ));
             }
@@ -1086,20 +1315,19 @@ pub fn result(
     listed.sort_by(|a, b| {
         let rank = |standing: NetworkScanStanding| match standing {
             NetworkScanStanding::Stale | NetworkScanStanding::NoCompletedRun => 0,
-            NetworkScanStanding::EnabledUnknown
+            NetworkScanStanding::ScheduleUnknown
             | NetworkScanStanding::RunUnknown
             | NetworkScanStanding::NotDecided => 1,
             NetworkScanStanding::Current => 2,
-            NetworkScanStanding::Disabled => 3,
+            NetworkScanStanding::NotScheduled => 3,
         };
         (rank(a.standing), a.id.as_str()).cmp(&(rank(b.standing), b.id.as_str()))
     });
 
-    let description = if inputs.discover_hosts_error.is_some()
-        || (inputs.netscan_error.is_some()
-            && (inputs.netscan_error != Some(SourceError::ScopeDenied)
-                || parameters.require_network_scans == Some(true)))
-    {
+    let netscan_error_blocks = inputs.netscan_error.is_some_and(|error| {
+        error == SourceError::Authentication || parameters.require_network_scans == Some(true)
+    });
+    let description = if inputs.discover_hosts_error.is_some() || netscan_error_blocks {
         "CrowdStrike Falcon Discover and Network Scan automated asset discovery could not be judged because a required Falcon listing was incomplete."
             .to_owned()
     } else {
@@ -1183,15 +1411,17 @@ mod tests {
     use chrono::{Duration as ChronoDuration, TimeZone};
     use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, portable::digest};
     use serde_json::{Value, json};
+    use url::Url;
 
     use super::*;
     use crate::{
         connector_contract::health::HealthState,
         crowdstrike_falcon::{
             Config,
-            client::{DISCOVER_PAGE_LIMIT, NETSCAN_PAGE_LIMIT},
+            client::{DISCOVER_HOSTS_FILTER, DISCOVER_PAGE_LIMIT, NETSCAN_PAGE_LIMIT},
             observe_all,
-            rules::{NetworkScan, RuleSettings},
+            rules::RuleSettings,
+            run_complete_all,
             test_support::{
                 ACCESS_TOKEN, CLIENT_ID, CLIENT_SECRET, FakeFalcon, HOSTS_FIRST_PAGE, Page,
                 after_page, discover_hosts_path, hosts_page, netscan_runs_entities_path,
@@ -1248,11 +1478,29 @@ mod tests {
         })
     }
 
-    fn netscan_scan_json(id: &str, name: Option<&str>, enabled: Option<bool>) -> Value {
+    fn netscan_scan_json(
+        id: &str,
+        name: Option<&str>,
+        frequency: Option<&str>,
+        scan_type: Option<&str>,
+    ) -> Value {
+        let scheduling = frequency.map(|freq| {
+            let sched_freq = match freq {
+                "biweekly" => "weekly",
+                "once" => "one-time",
+                other => other,
+            };
+            json!({
+                "frequency": sched_freq,
+                "start_date": "2026-01-01",
+            })
+        });
         json!({
             "id": id,
             "name": name,
-            "enabled": enabled,
+            "frequency": frequency,
+            "type": scan_type,
+            "scheduling": scheduling,
         })
     }
 
@@ -1260,6 +1508,7 @@ mod tests {
         id: &str,
         scan_id: Option<&str>,
         status: Option<&str>,
+        trigger_type: Option<&str>,
         started_at: Option<DateTime<Utc>>,
         completed_at: Option<DateTime<Utc>>,
     ) -> Value {
@@ -1267,9 +1516,54 @@ mod tests {
             "id": id,
             "scan_id": scan_id,
             "status": status,
-            "start_time": started_at.map(|dt| dt.to_rfc3339()),
-            "end_time": completed_at.map(|dt| dt.to_rfc3339()),
+            "trigger_type": trigger_type,
+            "start_timestamp": started_at.map(|dt| dt.to_rfc3339()),
+            "end_timestamp": completed_at.map(|dt| dt.to_rfc3339()),
+            "created_timestamp": started_at.map(|dt| dt.to_rfc3339()),
         })
+    }
+
+    fn sample_scan(
+        id: &str,
+        name: Option<&str>,
+        frequency: Option<&str>,
+        scan_type: Option<&str>,
+    ) -> NetworkScan {
+        NetworkScan {
+            id: id.to_owned(),
+            name: name.map(str::to_owned),
+            frequency: frequency.map(str::to_owned),
+            scan_type: scan_type.map(str::to_owned),
+            scheduling_frequency: frequency.map(|freq| {
+                match freq {
+                    "biweekly" => "weekly",
+                    "once" => "one-time",
+                    other => other,
+                }
+                .to_owned()
+            }),
+            scheduling_end_date: None,
+            next_run_timestamp: None,
+        }
+    }
+
+    fn sample_run(
+        id: &str,
+        scan_id: Option<&str>,
+        status: Option<&str>,
+        trigger_type: Option<&str>,
+        started_at: Option<DateTime<Utc>>,
+        completed_at: Option<DateTime<Utc>>,
+    ) -> NetworkScanRun {
+        NetworkScanRun {
+            id: id.to_owned(),
+            scan_id: scan_id.map(str::to_owned),
+            status: status.map(str::to_owned),
+            trigger_type: trigger_type.map(str::to_owned),
+            has_config: false,
+            started_at,
+            completed_at,
+        }
     }
 
     fn setup_base_endpoints(fake: &FakeFalcon) {
@@ -1385,8 +1679,18 @@ mod tests {
             &netscan_scans_entities_path(&["scan-corp-1", "scan-lab-disabled"]),
             vec![Page::ok(json!({
                 "resources": [
-                    netscan_scan_json("scan-corp-1", Some("Corp Internal RFC1918"), Some(true)),
-                    netscan_scan_json("scan-lab-disabled", Some("Retired Lab"), Some(false)),
+                    netscan_scan_json(
+                        "scan-corp-1",
+                        Some("Corp Internal RFC1918"),
+                        Some("weekly"),
+                        Some("discovery"),
+                    ),
+                    netscan_scan_json(
+                        "scan-lab-disabled",
+                        Some("Retired Lab"),
+                        Some("not_scheduled"),
+                        Some("discovery"),
+                    ),
                 ],
                 "errors": []
             }))],
@@ -1408,14 +1712,16 @@ mod tests {
                     netscan_run_json(
                         "run-old",
                         Some("scan-corp-1"),
-                        Some("completed"),
+                        Some("done"),
+                        Some("scheduled"),
                         Some(now - ChronoDuration::days(20) - ChronoDuration::hours(1)),
                         Some(now - ChronoDuration::days(20)),
                     ),
                     netscan_run_json(
                         "run-recent",
                         Some("scan-corp-1"),
-                        Some("completed"),
+                        Some("done"),
+                        Some("scheduled"),
                         Some(now - ChronoDuration::days(2) - ChronoDuration::hours(1)),
                         Some(now - ChronoDuration::days(2)),
                     ),
@@ -1628,8 +1934,18 @@ mod tests {
             &netscan_scans_entities_path(&["scan-stale", "scan-failed-only"]),
             vec![Page::ok(json!({
                 "resources": [
-                    netscan_scan_json("scan-stale", Some("Branch Office"), Some(true)),
-                    netscan_scan_json("scan-failed-only", Some("DMZ Segment"), Some(true)),
+                    netscan_scan_json(
+                        "scan-stale",
+                        Some("Branch Office"),
+                        Some("weekly"),
+                        Some("discovery"),
+                    ),
+                    netscan_scan_json(
+                        "scan-failed-only",
+                        Some("DMZ Segment"),
+                        Some("biweekly"),
+                        Some("assessment"),
+                    ),
                 ],
                 "errors": []
             }))],
@@ -1651,14 +1967,16 @@ mod tests {
                     netscan_run_json(
                         "run-stale",
                         Some("scan-stale"),
-                        Some("completed"),
+                        Some("done"),
+                        Some("scheduled"),
                         Some(now - ChronoDuration::days(16)),
                         Some(now - ChronoDuration::days(15)),
                     ),
                     netscan_run_json(
                         "run-failed",
                         Some("scan-failed-only"),
-                        Some("failed"),
+                        Some("error"),
+                        Some("scheduled"),
                         Some(now - ChronoDuration::hours(3)),
                         Some(now - ChronoDuration::hours(2)),
                     ),
@@ -1708,11 +2026,12 @@ mod tests {
             first_discoverer_aid: Some("aid-1".to_owned()),
             last_discoverer_aid: None,
         }];
-        inputs.netscan_scans = vec![NetworkScan {
-            id: "scan-disabled".to_owned(),
-            name: Some("Disabled Scan".to_owned()),
-            enabled: Some(false),
-        }];
+        inputs.netscan_scans = vec![sample_scan(
+            "scan-disabled",
+            Some("Unscheduled Scan"),
+            Some("not_scheduled"),
+            Some("discovery"),
+        )];
 
         assert_eq!(
             assess(&inputs, &settings_for(Some(14), Some(true))).outcome,
@@ -1942,7 +2261,12 @@ mod tests {
         fake_ns_gap.set(
             &netscan_scans_entities_path(&["scan-1", "scan-2"]),
             vec![Page::ok(json!({
-                "resources": [netscan_scan_json("scan-1", Some("Only One"), Some(true))],
+                "resources": [netscan_scan_json(
+                    "scan-1",
+                    Some("Only One"),
+                    Some("weekly"),
+                    Some("discovery"),
+                )],
                 "errors": []
             }))],
         );
@@ -2030,7 +2354,7 @@ mod tests {
             [CoverageReason::PaginationGap]
         );
 
-        // 9. Network Scan HTTP 429 beyond retries -> RateLimit even when require_network_scans=false.
+        // 9. Network Scan HTTP 429 beyond retries when require_network_scans=true -> RateLimit.
         let fake_ns_429 = FakeFalcon::start().await;
         setup_base_endpoints(&fake_ns_429);
         fake_ns_429.set(
@@ -2053,8 +2377,7 @@ mod tests {
             &netscan_scans_query_path(None),
             vec![Page::status(StatusCode::TOO_MANY_REQUESTS)],
         );
-        let optional_rule_settings = rule_settings_for(Some(14), Some(false));
-        let (_cfg_ns_429, col_ns_429) = run_fixture(&fake_ns_429, &optional_rule_settings).await;
+        let (_cfg_ns_429, col_ns_429) = run_fixture(&fake_ns_429, &rule_settings).await;
         let ass_ns_429 = &col_ns_429
             .receipt
             .discover_asset_discovery
@@ -2136,7 +2459,12 @@ mod tests {
             vec![Page::ok(json!({
                 "resources": batch_1_refs
                     .iter()
-                    .map(|id| netscan_scan_json(id, Some(id), Some(false)))
+                    .map(|id| netscan_scan_json(
+                        id,
+                        Some(id),
+                        Some("not_scheduled"),
+                        Some("discovery"),
+                    ))
                     .collect::<Vec<_>>(),
                 "errors": []
             }))],
@@ -2144,7 +2472,12 @@ mod tests {
         fake.set(
             &netscan_scans_entities_path(&batch_2_refs),
             vec![Page::ok(json!({
-                "resources": [netscan_scan_json("scan-100", Some("Active Zone"), Some(true))],
+                "resources": [netscan_scan_json(
+                    "scan-100",
+                    Some("Active Zone"),
+                    Some("weekly"),
+                    Some("discovery"),
+                )],
                 "errors": []
             }))],
         );
@@ -2164,7 +2497,8 @@ mod tests {
                 "resources": [netscan_run_json(
                     "run-100",
                     Some("scan-100"),
-                    Some("completed"),
+                    Some("done"),
+                    Some("scheduled"),
                     Some(now - ChronoDuration::hours(5)),
                     Some(now - ChronoDuration::hours(4)),
                 )],
@@ -2245,32 +2579,31 @@ mod tests {
             Outcome::InsufficientEvidence
         );
 
-        // Scan with enabled: None -> InsufficientEvidence when required.
-        let mut unknown_enabled = inputs.clone();
-        unknown_enabled.netscan_scans = vec![NetworkScan {
-            id: "scan-1".to_owned(),
-            name: Some("Zone A".to_owned()),
-            enabled: None,
-        }];
+        // Scan with missing frequency -> InsufficientEvidence when required.
+        let mut unknown_schedule = inputs.clone();
+        unknown_schedule.netscan_scans =
+            vec![sample_scan("scan-1", Some("Zone A"), None, Some("discovery"))];
         assert_eq!(
-            assess(&unknown_enabled, &settings_for(Some(14), Some(true))).outcome,
+            assess(&unknown_schedule, &settings_for(Some(14), Some(true))).outcome,
             Outcome::InsufficientEvidence
         );
 
         // Run with impossible timestamps (completed_at < started_at) -> InsufficientEvidence.
         let mut corrupt_run = inputs.clone();
-        corrupt_run.netscan_scans = vec![NetworkScan {
-            id: "scan-1".to_owned(),
-            name: Some("Zone A".to_owned()),
-            enabled: Some(true),
-        }];
-        corrupt_run.netscan_runs = vec![NetworkScanRun {
-            id: "run-corrupt".to_owned(),
-            scan_id: Some("scan-1".to_owned()),
-            status: Some("completed".to_owned()),
-            started_at: Some(observed - ChronoDuration::hours(1)),
-            completed_at: Some(observed - ChronoDuration::hours(2)),
-        }];
+        corrupt_run.netscan_scans = vec![sample_scan(
+            "scan-1",
+            Some("Zone A"),
+            Some("weekly"),
+            Some("discovery"),
+        )];
+        corrupt_run.netscan_runs = vec![sample_run(
+            "run-corrupt",
+            Some("scan-1"),
+            Some("done"),
+            Some("scheduled"),
+            Some(observed - ChronoDuration::hours(1)),
+            Some(observed - ChronoDuration::hours(2)),
+        )];
         assert_eq!(
             assess(&corrupt_run, &settings_for(Some(14), Some(true))).outcome,
             Outcome::InsufficientEvidence
@@ -2278,18 +2611,20 @@ mod tests {
 
         // Run with unrecognized status -> InsufficientEvidence.
         let mut unknown_status = inputs;
-        unknown_status.netscan_scans = vec![NetworkScan {
-            id: "scan-1".to_owned(),
-            name: Some("Zone A".to_owned()),
-            enabled: Some(true),
-        }];
-        unknown_status.netscan_runs = vec![NetworkScanRun {
-            id: "run-mystery".to_owned(),
-            scan_id: Some("scan-1".to_owned()),
-            status: Some("mystery_state".to_owned()),
-            started_at: Some(observed - ChronoDuration::hours(2)),
-            completed_at: Some(observed - ChronoDuration::hours(1)),
-        }];
+        unknown_status.netscan_scans = vec![sample_scan(
+            "scan-1",
+            Some("Zone A"),
+            Some("weekly"),
+            Some("discovery"),
+        )];
+        unknown_status.netscan_runs = vec![sample_run(
+            "run-mystery",
+            Some("scan-1"),
+            Some("mystery_state"),
+            Some("scheduled"),
+            Some(observed - ChronoDuration::hours(2)),
+            Some(observed - ChronoDuration::hours(1)),
+        )];
         assert_eq!(
             assess(&unknown_status, &settings_for(Some(14), Some(true))).outcome,
             Outcome::InsufficientEvidence
@@ -2307,26 +2642,27 @@ mod tests {
             unmanaged_hosts: 1,
             ..JudgedInputs::default()
         };
-        assert!(!overflow_hosts.consistent());
+        assert!(!overflow_hosts.consistent(observed));
 
         // Mismatched type vs last_seen totals rejected.
         let mismatched_totals = JudgedInputs {
             discover_complete: true,
             managed_hosts: 2,
             hosts_with_last_seen: 1,
+            recognized_hosts_with_valid_last_seen: 1,
             newest_last_seen_timestamp: Some(observed),
             ..JudgedInputs::default()
         };
-        assert!(!mismatched_totals.consistent());
+        assert!(!mismatched_totals.consistent(observed));
 
-        // Impossible netscan_complete && netscan_scope_denied rejected.
+        // Impossible netscan_complete && netscan_auth_failed rejected.
         let contradictory_netscan = JudgedInputs {
             discover_complete: true,
             netscan_complete: true,
-            netscan_scope_denied: true,
+            netscan_auth_failed: true,
             ..JudgedInputs::default()
         };
-        assert!(!contradictory_netscan.consistent());
+        assert!(!contradictory_netscan.consistent(observed));
 
         // Overflowing scan counts rejected.
         let overflow_scans = JudgedInputs {
@@ -2336,7 +2672,7 @@ mod tests {
             disabled_scans: 1,
             ..JudgedInputs::default()
         };
-        assert!(!overflow_scans.consistent());
+        assert!(!overflow_scans.consistent(observed));
 
         // Unnormalized uppercase boolean label ("TRUE") refused by judge_discover.
         let valid_judged = JudgedInputs {
@@ -2344,6 +2680,7 @@ mod tests {
             netscan_complete: true,
             managed_hosts: 1,
             hosts_with_last_seen: 1,
+            recognized_hosts_with_valid_last_seen: 1,
             newest_last_seen_timestamp: Some(observed - ChronoDuration::hours(1)),
             ..JudgedInputs::default()
         };
@@ -2392,21 +2729,23 @@ mod tests {
         }];
         for i in 0..450 {
             let id = format!("scan-{i:04}");
-            inputs.netscan_scans.push(NetworkScan {
-                id: id.clone(),
-                name: Some(format!(
+            inputs.netscan_scans.push(sample_scan(
+                &id,
+                Some(&format!(
                     "Corporate Network Discovery Zone {i:04} - RFC1918 Segment"
                 )),
-                enabled: Some(true),
-            });
+                Some("weekly"),
+                Some("discovery"),
+            ));
             if i != 449 {
-                inputs.netscan_runs.push(NetworkScanRun {
-                    id: format!("run-{i:04}"),
-                    scan_id: Some(id),
-                    status: Some("completed".to_owned()),
-                    started_at: Some(observed - ChronoDuration::hours(2)),
-                    completed_at: Some(observed - ChronoDuration::hours(1)),
-                });
+                inputs.netscan_runs.push(sample_run(
+                    &format!("run-{i:04}"),
+                    Some(&id),
+                    Some("done"),
+                    Some("scheduled"),
+                    Some(observed - ChronoDuration::hours(2)),
+                    Some(observed - ChronoDuration::hours(1)),
+                ));
             }
         }
 
@@ -2511,7 +2850,12 @@ mod tests {
                 "resources": [{
                     "id": "scan-auth-1",
                     "name": "Authenticated Corp Scan",
-                    "enabled": true,
+                    "frequency": "weekly",
+                    "type": "discovery",
+                    "scheduling": {
+                        "frequency": "weekly",
+                        "start_date": "2026-01-01"
+                    },
                     "credentials": {
                         "ssh_private_key": ssh_secret,
                         "snmp_community": snmp_secret,
@@ -2538,9 +2882,11 @@ mod tests {
                 "resources": [{
                     "id": "run-auth-1",
                     "scan_id": "scan-auth-1",
-                    "status": "completed",
-                    "start_time": (now - ChronoDuration::hours(2)).to_rfc3339(),
-                    "end_time": (now - ChronoDuration::hours(1)).to_rfc3339(),
+                    "status": "done",
+                    "trigger_type": "scheduled",
+                    "start_timestamp": (now - ChronoDuration::hours(2)).to_rfc3339(),
+                    "end_timestamp": (now - ChronoDuration::hours(1)).to_rfc3339(),
+                    "created_timestamp": (now - ChronoDuration::hours(2)).to_rfc3339(),
                     "credential_token": winrm_secret,
                 }],
                 "errors": []
@@ -2550,6 +2896,7 @@ mod tests {
         let rule_settings = rule_settings_for(Some(14), Some(true));
         let (config, collected) = run_fixture(&fake, &rule_settings).await;
         let stored = collected.receipt.discover_asset_discovery.as_ref().unwrap();
+        assert_eq!(stored.assessment.outcome, Outcome::Passed);
         let (check, bundle, _) = verify_portable(
             &config,
             &collected.receipt.inputs,
@@ -2580,5 +2927,1089 @@ mod tests {
             assert!(!debug_text.contains(secret), "leaked in debug: {secret}");
             assert!(!logs.contains(secret), "leaked in logs: {secret}");
         }
+    }
+
+    #[tokio::test]
+    async fn discover_hosts_sends_required_fql_filter_and_fails_without_it() {
+        let now = Utc::now();
+        let filtered_path = discover_hosts_path(None);
+        let parsed = Url::parse(&format!("https://api.crowdstrike.com{filtered_path}")).unwrap();
+        let filter_value = parsed
+            .query_pairs()
+            .find(|(k, _)| k == "filter")
+            .map(|(_, v)| v.into_owned());
+        assert_eq!(filter_value.as_deref(), Some(DISCOVER_HOSTS_FILTER));
+
+        let filterless_path = format!("/discover/combined/hosts/v1?limit={DISCOVER_PAGE_LIMIT}");
+        assert_ne!(filtered_path, filterless_path);
+
+        // Server accepting ONLY the filtered path succeeds.
+        let fake_filtered = FakeFalcon::start().await;
+        setup_base_endpoints(&fake_filtered);
+        fake_filtered.set(
+            &filtered_path,
+            vec![Page::ok(after_page(
+                vec![discover_host_json(
+                    "disc-filtered-1",
+                    Some("managed"),
+                    Some(now - ChronoDuration::hours(2)),
+                    Some("aid-1"),
+                    Some("aid-1"),
+                )],
+                None,
+                Some(DISCOVER_PAGE_LIMIT),
+                Some(1),
+                Vec::new(),
+            ))],
+        );
+        let settings = rule_settings_for(Some(14), Some(false));
+        let (_cfg, collected) = run_fixture(&fake_filtered, &settings).await;
+        assert_eq!(fake_filtered.hits(&filtered_path), 1);
+        assert_eq!(fake_filtered.hits(&filterless_path), 0);
+        assert_eq!(collected.receipt.inputs.discover_hosts_error, None);
+        assert_eq!(collected.receipt.inputs.discover_hosts.len(), 1);
+        assert_eq!(
+            collected
+                .receipt
+                .discover_asset_discovery
+                .as_ref()
+                .unwrap()
+                .assessment
+                .outcome,
+            Outcome::Passed
+        );
+
+        // Server scripting ONLY the old filterless path fails because client always sends `filter`.
+        let fake_filterless_only = FakeFalcon::start().await;
+        setup_base_endpoints(&fake_filterless_only);
+        fake_filterless_only.set(
+            &filtered_path,
+            vec![Page::json_status(
+                StatusCode::BAD_REQUEST,
+                json!({ "errors": [{ "code": 400, "message": "filter required" }] }),
+            )],
+        );
+        fake_filterless_only.set(
+            &filterless_path,
+            vec![Page::ok(after_page(
+                vec![discover_host_json(
+                    "disc-old",
+                    Some("managed"),
+                    Some(now - ChronoDuration::hours(1)),
+                    None,
+                    None,
+                )],
+                None,
+                Some(DISCOVER_PAGE_LIMIT),
+                Some(1),
+                Vec::new(),
+            ))],
+        );
+        let (_cfg2, col2) = run_fixture(&fake_filterless_only, &settings).await;
+        assert_eq!(fake_filterless_only.hits(&filterless_path), 0);
+        assert_eq!(fake_filterless_only.hits(&filtered_path), 1);
+        assert_eq!(
+            col2.receipt.inputs.discover_hosts_error,
+            Some(SourceError::Unavailable)
+        );
+        assert_eq!(
+            col2.receipt
+                .discover_asset_discovery
+                .as_ref()
+                .unwrap()
+                .assessment
+                .outcome,
+            Outcome::InsufficientEvidence
+        );
+    }
+
+    #[tokio::test]
+    async fn netscan_real_nvaapi_schema_done_status_and_stale_updated_timestamp_rejection() {
+        let now = Utc::now();
+        let rule_settings = rule_settings_for(Some(14), Some(true));
+
+        // (a) Real nvaapi.Scan (frequency/type/scheduling, NO `enabled`) + real nvaapi.ScanRun
+        //     (`status: "done"`, `start_timestamp`/`end_timestamp`) passes.
+        let fake_pass = FakeFalcon::start().await;
+        setup_base_endpoints(&fake_pass);
+        fake_pass.set(
+            &discover_hosts_path(None),
+            vec![Page::ok(after_page(
+                vec![discover_host_json(
+                    "disc-1",
+                    Some("managed"),
+                    Some(now - ChronoDuration::hours(2)),
+                    Some("aid-1"),
+                    None,
+                )],
+                None,
+                Some(DISCOVER_PAGE_LIMIT),
+                Some(1),
+                Vec::new(),
+            ))],
+        );
+        fake_pass.set(
+            &netscan_scans_query_path(None),
+            vec![Page::ok(offset_page(
+                vec![json!("scan-weekly"), json!("scan-once"), json!("scan-expired")],
+                Some(3),
+                Some(NETSCAN_PAGE_LIMIT),
+                Some(3),
+                Vec::new(),
+            ))],
+        );
+        let yesterday_date = (now - ChronoDuration::days(2))
+            .date_naive()
+            .format("%Y-%m-%d")
+            .to_string();
+        let tomorrow_date = (now + ChronoDuration::days(2))
+            .date_naive()
+            .format("%Y-%m-%d")
+            .to_string();
+        fake_pass.set(
+            &netscan_scans_entities_path(&["scan-weekly", "scan-once", "scan-expired"]),
+            vec![Page::ok(json!({
+                "resources": [
+                    {
+                        "id": "scan-weekly",
+                        "name": "Weekly Corp Discovery",
+                        "frequency": "weekly",
+                        "type": "discovery",
+                        "scheduling": {
+                            "frequency": "weekly",
+                            "start_date": "2026-01-01",
+                            "end_date": tomorrow_date
+                        }
+                    },
+                    {
+                        "id": "scan-once",
+                        "name": "One-Time Audit",
+                        "frequency": "once",
+                        "type": "assessment",
+                        "scheduling": {
+                            "frequency": "one-time",
+                            "start_date": "2026-01-01"
+                        }
+                    },
+                    {
+                        "id": "scan-expired",
+                        "name": "Expired Recurring",
+                        "frequency": "daily",
+                        "type": "discovery",
+                        "scheduling": {
+                            "frequency": "daily",
+                            "start_date": "2025-01-01",
+                            "end_date": yesterday_date
+                        }
+                    }
+                ],
+                "errors": []
+            }))],
+        );
+        fake_pass.set(
+            &netscan_runs_query_path(None),
+            vec![Page::ok(offset_page(
+                vec![json!("run-done"), json!("run-in-progress")],
+                Some(2),
+                Some(NETSCAN_PAGE_LIMIT),
+                Some(2),
+                Vec::new(),
+            ))],
+        );
+        // Includes (e1) active "running" run with Go zero time "0001-01-01T00:00:00Z" alongside
+        // fresh "done" run -> must Pass!
+        fake_pass.set(
+            &netscan_runs_entities_path(&["run-done", "run-in-progress"]),
+            vec![Page::ok(json!({
+                "resources": [
+                    {
+                        "id": "run-done",
+                        "scan_id": "scan-weekly",
+                        "status": "done",
+                        "trigger_type": "scheduled",
+                        "start_timestamp": (now - ChronoDuration::hours(4)).to_rfc3339(),
+                        "end_timestamp": (now - ChronoDuration::hours(3)).to_rfc3339(),
+                        "created_timestamp": (now - ChronoDuration::hours(4)).to_rfc3339()
+                    },
+                    {
+                        "id": "run-in-progress",
+                        "scan_id": "scan-weekly",
+                        "status": "running",
+                        "trigger_type": "scheduled",
+                        "start_timestamp": (now - ChronoDuration::minutes(10)).to_rfc3339(),
+                        "end_timestamp": "0001-01-01T00:00:00Z",
+                        "created_timestamp": (now - ChronoDuration::minutes(10)).to_rfc3339()
+                    }
+                ],
+                "errors": []
+            }))],
+        );
+
+        let (cfg_pass, col_pass) = run_fixture(&fake_pass, &rule_settings).await;
+        let stored_pass = col_pass.receipt.discover_asset_discovery.as_ref().unwrap();
+        assert_eq!(stored_pass.assessment.outcome, Outcome::Passed);
+        assert_eq!(stored_pass.assessment.enabled_network_scans, 1);
+        assert_eq!(stored_pass.assessment.current_network_scans, 1);
+        assert_eq!(stored_pass.assessment.disabled_network_scans, 2);
+        assert_eq!(stored_pass.assessment.unattributed_or_corrupt_runs, 0);
+        verify_portable(
+            &cfg_pass,
+            &col_pass.receipt.inputs,
+            &stored_pass.assessment,
+            &rule_settings.discover_asset_discovery,
+            col_pass.started_at,
+        );
+
+        // (b) Stale run (`end_timestamp = now - 30d`, `updated_timestamp = now - 1h`) MUST FAIL
+        //     (never false-pass by substituting `updated_timestamp` or `created_timestamp`).
+        let fake_stale = FakeFalcon::start().await;
+        setup_base_endpoints(&fake_stale);
+        fake_stale.set(
+            &discover_hosts_path(None),
+            vec![Page::ok(after_page(
+                vec![discover_host_json(
+                    "disc-1",
+                    Some("managed"),
+                    Some(now - ChronoDuration::hours(1)),
+                    Some("aid-1"),
+                    None,
+                )],
+                None,
+                Some(DISCOVER_PAGE_LIMIT),
+                Some(1),
+                Vec::new(),
+            ))],
+        );
+        fake_stale.set(
+            &netscan_scans_query_path(None),
+            vec![Page::ok(offset_page(
+                vec![json!("scan-weekly")],
+                Some(1),
+                Some(NETSCAN_PAGE_LIMIT),
+                Some(1),
+                Vec::new(),
+            ))],
+        );
+        fake_stale.set(
+            &netscan_scans_entities_path(&["scan-weekly"]),
+            vec![Page::ok(json!({
+                "resources": [netscan_scan_json(
+                    "scan-weekly",
+                    Some("Weekly"),
+                    Some("weekly"),
+                    Some("discovery"),
+                )],
+                "errors": []
+            }))],
+        );
+        fake_stale.set(
+            &netscan_runs_query_path(None),
+            vec![Page::ok(offset_page(
+                vec![json!("run-stale-report")],
+                Some(1),
+                Some(NETSCAN_PAGE_LIMIT),
+                Some(1),
+                Vec::new(),
+            ))],
+        );
+        let stale_start = (now - ChronoDuration::days(30) - ChronoDuration::hours(1)).to_rfc3339();
+        fake_stale.set(
+            &netscan_runs_entities_path(&["run-stale-report"]),
+            vec![Page::ok(json!({
+                "resources": [{
+                    "id": "run-stale-report",
+                    "scan_id": "scan-weekly",
+                    "status": "done",
+                    "trigger_type": "scheduled",
+                    "start_timestamp": stale_start,
+                    "end_timestamp": (now - ChronoDuration::days(30)).to_rfc3339(),
+                    "updated_timestamp": (now - ChronoDuration::hours(1)).to_rfc3339(),
+                    "created_timestamp": (now - ChronoDuration::hours(1)).to_rfc3339()
+                }],
+                "errors": []
+            }))],
+        );
+        let (_cfg_stale, col_stale) = run_fixture(&fake_stale, &rule_settings).await;
+        let ass_stale = &col_stale
+            .receipt
+            .discover_asset_discovery
+            .as_ref()
+            .unwrap()
+            .assessment;
+        assert_eq!(ass_stale.outcome, Outcome::Failed);
+        assert_eq!(ass_stale.stale_network_scans, 1);
+        assert_eq!(ass_stale.current_network_scans, 0);
+
+        // (e2) "done" run with Go zero `"end_timestamp": "0001-01-01T00:00:00Z"` -> InsufficientEvidence
+        //      (never substitutes `start_timestamp`, never treats year 1 as stale Failed).
+        let fake_zero_done = FakeFalcon::start().await;
+        setup_base_endpoints(&fake_zero_done);
+        fake_zero_done.set(
+            &discover_hosts_path(None),
+            vec![Page::ok(after_page(
+                vec![discover_host_json(
+                    "disc-1",
+                    Some("managed"),
+                    Some(now - ChronoDuration::hours(1)),
+                    Some("aid-1"),
+                    None,
+                )],
+                None,
+                Some(DISCOVER_PAGE_LIMIT),
+                Some(1),
+                Vec::new(),
+            ))],
+        );
+        fake_zero_done.set(
+            &netscan_scans_query_path(None),
+            vec![Page::ok(offset_page(
+                vec![json!("scan-weekly")],
+                Some(1),
+                Some(NETSCAN_PAGE_LIMIT),
+                Some(1),
+                Vec::new(),
+            ))],
+        );
+        fake_zero_done.set(
+            &netscan_scans_entities_path(&["scan-weekly"]),
+            vec![Page::ok(json!({
+                "resources": [netscan_scan_json(
+                    "scan-weekly",
+                    Some("Weekly"),
+                    Some("weekly"),
+                    Some("discovery"),
+                )],
+                "errors": []
+            }))],
+        );
+        fake_zero_done.set(
+            &netscan_runs_query_path(None),
+            vec![Page::ok(offset_page(
+                vec![json!("run-zero-end")],
+                Some(1),
+                Some(NETSCAN_PAGE_LIMIT),
+                Some(1),
+                Vec::new(),
+            ))],
+        );
+        fake_zero_done.set(
+            &netscan_runs_entities_path(&["run-zero-end"]),
+            vec![Page::ok(json!({
+                "resources": [{
+                    "id": "run-zero-end",
+                    "scan_id": "scan-weekly",
+                    "status": "done",
+                    "trigger_type": "scheduled",
+                    "start_timestamp": (now - ChronoDuration::hours(1)).to_rfc3339(),
+                    "end_timestamp": "0001-01-01T00:00:00Z",
+                    "created_timestamp": (now - ChronoDuration::hours(1)).to_rfc3339()
+                }],
+                "errors": []
+            }))],
+        );
+        let (_cfg_z, col_z) = run_fixture(&fake_zero_done, &rule_settings).await;
+        assert_eq!(
+            col_z
+                .receipt
+                .discover_asset_discovery
+                .as_ref()
+                .unwrap()
+                .assessment
+                .outcome,
+            Outcome::InsufficientEvidence
+        );
+
+        // (c) & (d) Unit checks for `once`, expired RFC 3339 end_date, missing/unknown fields,
+        //           contradictory scheduling.frequency, unparseable end_date, and old fake "completed".
+        let observed = Utc.with_ymd_and_hms(2026, 12, 9, 12, 0, 0).unwrap();
+        let req_settings = settings_for(Some(14), Some(true));
+        let mut base = Inputs::empty(observed);
+        base.discover_hosts = vec![DiscoverHost {
+            id: "disc-1".to_owned(),
+            entity_type: Some("managed".to_owned()),
+            last_seen_timestamp: Some(observed - ChronoDuration::hours(1)),
+            first_discoverer_aid: Some("aid-1".to_owned()),
+            last_discoverer_aid: None,
+        }];
+
+        // Only `once` + RFC 3339 expired scan -> zero recurring scans -> Failed.
+        let mut non_recurring = base.clone();
+        let mut expired_rfc3339 = sample_scan(
+            "scan-exp-rfc",
+            Some("Expired"),
+            Some("daily"),
+            Some("discovery"),
+        );
+        expired_rfc3339.scheduling_end_date =
+            Some((observed - ChronoDuration::seconds(1)).to_rfc3339());
+        non_recurring.netscan_scans = vec![
+            sample_scan("scan-once", Some("Once"), Some("once"), Some("discovery")),
+            expired_rfc3339,
+        ];
+        assert_eq!(
+            assess(&non_recurring, &req_settings).outcome,
+            Outcome::Failed
+        );
+
+        // Ambiguous/corrupt scan configs -> InsufficientEvidence (NEVER Passed).
+        let bad_scans = [
+            // Missing frequency
+            sample_scan("s1", Some("No freq"), None, Some("discovery")),
+            // Unknown frequency
+            sample_scan("s2", Some("Bad freq"), Some("hourly"), Some("discovery")),
+            // Missing scan_type
+            sample_scan("s3", Some("No type"), Some("weekly"), None),
+            // Unknown scan_type
+            sample_scan("s4", Some("Bad type"), Some("weekly"), Some("inventory")),
+            // Contradictory scheduling.frequency
+            NetworkScan {
+                scheduling_frequency: Some("not_scheduled".to_owned()),
+                ..sample_scan("s5", Some("Conflict"), Some("weekly"), Some("discovery"))
+            },
+            // Unparseable scheduling.end_date
+            NetworkScan {
+                scheduling_end_date: Some("next-tuesday".to_owned()),
+                ..sample_scan("s6", Some("Bad end"), Some("weekly"), Some("discovery"))
+            },
+        ];
+        for bad in bad_scans {
+            let mut bad_inputs = base.clone();
+            bad_inputs.netscan_scans = vec![bad.clone()];
+            bad_inputs.netscan_runs = vec![sample_run(
+                "r-ok",
+                Some(&bad.id),
+                Some("done"),
+                Some("scheduled"),
+                Some(observed - ChronoDuration::hours(2)),
+                Some(observed - ChronoDuration::hours(1)),
+            )];
+            assert_eq!(
+                assess(&bad_inputs, &req_settings).outcome,
+                Outcome::InsufficientEvidence,
+                "scan {} should yield InsufficientEvidence",
+                bad.id
+            );
+        }
+
+        // Old fake status "completed" -> InsufficientEvidence (NEVER Passed).
+        let mut fake_completed = base;
+        fake_completed.netscan_scans = vec![sample_scan(
+            "scan-1",
+            Some("Weekly"),
+            Some("weekly"),
+            Some("discovery"),
+        )];
+        fake_completed.netscan_runs = vec![sample_run(
+            "run-legacy",
+            Some("scan-1"),
+            Some("completed"),
+            Some("scheduled"),
+            Some(observed - ChronoDuration::hours(2)),
+            Some(observed - ChronoDuration::hours(1)),
+        )];
+        assert_eq!(
+            assess(&fake_completed, &req_settings).outcome,
+            Outcome::InsufficientEvidence
+        );
+    }
+
+    #[tokio::test]
+    async fn after_cursor_trailing_token_completes_and_stalled_pages_fail_closed() {
+        let now = Utc::now();
+        let settings = rule_settings_for(Some(14), Some(false));
+
+        // (a) Final short page with `seen_ids.len() == total` and non-empty trailing `after` token
+        //     completes cleanly without issuing an extra HTTP request.
+        let fake_trailing = FakeFalcon::start().await;
+        setup_base_endpoints(&fake_trailing);
+        fake_trailing.set(
+            &discover_hosts_path(None),
+            vec![Page::ok(after_page(
+                vec![discover_host_json(
+                    "disc-1",
+                    Some("managed"),
+                    Some(now - ChronoDuration::hours(1)),
+                    Some("aid-1"),
+                    None,
+                )],
+                Some("trailing-tok-1"),
+                Some(DISCOVER_PAGE_LIMIT),
+                Some(1),
+                Vec::new(),
+            ))],
+        );
+        let (_cfg, col_trailing) = run_fixture(&fake_trailing, &settings).await;
+        assert_eq!(col_trailing.receipt.inputs.discover_hosts_error, None);
+        assert_eq!(col_trailing.receipt.inputs.discover_hosts.len(), 1);
+        assert_eq!(
+            fake_trailing.hits(&discover_hosts_path(Some("trailing-tok-1"))),
+            0
+        );
+        assert_eq!(
+            col_trailing
+                .receipt
+                .discover_asset_discovery
+                .as_ref()
+                .unwrap()
+                .assessment
+                .outcome,
+            Outcome::Passed
+        );
+
+        // (b1) Stalled empty page with rotating `after` cursor while `seen < total` fails
+        //      immediately with PaginationGap.
+        let fake_empty = FakeFalcon::start().await;
+        setup_base_endpoints(&fake_empty);
+        fake_empty.set(
+            &discover_hosts_path(None),
+            vec![Page::ok(after_page(
+                vec![discover_host_json(
+                    "disc-1",
+                    Some("managed"),
+                    Some(now - ChronoDuration::hours(1)),
+                    Some("aid-1"),
+                    None,
+                )],
+                Some("tok-empty-2"),
+                Some(DISCOVER_PAGE_LIMIT),
+                Some(3),
+                Vec::new(),
+            ))],
+        );
+        fake_empty.set(
+            &discover_hosts_path(Some("tok-empty-2")),
+            vec![Page::ok(after_page(
+                Vec::new(),
+                Some("tok-empty-3"),
+                Some(DISCOVER_PAGE_LIMIT),
+                Some(3),
+                Vec::new(),
+            ))],
+        );
+        let (_cfg, col_empty) = run_fixture(&fake_empty, &settings).await;
+        assert_eq!(
+            col_empty.receipt.inputs.discover_hosts_error,
+            Some(SourceError::PaginationGap)
+        );
+        assert_eq!(
+            fake_empty.hits(&discover_hosts_path(Some("tok-empty-3"))),
+            0
+        );
+        assert_eq!(
+            col_empty
+                .receipt
+                .discover_asset_discovery
+                .as_ref()
+                .unwrap()
+                .assessment
+                .outcome,
+            Outcome::InsufficientEvidence
+        );
+
+        // (b2) Stalled duplicate-ID page with rotating `after` cursor while `seen < total` fails
+        //      immediately with PaginationGap.
+        let fake_dup = FakeFalcon::start().await;
+        setup_base_endpoints(&fake_dup);
+        fake_dup.set(
+            &discover_hosts_path(None),
+            vec![Page::ok(after_page(
+                vec![discover_host_json(
+                    "disc-1",
+                    Some("managed"),
+                    Some(now - ChronoDuration::hours(1)),
+                    Some("aid-1"),
+                    None,
+                )],
+                Some("tok-dup-2"),
+                Some(DISCOVER_PAGE_LIMIT),
+                Some(3),
+                Vec::new(),
+            ))],
+        );
+        fake_dup.set(
+            &discover_hosts_path(Some("tok-dup-2")),
+            vec![Page::ok(after_page(
+                vec![discover_host_json(
+                    "disc-1",
+                    Some("managed"),
+                    Some(now - ChronoDuration::hours(1)),
+                    Some("aid-1"),
+                    None,
+                )],
+                Some("tok-dup-3"),
+                Some(DISCOVER_PAGE_LIMIT),
+                Some(3),
+                Vec::new(),
+            ))],
+        );
+        let (_cfg, col_dup) = run_fixture(&fake_dup, &settings).await;
+        assert_eq!(
+            col_dup.receipt.inputs.discover_hosts_error,
+            Some(SourceError::PaginationGap)
+        );
+        assert_eq!(fake_dup.hits(&discover_hosts_path(Some("tok-dup-3"))), 0);
+        assert_eq!(
+            col_dup
+                .receipt
+                .discover_asset_discovery
+                .as_ref()
+                .unwrap()
+                .assessment
+                .outcome,
+            Outcome::InsufficientEvidence
+        );
+    }
+
+    #[tokio::test]
+    async fn optional_netscan_non_403_errors_do_not_degrade_health_or_block_discover() {
+        let now = Utc::now();
+        let optional_settings = rule_settings_for(Some(14), Some(false));
+        let required_settings = settings_for(Some(14), Some(true));
+
+        for (status, expected_reason) in [
+            (StatusCode::NOT_FOUND, CoverageReason::SourceUnavailable),
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                CoverageReason::SourceUnavailable,
+            ),
+            (StatusCode::TOO_MANY_REQUESTS, CoverageReason::RateLimit),
+        ] {
+            let fake = FakeFalcon::start().await;
+            setup_base_endpoints(&fake);
+            fake.set(
+                &discover_hosts_path(None),
+                vec![Page::ok(after_page(
+                    vec![discover_host_json(
+                        "disc-1",
+                        Some("managed"),
+                        Some(now - ChronoDuration::hours(1)),
+                        Some("aid-1"),
+                        None,
+                    )],
+                    None,
+                    Some(DISCOVER_PAGE_LIMIT),
+                    Some(1),
+                    Vec::new(),
+                ))],
+            );
+            fake.set(&netscan_scans_query_path(None), vec![Page::status(status)]);
+
+            let (config, collected) = run_fixture(&fake, &optional_settings).await;
+            let stored = collected.receipt.discover_asset_discovery.as_ref().unwrap();
+            assert_eq!(
+                collected.health.state,
+                HealthState::Verified,
+                "status {status} should not degrade health when require_network_scans=false"
+            );
+            assert_eq!(collected.health.reason, None);
+            assert_eq!(stored.assessment.outcome, Outcome::Passed);
+            assert_eq!(stored.assessment.coverage, CoverageState::Complete);
+            assert!(stored.assessment.coverage_reasons.is_empty());
+            assert!(collected.receipt.inputs.netscan_error.is_some());
+
+            let (check, _, _) = verify_portable(
+                &config,
+                &collected.receipt.inputs,
+                &stored.assessment,
+                &optional_settings.discover_asset_discovery,
+                collected.started_at,
+            );
+            assert!(run_complete_all(&collected, &[&check]));
+
+            // Flipping require_network_scans to true on replay yields InsufficientEvidence.
+            let replayed = stored.replay(&collected.receipt.inputs, &required_settings);
+            assert_eq!(replayed.outcome, Outcome::InsufficientEvidence);
+            assert_eq!(replayed.coverage_reasons, [expected_reason]);
+        }
+
+        // HTTP 401 on /netscan/* STILL sets HealthState::Revoked and InsufficientEvidence even when
+        // require_network_scans=false.
+        let fake_401 = FakeFalcon::start().await;
+        setup_base_endpoints(&fake_401);
+        fake_401.set(
+            &discover_hosts_path(None),
+            vec![Page::ok(after_page(
+                vec![discover_host_json(
+                    "disc-1",
+                    Some("managed"),
+                    Some(now - ChronoDuration::hours(1)),
+                    Some("aid-1"),
+                    None,
+                )],
+                None,
+                Some(DISCOVER_PAGE_LIMIT),
+                Some(1),
+                Vec::new(),
+            ))],
+        );
+        fake_401.set(
+            &netscan_scans_query_path(None),
+            vec![Page::status(StatusCode::UNAUTHORIZED)],
+        );
+        let (cfg_401, col_401) = run_fixture(&fake_401, &optional_settings).await;
+        let stored_401 = col_401.receipt.discover_asset_discovery.as_ref().unwrap();
+        assert_eq!(col_401.health.state, HealthState::Revoked);
+        assert_eq!(col_401.health.reason, None);
+        assert_eq!(stored_401.assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(
+            stored_401.assessment.coverage_reasons,
+            [CoverageReason::SourceUnavailable]
+        );
+        let (check_401, _, _) = verify_portable(
+            &cfg_401,
+            &col_401.receipt.inputs,
+            &stored_401.assessment,
+            &optional_settings.discover_asset_discovery,
+            col_401.started_at,
+        );
+        assert!(!run_complete_all(&col_401, &[&check_401]));
+    }
+
+    #[tokio::test]
+    async fn adhoc_on_demand_netscan_run_with_empty_scan_id_does_not_wedge_scheduled_scans() {
+        let now = Utc::now();
+        let rule_settings = rule_settings_for(Some(14), Some(true));
+
+        // Fresh scheduled scan + documented ad-hoc empty-scan_id runs -> Passed.
+        let fake = FakeFalcon::start().await;
+        setup_base_endpoints(&fake);
+        fake.set(
+            &discover_hosts_path(None),
+            vec![Page::ok(after_page(
+                vec![discover_host_json(
+                    "disc-1",
+                    Some("managed"),
+                    Some(now - ChronoDuration::hours(1)),
+                    Some("aid-1"),
+                    None,
+                )],
+                None,
+                Some(DISCOVER_PAGE_LIMIT),
+                Some(1),
+                Vec::new(),
+            ))],
+        );
+        fake.set(
+            &netscan_scans_query_path(None),
+            vec![Page::ok(offset_page(
+                vec![json!("scan-weekly")],
+                Some(1),
+                Some(NETSCAN_PAGE_LIMIT),
+                Some(1),
+                Vec::new(),
+            ))],
+        );
+        fake.set(
+            &netscan_scans_entities_path(&["scan-weekly"]),
+            vec![Page::ok(json!({
+                "resources": [netscan_scan_json(
+                    "scan-weekly",
+                    Some("Weekly"),
+                    Some("weekly"),
+                    Some("discovery"),
+                )],
+                "errors": []
+            }))],
+        );
+        fake.set(
+            &netscan_runs_query_path(None),
+            vec![Page::ok(offset_page(
+                vec![
+                    json!("run-scheduled"),
+                    json!("run-adhoc-ondemand"),
+                    json!("run-adhoc-config"),
+                ],
+                Some(3),
+                Some(NETSCAN_PAGE_LIMIT),
+                Some(3),
+                Vec::new(),
+            ))],
+        );
+        fake.set(
+            &netscan_runs_entities_path(&[
+                "run-scheduled",
+                "run-adhoc-ondemand",
+                "run-adhoc-config",
+            ]),
+            vec![Page::ok(json!({
+                "resources": [
+                    netscan_run_json(
+                        "run-scheduled",
+                        Some("scan-weekly"),
+                        Some("done"),
+                        Some("scheduled"),
+                        Some(now - ChronoDuration::hours(3)),
+                        Some(now - ChronoDuration::hours(2)),
+                    ),
+                    {
+                        "id": "run-adhoc-ondemand",
+                        "scan_id": "",
+                        "status": "done",
+                        "trigger_type": "on-demand",
+                        "config": { "targets": ["10.0.0.0/24"] },
+                        "start_timestamp": (now - ChronoDuration::hours(1)).to_rfc3339(),
+                        "end_timestamp": (now - ChronoDuration::hours(2)).to_rfc3339()
+                    },
+                    {
+                        "id": "run-adhoc-config",
+                        "scan_id": "",
+                        "status": "running",
+                        "config": { "targets": ["10.0.1.0/24"] },
+                        "start_timestamp": (now - ChronoDuration::minutes(10)).to_rfc3339(),
+                        "end_timestamp": "0001-01-01T00:00:00Z"
+                    }
+                ],
+                "errors": []
+            }))],
+        );
+        let (config, collected) = run_fixture(&fake, &rule_settings).await;
+        let stored = collected.receipt.discover_asset_discovery.as_ref().unwrap();
+        assert_eq!(stored.assessment.outcome, Outcome::Passed);
+        assert_eq!(stored.assessment.unattributed_or_corrupt_runs, 0);
+        verify_portable(
+            &config,
+            &collected.receipt.inputs,
+            &stored.assessment,
+            &rule_settings.discover_asset_discovery,
+            collected.started_at,
+        );
+
+        // Corrupt empty-scan_id run with trigger_type="scheduled" and no config -> InsufficientEvidence.
+        let mut corrupt_inputs = collected.receipt.inputs.clone();
+        corrupt_inputs.netscan_runs.push(NetworkScanRun {
+            id: "run-corrupt-scheduled".to_owned(),
+            scan_id: Some(String::new()),
+            status: Some("done".to_owned()),
+            trigger_type: Some("scheduled".to_owned()),
+            has_config: false,
+            started_at: Some(now - ChronoDuration::hours(2)),
+            completed_at: Some(now - ChronoDuration::hours(1)),
+        });
+        let corrupt_assessment = assess(&corrupt_inputs, &rule_settings.discover_asset_discovery);
+        assert_eq!(corrupt_assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(corrupt_assessment.unattributed_or_corrupt_runs, 1);
+    }
+
+    #[test]
+    fn unknown_or_missing_discover_entity_type_cannot_prove_fresh_discovery() {
+        let observed = Utc.with_ymd_and_hms(2026, 12, 9, 12, 0, 0).unwrap();
+        let settings = settings_for(Some(14), Some(false));
+
+        // (a) Only host(s) with entity_type: None or "unrecognized" -> InsufficientEvidence.
+        for bad_type in [None, Some("unrecognized")] {
+            let mut inputs = Inputs::empty(observed);
+            inputs.discover_hosts = vec![DiscoverHost {
+                id: "disc-unknown".to_owned(),
+                entity_type: bad_type.map(str::to_owned),
+                last_seen_timestamp: Some(observed - ChronoDuration::hours(1)),
+                first_discoverer_aid: Some("aid-1".to_owned()),
+                last_discoverer_aid: None,
+            }];
+            let assessment = assess(&inputs, &settings);
+            assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
+            assert_eq!(assessment.other_entity_type_hosts, 1);
+            assert_eq!(assessment.fresh_hosts, 0);
+            assert_eq!(assessment.newest_last_seen_timestamp, None);
+
+            let check = result(
+                WORKSPACE,
+                "https://api.crowdstrike.com",
+                "CrowdStrike Falcon (us-1)",
+                &inputs,
+                &assessment,
+                &settings,
+                observed,
+            );
+            let bundle = portable::export(WORKSPACE, &check).unwrap();
+            let bytes = serde_json::to_vec(&bundle).unwrap();
+            let verified =
+                portable::verify_judged(bytes.as_slice(), &digest(&bytes), [RULE], &[JUDGE])
+                    .unwrap();
+            assert_eq!(verified.outcome, ContractOutcome::InsufficientEvidence);
+        }
+
+        // (b) Fresh "managed" host + 1 "unrecognized" host -> InsufficientEvidence (NEVER Passed).
+        let mut mixed = Inputs::empty(observed);
+        mixed.discover_hosts = vec![
+            DiscoverHost {
+                id: "disc-managed".to_owned(),
+                entity_type: Some("managed".to_owned()),
+                last_seen_timestamp: Some(observed - ChronoDuration::hours(1)),
+                first_discoverer_aid: Some("aid-1".to_owned()),
+                last_discoverer_aid: None,
+            },
+            DiscoverHost {
+                id: "disc-other".to_owned(),
+                entity_type: Some("unrecognized".to_owned()),
+                last_seen_timestamp: Some(observed - ChronoDuration::hours(1)),
+                first_discoverer_aid: None,
+                last_discoverer_aid: None,
+            },
+        ];
+        let mixed_assessment = assess(&mixed, &settings);
+        assert_eq!(mixed_assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(mixed_assessment.managed_hosts, 1);
+        assert_eq!(mixed_assessment.other_entity_type_hosts, 1);
+        assert_eq!(mixed_assessment.fresh_hosts, 1);
+    }
+
+    #[test]
+    fn far_future_timestamps_do_not_mask_stale_fleets_scans_or_evaluations() {
+        let observed = Utc.with_ymd_and_hms(2026, 12, 9, 12, 0, 0).unwrap();
+        let far_future = Utc.with_ymd_and_hms(2099, 1, 1, 0, 0, 0).unwrap();
+        let optional_settings = settings_for(Some(14), Some(false));
+        let required_settings = settings_for(Some(14), Some(true));
+
+        // (a) Discover hosts: 45d-old managed host + 2099-01-01 host -> InsufficientEvidence.
+        let mut future_hosts = Inputs::empty(observed);
+        future_hosts.discover_hosts = vec![
+            DiscoverHost {
+                id: "disc-stale".to_owned(),
+                entity_type: Some("managed".to_owned()),
+                last_seen_timestamp: Some(observed - ChronoDuration::days(45)),
+                first_discoverer_aid: Some("aid-1".to_owned()),
+                last_discoverer_aid: None,
+            },
+            DiscoverHost {
+                id: "disc-2099".to_owned(),
+                entity_type: Some("managed".to_owned()),
+                last_seen_timestamp: Some(far_future),
+                first_discoverer_aid: Some("aid-2".to_owned()),
+                last_discoverer_aid: None,
+            },
+        ];
+        let host_assessment = assess(&future_hosts, &optional_settings);
+        assert_eq!(host_assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(host_assessment.total_hosts, 2);
+        assert_eq!(host_assessment.hosts_future_last_seen, 1);
+        assert_eq!(host_assessment.fresh_hosts, 0);
+        assert_eq!(
+            host_assessment.newest_last_seen_timestamp,
+            Some(observed - ChronoDuration::days(45))
+        );
+        let check = result(
+            WORKSPACE,
+            "https://api.crowdstrike.com",
+            "CrowdStrike Falcon (us-1)",
+            &future_hosts,
+            &host_assessment,
+            &optional_settings,
+            observed,
+        );
+        let bundle = portable::export(WORKSPACE, &check).unwrap();
+        let bytes = serde_json::to_vec(&bundle).unwrap();
+        let verified =
+            portable::verify_judged(bytes.as_slice(), &digest(&bytes), [RULE], &[JUDGE]).unwrap();
+        assert_eq!(verified.outcome, ContractOutcome::InsufficientEvidence);
+
+        // (b) Discover Network Scan runs: 45d-old "done" run + 2099-01-01 "done" run ->
+        //     InsufficientEvidence (never Passed).
+        let mut future_runs = Inputs::empty(observed);
+        future_runs.discover_hosts = vec![DiscoverHost {
+            id: "disc-fresh".to_owned(),
+            entity_type: Some("managed".to_owned()),
+            last_seen_timestamp: Some(observed - ChronoDuration::hours(1)),
+            first_discoverer_aid: Some("aid-1".to_owned()),
+            last_discoverer_aid: None,
+        }];
+        future_runs.netscan_scans = vec![sample_scan(
+            "scan-1",
+            Some("Weekly"),
+            Some("weekly"),
+            Some("discovery"),
+        )];
+        future_runs.netscan_runs = vec![
+            sample_run(
+                "run-stale",
+                Some("scan-1"),
+                Some("done"),
+                Some("scheduled"),
+                Some(observed - ChronoDuration::days(45) - ChronoDuration::hours(1)),
+                Some(observed - ChronoDuration::days(45)),
+            ),
+            sample_run(
+                "run-2099",
+                Some("scan-1"),
+                Some("done"),
+                Some("scheduled"),
+                Some(observed - ChronoDuration::hours(1)),
+                Some(far_future),
+            ),
+        ];
+        let scan_assessment = assess(&future_runs, &required_settings);
+        assert_eq!(scan_assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(scan_assessment.unattributed_or_corrupt_runs, 1);
+        assert_eq!(scan_assessment.current_network_scans, 0);
+
+        // (c) +2 min NTP skew still passes for both Discover host and NetScan run.
+        let mut skew_ok = Inputs::empty(observed);
+        skew_ok.discover_hosts = vec![DiscoverHost {
+            id: "disc-skew".to_owned(),
+            entity_type: Some("managed".to_owned()),
+            last_seen_timestamp: Some(observed + MAX_CLOCK_SKEW),
+            first_discoverer_aid: Some("aid-1".to_owned()),
+            last_discoverer_aid: None,
+        }];
+        skew_ok.netscan_scans = vec![sample_scan(
+            "scan-1",
+            Some("Weekly"),
+            Some("weekly"),
+            Some("discovery"),
+        )];
+        skew_ok.netscan_runs = vec![sample_run(
+            "run-skew",
+            Some("scan-1"),
+            Some("done"),
+            Some("scheduled"),
+            Some(observed),
+            Some(observed + MAX_CLOCK_SKEW),
+        )];
+        assert_eq!(
+            assess(&skew_ok, &required_settings).outcome,
+            Outcome::Passed
+        );
+
+        // (d) JudgedInputs::consistent(observed) rejects tampered future timestamps on replay.
+        let tampered_host_ts = JudgedInputs {
+            discover_complete: true,
+            netscan_complete: true,
+            managed_hosts: 1,
+            hosts_with_last_seen: 1,
+            recognized_hosts_with_valid_last_seen: 1,
+            newest_last_seen_timestamp: Some(far_future),
+            ..JudgedInputs::default()
+        };
+        assert!(!tampered_host_ts.consistent(observed));
+        let tampered_host_val = serde_json::to_value(&tampered_host_ts).unwrap();
+        assert_eq!(
+            judge_discover(&Judged {
+                settings: optional_settings.clone(),
+                judged: &tampered_host_val,
+                finished_at: observed,
+            }),
+            None
+        );
+
+        let tampered_scan_ts = JudgedInputs {
+            discover_complete: true,
+            netscan_complete: true,
+            managed_hosts: 1,
+            hosts_with_last_seen: 1,
+            recognized_hosts_with_valid_last_seen: 1,
+            newest_last_seen_timestamp: Some(observed - ChronoDuration::hours(1)),
+            enabled_scans_completed_clean: 1,
+            oldest_clean_completed_at: Some(far_future),
+            ..JudgedInputs::default()
+        };
+        assert!(!tampered_scan_ts.consistent(observed));
+        let tampered_scan_val = serde_json::to_value(&tampered_scan_ts).unwrap();
+        assert_eq!(
+            judge_discover(&Judged {
+                settings: required_settings,
+                judged: &tampered_scan_val,
+                finished_at: observed,
+            }),
+            None
+        );
     }
 }

@@ -290,7 +290,7 @@ async fn read_connection(
                     );
                     scopes[5].granted = scope_granted(
                         receipt.inputs.spotlight_vulnerabilities_error,
-                        !receipt.inputs.spotlight_vulnerabilities.is_empty(),
+                        receipt.inputs.has_spotlight_records(),
                     );
                 }
             }

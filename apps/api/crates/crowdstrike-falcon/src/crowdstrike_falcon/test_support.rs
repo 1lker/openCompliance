@@ -22,8 +22,10 @@ use url::Url;
 
 use super::{
     client::{
-        ALERTS_QUERY_FILTER, ALERTS_QUERY_PAGE_LIMIT, DISCOVER_PAGE_LIMIT, NETSCAN_PAGE_LIMIT,
-        SENSOR_UPDATE_POLICIES_PAGE_LIMIT, SPOTLIGHT_FILTER, SPOTLIGHT_PAGE_LIMIT,
+        ALERTS_QUERY_FILTER, ALERTS_QUERY_MAX_WINDOW, ALERTS_QUERY_PAGE_LIMIT,
+        DISCOVER_HOSTS_FILTER, DISCOVER_PAGE_LIMIT, NETSCAN_PAGE_LIMIT,
+        SENSOR_UPDATE_POLICIES_PAGE_LIMIT, SPOTLIGHT_CLOSED_FILTER, SPOTLIGHT_CLOSED_PROBE_LIMIT,
+        SPOTLIGHT_OPEN_FILTER, SPOTLIGHT_PAGE_LIMIT, SPOTLIGHT_SORT,
     },
     rules::{
         EXCLUDED_SERIAL_NUMBERS, MAX_COMPUTERS_WITHOUT_SERIAL, MAX_DAYS_SINCE_LAST_SEEN, PARAMETERS,
@@ -61,9 +63,13 @@ fn path_with_query(path: &str, pairs: &[(&str, String)]) -> String {
 }
 
 pub fn alerts_query_path(offset: Option<usize>) -> String {
+    let limit = match offset {
+        Some(off) => ALERTS_QUERY_PAGE_LIMIT.min(ALERTS_QUERY_MAX_WINDOW.saturating_sub(off)),
+        None => ALERTS_QUERY_PAGE_LIMIT,
+    };
     let mut pairs = vec![
         ("filter", ALERTS_QUERY_FILTER.to_owned()),
-        ("limit", ALERTS_QUERY_PAGE_LIMIT.to_string()),
+        ("limit", limit.to_string()),
     ];
     if let Some(offset) = offset {
         pairs.push(("offset", offset.to_string()));
@@ -72,7 +78,10 @@ pub fn alerts_query_path(offset: Option<usize>) -> String {
 }
 
 pub fn discover_hosts_path(after: Option<&str>) -> String {
-    let mut pairs = vec![("limit", DISCOVER_PAGE_LIMIT.to_string())];
+    let mut pairs = vec![
+        ("filter", DISCOVER_HOSTS_FILTER.to_owned()),
+        ("limit", DISCOVER_PAGE_LIMIT.to_string()),
+    ];
     if let Some(after) = after {
         pairs.push(("after", after.to_owned()));
     }
@@ -115,14 +124,24 @@ pub fn sensor_update_policies_path(offset: Option<&str>) -> String {
 
 pub fn spotlight_vulnerabilities_path(after: Option<&str>) -> String {
     let mut pairs = vec![
-        ("filter", SPOTLIGHT_FILTER.to_owned()),
-        ("facet", "cve".to_owned()),
+        ("filter", SPOTLIGHT_OPEN_FILTER.to_owned()),
         ("facet", "host_info".to_owned()),
+        ("sort", SPOTLIGHT_SORT.to_owned()),
         ("limit", SPOTLIGHT_PAGE_LIMIT.to_string()),
     ];
     if let Some(after) = after {
         pairs.push(("after", after.to_owned()));
     }
+    path_with_query("/spotlight/combined/vulnerabilities/v1", &pairs)
+}
+
+pub fn spotlight_closed_probe_path() -> String {
+    let pairs = [
+        ("filter", SPOTLIGHT_CLOSED_FILTER.to_owned()),
+        ("facet", "host_info".to_owned()),
+        ("sort", SPOTLIGHT_SORT.to_owned()),
+        ("limit", SPOTLIGHT_CLOSED_PROBE_LIMIT.to_string()),
+    ];
     path_with_query("/spotlight/combined/vulnerabilities/v1", &pairs)
 }
 
@@ -567,6 +586,16 @@ impl FakeFalcon {
                 Vec::new(),
                 None,
                 Some(SPOTLIGHT_PAGE_LIMIT),
+                Some(0),
+                Vec::new(),
+            ))],
+        );
+        self.set(
+            &spotlight_closed_probe_path(),
+            vec![Page::ok(after_page(
+                Vec::new(),
+                None,
+                Some(SPOTLIGHT_CLOSED_PROBE_LIMIT),
                 Some(0),
                 Vec::new(),
             ))],

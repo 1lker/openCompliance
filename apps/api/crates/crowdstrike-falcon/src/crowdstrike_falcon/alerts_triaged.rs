@@ -14,8 +14,8 @@ use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::rules::{
-    ALERTS_SCOPE, Alert, COLLECTOR_VERSION, Inputs, Outcome, SOURCE, SourceError, coverage_reason,
-    rebuilt_coverage, source_error_detail,
+    ALERTS_SCOPE, Alert, COLLECTOR_VERSION, Inputs, MAX_CLOCK_SKEW, Outcome, SOURCE, SourceError,
+    coverage_reason, rebuilt_coverage, source_error_detail,
 };
 use crate::{
     connector_contract::{
@@ -326,9 +326,9 @@ pub const CATALOG: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: RULE_VERSION,
         checks: "Lists non-closed Falcon alerts via Alerts v2 (GET /alerts/queries/alerts/v2 and POST /alerts/entities/alerts/v2) and evaluates every new, in_progress, or reopened alert at or above minimum severity against the operator's per-severity triage SLA hours from created_timestamp. Records alert metadata without raw command lines; provides partial automated evidence for ISM-1228.",
-        passes_when: "Alerts were read in full, operator minimum severity and per-severity triage SLA thresholds for every in-scope tier are set, every alert carries a valid status, severity, and created_timestamp, and zero non-closed in-scope alerts exceed their configured SLA.",
+        passes_when: "Alerts were read in full, operator minimum severity and per-severity triage SLA thresholds for every in-scope tier are set, every alert carries a valid status and severity, every in-scope open alert carries a valid created_timestamp, and zero non-closed in-scope alerts exceed their configured SLA.",
         fails_when: "Alerts were read in full, operator thresholds are set, and at least one non-closed (new, in_progress, or reopened) alert at or above minimum severity exceeds its configured triage SLA.",
-        insufficient_when: "Alerts: READ is missing, token authentication failed, HTTP 429 exceeded retries, pagination or entity hydration truncated before meta.pagination.total, an alert has an unrecognized status/severity or missing/future created_timestamp, or minimum severity or any required per-severity SLA setting is unset.",
+        insufficient_when: "Alerts: READ is missing, token authentication failed, HTTP 429 exceeded retries, pagination or entity hydration truncated before meta.pagination.total, an alert has an unrecognized status/severity or an in-scope open alert has a missing/future created_timestamp, or minimum severity or any required per-severity SLA setting is unset.",
     }],
 };
 
@@ -447,6 +447,8 @@ pub struct OverdueAlert {
     pub updated_timestamp: Option<DateTime<Utc>>,
     pub age_hours: u64,
     pub age_seconds: u64,
+    #[serde(default)]
+    pub age_subsec_nanos: u32,
     pub sla_hours: u32,
     pub read_at: DateTime<Utc>,
 }
@@ -475,8 +477,10 @@ pub struct Assessment {
 pub struct SeverityAlertSummary {
     pub severity: Severity,
     pub open_count: u32,
-    pub oldest_open_created_at: DateTime<Utc>,
-    pub newest_open_created_at: DateTime<Utc>,
+    #[serde(default)]
+    pub corrupt_timestamp_count: u32,
+    pub oldest_open_created_at: Option<DateTime<Utc>>,
+    pub newest_open_created_at: Option<DateTime<Utc>>,
 }
 
 /// Compact `O(1)` judged summary attached to [`CheckResult`] so portable exports always fit within
@@ -493,7 +497,8 @@ pub struct JudgedInputs {
 }
 
 /// Exact overflow-safe check whether `(observed_at - created_at) > sla_hours`.
-/// Returns `None` if `sla_hours == 0`, `created_at > observed_at`, or arithmetic overflows.
+/// Returns `None` if `sla_hours == 0`, `created_at > observed_at + MAX_CLOCK_SKEW`, or arithmetic
+/// overflows. Returns `Some(false)` for timestamps within `(observed_at, observed_at + MAX_CLOCK_SKEW]`.
 fn age_exceeds_sla(
     created_at: DateTime<Utc>,
     observed_at: DateTime<Utc>,
@@ -502,9 +507,12 @@ fn age_exceeds_sla(
     if sla_hours == 0 {
         return None;
     }
-    let delta = observed_at.signed_duration_since(created_at);
-    if delta < ChronoDuration::zero() {
+    if created_at.signed_duration_since(observed_at) > MAX_CLOCK_SKEW {
         return None;
+    }
+    let delta = observed_at.signed_duration_since(created_at);
+    if delta <= ChronoDuration::zero() {
+        return Some(false);
     }
     let secs = u128::try_from(delta.num_seconds()).ok()?;
     let subsec_nanos = delta.subsec_nanos();
@@ -512,24 +520,31 @@ fn age_exceeds_sla(
     Some(secs > limit_secs || (secs == limit_secs && subsec_nanos > 0))
 }
 
-fn elapsed_seconds_and_hours(
-    created_at: DateTime<Utc>,
-    observed_at: DateTime<Utc>,
-) -> Option<(u64, u64)> {
+fn elapsed_age(created_at: DateTime<Utc>, observed_at: DateTime<Utc>) -> Option<(u64, u64, u32)> {
     let delta = observed_at.signed_duration_since(created_at);
     if delta < ChronoDuration::zero() {
         return None;
     }
     let secs = u64::try_from(delta.num_seconds()).ok()?;
-    Some((secs, secs / 3_600))
+    let subsec_nanos = u32::try_from(delta.subsec_nanos()).ok()?;
+    Some((secs, secs / 3_600, subsec_nanos))
 }
 
-fn format_age_hours(age_seconds: u64) -> String {
+fn format_age(age_seconds: u64, age_subsec_nanos: u32, sla_hours: u32) -> (String, String) {
     let hours = age_seconds / 3_600;
     let minutes = (age_seconds % 3_600) / 60;
     let seconds = age_seconds % 60;
     let hour_unit = if hours == 1 { "hour" } else { "hours" };
-    if minutes == 0 && seconds == 0 {
+    let sla_secs = u128::from(sla_hours) * 3_600;
+    let subsec_past_sla = u128::from(age_seconds) == sla_secs && age_subsec_nanos > 0;
+    let age_text = if subsec_past_sla {
+        let millis = age_subsec_nanos / 1_000_000;
+        if millis > 0 {
+            format!("{hours} {hour_unit} 0 minutes 0.{millis:03} seconds")
+        } else {
+            format!(">{hours} {hour_unit}")
+        }
+    } else if minutes == 0 && seconds == 0 {
         format!("{hours} {hour_unit}")
     } else if seconds == 0 {
         let min_unit = if minutes == 1 { "minute" } else { "minutes" };
@@ -538,11 +553,21 @@ fn format_age_hours(age_seconds: u64) -> String {
         let min_unit = if minutes == 1 { "minute" } else { "minutes" };
         let sec_unit = if seconds == 1 { "second" } else { "seconds" };
         format!("{hours} {hour_unit} {minutes} {min_unit} {seconds} {sec_unit}")
-    }
+    };
+    let hours_summary = if subsec_past_sla
+        || (u128::from(hours) == u128::from(sla_hours)
+            && (minutes > 0 || seconds > 0 || age_subsec_nanos > 0))
+    {
+        format!(">{hours}h")
+    } else {
+        format!("{hours}h")
+    };
+    (age_text, hours_summary)
 }
 
 impl JudgedInputs {
-    /// Checks structural consistency and overflow safety using checked arithmetic.
+    /// Checks structural consistency, clock-skew bounds, and overflow safety using checked
+    /// arithmetic.
     pub fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
         if !self.judged {
             return self.total_alerts == 0
@@ -555,11 +580,19 @@ impl JudgedInputs {
             return false;
         }
         let entries_valid = self.open_by_severity.iter().all(|entry| {
-            entry.open_count > 0
-                && entry.oldest_open_created_at <= entry.newest_open_created_at
-                && (entry.open_count > 1
-                    || entry.oldest_open_created_at == entry.newest_open_created_at)
-                && entry.newest_open_created_at <= finished_at
+            if entry.open_count == 0 && entry.corrupt_timestamp_count == 0 {
+                return false;
+            }
+            match (entry.oldest_open_created_at, entry.newest_open_created_at) {
+                (Some(oldest), Some(newest)) => {
+                    entry.open_count > 0
+                        && oldest <= newest
+                        && (entry.open_count > 1 || oldest == newest)
+                        && newest.signed_duration_since(finished_at) <= MAX_CLOCK_SKEW
+                }
+                (None, None) => entry.open_count == 0,
+                _ => false,
+            }
         });
         let strictly_sorted = self
             .open_by_severity
@@ -568,14 +601,23 @@ impl JudgedInputs {
         if !entries_valid || !strictly_sorted {
             return false;
         }
-        let mut sum = Some(0u32);
-        sum = sum.and_then(|acc| acc.checked_add(self.closed_alerts));
-        sum = sum.and_then(|acc| acc.checked_add(self.unclassified_alerts));
-        sum = sum.and_then(|acc| acc.checked_add(self.corrupt_timestamp_alerts));
+        let mut corrupt_sum = Some(0u32);
+        let mut open_sum = Some(0u32);
         for entry in &self.open_by_severity {
-            sum = sum.and_then(|acc| acc.checked_add(entry.open_count));
+            corrupt_sum =
+                corrupt_sum.and_then(|acc| acc.checked_add(entry.corrupt_timestamp_count));
+            open_sum = open_sum.and_then(|acc| acc.checked_add(entry.open_count));
         }
-        sum == Some(self.total_alerts)
+        if corrupt_sum != Some(self.corrupt_timestamp_alerts) {
+            return false;
+        }
+        let total_sum = open_sum.and_then(|open| {
+            self.closed_alerts
+                .checked_add(self.unclassified_alerts)
+                .and_then(|acc| acc.checked_add(self.corrupt_timestamp_alerts))
+                .and_then(|acc| acc.checked_add(open))
+        });
+        total_sum == Some(self.total_alerts)
     }
 
     /// Recomputes the contract outcome from compact judged inputs and normalized parameters.
@@ -584,6 +626,9 @@ impl JudgedInputs {
         parameters: &Parameters,
         observed_at: DateTime<Utc>,
     ) -> Option<ContractOutcome> {
+        if !self.consistent(observed_at) {
+            return None;
+        }
         if !self.judged {
             return Some(ContractOutcome::InsufficientEvidence);
         }
@@ -592,17 +637,23 @@ impl JudgedInputs {
         }
         let min_severity = parameters.min_severity()?;
         let mut any_overdue = false;
+        let mut in_scope_corrupt = false;
         for summary in &self.open_by_severity {
             if summary.severity >= min_severity {
-                let sla_hours = parameters.sla_hours(summary.severity)?;
-                if age_exceeds_sla(summary.oldest_open_created_at, observed_at, sla_hours)? {
-                    any_overdue = true;
+                if let Some(oldest) = summary.oldest_open_created_at {
+                    let sla_hours = parameters.sla_hours(summary.severity)?;
+                    if age_exceeds_sla(oldest, observed_at, sla_hours)? {
+                        any_overdue = true;
+                    }
+                }
+                if summary.corrupt_timestamp_count > 0 {
+                    in_scope_corrupt = true;
                 }
             }
         }
         if any_overdue {
             Some(ContractOutcome::Failed)
-        } else if self.unclassified_alerts > 0 || self.corrupt_timestamp_alerts > 0 {
+        } else if self.unclassified_alerts > 0 || in_scope_corrupt {
             Some(ContractOutcome::InsufficientEvidence)
         } else {
             Some(ContractOutcome::Passed)
@@ -717,10 +768,21 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                 };
                 let Some(created_at) = alert
                     .created_timestamp
-                    .filter(|ts| *ts <= inputs.observed_at)
+                    .filter(|ts| ts.signed_duration_since(inputs.observed_at) <= MAX_CLOCK_SKEW)
                 else {
                     match corrupt_timestamp_alerts.checked_add(1) {
                         Some(next) => corrupt_timestamp_alerts = next,
+                        None => overflow = true,
+                    }
+                    let summary = open_map.entry(severity).or_insert(SeverityAlertSummary {
+                        severity,
+                        open_count: 0,
+                        corrupt_timestamp_count: 0,
+                        oldest_open_created_at: None,
+                        newest_open_created_at: None,
+                    });
+                    match summary.corrupt_timestamp_count.checked_add(1) {
+                        Some(next) => summary.corrupt_timestamp_count = next,
                         None => overflow = true,
                     }
                     continue;
@@ -737,18 +799,23 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                             Some(next) => summary.open_count = next,
                             None => overflow = true,
                         }
-                        if created_at < summary.oldest_open_created_at {
-                            summary.oldest_open_created_at = created_at;
-                        }
-                        if created_at > summary.newest_open_created_at {
-                            summary.newest_open_created_at = created_at;
-                        }
+                        summary.oldest_open_created_at = Some(
+                            summary
+                                .oldest_open_created_at
+                                .map_or(created_at, |oldest| oldest.min(created_at)),
+                        );
+                        summary.newest_open_created_at = Some(
+                            summary
+                                .newest_open_created_at
+                                .map_or(created_at, |newest| newest.max(created_at)),
+                        );
                     })
                     .or_insert(SeverityAlertSummary {
                         severity,
                         open_count: 1,
-                        oldest_open_created_at: created_at,
-                        newest_open_created_at: created_at,
+                        corrupt_timestamp_count: 0,
+                        oldest_open_created_at: Some(created_at),
+                        newest_open_created_at: Some(created_at),
                     });
 
                 if min_severity.is_some_and(|min| severity >= min) {
@@ -759,8 +826,8 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                     if settings_ready
                         && let Some(sla_hours) = parameters.sla_hours(severity)
                         && age_exceeds_sla(created_at, inputs.observed_at, sla_hours) == Some(true)
-                        && let Some((age_seconds, age_hours)) =
-                            elapsed_seconds_and_hours(created_at, inputs.observed_at)
+                        && let Some((age_seconds, age_hours, age_subsec_nanos)) =
+                            elapsed_age(created_at, inputs.observed_at)
                     {
                         overdue_alerts.push(OverdueAlert {
                             composite_id: composite_id.to_owned(),
@@ -776,6 +843,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                             updated_timestamp: alert.updated_timestamp,
                             age_hours,
                             age_seconds,
+                            age_subsec_nanos,
                             sla_hours,
                             read_at: inputs.observed_at,
                         });
@@ -880,6 +948,8 @@ fn overdue_alert_observation(alert: &OverdueAlert) -> Observation {
     let updated_text = alert
         .updated_timestamp
         .map_or_else(|| "none".to_owned(), |ts| ts.to_rfc3339());
+    let (age_text, hours_summary) =
+        format_age(alert.age_seconds, alert.age_subsec_nanos, alert.sla_hours);
     Observation {
         key: format!("alert-{}", alert.composite_id),
         label: format!(
@@ -888,7 +958,7 @@ fn overdue_alert_observation(alert: &OverdueAlert) -> Observation {
             alert.composite_id
         ),
         detail: format!(
-            "Composite ID {}; severity {severity_text}; status {}; product {}; tactic {}; technique {}; host ID {}; hostname {}; created {}; updated {updated_text}; age {} ({}h, SLA {}h); read at {}.",
+            "Composite ID {}; severity {severity_text}; status {}; product {}; tactic {}; technique {}; host ID {}; hostname {}; created {}; updated {updated_text}; age {age_text} ({hours_summary}, SLA {}h); read at {}.",
             alert.composite_id,
             alert.status.as_str(),
             alert.product.as_deref().unwrap_or("unknown"),
@@ -897,8 +967,6 @@ fn overdue_alert_observation(alert: &OverdueAlert) -> Observation {
             alert.device_id.as_deref().unwrap_or("unknown"),
             alert.hostname.as_deref().unwrap_or("unknown"),
             alert.created_timestamp.to_rfc3339(),
-            format_age_hours(alert.age_seconds),
-            alert.age_hours,
             alert.sla_hours,
             alert.read_at.to_rfc3339(),
         ),
@@ -1095,13 +1163,17 @@ mod tests {
     use chrono::TimeZone;
     use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, portable::digest};
     use serde_json::{Value, json};
+    use url::Url;
 
     use super::*;
     use crate::{
         connector_contract::health::HealthState,
         crowdstrike_falcon::{
             Config,
-            client::{ALERTS_ENTITY_BATCH_SIZE, ALERTS_QUERY_PAGE_LIMIT},
+            client::{
+                ALERTS_ENTITY_BATCH_SIZE, ALERTS_QUERY_FILTER, ALERTS_QUERY_MAX_WINDOW,
+                ALERTS_QUERY_PAGE_LIMIT,
+            },
             observe_all,
             rules::RuleSettings,
             test_support::{
@@ -1751,8 +1823,9 @@ mod tests {
             open_by_severity: vec![SeverityAlertSummary {
                 severity: Severity::High,
                 open_count: 1,
-                oldest_open_created_at: now - ChronoDuration::hours(30),
-                newest_open_created_at: now - ChronoDuration::hours(30),
+                corrupt_timestamp_count: 0,
+                oldest_open_created_at: Some(now - ChronoDuration::hours(30)),
+                newest_open_created_at: Some(now - ChronoDuration::hours(30)),
             }],
         })
         .unwrap();
@@ -1775,8 +1848,9 @@ mod tests {
             open_by_severity: vec![SeverityAlertSummary {
                 severity: Severity::High,
                 open_count: u32::MAX,
-                oldest_open_created_at: now - ChronoDuration::hours(30),
-                newest_open_created_at: now - ChronoDuration::hours(1),
+                corrupt_timestamp_count: 0,
+                oldest_open_created_at: Some(now - ChronoDuration::hours(30)),
+                newest_open_created_at: Some(now - ChronoDuration::hours(1)),
             }],
         })
         .unwrap();
@@ -1808,6 +1882,25 @@ mod tests {
             None
         );
 
+        // Mismatched corrupt_timestamp_alerts vs per-severity corrupt_timestamp_count rejected.
+        let mismatch_corrupt = serde_json::to_value(JudgedInputs {
+            judged: true,
+            total_alerts: 1,
+            closed_alerts: 0,
+            unclassified_alerts: 0,
+            corrupt_timestamp_alerts: 1,
+            open_by_severity: Vec::new(),
+        })
+        .unwrap();
+        assert_eq!(
+            (JUDGE.judge)(&Judged {
+                settings: settings.clone(),
+                judged: &mismatch_corrupt,
+                finished_at: now,
+            }),
+            None
+        );
+
         // Unsorted open_by_severity rejected.
         let unsorted_judged = serde_json::to_value(JudgedInputs {
             judged: true,
@@ -1819,14 +1912,16 @@ mod tests {
                 SeverityAlertSummary {
                     severity: Severity::Critical,
                     open_count: 1,
-                    oldest_open_created_at: now - ChronoDuration::hours(1),
-                    newest_open_created_at: now - ChronoDuration::hours(1),
+                    corrupt_timestamp_count: 0,
+                    oldest_open_created_at: Some(now - ChronoDuration::hours(1)),
+                    newest_open_created_at: Some(now - ChronoDuration::hours(1)),
                 },
                 SeverityAlertSummary {
                     severity: Severity::High,
                     open_count: 1,
-                    oldest_open_created_at: now - ChronoDuration::hours(1),
-                    newest_open_created_at: now - ChronoDuration::hours(1),
+                    corrupt_timestamp_count: 0,
+                    oldest_open_created_at: Some(now - ChronoDuration::hours(1)),
+                    newest_open_created_at: Some(now - ChronoDuration::hours(1)),
                 },
             ],
         })
@@ -1840,7 +1935,7 @@ mod tests {
             None
         );
 
-        // Future newest_open_created_at rejected.
+        // Future newest_open_created_at beyond MAX_CLOCK_SKEW rejected.
         let future_judged = serde_json::to_value(JudgedInputs {
             judged: true,
             total_alerts: 1,
@@ -1850,8 +1945,9 @@ mod tests {
             open_by_severity: vec![SeverityAlertSummary {
                 severity: Severity::High,
                 open_count: 1,
-                oldest_open_created_at: now + ChronoDuration::seconds(1),
-                newest_open_created_at: now + ChronoDuration::seconds(1),
+                corrupt_timestamp_count: 0,
+                oldest_open_created_at: Some(now + MAX_CLOCK_SKEW + ChronoDuration::seconds(1)),
+                newest_open_created_at: Some(now + MAX_CLOCK_SKEW + ChronoDuration::seconds(1)),
             }],
         })
         .unwrap();
@@ -2409,5 +2505,405 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[tokio::test]
+    async fn alerts_query_clamps_limit_to_10000_window_and_fails_closed_above_ceiling() {
+        let now = Utc::now();
+        let settings = alerts_settings(Some("high"), Some(4), Some(24), None, None, None);
+
+        // (a) Page 1 returns 2,000 IDs out of total = 4,000 -> Page 2 MUST clamp limit to
+        //     8,000 (`offset + limit == 10_000`) and succeed.
+        let page2_clamped_path = alerts_query_path(Some(2_000));
+        let parsed_page2 =
+            Url::parse(&format!("https://api.crowdstrike.com{page2_clamped_path}")).unwrap();
+        let page2_limit = parsed_page2
+            .query_pairs()
+            .find(|(k, _)| k == "limit")
+            .map(|(_, v)| v.into_owned());
+        let page2_offset = parsed_page2
+            .query_pairs()
+            .find(|(k, _)| k == "offset")
+            .map(|(_, v)| v.into_owned());
+        assert_eq!(page2_limit.as_deref(), Some("8000"));
+        assert_eq!(page2_offset.as_deref(), Some("2000"));
+
+        let total = 4_000usize;
+        let all_ids: Vec<String> = (0..total).map(|i| format!("cid:win-{i:04}")).collect();
+        let page1_ids: Vec<Value> = all_ids[..2_000].iter().map(|id| json!(id)).collect();
+        let page2_ids: Vec<Value> = all_ids[2_000..].iter().map(|id| json!(id)).collect();
+        let created = now - ChronoDuration::hours(1);
+        let updated = now - ChronoDuration::minutes(10);
+        let entity_batches: Vec<Page> = all_ids
+            .chunks(ALERTS_ENTITY_BATCH_SIZE)
+            .map(|chunk| {
+                let resources: Vec<Value> = chunk
+                    .iter()
+                    .map(|id| alert_entity_json(id, 70, "High", "new", created, updated))
+                    .collect();
+                Page::ok(json!({ "resources": resources, "errors": [] }))
+            })
+            .collect();
+
+        let fake_clamped = FakeFalcon::start().await;
+        fake_clamped.serve_all_covered(now);
+        fake_clamped.set(
+            &alerts_query_path(None),
+            vec![Page::ok(offset_page(
+                page1_ids,
+                Some(2_000),
+                Some(2_000),
+                Some(total),
+                Vec::new(),
+            ))],
+        );
+        fake_clamped.set(
+            &page2_clamped_path,
+            vec![Page::ok(offset_page(
+                page2_ids,
+                Some(total),
+                Some(8_000),
+                Some(total),
+                Vec::new(),
+            ))],
+        );
+        fake_clamped.set_post(ALERTS_ENTITIES_PATH, entity_batches);
+
+        let collected = run_alerts_http(&fake_clamped, settings.clone()).await;
+        assert_eq!(collected.receipt.inputs.alerts_error, None);
+        assert_eq!(collected.receipt.inputs.alerts.len(), total);
+        assert_eq!(fake_clamped.hits(&page2_clamped_path), 1);
+        assert_eq!(
+            collected
+                .receipt
+                .alerts_triaged
+                .as_ref()
+                .unwrap()
+                .assessment
+                .outcome,
+            Outcome::Passed
+        );
+
+        // (b) `offset >= 10_000` while `seen < total` immediately returns PaginationGap without
+        //     issuing another HTTP request.
+        let mut unclamped_url = Url::parse("https://api.crowdstrike.com").unwrap();
+        unclamped_url.set_path("/alerts/queries/alerts/v2");
+        unclamped_url
+            .query_pairs_mut()
+            .append_pair("filter", ALERTS_QUERY_FILTER)
+            .append_pair("limit", &ALERTS_QUERY_PAGE_LIMIT.to_string())
+            .append_pair("offset", &ALERTS_QUERY_MAX_WINDOW.to_string());
+        let unclamped_10000_path = format!(
+            "{}?{}",
+            unclamped_url.path(),
+            unclamped_url.query().unwrap()
+        );
+        let clamped_10000_path = alerts_query_path(Some(ALERTS_QUERY_MAX_WINDOW));
+
+        let fake_ceiling = FakeFalcon::start().await;
+        fake_ceiling.serve_all_covered(now);
+        fake_ceiling.set(
+            &alerts_query_path(None),
+            vec![Page::ok(offset_page(
+                vec![json!("cid:page-1-only")],
+                Some(ALERTS_QUERY_MAX_WINDOW),
+                Some(ALERTS_QUERY_PAGE_LIMIT),
+                Some(ALERTS_QUERY_MAX_WINDOW + 1),
+                Vec::new(),
+            ))],
+        );
+        let col_ceiling = run_alerts_http(&fake_ceiling, settings).await;
+        assert_eq!(
+            col_ceiling.receipt.inputs.alerts_error,
+            Some(SourceError::PaginationGap)
+        );
+        assert_eq!(fake_ceiling.hits(&alerts_query_path(None)), 1);
+        assert_eq!(fake_ceiling.hits(&clamped_10000_path), 0);
+        assert_eq!(fake_ceiling.hits(&unclamped_10000_path), 0);
+        assert_eq!(fake_ceiling.post_hits(ALERTS_ENTITIES_PATH), 0);
+        let ass_ceiling = &col_ceiling
+            .receipt
+            .alerts_triaged
+            .as_ref()
+            .unwrap()
+            .assessment;
+        assert_eq!(ass_ceiling.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(
+            ass_ceiling.coverage_reasons,
+            vec![CoverageReason::PaginationGap]
+        );
+    }
+
+    #[tokio::test]
+    async fn alerts_falls_back_to_top_level_agent_id_when_device_omitted() {
+        let now = Utc::now();
+        let settings = alerts_settings(Some("high"), Some(4), Some(24), None, None, None);
+
+        let fake = FakeFalcon::start().await;
+        fake.serve_all_covered(now);
+        fake.set(
+            &alerts_query_path(None),
+            vec![Page::ok(offset_page(
+                vec![
+                    json!("cid:idp-no-device"),
+                    json!("cid:idp-blank-device"),
+                    json!("cid:epp-prefers-device"),
+                ],
+                Some(3),
+                Some(ALERTS_QUERY_PAGE_LIMIT),
+                Some(3),
+                Vec::new(),
+            ))],
+        );
+        let overdue_created = (now - ChronoDuration::hours(36)).to_rfc3339();
+        let fresh_created = (now - ChronoDuration::hours(1)).to_rfc3339();
+        let updated = (now - ChronoDuration::minutes(10)).to_rfc3339();
+        fake.set_post(
+            ALERTS_ENTITIES_PATH,
+            vec![Page::ok(json!({
+                "resources": [
+                    {
+                        "composite_id": "cid:idp-no-device",
+                        "severity": 70,
+                        "severity_name": "High",
+                        "status": "new",
+                        "product": "idp",
+                        "tactic": "Credential Access",
+                        "technique": "Kerberoasting",
+                        "agent_id": "aid-idp-42",
+                        "created_timestamp": overdue_created,
+                        "updated_timestamp": updated
+                    },
+                    {
+                        "composite_id": "cid:idp-blank-device",
+                        "severity": 70,
+                        "severity_name": "High",
+                        "status": "in_progress",
+                        "product": "mobile",
+                        "agent_id": "aid-mobile-77",
+                        "device": {
+                            "device_id": "   ",
+                            "hostname": "iphone-77"
+                        },
+                        "created_timestamp": fresh_created,
+                        "updated_timestamp": updated
+                    },
+                    {
+                        "composite_id": "cid:epp-prefers-device",
+                        "severity": 70,
+                        "severity_name": "High",
+                        "status": "new",
+                        "product": "epp",
+                        "agent_id": "aid-top-ignored",
+                        "device": {
+                            "device_id": "aid-device-primary",
+                            "hostname": "laptop-1"
+                        },
+                        "created_timestamp": fresh_created,
+                        "updated_timestamp": updated
+                    }
+                ],
+                "errors": []
+            }))],
+        );
+
+        let collected = run_alerts_http(&fake, settings.clone()).await;
+        assert_eq!(collected.receipt.inputs.alerts_error, None);
+        let by_id: BTreeMap<&str, &Alert> = collected
+            .receipt
+            .inputs
+            .alerts
+            .iter()
+            .map(|a| (a.composite_id.as_str(), a))
+            .collect();
+        assert_eq!(
+            by_id["cid:idp-no-device"].device_id.as_deref(),
+            Some("aid-idp-42")
+        );
+        assert_eq!(
+            by_id["cid:idp-blank-device"].device_id.as_deref(),
+            Some("aid-mobile-77")
+        );
+        assert_eq!(
+            by_id["cid:epp-prefers-device"].device_id.as_deref(),
+            Some("aid-device-primary")
+        );
+
+        let stored = collected.receipt.alerts_triaged.as_ref().unwrap();
+        assert_eq!(stored.assessment.outcome, Outcome::Failed);
+        let (check, _, _) =
+            verify_portable_alerts(&collected.receipt.inputs, &settings, collected.started_at);
+        let obs = check
+            .observations()
+            .iter()
+            .find(|obs| obs.key == "alert-cid:idp-no-device")
+            .expect("overdue non-EPP alert observation missing");
+        assert!(
+            obs.detail.contains("host ID aid-idp-42"),
+            "observation should report top-level agent_id: {}",
+            obs.detail
+        );
+        assert!(!obs.detail.contains("host ID unknown"));
+    }
+
+    #[test]
+    fn out_of_scope_severity_corrupt_timestamp_and_subsecond_overdue_age_handling() {
+        let now = Utc.with_ymd_and_hms(2026, 12, 9, 12, 0, 0).unwrap();
+        let high_settings = alerts_settings(Some("high"), Some(4), Some(24), None, None, None);
+        let info_settings = alerts_settings(
+            Some("informational"),
+            Some(4),
+            Some(24),
+            Some(48),
+            Some(72),
+            Some(168),
+        );
+
+        // (a) +1s clock-skewed High alert + corrupt-timestamp Informational and Low alerts
+        //     pass when minimum_severity = "high", and replay to InsufficientEvidence when
+        //     minimum_severity is lowered to "informational".
+        let mut inputs = Inputs::empty(now);
+        inputs.alerts = vec![
+            sample_alert(
+                "cid:high-plus-1s-skew",
+                Some(70),
+                Some("High"),
+                Some("new"),
+                Some(now + ChronoDuration::seconds(1)),
+                None,
+            ),
+            sample_alert(
+                "cid:info-missing-ts",
+                Some(10),
+                Some("Informational"),
+                Some("new"),
+                None,
+                None,
+            ),
+            sample_alert(
+                "cid:low-far-future-ts",
+                Some(30),
+                Some("Low"),
+                Some("in_progress"),
+                Some(now + ChronoDuration::hours(5)),
+                None,
+            ),
+        ];
+
+        let high_assessment = assess(&inputs, &high_settings);
+        assert_eq!(high_assessment.outcome, Outcome::Passed);
+        assert_eq!(high_assessment.total_alerts, 3);
+        assert_eq!(high_assessment.open_alerts, 1);
+        assert_eq!(high_assessment.in_scope_open_alerts, 1);
+        assert_eq!(high_assessment.corrupt_timestamp_alerts, 2);
+
+        let receipt = RuleReceipt::new(&inputs, &high_settings);
+        assert_eq!(receipt.replay_recorded(&inputs), Some(Outcome::Passed));
+        assert_eq!(
+            receipt.replay(&inputs, &info_settings).outcome,
+            Outcome::InsufficientEvidence
+        );
+
+        let (_check_high, bundle_high, verified_high) =
+            verify_portable_alerts(&inputs, &high_settings, now - ChronoDuration::seconds(5));
+        assert_eq!(verified_high.outcome, ContractOutcome::Passed);
+
+        // Portable JudgedInputs exported under "high" replays to InsufficientEvidence when
+        // evaluated under "informational".
+        let exported_judged = bundle_high.record["judged"].clone();
+        assert_eq!(
+            (JUDGE.judge)(&Judged {
+                settings: info_settings.clone(),
+                judged: &exported_judged,
+                finished_at: now,
+            }),
+            Some(ContractOutcome::InsufficientEvidence)
+        );
+        verify_portable_alerts(&inputs, &info_settings, now - ChronoDuration::seconds(5));
+
+        // Exact +2 min skew boundary passes; +2m1s on in-scope High fails closed.
+        let mut exact_skew = Inputs::empty(now);
+        exact_skew.alerts = vec![sample_alert(
+            "cid:high-skew-boundary",
+            Some(70),
+            Some("High"),
+            Some("new"),
+            Some(now + MAX_CLOCK_SKEW),
+            None,
+        )];
+        assert_eq!(assess(&exact_skew, &high_settings).outcome, Outcome::Passed);
+        verify_portable_alerts(&exact_skew, &high_settings, now - ChronoDuration::seconds(5));
+
+        exact_skew.alerts[0].created_timestamp =
+            Some(now + MAX_CLOCK_SKEW + ChronoDuration::seconds(1));
+        assert_eq!(
+            assess(&exact_skew, &high_settings).outcome,
+            Outcome::InsufficientEvidence
+        );
+
+        // (b) Overdue alert at 24h + 500ms (24h SLA) fails and NEVER prints
+        //     "24 hours (24h, SLA 24h)".
+        let mut subsec_500ms = Inputs::empty(now);
+        subsec_500ms.alerts = vec![sample_alert(
+            "cid:high-subsec-500ms",
+            Some(70),
+            Some("High"),
+            Some("new"),
+            Some(now - ChronoDuration::hours(24) - ChronoDuration::milliseconds(500)),
+            None,
+        )];
+        let a_500ms = assess(&subsec_500ms, &high_settings);
+        assert_eq!(a_500ms.outcome, Outcome::Failed);
+        assert_eq!(a_500ms.overdue_count, 1);
+        assert_eq!(a_500ms.overdue_alerts[0].age_hours, 24);
+        assert_eq!(a_500ms.overdue_alerts[0].age_seconds, 24 * 3_600);
+        assert_eq!(a_500ms.overdue_alerts[0].age_subsec_nanos, 500_000_000);
+
+        let (check_500ms, _, _) =
+            verify_portable_alerts(&subsec_500ms, &high_settings, now - ChronoDuration::seconds(5));
+        let obs_500ms = check_500ms
+            .observations()
+            .iter()
+            .find(|obs| obs.key == "alert-cid:high-subsec-500ms")
+            .expect("500ms overdue observation missing");
+        assert!(
+            !obs_500ms.detail.contains("24 hours (24h, SLA 24h)"),
+            "subsecond overdue alert truncated display: {}",
+            obs_500ms.detail
+        );
+        assert!(
+            obs_500ms
+                .detail
+                .contains("age 24 hours 0 minutes 0.500 seconds (>24h, SLA 24h)"),
+            "unexpected subsecond overdue display: {}",
+            obs_500ms.detail
+        );
+
+        // Sub-millisecond overdue alert (24h + 1ns) also renders unambiguously.
+        let mut subsec_1ns = Inputs::empty(now);
+        subsec_1ns.alerts = vec![sample_alert(
+            "cid:high-subsec-1ns",
+            Some(70),
+            Some("High"),
+            Some("new"),
+            Some(now - ChronoDuration::hours(24) - ChronoDuration::nanoseconds(1)),
+            None,
+        )];
+        let a_1ns = assess(&subsec_1ns, &high_settings);
+        assert_eq!(a_1ns.outcome, Outcome::Failed);
+        assert_eq!(a_1ns.overdue_alerts[0].age_subsec_nanos, 1);
+        let (check_1ns, _, _) =
+            verify_portable_alerts(&subsec_1ns, &high_settings, now - ChronoDuration::seconds(5));
+        let obs_1ns = check_1ns
+            .observations()
+            .iter()
+            .find(|obs| obs.key == "alert-cid:high-subsec-1ns")
+            .expect("1ns overdue observation missing");
+        assert!(!obs_1ns.detail.contains("24 hours (24h, SLA 24h)"));
+        assert!(
+            obs_1ns.detail.contains("age >24 hours (>24h, SLA 24h)"),
+            "unexpected sub-millisecond overdue display: {}",
+            obs_1ns.detail
+        );
     }
 }

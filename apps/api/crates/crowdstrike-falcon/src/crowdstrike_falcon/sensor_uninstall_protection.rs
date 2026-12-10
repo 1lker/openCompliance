@@ -49,14 +49,14 @@ pub const RULE: RuleIdentity = RuleIdentity {
 
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
-    resource_scope: "CrowdStrike Falcon sensor update policies (GET /policy/combined/sensor-update/v2) joined with active Falcon hosts (GET /devices/combined/devices/v1). Partial coverage: protects Falcon endpoint telemetry sensor persistence against local removal/tampering only; does not inspect OS local event log ACLs or centralised SIEM archive immutability.",
+    resource_scope: "CrowdStrike Falcon sensor update policies (GET /policy/combined/sensor-update/v2) joined with active computer Falcon hosts (GET /devices/combined/devices/v1; non-computer Mobile and Pod sensors excluded). Partial coverage: protects Falcon endpoint telemetry sensor persistence against local removal/tampering only; does not inspect OS local event log ACLs or centralised SIEM archive immutability.",
     how_to_fix: "Enable sensor uninstall and maintenance protection (uninstall_protection = ENABLED) on every assigned CrowdStrike Falcon sensor update policy, ensure every active host has an enabled policy applied, grant Sensor update policies: READ and Hosts: READ, and run again.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
-        checks: "Lists CrowdStrike Falcon sensor update policies (GET /policy/combined/sensor-update/v2) and active Falcon hosts (GET /devices/combined/devices/v1), joining each host via device_policies.sensor_update.policy_id to verify every active host runs an applied, enabled sensor update policy with settings.uninstall_protection = ENABLED. Partial coverage: protects Falcon endpoint telemetry sensor persistence against local removal/tampering only; does not inspect OS local event log ACLs or centralised SIEM archive immutability.",
-        passes_when: "Both listings completed in full, at least one active host exists, and every active host has an applied, enabled sensor update policy with uninstall_protection = ENABLED.",
-        fails_when: "Both listings completed in full and any active host lacks an applied, enabled sensor update policy with uninstall_protection = ENABLED (including DISABLED, MAINTENANCE_MODE, NOT_SUPPORTED, UNKNOWN, disabled policy, unapplied policy, or missing policy assignment).",
-        insufficient_when: "Sensor update policies: READ or Hosts: READ is missing (HTTP 403), client credentials or bearer token failed authentication (HTTP 401), HTTP 429 exceeded the retry budget, pagination truncated before meta.pagination.total, or zero active Falcon hosts were returned.",
+        checks: "Lists CrowdStrike Falcon sensor update policies (GET /policy/combined/sensor-update/v2) and active computer Falcon hosts (GET /devices/combined/devices/v1, excluding Mobile and Pod sensors), joining each host via device_policies.sensor_update.policy_id to verify every active host runs an applied, non-exempt, enabled sensor update policy with settings.uninstall_protection = ENABLED. Partial coverage: protects Falcon endpoint telemetry sensor persistence against local removal/tampering only; does not inspect OS local event log ACLs or centralised SIEM archive immutability.",
+        passes_when: "Both listings completed in full, at least one in-scope active host exists, and every in-scope active host has an applied, non-exempt, enabled sensor update policy with uninstall_protection = ENABLED.",
+        fails_when: "Both listings completed in full and any in-scope active host definitely lacks an applied, enabled sensor update policy with uninstall_protection = ENABLED (including DISABLED, MAINTENANCE_MODE, NOT_SUPPORTED, disabled policy, unapplied policy, missing policy assignment, or policy not found).",
+        insufficient_when: "Sensor update policies: READ or Hosts: READ is missing (HTTP 403), client credentials or bearer token failed authentication (HTTP 401), HTTP 429 exceeded the retry budget, pagination truncated before meta.pagination.total, zero in-scope active Falcon hosts were returned, or any host has an unknown or undecided policy/protection/applied/exempt state (such as UNKNOWN, IGNORE, missing enabled/uninstall_protection/applied, or exempt = true) with no definite failures.",
     }],
 };
 
@@ -83,18 +83,53 @@ pub struct PolicyEvidence {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HostStanding {
-    /// Host runs an applied, enabled sensor update policy with `uninstall_protection = ENABLED`.
+    /// Host runs an applied, non-exempt, enabled sensor update policy with
+    /// `uninstall_protection = ENABLED`.
     Protected,
     /// Host has no `device_policies.sensor_update` or a blank/missing `policy_id`.
     PolicyMissing,
     /// Host's `device_policies.sensor_update.policy_id` was not present in the policy listing.
     PolicyNotFound,
-    /// Assigned sensor update policy is disabled (`enabled != true`).
+    /// Assigned sensor update policy is disabled (`enabled == Some(false)`).
     PolicyDisabled,
-    /// Assigned sensor update policy is not applied on the host (`applied == false`).
+    /// Assigned sensor update policy is not applied on the host (`applied == Some(false)`).
     PolicyNotApplied,
-    /// Assigned policy or host-reported state does not have `uninstall_protection = ENABLED`.
+    /// Assigned policy or host-reported state explicitly disables uninstall protection
+    /// (`DISABLED`, `MAINTENANCE_MODE`, or `NOT_SUPPORTED`).
     ProtectionDisabled,
+    /// Assigned sensor update policy omits `enabled` (`enabled == None`).
+    PolicyUnknown,
+    /// Assigned policy or host-reported `uninstall_protection` is `UNKNOWN`, `IGNORE`, missing,
+    /// or unrecognized.
+    ProtectionUnknown,
+    /// Host omits `device_policies.sensor_update.applied` (`applied == None`), which cannot
+    /// confirm enforcement because Go `json:"applied,omitempty"` omits `false`.
+    AppliedUnknown,
+    /// Host reports `device_policies.sensor_update.exempt = true`.
+    PolicyExempt,
+}
+
+impl HostStanding {
+    fn is_failing(self) -> bool {
+        matches!(
+            self,
+            Self::PolicyMissing
+                | Self::PolicyNotFound
+                | Self::PolicyDisabled
+                | Self::PolicyNotApplied
+                | Self::ProtectionDisabled
+        )
+    }
+
+    fn is_undecided(self) -> bool {
+        matches!(
+            self,
+            Self::PolicyUnknown
+                | Self::ProtectionUnknown
+                | Self::AppliedUnknown
+                | Self::PolicyExempt
+        )
+    }
 }
 
 /// Per-host evaluation evidence recorded in the receipt.
@@ -106,6 +141,8 @@ pub struct HostResult {
     pub policy_id: Option<String>,
     pub policy_name: Option<String>,
     pub policy_applied: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy_exempt: Option<bool>,
     pub policy_enabled: Option<bool>,
     pub policy_build: Option<String>,
     pub uninstall_protection: Option<String>,
@@ -124,6 +161,10 @@ pub struct Assessment {
     pub total_hosts: u32,
     pub protected_hosts: u32,
     pub unprotected_hosts: u32,
+    #[serde(default)]
+    pub undecided_hosts: u32,
+    #[serde(default)]
+    pub excluded_hosts: u32,
     pub total_policies: u32,
     pub policies: Vec<PolicyEvidence>,
     pub hosts: Vec<HostResult>,
@@ -138,6 +179,7 @@ pub struct JudgedInputs {
     pub total_hosts: u32,
     pub protected_hosts: u32,
     pub unprotected_hosts: u32,
+    pub undecided_hosts: u32,
     pub total_policies: u32,
 }
 
@@ -148,9 +190,13 @@ impl JudgedInputs {
             return self.total_hosts == 0
                 && self.protected_hosts == 0
                 && self.unprotected_hosts == 0
+                && self.undecided_hosts == 0
                 && self.total_policies == 0;
         }
-        self.protected_hosts.checked_add(self.unprotected_hosts) == Some(self.total_hosts)
+        self.protected_hosts
+            .checked_add(self.unprotected_hosts)
+            .and_then(|count| count.checked_add(self.undecided_hosts))
+            == Some(self.total_hosts)
     }
 
     /// Recomputes the contract outcome from compact judged counts.
@@ -163,6 +209,8 @@ impl JudgedInputs {
         }
         if self.unprotected_hosts > 0 {
             Some(ContractOutcome::Failed)
+        } else if self.undecided_hosts > 0 {
+            Some(ContractOutcome::InsufficientEvidence)
         } else {
             Some(ContractOutcome::Passed)
         }
@@ -195,8 +243,42 @@ fn non_blank(value: Option<&str>) -> Option<&str> {
     value.map(str::trim).filter(|text| !text.is_empty())
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum UninstallProtectionState {
+    Enabled,
+    Disabled,
+    Unknown,
+}
+
+fn classify_uninstall_protection(value: Option<&str>) -> UninstallProtectionState {
+    let Some(raw) = non_blank(value) else {
+        return UninstallProtectionState::Unknown;
+    };
+    if raw.eq_ignore_ascii_case("ENABLED") {
+        UninstallProtectionState::Enabled
+    } else if raw.eq_ignore_ascii_case("DISABLED")
+        || raw.eq_ignore_ascii_case("MAINTENANCE_MODE")
+        || raw.eq_ignore_ascii_case("NOT_SUPPORTED")
+    {
+        UninstallProtectionState::Disabled
+    } else {
+        UninstallProtectionState::Unknown
+    }
+}
+
 fn is_uninstall_protection_enabled(value: Option<&str>) -> bool {
-    non_blank(value).is_some_and(|raw| raw.eq_ignore_ascii_case("ENABLED"))
+    classify_uninstall_protection(value) == UninstallProtectionState::Enabled
+}
+
+fn is_excluded_non_computer_sensor(host: &Host) -> bool {
+    let excluded_product_type = non_blank(host.product_type_desc.as_deref())
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("mobile") || raw.eq_ignore_ascii_case("pod"));
+    let excluded_platform = non_blank(host.platform_name.as_deref()).is_some_and(|raw| {
+        raw.eq_ignore_ascii_case("ios")
+            || raw.eq_ignore_ascii_case("android")
+            || raw.eq_ignore_ascii_case("ipados")
+    });
+    excluded_product_type || excluded_platform
 }
 
 fn policy_display(policy: &SensorUpdatePolicy) -> String {
@@ -219,6 +301,7 @@ fn evaluate_host(host: &Host, policies_by_id: &BTreeMap<&str, &SensorUpdatePolic
     let assigned = host.sensor_update_policy.as_ref();
     let policy_id = assigned.and_then(|p| non_blank(p.policy_id.as_deref()));
     let policy_applied = assigned.and_then(|p| p.applied);
+    let policy_exempt = assigned.and_then(|p| p.exempt);
     let host_uninstall_protection = assigned
         .and_then(|p| non_blank(p.uninstall_protection.as_deref()))
         .map(str::to_owned);
@@ -230,6 +313,7 @@ fn evaluate_host(host: &Host, policies_by_id: &BTreeMap<&str, &SensorUpdatePolic
             policy_id: None,
             policy_name: None,
             policy_applied,
+            policy_exempt,
             policy_enabled: None,
             policy_build: None,
             uninstall_protection: None,
@@ -248,6 +332,7 @@ fn evaluate_host(host: &Host, policies_by_id: &BTreeMap<&str, &SensorUpdatePolic
             policy_id: Some(pid.to_owned()),
             policy_name: None,
             policy_applied,
+            policy_exempt,
             policy_enabled: None,
             policy_build: None,
             uninstall_protection: None,
@@ -263,16 +348,21 @@ fn evaluate_host(host: &Host, policies_by_id: &BTreeMap<&str, &SensorUpdatePolic
     let policy_build = non_blank(policy.build.as_deref()).map(str::to_owned);
     let uninstall_protection = non_blank(policy.uninstall_protection.as_deref()).map(str::to_owned);
     let display = policy_display(policy);
+    let policy_protection = classify_uninstall_protection(policy.uninstall_protection.as_deref());
+    let host_protection = host_uninstall_protection
+        .as_deref()
+        .map(|state| classify_uninstall_protection(Some(state)));
 
-    let (standing, reason) = if policy.enabled != Some(true) {
+    // Evaluate all definite failure conditions before any undecided condition so an unknown field
+    // on the same host can never mask a definite protection failure.
+    let (standing, reason) = if policy.enabled == Some(false) {
         (
             HostStanding::PolicyDisabled,
             format!(
-                "Assigned sensor update policy {display} ({pid}) is not enabled (enabled = {}).",
-                opt_bool(policy.enabled)
+                "Assigned sensor update policy {display} ({pid}) is disabled (enabled = false)."
             ),
         )
-    } else if !is_uninstall_protection_enabled(policy.uninstall_protection.as_deref()) {
+    } else if policy_protection == UninstallProtectionState::Disabled {
         (
             HostStanding::ProtectionDisabled,
             format!(
@@ -287,13 +377,49 @@ fn evaluate_host(host: &Host, policies_by_id: &BTreeMap<&str, &SensorUpdatePolic
                 "Assigned sensor update policy {display} ({pid}) is not applied on the host (applied = false)."
             ),
         )
-    } else if let Some(host_state) = host_uninstall_protection.as_deref()
-        && !is_uninstall_protection_enabled(Some(host_state))
-    {
+    } else if host_protection == Some(UninstallProtectionState::Disabled) {
         (
             HostStanding::ProtectionDisabled,
             format!(
-                "Host reports device_policies.sensor_update.uninstall_protection = {host_state} (expected ENABLED)."
+                "Host reports device_policies.sensor_update.uninstall_protection = {} (expected ENABLED).",
+                host_uninstall_protection.as_deref().unwrap_or("missing")
+            ),
+        )
+    } else if policy_exempt == Some(true) {
+        (
+            HostStanding::PolicyExempt,
+            format!(
+                "Host reports device_policies.sensor_update.exempt = true for policy {display} ({pid}), so uninstall protection enforcement is undecided."
+            ),
+        )
+    } else if policy.enabled.is_none() {
+        (
+            HostStanding::PolicyUnknown,
+            format!(
+                "Assigned sensor update policy {display} ({pid}) omits enabled, so policy enforcement is undecided."
+            ),
+        )
+    } else if policy_protection == UninstallProtectionState::Unknown {
+        (
+            HostStanding::ProtectionUnknown,
+            format!(
+                "Assigned sensor update policy {display} ({pid}) reports uninstall_protection = {}, so uninstall protection is undecided.",
+                uninstall_protection.as_deref().unwrap_or("missing")
+            ),
+        )
+    } else if policy_applied.is_none() {
+        (
+            HostStanding::AppliedUnknown,
+            format!(
+                "Host omits device_policies.sensor_update.applied for policy {display} ({pid}), so enforcement cannot be confirmed."
+            ),
+        )
+    } else if host_protection == Some(UninstallProtectionState::Unknown) {
+        (
+            HostStanding::ProtectionUnknown,
+            format!(
+                "Host reports device_policies.sensor_update.uninstall_protection = {}, so uninstall protection is undecided.",
+                host_uninstall_protection.as_deref().unwrap_or("missing")
             ),
         )
     } else {
@@ -311,6 +437,7 @@ fn evaluate_host(host: &Host, policies_by_id: &BTreeMap<&str, &SensorUpdatePolic
         policy_id: Some(pid.to_owned()),
         policy_name,
         policy_applied,
+        policy_exempt,
         policy_enabled: policy.enabled,
         policy_build,
         uninstall_protection,
@@ -338,6 +465,8 @@ fn evaluate(inputs: &Inputs) -> (Assessment, JudgedInputs) {
                 total_hosts: 0,
                 protected_hosts: 0,
                 unprotected_hosts: 0,
+                undecided_hosts: 0,
+                excluded_hosts: 0,
                 total_policies: 0,
                 policies: Vec::new(),
                 hosts: Vec::new(),
@@ -373,14 +502,25 @@ fn evaluate(inputs: &Inputs) -> (Assessment, JudgedInputs) {
     let mut host_results = Vec::with_capacity(deduped_hosts.len());
     let mut protected_hosts: u32 = 0;
     let mut unprotected_hosts: u32 = 0;
+    let mut undecided_hosts: u32 = 0;
+    let mut excluded_hosts: u32 = 0;
     let mut overflowed = false;
 
     for host in deduped_hosts {
+        if is_excluded_non_computer_sensor(host) {
+            match excluded_hosts.checked_add(1) {
+                Some(next) => excluded_hosts = next,
+                None => overflowed = true,
+            }
+            continue;
+        }
         let evaluated = evaluate_host(host, &policies_by_id);
         let target = if evaluated.standing == HostStanding::Protected {
             &mut protected_hosts
-        } else {
+        } else if evaluated.standing.is_failing() {
             &mut unprotected_hosts
+        } else {
+            &mut undecided_hosts
         };
         match target.checked_add(1) {
             Some(next) => *target = next,
@@ -390,7 +530,11 @@ fn evaluate(inputs: &Inputs) -> (Assessment, JudgedInputs) {
     }
 
     let total_hosts = (!overflowed)
-        .then(|| protected_hosts.checked_add(unprotected_hosts))
+        .then(|| {
+            protected_hosts
+                .checked_add(unprotected_hosts)
+                .and_then(|count| count.checked_add(undecided_hosts))
+        })
         .flatten();
     let total_policies = u32::try_from(policies.len()).ok();
     let (Some(total_hosts), Some(total_policies)) = (total_hosts, total_policies) else {
@@ -402,6 +546,8 @@ fn evaluate(inputs: &Inputs) -> (Assessment, JudgedInputs) {
                 total_hosts: 0,
                 protected_hosts: 0,
                 unprotected_hosts: 0,
+                undecided_hosts: 0,
+                excluded_hosts: 0,
                 total_policies: 0,
                 policies: Vec::new(),
                 hosts: Vec::new(),
@@ -415,6 +561,7 @@ fn evaluate(inputs: &Inputs) -> (Assessment, JudgedInputs) {
         total_hosts,
         protected_hosts,
         unprotected_hosts,
+        undecided_hosts,
         total_policies,
     };
     let outcome = Outcome::from_contract(
@@ -432,6 +579,8 @@ fn evaluate(inputs: &Inputs) -> (Assessment, JudgedInputs) {
             total_hosts,
             protected_hosts,
             unprotected_hosts,
+            undecided_hosts,
+            excluded_hosts,
             total_policies,
             policies,
             hosts: host_results,
@@ -480,11 +629,12 @@ fn host_observation(host: &HostResult, observed_at: DateTime<Utc>) -> Observatio
         key: format!("host-{}", host.device_id),
         label: format!("Host {label_name}"),
         detail: format!(
-            "Device {}; hostname {}; sensor_update.policy_id {}; applied {}; policy enabled {}; build {}; uninstall_protection {}. {}",
+            "Device {}; hostname {}; sensor_update.policy_id {}; applied {}; exempt {}; policy enabled {}; build {}; uninstall_protection {}. {}",
             host.device_id,
             host.hostname.as_deref().unwrap_or("none"),
             host.policy_id.as_deref().unwrap_or("none"),
             opt_bool(host.policy_applied),
+            opt_bool(host.policy_exempt),
             opt_bool(host.policy_enabled),
             host.policy_build.as_deref().unwrap_or("unknown"),
             host.uninstall_protection.as_deref().unwrap_or("missing"),
@@ -546,16 +696,32 @@ pub fn result(
         }
         parts.join(" ")
     } else if assessment.total_hosts == 0 {
-        format!(
-            "CrowdStrike Falcon returned 0 active hosts ({} sensor update policies read), so sensor uninstall and maintenance protection cannot be judged.",
-            assessment.total_policies
-        )
+        if assessment.excluded_hosts > 0 {
+            format!(
+                "CrowdStrike Falcon returned 0 in-scope computer hosts ({} non-computer Mobile/Pod sensors excluded; {} sensor update policies read), so sensor uninstall and maintenance protection cannot be judged.",
+                assessment.excluded_hosts, assessment.total_policies
+            )
+        } else {
+            format!(
+                "CrowdStrike Falcon returned 0 active hosts ({} sensor update policies read), so sensor uninstall and maintenance protection cannot be judged.",
+                assessment.total_policies
+            )
+        }
     } else {
+        let excluded_note = if assessment.excluded_hosts > 0 {
+            format!(
+                " ({} non-computer Mobile/Pod sensors excluded)",
+                assessment.excluded_hosts
+            )
+        } else {
+            String::new()
+        };
         format!(
-            "{} of {} active Falcon hosts enforce an applied, enabled sensor update policy with uninstall_protection = ENABLED; {} unprotected across {} sensor update policies.",
+            "{} of {} in-scope Falcon hosts enforce an applied, enabled sensor update policy with uninstall_protection = ENABLED; {} unprotected, {} undecided across {} sensor update policies{excluded_note}.",
             assessment.protected_hosts,
             assessment.total_hosts,
             assessment.unprotected_hosts,
+            assessment.undecided_hosts,
             assessment.total_policies,
         )
     };
@@ -600,12 +766,18 @@ pub fn result(
         });
     }
 
-    // Prioritize unprotected hosts first, then sensor update policies (non-compliant first), then
-    // protected hosts so failures and policy metadata always survive `portable::MAX_BYTES` trimming.
+    // Prioritize unprotected hosts first, then undecided hosts, then sensor update policies
+    // (non-compliant first), then protected hosts so failures and policy metadata always survive
+    // `portable::MAX_BYTES` trimming.
     let mut listed: Vec<ListedItem<'_>> =
         Vec::with_capacity(assessment.hosts.len() + assessment.policies.len());
     for host in &assessment.hosts {
-        if host.standing != HostStanding::Protected {
+        if host.standing.is_failing() {
+            listed.push(ListedItem::Host(host));
+        }
+    }
+    for host in &assessment.hosts {
+        if host.standing.is_undecided() {
             listed.push(ListedItem::Host(host));
         }
     }
@@ -799,6 +971,7 @@ mod tests {
             status: Some("normal".to_owned()),
             reduced_functionality_mode: Some("no".to_owned()),
             product_type_desc: Some("Workstation".to_owned()),
+            internet_exposure: None,
             groups: Vec::new(),
             tags: Vec::new(),
             sensor_update_policy: policy,
@@ -917,7 +1090,7 @@ mod tests {
                         "aid-mac-2",
                         "mac-02.northwind.example",
                         Some("pol-mac-prod"),
-                        None,
+                        Some(true),
                         None,
                     ),
                 ],
@@ -955,6 +1128,8 @@ mod tests {
         assert_eq!(assessment.total_hosts, 2);
         assert_eq!(assessment.protected_hosts, 2);
         assert_eq!(assessment.unprotected_hosts, 0);
+        assert_eq!(assessment.undecided_hosts, 0);
+        assert_eq!(assessment.excluded_hosts, 0);
         assert_eq!(assessment.total_policies, 2);
         assert!(assessment.policies.iter().all(|policy| policy.compliant));
         assert!(
@@ -1017,8 +1192,6 @@ mod tests {
             Some("DISABLED"),
             Some("MAINTENANCE_MODE"),
             Some("NOT_SUPPORTED"),
-            Some("UNKNOWN"),
-            None,
         ] {
             let mut inputs = Inputs::empty(now);
             inputs.sensor_update_policies = vec![
@@ -1046,6 +1219,7 @@ mod tests {
                     Some(HostSensorUpdatePolicy {
                         policy_id: Some("pol-good".to_owned()),
                         applied: Some(true),
+                        exempt: None,
                         uninstall_protection: Some("ENABLED".to_owned()),
                     }),
                 ),
@@ -1055,6 +1229,7 @@ mod tests {
                     Some(HostSensorUpdatePolicy {
                         policy_id: Some("pol-bad".to_owned()),
                         applied: Some(true),
+                        exempt: None,
                         uninstall_protection: bad_state.map(str::to_owned),
                     }),
                 ),
@@ -1064,12 +1239,75 @@ mod tests {
             assert_eq!(assessment.outcome, Outcome::Failed, "state={bad_state:?}");
             assert_eq!(assessment.protected_hosts, 1);
             assert_eq!(assessment.unprotected_hosts, 1);
+            assert_eq!(assessment.undecided_hosts, 0);
             let bad_host = assessment
                 .hosts
                 .iter()
                 .find(|h| h.device_id == "aid-2")
                 .unwrap();
             assert_eq!(bad_host.standing, HostStanding::ProtectionDisabled);
+            verify_offline_replay(&inputs, &assessment, now);
+        }
+
+        // UNKNOWN and missing uninstall_protection states are undecided (InsufficientEvidence).
+        for unknown_state in [Some("UNKNOWN"), None] {
+            let mut inputs = Inputs::empty(now);
+            inputs.sensor_update_policies = vec![
+                sample_policy(
+                    "pol-good",
+                    "Good Policy",
+                    "Windows",
+                    Some(true),
+                    Some("18804"),
+                    Some("ENABLED"),
+                ),
+                sample_policy(
+                    "pol-unknown",
+                    "Unknown Policy",
+                    "Windows",
+                    Some(true),
+                    Some("18804"),
+                    unknown_state,
+                ),
+            ];
+            inputs.hosts = vec![
+                sample_host(
+                    "aid-1",
+                    Some("ok.northwind.example"),
+                    Some(HostSensorUpdatePolicy {
+                        policy_id: Some("pol-good".to_owned()),
+                        applied: Some(true),
+                        exempt: None,
+                        uninstall_protection: Some("ENABLED".to_owned()),
+                    }),
+                ),
+                sample_host(
+                    "aid-2",
+                    Some("unknown.northwind.example"),
+                    Some(HostSensorUpdatePolicy {
+                        policy_id: Some("pol-unknown".to_owned()),
+                        applied: Some(true),
+                        exempt: None,
+                        uninstall_protection: unknown_state.map(str::to_owned),
+                    }),
+                ),
+            ];
+
+            let assessment = assess(&inputs);
+            assert_eq!(
+                assessment.outcome,
+                Outcome::InsufficientEvidence,
+                "state={unknown_state:?}"
+            );
+            assert_eq!(assessment.protected_hosts, 1);
+            assert_eq!(assessment.unprotected_hosts, 0);
+            assert_eq!(assessment.undecided_hosts, 1);
+            let unknown_host = assessment
+                .hosts
+                .iter()
+                .find(|h| h.device_id == "aid-2")
+                .unwrap();
+            assert_eq!(unknown_host.standing, HostStanding::ProtectionUnknown);
             verify_offline_replay(&inputs, &assessment, now);
         }
 
@@ -1089,6 +1327,7 @@ mod tests {
             Some(HostSensorUpdatePolicy {
                 policy_id: Some("pol-good".to_owned()),
                 applied: Some(true),
+                exempt: None,
                 uninstall_protection: Some("DISABLED".to_owned()),
             }),
         )];
@@ -1130,6 +1369,7 @@ mod tests {
                 Some(HostSensorUpdatePolicy {
                     policy_id: Some("pol-disabled".to_owned()),
                     applied: Some(true),
+                    exempt: None,
                     uninstall_protection: None,
                 }),
             ),
@@ -1140,6 +1380,7 @@ mod tests {
                 Some(HostSensorUpdatePolicy {
                     policy_id: Some("   ".to_owned()),
                     applied: Some(true),
+                    exempt: None,
                     uninstall_protection: None,
                 }),
             ),
@@ -1149,6 +1390,7 @@ mod tests {
                 Some(HostSensorUpdatePolicy {
                     policy_id: Some("pol-nonexistent".to_owned()),
                     applied: Some(true),
+                    exempt: None,
                     uninstall_protection: None,
                 }),
             ),
@@ -1158,6 +1400,7 @@ mod tests {
                 Some(HostSensorUpdatePolicy {
                     policy_id: Some("pol-enabled".to_owned()),
                     applied: Some(false),
+                    exempt: None,
                     uninstall_protection: None,
                 }),
             ),
@@ -1682,10 +1925,22 @@ mod tests {
             total_hosts: 0,
             protected_hosts: u32::MAX,
             unprotected_hosts: 1,
+            undecided_hosts: 0,
             total_policies: 1,
         };
         assert!(!overflow.consistent());
         assert_eq!(overflow.outcome(), None);
+
+        let undecided_overflow = JudgedInputs {
+            judged: true,
+            total_hosts: 0,
+            protected_hosts: u32::MAX,
+            unprotected_hosts: 0,
+            undecided_hosts: 1,
+            total_policies: 1,
+        };
+        assert!(!undecided_overflow.consistent());
+        assert_eq!(undecided_overflow.outcome(), None);
 
         // Sum mismatch rejected.
         let mismatch = JudgedInputs {
@@ -1693,6 +1948,7 @@ mod tests {
             total_hosts: 3,
             protected_hosts: 1,
             unprotected_hosts: 1,
+            undecided_hosts: 0,
             total_policies: 1,
         };
         assert!(!mismatch.consistent());
@@ -1704,9 +1960,20 @@ mod tests {
             total_hosts: 1,
             protected_hosts: 1,
             unprotected_hosts: 0,
+            undecided_hosts: 0,
             total_policies: 0,
         };
         assert!(!unjudged_nonzero.consistent());
+
+        let unjudged_undecided = JudgedInputs {
+            judged: false,
+            total_hosts: 0,
+            protected_hosts: 0,
+            unprotected_hosts: 0,
+            undecided_hosts: 1,
+            total_policies: 0,
+        };
+        assert!(!unjudged_undecided.consistent());
 
         // Unexpected settings rejected by parameterless judge.
         let valid_json = serde_json::to_value(&JudgedInputs {
@@ -1714,6 +1981,7 @@ mod tests {
             total_hosts: 1,
             protected_hosts: 1,
             unprotected_hosts: 0,
+            undecided_hosts: 0,
             total_policies: 1,
         })
         .unwrap();
@@ -1740,6 +2008,7 @@ mod tests {
             Some(HostSensorUpdatePolicy {
                 policy_id: Some("pol-1".to_owned()),
                 applied: Some(true),
+                exempt: None,
                 uninstall_protection: Some("ENABLED".to_owned()),
             }),
         )];
@@ -1785,6 +2054,7 @@ mod tests {
                 Some(HostSensorUpdatePolicy {
                     policy_id: Some(if failing { "pol-bad" } else { "pol-good" }.to_owned()),
                     applied: Some(true),
+                    exempt: None,
                     uninstall_protection: Some(
                         if failing { "DISABLED" } else { "ENABLED" }.to_owned(),
                     ),
@@ -1966,5 +2236,413 @@ mod tests {
             );
             assert!(!logs.contains(forbidden), "logs leaked secret");
         }
+    }
+
+    #[tokio::test]
+    async fn missing_policy_applied_or_exempt_cannot_pass_and_yields_insufficient_evidence() {
+        let now = Utc::now();
+
+        // 1. Wire payload omitting `device_policies.sensor_update.applied` (Go `omitempty` omits
+        //    `false`) cannot pass and yields InsufficientEvidence (`AppliedUnknown`).
+        {
+            let fake = FakeFalcon::start().await;
+            fake.serve_extra_endpoints_empty();
+            fake.set(
+                &sensor_update_policies_path(None),
+                vec![Page::ok(offset_page(
+                    vec![policy_json(
+                        "pol-1",
+                        "Prod",
+                        "Mac",
+                        true,
+                        "18805",
+                        Some("ENABLED"),
+                    )],
+                    Some(0),
+                    Some(SENSOR_UPDATE_POLICIES_PAGE_LIMIT),
+                    Some(1),
+                    Vec::new(),
+                ))],
+            );
+            fake.set(
+                HOSTS_FIRST_PAGE,
+                vec![Page::ok(hosts_page(
+                    vec![host_json(
+                        "aid-omitted-applied",
+                        "mac-01.northwind.example",
+                        Some("pol-1"),
+                        None,
+                        None,
+                    )],
+                    None,
+                    None,
+                    Some(1),
+                    Vec::new(),
+                ))],
+            );
+            let (_dir, file) = secret_file();
+            let config = Config::fixture_with_backoff(
+                WORKSPACE,
+                fake.origin.clone(),
+                CLIENT_ID,
+                file,
+                FAST_BACKOFF,
+            );
+            let collected = observe_all(&config, None, &RuleSettings::defaults(), deadline()).await;
+            let assessment = &collected
+                .receipt
+                .sensor_uninstall_protection
+                .as_ref()
+                .unwrap()
+                .assessment;
+            assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
+            assert_eq!(assessment.protected_hosts, 0);
+            assert_eq!(assessment.unprotected_hosts, 0);
+            assert_eq!(assessment.undecided_hosts, 1);
+            assert_eq!(assessment.hosts[0].standing, HostStanding::AppliedUnknown);
+            verify_offline_replay(&collected.receipt.inputs, assessment, collected.started_at);
+        }
+
+        // 2. Wire payload with `device_policies.sensor_update.exempt = true` yields
+        //    InsufficientEvidence (`PolicyExempt`), never Passed.
+        {
+            let fake = FakeFalcon::start().await;
+            fake.serve_extra_endpoints_empty();
+            fake.set(
+                &sensor_update_policies_path(None),
+                vec![Page::ok(offset_page(
+                    vec![policy_json(
+                        "pol-1",
+                        "Prod",
+                        "Windows",
+                        true,
+                        "18804",
+                        Some("ENABLED"),
+                    )],
+                    Some(0),
+                    Some(SENSOR_UPDATE_POLICIES_PAGE_LIMIT),
+                    Some(1),
+                    Vec::new(),
+                ))],
+            );
+            let mut exempt_host = host_json(
+                "aid-exempt",
+                "ws-exempt.northwind.example",
+                Some("pol-1"),
+                Some(true),
+                Some("ENABLED"),
+            );
+            exempt_host["device_policies"]["sensor_update"]["exempt"] = json!(true);
+            fake.set(
+                HOSTS_FIRST_PAGE,
+                vec![Page::ok(hosts_page(
+                    vec![exempt_host],
+                    None,
+                    None,
+                    Some(1),
+                    Vec::new(),
+                ))],
+            );
+            let (_dir, file) = secret_file();
+            let config = Config::fixture_with_backoff(
+                WORKSPACE,
+                fake.origin.clone(),
+                CLIENT_ID,
+                file,
+                FAST_BACKOFF,
+            );
+            let collected = observe_all(&config, None, &RuleSettings::defaults(), deadline()).await;
+            let assessment = &collected
+                .receipt
+                .sensor_uninstall_protection
+                .as_ref()
+                .unwrap()
+                .assessment;
+            assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
+            assert_eq!(assessment.protected_hosts, 0);
+            assert_eq!(assessment.unprotected_hosts, 0);
+            assert_eq!(assessment.undecided_hosts, 1);
+            assert_eq!(assessment.hosts[0].standing, HostStanding::PolicyExempt);
+            assert_eq!(assessment.hosts[0].policy_exempt, Some(true));
+            verify_offline_replay(&collected.receipt.inputs, assessment, collected.started_at);
+        }
+
+        // 3. Intra-host definite failure precedence: `applied == Some(false)` with
+        //    `policy.enabled == None` still returns Failed (`PolicyNotApplied`), not undecided.
+        let mut precedence = Inputs::empty(now);
+        precedence.sensor_update_policies = vec![sample_policy(
+            "pol-unknown-enabled",
+            "Unknown Enabled",
+            "Windows",
+            None,
+            Some("18804"),
+            Some("ENABLED"),
+        )];
+        precedence.hosts = vec![sample_host(
+            "aid-fail-over-unknown",
+            Some("fail.northwind.example"),
+            Some(HostSensorUpdatePolicy {
+                policy_id: Some("pol-unknown-enabled".to_owned()),
+                applied: Some(false),
+                exempt: Some(true),
+                uninstall_protection: None,
+            }),
+        )];
+        let assessment = assess(&precedence);
+        assert_eq!(assessment.outcome, Outcome::Failed);
+        assert_eq!(assessment.unprotected_hosts, 1);
+        assert_eq!(assessment.undecided_hosts, 0);
+        assert_eq!(assessment.hosts[0].standing, HostStanding::PolicyNotApplied);
+        verify_offline_replay(&precedence, &assessment, now);
+    }
+
+    #[test]
+    fn unknown_and_missing_uninstall_protection_states_yield_insufficient_evidence() {
+        let now = Utc::now();
+
+        // 1. Unknown/missing policy uninstall_protection states -> InsufficientEvidence.
+        for (policy_state, host_state) in [
+            (Some("UNKNOWN"), None),
+            (Some("IGNORE"), None),
+            (None, None),
+            (Some("   "), None),
+            (Some("UNRECOGNIZED_STATE"), None),
+            (Some("ENABLED"), Some("UNKNOWN")),
+            (Some("ENABLED"), Some("IGNORE")),
+            (Some("ENABLED"), Some("UNRECOGNIZED_STATE")),
+        ] {
+            let mut inputs = Inputs::empty(now);
+            inputs.sensor_update_policies = vec![sample_policy(
+                "pol-1",
+                "Prod",
+                "Windows",
+                Some(true),
+                Some("18804"),
+                policy_state,
+            )];
+            inputs.hosts = vec![sample_host(
+                "aid-1",
+                Some("ws-01.northwind.example"),
+                Some(HostSensorUpdatePolicy {
+                    policy_id: Some("pol-1".to_owned()),
+                    applied: Some(true),
+                    exempt: None,
+                    uninstall_protection: host_state.map(str::to_owned),
+                }),
+            )];
+            let assessment = assess(&inputs);
+            assert_eq!(
+                assessment.outcome,
+                Outcome::InsufficientEvidence,
+                "policy={policy_state:?} host={host_state:?}"
+            );
+            assert_eq!(assessment.protected_hosts, 0);
+            assert_eq!(assessment.unprotected_hosts, 0);
+            assert_eq!(assessment.undecided_hosts, 1);
+            assert_eq!(
+                assessment.hosts[0].standing,
+                HostStanding::ProtectionUnknown
+            );
+            verify_offline_replay(&inputs, &assessment, now);
+        }
+
+        // 2. Missing policy.enabled -> PolicyUnknown -> InsufficientEvidence.
+        let mut unknown_enabled = Inputs::empty(now);
+        unknown_enabled.sensor_update_policies = vec![sample_policy(
+            "pol-1",
+            "Prod",
+            "Windows",
+            None,
+            Some("18804"),
+            Some("ENABLED"),
+        )];
+        unknown_enabled.hosts = vec![sample_host(
+            "aid-1",
+            Some("ws-01.northwind.example"),
+            Some(HostSensorUpdatePolicy {
+                policy_id: Some("pol-1".to_owned()),
+                applied: Some(true),
+                exempt: None,
+                uninstall_protection: Some("ENABLED".to_owned()),
+            }),
+        )];
+        let assessment = assess(&unknown_enabled);
+        assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(assessment.undecided_hosts, 1);
+        assert_eq!(assessment.hosts[0].standing, HostStanding::PolicyUnknown);
+        verify_offline_replay(&unknown_enabled, &assessment, now);
+
+        // 2b. `exempt == Some(true)` -> PolicyExempt -> InsufficientEvidence.
+        let mut exempt_inputs = Inputs::empty(now);
+        exempt_inputs.sensor_update_policies = vec![sample_policy(
+            "pol-1",
+            "Prod",
+            "Windows",
+            Some(true),
+            Some("18804"),
+            Some("ENABLED"),
+        )];
+        exempt_inputs.hosts = vec![sample_host(
+            "aid-exempt",
+            Some("exempt.northwind.example"),
+            Some(HostSensorUpdatePolicy {
+                policy_id: Some("pol-1".to_owned()),
+                applied: Some(true),
+                exempt: Some(true),
+                uninstall_protection: Some("ENABLED".to_owned()),
+            }),
+        )];
+        let exempt_assessment = assess(&exempt_inputs);
+        assert_eq!(exempt_assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(exempt_assessment.undecided_hosts, 1);
+        assert_eq!(
+            exempt_assessment.hosts[0].standing,
+            HostStanding::PolicyExempt
+        );
+        verify_offline_replay(&exempt_inputs, &exempt_assessment, now);
+
+        // 3. Intra-host definite failure precedence: `policy.enabled == None` +
+        //    `host.uninstall_protection == "DISABLED"` returns Failed (`ProtectionDisabled`).
+        let mut intra_fail = Inputs::empty(now);
+        intra_fail.sensor_update_policies = vec![sample_policy(
+            "pol-1",
+            "Prod",
+            "Windows",
+            None,
+            Some("18804"),
+            Some("UNKNOWN"),
+        )];
+        intra_fail.hosts = vec![sample_host(
+            "aid-1",
+            Some("ws-01.northwind.example"),
+            Some(HostSensorUpdatePolicy {
+                policy_id: Some("pol-1".to_owned()),
+                applied: None,
+                exempt: Some(true),
+                uninstall_protection: Some("DISABLED".to_owned()),
+            }),
+        )];
+        let assessment = assess(&intra_fail);
+        assert_eq!(assessment.outcome, Outcome::Failed);
+        assert_eq!(assessment.unprotected_hosts, 1);
+        assert_eq!(assessment.undecided_hosts, 0);
+        assert_eq!(
+            assessment.hosts[0].standing,
+            HostStanding::ProtectionDisabled
+        );
+        verify_offline_replay(&intra_fail, &assessment, now);
+
+        // 4. Fleet-level definite failure precedence: one undecided host + one definitely failing
+        //    host yields Failed.
+        let mut mixed = Inputs::empty(now);
+        mixed.sensor_update_policies = vec![
+            sample_policy(
+                "pol-unknown",
+                "Unknown",
+                "Windows",
+                Some(true),
+                Some("18804"),
+                Some("UNKNOWN"),
+            ),
+            sample_policy(
+                "pol-disabled",
+                "Disabled",
+                "Windows",
+                Some(false),
+                Some("18804"),
+                Some("ENABLED"),
+            ),
+        ];
+        mixed.hosts = vec![
+            sample_host(
+                "aid-undecided",
+                Some("undecided.northwind.example"),
+                Some(HostSensorUpdatePolicy {
+                    policy_id: Some("pol-unknown".to_owned()),
+                    applied: Some(true),
+                    exempt: None,
+                    uninstall_protection: None,
+                }),
+            ),
+            sample_host(
+                "aid-failed",
+                Some("failed.northwind.example"),
+                Some(HostSensorUpdatePolicy {
+                    policy_id: Some("pol-disabled".to_owned()),
+                    applied: Some(true),
+                    exempt: None,
+                    uninstall_protection: None,
+                }),
+            ),
+        ];
+        let assessment = assess(&mixed);
+        assert_eq!(assessment.outcome, Outcome::Failed);
+        assert_eq!(assessment.unprotected_hosts, 1);
+        assert_eq!(assessment.undecided_hosts, 1);
+        verify_offline_replay(&mixed, &assessment, now);
+    }
+
+    #[test]
+    fn mobile_and_pod_sensors_are_excluded_from_uninstall_protection() {
+        let now = Utc::now();
+
+        let make_non_computer = |id: &str, platform: Option<&str>, product_type: Option<&str>| {
+            let mut host = sample_host(id, Some(&format!("{id}.northwind.example")), None);
+            host.platform_name = platform.map(str::to_owned);
+            host.product_type_desc = product_type.map(str::to_owned);
+            host
+        };
+
+        // 1. Protected Windows host alongside Mobile (iOS/Android/iPadOS) and Pod hosts without
+        //    sensor update policies -> Passed, with non-computer sensors excluded.
+        let mut inputs = Inputs::empty(now);
+        inputs.sensor_update_policies = vec![sample_policy(
+            "pol-win",
+            "Windows Prod",
+            "Windows",
+            Some(true),
+            Some("18804"),
+            Some("ENABLED"),
+        )];
+        inputs.hosts = vec![
+            sample_host(
+                "aid-win-1",
+                Some("ws-01.northwind.example"),
+                Some(HostSensorUpdatePolicy {
+                    policy_id: Some("pol-win".to_owned()),
+                    applied: Some(true),
+                    exempt: Some(false),
+                    uninstall_protection: Some("ENABLED".to_owned()),
+                }),
+            ),
+            make_non_computer("aid-ios-1", Some("iOS"), Some("Mobile")),
+            make_non_computer("aid-android-1", Some("Android"), None),
+            make_non_computer("aid-ipados-1", Some("iPadOS"), Some("Workstation")),
+            make_non_computer("aid-pod-1", Some("Linux"), Some("Pod")),
+        ];
+
+        let assessment = assess(&inputs);
+        assert_eq!(assessment.outcome, Outcome::Passed);
+        assert_eq!(assessment.total_hosts, 1);
+        assert_eq!(assessment.protected_hosts, 1);
+        assert_eq!(assessment.unprotected_hosts, 0);
+        assert_eq!(assessment.undecided_hosts, 0);
+        assert_eq!(assessment.excluded_hosts, 4);
+        assert_eq!(assessment.hosts.len(), 1);
+        assert_eq!(assessment.hosts[0].device_id, "aid-win-1");
+        verify_offline_replay(&inputs, &assessment, now);
+
+        // 2. Fleet containing ONLY Mobile/Pod sensors -> 0 in-scope hosts -> InsufficientEvidence.
+        let mut only_excluded = Inputs::empty(now);
+        only_excluded.sensor_update_policies = inputs.sensor_update_policies;
+        only_excluded.hosts = vec![
+            make_non_computer("aid-ios-only", Some("iOS"), Some("Mobile")),
+            make_non_computer("aid-pod-only", Some("Linux"), Some("Pod")),
+        ];
+        let excluded_assessment = assess(&only_excluded);
+        assert_eq!(excluded_assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(excluded_assessment.total_hosts, 0);
+        assert_eq!(excluded_assessment.excluded_hosts, 2);
+        verify_offline_replay(&only_excluded, &excluded_assessment, now);
     }
 }

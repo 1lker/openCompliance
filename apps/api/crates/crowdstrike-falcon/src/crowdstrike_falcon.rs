@@ -14,7 +14,7 @@ pub mod spotlight_scanner_active;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 
-use std::{fmt, io, path::PathBuf, sync::Arc, time::Duration};
+use std::{collections::BTreeSet, fmt, io, path::PathBuf, sync::Arc, time::Duration};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -417,12 +417,12 @@ pub async fn observe_all(
                 } else {
                     let spotlight = config
                         .falcon
-                        .spotlight_vulnerabilities(&token, deadline)
+                        .spotlight_vulnerabilities(&token, started_at, deadline)
                         .await;
                     if spotlight.error == Some(SourceError::ScopeDenied) {
                         push_missing_scope(&mut inputs, rules::VULNERABILITIES_SCOPE);
                     }
-                    inputs.spotlight_vulnerabilities = spotlight.items;
+                    inputs.spotlight_summary = spotlight.summary;
                     inputs.spotlight_vulnerabilities_error = spotlight.error;
                 }
                 None
@@ -750,6 +750,59 @@ pub async fn rule_scope_decided(
         receipt.replay_rule(rule_id, resolved.as_ref()),
         Some(Outcome::Passed | Outcome::Failed)
     ))
+}
+
+/// Returns the subset of CrowdStrike Falcon rule IDs whose latest run for `(workspace, base_url)`
+/// reached a decided outcome (`passed` or `failed`) AND replays to a decided outcome under current
+/// settings. Loads and deserializes `crowdstrike_falcon_runs.receipt` at most once.
+pub async fn decided_rules(
+    connection: &mut PgConnection,
+    workspace: &str,
+    base_url: &str,
+) -> Result<BTreeSet<&'static str>, sqlx::Error> {
+    let row = sqlx::query_as::<_, (Json<serde_json::Value>,)>(
+        "SELECT receipt
+         FROM crowdstrike_falcon_runs
+         WHERE workspace_id = $1 AND base_url = $2
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(workspace)
+    .bind(base_url)
+    .fetch_optional(&mut *connection)
+    .await?;
+    let Some((Json(raw_receipt),)) = row else {
+        return Ok(BTreeSet::new());
+    };
+    let Ok(receipt) = serde_json::from_value::<Receipt>(raw_receipt) else {
+        return Ok(BTreeSet::new());
+    };
+    let settings = RuleSettings::resolve(connection, workspace).await?;
+    let mut decided = BTreeSet::new();
+    for rule in RULES {
+        let stored_decided = matches!(
+            receipt.stored_outcome_for(rule.id),
+            Some(Outcome::Passed | Outcome::Failed)
+        );
+        if !stored_decided {
+            continue;
+        }
+        let rule_settings = match rule.id {
+            rules::RULE_ID => Some(&settings.sensor_coverage),
+            alerts_triaged::RULE_ID => Some(&settings.alerts_triaged),
+            discover_asset_discovery::RULE_ID => Some(&settings.discover_asset_discovery),
+            edr_telemetry_coverage::RULE_ID => Some(&settings.edr_telemetry_coverage),
+            sensor_uninstall_protection::RULE_ID => None,
+            spotlight_scanner_active::RULE_ID => Some(&settings.spotlight_scanner_active),
+            _ => continue,
+        };
+        if matches!(
+            receipt.replay_rule(rule.id, rule_settings),
+            Some(Outcome::Passed | Outcome::Failed)
+        ) {
+            decided.insert(rule.id);
+        }
+    }
+    Ok(decided)
 }
 
 /// Whether the latest recorded run for `(workspace, base_url)` reached a decided outcome

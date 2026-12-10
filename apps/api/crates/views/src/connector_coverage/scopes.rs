@@ -413,24 +413,14 @@ impl Configured {
         // `crowdstrike_decided` tracks per-rule decidedness so each rule stays uncovered unless
         // the latest run replays to a decided outcome under that rule's current settings.
         let mut crowdstrike_scopes = BTreeSet::new();
-        let mut crowdstrike_decided = BTreeSet::new();
-        if let Some(config) =
+        let crowdstrike_decided = if let Some(config) =
             crowdstrike_falcon::routes::configured_for(&platforms.crowdstrike_falcon, workspace)
         {
             crowdstrike_scopes.insert(config.base_url().to_owned());
-            for rule in crowdstrike_falcon::RULES {
-                if crowdstrike_falcon::rule_scope_decided(
-                    connection,
-                    workspace,
-                    config.base_url(),
-                    rule.id,
-                )
-                .await?
-                {
-                    crowdstrike_decided.insert(rule.id);
-                }
-            }
-        }
+            crowdstrike_falcon::decided_rules(connection, workspace, config.base_url()).await?
+        } else {
+            BTreeSet::new()
+        };
         listed.push((
             Provider::CrowdstrikeFalcon,
             Listed::Only(crowdstrike_scopes),

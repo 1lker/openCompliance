@@ -3215,7 +3215,7 @@ async fn all_five_new_crowdstrike_checks_pass_replay_cover_and_pin_end_to_end() 
             ALERTS_ENTITIES_PATH, after_page, alerts_query_path, discover_hosts_path,
             netscan_runs_entities_path, netscan_runs_query_path, netscan_scans_entities_path,
             netscan_scans_query_path, offset_page, sensor_update_policies_path,
-            spotlight_vulnerabilities_path,
+            spotlight_closed_probe_path, spotlight_vulnerabilities_path,
         },
     };
 
@@ -3366,8 +3366,14 @@ async fn all_five_new_crowdstrike_checks_pass_replay_cover_and_pin_end_to_end() 
             "resources": [{
                 "id": "scan-1",
                 "name": "Corp LAN Discovery",
-                "enabled": true,
-                "auth_credentials": { "password": SECRET_SCAN_PASSWORD }
+                "frequency": "weekly",
+                "type": "discovery",
+                "scheduling": {
+                    "frequency": "weekly",
+                    "start_date": (now - Duration::days(30)).to_rfc3339()
+                },
+                "next_run_timestamp": (now + Duration::days(7)).to_rfc3339(),
+                "credentials": { "password": SECRET_SCAN_PASSWORD }
             }],
             "errors": []
         }))],
@@ -3388,9 +3394,10 @@ async fn all_five_new_crowdstrike_checks_pass_replay_cover_and_pin_end_to_end() 
             "resources": [{
                 "id": "run-1",
                 "scan_id": "scan-1",
-                "status": "completed",
-                "start_time": (now - Duration::hours(3)).to_rfc3339(),
-                "end_time": (now - Duration::hours(2)).to_rfc3339()
+                "status": "done",
+                "trigger_type": "scheduled",
+                "start_timestamp": (now - Duration::hours(3)).to_rfc3339(),
+                "end_timestamp": (now - Duration::hours(2)).to_rfc3339()
             }],
             "errors": []
         }))],
@@ -3427,13 +3434,23 @@ async fn all_five_new_crowdstrike_checks_pass_replay_cover_and_pin_end_to_end() 
                 "cve": { "id": "CVE-2026-0001", "severity": "HIGH" },
                 "host_info": {
                     "hostname": "edge.corp",
-                    "platform_name": "Linux",
+                    "platform": "Linux",
                     "internet_exposure": "Yes"
                 }
             })],
             None,
             Some(5_000),
             Some(1),
+            Vec::new(),
+        ))],
+    );
+    fake_falcon.set(
+        &spotlight_closed_probe_path(),
+        vec![Page::ok(after_page(
+            Vec::new(),
+            None,
+            Some(100),
+            Some(0),
             Vec::new(),
         ))],
     );
@@ -3789,7 +3806,8 @@ async fn per_rule_scope_isolation_and_live_coverage_re_evaluation_across_falcon_
         sensor_uninstall_protection, spotlight_scanner_active,
         test_support::{
             after_page, alerts_query_path, discover_hosts_path, netscan_scans_query_path,
-            offset_page, sensor_update_policies_path, spotlight_vulnerabilities_path,
+            offset_page, sensor_update_policies_path, spotlight_closed_probe_path,
+            spotlight_vulnerabilities_path,
         },
     };
 
@@ -3870,9 +3888,19 @@ async fn per_rule_scope_isolation_and_live_coverage_re_evaluation_across_falcon_
             Vec::new(),
         ))],
     );
-    // Spotlight: Vulnerabilities: READ -> 200 OK.
+    // Spotlight: Vulnerabilities: READ -> 200 OK (empty open/reopen query + recent closed probe).
     fake_falcon.set(
         &spotlight_vulnerabilities_path(None),
+        vec![Page::ok(after_page(
+            Vec::new(),
+            None,
+            Some(5_000),
+            Some(0),
+            Vec::new(),
+        ))],
+    );
+    fake_falcon.set(
+        &spotlight_closed_probe_path(),
         vec![Page::ok(after_page(
             vec![json!({
                 "id": "vuln-1",
@@ -3880,11 +3908,10 @@ async fn per_rule_scope_isolation_and_live_coverage_re_evaluation_across_falcon_
                 "status": "closed",
                 "created_timestamp": (now - Duration::hours(5)).to_rfc3339(),
                 "updated_timestamp": recent.to_rfc3339(),
-                "cve": { "id": "CVE-2026-0002", "severity": "MEDIUM" },
-                "host_info": { "hostname": "ws.corp", "platform_name": "Mac", "internet_exposure": "No" }
+                "host_info": { "hostname": "ws.corp", "platform": "Mac", "internet_exposure": "No" }
             })],
             None,
-            Some(5_000),
+            Some(100),
             Some(1),
             Vec::new(),
         ))],
@@ -3914,14 +3941,10 @@ async fn per_rule_scope_isolation_and_live_coverage_re_evaluation_across_falcon_
     .await;
     assert_eq!(status, StatusCode::OK);
 
-    // Verify catalog detail surfaces the exact Essential Eight requirement codes for each new rule.
+    // Verify catalog detail surfaces only the strict direct Essential Eight requirement codes.
     for (rule_id, expected_ism) in [
         (alerts_triaged::RULE_ID, "ISM-1228"),
         (discover_asset_discovery::RULE_ID, "ISM-1807"),
-        (edr_telemetry_coverage::RULE_ID, "ISM-0109"),
-        (edr_telemetry_coverage::RULE_ID, "ISM-1906"),
-        (edr_telemetry_coverage::RULE_ID, "ISM-1907"),
-        (sensor_uninstall_protection::RULE_ID, "ISM-1815"),
         (spotlight_scanner_active::RULE_ID, "ISM-1808"),
     ] {
         let (status, detail) = get(
@@ -3935,6 +3958,23 @@ async fn per_rule_scope_isolation_and_live_coverage_re_evaluation_across_falcon_
         assert!(
             reqs.iter().any(|req| req["identifier"] == expected_ism),
             "{rule_id} missing direct mapping {expected_ism}: {reqs:?}"
+        );
+    }
+    for rule_id in [
+        edr_telemetry_coverage::RULE_ID,
+        sensor_uninstall_protection::RULE_ID,
+    ] {
+        let (status, detail) = get(
+            &deployment,
+            &format!("/api/test-catalog/{rule_id}"),
+            &operator,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{rule_id}: {detail}");
+        let reqs = detail["entry"]["requirements"].as_array().unwrap();
+        assert!(
+            reqs.is_empty(),
+            "{rule_id} must return empty direct requirements: {reqs:?}"
         );
     }
 
@@ -4066,4 +4106,544 @@ async fn per_rule_scope_isolation_and_live_coverage_re_evaluation_across_falcon_
         falcon_coverage_rule(&deployment, &operator, discover_asset_discovery::RULE_ID).await["covers"],
         false
     );
+}
+
+fn frozen_pre_pr_receipt_json() -> Value {
+    json!({
+        "ruleVersion": "crowdstrike-falcon-sensor-coverage@1",
+        "inputs": {
+            "observedAt": "2026-12-01T12:00:00Z",
+            "roster": {
+                "provider": "rippling",
+                "roster": {
+                    "asOf": "2026-12-01T11:55:00Z",
+                    "complete": true,
+                    "devices": [{
+                        "id": "dev-legacy-1",
+                        "serialNumber": "SN-LEGACY-01",
+                        "hostname": "legacy-mac.corp.example",
+                        "entraDeviceId": null,
+                        "platform": "macos",
+                        "sourcePlatform": "macOS"
+                    }]
+                }
+            },
+            "hosts": [{
+                "deviceId": "aid-legacy-1",
+                "serialNumber": "SN-LEGACY-01",
+                "hostname": "legacy-mac.corp.example",
+                "platformName": "Mac",
+                "osVersion": "macOS 15.1",
+                "agentVersion": "7.18.18804.0",
+                "lastSeen": "2026-12-01T11:00:00Z",
+                "status": "normal",
+                "reducedFunctionalityMode": "no"
+            }],
+            "hostsError": null,
+            "missingScopes": []
+        },
+        "parameters": {
+            "maxDaysSinceLastSeen": 7,
+            "maxComputersWithoutSerial": 0,
+            "excludedSerialNumbers": []
+        },
+        "assessment": {
+            "outcome": "passed",
+            "coverage": "complete",
+            "coverageReasons": [],
+            "missingParameters": [],
+            "rosterSource": "Rippling",
+            "rosterComplete": true,
+            "inScope": 1,
+            "covered": 1,
+            "stale": 0,
+            "unmatched": 0,
+            "undecided": 0,
+            "excluded": 0,
+            "withoutSerial": 0,
+            "computers": [{
+                "deviceId": "dev-legacy-1",
+                "serialNumber": "SN-LEGACY-01",
+                "hostname": "legacy-mac.corp.example",
+                "platform": "macos",
+                "matchedFalconDeviceId": "aid-legacy-1",
+                "matchedBy": "serial",
+                "agentVersion": "7.18.18804.0",
+                "lastSeen": "2026-12-01T11:00:00Z",
+                "standing": "covered",
+                "reason": "Matched a Falcon host reporting within the last-seen window."
+            }],
+            "unmatchedComputers": [],
+            "unmatchedHosts": []
+        }
+    })
+}
+
+async fn insert_frozen_pre_pr_run(pool: &PgPool, workspace: &str, config: &Config) {
+    use super::test_support::settings_with;
+    use crate::connector_contract::health::{self, HealthChange, HealthState};
+
+    let frozen_json = frozen_pre_pr_receipt_json();
+    let receipt: Receipt = serde_json::from_value(frozen_json.clone()).unwrap();
+    assert!(!receipt.inputs.multi_rule_collected);
+    assert_eq!(receipt.replay_recorded(), Some(Outcome::Passed));
+
+    let settings = settings_with(Some(7), Some(0), Some(vec![]));
+    let started_at = receipt.inputs.observed_at - Duration::seconds(1);
+    let sensor_check = super::rules::result(
+        workspace,
+        config.base_url(),
+        &config.target_name(),
+        &receipt.inputs,
+        &receipt.assessment,
+        &settings,
+        started_at,
+    );
+
+    let mut tx = pool.begin().await.unwrap();
+    let check_id = crate::connector_contract::store::record(&mut tx, workspace, &sensor_check)
+        .await
+        .unwrap();
+    health::record_change(
+        &mut tx,
+        workspace,
+        super::PROVIDER,
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        },
+    )
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO crowdstrike_falcon_runs (workspace_id, base_url, trigger,
+             requested_by_member_id, started_at, finished_at, outcome, complete, failure,
+             check_id, receipt)
+         VALUES ($1, $2, 'manual', 'priya', $3, $4, 'passed', true, NULL, $5, $6)",
+    )
+    .bind(workspace)
+    .bind(config.base_url())
+    .bind(started_at)
+    .bind(receipt.inputs.observed_at)
+    .bind(&check_id)
+    .bind(sqlx::types::Json(&frozen_json))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// Inserts a literal frozen pre-PR `Receipt` JSON (matching `origin/main`) directly into
+/// `crowdstrike_falcon_runs` and verifies `GET /api/connectors/crowdstrike-falcon` isolates
+/// secondary scopes to `null` while `GET /api/connector-coverage` marks only `sensor-coverage`
+/// covered and leaves all five new rules uncovered (`384-9`).
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn frozen_pre_pr_receipt_replays_scopes_and_coverage_over_http() {
+    use super::{
+        alerts_triaged, discover_asset_discovery, edr_telemetry_coverage,
+        sensor_uninstall_protection, spotlight_scanner_active,
+    };
+
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let fake_falcon = FakeFalcon::start().await;
+    let (_falcon_dir, falcon_secret) = secret_file();
+    let falcon_config = Config::fixture(
+        &workspace,
+        fake_falcon.origin.clone(),
+        CLIENT_ID,
+        falcon_secret,
+    );
+    let deployment = app(&pool, None).layer(Extension(falcon_config.clone()));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    configure_falcon_settings(&deployment, &operator).await;
+    insert_frozen_pre_pr_run(&pool, &workspace, &falcon_config).await;
+
+    let (status, conn) = get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{conn}");
+    assert_eq!(conn["health"], "verified");
+    assert_eq!(conn["latestRun"]["outcome"], "passed");
+    assert_eq!(conn["latestRun"]["assessment"]["rosterSource"], "Rippling");
+    assert_eq!(conn["scopes"].as_array().unwrap().len(), 6);
+    assert_eq!(conn["scopes"][0]["granted"], true);
+    for idx in 1..6 {
+        assert_eq!(
+            conn["scopes"][idx]["granted"],
+            Value::Null,
+            "pre-PR receipt must keep scope {idx} granted == null"
+        );
+    }
+
+    assert_eq!(
+        falcon_coverage_rule(&deployment, &operator, RULE.id).await["covers"],
+        true
+    );
+    for new_rule in [
+        alerts_triaged::RULE_ID,
+        discover_asset_discovery::RULE_ID,
+        edr_telemetry_coverage::RULE_ID,
+        sensor_uninstall_protection::RULE_ID,
+        spotlight_scanner_active::RULE_ID,
+    ] {
+        assert_eq!(
+            falcon_coverage_rule(&deployment, &operator, new_rule).await["covers"],
+            false,
+            "pre-PR receipt must keep {new_rule} uncovered"
+        );
+    }
+
+    // Clearing sensor-coverage's window flips its coverage to false via offline replay.
+    let (status, _) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            RULE.id, MAX_DAYS_SINCE_LAST_SEEN.key
+        ),
+        &operator,
+        json!({"state": "cleared"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        falcon_coverage_rule(&deployment, &operator, RULE.id).await["covers"],
+        false
+    );
+}
+
+/// Verifies `crowdstrike_falcon::decided_rules` returns the exact decided rule set across empty
+/// history, frozen pre-PR receipts, multi-rule runs, live setting updates, and corrupt receipts,
+/// matching per-rule `rule_scope_decided` and `GET /api/connector-coverage` (`384-24`).
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn decided_rules_batch_matches_per_rule_scope_decided_and_handles_legacy_receipts() {
+    use std::collections::BTreeSet;
+
+    use super::{
+        RULES, alerts_triaged, discover_asset_discovery, edr_telemetry_coverage,
+        sensor_uninstall_protection, spotlight_scanner_active,
+        test_support::{
+            after_page, alerts_query_path, discover_hosts_path, netscan_scans_query_path,
+            offset_page, sensor_update_policies_path, spotlight_closed_probe_path,
+            spotlight_vulnerabilities_path,
+        },
+    };
+
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let now = Utc::now();
+    let recent = now - Duration::hours(1);
+
+    let fake_rippling = FakeRippling::start().await;
+    fake_rippling.set(
+        "/devices/?limit=100",
+        vec![RipplingPage::ok(listing(
+            vec![device("dev-mac", "MACOS", Some(true), Some(1), ANA)],
+            None,
+        ))],
+    );
+    let (_rippling_dir, rippling_token) = rippling::test_support::token_file();
+    let rippling_config =
+        rippling::Config::fixture(&workspace, fake_rippling.origin.clone(), rippling_token);
+
+    let fake_falcon = FakeFalcon::start().await;
+    let mut workstation = host(
+        "aid-mac-1",
+        Some("SN-DEV-MAC"),
+        Some("mac.corp"),
+        Some(recent),
+    );
+    workstation["product_type_desc"] = json!("Workstation");
+    workstation["device_policies"] = json!({
+        "sensor_update": {
+            "policy_id": "pol-1",
+            "applied": true,
+            "uninstall_protection": "ENABLED"
+        }
+    });
+    fake_falcon.set(
+        HOSTS_FIRST_PAGE,
+        vec![Page::ok(hosts_page(
+            vec![workstation],
+            None,
+            None,
+            Some(1),
+            Vec::new(),
+        ))],
+    );
+    fake_falcon.set(
+        &alerts_query_path(None),
+        vec![Page::json_status(
+            StatusCode::FORBIDDEN,
+            json!({"errors": [{"code": 403, "message": "missing Alerts: READ"}]}),
+        )],
+    );
+    fake_falcon.set(
+        &discover_hosts_path(None),
+        vec![Page::ok(after_page(
+            vec![json!({
+                "id": "disc-1",
+                "entity_type": "managed",
+                "last_seen_timestamp": recent.to_rfc3339(),
+                "first_discoverer_aid": "aid-mac-1",
+                "last_discoverer_aid": "aid-mac-1"
+            })],
+            None,
+            Some(1_000),
+            Some(1),
+            Vec::new(),
+        ))],
+    );
+    fake_falcon.set(
+        &netscan_scans_query_path(None),
+        vec![Page::json_status(
+            StatusCode::FORBIDDEN,
+            json!({"errors": [{"code": 403, "message": "missing Network scanning: READ"}]}),
+        )],
+    );
+    fake_falcon.set(
+        &sensor_update_policies_path(None),
+        vec![Page::ok(offset_page(
+            vec![json!({
+                "id": "pol-1",
+                "name": "Standard",
+                "platform_name": "Mac",
+                "enabled": true,
+                "settings": { "build": "7.18", "uninstall_protection": "ENABLED" }
+            })],
+            Some(0),
+            Some(5_000),
+            Some(1),
+            Vec::new(),
+        ))],
+    );
+    fake_falcon.set(
+        &spotlight_vulnerabilities_path(None),
+        vec![Page::ok(after_page(
+            Vec::new(),
+            None,
+            Some(5_000),
+            Some(0),
+            Vec::new(),
+        ))],
+    );
+    fake_falcon.set(
+        &spotlight_closed_probe_path(),
+        vec![Page::ok(after_page(
+            vec![json!({
+                "id": "vuln-1",
+                "aid": "aid-mac-1",
+                "status": "closed",
+                "created_timestamp": (now - Duration::hours(5)).to_rfc3339(),
+                "updated_timestamp": recent.to_rfc3339(),
+                "host_info": { "hostname": "mac.corp", "platform": "Mac", "internet_exposure": "No" }
+            })],
+            None,
+            Some(100),
+            Some(1),
+            Vec::new(),
+        ))],
+    );
+
+    let (_falcon_dir, falcon_secret) = secret_file();
+    let falcon_config = Config::fixture(
+        &workspace,
+        fake_falcon.origin.clone(),
+        CLIENT_ID,
+        falcon_secret,
+    );
+    let deployment = app(&pool, None)
+        .layer(Extension(rippling_config))
+        .layer(Extension(falcon_config.clone()));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    async fn assert_matches(
+        expected: std::collections::BTreeSet<&'static str>,
+        pool: &PgPool,
+        workspace: &str,
+        base_url: &str,
+    ) {
+        let mut conn = pool.acquire().await.unwrap();
+        let batch = super::decided_rules(&mut conn, workspace, base_url)
+            .await
+            .unwrap();
+        assert_eq!(batch, expected);
+        for rule in super::RULES {
+            let per_rule = super::rule_scope_decided(&mut conn, workspace, base_url, rule.id)
+                .await
+                .unwrap();
+            assert_eq!(per_rule, batch.contains(rule.id), "rule {}", rule.id);
+        }
+    }
+
+    // 1. No runs yet -> empty set.
+    assert_matches(BTreeSet::new(), &pool, &workspace, falcon_config.base_url()).await;
+
+    // 2. Frozen pre-PR receipt -> only sensor-coverage decided.
+    configure_falcon_settings(&deployment, &operator).await;
+    insert_frozen_pre_pr_run(&pool, &workspace, &falcon_config).await;
+    assert_matches(
+        BTreeSet::from([RULE.id]),
+        &pool,
+        &workspace,
+        falcon_config.base_url(),
+    )
+    .await;
+
+    // 3. Multi-rule run with Alerts 403 and optional NetScan 403 -> 5 decided rules.
+    for (rule_id, key, value) in [
+        (
+            alerts_triaged::RULE_ID,
+            alerts_triaged::MINIMUM_SEVERITY.key,
+            json!({"state": "operator", "value": {"kind": "label", "label": "high"}}),
+        ),
+        (
+            alerts_triaged::RULE_ID,
+            alerts_triaged::CRITICAL_TRIAGE_SLA_HOURS.key,
+            json!({"state": "operator", "value": {"kind": "label", "label": "4"}}),
+        ),
+        (
+            alerts_triaged::RULE_ID,
+            alerts_triaged::HIGH_TRIAGE_SLA_HOURS.key,
+            json!({"state": "operator", "value": {"kind": "label", "label": "24"}}),
+        ),
+        (
+            discover_asset_discovery::RULE_ID,
+            discover_asset_discovery::REQUIRE_NETWORK_SCANS.key,
+            json!({"state": "operator", "value": {"kind": "label", "label": "false"}}),
+        ),
+        (
+            edr_telemetry_coverage::RULE_ID,
+            edr_telemetry_coverage::MAX_LAST_SEEN_STALENESS_HOURS.key,
+            json!({"state": "operator", "value": {"kind": "label", "label": "24"}}),
+        ),
+        (
+            edr_telemetry_coverage::RULE_ID,
+            edr_telemetry_coverage::FALCON_INSIGHT_XDR_CONFIRMED.key,
+            json!({"state": "operator", "value": {"kind": "label", "label": "true"}}),
+        ),
+        (
+            spotlight_scanner_active::RULE_ID,
+            spotlight_scanner_active::MAX_EVALUATION_AGE_DAYS.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 7}}),
+        ),
+    ] {
+        let (status, body) = put(
+            &deployment,
+            &format!("/api/test-catalog/{rule_id}/settings/{key}"),
+            &operator,
+            value,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{rule_id}/{key}: {body}");
+    }
+
+    let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/rippling/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_rippling_runs(&pool, &workspace, 1).await;
+
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_falcon_runs(&pool, &workspace, 2).await;
+
+    let expected_five = BTreeSet::from([
+        RULE.id,
+        discover_asset_discovery::RULE_ID,
+        edr_telemetry_coverage::RULE_ID,
+        sensor_uninstall_protection::RULE_ID,
+        spotlight_scanner_active::RULE_ID,
+    ]);
+    assert_matches(
+        expected_five.clone(),
+        &pool,
+        &workspace,
+        falcon_config.base_url(),
+    )
+    .await;
+    for rule in RULES {
+        assert_eq!(
+            falcon_coverage_rule(&deployment, &operator, rule.id).await["covers"],
+            expected_five.contains(rule.id),
+            "coverage mismatch for {}",
+            rule.id
+        );
+    }
+
+    // 4. Setting changes drop Spotlight and Discover without affecting the other decided rules.
+    let (status, _) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            spotlight_scanner_active::RULE_ID,
+            spotlight_scanner_active::MAX_EVALUATION_AGE_DAYS.key
+        ),
+        &operator,
+        json!({"state": "cleared"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            discover_asset_discovery::RULE_ID,
+            discover_asset_discovery::REQUIRE_NETWORK_SCANS.key
+        ),
+        &operator,
+        json!({"state": "operator", "value": {"kind": "label", "label": "true"}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let expected_three = BTreeSet::from([
+        RULE.id,
+        edr_telemetry_coverage::RULE_ID,
+        sensor_uninstall_protection::RULE_ID,
+    ]);
+    assert_matches(
+        expected_three.clone(),
+        &pool,
+        &workspace,
+        falcon_config.base_url(),
+    )
+    .await;
+    for rule in RULES {
+        assert_eq!(
+            falcon_coverage_rule(&deployment, &operator, rule.id).await["covers"],
+            expected_three.contains(rule.id),
+            "post-update coverage mismatch for {}",
+            rule.id
+        );
+    }
+
+    // 5. Corrupt newest receipt row fails closed to empty set without error.
+    sqlx::query(
+        "INSERT INTO crowdstrike_falcon_runs (workspace_id, base_url, trigger,
+             requested_by_member_id, started_at, finished_at, outcome, complete, failure,
+             check_id, receipt)
+         VALUES ($1, $2, 'manual', 'priya', $3, $4, 'passed', true, NULL, 'corrupt-check', $5)",
+    )
+    .bind(&workspace)
+    .bind(falcon_config.base_url())
+    .bind(now - Duration::seconds(1))
+    .bind(now)
+    .bind(sqlx::types::Json(json!({"corrupt": true})))
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_matches(BTreeSet::new(), &pool, &workspace, falcon_config.base_url()).await;
 }

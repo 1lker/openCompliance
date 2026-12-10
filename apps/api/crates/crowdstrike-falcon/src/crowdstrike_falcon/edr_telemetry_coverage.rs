@@ -16,8 +16,8 @@ use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::rules::{
-    COLLECTOR_VERSION, HOSTS_SCOPE, Host, Inputs, MatchedBy, Outcome, SOURCE, SourceError,
-    coverage_reason, latest_by_id, rebuilt_coverage, source_error_detail, when,
+    COLLECTOR_VERSION, HOSTS_SCOPE, Host, Inputs, MAX_CLOCK_SKEW, MatchedBy, Outcome, SOURCE,
+    SourceError, coverage_reason, latest_by_id, rebuilt_coverage, source_error_detail, when,
 };
 use crate::{
     connector_contract::{
@@ -125,14 +125,14 @@ pub const RULE: RuleIdentity = RuleIdentity {
 
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
-    resource_scope: "CrowdStrike Falcon hosts (GET /devices/combined/devices/v1) segmented by product_type_desc and operator exposure groups/tags, optionally joined with the workspace's recorded device roster.",
+    resource_scope: "CrowdStrike Falcon hosts (GET /devices/combined/devices/v1) segmented by product_type_desc and operator exposure groups/tags, optionally joined with the workspace's recorded MDM device roster for workstations; servers are evaluated from enrolled Falcon hosts only and are not reconciled against an external cloud or server inventory.",
     how_to_fix: "Install or repair the CrowdStrike Falcon sensor on missing, stale, or reduced-functionality workstations and servers, grant Hosts: READ, confirm Falcon Insight XDR entitlement and settings on this test's Settings page, and run again.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
-        checks: "Evaluates Falcon hosts segmented into workstations (ISM-0109), internet-facing servers (ISM-1906), and non-internet-facing servers (ISM-1907) using product_type_desc and operator-configured host groups/tags (never external_ip), optionally joined with the workspace's active MDM device roster, for sensor presence, reduced_functionality_mode, and last_seen recency.",
-        passes_when: "Hosts (and any active MDM device roster) were read in full, at least one workstation or server is in scope, staleness limit, Falcon Insight XDR entitlement, and (when servers exist) server exposure selectors are confirmed, and every in-scope workstation and server matches a Falcon host with reduced_functionality_mode = \"no\" and last_seen within the operator staleness window.",
+        checks: "Evaluates Falcon hosts segmented into workstations (ISM-0109), internet-facing servers (ISM-1906), and non-internet-facing servers (ISM-1907) using product_type_desc and operator-configured host groups/tags (never external_ip), optionally joined with the workspace's active MDM device roster for workstations (servers are evaluated from enrolled Falcon hosts only), for sensor presence, reduced_functionality_mode, and last_seen recency.",
+        passes_when: "Hosts (and any active MDM device roster) were read in full, at least one workstation or server is in scope, staleness limit, Falcon Insight XDR entitlement, and (when servers exist) server exposure selectors are confirmed, and every in-scope workstation and server matches a Falcon host with reduced_functionality_mode = \"no\" and non-future last_seen within the operator staleness window.",
         fails_when: "Hosts (and any active MDM device roster) were read in full, required settings and Falcon Insight XDR entitlement are confirmed, and any in-scope MDM workstation is absent from Falcon or any in-scope Falcon workstation or server reports reduced_functionality_mode = \"yes\" or exceeds the last_seen staleness window.",
-        insufficient_when: "Hosts: READ is denied (403), credentials fail (401), HTTP 429 exceeds the retry budget, host pagination stops before meta.pagination.total or returns invalid metadata, an active MDM device roster is incomplete, max_last_seen_staleness_hours is unset, falcon_insight_xdr_confirmed is unset or false, servers exist while both internet_facing_host_groups and internet_facing_host_tags are unset, any in-scope asset has unknown product_type_desc, reduced_functionality_mode, last_seen, platform, match key, or ambiguous MDM join, or zero assets are in scope.",
+        insufficient_when: "Hosts: READ is denied (403), credentials fail (401), HTTP 429 exceeds the retry budget, host pagination stops before meta.pagination.total or returns invalid metadata, an active MDM device roster is incomplete, max_last_seen_staleness_hours is unset, falcon_insight_xdr_confirmed is unset or false, servers exist while both internet_facing_host_groups and internet_facing_host_tags are unset, any in-scope asset has unknown product_type_desc, reduced_functionality_mode, missing or future last_seen, platform, match key, or ambiguous MDM join, or zero assets are in scope.",
     }],
 };
 
@@ -197,6 +197,16 @@ impl Parameters {
 
     fn exposure_confirmed(&self) -> bool {
         self.internet_facing_host_groups.is_some() || self.internet_facing_host_tags.is_some()
+    }
+
+    fn has_exposure_selectors(&self) -> bool {
+        self.internet_facing_host_groups
+            .as_deref()
+            .is_some_and(|groups| !groups.is_empty())
+            || self
+                .internet_facing_host_tags
+                .as_deref()
+                .is_some_and(|tags| !tags.is_empty())
     }
 }
 
@@ -356,6 +366,8 @@ pub struct Assessment {
     pub rfm_failing_hosts: u32,
     /// Hosts whose `last_seen` exceeds `max_last_seen_staleness_hours` (includes RFM hosts).
     pub stale_hosts: u32,
+    #[serde(default)]
+    pub hosts_future_last_seen: u32,
     pub undecided_hosts: u32,
     pub mdm_in_scope_computers: u32,
     pub mdm_matched_computers: u32,
@@ -385,6 +397,7 @@ pub struct JudgedInputs {
     pub rfm_unknown_hosts: u32,
     pub hosts_with_last_seen: u32,
     pub hosts_missing_last_seen: u32,
+    pub hosts_future_last_seen: u32,
     pub oldest_last_seen: Option<DateTime<Utc>>,
     pub mdm_matched_computers: u32,
     pub mdm_unmatched_computers: u32,
@@ -398,8 +411,9 @@ impl JudgedInputs {
             .checked_add(self.unclassified_servers)
     }
 
-    /// Checks structural consistency and overflow safety using checked arithmetic.
-    pub fn consistent(&self) -> bool {
+    /// Checks structural consistency, forward clock-skew bounds, and overflow safety using checked
+    /// arithmetic.
+    pub fn consistent(&self, observed_at: DateTime<Utc>) -> bool {
         if !self.judged {
             return self.total_in_scope_hosts == 0
                 && self.workstation_hosts == 0
@@ -412,6 +426,7 @@ impl JudgedInputs {
                 && self.rfm_unknown_hosts == 0
                 && self.hosts_with_last_seen == 0
                 && self.hosts_missing_last_seen == 0
+                && self.hosts_future_last_seen == 0
                 && self.oldest_last_seen.is_none()
                 && self.mdm_matched_computers == 0
                 && self.mdm_unmatched_computers == 0
@@ -448,6 +463,7 @@ impl JudgedInputs {
         let Some(last_seen_sum) = self
             .hosts_with_last_seen
             .checked_add(self.hosts_missing_last_seen)
+            .and_then(|n| n.checked_add(self.hosts_future_last_seen))
         else {
             return false;
         };
@@ -455,6 +471,12 @@ impl JudgedInputs {
             return false;
         }
         if (self.hosts_with_last_seen > 0) != self.oldest_last_seen.is_some() {
+            return false;
+        }
+        if self
+            .oldest_last_seen
+            .is_some_and(|ts| ts > observed_at + MAX_CLOCK_SKEW)
+        {
             return false;
         }
         if self.mdm_matched_computers > self.total_in_scope_hosts {
@@ -480,6 +502,9 @@ impl JudgedInputs {
         parameters: &Parameters,
         observed_at: DateTime<Utc>,
     ) -> Option<ContractOutcome> {
+        if !self.consistent(observed_at) {
+            return None;
+        }
         if !self.judged {
             return Some(ContractOutcome::InsufficientEvidence);
         }
@@ -508,6 +533,7 @@ impl JudgedInputs {
         let any_undecided = self.mdm_undecided_computers > 0
             || self.rfm_unknown_hosts > 0
             || self.hosts_missing_last_seen > 0
+            || self.hosts_future_last_seen > 0
             || self.unknown_product_type_hosts > 0;
         Some(if any_fail {
             ContractOutcome::Failed
@@ -887,6 +913,7 @@ fn empty_insufficient_assessment(
         healthy_hosts: 0,
         rfm_failing_hosts: 0,
         stale_hosts: 0,
+        hosts_future_last_seen: 0,
         undecided_hosts: 0,
         mdm_in_scope_computers: 0,
         mdm_matched_computers: 0,
@@ -991,6 +1018,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
     let mut healthy_hosts = 0u32;
     let mut stale_hosts = 0u32;
     let mut undecided_hosts = 0u32;
+    let skew_limit = inputs.observed_at + MAX_CLOCK_SKEW;
 
     for host in hosts {
         let matched_mdm = roster_join
@@ -1076,20 +1104,28 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
             }
         }
 
-        if let Some(last_seen) = host.last_seen {
-            judged.hosts_with_last_seen = judged.hosts_with_last_seen.saturating_add(1);
-            judged.oldest_last_seen = Some(
-                judged
-                    .oldest_last_seen
-                    .map_or(last_seen, |oldest| oldest.min(last_seen)),
-            );
-        } else {
-            judged.hosts_missing_last_seen = judged.hosts_missing_last_seen.saturating_add(1);
+        let future_last_seen = host.last_seen.is_some_and(|ts| ts > skew_limit);
+        match host.last_seen {
+            Some(last_seen) if !future_last_seen => {
+                judged.hosts_with_last_seen = judged.hosts_with_last_seen.saturating_add(1);
+                judged.oldest_last_seen = Some(
+                    judged
+                        .oldest_last_seen
+                        .map_or(last_seen, |oldest| oldest.min(last_seen)),
+                );
+            }
+            Some(_) => {
+                judged.hosts_future_last_seen = judged.hosts_future_last_seen.saturating_add(1);
+            }
+            None => {
+                judged.hosts_missing_last_seen = judged.hosts_missing_last_seen.saturating_add(1);
+            }
         }
 
         let stale = window.is_some_and(|limit| {
-            host.last_seen
-                .is_some_and(|ts| inputs.observed_at.signed_duration_since(ts) > limit)
+            host.last_seen.is_some_and(|ts| {
+                !future_last_seen && inputs.observed_at.signed_duration_since(ts) > limit
+            })
         });
         if stale {
             stale_hosts = stale_hosts.saturating_add(1);
@@ -1115,6 +1151,10 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
             (RfmState::No, false) if host.last_seen.is_none() => (
                 HostStanding::LastSeenUnknown,
                 "Falcon host last_seen timestamp is missing or unreadable.".to_owned(),
+            ),
+            (RfmState::No, false) if future_last_seen => (
+                HostStanding::LastSeenUnknown,
+                "Falcon host last_seen timestamp exceeds the forward clock-skew tolerance and cannot be trusted.".to_owned(),
             ),
             (RfmState::No, false) if segment == HostSegment::Unknown => (
                 HostStanding::ProductTypeUnknown,
@@ -1209,6 +1249,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
             healthy_hosts,
             rfm_failing_hosts: judged.rfm_yes_hosts,
             stale_hosts,
+            hosts_future_last_seen: judged.hosts_future_last_seen,
             undecided_hosts,
             mdm_in_scope_computers,
             mdm_matched_computers: judged.mdm_matched_computers,
@@ -1238,7 +1279,7 @@ fn judge_edr(judged: &Judged<'_>) -> Option<ContractOutcome> {
     }
     let inputs = serde_json::from_value::<JudgedInputs>(judged.judged.clone())
         .ok()
-        .filter(JudgedInputs::consistent)?;
+        .filter(|inputs| inputs.consistent(judged.finished_at))?;
     let parameters = Parameters::from_settings(&judged.settings);
     let exposure_confirmed = parameters.exposure_confirmed();
     if !exposure_confirmed
@@ -1247,6 +1288,9 @@ fn judge_edr(judged: &Judged<'_>) -> Option<ContractOutcome> {
         return None;
     }
     if exposure_confirmed && inputs.unclassified_servers > 0 {
+        return None;
+    }
+    if inputs.internet_facing_servers > 0 && !parameters.has_exposure_selectors() {
         return None;
     }
     inputs.outcome(&parameters, judged.finished_at)
@@ -1393,13 +1437,13 @@ pub fn result(
     } else {
         let roster_note = match &assessment.roster_source {
             Some(source) => format!(
-                "MDM roster ({source}): {} matched, {} unmatched, {} undecided.",
+                "MDM roster ({source}): {} matched, {} unmatched, {} undecided. Servers are evaluated from enrolled Falcon hosts only (not reconciled against an external cloud or server inventory).",
                 assessment.mdm_matched_computers,
                 assessment.mdm_unmatched_computers,
                 assessment.mdm_undecided_computers,
             ),
             None => {
-                "No MDM device roster was connected; only observed Falcon hosts were evaluated, so unmanaged workstations absent from Falcon cannot be detected."
+                "No MDM device roster was connected; only observed Falcon hosts were evaluated, so unmanaged workstations absent from Falcon cannot be detected. Servers are evaluated from enrolled Falcon hosts only (not reconciled against an external cloud or server inventory)."
                     .to_owned()
             }
         };
@@ -1703,6 +1747,7 @@ mod tests {
             status: Some("normal".to_owned()),
             reduced_functionality_mode: rfm.map(str::to_owned),
             product_type_desc: product_type_desc.map(str::to_owned),
+            internet_exposure: None,
             groups: groups.iter().map(|s| (*s).to_owned()).collect(),
             tags: tags.iter().map(|s| (*s).to_owned()).collect(),
             sensor_update_policy: None,
@@ -2779,12 +2824,13 @@ mod tests {
             rfm_unknown_hosts: 0,
             hosts_with_last_seen: 2,
             hosts_missing_last_seen: 0,
+            hosts_future_last_seen: 0,
             oldest_last_seen: Some(now - ChronoDuration::hours(2)),
             mdm_matched_computers: 1,
             mdm_unmatched_computers: 0,
             mdm_undecided_computers: 0,
         };
-        assert!(base.consistent());
+        assert!(base.consistent(now));
 
         let replay = |judged_inputs: &JudgedInputs, settings: &Settings| {
             let judged_value = serde_json::to_value(judged_inputs).unwrap();
@@ -2803,19 +2849,19 @@ mod tests {
         // 1. Overflow in segment sum.
         let mut overflow = base.clone();
         overflow.workstation_hosts = u32::MAX;
-        assert!(!overflow.consistent());
+        assert!(!overflow.consistent(now));
         assert_eq!(replay(&overflow, &valid_settings), None);
 
         // 2. RFM sum mismatch.
         let mut bad_rfm = base.clone();
         bad_rfm.rfm_no_hosts = 1;
-        assert!(!bad_rfm.consistent());
+        assert!(!bad_rfm.consistent(now));
         assert_eq!(replay(&bad_rfm, &valid_settings), None);
 
         // 3. oldest_last_seen omitted while hosts_with_last_seen > 0.
         let mut bad_ts = base.clone();
         bad_ts.oldest_last_seen = None;
-        assert!(!bad_ts.consistent());
+        assert!(!bad_ts.consistent(now));
         assert_eq!(replay(&bad_ts, &valid_settings), None);
 
         // 4. Classified server recorded when exposure settings are unset.
@@ -2826,7 +2872,7 @@ mod tests {
         let mut bad_unclassified = base.clone();
         bad_unclassified.internet_facing_servers = 0;
         bad_unclassified.unclassified_servers = 1;
-        assert!(bad_unclassified.consistent());
+        assert!(bad_unclassified.consistent(now));
         assert_eq!(replay(&bad_unclassified, &valid_settings), None);
 
         // 6. Unnormalized settings (uppercase boolean / uppercase group) rejected by conforms().
@@ -2945,5 +2991,237 @@ mod tests {
                 "secret leaked into Config Debug"
             );
         }
+    }
+
+    #[test]
+    fn far_future_timestamps_do_not_mask_stale_fleets_scans_or_evaluations() {
+        let now = Utc.with_ymd_and_hms(2026, 12, 9, 12, 0, 0).unwrap();
+        let far_future = Utc.with_ymd_and_hms(2099, 1, 1, 0, 0, 0).unwrap();
+        let settings = edr_settings(Some(24), Some(true), Some(vec![]), None);
+
+        // 1. Healthy host + corrupt 2099 host yields InsufficientEvidence (never Passed).
+        let mut healthy_plus_future = Inputs::empty(now);
+        healthy_plus_future.hosts = vec![
+            make_host(
+                "aid-healthy",
+                Some("SN-1"),
+                Some("ws-healthy"),
+                Some("Workstation"),
+                Some("no"),
+                Some(now - ChronoDuration::hours(1)),
+                &[],
+                &[],
+            ),
+            make_host(
+                "aid-future",
+                Some("SN-2"),
+                Some("ws-future"),
+                Some("Workstation"),
+                Some("no"),
+                Some(far_future),
+                &[],
+                &[],
+            ),
+        ];
+        let (a_hf, _, _) = verify_portable_unit(&healthy_plus_future, &settings);
+        assert_eq!(a_hf.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(a_hf.hosts_future_last_seen, 1);
+        let future_host = a_hf
+            .hosts
+            .iter()
+            .find(|h| h.device_id == "aid-future")
+            .unwrap();
+        assert_eq!(future_host.standing, HostStanding::LastSeenUnknown);
+
+        // 2. Stale 45d host + corrupt 2099 host yields Failed (definite stale failure takes
+        //    precedence).
+        let mut stale_plus_future = Inputs::empty(now);
+        stale_plus_future.hosts = vec![
+            make_host(
+                "aid-stale",
+                Some("SN-3"),
+                Some("ws-stale"),
+                Some("Workstation"),
+                Some("no"),
+                Some(now - ChronoDuration::days(45)),
+                &[],
+                &[],
+            ),
+            make_host(
+                "aid-future",
+                Some("SN-4"),
+                Some("ws-future"),
+                Some("Workstation"),
+                Some("no"),
+                Some(far_future),
+                &[],
+                &[],
+            ),
+        ];
+        let (a_sf, _, _) = verify_portable_unit(&stale_plus_future, &settings);
+        assert_eq!(a_sf.outcome, Outcome::Failed);
+        assert_eq!(a_sf.stale_hosts, 1);
+        assert_eq!(a_sf.hosts_future_last_seen, 1);
+
+        // 3. RFM == "yes" with corrupt 2099 last_seen still fails as ReducedFunctionality.
+        let mut rfm_future = Inputs::empty(now);
+        rfm_future.hosts = vec![make_host(
+            "aid-rfm-future",
+            Some("SN-5"),
+            Some("ws-rfm-future"),
+            Some("Workstation"),
+            Some("yes"),
+            Some(far_future),
+            &[],
+            &[],
+        )];
+        let (a_rfm, _, _) = verify_portable_unit(&rfm_future, &settings);
+        assert_eq!(a_rfm.outcome, Outcome::Failed);
+        assert_eq!(a_rfm.hosts[0].standing, HostStanding::ReducedFunctionality);
+        assert_eq!(a_rfm.hosts_future_last_seen, 1);
+
+        // 4. Small +2 min NTP clock skew still passes.
+        let mut skew_ok = Inputs::empty(now);
+        skew_ok.hosts = vec![make_host(
+            "aid-skew",
+            Some("SN-6"),
+            Some("ws-skew"),
+            Some("Workstation"),
+            Some("no"),
+            Some(now + MAX_CLOCK_SKEW),
+            &[],
+            &[],
+        )];
+        let (a_skew, _, _) = verify_portable_unit(&skew_ok, &settings);
+        assert_eq!(a_skew.outcome, Outcome::Passed);
+        assert_eq!(a_skew.hosts_future_last_seen, 0);
+
+        // 5. Portable replay rejects tampered JudgedInputs carrying a future oldest_last_seen.
+        let tampered = JudgedInputs {
+            judged: true,
+            total_in_scope_hosts: 1,
+            workstation_hosts: 1,
+            rfm_no_hosts: 1,
+            hosts_with_last_seen: 1,
+            oldest_last_seen: Some(far_future),
+            ..JudgedInputs::default()
+        };
+        assert!(!tampered.consistent(now));
+        let tampered_json = serde_json::to_value(&tampered).unwrap();
+        assert_eq!(
+            (JUDGE.judge)(&Judged {
+                settings,
+                judged: &tampered_json,
+                finished_at: now,
+            }),
+            None
+        );
+    }
+
+    #[test]
+    fn judge_edr_rejects_internet_facing_servers_when_exposure_selectors_are_empty() {
+        let now = Utc.with_ymd_and_hms(2026, 12, 9, 12, 0, 0).unwrap();
+        let tampered_if_server = JudgedInputs {
+            judged: true,
+            total_in_scope_hosts: 1,
+            internet_facing_servers: 1,
+            rfm_no_hosts: 1,
+            hosts_with_last_seen: 1,
+            oldest_last_seen: Some(now - ChronoDuration::hours(1)),
+            ..JudgedInputs::default()
+        };
+        assert!(tampered_if_server.consistent(now));
+        let tampered_json = serde_json::to_value(&tampered_if_server).unwrap();
+
+        // Reject when both selectors are empty (State::None / State::Unset combinations).
+        for (groups, tags) in [
+            (Some(vec![]), None),
+            (None, Some(vec![])),
+            (Some(vec![]), Some(vec![])),
+            (None, None),
+        ] {
+            let empty_selectors = edr_settings(Some(24), Some(true), groups, tags);
+            let outcome = (JUDGE.judge)(&Judged {
+                settings: empty_selectors,
+                judged: &tampered_json,
+                finished_at: now,
+            });
+            assert_eq!(outcome, None);
+        }
+
+        // Valid non-internet-facing server with State::None exposure selector still replays Passed.
+        let valid_internal_server = JudgedInputs {
+            judged: true,
+            total_in_scope_hosts: 1,
+            non_internet_facing_servers: 1,
+            rfm_no_hosts: 1,
+            hosts_with_last_seen: 1,
+            oldest_last_seen: Some(now - ChronoDuration::hours(1)),
+            ..JudgedInputs::default()
+        };
+        let valid_json = serde_json::to_value(&valid_internal_server).unwrap();
+        assert_eq!(
+            (JUDGE.judge)(&Judged {
+                settings: edr_settings(Some(24), Some(true), Some(vec![]), None),
+                judged: &valid_json,
+                finished_at: now,
+            }),
+            Some(ContractOutcome::Passed)
+        );
+
+        // Even when an MDM roster is connected, CATALOG.resource_scope and the `edr-telemetry`
+        // observation disclose that servers are evaluated from enrolled Falcon hosts only.
+        assert!(
+            CATALOG
+                .resource_scope
+                .contains("enrolled Falcon hosts only")
+        );
+        let mut mdm_with_server = Inputs::empty(now);
+        mdm_with_server.roster = Some(complete_roster(
+            Provider::Intune,
+            now,
+            vec![roster_device(
+                "mdm-ws-1",
+                Some("SN-WS-1"),
+                Some("ws-1.example"),
+                Platform::Macos,
+            )],
+        ));
+        mdm_with_server.hosts = vec![
+            make_host(
+                "aid-ws-1",
+                Some("SN-WS-1"),
+                Some("ws-1.example"),
+                Some("Workstation"),
+                Some("no"),
+                Some(now - ChronoDuration::hours(1)),
+                &[],
+                &[],
+            ),
+            make_host(
+                "aid-srv-1",
+                Some("SN-SRV-1"),
+                Some("srv-1.example"),
+                Some("Server"),
+                Some("no"),
+                Some(now - ChronoDuration::hours(1)),
+                &[],
+                &[],
+            ),
+        ];
+        let settings = edr_settings(Some(24), Some(true), Some(vec![]), None);
+        let (assessment, check, _) = verify_portable_unit(&mdm_with_server, &settings);
+        assert_eq!(assessment.outcome, Outcome::Passed);
+        let summary = check
+            .observations()
+            .iter()
+            .find(|obs| obs.key == "edr-telemetry")
+            .unwrap();
+        assert!(summary.detail.contains("enrolled Falcon hosts only"));
+        assert!(
+            summary
+                .detail
+                .contains("not reconciled against an external cloud or server inventory")
+        );
     }
 }
