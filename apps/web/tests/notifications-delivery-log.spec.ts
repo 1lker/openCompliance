@@ -301,19 +301,39 @@ test("shows test-send feedback without overlapping the delivery log table", { ta
     nextAttemptAt: "2026-12-09T20:55:00Z",
     finishedAt: null,
   };
+  let attempts = 0;
   await page.route(notificationsPath, (route) => route.fulfill({ json: makeLog() }));
-  await page.route(testPath, (route) =>
-    route.fulfill({ status: 202, json: makeLog({ deliveries: [queued, ...populatedDeliveries] }) }));
+  await page.route(testPath, (route) => {
+    attempts += 1;
+    if (attempts === 1) {
+      return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    }
+    return route.fulfill({ status: 202, json: makeLog({ deliveries: [queued, ...populatedDeliveries] }) });
+  });
   await page.goto("/notifications");
 
+  const main = page.getByRole("main");
   const table = page.getByRole("table", { name: "Delivery log" });
   await expect(table).toBeVisible();
 
+  // Failed Send test renders inline with Retry, no dismiss button, and never covers the log.
   await page.getByRole("button", { name: "Send test" }).click();
+  const errorAlert = main.getByRole("alert").filter({ hasText: /\S/ }).first();
+  await expect(errorAlert).toBeVisible();
+  const retry = main.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  await expect(main.getByRole("button", { name: /dismiss/i })).toHaveCount(0);
+  await table.scrollIntoViewIfNeeded();
+  expect(await boxesOverlap(errorAlert, table)).toBe(false);
+  expect(await boxesOverlap(retry, table)).toBe(false);
+
+  // Retrying succeeds and renders the queued status banner without covering the log.
+  await retry.click();
+  await expect(errorAlert).toHaveCount(0);
   await expect(table.getByRole("row").filter({ hasText: "Queued" })).toBeVisible();
 
   // Check whichever feedback surface rendered (inline status banner in main or floating toast).
-  const inlineFeedback = page.getByRole("main").locator('[role="status"]').filter({ hasText: /test/i }).first();
+  const inlineFeedback = main.locator('[role="status"]').filter({ hasText: /test/i }).first();
   const floatingToast = page.locator("[data-toast-id]").first();
   const feedback = inlineFeedback.or(floatingToast).first();
   await expect(feedback).toBeVisible();

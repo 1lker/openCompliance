@@ -465,7 +465,7 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
 
 export default function NotificationsView({ controller }: { controller: NotificationsController }) {
   const {
-    access, state, refresh, send, testResult, clearTestResult,
+    access, state, refresh, send, sending, testResult, clearTestResult,
     status, after, nextAfter, pageNumber, firstPageHref, getPageHref, setStatus,
   } = controller;
 
@@ -521,8 +521,11 @@ export default function NotificationsView({ controller }: { controller: Notifica
       <Banner
         status="error"
         role="alert"
+        collapsible={false}
         title={testResult.message}
-        endContent={testResult.retryable ? <Button label="Retry" variant="secondary" onClick={send} /> : undefined}
+        endContent={testResult.retryable
+          ? <Button label="Retry" variant="secondary" isDisabled={sending} onClick={send} />
+          : undefined}
       />
     )
   ) : undefined;
