@@ -431,6 +431,190 @@ test("a search that is loading or failed counts the rules still shown, never as 
   await expect(count).toHaveText("3 rules");
 });
 
+test("a second search never counts an earlier search's page as matches while loading or failed", async ({ page }) => {
+  await signIn(page, operator);
+  await mockCatalog(page, operator, [reported, stale, reviewed], { pageSize: 2 });
+  let releaseBackup: () => void = () => undefined;
+  let backupHeld: Promise<void> | null = null;
+  let failBackup = true;
+  let releaseFirewall: () => void = () => undefined;
+  let firewallHeld: Promise<void> | null = null;
+  let failFirewall = true;
+  await page.route(/\/api\/test-catalog\/custom-rules\?(?:.*&)?search=(BACKUP|FIREWALL)\b/, async (route) => {
+    const search = new URL(route.request().url()).searchParams.get("search");
+    if (search === "BACKUP") {
+      if (backupHeld) {
+        const wait = backupHeld;
+        backupHeld = null;
+        await wait;
+      }
+      if (failBackup) {
+        failBackup = false;
+        return route.fulfill({ status: 500, json: { error: "access_unavailable" } });
+      }
+    }
+    if (search === "FIREWALL") {
+      if (firewallHeld) {
+        const wait = firewallHeld;
+        firewallHeld = null;
+        await wait;
+      }
+      if (failFirewall) {
+        failFirewall = false;
+        return route.fulfill({ status: 500, json: { error: "access_unavailable" } });
+      }
+    }
+    return route.fallback();
+  });
+
+  await page.goto("/tests");
+  const region = page.getByRole("region", { name: "Custom rules" });
+  const titles = region.getByRole("row").getByRole("link");
+  const search = page.getByRole("textbox", { name: "Search tests" });
+  const matchCount = region.getByText(/^\d+ rules? match(?:es)?$/);
+  await expect(titles).toHaveText([restore.title, rotation.title]);
+
+  // 0-match earlier search ("ZZZ") -> second search ("BACKUP") loading, then 500, then Retry.
+  await search.fill("ZZZ");
+  await expect(region.getByRole("heading", { name: "No custom rules match" })).toBeVisible();
+  await expect(matchCount).toHaveText("0 rules match");
+
+  backupHeld = new Promise<void>((resolve) => { releaseBackup = resolve; });
+  const askedBackup = page.waitForRequest(/\/api\/test-catalog\/custom-rules\?(?:.*&)?search=BACKUP/);
+  await search.fill("BACKUP");
+  await askedBackup;
+  await expect(region.locator('[aria-busy="true"]')).toBeVisible();
+  await expect(matchCount).toHaveCount(0);
+  await expect(region.getByRole("heading", { name: "No custom rules match" })).toHaveCount(0);
+
+  releaseBackup();
+  await expect(region.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(region.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(matchCount).toHaveCount(0);
+  await expect(region.getByRole("heading", { name: "No custom rules match" })).toHaveCount(0);
+
+  await region.getByRole("button", { name: "Retry" }).click();
+  await expect(titles).toHaveText([restore.title]);
+  await expect(matchCount).toHaveText("1 rule matches");
+
+  // 1-match earlier search ("KEY") -> second search ("FIREWALL") loading, then 500, then Retry.
+  await search.fill("KEY");
+  await expect(titles).toHaveText([rotation.title]);
+  await expect(matchCount).toHaveText("1 rule matches");
+
+  firewallHeld = new Promise<void>((resolve) => { releaseFirewall = resolve; });
+  const askedFirewall = page.waitForRequest(/\/api\/test-catalog\/custom-rules\?(?:.*&)?search=FIREWALL/);
+  await search.fill("FIREWALL");
+  await askedFirewall;
+  await expect(region.locator('[aria-busy="true"]')).toBeVisible();
+  await expect(titles).toHaveCount(0);
+  await expect(matchCount).toHaveCount(0);
+
+  releaseFirewall();
+  await expect(region.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(region.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(titles).toHaveCount(0);
+  await expect(matchCount).toHaveCount(0);
+
+  await region.getByRole("button", { name: "Retry" }).click();
+  await expect(titles).toHaveText([firewall.title]);
+  await expect(matchCount).toHaveText("1 rule matches");
+});
+
+test("clearing a search to an uncached empty search never counts the earlier search or hides the region", async ({ page }) => {
+  // Operator with no shipped tests, landing directly on a 0-match search so the unfiltered page is uncached.
+  await signIn(page, operator);
+  await mockCatalog(page, operator, [reported, stale, reviewed]);
+  let releaseEmpty: () => void = () => undefined;
+  let emptyHeld: Promise<void> | null = null;
+  let failEmpty = true;
+  await page.route(/\/api\/test-catalog\/custom-rules$/, async (route) => {
+    if (emptyHeld) {
+      const wait = emptyHeld;
+      emptyHeld = null;
+      await wait;
+    }
+    if (failEmpty) {
+      failEmpty = false;
+      return route.fulfill({ status: 500, json: { error: "access_unavailable" } });
+    }
+    return route.fallback();
+  });
+
+  await page.goto("/tests?q=ZZZ");
+  const region = page.getByRole("region", { name: "Custom rules" });
+  const titles = region.getByRole("row").getByRole("link");
+  const search = page.getByRole("textbox", { name: "Search tests" });
+  const matchCount = region.getByText(/^\d+ rules? match(?:es)?$/);
+  await expect(region.getByRole("heading", { name: "No custom rules match" })).toBeVisible();
+  await expect(matchCount).toHaveText("0 rules match");
+
+  emptyHeld = new Promise<void>((resolve) => { releaseEmpty = resolve; });
+  const askedEmpty = page.waitForRequest(/\/api\/test-catalog\/custom-rules$/);
+  await search.fill("");
+  await askedEmpty;
+  await expect(region.locator('[aria-busy="true"]')).toBeVisible();
+  await expect(matchCount).toHaveCount(0);
+  await expect(region.getByRole("heading", { name: "No custom rules match" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "No tests to show" })).toHaveCount(0);
+  await expect(search).toBeVisible();
+
+  releaseEmpty();
+  await expect(region.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(region.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(matchCount).toHaveCount(0);
+  await expect(region.getByRole("heading", { name: "No custom rules match" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "No tests to show" })).toHaveCount(0);
+  await expect(search).toBeVisible();
+
+  await region.getByRole("button", { name: "Retry" }).click();
+  await expect(titles).toHaveText([restore.title, rotation.title, firewall.title]);
+  await expect(region.getByText("3 rules", { exact: true })).toBeVisible();
+
+  // Reviewer landing directly on a 0-match search keeps the Custom rules region and Retry when clearing to an uncached empty search.
+  await page.unrouteAll({ behavior: "wait" });
+  await signIn(page, reviewer);
+  await mockCatalog(page, reviewer, [reported]);
+  let releaseReviewerEmpty: () => void = () => undefined;
+  let reviewerEmptyHeld: Promise<void> | null = null;
+  let failReviewerEmpty = true;
+  await page.route(/\/api\/test-catalog\/custom-rules$/, async (route) => {
+    if (reviewerEmptyHeld) {
+      const wait = reviewerEmptyHeld;
+      reviewerEmptyHeld = null;
+      await wait;
+    }
+    if (failReviewerEmpty) {
+      failReviewerEmpty = false;
+      return route.fulfill({ status: 500, json: { error: "access_unavailable" } });
+    }
+    return route.fallback();
+  });
+
+  await page.goto("/tests?q=ZZZ");
+  await expect(region.getByRole("heading", { name: "No custom rules match" })).toBeVisible();
+
+  reviewerEmptyHeld = new Promise<void>((resolve) => { releaseReviewerEmpty = resolve; });
+  const askedReviewerEmpty = page.waitForRequest(/\/api\/test-catalog\/custom-rules$/);
+  await search.fill("");
+  await askedReviewerEmpty;
+  await expect(region).toBeVisible();
+  await expect(region.locator('[aria-busy="true"]')).toBeVisible();
+  await expect(matchCount).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "No tests to show" })).toHaveCount(0);
+  await expect(search).toBeVisible();
+
+  releaseReviewerEmpty();
+  await expect(region).toBeVisible();
+  await expect(region.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(region.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No tests to show" })).toHaveCount(0);
+
+  await region.getByRole("button", { name: "Retry" }).click();
+  await expect(titles).toHaveText([restore.title]);
+  await expect(region.getByText("1 rule", { exact: true })).toBeVisible();
+});
+
 test("custom rules read for another session withdraw what was shown and wait for manual access recheck", async ({ page }) => {
   await page.clock.install();
   let sessionReads = 0;
