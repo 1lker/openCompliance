@@ -1027,10 +1027,8 @@ export default [
   },
   {
     // Action controls outside src/ui stay at default size (no size="sm").
-    // src/starter-controls/StarterControlsDrawer.tsx is temporarily excluded ONLY until sibling job W21-C
-    // merges its 4 button fixes; remove this entry immediately once W21-C lands on main.
     files: scriptFiles,
-    ignores: ["src/ui/**", "src/main.tsx", "src/starter-controls/StarterControlsDrawer.tsx"],
+    ignores: ["src/ui/**", "src/main.tsx"],
     rules: {
       "oc-layout/no-small-buttons": "error",
     },

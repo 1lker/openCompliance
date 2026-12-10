@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -7,7 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, Facts, InlineRow, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Person, type PersonRecord } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import {
@@ -215,11 +214,10 @@ export function History({ vendorId, revisions, nextBefore, tiering, onAccessChan
         ))}
       </Rows>
       {older.failed && (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Earlier revisions could not be loaded."
-          endContent={<Button label="Retry" variant="secondary" onClick={older.load} />}
+          onRetry={older.load}
         />
       )}
       {older.hasMore && !older.failed && (

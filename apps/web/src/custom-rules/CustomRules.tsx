@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -20,6 +19,7 @@ import {
   InlineRow,
   ItemLines,
   MachineText,
+  PageFailure,
   Region,
   RegisterTable,
 } from "../ui/layout";
@@ -126,12 +126,11 @@ export default function CustomRules({ access, catalog, onAccessChange }: {
   if (catalog.unavailable) {
     return (
       <Region title="Custom rules" headingId="custom-rules-heading">
-        <Banner
-          status="warning"
-          role="alert"
+        <PageFailure
+          kind="denied"
           title="Custom rules unavailable"
           description="Could not confirm access to custom rules in this workspace."
-          endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       </Region>
     );
@@ -218,7 +217,6 @@ export default function CustomRules({ access, catalog, onAccessChange }: {
     },
     { key: "cadence", header: "Expected", renderCell: (entry) => <Text>{cadenceLabel(entry.rule.cadenceHours)}</Text> },
   ];
-  const retry = <Button label="Retry" variant="secondary" onClick={catalog.retry} />;
   const meta = page
     ? catalog.searched
       ? `${page.total} ${page.total === 1 ? "rule matches" : "rules match"}`
@@ -230,11 +228,11 @@ export default function CustomRules({ access, catalog, onAccessChange }: {
       description="Checks no connector covers. Your own scripts report their results through an API token, so every result is self-reported."
       actions={defines ? <Button label="Define custom rule" variant="secondary" onClick={() => { setError(undefined); setDrawer(true); }} /> : undefined}>
       {page && catalog.failure && (
-        <Banner status="warning" role="status" title="Could not refresh custom rules." endContent={retry} />
+        <PageFailure kind="refresh" title="Could not refresh custom rules." onRetry={catalog.retry} />
       )}
       {!page ? (
         catalog.failure && !catalog.isFetching
-          ? <Banner status="error" role="alert" title="Could not load custom rules." endContent={retry} />
+          ? <PageFailure kind="load" title="Could not load custom rules." onRetry={catalog.retry} />
           : <RegionSkeleton label="Loading custom rules" rows={3} />
       ) : page.rules.length === 0 && catalog.page === 1 ? (
         catalog.searched

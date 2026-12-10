@@ -1,6 +1,4 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -31,6 +29,7 @@ import {
   InlineRow,
   MachineText,
   Page,
+  PageFailure,
   PageHeaderMenu,
   Region,
   RegisterTable,
@@ -494,8 +493,9 @@ export default function JiraConnection({ access }: {
   if (load.kind === "unavailable") {
     return (
       <Page type="connection" mark={JIRA_MARK} actions={null}>
-        <Banner
-          status="warning"
+        <PageFailure
+          kind="denied"
+          announcement="status"
           title="The Jira Cloud connection is not available"
           description="Only an operator of this workspace can see the Jira Cloud connection."
         />
@@ -506,12 +506,12 @@ export default function JiraConnection({ access }: {
   if (load.kind === "error") {
     return (
       <Page type="connection" mark={JIRA_MARK} actions={null}>
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load the Jira Cloud connection</Heading>}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load the Jira Cloud connection"
           description="The connection and the latest results could not be read. Try again."
-          endContent={<Button label="Retry" onClick={() => void query.refetch()} />}
+          onRetry={() => void query.refetch()}
         />
       </Page>
     );

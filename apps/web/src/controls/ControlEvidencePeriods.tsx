@@ -1,11 +1,10 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
-import { Actions, Region, RegisterTable, TightStack } from "../ui/layout";
+import { Actions, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
 import { Person, personName } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
@@ -119,7 +118,7 @@ export default function ControlEvidencePeriods({
         <RegionSkeleton label="Loading evidence periods" rows={3} />
       )}
       {state.kind === "error" && (
-        <Banner status="error" role="alert" title="Evidence periods could not be loaded." endContent={<Button label="Retry" variant="secondary" onClick={retry} />} />
+        <PageFailure kind="load" title="Evidence periods could not be loaded." onRetry={retry} />
       )}
       {state.kind === "ready" && state.periods.length === 0 && (
         <EmptyState
@@ -141,11 +140,10 @@ export default function ControlEvidencePeriods({
         />
       )}
       {state.kind === "ready" && state.nextBefore !== null && paging === "error" && (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Older periods could not be loaded."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void loadOlder()} />}
+          onRetry={() => void loadOlder()}
         />
       )}
       {state.kind === "ready" && state.nextBefore !== null && paging !== "error" && (

@@ -224,8 +224,8 @@ const ALLOWED_ACTION_SPINNERS: ReadonlySet<string> = new Set([
 const LOAD_FAILURE_COPY_RE = /could not (?:be )?(?:load(?:ed)?|refresh(?:ed)?|listed)|failed to load|load failed/i;
 const NON_LOAD_COPY_RE = /export failed|could not (?:export|download|generate|run)/i;
 
-// Strictly bounded to files owned by concurrent open PRs / sibling Wave 2 jobs (IAN-611).
-// Every entry must still match so the list shrinks automatically as upstream PRs land; never add free files here.
+// Remaining screen files not yet migrated to PageFailure (tracked under IAN-611).
+// Every entry must still match a load-failure Banner so migrated files are pruned here.
 const BUSY_BANNER_ALLOWLIST: ReadonlySet<string> = new Set([
   "src/App.tsx",
   "src/GitHubConnection.tsx",
@@ -240,24 +240,8 @@ const BUSY_BANNER_ALLOWLIST: ReadonlySet<string> = new Set([
   "src/remediation/RemediationTaskDrawer.tsx",
   "src/risk-register/RiskRecordPage.tsx",
   "src/routes/WorkspaceRouteOutlet.tsx",
-  "src/controls/ControlEvidencePeriods.tsx",
-  "src/vendors/VendorHistory.tsx",
   "src/audit-engagements/EngagementPeek.tsx",
-  "src/entra-connection/EntraConnection.tsx",
-  "src/entra-connection/EntraNotice.tsx",
-  "src/okta-connection/OktaConnection.tsx",
   "src/routes/router.tsx",
-  "src/github-connection/SettingsTests.tsx",
-  "src/jira-connection/JiraConnection.tsx",
-  "src/jira-connection/JiraNotice.tsx",
-  "src/linear-connection/LinearConnection.tsx",
-  "src/linear-connection/LinearNotice.tsx",
-  "src/test-catalog/TestPeek.tsx",
-  "src/test-catalog/TestRecord.tsx",
-  "src/starter-controls/StarterControlsDrawer.tsx",
-  "src/custom-rules/CustomRuleRecord.tsx",
-  "src/custom-rules/CustomRules.tsx",
-  "src/test-catalog/TestCatalog.tsx",
 ]);
 
 // Verified non-load action-Retry / focus-receipt Banners whose dynamic title or heading ref cannot match the static regex.
