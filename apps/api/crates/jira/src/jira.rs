@@ -21,8 +21,8 @@ use utoipa::ToSchema;
 use self::{
     client::{API_ORIGIN, ApiToken, ApprovalFetchError, JiraClient, RemoteLinksFetchError},
     rules::{
-        AccessParameters, ApprovalFetch, ChangelogFetch, Inputs, ObservedTicket, Outcome,
-        Parameters, Receipt, RemoteLinksFetch, SourceError,
+        AccessJudgedInputs, AccessParameters, ApprovalFetch, ChangelogFetch, CheckTarget, Inputs,
+        JudgedInputs, ObservedTicket, Outcome, Parameters, Receipt, RemoteLinksFetch, SourceError,
     },
 };
 use crate::{
@@ -37,6 +37,7 @@ use crate::{
     connector_inventory::{self, CollectionState, SecretReference},
     installation_identity, secret_file,
     test_settings::{self, Settings},
+    ticketing_approval,
 };
 
 pub use self::rules::{
@@ -354,6 +355,8 @@ pub struct Collected {
     pub settings: Settings,
     pub access_settings: Settings,
     pub receipt: Receipt,
+    pub(crate) judged: JudgedInputs,
+    pub(crate) access_judged: Option<AccessJudgedInputs>,
     pub failure: Option<Failure>,
     pub health: HealthChange,
 }
@@ -380,49 +383,69 @@ fn set_transient_failure(failure: &mut Option<Failure>, candidate: Failure) {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-async fn collect_tickets(
-    config: &Config,
-    auth: &reqwest::header::HeaderValue,
-    project_keys: &[String],
-    issue_types: &[String],
-    target_statuses: &[String],
-    lookback_days: u32,
+struct CollectSpec<'a> {
+    project_keys: &'a [String],
+    issue_types: &'a [String],
+    target_statuses: &'a [String],
+    standard_lookback_days: u32,
+    collection_lookback_days: u32,
+    emergency_label: Option<&'a str>,
     fetch_remote_links: bool,
     started_at: DateTime<Utc>,
     deadline: tokio::time::Instant,
-    auth_revoked: &mut bool,
-    issue_linking_disabled: &mut bool,
-    failure: &mut Option<Failure>,
+}
+
+#[derive(Default)]
+struct CollectState {
+    auth_revoked: bool,
+    issue_linking_disabled: bool,
+    failure: Option<Failure>,
+}
+
+async fn collect_tickets(
+    config: &Config,
+    auth: &reqwest::header::HeaderValue,
+    spec: &CollectSpec<'_>,
+    state: &mut CollectState,
     inputs: &mut Inputs,
 ) {
     inputs.queried = true;
-    let jql = client::build_jql(project_keys, issue_types, lookback_days);
-    let listing = config.client.search_issues(auth, &jql, deadline).await;
+    let jql = client::build_jql(
+        spec.project_keys,
+        spec.issue_types,
+        spec.collection_lookback_days,
+    );
+    let listing = config.client.search_issues(auth, &jql, spec.deadline).await;
     inputs.listing_error = listing.error;
 
     match listing.error {
         Some(SourceError::Authentication) => {
-            *auth_revoked = true;
-            *failure = Some(Failure::TokenRefused);
+            state.auth_revoked = true;
+            state.failure = Some(Failure::TokenRefused);
         }
         Some(SourceError::ScopeDenied) => {
             push_scope(&mut inputs.missing_scopes, rules::WORK_SCOPE);
         }
         Some(SourceError::RateLimited) if listing.items.is_empty() => {
-            set_transient_failure(failure, Failure::RateLimited);
+            set_transient_failure(&mut state.failure, Failure::RateLimited);
         }
         Some(SourceError::Unavailable) if listing.items.is_empty() => {
-            set_transient_failure(failure, Failure::Unavailable);
+            set_transient_failure(&mut state.failure, Failure::Unavailable);
         }
         _ => {}
     }
 
-    let project_set: BTreeSet<String> = project_keys.iter().cloned().collect();
-    let type_set: BTreeSet<String> = issue_types.iter().cloned().collect();
-    let target_status_set: BTreeSet<String> = target_statuses.iter().cloned().collect();
-    let fetch_window_start = ChronoDuration::try_days(i64::from(lookback_days))
-        .and_then(|window| started_at.checked_sub_signed(window));
+    let project_set: BTreeSet<String> = spec.project_keys.iter().cloned().collect();
+    let type_set: BTreeSet<String> = spec.issue_types.iter().cloned().collect();
+    let target_status_set: BTreeSet<String> = spec.target_statuses.iter().cloned().collect();
+    let standard_fetch_window_start =
+        ticketing_approval::window_from_days(spec.started_at, Some(spec.standard_lookback_days));
+    let emergency_fetch_window_start =
+        ticketing_approval::window_from_days(spec.started_at, Some(spec.collection_lookback_days));
+    let widened_for_emergency = spec.collection_lookback_days > spec.standard_lookback_days
+        && spec.emergency_label.is_some();
+    let standard_updated_cutoff = standard_fetch_window_start
+        .and_then(|start| start.checked_sub_signed(ChronoDuration::days(1)));
 
     for listed in listing.items {
         let proj_norm = listed.project_key.trim().to_ascii_lowercase();
@@ -433,8 +456,18 @@ async fn collect_tickets(
         if !type_set.is_empty() && !type_set.contains(&type_norm) {
             continue;
         }
+        let is_emergency =
+            ticketing_approval::matched_emergency_label(&listed.labels, spec.emergency_label)
+                .is_some();
+        if widened_for_emergency
+            && !is_emergency
+            && standard_updated_cutoff
+                .is_some_and(|cutoff| listed.updated_at.is_some_and(|updated| updated < cutoff))
+        {
+            continue;
+        }
 
-        if *auth_revoked {
+        if state.auth_revoked {
             inputs.tickets.push(ObservedTicket {
                 issue_id: listed.issue_id,
                 key: listed.key,
@@ -458,7 +491,7 @@ async fn collect_tickets(
 
         let changelog = match config
             .client
-            .issue_changelog(auth, &listed.key, deadline)
+            .issue_changelog(auth, &listed.key, spec.deadline)
             .await
         {
             Ok(transitions) => ChangelogFetch::Ok { transitions },
@@ -466,8 +499,8 @@ async fn collect_tickets(
                 if error == SourceError::ScopeDenied {
                     push_scope(&mut inputs.missing_scopes, rules::WORK_SCOPE);
                 } else if error == SourceError::Authentication {
-                    *auth_revoked = true;
-                    *failure = Some(Failure::TokenRefused);
+                    state.auth_revoked = true;
+                    state.failure = Some(Failure::TokenRefused);
                 }
                 ChangelogFetch::Error { error }
             }
@@ -475,6 +508,11 @@ async fn collect_tickets(
 
         let mut approvals = ApprovalFetch::NotRequested;
         let mut remote_links = RemoteLinksFetch::NotRequested;
+        let ticket_fetch_window_start = if is_emergency {
+            emergency_fetch_window_start
+        } else {
+            standard_fetch_window_start
+        };
 
         if let ChangelogFetch::Ok { transitions } = &changelog
             && rules::has_implementation_entry_since(
@@ -482,7 +520,7 @@ async fn collect_tickets(
                 &listed.current_status,
                 listed.created_at,
                 &target_status_set,
-                fetch_window_start,
+                ticket_fetch_window_start,
             )
         {
             let is_service_desk = listed
@@ -494,7 +532,7 @@ async fn collect_tickets(
             if is_service_desk {
                 approvals = match config
                     .client
-                    .issue_approvals(auth, &listed.key, deadline)
+                    .issue_approvals(auth, &listed.key, spec.deadline)
                     .await
                 {
                     Ok(records) => ApprovalFetch::Ok { records },
@@ -505,34 +543,34 @@ async fn collect_tickets(
                         if error == SourceError::ScopeDenied {
                             push_scope(&mut inputs.missing_scopes, rules::SERVICEDESK_SCOPE);
                         } else if error == SourceError::Authentication {
-                            *auth_revoked = true;
-                            *failure = Some(Failure::TokenRefused);
+                            state.auth_revoked = true;
+                            state.failure = Some(Failure::TokenRefused);
                         }
                         ApprovalFetch::Error { error }
                     }
                 };
             }
 
-            if fetch_remote_links && !*auth_revoked {
-                remote_links = if *issue_linking_disabled {
+            if spec.fetch_remote_links && !state.auth_revoked {
+                remote_links = if state.issue_linking_disabled {
                     RemoteLinksFetch::IssueLinkingDisabled
                 } else {
                     match config
                         .client
-                        .issue_remote_links(auth, &listed.key, deadline)
+                        .issue_remote_links(auth, &listed.key, spec.deadline)
                         .await
                     {
                         Ok(links) => RemoteLinksFetch::Ok { links },
                         Err(RemoteLinksFetchError::IssueLinkingDisabled) => {
-                            *issue_linking_disabled = true;
+                            state.issue_linking_disabled = true;
                             RemoteLinksFetch::IssueLinkingDisabled
                         }
                         Err(RemoteLinksFetchError::Source(error)) => {
                             if error == SourceError::ScopeDenied {
                                 push_scope(&mut inputs.missing_scopes, rules::WORK_SCOPE);
                             } else if error == SourceError::Authentication {
-                                *auth_revoked = true;
-                                *failure = Some(Failure::TokenRefused);
+                                state.auth_revoked = true;
+                                state.failure = Some(Failure::TokenRefused);
                             }
                             RemoteLinksFetch::Error { error }
                         }
@@ -668,7 +706,7 @@ pub async fn observe_all(
         .ok()
         .and_then(|buffer| ApiToken::parse(buffer.as_str()));
 
-    let mut failure = None;
+    let mut state = CollectState::default();
     let change_params = Parameters::from_settings(&settings.change).normalized();
     let access_params = AccessParameters::from_settings(&settings.access).normalized();
     let change_ready =
@@ -680,7 +718,7 @@ pub async fn observe_all(
         None => {
             change_inputs.listing_error = Some(SourceError::Authentication);
             access_inputs.listing_error = Some(SourceError::Authentication);
-            failure = Some(Failure::TokenUnreadable);
+            state.failure = Some(Failure::TokenUnreadable);
         }
         Some(token) => {
             if change_ready || access_ready {
@@ -688,38 +726,42 @@ pub async fn observe_all(
                     Err(_) => {
                         change_inputs.listing_error = Some(SourceError::Authentication);
                         access_inputs.listing_error = Some(SourceError::Authentication);
-                        failure = Some(Failure::TokenUnreadable);
+                        state.failure = Some(Failure::TokenUnreadable);
                     }
                     Ok(auth) => {
-                        let mut auth_revoked = false;
-                        let mut issue_linking_disabled = false;
-
                         if change_ready {
                             let project_keys = change_params.project_keys.as_deref().unwrap_or(&[]);
                             let issue_types = change_params.issue_types.as_deref().unwrap_or(&[]);
                             let implemented_statuses =
                                 change_params.implemented_statuses.as_deref().unwrap_or(&[]);
-                            let lookback_days = change_params.lookback_days.unwrap_or(1);
+                            let standard_lookback_days = change_params.lookback_days.unwrap_or(1);
+                            let collection_lookback_days =
+                                change_params.effective_collection_days().unwrap_or(1);
+                            let emergency_label = change_params
+                                .retrospective_approval_days
+                                .and(change_params.emergency_label.as_deref());
                             collect_tickets(
                                 config,
                                 &auth,
-                                project_keys,
-                                issue_types,
-                                implemented_statuses,
-                                lookback_days,
-                                true,
-                                started_at,
-                                deadline,
-                                &mut auth_revoked,
-                                &mut issue_linking_disabled,
-                                &mut failure,
+                                &CollectSpec {
+                                    project_keys,
+                                    issue_types,
+                                    target_statuses: implemented_statuses,
+                                    standard_lookback_days,
+                                    collection_lookback_days,
+                                    emergency_label,
+                                    fetch_remote_links: true,
+                                    started_at,
+                                    deadline,
+                                },
+                                &mut state,
                                 &mut change_inputs,
                             )
                             .await;
                         }
 
                         if access_ready {
-                            if auth_revoked {
+                            if state.auth_revoked {
                                 access_inputs.queried = true;
                                 access_inputs.listing_error = Some(SourceError::Authentication);
                             } else {
@@ -733,16 +775,18 @@ pub async fn observe_all(
                                 collect_tickets(
                                     config,
                                     &auth,
-                                    project_keys,
-                                    issue_types,
-                                    granted_statuses,
-                                    lookback_days,
-                                    false,
-                                    started_at,
-                                    deadline,
-                                    &mut auth_revoked,
-                                    &mut issue_linking_disabled,
-                                    &mut failure,
+                                    &CollectSpec {
+                                        project_keys,
+                                        issue_types,
+                                        target_statuses: granted_statuses,
+                                        standard_lookback_days: lookback_days,
+                                        collection_lookback_days: lookback_days,
+                                        emergency_label: None,
+                                        fetch_remote_links: false,
+                                        started_at,
+                                        deadline,
+                                    },
+                                    &mut state,
                                     &mut access_inputs,
                                 )
                                 .await;
@@ -759,8 +803,8 @@ pub async fn observe_all(
     let observed_at = Utc::now().max(started_at);
     change_inputs.observed_at = observed_at;
     access_inputs.observed_at = observed_at;
-    let health = rules::run_health_all(&change_inputs, Some(&access_inputs), failure);
-    let receipt = Receipt::new_with_access(
+    let health = rules::run_health_all(&change_inputs, Some(&access_inputs), state.failure);
+    let (receipt, judged, access_judged) = Receipt::build_with_access(
         change_inputs,
         &settings.change,
         access_inputs,
@@ -771,7 +815,9 @@ pub async fn observe_all(
         settings: settings.change.clone(),
         access_settings: settings.access.clone(),
         receipt,
-        failure,
+        judged,
+        access_judged,
+        failure: state.failure,
         health,
     }
 }
@@ -859,25 +905,39 @@ pub async fn store_run(
     }
     let receipt = &collected.receipt;
     let target_name = config.target_name();
-    let result = rules::result(
-        &config.workspace,
-        config.cloud_id(),
-        &target_name,
+    let target = CheckTarget {
+        workspace: &config.workspace,
+        target_id: config.cloud_id(),
+        target_name: &target_name,
+        started_at: collected.started_at,
+    };
+    let result = rules::result_with_judged(
+        target,
         &receipt.inputs,
         &receipt.assessment,
+        &collected.judged,
         &collected.settings,
-        collected.started_at,
     );
     let access_result = receipt.access_requests.as_ref().map(|access| {
-        rules::access_result(
-            &config.workspace,
-            config.cloud_id(),
-            &target_name,
-            &access.inputs,
-            &access.assessment,
-            &collected.access_settings,
-            collected.started_at,
-        )
+        if let Some(access_judged) = collected.access_judged.as_ref() {
+            rules::access_result_with_judged(
+                target,
+                &access.inputs,
+                &access.assessment,
+                access_judged,
+                &collected.access_settings,
+            )
+        } else {
+            rules::access_result(
+                &config.workspace,
+                config.cloud_id(),
+                &target_name,
+                &access.inputs,
+                &access.assessment,
+                &collected.access_settings,
+                collected.started_at,
+            )
+        }
     });
     let check_id = store::record(connection, &config.workspace, &result).await?;
     let access_request_check_id = match access_result.as_ref() {
@@ -984,37 +1044,6 @@ pub async fn rule_scope_decided(
         }
         _ => Ok(false),
     }
-}
-
-/// Whether the latest recorded run for `(workspace, cloud_id)` reached a decided outcome
-/// (`passed` or `failed`), covered the upstream collection scope of `settings`, and replaying its
-/// stored receipt under `settings` still reaches a decided outcome (`passed` or `failed`).
-pub async fn latest_run_decided(
-    connection: &mut PgConnection,
-    workspace: &str,
-    cloud_id: &str,
-    settings: &Settings,
-) -> Result<bool, sqlx::Error> {
-    let row = sqlx::query_as::<_, (String, Json<serde_json::Value>)>(
-        "SELECT outcome, receipt
-         FROM jira_runs
-         WHERE workspace_id = $1 AND cloud_id = $2
-         ORDER BY id DESC LIMIT 1",
-    )
-    .bind(workspace)
-    .bind(cloud_id)
-    .fetch_optional(connection)
-    .await?;
-    let Some((outcome, Json(raw_receipt))) = row else {
-        return Ok(false);
-    };
-    if outcome != "passed" && outcome != "failed" {
-        return Ok(false);
-    }
-    let Ok(receipt) = serde_json::from_value::<Receipt>(raw_receipt) else {
-        return Ok(false);
-    };
-    Ok(receipt.decided_under(settings))
 }
 
 /// The enabled schedule interval in hours for `workspace`, if any.
