@@ -1532,7 +1532,7 @@ async fn bamboohr_and_deel_metrics_report_schedule_lag_complete_runs_failures_an
 async fn ops_metrics_report_people_joins_runs() {
     let scratch = ScratchSchema::open().await;
     let workspace = access::random_token().unwrap();
-    sqlx::query("INSERT INTO workspaces (id, name) VALUES ($1, 'Northwind')")
+    sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
         .bind(&workspace)
         .execute(&scratch.pool)
         .await

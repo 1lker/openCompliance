@@ -2443,17 +2443,20 @@ fn eval_members_linked_to_people(ctx: &Context<'_>, v1: bool) -> CheckResult {
     } else {
         Outcome::Passed
     };
-    ctx.finish(
-        rule,
-        coverage,
-        outcome,
-        facts,
+    let description = if roster.sources.is_empty() {
+        format!(
+            "Checked {} active Render members in {} against HR roster ({unmatched} unmatched).",
+            active.len(),
+            owner.name
+        )
+    } else {
         format!(
             "Checked {} active Render members in {} against {source} HR roster ({unmatched} unmatched).",
             active.len(),
             owner.name
-        ),
-    )
+        )
+    };
+    ctx.finish(rule, coverage, outcome, facts, description)
 }
 
 // =============================================================================
