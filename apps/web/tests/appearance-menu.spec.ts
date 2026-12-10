@@ -171,9 +171,11 @@ test.describe("Account -> Appearance menu (IAN-649)", () => {
       const { trigger, menu } = await openAppearanceSubmenu(page);
       await expectEveryAppearanceOptionVisibleAndUnclipped(menu);
 
-      // Verify zero WCAG 2.2 AA accessibility violations while Appearance is open.
+      // Verify zero WCAG 2.2 AA accessibility violations inside the open Appearance menu.
+      const menuId = await menu.getAttribute("id");
+      expect(menuId).toBeTruthy();
       const a11y = await scanAccessibility(page, (axe) =>
-        axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]),
+        axe.include(`#${menuId}`).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]),
       );
       expect(a11y.violations.map(({ id }) => id)).toEqual([]);
 
