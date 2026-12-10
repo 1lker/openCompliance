@@ -14,10 +14,13 @@ use tower::ServiceExt;
 
 use crate::{
     AppState,
-    access::{self, AccessPolicy, Role},
+    access::{self, AccessPolicy, Member, Role},
     capabilities::Preset,
     control_register::TODAY_UTC,
     evidence_store::EvidenceStore,
+    my_work,
+    notifications::message::Message,
+    people,
 };
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
@@ -2634,20 +2637,28 @@ async fn my_work_remediation_items(
         .collect()
 }
 
-fn assert_no_requester_pii(value: &Value, context: &str) {
+fn assert_no_identifying_requester_pii(value: &Value, context: &str) {
     let serialized = value.to_string();
     for forbidden in [
         "Jane Confidential",
         "jane.confidential@example.invalid",
         "+44 20 7946 0999",
         "acct-9981",
-        "Sensitive requester narrative",
     ] {
         assert!(
             !serialized.contains(forbidden),
             "{context}: leaked restricted DSR PII `{forbidden}` in {serialized}"
         );
     }
+}
+
+fn assert_no_requester_pii(value: &Value, context: &str) {
+    assert_no_identifying_requester_pii(value, context);
+    let serialized = value.to_string();
+    assert!(
+        !serialized.contains("Sensitive requester narrative"),
+        "{context}: leaked restricted DSR summary in {serialized}"
+    );
 }
 
 #[tokio::test]
@@ -2685,6 +2696,16 @@ async fn accept_opens_system_tasks_syncs_my_work_blocks_closure_until_all_tasks_
         &[Preset::Contributor],
     )
     .await;
+    let admin = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "admin",
+        Role::Operator,
+        &[Preset::Administrator],
+    )
+    .await;
+    let reviewer = sign_in_as(&pool, &app, &workspace, "alex", Role::Reviewer, &[]).await;
 
     let scope_crm = create_scope_system(
         &app,
@@ -2842,6 +2863,73 @@ async fn accept_opens_system_tasks_syncs_my_work_blocks_closure_until_all_tasks_
     assert_eq!(st, StatusCode::CONFLICT, "{again}");
     assert_eq!(again["error"], "already_accepted");
 
+    // 2b. Real GET /api/remediations proves exact total count = 2 (zero duplicates after replays
+    // and conflicts), Contributor scoping to own task, pseudonymous titles, and zero PII.
+    let (st, mgr_tasks_page) =
+        send_json(&app, Method::GET, "/api/remediations", Some(&priya), None).await;
+    assert_eq!(st, StatusCode::OK, "{mgr_tasks_page}");
+    assert_eq!(mgr_tasks_page["nextBefore"], Value::Null);
+    let mgr_tasks = mgr_tasks_page["tasks"].as_array().unwrap();
+    assert_eq!(
+        mgr_tasks.len(),
+        2,
+        "expected exactly 2 DSR tasks after replays/conflicts: {mgr_tasks_page}"
+    );
+    let list_crm = mgr_tasks
+        .iter()
+        .find(|task| task["id"] == crm_task_id)
+        .expect("expected CRM task in GET /api/remediations");
+    assert_eq!(list_crm["sourceKind"], "data_subject_request");
+    assert_eq!(list_crm["title"], "DSR-2026-TASKS-1 · Customer CRM");
+    assert_eq!(list_crm["owner"]["id"], "cara");
+    let list_billing = mgr_tasks
+        .iter()
+        .find(|task| task["id"] == billing_task_id)
+        .expect("expected Billing task in GET /api/remediations");
+    assert_eq!(list_billing["sourceKind"], "data_subject_request");
+    assert_eq!(
+        list_billing["title"],
+        "DSR-2026-TASKS-1 · Billing Warehouse"
+    );
+    assert_eq!(list_billing["owner"]["id"], "priya");
+    assert_no_requester_pii(&mgr_tasks_page, "compliance manager remediations list");
+
+    let (st, cara_tasks_page) =
+        send_json(&app, Method::GET, "/api/remediations", Some(&cara), None).await;
+    assert_eq!(st, StatusCode::OK, "{cara_tasks_page}");
+    let cara_tasks = cara_tasks_page["tasks"].as_array().unwrap();
+    assert_eq!(
+        cara_tasks.len(),
+        1,
+        "expected Contributor remediation list scoped to own task: {cara_tasks_page}"
+    );
+    assert_eq!(cara_tasks[0]["id"], crm_task_id);
+    assert_eq!(cara_tasks[0]["sourceKind"], "data_subject_request");
+    assert_eq!(cara_tasks[0]["title"], "DSR-2026-TASKS-1 · Customer CRM");
+    assert_no_requester_pii(&cara_tasks_page, "contributor remediations list");
+
+    // 2c. Workspace activity records pseudonymous `dsr_updated` on accept with zero PII.
+    let (st, activity) = send_json(
+        &app,
+        Method::GET,
+        "/api/workspace/activity",
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{activity}");
+    assert_no_requester_pii(&activity, "workspace activity after accept");
+    let activity_events = activity["events"].as_array().unwrap();
+    assert!(
+        activity_events.iter().any(|ev| {
+            ev["kind"] == "dsr_updated"
+                && ev["auditItemId"] == dsr_id
+                && ev["dsrRef"] == "DSR-2026-TASKS-1"
+                && ev["memberId"] == "priya"
+        }),
+        "expected pseudonymous dsr_updated activity row after accept: {activity}"
+    );
+
     // 3. Contributor `cara` (NO Privacy capability) reads her assigned task cleanly with zero PII,
     // sees it in `/api/my-work`, cannot read another assignee's task or the parent DSR.
     let (st, cara_task) = send_json(
@@ -2926,6 +3014,199 @@ async fn accept_opens_system_tasks_syncs_my_work_blocks_closure_until_all_tasks_
     assert_eq!(crm_attention["dsrId"], dsr_id);
     assert_eq!(crm_attention["label"], "DSR-2026-TASKS-1 · Customer CRM");
 
+    // 3b. Work-digest notification path (my_work::due_work -> Message::digest) carries only the
+    // pseudonymous DSR task title and zero requester PII for both email and webhook.
+    let cara_member = Member::new(&workspace, "cara", Role::Operator, &[Preset::Contributor]);
+    let mut conn = pool.acquire().await.unwrap();
+    let cara_due = my_work::due_work(&mut conn, &cara_member, Some(7), None)
+        .await
+        .unwrap();
+    drop(conn);
+    assert_eq!(cara_due.items.len(), 1);
+    assert_eq!(cara_due.items[0].title, "DSR-2026-TASKS-1 · Customer CRM");
+    assert_eq!(
+        cara_due.items[0].due_on,
+        NaiveDate::from_ymd_opt(2026, 2, 28).unwrap()
+    );
+    assert!(cara_due.items[0].overdue);
+    let digest = Message::digest(cara_due).expect("expected digest for overdue DSR task");
+    let (email_subject, email_body) = digest.email(ORIGIN);
+    assert!(
+        email_body.contains("DSR-2026-TASKS-1 · Customer CRM"),
+        "expected pseudonymous DSR task title in email digest: {email_body}"
+    );
+    assert_no_requester_pii(
+        &json!({ "subject": email_subject, "body": email_body }),
+        "work digest email",
+    );
+    let webhook_bytes = digest.webhook(ORIGIN, &workspace, 1, Some("cara"));
+    let webhook_payload: Value = serde_json::from_slice(&webhook_bytes).unwrap();
+    assert_eq!(webhook_payload["event"], "work_digest");
+    assert_eq!(
+        webhook_payload["items"][0]["title"],
+        "DSR-2026-TASKS-1 · Customer CRM"
+    );
+    assert_no_requester_pii(&webhook_payload, "work digest webhook");
+
+    // 3c. Post-acceptance DSR reads as a non-privacy operator (Administrator) and external
+    // Role::Reviewer: PII redacted, `NamesPeople` strips `active` on `acceptedBy` and task owners
+    // for Reviewer, and Reviewer receives 403 on GET /api/remediations/{task_id}.
+    let (st, admin_list) = send_json(&app, Method::GET, BASE, Some(&admin), None).await;
+    assert_eq!(st, StatusCode::OK, "{admin_list}");
+    assert_eq!(admin_list["canReadRequesterDetails"], false);
+    assert_eq!(admin_list["canManage"], false);
+    assert_eq!(admin_list["counts"]["total"], 1);
+    assert_eq!(admin_list["requests"][0]["id"], dsr_id);
+    assert_eq!(
+        admin_list["requests"][0]["requesterRef"],
+        "DSR-2026-TASKS-1"
+    );
+    assert_eq!(admin_list["requests"][0]["owner"]["active"], true);
+    assert_no_identifying_requester_pii(&admin_list, "non-privacy operator post-acceptance list");
+
+    let (st, admin_detail) = send_json(
+        &app,
+        Method::GET,
+        &format!("{BASE}/{dsr_id}"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{admin_detail}");
+    assert_eq!(admin_detail["canReadRequesterDetails"], false);
+    assert_eq!(admin_detail["canManage"], false);
+    assert!(admin_detail["request"].get("requesterDetails").is_none());
+    assert!(admin_detail["request"]["acceptedAt"].is_string());
+    assert_eq!(admin_detail["request"]["acceptedBy"]["id"], "priya");
+    assert_eq!(admin_detail["request"]["acceptedBy"]["active"], true);
+    let admin_sys = &admin_detail["request"]["affectedSystems"];
+    for sys in admin_sys.as_array().unwrap() {
+        assert_eq!(sys["remediationTask"]["owner"]["active"], true);
+    }
+    assert_no_identifying_requester_pii(
+        &admin_detail,
+        "non-privacy operator post-acceptance detail",
+    );
+
+    // Select the accepted DSR for a released audit engagement so Role::Reviewer can read it.
+    let (st, vendor) = send_json(
+        &app,
+        Method::POST,
+        "/api/vendors",
+        Some(&priya),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "vendor-dsr-tasks",
+            "name": "Example Processor",
+            "service": "Hosted analytics",
+            "ownerMemberId": "priya",
+            "dataShared": "internal",
+            "processingRole": "processor",
+            "country": "Ireland"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{vendor}");
+    let vendor_id = vendor["vendor"]["id"].as_str().unwrap().to_owned();
+    let (st, eng) = send_json(
+        &app,
+        Method::POST,
+        "/api/audit-engagements",
+        Some(&priya),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "eng-dsr-tasks",
+            "title": "GDPR DSR task audit sample",
+            "reviewerMemberId": "alex",
+            "periodFrom": "2026-01-01",
+            "periodUntil": "2026-04-01",
+            "accessStartsOn": "2026-01-01",
+            "accessEndsOn": "2999-12-31",
+            "selections": [],
+            "vendorIds": [vendor_id]
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{eng}");
+    let eng_id = eng["id"].as_str().unwrap().to_owned();
+    let (st, rel) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/audit-engagements/{eng_id}/release"),
+        Some(&priya),
+        Some(json!({ "workspaceId": workspace, "memberId": "priya" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{rel}");
+    let (st, sel) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/engagements"),
+        Some(&priya),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "engagementId": eng_id
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{sel}");
+
+    let (st, rev_list) = send_json(&app, Method::GET, BASE, Some(&reviewer), None).await;
+    assert_eq!(st, StatusCode::OK, "{rev_list}");
+    assert_eq!(rev_list["canReadRequesterDetails"], false);
+    assert_eq!(rev_list["canManage"], false);
+    assert_eq!(rev_list["counts"]["total"], 1);
+    assert_eq!(rev_list["requests"][0]["id"], dsr_id);
+    assert_eq!(rev_list["requests"][0]["requesterRef"], "DSR-2026-TASKS-1");
+    assert!(rev_list["requests"][0]["owner"].get("active").is_none());
+    assert_eq!(
+        rev_list["requests"],
+        people::without_status(&rev_list["requests"])
+    );
+    assert_no_identifying_requester_pii(&rev_list, "reviewer post-acceptance list");
+
+    let (st, rev_detail) = send_json(
+        &app,
+        Method::GET,
+        &format!("{BASE}/{dsr_id}"),
+        Some(&reviewer),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{rev_detail}");
+    assert_eq!(rev_detail["canReadRequesterDetails"], false);
+    assert_eq!(rev_detail["canManage"], false);
+    assert!(rev_detail["request"].get("requesterDetails").is_none());
+    assert!(rev_detail["request"]["acceptedAt"].is_string());
+    assert_eq!(rev_detail["request"]["acceptedBy"]["id"], "priya");
+    assert!(rev_detail["request"]["acceptedBy"].get("active").is_none());
+    let rev_sys = &rev_detail["request"]["affectedSystems"];
+    let rev_systems = rev_sys.as_array().unwrap();
+    assert_eq!(rev_systems.len(), 2);
+    for sys in rev_systems {
+        assert!(sys["remediationTask"]["id"].is_string());
+        assert!(sys["remediationTask"]["owner"].get("active").is_none());
+    }
+    assert_eq!(
+        rev_detail["request"],
+        people::without_status(&rev_detail["request"])
+    );
+    assert_no_identifying_requester_pii(&rev_detail, "reviewer post-acceptance detail");
+
+    let (st, rev_task_err) = send_json(
+        &app,
+        Method::GET,
+        &format!("/api/remediations/{crm_task_id}"),
+        Some(&reviewer),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{rev_task_err}");
+    assert_eq!(rev_task_err["error"], "role_not_allowed");
+
     // 4. Close Task #1 via fix document upload + /fix by Contributor + /verify by ComplianceManager.
     let (st, doc) = upload_dsr_fix_document(
         &app,
@@ -2955,8 +3236,22 @@ async fn accept_opens_system_tasks_syncs_my_work_blocks_closure_until_all_tasks_
     assert_eq!(st, StatusCode::OK, "{fixed}");
     assert_eq!(fixed["status"], "fixed");
 
-    // While fixed (unverified), system #1 stays pending, verifier `mona` sees verify_fix in
-    // My Work, and DSR closure is still blocked.
+    // While fixed (unverified), system #1 stays pending, owner reassignment is refused with
+    // `remediation_fix_recorded`, and verifier `mona` sees `verify_fix` in My Work.
+    let (st, reassign_fixed_err) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/systems/{scope_crm}/owner"),
+        Some(&priya),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "ownerMemberId": "priya"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{reassign_fixed_err}");
+    assert_eq!(reassign_fixed_err["error"], "remediation_fix_recorded");
     let (st, mid_detail) = send_json(
         &app,
         Method::GET,
@@ -3066,6 +3361,89 @@ async fn accept_opens_system_tasks_syncs_my_work_blocks_closure_until_all_tasks_
         assert_eq!(blocked["error"], "dsr_open_remediation_tasks");
     }
 
+    // 5b. With CRM verified by evidence (`fixed_at IS NOT NULL, verified_at IS NOT NULL`) and
+    // Billing as the ONLY remaining unclosed task in `fixed` (unverified) state, DSR closure must
+    // still fail with `409 dsr_open_remediation_tasks` and owner reassignment must fail with
+    // `409 remediation_fix_recorded`.
+    let (st, billing_doc) = upload_dsr_fix_document(
+        &app,
+        &workspace,
+        &billing_task_id,
+        "priya",
+        &priya,
+        "billing-fix-doc-1",
+        "Billing purge draft confirmation",
+        b"%PDF-1.7\n% synthetic billing purge draft proof\n",
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{billing_doc}");
+    let (st, billing_fixed) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/remediations/{billing_task_id}/fix"),
+        Some(&priya),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "documentId": billing_doc["document"]["id"],
+            "documentVersion": billing_doc["version"]["version"],
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{billing_fixed}");
+    assert_eq!(billing_fixed["status"], "fixed");
+
+    let (st, fixed_blocked) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/response"),
+        Some(&priya),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "outcome": "fulfilled",
+            "respondedOn": "2026-02-20",
+        })),
+    )
+    .await;
+    assert_eq!(
+        st,
+        StatusCode::CONFLICT,
+        "expected closure blocked while only remaining task is fixed: {fixed_blocked}"
+    );
+    assert_eq!(fixed_blocked["error"], "dsr_open_remediation_tasks");
+
+    let (st, fixed_reassign_err) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/systems/{scope_billing}/owner"),
+        Some(&priya),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "ownerMemberId": "cara",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{fixed_reassign_err}");
+    assert_eq!(fixed_reassign_err["error"], "remediation_fix_recorded");
+
+    // Send back the unverified Billing fix so Task #2 returns to open for decision closure below.
+    let (st, sent_back) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/remediations/{billing_task_id}/send-back"),
+        Some(&mona),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "mona",
+            "reason": "Close by written decision after ledger purge confirmation",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{sent_back}");
+    assert_eq!(sent_back["status"], "open");
+
     // 6. Close Task #2 by decision with a note; system #2 becomes completed and DSR can now close.
     let (st, closed_task) = send_json(
         &app,
@@ -3140,6 +3518,238 @@ async fn accept_opens_system_tasks_syncs_my_work_blocks_closure_until_all_tasks_
     assert_eq!(st, StatusCode::OK, "{closed_dsr}");
     assert!(closed_dsr["request"]["closedAt"].is_string());
     assert_eq!(closed_dsr["request"]["outcome"], "fulfilled");
+
+    // 7. Real GET /api/data-subject-requests/{id}/events post-closure includes both
+    // `system_task_closed` events (evidence + decision) with zero requester PII, and strips
+    // `active` for Role::Reviewer.
+    let (st, events_page) = send_json(
+        &app,
+        Method::GET,
+        &format!("{BASE}/{dsr_id}/events"),
+        Some(&priya),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{events_page}");
+    let events = events_page["events"].as_array().unwrap();
+    assert!(
+        events.iter().any(|ev| {
+            ev["kind"] == "system_task_closed"
+                && ev["detail"]["taskId"] == crm_task_id
+                && ev["detail"]["closedBy"] == "evidence"
+        }),
+        "expected evidence system_task_closed event in {events_page}"
+    );
+    assert!(
+        events.iter().any(|ev| {
+            ev["kind"] == "system_task_closed"
+                && ev["detail"]["taskId"] == billing_task_id
+                && ev["detail"]["closedBy"] == "decision"
+        }),
+        "expected decision system_task_closed event in {events_page}"
+    );
+    assert!(
+        events
+            .iter()
+            .any(|ev| ev["kind"] == "closed" && ev["detail"]["outcome"] == "fulfilled"),
+        "expected closed event in {events_page}"
+    );
+    assert_no_requester_pii(&events_page, "dsr events endpoint post-closure");
+
+    let (st, rev_events) = send_json(
+        &app,
+        Method::GET,
+        &format!("{BASE}/{dsr_id}/events"),
+        Some(&reviewer),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{rev_events}");
+    assert_eq!(
+        rev_events["events"],
+        people::without_status(&rev_events["events"])
+    );
+    assert_no_requester_pii(&rev_events, "reviewer dsr events endpoint post-closure");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn accept_idempotency_key_is_scoped_to_accepting_member() {
+    let pool = setup_pool().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+
+    let priya = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "priya",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let mona = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "mona",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let _cara = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "cara",
+        Role::Operator,
+        &[Preset::Contributor],
+    )
+    .await;
+
+    let scope_crm = create_scope_system(
+        &app,
+        &priya,
+        &workspace,
+        "priya",
+        "scope-crm-idem",
+        "Customer CRM",
+    )
+    .await;
+    let scope_billing = create_scope_system(
+        &app,
+        &priya,
+        &workspace,
+        "priya",
+        "scope-billing-idem",
+        "Billing Warehouse",
+    )
+    .await;
+
+    let mut create = create_body(&workspace, "priya", "dsr-accept-idem", "2026-02-01");
+    create["requesterRef"] = json!("DSR-2026-IDEM-1");
+    create["requestTypes"] = json!(["erasure"]);
+    create["identityVerificationStatus"] = json!("verified");
+    create["affectedSystemIds"] = json!([scope_crm, scope_billing]);
+
+    let (st, created) = send_json(&app, Method::POST, BASE, Some(&priya), Some(create)).await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let dsr_id = created["request"]["id"].as_str().unwrap().to_owned();
+
+    let matching_assignments = json!([
+        { "scopeEntryId": scope_crm, "ownerMemberId": "cara" },
+        { "scopeEntryId": scope_billing, "ownerMemberId": "priya" }
+    ]);
+    let different_assignments = json!([
+        { "scopeEntryId": scope_crm, "ownerMemberId": "priya" },
+        { "scopeEntryId": scope_billing, "ownerMemberId": "mona" }
+    ]);
+
+    let (st, accepted) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/accept"),
+        Some(&priya),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "accept-shared-key",
+            "systemAssignments": matching_assignments
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{accepted}");
+    assert_eq!(accepted["request"]["acceptedBy"]["id"], "priya");
+
+    // Same operator replaying exact requestId + assignments gets 200 OK; different assignments ->
+    // 409 request_id_reused.
+    let (st, replay) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/accept"),
+        Some(&priya),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "accept-shared-key",
+            "systemAssignments": matching_assignments
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{replay}");
+
+    let (st, priya_reused) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/accept"),
+        Some(&priya),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "accept-shared-key",
+            "systemAssignments": different_assignments
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{priya_reused}");
+    assert_eq!(priya_reused["error"], "request_id_reused");
+
+    // Another privacy operator (`mona`) reusing `priya`'s requestId MUST always receive
+    // `409 already_accepted` — never `200 OK` on matching assignments and never
+    // `409 request_id_reused` on different assignments.
+    let (st, mona_same) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/accept"),
+        Some(&mona),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "mona",
+            "requestId": "accept-shared-key",
+            "systemAssignments": matching_assignments
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{mona_same}");
+    assert_eq!(mona_same["error"], "already_accepted");
+
+    let (st, mona_diff) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/accept"),
+        Some(&mona),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "mona",
+            "requestId": "accept-shared-key",
+            "systemAssignments": different_assignments
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{mona_diff}");
+    assert_eq!(mona_diff["error"], "already_accepted");
+
+    let (st, mona_fresh) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/accept"),
+        Some(&mona),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "mona",
+            "requestId": "accept-mona-fresh",
+            "systemAssignments": matching_assignments
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{mona_fresh}");
+    assert_eq!(mona_fresh["error"], "already_accepted");
+
+    // Still exactly 2 remediation tasks exist (no duplicates created).
+    let (st, tasks_page) =
+        send_json(&app, Method::GET, "/api/remediations", Some(&priya), None).await;
+    assert_eq!(st, StatusCode::OK, "{tasks_page}");
+    assert_eq!(tasks_page["tasks"].as_array().unwrap().len(), 2);
 }
 
 #[tokio::test]
@@ -3507,7 +4117,7 @@ async fn accepted_dsr_post_acceptance_invariants_update_workflow_deadline_sync_a
         &[Preset::Contributor],
     )
     .await;
-    let _admin = sign_in_as(
+    let admin = sign_in_as(
         &pool,
         &app,
         &workspace,
@@ -3776,6 +4386,17 @@ async fn accepted_dsr_post_acceptance_invariants_update_workflow_deadline_sync_a
     .await;
     assert_eq!(st, StatusCode::NOT_FOUND);
 
+    let (st, before_activity) = send_json(
+        &app,
+        Method::GET,
+        "/api/workspace/activity?kind=dsr_updated",
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{before_activity}");
+    let before_count = before_activity["events"].as_array().unwrap().len();
+
     let (st, reassigned) = send_json(
         &app,
         Method::POST,
@@ -3796,6 +4417,32 @@ async fn accepted_dsr_post_acceptance_invariants_update_workflow_deadline_sync_a
         .find(|s| s["scopeEntryId"] == scope_crm)
         .unwrap();
     assert_eq!(re_crm["remediationTask"]["owner"]["id"], "priya");
+
+    // Workspace activity records a pseudonymous `dsr_updated` row on system task reassignment
+    // with zero requester PII.
+    let (st, after_activity) = send_json(
+        &app,
+        Method::GET,
+        "/api/workspace/activity?kind=dsr_updated",
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{after_activity}");
+    assert_no_requester_pii(
+        &after_activity,
+        "workspace activity after reassign_system_task_owner",
+    );
+    let after_events = after_activity["events"].as_array().unwrap();
+    assert_eq!(
+        after_events.len(),
+        before_count + 1,
+        "expected reassign to append one dsr_updated activity row: {after_activity}"
+    );
+    assert_eq!(after_events[0]["kind"], "dsr_updated");
+    assert_eq!(after_events[0]["auditItemId"], dsr_id);
+    assert_eq!(after_events[0]["dsrRef"], "DSR-2026-INV-1");
+    assert_eq!(after_events[0]["memberId"], "priya");
     assert!(
         my_work_remediation_items(&app, &cara, &crm_task_id)
             .await

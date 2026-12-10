@@ -314,11 +314,11 @@ pub async fn requester(
     request_body = UpdateDataSubjectRequest,
     responses(
         (status = 200, description = "Updated open data subject request", body = DataSubjectRequestDetailResponse),
-        (status = 400, description = "Invalid request fields", body = ApiError),
+        (status = 400, description = "Invalid request fields, or ownerMemberId is not admitted to own remediation tasks when adding affected systems to an accepted request (invalid_remediation_owner)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Privacy capability required", body = ApiError),
         (status = 404, description = "Data subject request, owner, or affected system not found", body = ApiError),
-        (status = 409, description = "Closed data subject requests cannot be edited", body = ApiError),
+        (status = 409, description = "Request already closed, or accepted request drops all erasure/rectification/restriction right types (dsr_not_actionable) or removes an affected system with a linked remediation task (dsr_system_has_task)", body = ApiError),
         (status = 500, description = "Data subject request could not be updated", body = ApiError)
     )
 )]
@@ -636,7 +636,7 @@ pub async fn extend_deadline(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Privacy capability required", body = ApiError),
         (status = 404, description = "Data subject request or affected system not found", body = ApiError),
-        (status = 409, description = "Request already closed", body = ApiError),
+        (status = 409, description = "Request already closed, or executionStatus cannot be changed manually for an affected system controlled by a linked remediation task (dsr_task_controls_system_status)", body = ApiError),
         (status = 500, description = "Workflow could not be updated", body = ApiError)
     )
 )]

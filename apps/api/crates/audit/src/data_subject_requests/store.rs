@@ -1323,6 +1323,7 @@ struct LockedDsr {
     request_types: Vec<String>,
     owner_member_id: String,
     accepted_at: Option<DateTime<Utc>>,
+    accepted_by_member_id: Option<String>,
     accept_request_id: Option<String>,
     accept_request_digest: Option<Vec<u8>>,
 }
@@ -1337,7 +1338,7 @@ async fn lock_dsr(
                 closed_at, anonymised_at, identity_verification_status,
                 art19_applicable, art19_notice_status,
                 request_types, owner_member_id,
-                accepted_at, accept_request_id, accept_request_digest
+                accepted_at, accepted_by_member_id, accept_request_id, accept_request_digest
          FROM data_subject_requests
          WHERE workspace_id = $1 AND id = $2
          FOR UPDATE",
@@ -2223,7 +2224,9 @@ pub async fn accept(
     system_assignments: &BTreeMap<i64, String>,
 ) -> Result<(), AppError> {
     let locked = lock_dsr(connection, &member.workspace_id, dsr_id).await?;
-    if locked.accept_request_id.as_deref() == Some(request_id) {
+    if locked.accepted_by_member_id.as_deref() == Some(member.member_id.as_str())
+        && locked.accept_request_id.as_deref() == Some(request_id)
+    {
         if locked.accept_request_digest.as_deref() == Some(request_digest.as_slice()) {
             return Ok(());
         }
