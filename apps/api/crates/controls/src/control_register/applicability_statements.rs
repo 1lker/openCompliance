@@ -24,7 +24,6 @@ use crate::{
 
 pub mod export;
 
-const MAX_ENTRIES: usize = 250;
 pub const RATIONALE_MAX: usize = 1000;
 pub const MAX_STATEMENT_RECEIPT_LINKS: i64 = 1000;
 pub(crate) const MAX_CITATIONS_PER_ENTRY: i64 = 30;
@@ -79,7 +78,7 @@ pub struct CreateApplicabilityStatement {
     /// Statement title, up to 160 characters after trimming.
     title: String,
     /// Explicit selection of one revision per control.
-    #[schema(min_items = 1, max_items = 250)]
+    #[schema(min_items = 1)]
     entries: Vec<ApplicabilityEntryInput>,
 }
 
@@ -290,7 +289,7 @@ pub async fn read_page(
     responses(
         (status = 200, description = "Original statement for an identical request by this operator", body = StatementResponse),
         (status = 201, description = "Statement created from explicitly selected control revisions", body = StatementResponse),
-        (status = 400, description = "Invalid statement, entry limits or repeated control", body = ApiError),
+        (status = 400, description = "Invalid statement, missing entries or repeated control", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or session binding refused", body = ApiError),
         (status = 404, description = "Statement creation or a selected control revision unavailable in this scope", body = ApiError),
@@ -318,9 +317,6 @@ pub async fn create(
     let title = text(&input.title, limits::TITLE_MAX)?;
     if input.entries.is_empty() {
         return Err(invalid_code(ErrorCode::StatementEntriesRequired));
-    }
-    if input.entries.len() > MAX_ENTRIES {
-        return Err(invalid_code(ErrorCode::StatementTooManyEntries));
     }
     let mut entries = input
         .entries

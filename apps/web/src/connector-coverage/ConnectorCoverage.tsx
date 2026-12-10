@@ -1,11 +1,8 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError } from "../shared/apiError";
-import { DateText } from "../ui/DateText";
-import { Page } from "../ui/layout";
+import { Page, PageFailure } from "../ui/layout";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import ConnectorList from "./ConnectorList";
@@ -31,17 +28,24 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
   if (status === "unavailable") {
     return (
       <Page type="overview" description={PAGE_DESCRIPTION}>
-        <EmptyState title="Connector coverage unavailable" headingLevel={2}
-          description="Recheck access to reload, or ask a workspace administrator to confirm your access."
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
+        <PageFailure
+          kind="denied"
+          headingLevel={2}
+          title="Connector coverage unavailable"
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+        />
       </Page>
     );
   }
   if (!coverage) {
     return status === "error" ? (
       <Page type="overview" description={PAGE_DESCRIPTION}>
-        <Banner status="error" role="alert" title="Could not load connector coverage."
-          endContent={<Button label="Retry" variant="secondary" onClick={reload} />} />
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load connector coverage."
+          onRetry={reload}
+        />
       </Page>
     ) : <WorkspacePending view="connector-coverage" />;
   }
@@ -58,9 +62,12 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
       type="overview"
       description={PAGE_DESCRIPTION}
       notice={status === "error" ? (
-        <Banner status="warning" role="alert" title="Could not refresh connector coverage."
-          description={loadedAt ? <>Showing results loaded <DateText value={loadedAt} withTime />.</> : undefined}
-          endContent={<Button label="Retry" variant="secondary" onClick={reload} />} />
+        <PageFailure
+          kind="refresh"
+          title="Could not refresh connector coverage."
+          loadedAt={loadedAt}
+          onRetry={reload}
+        />
       ) : undefined}
       overlays={selected ? (
         <ConnectorPeek

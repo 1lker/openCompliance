@@ -11,7 +11,8 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Fingerprint } from "../ui/Fingerprint";
 import { Identifier } from "../ui/Identifier";
-import { Actions, InlineRow, Rows, TightStack } from "../ui/layout";
+import { Actions, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { NotSetUp } from "../ui/NotSetUp";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
@@ -82,7 +83,9 @@ export function HandoffExportPanel({
   onAuthFailure: (error?: ApiError) => void;
 }) {
   const toast = useActionToast();
-  const { history, status, busy, error, missingRedactions, loadingMore, retry, loadMore, exportPackage } = useHandoffExports({
+  const {
+    history, loadedAt, status, busy, error, missingRedactions, loadingMore, retrying, retry, loadMore, exportPackage,
+  } = useHandoffExports({
     access,
     engagementId,
     isOpen,
@@ -101,17 +104,14 @@ export function HandoffExportPanel({
       isOpen={isOpen}
       onClose={onClose}
       isBusy={busy}
-      footer={(
-        <>
-          {notSetUp && <Text type="supporting">Signing must be set up first.</Text>}
-          <Button
-            label="Export package"
-            variant="primary"
-            isLoading={busy}
-            isDisabled={busy || notSetUp || !history}
-            onClick={() => void exportPackage()}
-          />
-        </>
+      footer={notSetUp ? undefined : (
+        <Button
+          label="Export package"
+          variant="primary"
+          isLoading={busy}
+          isDisabled={busy || !history}
+          onClick={() => void exportPackage()}
+        />
       )}
     >
       {error && (
@@ -126,10 +126,13 @@ export function HandoffExportPanel({
         />
       )}
       {notSetUp && (
-        <Banner
-          status="warning"
-          title="Signing is not set up"
-          description="No package can be exported until the administrator of the server that runs Open Compliance sets OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE and restarts it."
+        <NotSetUp
+          capability="Audit handoff signing"
+          consequence="No package can be exported until signing is set up."
+          access={access}
+          headingLevel={3}
+          inSetupCheck={false}
+          onSetupCheckAdvice="The administrator of the server that runs Open Compliance gives the server a readable encryption secret file and restarts it."
         />
       )}
       {restricted.length > 0 && (
@@ -150,51 +153,71 @@ export function HandoffExportPanel({
           Populations and sampling and the request list are not in it yet; its manifest says so.
         </Text>
       </PeekBlock>
-      <PeekBlock title="Signing key">
-        {status === "loading" && !history && <RegionSkeleton label="Loading signing key" rows={1} />}
-        {history?.signingFingerprint && (
-          <>
-            <TightStack>
-              <Text type="supporting">Fingerprint</Text>
-              <Fingerprint value={history.signingFingerprint} label="signing key fingerprint" />
-            </TightStack>
-            <Text color="secondary">
-              Give this fingerprint to the auditor by a channel other than the package, so they can check
-              where it came from when they verify it offline.
-            </Text>
-          </>
-        )}
-        {history && !history.signingFingerprint && !notSetUp && (
-          <Text color="secondary">The first export creates this workspace's signing key.</Text>
-        )}
-      </PeekBlock>
-      <PeekBlock title="Past exports">
-        {status === "loading" && !history && <RegionSkeleton label="Loading past exports" rows={2} />}
-        {status === "error" && (
-          <Banner
-            status="error"
-            title="Past exports could not be loaded"
-            endContent={<Button label="Retry" onClick={() => void retry()} />}
-          />
-        )}
-        {history && history.exports.length === 0 && (
-          <EmptyState
-            isCompact
-            title="No package exported yet"
-            description="Each export is listed here with who exported it, when, its manifest digest and its file size."
-          />
-        )}
-        {history && history.exports.length > 0 && (
-          <Rows aria-label="Past exports">
-            {history.exports.map((item) => <ExportRow key={item.id} item={item} />)}
-          </Rows>
-        )}
-        {history?.nextAfter && (
-          <Actions>
-            <Button label="Show older exports" variant="ghost" isLoading={loadingMore} onClick={() => void loadMore()} />
-          </Actions>
-        )}
-      </PeekBlock>
+      {!notSetUp && (
+        <PeekBlock title="Signing key">
+          {status === "loading" && !history && <RegionSkeleton label="Loading signing key" rows={1} />}
+          {history?.signingFingerprint && (
+            <>
+              <TightStack>
+                <Text type="supporting">Fingerprint</Text>
+                <Fingerprint value={history.signingFingerprint} label="signing key fingerprint" />
+              </TightStack>
+              <Text color="secondary">
+                Give this fingerprint to the auditor by a channel other than the package, so they can check
+                where it came from when they verify it offline.
+              </Text>
+            </>
+          )}
+          {history && !history.signingFingerprint && (
+            <Text color="secondary">The first export creates this workspace's signing key.</Text>
+          )}
+        </PeekBlock>
+      )}
+      {!(notSetUp && history && history.exports.length === 0 && status !== "error") && (
+        <PeekBlock title="Past exports">
+          {status === "loading" && !history && <RegionSkeleton label="Loading past exports" rows={2} />}
+          {status === "error" && history && (
+            <PageFailure
+              kind="refresh"
+              title="Past exports could not be refreshed"
+              loadedAt={loadedAt ?? undefined}
+              isRetrying={retrying || loadingMore}
+              onRetry={() => void retry()}
+            />
+          )}
+          {status === "error" && !history && (
+            <PageFailure
+              kind="load"
+              title="Past exports could not be loaded"
+              isRetrying={retrying}
+              onRetry={() => void retry()}
+            />
+          )}
+          {history && history.exports.length === 0 && (
+            <EmptyState
+              isCompact
+              title="No package exported yet"
+              description="Each export is listed here with who exported it, when, its manifest digest and its file size."
+            />
+          )}
+          {history && history.exports.length > 0 && (
+            <Rows aria-label="Past exports">
+              {history.exports.map((item) => <ExportRow key={item.id} item={item} />)}
+            </Rows>
+          )}
+          {history?.nextAfter && (
+            <Actions>
+              <Button
+                label="Show older exports"
+                variant="ghost"
+                isLoading={loadingMore}
+                isDisabled={retrying}
+                onClick={() => void loadMore()}
+              />
+            </Actions>
+          )}
+        </PeekBlock>
+      )}
     </InfoDrawer>
   );
 }

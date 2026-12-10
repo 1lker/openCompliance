@@ -3,7 +3,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
-import { ContentStack, Facts, MachineText, Region, Rows, SettingCode, TightStack } from "../ui/layout";
+import { ContentStack, Facts, MachineText, Region, Rows, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { BamboohrCredentialSource, BamboohrScope } from "./transport";
 
@@ -71,7 +71,7 @@ export default function BambooHRAccessRegion({
       )}
       <ContentStack>
         <Text color="secondary">
-          Configure strictly one server credential file — either an API key (<SettingCode value="OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE" />) or an OAuth 2.0 Bearer access token (<SettingCode value="OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE" />). No credential is entered or stored in Open Compliance.
+          The server administrator configures one credential file on the server — either an API key or an OAuth 2.0 Bearer access token. No credential is entered or stored in Open Compliance.
         </Text>
         <Text color="secondary">
           Read-only verification caveat: BambooHR&apos;s API documentation still lists the plain employee scope on write endpoints (Update Employee), and an API key inherits its BambooHR user&apos;s access level. Create a dedicated BambooHR user with a custom View-only access level (no Edit permissions on any employee fields) and verify that writes are refused before production use.

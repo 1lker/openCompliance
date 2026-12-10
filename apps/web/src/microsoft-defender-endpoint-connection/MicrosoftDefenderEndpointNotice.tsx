@@ -82,7 +82,7 @@ function failureNotice(
       return {
         title: "Microsoft Entra ID throttled token requests",
         description:
-          "Token acquisition exceeded the retry budget (HTTP 429). Wait briefly and run again; connection health shows when requests succeed.",
+          "Token acquisition exceeded the retry budget after requests were throttled. Wait briefly and run again; connection health shows when requests succeed.",
       };
     case "token_unavailable":
       return {
@@ -239,7 +239,7 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
             status="warning"
             role="status"
             title="Microsoft Defender for Endpoint throttled requests"
-            description="The machines listing hit HTTP 429 beyond the retry budget, so sensor coverage stays insufficient evidence until a complete run finishes."
+            description="The machines listing was throttled beyond the retry budget, so sensor coverage stays insufficient evidence until a complete run finishes."
           />
         );
       }
@@ -259,7 +259,7 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
             status="error"
             role="alert"
             title="Microsoft Defender for Endpoint rejected the bearer token"
-            description="The machines endpoint returned HTTP 401 Unauthorized. Check the Entra app registration credentials on the server and run again."
+            description="The machines endpoint rejected the credentials as unauthorized. Check the Entra app registration credentials on the server and run again."
           />
         );
       }
@@ -296,7 +296,7 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
             status="warning"
             role="status"
             title="No machines reported within Defender's retention window"
-            description="Microsoft Defender for Endpoint returned HTTP 404 on the first page of GET /api/machines, meaning no machines have reported within the tenant retention period. This is recorded as insufficient evidence, never a pass."
+            description="Microsoft Defender for Endpoint reported no machines within the tenant retention period. This is recorded as insufficient evidence, never a pass."
           />
         );
       }

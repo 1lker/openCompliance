@@ -47,7 +47,7 @@ export default function ScopeAssignmentForm({ access, revision, busy, error, onA
 
   return (
     <ContentStack as="section" aria-labelledby="assign-scope-entry-heading">
-      <Heading level={level} id="assign-scope-entry-heading" ref={heading} tabIndex={-1}>Assign scope entry</Heading>
+      <Heading level={3} accessibilityLevel={level} id="assign-scope-entry-heading" ref={heading} tabIndex={-1}>Assign scope entry</Heading>
       <form noValidate onSubmit={submit}>
         <FormLayout>
           <Text as="p" color="secondary">Control revision {revision}</Text>

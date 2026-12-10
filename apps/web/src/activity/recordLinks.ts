@@ -116,6 +116,10 @@ export function recordLinkFor(
       return recordId
         ? { href: workspaceHref("applicability-statements", { statement: recordId }), recordType, recordId }
         : null;
+    case "scope_entry":
+      return recordId
+        ? { href: workspaceHref("program-scope", { entry: recordId }), recordType, recordId }
+        : { href: workspaceHref("program-scope"), recordType, recordId: null };
     case "risk":
       return recordId
         ? { href: workspaceHref("risk-register", { risk: recordId }), recordType, recordId }
@@ -232,6 +236,13 @@ export function primaryRecordFilterTarget(
       recordType: "statement",
       recordId: event.applicabilityStatementId,
       label: event.statementTitle ?? `Statement ${event.applicabilityStatementId}`,
+    };
+  }
+  if (event.scopeEntryId !== null) {
+    return {
+      recordType: "scope_entry",
+      recordId: event.scopeEntryId,
+      label: event.scopeEntryName ?? `Scope entry ${event.scopeEntryId}`,
     };
   }
   if (event.riskId !== null) {
@@ -374,6 +385,9 @@ export function primaryRecordOpenLink(event: ActivityEvent): ActivityRecordOpenL
   }
   if (event.applicabilityStatementId !== null) {
     return event.statementTitle !== null ? openLinkFor("statement", event.applicabilityStatementId) : null;
+  }
+  if (event.scopeEntryId !== null) {
+    return event.scopeEntryName !== null ? openLinkFor("scope_entry", event.scopeEntryId) : null;
   }
   if (event.riskId !== null) {
     return event.riskTitle !== null ? openLinkFor("risk", event.riskId) : null;
