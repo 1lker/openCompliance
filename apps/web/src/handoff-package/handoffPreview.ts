@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { getAuditEngagement } from "../audit-engagements/transport";
 import type { AuditEngagementDetail } from "../audit-engagements/types";
@@ -153,21 +153,52 @@ export function useHandoffPreviewDetail({
   onMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }): HandoffPreviewDetailState {
+  const queryClient = useQueryClient();
   const scopedPropDetail = propDetail
     && propDetail.engagement.id === engagementId
     && sameMemberScope(propDetail.access, access)
     ? propDetail
     : undefined;
   const hasScopedPropDetail = scopedPropDetail !== undefined;
+  const fallbackActive = isOpen && !hasScopedPropDetail;
+
+  const [openEpoch, setOpenEpoch] = useState(0);
+  const [scopeWorkspaceId, scopeMemberId, scopeRole, scopePresets, scopeCapabilities] = sessionScopeKey(access);
+  const baseQueryKey = handoffPreviewKeys.detail(access, engagementId);
+  const baseQueryKeyRef = useRef(baseQueryKey);
+  baseQueryKeyRef.current = baseQueryKey;
+  const lastActiveKeyRef = useRef<ReturnType<typeof handoffPreviewKeys.detail> | null>(null);
+
+  useEffect(() => {
+    if (!fallbackActive) {
+      queryClient.removeQueries({ queryKey: baseQueryKeyRef.current });
+      if (lastActiveKeyRef.current) {
+        queryClient.removeQueries({ queryKey: lastActiveKeyRef.current });
+        lastActiveKeyRef.current = null;
+        setOpenEpoch((value) => value + 1);
+      }
+      return;
+    }
+    lastActiveKeyRef.current = baseQueryKeyRef.current;
+  }, [
+    queryClient,
+    scopeWorkspaceId,
+    scopeMemberId,
+    scopeRole,
+    scopePresets,
+    scopeCapabilities,
+    engagementId,
+    fallbackActive,
+  ]);
 
   const query = useQuery({
-    queryKey: handoffPreviewKeys.detail(access, engagementId),
+    queryKey: [...baseQueryKey, openEpoch] as const,
     queryFn: async ({ signal }) => {
       const loaded = await getAuditEngagement(engagementId, withRequestTimeout(signal));
       if (!sameMemberScope(loaded.access, access)) throw new ControlScopeError();
       return loaded;
     },
-    enabled: isOpen && !hasScopedPropDetail,
+    enabled: fallbackActive,
     staleTime: 0,
     gcTime: 0,
   });
@@ -176,25 +207,30 @@ export function useHandoffPreviewDetail({
   onMissingRef.current = onMissing;
   const onAuthFailureRef = useRef(onAuthFailure);
   onAuthFailureRef.current = onAuthFailure;
+  const activeError = fallbackActive ? query.error : null;
 
   useEffect(() => {
-    if (!isOpen || hasScopedPropDetail || !query.error) return;
-    if (query.error instanceof ControlScopeError) {
+    if (!fallbackActive || !activeError) return;
+    if (activeError instanceof ControlScopeError) {
       onAuthFailureRef.current();
       return;
     }
-    if (isNotFoundError(query.error)) {
+    if (isNotFoundError(activeError)) {
       onMissingRef.current();
     }
     // 401/403 ApiError responses are routed once by useQuerySessionScope on the shared QueryClient.
-  }, [hasScopedPropDetail, isOpen, query.error, query.errorUpdatedAt]);
+  }, [activeError, fallbackActive, openEpoch, query.errorUpdatedAt]);
 
-  const effectiveDetail = scopedPropDetail
-    ?? (query.data && query.data.engagement.id === engagementId && sameMemberScope(query.data.access, access)
-      ? query.data
-      : undefined);
+  const fallbackDetail = fallbackActive
+    && query.data
+    && query.data.engagement.id === engagementId
+    && sameMemberScope(query.data.access, access)
+    ? query.data
+    : undefined;
+  const effectiveDetail = scopedPropDetail ?? fallbackDetail;
 
-  const hasLoadError = query.isError
+  const hasLoadError = fallbackActive
+    && query.isError
     && !(query.error instanceof ControlScopeError)
     && !isAuthError(query.error)
     && !isNotFoundError(query.error);
@@ -203,7 +239,7 @@ export function useHandoffPreviewDetail({
     detail: effectiveDetail,
     isLoading: !effectiveDetail && !hasLoadError,
     isError: !effectiveDetail && hasLoadError,
-    isRetrying: query.isFetching,
+    isRetrying: fallbackActive && query.isFetching,
     retry: () => {
       void query.refetch();
     },

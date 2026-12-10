@@ -370,7 +370,7 @@ test(
         memberId: operator.memberId,
       });
       Object.assign(engagement, {
-        state: "completed",
+        state: "access_ended",
         revokedAt: "2026-12-10T14:25:00Z",
         revokedByMemberId: operator.memberId,
         revokedByDisplayName: ilker.displayName,
@@ -405,8 +405,7 @@ test(
     await expectPackageRow(contentsList, "Document versions", 1);
     await expectPackageRow(contentsList, "Audit team", 3);
     await expect(factValue(contentsSection, "Redacted")).toHaveText("1");
-    await expect(factValue(contentsSection, "Withheld")).toContainText("1");
-    await expect(factValue(contentsSection, "Withheld")).toContainText("withdrawn");
+    await expect(factValue(contentsSection, "Withheld")).toHaveText(/^1 \(1 withdrawn\)$/);
     await expect(exportPanel.getByText("no certification decision and no audit opinion", { exact: false })).toBeVisible();
     expect(exportCalls).toBe(0);
     await expectNoHorizontalOverflow(page);
@@ -497,7 +496,8 @@ test(
     await expect(notifications(page).getByText("Engagement access revoked", { exact: true })).toBeVisible();
     await expect(moreButton).toHaveCount(0);
 
-    // AC 4: Revoked state shows actor and time, and focus moves to the engagement heading.
+    // AC 4: Revoked state shows revoked banner, actor and time, and focus moves to the engagement heading.
+    await expect(page.getByText("Engagement revoked", { exact: true })).toBeVisible();
     const engagementDetails = page.getByRole("region", { name: "Engagement details" });
     const revokedFact = factValue(engagementDetails, "Revoked");
     await expect(revokedFact).toContainText(ilker.displayName);
@@ -614,7 +614,7 @@ test("handoff export preview covers every selection category, redaction/withheld
       fileName: "access-review-q4.pdf",
       digest: DIGEST_DOC_1,
     }),
-    // 2. Redacted document version -> included + redacted
+    // 2. Redacted document version WITH tombstonedAt set -> included + redacted (NOT withheld)
     makeDocumentVersion({
       documentId: "12",
       pinId: "202",
@@ -631,14 +631,36 @@ test("handoff export preview covers every selection category, redaction/withheld
         reason: "Remove personal identifiers",
         createdAt: "2026-11-21T10:00:00Z",
       },
+      tombstonedAt: "2026-11-26T10:00:00Z",
     }),
-    // 3. Withdrawn document version -> withheld (withdrawn)
+    // 3. Tombstoned unredacted document version -> withheld (deleted under retention)
     makeDocumentVersion({
       documentId: "13",
       pinId: "203",
+      documentTitle: "Expired vendor SOC report",
+      fileName: "expired-soc-report.pdf",
+      digest: DIGEST_DOC_2,
+      redacted: false,
+      tombstonedAt: "2026-11-29T10:00:00Z",
+    }),
+    // 4. Restricted document version awaiting redaction -> withheld (awaiting redaction)
+    makeDocumentVersion({
+      documentId: "14",
+      pinId: "204",
+      documentTitle: "Customer access matrix",
+      fileName: "customer-access-matrix.pdf",
+      digest: null,
+      redacted: false,
+      redactionMissing: true,
+    }),
+    // 5. Withdrawn document version (even with redactionMissing) -> withheld (withdrawn takes precedence)
+    makeDocumentVersion({
+      documentId: "15",
+      pinId: "205",
       documentTitle: "Draft vendor checklist",
       fileName: "draft-vendor-checklist.pdf",
       digest: null,
+      redactionMissing: true,
       withdrawnAt: "2026-12-03T09:00:00Z",
       withdrawnBy: ilker,
       withdrawnByMemberId: ilker.id,
@@ -654,6 +676,13 @@ test("handoff export preview covers every selection category, redaction/withheld
     removedReviewers: 0,
     reviewItems: 0,
     itemsToReview: 0,
+  });
+
+  const notSetUpEngagement = makeEngagement({
+    id: "eng-not-set-up",
+    title: "Unsigned Preview Audit",
+    activeReviewers: 2,
+    removedReviewers: 0,
   });
 
   const allWithheldSelections: PinnedSelection[] = [
@@ -696,7 +725,7 @@ test("handoff export preview covers every selection category, redaction/withheld
   }));
   await routeContinuity(page, operator);
   await page.route(/\/api\/audit-engagements(?:\?.*)?$/, (route) => route.fulfill({
-    json: { access: operator, engagements: [fullEngagement, allWithheldEngagement], nextAfter: null },
+    json: { access: operator, engagements: [fullEngagement, allWithheldEngagement, notSetUpEngagement], nextAfter: null },
   }));
   await page.route(/\/api\/audit-engagements\/eng-full$/, (route) => route.fulfill({
     json: {
@@ -978,6 +1007,17 @@ test("handoff export preview covers every selection category, redaction/withheld
       selections: allWithheldSelections,
     },
   }));
+  await page.route(/\/api\/audit-engagements\/eng-not-set-up$/, (route) => route.fulfill({
+    json: {
+      access: operator,
+      engagement: notSetUpEngagement,
+      reviewers: [
+        makeReviewer("priya-shah", "Priya Shah", { lead: true }),
+        makeReviewer("daniel-okafor", "Daniel Okafor"),
+      ],
+      selections: buildMixedPreviewSelections(),
+    },
+  }));
   await page.route(/\/api\/audit-engagements\/[^/]+\/checks\/.+\/revisions\/.+$/, (route) => route.fulfill({
     json: {
       access: operator,
@@ -994,15 +1034,18 @@ test("handoff export preview covers every selection category, redaction/withheld
   await page.route(/\/api\/audit-engagements\/[^/]+\/feedback(?:\?.*)?$/, (route) => route.fulfill({
     json: { access: operator, entries: [], nextBefore: null },
   }));
-  await page.route(/\/api\/audit-engagements\/[^/]+\/exports(?:\?.*)?$/, (route) => route.fulfill({
-    json: {
-      access: operator,
-      signingConfigured: true,
-      signingFingerprint: ACTIVE_FINGERPRINT,
-      exports: [],
-      nextAfter: null,
-    },
-  }));
+  await page.route(/\/api\/audit-engagements\/([^/]+)\/exports(?:\?.*)?$/, (route) => {
+    const isNotSetUp = route.request().url().includes("/eng-not-set-up/");
+    return route.fulfill({
+      json: {
+        access: operator,
+        signingConfigured: !isNotSetUp,
+        signingFingerprint: isNotSetUp ? null : ACTIVE_FINGERPRINT,
+        exports: [],
+        nextAfter: null,
+      },
+    });
+  });
   await page.route(/\/api\/audit-engagements\/eng-full\/export$/, (route) => {
     exportCalls += 1;
     return route.fulfill({
@@ -1043,13 +1086,11 @@ test("handoff export preview covers every selection category, redaction/withheld
   await expectPackageRow(contentsList, "Audit team", 2);
   await expect(contentsList).not.toContainText(/vendor/i);
 
-  // Redacted includes tombstonedAt && redacted check + redacted document; Withheld breaks down all 3 causes.
+  // Redacted includes tombstonedAt && redacted check + redacted+tombstoned document; Withheld breaks down all 3 causes.
   await expect(factValue(contentsSection, "Redacted")).toHaveText("2");
-  const withheldFact = factValue(contentsSection, "Withheld");
-  await expect(withheldFact).toContainText("5");
-  await expect(withheldFact).toContainText("3 withdrawn");
-  await expect(withheldFact).toContainText("1 deleted under retention");
-  await expect(withheldFact).toContainText("1 awaiting redaction");
+  await expect(factValue(contentsSection, "Withheld")).toHaveText(
+    /^7 \(3 withdrawn, 2 deleted under retention, 2 awaiting redaction\)$/,
+  );
 
   // Conditional awaiting-redaction notice shows, while Export package stays clickable so 409 path remains intact.
   await expect(contentsSection).toContainText(/prepare redacted/i);
@@ -1074,8 +1115,23 @@ test("handoff export preview covers every selection category, redaction/withheld
   await expect(withheldContents).not.toContainText(/prepare redacted/i);
   await expect(withheldContents).toContainText("no certification decision and no audit opinion");
   await expect(factValue(withheldContents, "Redacted")).toHaveText("0");
-  await expect(factValue(withheldContents, "Withheld")).toContainText("2");
-  await expect(factValue(withheldContents, "Withheld")).toContainText("2 withdrawn");
+  await expect(factValue(withheldContents, "Withheld")).toHaveText(/^2 \(2 withdrawn\)$/);
+
+  // Signing not set up: NotSetUp shows without an export action, while package contents preview still renders.
+  await page.goto("/audit-engagements?engagement=eng-not-set-up");
+  await expect(page.getByRole("heading", { name: notSetUpEngagement.title, level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Export handoff", exact: true }).click();
+
+  const unsignedPanel = page.getByRole("dialog", { name: "Export handoff package" });
+  await expect(unsignedPanel.getByRole("group", { name: "Audit handoff signing" })).toBeVisible();
+  await expect(unsignedPanel.getByRole("button", { name: "Export package" })).toHaveCount(0);
+  const unsignedContents = unsignedPanel.getByRole("region", { name: "What the package holds" });
+  const unsignedList = unsignedContents.getByRole("list", { name: "Package contents" });
+  await expectPackageRow(unsignedList, "Checks", 2);
+  await expectPackageRow(unsignedList, "External reports", 1);
+  await expectPackageRow(unsignedList, "Audit team", 2);
+  await expect(factValue(unsignedContents, "Redacted")).toHaveText("1");
+  await expect(factValue(unsignedContents, "Withheld")).toHaveText(/^1 \(1 withdrawn\)$/);
 });
 
 test("handoff export preview works from EngagementPeek and handles fallback loading, failure, and Retry", async ({ page }) => {
@@ -1179,7 +1235,7 @@ test("handoff export preview works from EngagementPeek and handles fallback load
   await expectPackageRow(contentsList, "Program scope", 1);
   await expectPackageRow(contentsList, "Audit team", 2);
   await expect(factValue(contentsSection, "Redacted")).toHaveText("1");
-  await expect(factValue(contentsSection, "Withheld")).toContainText("1");
+  await expect(factValue(contentsSection, "Withheld")).toHaveText(/^1 \(1 withdrawn\)$/);
   expect(peekDetailCalls).toBe(detailCallsAfterPeekSettled);
   expect(exportCalls).toBe(0);
 
@@ -1225,9 +1281,212 @@ test("handoff export preview works from EngagementPeek and handles fallback load
   await expectPackageRow(fallbackList, "External reports", 1);
   await expectPackageRow(fallbackList, "Audit team", 2);
   await expect(factValue(fallbackContents, "Redacted")).toHaveText("1");
-  await expect(factValue(fallbackContents, "Withheld")).toContainText("1");
+  await expect(factValue(fallbackContents, "Withheld")).toHaveText(/^1 \(1 withdrawn\)$/);
   await expect(exportPackageButton).toBeEnabled();
   expect(fallbackDetailCalls).toBe(3);
+  expect(exportCalls).toBe(0);
+});
+
+test("reopening EngagementPeek handoff preview clears stale counts and errors while reloading and handles fallback 404", async ({ page }) => {
+  const reopenEngagement = makeEngagement({
+    id: "eng-reopen",
+    title: "Peek Reopen Audit",
+    activeReviewers: 2,
+    removedReviewers: 0,
+  });
+  const missingEngagement = makeEngagement({
+    id: "eng-missing",
+    title: "Peek Missing Audit",
+    activeReviewers: 1,
+    removedReviewers: 0,
+  });
+
+  const sharedReviewers = [
+    makeReviewer("priya-shah", "Priya Shah", { lead: true }),
+    makeReviewer("daniel-okafor", "Daniel Okafor"),
+  ];
+  const initialSelections = buildMixedPreviewSelections();
+  const updatedSelections: PinnedSelection[] = [
+    {
+      kind: "check",
+      checkId: "check-1",
+      evidenceRevisionDigest: DIGEST_CHECK_1,
+      title: "Production change approval",
+    },
+  ];
+
+  let reopenDetailCalls = 0;
+  let missingDetailCalls = 0;
+  let missingEngagementExists = true;
+  let exportCalls = 0;
+
+  let markReopenFailStarted = () => {};
+  const reopenFailStarted = new Promise<void>((resolve) => { markReopenFailStarted = resolve; });
+  let releaseReopenFail = () => {};
+  const reopenFailGate = new Promise<void>((resolve) => { releaseReopenFail = resolve; });
+
+  let markReopenRecoverStarted = () => {};
+  const reopenRecoverStarted = new Promise<void>((resolve) => { markReopenRecoverStarted = resolve; });
+  let releaseReopenRecover = () => {};
+  const reopenRecoverGate = new Promise<void>((resolve) => { releaseReopenRecover = resolve; });
+
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await routeContinuity(page, operator);
+  await page.route(/\/api\/audit-engagements(?:\?.*)?$/, (route) => route.fulfill({
+    json: {
+      access: operator,
+      engagements: missingEngagementExists ? [reopenEngagement, missingEngagement] : [reopenEngagement],
+      nextAfter: null,
+    },
+  }));
+  await page.route(/\/api\/audit-engagements\/eng-reopen$/, async (route) => {
+    reopenDetailCalls += 1;
+    if (reopenDetailCalls === 1) {
+      // Initial EngagementPeek mount fails so detail is undefined and HandoffExportPanel uses fallback.
+      return route.fulfill({ status: 500, json: { error: "temporary_unavailable" } });
+    }
+    if (reopenDetailCalls === 2) {
+      // First fallback open succeeds with mixed selections (2 checks, 1 report, 1 redacted, 1 withheld).
+      return route.fulfill({
+        json: {
+          access: operator,
+          engagement: reopenEngagement,
+          reviewers: sharedReviewers,
+          selections: initialSelections,
+        },
+      });
+    }
+    if (reopenDetailCalls === 3) {
+      // Second fallback open stays pending while verified, then fails 500.
+      markReopenFailStarted();
+      await reopenFailGate;
+      return route.fulfill({ status: 500, json: { error: "temporary_unavailable" } });
+    }
+    // Third fallback open stays pending while verified, then succeeds with updated counts (1 check only).
+    markReopenRecoverStarted();
+    await reopenRecoverGate;
+    return route.fulfill({
+      json: {
+        access: operator,
+        engagement: reopenEngagement,
+        reviewers: sharedReviewers,
+        selections: updatedSelections,
+      },
+    });
+  });
+  await page.route(/\/api\/audit-engagements\/eng-missing$/, (route) => {
+    missingDetailCalls += 1;
+    if (missingDetailCalls === 1) {
+      return route.fulfill({ status: 500, json: { error: "temporary_unavailable" } });
+    }
+    missingEngagementExists = false;
+    return route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+  await page.route(/\/api\/audit-engagements\/[^/]+\/exports(?:\?.*)?$/, (route) => route.fulfill({
+    json: {
+      access: operator,
+      signingConfigured: true,
+      signingFingerprint: ACTIVE_FINGERPRINT,
+      exports: [],
+      nextAfter: null,
+    },
+  }));
+  await page.route(/\/api\/audit-engagements\/[^/]+\/export$/, (route) => {
+    exportCalls += 1;
+    return route.fulfill({ status: 200, contentType: "application/zip", body: Buffer.from("PK\u0005\u0006") });
+  });
+
+  // 1. Open fallback preview after EngagementPeek 500 -> initial 200 populates counts & enables Export package.
+  await page.goto("/audit-engagements?peek=eng-reopen");
+  const reopenPeek = page.getByRole("dialog", { name: reopenEngagement.title });
+  await expect(reopenPeek.getByRole("alert")).toBeVisible();
+
+  await reopenPeek.getByRole("button", { name: "Export handoff", exact: true }).click();
+  const exportPanel = page.getByRole("dialog", { name: "Export handoff package" });
+  const contents = exportPanel.getByRole("region", { name: "What the package holds" });
+  const exportButton = exportPanel.getByRole("button", { name: "Export package", exact: true });
+
+  const initialList = contents.getByRole("list", { name: "Package contents" });
+  await expectPackageRow(initialList, "Checks", 2);
+  await expectPackageRow(initialList, "External reports", 1);
+  await expectPackageRow(initialList, "Audit team", 2);
+  await expect(factValue(contents, "Redacted")).toHaveText("1");
+  await expect(factValue(contents, "Withheld")).toHaveText(/^1 \(1 withdrawn\)$/);
+  await expect(exportButton).toBeEnabled();
+
+  // 2. Close -> reopen while reload is pending -> skeleton shows, stale counts are absent, Export package disabled.
+  await page.keyboard.press("Escape");
+  await expect(exportPanel).toHaveCount(0);
+  await expect(reopenPeek).toBeVisible();
+
+  const secondHistoryResolved = page.waitForResponse(
+    (response) => response.url().includes("/api/audit-engagements/eng-reopen/exports") && response.status() === 200,
+  );
+  try {
+    await reopenPeek.getByRole("button", { name: "Export handoff", exact: true }).click();
+    await Promise.all([reopenFailStarted, secondHistoryResolved]);
+
+    await expect(contents.getByRole("status", { name: "Loading package contents" })).toHaveCount(1);
+    await expect(contents.getByRole("list", { name: "Package contents" })).toHaveCount(0);
+    await expect(contents.getByText("Redacted", { exact: true })).toHaveCount(0);
+    await expect(contents.getByRole("alert")).toHaveCount(0);
+    await expect(exportButton).toBeDisabled();
+  } finally {
+    releaseReopenFail();
+  }
+
+  // Reopen resolves 500 -> failure banner + Retry renders (never hidden behind stale counts), Export package disabled.
+  await expect(contents.getByRole("alert")).toContainText("Package contents could not be loaded");
+  await expect(contents.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await expect(contents.getByRole("list", { name: "Package contents" })).toHaveCount(0);
+  await expect(contents.getByText("Redacted", { exact: true })).toHaveCount(0);
+  await expect(exportButton).toBeDisabled();
+
+  // 3. Close from 500 error -> reopen while reload is pending -> stale error does NOT flash; 200 updates counts.
+  await page.keyboard.press("Escape");
+  await expect(exportPanel).toHaveCount(0);
+  await expect(reopenPeek).toBeVisible();
+
+  const thirdHistoryResolved = page.waitForResponse(
+    (response) => response.url().includes("/api/audit-engagements/eng-reopen/exports") && response.status() === 200,
+  );
+  try {
+    await reopenPeek.getByRole("button", { name: "Export handoff", exact: true }).click();
+    await Promise.all([reopenRecoverStarted, thirdHistoryResolved]);
+
+    await expect(contents.getByRole("status", { name: "Loading package contents" })).toHaveCount(1);
+    await expect(contents.getByRole("alert")).toHaveCount(0);
+    await expect(contents.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+    await expect(contents.getByRole("list", { name: "Package contents" })).toHaveCount(0);
+    await expect(exportButton).toBeDisabled();
+  } finally {
+    releaseReopenRecover();
+  }
+
+  await expect(contents.getByRole("alert")).toHaveCount(0);
+  const updatedList = contents.getByRole("list", { name: "Package contents" });
+  await expect(updatedList.getByRole("listitem")).toHaveCount(2);
+  await expectPackageRow(updatedList, "Checks", 1);
+  await expectPackageRow(updatedList, "Audit team", 2);
+  await expect(updatedList).not.toContainText("External reports");
+  await expect(factValue(contents, "Redacted")).toHaveText("0");
+  await expect(factValue(contents, "Withheld")).toHaveText("0");
+  await expect(exportButton).toBeEnabled();
+  expect(reopenDetailCalls).toBe(4);
+  expect(exportCalls).toBe(0);
+
+  // 4. Fallback 404 closes the export panel and transitions EngagementPeek cleanly to Engagement unavailable.
+  await page.goto("/audit-engagements?peek=eng-missing");
+  const missingPeek = page.getByRole("dialog", { name: missingEngagement.title });
+  await expect(missingPeek.getByRole("alert")).toBeVisible();
+  await missingPeek.getByRole("button", { name: "Export handoff", exact: true }).click();
+
+  await expect(page.getByRole("dialog", { name: "Export handoff package" })).toHaveCount(0);
+  const unavailablePeek = page.getByRole("dialog", { name: "Audit engagement" });
+  await expect(unavailablePeek.getByRole("heading", { name: "Engagement unavailable" })).toBeVisible();
+  await expect(unavailablePeek.getByRole("button", { name: "Export handoff" })).toHaveCount(0);
+  expect(missingDetailCalls).toBe(2);
   expect(exportCalls).toBe(0);
 });
 
@@ -1382,7 +1641,7 @@ test("handoff export preview isolates cross-role scope across sign-out/sign-in a
   await expectPackageRow(operatorList, "Document versions", 1);
   await expectPackageRow(operatorList, "Audit team", 2);
   await expect(factValue(operatorContents, "Redacted")).toHaveText("1");
-  await expect(factValue(operatorContents, "Withheld")).toContainText("1");
+  await expect(factValue(operatorContents, "Withheld")).toHaveText(/^1 \(1 withdrawn\)$/);
   await page.keyboard.press("Escape");
   await expect(operatorPanel).toHaveCount(0);
 
@@ -1490,7 +1749,7 @@ test("revoke failure keeps alertdialog open with error and Retry, Cancel leaves 
       return route.fulfill({ status: 500, json: { error: "internal_error" } });
     }
     Object.assign(engagement, {
-      state: "completed",
+      state: "access_ended",
       revokedAt: "2026-12-10T15:00:00Z",
       revokedByMemberId: operator.memberId,
       revokedByDisplayName: ilker.displayName,
@@ -1543,6 +1802,7 @@ test("revoke failure keeps alertdialog open with error and Retry, Cancel leaves 
   await expect(dialog).toHaveCount(0);
   expect(revokeAttempts).toBe(3);
   await expect(notifications(page).getByText("Engagement access revoked", { exact: true })).toBeVisible();
+  await expect(page.getByText("Engagement revoked", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "More engagement actions" })).toHaveCount(0);
 
   const revokedFact = factValue(page.getByRole("region", { name: "Engagement details" }), "Revoked");
@@ -1551,7 +1811,7 @@ test("revoke failure keeps alertdialog open with error and Retry, Cancel leaves 
   await expect(heading).toBeFocused();
 });
 
-test("revoke confirmation handles zero active reviewers, single reviewer, and nameless reviewer formatting", async ({ page }) => {
+test("revoke confirmation handles zero active reviewers, single reviewer, 3+ lead-first ordering, and nameless/whitespace reviewers", async ({ page }) => {
   const scenarios: Record<string, { engagement: AuditEngagement; reviewers: EngagementReviewer[] }> = {
     "eng-all-removed": {
       engagement: makeEngagement({
@@ -1595,6 +1855,23 @@ test("revoke confirmation handles zero active reviewers, single reviewer, and na
         }),
       ],
     },
+    "eng-three-lead-last": {
+      engagement: makeEngagement({
+        id: "eng-three-lead-last",
+        title: "Three Reviewer Audit",
+        activeReviewers: 3,
+        removedReviewers: 1,
+      }),
+      reviewers: [
+        makeReviewer("bora-demir", "Bora Demir"),
+        makeReviewer("alex-kim", "Alex Kim"),
+        makeReviewer("zara-noor", "Zara Noor", { lead: true }),
+        makeReviewer("mina-kaya", "Mina Kaya", {
+          removedAt: "2026-11-10T09:00:00Z",
+          removedByDisplayName: ilker.displayName,
+        }),
+      ],
+    },
     "eng-nameless": {
       engagement: makeEngagement({
         id: "eng-nameless",
@@ -1604,6 +1881,17 @@ test("revoke confirmation handles zero active reviewers, single reviewer, and na
       }),
       reviewers: [
         makeReviewer("rev-7c21a9", null, { lead: true, signedIn: false }),
+      ],
+    },
+    "eng-whitespace-name": {
+      engagement: makeEngagement({
+        id: "eng-whitespace-name",
+        title: "Whitespace Name Audit",
+        activeReviewers: 1,
+        removedReviewers: 0,
+      }),
+      reviewers: [
+        makeReviewer("rev-9b44e1", "   ", { lead: true, signedIn: false }),
       ],
     },
   };
@@ -1683,7 +1971,19 @@ test("revoke confirmation handles zero active reviewers, single reviewer, and na
   await page.keyboard.press("Escape");
   await expect(singleDialog).toHaveCount(0);
 
-  // 4. Nameless active reviewer -> formatted as "Name not set (rev-7c21a9)", never raw ID alone.
+  // 4. Three active reviewers with lead sorting last alphabetically -> lead-first, then alphabetical ("Zara Noor, Alex Kim and Bora Demir").
+  await page.goto("/audit-engagements?engagement=eng-three-lead-last");
+  await page.getByRole("button", { name: "More engagement actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Revoke engagement", exact: true }).click();
+  const threeDialog = page.getByRole("alertdialog", { name: "Revoke Three Reviewer Audit?" });
+  await expect(threeDialog).toBeVisible();
+  await expect(threeDialog).toContainText("Zara Noor, Alex Kim and Bora Demir");
+  await expect(threeDialog).not.toContainText("Mina Kaya");
+  await expect(threeDialog).not.toContainText(/bora-demir|alex-kim|zara-noor|mina-kaya/);
+  await page.keyboard.press("Escape");
+  await expect(threeDialog).toHaveCount(0);
+
+  // 5. Nameless active reviewer -> formatted as "Name not set (rev-7c21a9)", never raw ID alone.
   await page.goto("/audit-engagements?engagement=eng-nameless");
   await page.getByRole("button", { name: "More engagement actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Revoke engagement", exact: true }).click();
@@ -1694,6 +1994,18 @@ test("revoke confirmation handles zero active reviewers, single reviewer, and na
   expect(namelessText.replaceAll("Name not set (rev-7c21a9)", "")).not.toContain("rev-7c21a9");
   await page.keyboard.press("Escape");
   await expect(namelessDialog).toHaveCount(0);
+
+  // 6. Whitespace-only displayName -> treated as nameless ("Name not set (rev-9b44e1)"), never blank or raw ID alone.
+  await page.goto("/audit-engagements?engagement=eng-whitespace-name");
+  await page.getByRole("button", { name: "More engagement actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Revoke engagement", exact: true }).click();
+  const whitespaceDialog = page.getByRole("alertdialog", { name: "Revoke Whitespace Name Audit?" });
+  await expect(whitespaceDialog).toBeVisible();
+  await expect(whitespaceDialog).toContainText("Name not set (rev-9b44e1)");
+  const whitespaceText = await whitespaceDialog.innerText();
+  expect(whitespaceText.replaceAll("Name not set (rev-9b44e1)", "")).not.toContain("rev-9b44e1");
+  await page.keyboard.press("Escape");
+  await expect(whitespaceDialog).toHaveCount(0);
 
   expect(revokeCalls).toBe(0);
 });
