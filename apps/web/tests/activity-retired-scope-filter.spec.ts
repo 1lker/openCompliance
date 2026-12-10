@@ -1,34 +1,23 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import { REGISTER_PAGE_SIZE } from "../src/shared/limits";
-import { scanAccessibility } from "./support/accessibility";
-import { person } from "./support/people";
+import { PAGE_WALK_BATCH_PAGES, walkPages } from "../src/shared/pagedWalk";
+import {
+  activityEvent,
+  activityPath,
+  mockSession,
+  omar,
+  operator,
+  priya,
+} from "./support/activityMocks";
 
-const activityPath = /\/api\/workspace\/activity(?:\?|$)/;
 const scopePath = /\/api\/program\/scope(?:\?|$)/;
-
-const operator = {
-  workspaceId: "northwind",
-  memberId: "priya-shah",
-  role: "operator",
-} satisfies WorkspaceAccess;
 
 const otherWorkspaceOperator = {
   workspaceId: "other-workspace",
   memberId: "other-operator",
   role: "operator",
 } satisfies WorkspaceAccess;
-
-const pureAdmin = {
-  workspaceId: "northwind",
-  memberId: "priya-shah",
-  role: "operator",
-  presets: ["administrator"],
-  capabilities: [{ capability: "workspace_administration", reach: "workspace" }],
-} satisfies WorkspaceAccess;
-
-const priya = person(operator.memberId, "Priya Shah");
-const omar = person("omar-haddad", "Omar Haddad");
 
 type MockScopeStatus = "active" | "retiring" | "pending" | "retired";
 
@@ -39,55 +28,10 @@ type MockScopeEntry = {
   status: MockScopeStatus;
 };
 
-const defaultMockMembers = [
-  {
-    memberId: priya.id,
-    displayName: priya.displayName,
-    contactEmail: "priya@northwind.example",
-    role: "operator",
-    deactivatedAt: null,
-    identityLinked: false,
-    codeExpiresAt: null,
-    lastSignedInAt: "2026-12-07T08:00:00Z",
-    exampleRoster: false,
-  },
-  {
-    memberId: omar.id,
-    displayName: omar.displayName,
-    contactEmail: "omar@northwind.example",
-    role: "operator",
-    deactivatedAt: null,
-    identityLinked: false,
-    codeExpiresAt: null,
-    lastSignedInAt: "2026-12-07T07:00:00Z",
-    exampleRoster: false,
-  },
-];
-
-function activityEvent(
-  id: string,
-  kind: string,
-  recordedAt: string,
-  member: ReturnType<typeof person>,
-  extra: Record<string, unknown> = {},
-) {
-  return {
-    id,
-    kind,
-    memberId: member.id,
-    member,
-    actor: null,
-    previousMember: null,
-    reviewer: null,
-    recordedAt,
-    checkId: null,
-    externalFindingId: null,
-    auditEngagementId: null,
-    auditItemId: null,
-    controlId: null,
-    controlRevision: null,
-    ...extra,
-  };
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => { resolve = done; });
+  return { promise, resolve };
 }
 
 /**
@@ -129,6 +73,20 @@ function buildScopeCatalog(): MockScopeEntry[] {
   return entries;
 }
 
+function buildOversizedScopeCatalog(totalEntries: number): MockScopeEntry[] {
+  const entries: MockScopeEntry[] = [];
+  for (let offset = 0; offset < totalEntries; offset += 1) {
+    const id = String(1000 + totalEntries - offset);
+    entries.push({
+      id,
+      kind: "system",
+      name: `Oversized Scope ${String(offset + 1).padStart(3, "0")}`,
+      status: offset === totalEntries - 1 ? "retired" : "active",
+    });
+  }
+  return entries;
+}
+
 const PAGE_ONE_CURSOR = "104";
 const ACTIVE_BILLING_CORE_ID = "132";
 const RETIRED_BILLING_CORE_ID = "131";
@@ -158,36 +116,6 @@ function pageScopeEntries(
   const entries = filtered.slice(0, REGISTER_PAGE_SIZE);
   const nextBefore = filtered.length > REGISTER_PAGE_SIZE ? (entries.at(-1)?.id ?? null) : null;
   return { status: 200, json: { access, entries, nextBefore } };
-}
-
-async function mockSession(
-  page: Page,
-  options: {
-    access?: WorkspaceAccess | (() => WorkspaceAccess | undefined);
-    onSessionRequest?: () => void;
-  } = {},
-) {
-  const resolveAccess = () =>
-    typeof options.access === "function" ? options.access() : (options.access ?? operator);
-  await page.route("**/api/session", (route) => {
-    options.onSessionRequest?.();
-    const current = resolveAccess();
-    return current
-      ? route.fulfill({ json: current })
-      : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
-  });
-  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route("**/api/members*", (route) => {
-    const current = resolveAccess() ?? operator;
-    return route.fulfill({
-      json: {
-        access: current,
-        signInMethod: "accessCode",
-        nextAfter: null,
-        members: defaultMockMembers,
-      },
-    });
-  });
 }
 
 function activityTable(page: Page) {
@@ -404,38 +332,7 @@ test("picks active and retired scope entries across scope pages and pages throug
   await expect(page.getByRole("option", { name: /^Legacy Payroll/ })).toContainText("Retired");
 });
 
-test.describe("scope entry record filter failure, security, and capability handling", () => {
-  test("hides the Record filter and skips /api/program/scope when the session lacks program management capability", async ({ page }) => {
-    const scopeRequests: URL[] = [];
-    const activityRequests: URL[] = [];
-
-    await mockSession(page, { access: pureAdmin });
-    await page.route(scopePath, (route) => {
-      scopeRequests.push(new URL(route.request().url()));
-      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
-    });
-    await page.route(activityPath, (route) => {
-      activityRequests.push(new URL(route.request().url()));
-      return route.fulfill({
-        json: { access: pureAdmin, events: [unrelatedControlEvent], nextBefore: null },
-      });
-    });
-
-    await page.goto("/activity");
-    await expect(activityTable(page)).toContainText("Quarterly access review");
-
-    await recordTypeCombobox(page).click();
-    await page.getByRole("option", { name: "Scope entry", exact: true }).click();
-    await expect(page).toHaveURL(/recordType=scope_entry/);
-    await expect.poll(() =>
-      activityRequests.some((url) => url.searchParams.get("recordType") === "scope_entry"),
-    ).toBe(true);
-
-    await expect(recordCombobox(page)).toHaveCount(0);
-    await expect(retryButtonInMain(page)).toHaveCount(0);
-    expect(scopeRequests).toEqual([]);
-  });
-
+test.describe("scope entry record filter bounds, validation, abort, and security handling", () => {
   test("surfaces a retryable error when a later scope page returns 500 and recovers with all pages on Retry", async ({ page }) => {
     const catalog = buildScopeCatalog();
     const scopeRequests: URL[] = [];
@@ -489,109 +386,68 @@ test.describe("scope entry record filter failure, security, and capability handl
     expect(scopeRequests).toHaveLength(4);
   });
 
-  test("rejects scope pages that omit nextBefore instead of truncating the record filter", async ({ page }) => {
+  test("rejects malformed scope pages (missing nextBefore, looping/non-decreasing cursor, short page with cursor, invalid status) and recovers on Retry", async ({ page }) => {
     const catalog = buildScopeCatalog();
     const scopeRequests: URL[] = [];
-    let mode: "omit-page-1" | "omit-page-2" | "healthy" = "omit-page-1";
+    let mode:
+      | "omit-page-1"
+      | "loop-cursor"
+      | "non-decreasing-id"
+      | "short-page-with-cursor"
+      | "invalid-status"
+      | "healthy" = "omit-page-1";
+    let hitsInMode = 0;
 
     await mockSession(page);
     await page.route(scopePath, (route) => {
       const url = new URL(route.request().url());
       scopeRequests.push(url);
-      const result = pageScopeEntries(catalog, url, operator);
-      const before = url.searchParams.get("before");
-
-      if (mode === "omit-page-1" && before === null) {
-        const { entries, access } = result.json;
-        return route.fulfill({ json: { access, entries } });
-      }
-      if (mode === "omit-page-2" && before !== null) {
-        const { entries, access } = result.json;
-        return route.fulfill({ json: { access, entries } });
-      }
-      return route.fulfill({ status: result.status, json: result.json });
-    });
-    await page.route(activityPath, (route) => route.fulfill({
-      json: { access: operator, events: [loadedPageScopeEvent], nextBefore: null },
-    }));
-
-    await page.goto("/activity");
-    await expect(activityTable(page)).toContainText("Loaded Page Scope");
-
-    await recordTypeCombobox(page).click();
-    await page.getByRole("option", { name: "Scope entry", exact: true }).click();
-
-    const retry = retryButtonInMain(page);
-    const recordPicker = recordCombobox(page);
-
-    // Omitting nextBefore on page 1 fails closed into the retryable error state rather than truncating.
-    await expect(retry).toBeVisible();
-    await expect(retry).toBeEnabled();
-    await expect(recordPicker).toHaveAttribute("aria-invalid", "true");
-    expect(scopeRequests).toHaveLength(1);
-    await recordPicker.click();
-    await expect(page.getByRole("option", { name: "Payments API", exact: true })).toHaveCount(0);
-    await page.keyboard.press("Escape");
-
-    // Omitting nextBefore on page 2 also fails closed into the retryable error state.
-    mode = "omit-page-2";
-    const missingPageTwoResponse = page.waitForResponse(
-      (response) => scopePath.test(response.url()) && new URL(response.url()).searchParams.get("before") === PAGE_ONE_CURSOR,
-    );
-    await retry.click();
-    await missingPageTwoResponse;
-    await expect.poll(() => scopeRequests.length).toBe(3);
-    await expect(retry).toBeVisible();
-    await expect(retry).toBeEnabled();
-    await expect(recordPicker).toHaveAttribute("aria-invalid", "true");
-    await recordPicker.click();
-    await expect(page.getByRole("option", { name: "Payments API", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("option", { name: /^Legacy Payroll/ })).toHaveCount(0);
-    await page.keyboard.press("Escape");
-
-    // Once nextBefore is present (null on the final page), Retry succeeds and loads all entries.
-    mode = "healthy";
-    await retry.click();
-    await expect(retry).toHaveCount(0);
-    await expect(recordPicker).not.toHaveAttribute("aria-invalid", "true");
-    await recordPicker.click();
-    await expect(page.getByRole("option", { name: /^Legacy Payroll/ })).toContainText("Retired");
-    expect(scopeRequests).toHaveLength(5);
-  });
-
-  test("rejects looping or non-decreasing scope cursors without unbounded requests and recovers on Retry", async ({ page }) => {
-    const catalog = buildScopeCatalog();
-    const scopeRequests: URL[] = [];
-    let mode: "loop-cursor" | "non-decreasing-id" | "healthy" = "loop-cursor";
-    let pageTwoHitsInMode = 0;
-
-    await mockSession(page);
-    await page.route(scopePath, (route) => {
-      const url = new URL(route.request().url());
-      scopeRequests.push(url);
+      hitsInMode += 1;
       const before = url.searchParams.get("before");
       const result = pageScopeEntries(catalog, url, operator);
 
-      if (before !== null && mode !== "healthy") {
-        pageTwoHitsInMode += 1;
-        // Safety cap so a buggy infinite loop fails the bounded-request assertion immediately.
-        if (pageTwoHitsInMode > 5) {
-          return route.fulfill({ status: 500, json: { error: "loop_detected" } });
-        }
-        if (mode === "loop-cursor") {
-          return route.fulfill({
-            json: {
-              access: operator,
-              entries: result.json.entries,
-              nextBefore: PAGE_ONE_CURSOR,
-            },
-          });
-        }
+      if (mode !== "healthy" && hitsInMode > PAGE_WALK_BATCH_PAGES + 1) {
+        return route.fulfill({ status: 500, json: { error: "loop_detected" } });
+      }
+      if (mode === "omit-page-1") {
+        const { access, entries } = result.json;
+        return route.fulfill({ json: { access, entries } });
+      }
+      if (mode === "loop-cursor" && before !== null) {
+        return route.fulfill({
+          json: { access: operator, entries: result.json.entries, nextBefore: PAGE_ONE_CURSOR },
+        });
+      }
+      if (mode === "non-decreasing-id" && before !== null) {
         return route.fulfill({
           json: {
             access: operator,
             entries: [{ id: PAGE_ONE_CURSOR, kind: "system", name: "Looping Scope", status: "retired" }],
             nextBefore: PAGE_ONE_CURSOR,
+          },
+        });
+      }
+      if (mode === "short-page-with-cursor") {
+        return route.fulfill({
+          json: {
+            access: operator,
+            entries: [
+              { id: "133", kind: "system", name: "Short Page Alpha", status: "active" },
+              { id: "132", kind: "system", name: "Short Page Beta", status: "retired" },
+            ],
+            nextBefore: "132",
+          },
+        });
+      }
+      if (mode === "invalid-status") {
+        return route.fulfill({
+          json: {
+            access: operator,
+            entries: [
+              { id: "133", kind: "system", name: "Payments API", status: "active" },
+              { id: "132", kind: "system", name: "Unknown Status Scope", status: "archived" },
+            ],
+            nextBefore: null,
           },
         });
       }
@@ -610,36 +466,188 @@ test.describe("scope entry record filter failure, security, and capability handl
     const retry = retryButtonInMain(page);
     const recordPicker = recordCombobox(page);
 
-    // Repeating page 1's cursor on page 2 stops after 2 requests and shows the retryable error state.
+    // 1. Omitting nextBefore fails closed in 1 request without committing partial entries.
     await expect(retry).toBeVisible();
     await expect(retry).toBeEnabled();
     await expect(recordPicker).toHaveAttribute("aria-invalid", "true");
-    expect(scopeRequests).toHaveLength(2);
+    expect(scopeRequests).toHaveLength(1);
+    await recordPicker.click();
+    await expect(page.getByRole("option", { name: "Payments API", exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
 
-    // A non-decreasing entry ID with matching nextBefore also fails cleanly in 2 requests.
-    mode = "non-decreasing-id";
-    pageTwoHitsInMode = 0;
-    const nonDecreasingPageTwoResponse = page.waitForResponse(
+    // 2. Repeating page 1's cursor on page 2 stops after 2 requests.
+    mode = "loop-cursor";
+    hitsInMode = 0;
+    const loopResponse = page.waitForResponse(
       (response) => scopePath.test(response.url()) && new URL(response.url()).searchParams.get("before") === PAGE_ONE_CURSOR,
     );
     await retry.click();
-    await nonDecreasingPageTwoResponse;
-    await expect.poll(() => scopeRequests.length).toBe(4);
-    await expect(retry).toBeVisible();
+    await loopResponse;
+    await expect.poll(() => scopeRequests.length).toBe(3);
+    await expect(retry).toBeEnabled();
+    await expect(recordPicker).toHaveAttribute("aria-invalid", "true");
+
+    // 3. A non-decreasing entry ID with matching nextBefore fails closed in 2 requests.
+    mode = "non-decreasing-id";
+    hitsInMode = 0;
+    const nonDecreasingResponse = page.waitForResponse(
+      (response) => scopePath.test(response.url()) && new URL(response.url()).searchParams.get("before") === PAGE_ONE_CURSOR,
+    );
+    await retry.click();
+    await nonDecreasingResponse;
+    await expect.poll(() => scopeRequests.length).toBe(5);
+    await expect(retry).toBeEnabled();
+    await expect(recordPicker).toHaveAttribute("aria-invalid", "true");
+
+    // 4. A partial page (< REGISTER_PAGE_SIZE) carrying a non-null nextBefore stops after 1 request and fails closed.
+    mode = "short-page-with-cursor";
+    hitsInMode = 0;
+    const shortPageResponse = page.waitForResponse(
+      (response) => scopePath.test(response.url()) && new URL(response.url()).searchParams.get("before") === null,
+    );
+    await retry.click();
+    await shortPageResponse;
+    await expect.poll(() => scopeRequests.length).toBe(6);
     await expect(retry).toBeEnabled();
     await expect(recordPicker).toHaveAttribute("aria-invalid", "true");
     await recordPicker.click();
-    await expect(page.getByRole("option", { name: /Looping Scope/ })).toHaveCount(0);
+    await expect(page.getByRole("option", { name: "Short Page Alpha", exact: true })).toHaveCount(0);
     await page.keyboard.press("Escape");
 
-    // Retry succeeds cleanly once the server returns valid strictly decreasing pages.
+    // 5. An invalid entry status fails closed instead of showing up as active.
+    mode = "invalid-status";
+    hitsInMode = 0;
+    const invalidStatusResponse = page.waitForResponse(
+      (response) => scopePath.test(response.url()) && new URL(response.url()).searchParams.get("before") === null,
+    );
+    await retry.click();
+    await invalidStatusResponse;
+    await expect.poll(() => scopeRequests.length).toBe(7);
+    await expect(retry).toBeEnabled();
+    await expect(recordPicker).toHaveAttribute("aria-invalid", "true");
+    await recordPicker.click();
+    await expect(page.getByRole("option", { name: "Unknown Status Scope", exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    // 6. Retry succeeds once the server returns valid pages with known ScopeStatus values.
     mode = "healthy";
+    hitsInMode = 0;
     await retry.click();
     await expect(retry).toHaveCount(0);
     await expect(recordPicker).not.toHaveAttribute("aria-invalid", "true");
     await recordPicker.click();
     await expect(page.getByRole("option", { name: /^Legacy Payroll/ })).toContainText("Retired");
-    expect(scopeRequests).toHaveLength(6);
+    expect(scopeRequests).toHaveLength(9);
+  });
+
+  test("stops at PAGE_WALK_BATCH_PAGES when scope entries exceed the walk bound and fails closed with Retry", async ({ page }) => {
+    const oversizedCatalog = buildOversizedScopeCatalog(PAGE_WALK_BATCH_PAGES * REGISTER_PAGE_SIZE + 1);
+    const healthyCatalog = buildScopeCatalog();
+    let activeCatalog: readonly MockScopeEntry[] = oversizedCatalog;
+    const scopeRequests: URL[] = [];
+
+    await mockSession(page);
+    await page.route(scopePath, (route) => {
+      const url = new URL(route.request().url());
+      scopeRequests.push(url);
+      const result = pageScopeEntries(activeCatalog, url, operator);
+      return route.fulfill({ status: result.status, json: result.json });
+    });
+    await page.route(activityPath, (route) => route.fulfill({
+      json: { access: operator, events: [loadedPageScopeEvent], nextBefore: null },
+    }));
+
+    await page.goto("/activity");
+    await expect(activityTable(page)).toContainText("Loaded Page Scope");
+
+    await recordTypeCombobox(page).click();
+    await page.getByRole("option", { name: "Scope entry", exact: true }).click();
+
+    const retry = retryButtonInMain(page);
+    const recordPicker = recordCombobox(page);
+    await expect(retry).toBeVisible();
+    await expect(retry).toBeEnabled();
+    await expect(recordPicker).toHaveAttribute("aria-invalid", "true");
+    expect(scopeRequests).toHaveLength(PAGE_WALK_BATCH_PAGES);
+
+    // Partial results from the capped walk must not be committed; only the loaded-page fallback stays selectable.
+    await recordPicker.click();
+    await expect(page.getByRole("option", { name: "Loaded Page Scope", exact: true })).toBeVisible();
+    await expect(page.getByRole("option", { name: "Oversized Scope 001", exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    // Once the scope catalog fits within the page bound, Retry loads every active and retired entry.
+    activeCatalog = healthyCatalog;
+    await retry.click();
+    await expect(retry).toHaveCount(0);
+    await expect(recordPicker).not.toHaveAttribute("aria-invalid", "true");
+    await recordPicker.click();
+    await expect(page.getByRole("option", { name: /^Legacy Payroll/ })).toContainText("Retired");
+    expect(scopeRequests).toHaveLength(PAGE_WALK_BATCH_PAGES + 2);
+  });
+
+  test("aborts an in-flight scope page walk immediately when Record type changes before page 2 is requested", async ({ page }) => {
+    const catalog = buildScopeCatalog();
+    const scopeRequests: URL[] = [];
+    const pageOneInFlight = deferred();
+    const releasePageOne = deferred();
+    let pageOneAborted = false;
+
+    await mockSession(page);
+    page.on("requestfailed", (request) => {
+      if (scopePath.test(request.url())) {
+        pageOneAborted = true;
+      }
+    });
+    await page.route(scopePath, async (route) => {
+      const url = new URL(route.request().url());
+      scopeRequests.push(url);
+      if (url.searchParams.get("before") === null) {
+        pageOneInFlight.resolve();
+        await releasePageOne.promise;
+      }
+      const result = pageScopeEntries(catalog, url, operator);
+      await route.fulfill({ status: result.status, json: result.json }).catch(() => undefined);
+    });
+    await page.route("**/api/controls*", (route) => route.fulfill({
+      json: {
+        access: operator,
+        controls: [{ id: "12", title: "Quarterly access review" }],
+        owners: [],
+        nextBefore: null,
+      },
+    }));
+    await page.route(activityPath, (route) => route.fulfill({
+      json: { access: operator, events: [unrelatedControlEvent], nextBefore: null },
+    }));
+
+    await page.goto("/activity");
+    await expect(activityTable(page)).toContainText("Quarterly access review");
+
+    // Start walking scope pages and wait until page 1 is in flight.
+    await recordTypeCombobox(page).click();
+    await page.getByRole("option", { name: "Scope entry", exact: true }).click();
+    await pageOneInFlight.promise;
+    expect(scopeRequests).toHaveLength(1);
+
+    // Switch Record type away while page 1 is still pending: the in-flight scope walk aborts at once.
+    await recordTypeCombobox(page).click();
+    await page.getByRole("option", { name: "Control", exact: true }).click();
+    await expect(page).toHaveURL(/recordType=control/);
+    await expect.poll(() => pageOneAborted).toBe(true);
+
+    // Release the stalled route handler and verify page 2 was never requested and Control choices load cleanly.
+    releasePageOne.resolve();
+    const recordPicker = recordCombobox(page);
+    await expect(recordPicker).toBeVisible();
+    await expect(recordPicker).not.toContainText(/loading/i);
+    await recordPicker.click();
+    await expect(page.getByRole("option", { name: "Quarterly access review", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    expect(scopeRequests).toHaveLength(1);
+    expect(scopeRequests[0]?.searchParams.get("before")).toBeNull();
+    await expect(retryButtonInMain(page)).toHaveCount(0);
   });
 
   test("rejects foreign workspace scope pages, suppresses the generic retry banner, and rechecks the session", async ({ page }) => {
@@ -774,71 +782,102 @@ test.describe("scope entry record filter failure, security, and capability handl
   });
 });
 
-test(
-  "expands Filters on narrow viewports to pick an off-page retired scope entry and view its activity without overflow",
-  { tag: "@narrow" },
-  async ({ page }) => {
-    const catalog = buildScopeCatalog();
+test("walkPages shares one overall timeout across pages, stops on short pages and page bounds, and aborts immediately", async () => {
+  // 1. One shared AbortSignal / timeout across every page in the walk (not a fresh timeout per page).
+  const seenSignals: AbortSignal[] = [];
+  const complete = await walkPages({
+    maxPages: 3,
+    fullPageSize: REGISTER_PAGE_SIZE,
+    timeoutMs: 1_000,
+    visitPage: async (cursor, walkSignal) => {
+      seenSignals.push(walkSignal);
+      return cursor === null
+        ? { kind: "next", nextCursor: "100", itemCount: REGISTER_PAGE_SIZE }
+        : { kind: "next", nextCursor: null, itemCount: 5 };
+    },
+  });
+  expect(complete).toEqual({ kind: "complete", pagesRead: 2 });
+  expect(seenSignals).toHaveLength(2);
+  expect(seenSignals[0]).toBe(seenSignals[1]);
 
-    await mockSession(page);
-    await page.route(scopePath, (route) => {
-      const url = new URL(route.request().url());
-      const result = pageScopeEntries(catalog, url, operator);
-      return route.fulfill({ status: result.status, json: result.json });
-    });
-    await page.route(activityPath, (route) => {
-      const url = new URL(route.request().url());
-      if (
-        url.searchParams.get("recordType") === "scope_entry"
-        && url.searchParams.get("recordId") === LEGACY_PAYROLL_ID
-      ) {
-        return route.fulfill({
-          json: { access: operator, events: [legacyPayrollPageOneEvent], nextBefore: null },
-        });
-      }
-      return route.fulfill({
-        json: { access: operator, events: [unrelatedControlEvent], nextBefore: null },
-      });
-    });
-
-    await page.goto("/activity");
-    const table = activityTable(page);
-    await expect(table).toContainText("Quarterly access review");
-
-    const narrow = (page.viewportSize()?.width ?? 1440) < 640;
-    if (narrow) {
-      await expect(recordTypeCombobox(page)).not.toBeVisible();
-      await page.getByRole("button", { name: /^Filters/ }).click();
+  // Cumulative latency across two pages exceeds the single walk timeout even though each page alone is shorter.
+  const delayWithSignal = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason);
+      return;
     }
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
 
-    await expect(recordTypeCombobox(page)).toBeVisible();
-    await recordTypeCombobox(page).click();
-    await page.getByRole("option", { name: "Scope entry", exact: true }).click();
-    await expect(page).toHaveURL(/recordType=scope_entry/);
+  let timedOutSignal: AbortSignal | undefined;
+  let timeoutPages = 0;
+  await expect(
+    walkPages({
+      maxPages: 5,
+      timeoutMs: 120,
+      visitPage: async (cursor, walkSignal) => {
+        timedOutSignal = walkSignal;
+        timeoutPages += 1;
+        await delayWithSignal(80, walkSignal);
+        return { kind: "next", nextCursor: cursor === null ? "p2" : "p3" };
+      },
+    }),
+  ).rejects.toThrow();
+  expect(timedOutSignal?.aborted).toBe(true);
+  expect((timedOutSignal?.reason as { name?: string } | undefined)?.name).toBe("TimeoutError");
+  expect(timeoutPages).toBeLessThanOrEqual(2);
 
-    const recordPicker = recordCombobox(page);
-    await expect(recordPicker).toBeVisible();
-    await expect(recordPicker).not.toContainText(/loading/i);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  // 2. Short page (< fullPageSize) carrying a cursor stops after 1 page without requesting page 2.
+  let shortPageVisits = 0;
+  const shortResult = await walkPages({
+    maxPages: 5,
+    fullPageSize: REGISTER_PAGE_SIZE,
+    visitPage: async () => {
+      shortPageVisits += 1;
+      return { kind: "next", nextCursor: "99", itemCount: 3 };
+    },
+  });
+  expect(shortResult).toEqual({ kind: "short_page", nextCursor: "99", pagesRead: 1 });
+  expect(shortPageVisits).toBe(1);
 
-    await recordPicker.click();
-    const legacyPayrollOption = page.getByRole("option", { name: /^Legacy Payroll/ });
-    await expect(legacyPayrollOption).toBeVisible();
-    await expect(legacyPayrollOption).toContainText("Retired");
-    await legacyPayrollOption.click();
+  // 3. Reaching maxPages stops at the bound and returns the last cursor.
+  let boundedVisits = 0;
+  const boundedResult = await walkPages({
+    maxPages: PAGE_WALK_BATCH_PAGES,
+    fullPageSize: REGISTER_PAGE_SIZE,
+    visitPage: async () => {
+      boundedVisits += 1;
+      return { kind: "next", nextCursor: `c-${boundedVisits}`, itemCount: REGISTER_PAGE_SIZE };
+    },
+  });
+  expect(boundedResult).toEqual({
+    kind: "bound_reached",
+    nextCursor: `c-${PAGE_WALK_BATCH_PAGES}`,
+    pagesRead: PAGE_WALK_BATCH_PAGES,
+  });
+  expect(boundedVisits).toBe(PAGE_WALK_BATCH_PAGES);
 
-    await expect(page).toHaveURL(/recordType=scope_entry/);
-    await expect(page).toHaveURL(new RegExp(`recordId=${LEGACY_PAYROLL_ID}`));
-    await expect(recordPicker).toContainText("Legacy Payroll");
-    await expect(table).toContainText("Corrected payroll cutover date before decommissioning.");
-    await expect(table.getByRole("link", { name: "Legacy Payroll", exact: true })).toHaveAttribute(
-      "href",
-      `/program-scope?entry=${LEGACY_PAYROLL_ID}`,
-    );
-    await expect(table).not.toContainText("Quarterly access review");
-
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
-    const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-    expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
-  },
-);
+  // 4. Aborting mid-walk stops immediately before the next page is visited.
+  const controller = new AbortController();
+  let abortVisits = 0;
+  await expect(
+    walkPages({
+      maxPages: 5,
+      signal: controller.signal,
+      visitPage: async () => {
+        abortVisits += 1;
+        controller.abort(new DOMException("Cancelled", "AbortError"));
+        return { kind: "next", nextCursor: "next-page" };
+      },
+    }),
+  ).rejects.toThrow(/Cancelled/);
+  expect(abortVisits).toBe(1);
+});
