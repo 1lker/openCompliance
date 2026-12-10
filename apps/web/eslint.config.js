@@ -77,16 +77,222 @@ const FORBIDDEN_LAYOUT_SUBPATHS = new Set([
   "@astryxdesign/core/AlertDialog",
 ]);
 
+const SMALL_BUTTON_ASTRYX_IMPORTS = new Set([
+  "Button",
+  "IconButton",
+  "MoreMenu",
+  "DropdownMenu",
+  "ToggleButton",
+  "ButtonGroup",
+]);
+
+const SMALL_BUTTON_ASTRYX_SUBPATHS = new Map([
+  ["@astryxdesign/core/Button", "Button"],
+  ["@astryxdesign/core/IconButton", "IconButton"],
+  ["@astryxdesign/core/MoreMenu", "MoreMenu"],
+  ["@astryxdesign/core/DropdownMenu", "DropdownMenu"],
+  ["@astryxdesign/core/ToggleButton", "ToggleButton"],
+  ["@astryxdesign/core/ButtonGroup", "ButtonGroup"],
+]);
+
 function stringLiteralValue(node) {
   if (!node) return null;
-  if (node.type === "Literal" && typeof node.value === "string") return node.value;
-  if (node.type === "TemplateLiteral" && node.expressions.length === 0 && node.quasis.length === 1) {
-    return node.quasis[0].value.cooked ?? null;
-  }
-  if (node.type === "JSXExpressionContainer") {
-    return stringLiteralValue(node.expression);
+  const expr = node.type === "JSXExpressionContainer" ? unwrapExpression(node.expression) : unwrapExpression(node);
+  if (!expr) return null;
+  if (expr.type === "Literal" && typeof expr.value === "string") return expr.value;
+  if (expr.type === "TemplateLiteral" && expr.expressions.length === 0 && expr.quasis.length === 1) {
+    return expr.quasis[0].value.cooked ?? null;
   }
   return null;
+}
+
+function isUiLayerSource(source) {
+  return /^(?:\.\.?\/)+ui(?:\/|$)/.test(source);
+}
+
+function resolveVariableInits(context, identifierNode) {
+  let scope = null;
+  try {
+    scope = context.sourceCode.getScope(identifierNode);
+  } catch {
+    return [];
+  }
+  while (scope) {
+    const variable = scope.set.get(identifierNode.name);
+    if (variable) {
+      const inits = [];
+      for (const def of variable.defs) {
+        if (def.type === "Variable" && def.node?.init) {
+          inits.push(def.node.init);
+        }
+      }
+      return inits;
+    }
+    scope = scope.upper;
+  }
+  return [];
+}
+
+function collectScopedObjects(context, expr, seen = new Set()) {
+  const node = unwrapExpression(expr);
+  if (!node || seen.has(node)) return [];
+  seen.add(node);
+  if (node.type === "ObjectExpression") {
+    const results = [node];
+    for (const prop of node.properties) {
+      if (prop.type === "SpreadElement") {
+        results.push(...collectScopedObjects(context, prop.argument, seen));
+      }
+    }
+    return results;
+  }
+  if (node.type === "ConditionalExpression") {
+    return [
+      ...collectScopedObjects(context, node.consequent, seen),
+      ...collectScopedObjects(context, node.alternate, seen),
+    ];
+  }
+  if (node.type === "LogicalExpression") {
+    return [
+      ...collectScopedObjects(context, node.left, seen),
+      ...collectScopedObjects(context, node.right, seen),
+    ];
+  }
+  if (node.type === "Identifier") {
+    const results = [];
+    for (const init of resolveVariableInits(context, node)) {
+      results.push(...collectScopedObjects(context, init, seen));
+    }
+    return results;
+  }
+  return [];
+}
+
+function createElementFactoryTracker() {
+  const reactNamespaces = new Set(["React"]);
+  const createElementNames = new Set();
+  const jsxRuntimeNames = new Set();
+  const jsxRuntimeNamespaces = new Set();
+
+  return {
+    trackImport(source, specifiers) {
+      if (source === "react") {
+        for (const spec of specifiers ?? []) {
+          if ((spec.type === "ImportDefaultSpecifier" || spec.type === "ImportNamespaceSpecifier") && spec.local?.name) {
+            reactNamespaces.add(spec.local.name);
+          } else if (spec.type === "ImportSpecifier" && moduleExportName(spec.imported) === "createElement" && spec.local?.name) {
+            createElementNames.add(spec.local.name);
+          }
+        }
+      } else if (source === "react/jsx-runtime" || source === "react/jsx-dev-runtime") {
+        for (const spec of specifiers ?? []) {
+          if ((spec.type === "ImportDefaultSpecifier" || spec.type === "ImportNamespaceSpecifier") && spec.local?.name) {
+            jsxRuntimeNamespaces.add(spec.local.name);
+          } else if (spec.type === "ImportSpecifier" && spec.local?.name) {
+            const imported = moduleExportName(spec.imported);
+            if (imported === "jsx" || imported === "jsxs" || imported === "jsxDEV") {
+              jsxRuntimeNames.add(spec.local.name);
+            }
+          }
+        }
+      }
+    },
+    isFactoryCall(node) {
+      const callee = unwrapExpression(node.callee);
+      if (callee?.type === "Identifier") {
+        return createElementNames.has(callee.name) || jsxRuntimeNames.has(callee.name);
+      }
+      if (callee?.type === "MemberExpression" && callee.object?.type === "Identifier") {
+        const propName = callee.computed
+          ? stringLiteralValue(callee.property)
+          : callee.property?.type === "Identifier"
+            ? callee.property.name
+            : null;
+        if (propName === "createElement" && reactNamespaces.has(callee.object.name)) {
+          return true;
+        }
+        if (
+          (propName === "jsx" || propName === "jsxs" || propName === "jsxDEV")
+          && jsxRuntimeNamespaces.has(callee.object.name)
+        ) {
+          return true;
+        }
+      }
+      return false;
+    },
+  };
+}
+
+function findDeepHeadingLevel(context, node, seen = new Set()) {
+  if (!node) return null;
+  if (node.type === "JSXExpressionContainer") {
+    return findDeepHeadingLevel(context, node.expression, seen);
+  }
+  const expr = unwrapExpression(node);
+  if (!expr || seen.has(expr)) return null;
+  seen.add(expr);
+  if (expr.type === "Literal") {
+    if (typeof expr.value === "number" && Number.isFinite(expr.value) && expr.value >= 4) {
+      return expr.value;
+    }
+    if (typeof expr.value === "string") {
+      const trimmed = expr.value.trim();
+      if (/^[0-9]+$/.test(trimmed) && Number(trimmed) >= 4) {
+        return Number(trimmed);
+      }
+    }
+    return null;
+  }
+  if (expr.type === "TemplateLiteral" && expr.expressions.length === 0 && expr.quasis.length === 1) {
+    const trimmed = (expr.quasis[0].value.cooked ?? "").trim();
+    if (/^[0-9]+$/.test(trimmed) && Number(trimmed) >= 4) {
+      return Number(trimmed);
+    }
+    return null;
+  }
+  if (expr.type === "UnaryExpression" && expr.operator === "+") {
+    return findDeepHeadingLevel(context, expr.argument, seen);
+  }
+  if (expr.type === "ConditionalExpression") {
+    return findDeepHeadingLevel(context, expr.consequent, seen)
+      ?? findDeepHeadingLevel(context, expr.alternate, seen);
+  }
+  if (expr.type === "LogicalExpression") {
+    return findDeepHeadingLevel(context, expr.left, seen)
+      ?? findDeepHeadingLevel(context, expr.right, seen);
+  }
+  if (expr.type === "Identifier") {
+    for (const init of resolveVariableInits(context, expr)) {
+      const found = findDeepHeadingLevel(context, init, seen);
+      if (found !== null) return found;
+    }
+  }
+  return null;
+}
+
+function hasSmallSizeValue(context, node, seen = new Set()) {
+  if (!node) return false;
+  if (node.type === "JSXExpressionContainer") {
+    return hasSmallSizeValue(context, node.expression, seen);
+  }
+  const expr = unwrapExpression(node);
+  if (!expr || seen.has(expr)) return false;
+  seen.add(expr);
+  if (stringLiteralValue(expr) === "sm") return true;
+  if (expr.type === "ConditionalExpression") {
+    return hasSmallSizeValue(context, expr.consequent, seen)
+      || hasSmallSizeValue(context, expr.alternate, seen);
+  }
+  if (expr.type === "LogicalExpression") {
+    return hasSmallSizeValue(context, expr.left, seen)
+      || hasSmallSizeValue(context, expr.right, seen);
+  }
+  if (expr.type === "Identifier") {
+    for (const init of resolveVariableInits(context, expr)) {
+      if (hasSmallSizeValue(context, init, seen)) return true;
+    }
+  }
+  return false;
 }
 
 function moduleExportName(node) {
@@ -427,6 +633,318 @@ const ocLayoutPlugin = {
         };
       },
     },
+    "no-deep-heading": {
+      meta: {
+        type: "problem",
+        docs: {
+          description: "Forbids Astryx Heading level 4, 5, or 6 across src; keep headings at levels 1-3 and use <Text type=\"label\"> below level 3.",
+        },
+        schema: [],
+      },
+      create(context) {
+        const headingNames = new Set();
+        const headingSubpathNamespaces = new Set();
+        const coreNamespaces = new Set();
+        const factories = createElementFactoryTracker();
+        const pendingJsx = [];
+        const pendingCalls = [];
+
+        function isHeadingExpression(expr, seen = new Set()) {
+          const node = unwrapExpression(expr);
+          if (!node || seen.has(node)) return false;
+          seen.add(node);
+          if (node.type === "Identifier") {
+            if (headingNames.has(node.name)) return true;
+            for (const init of resolveVariableInits(context, node)) {
+              if (isHeadingExpression(init, seen)) return true;
+            }
+            return false;
+          }
+          if (node.type === "MemberExpression" && node.object?.type === "Identifier") {
+            const propName = node.computed
+              ? stringLiteralValue(node.property)
+              : node.property?.type === "Identifier"
+                ? node.property.name
+                : null;
+            if (!propName) return false;
+            if (coreNamespaces.has(node.object.name) && propName === "Heading") return true;
+            if (headingSubpathNamespaces.has(node.object.name) && (propName === "Heading" || propName === "default")) {
+              return true;
+            }
+          }
+          return false;
+        }
+
+        function isHeadingJsxName(nameNode) {
+          if (!nameNode) return false;
+          if (nameNode.type === "JSXIdentifier") {
+            if (headingNames.has(nameNode.name)) return true;
+            for (const init of resolveVariableInits(context, nameNode)) {
+              if (isHeadingExpression(init)) return true;
+            }
+            return false;
+          }
+          if (
+            nameNode.type === "JSXMemberExpression"
+            && nameNode.object?.type === "JSXIdentifier"
+            && nameNode.property?.type === "JSXIdentifier"
+          ) {
+            const obj = nameNode.object.name;
+            const prop = nameNode.property.name;
+            if (coreNamespaces.has(obj) && prop === "Heading") return true;
+            if (headingSubpathNamespaces.has(obj) && (prop === "Heading" || prop === "default")) return true;
+          }
+          return false;
+        }
+
+        function reportDeepLevel(node, level) {
+          context.report({
+            node,
+            message: `Do not use Heading level={${level}}; headings stay at level 1, 2, or 3 (use <Text type="label"> below level 3).`,
+          });
+        }
+
+        function checkPropsExpression(reportNode, expr) {
+          for (const obj of collectScopedObjects(context, expr)) {
+            for (const prop of obj.properties) {
+              if (prop.type !== "Property" || propertyKeyName(prop) !== "level") continue;
+              const deepLevel = findDeepHeadingLevel(context, prop.value);
+              if (deepLevel !== null) {
+                reportDeepLevel(reportNode, deepLevel);
+                return;
+              }
+            }
+          }
+        }
+
+        return {
+          ImportDeclaration(node) {
+            const source = node.source?.value;
+            if (typeof source !== "string") return;
+            factories.trackImport(source, node.specifiers);
+            if (source === "@astryxdesign/core/Heading") {
+              for (const spec of node.specifiers ?? []) {
+                if (spec.type === "ImportDefaultSpecifier" && spec.local?.name) {
+                  headingNames.add(spec.local.name);
+                } else if (spec.type === "ImportNamespaceSpecifier" && spec.local?.name) {
+                  headingSubpathNamespaces.add(spec.local.name);
+                } else if (spec.type === "ImportSpecifier" && spec.local?.name) {
+                  const imported = moduleExportName(spec.imported);
+                  if (imported === "Heading" || imported === "default") {
+                    headingNames.add(spec.local.name);
+                  }
+                }
+              }
+            } else if (source === "@astryxdesign/core") {
+              for (const spec of node.specifiers ?? []) {
+                if ((spec.type === "ImportDefaultSpecifier" || spec.type === "ImportNamespaceSpecifier") && spec.local?.name) {
+                  coreNamespaces.add(spec.local.name);
+                } else if (spec.type === "ImportSpecifier" && spec.local?.name) {
+                  if (moduleExportName(spec.imported) === "Heading") {
+                    headingNames.add(spec.local.name);
+                  }
+                }
+              }
+            }
+          },
+          JSXOpeningElement(node) {
+            pendingJsx.push(node);
+          },
+          CallExpression(node) {
+            pendingCalls.push(node);
+          },
+          "Program:exit"() {
+            for (const node of pendingJsx) {
+              if (!isHeadingJsxName(node.name)) continue;
+              for (const attr of node.attributes) {
+                if (attr.type === "JSXSpreadAttribute") {
+                  checkPropsExpression(attr, attr.argument);
+                  continue;
+                }
+                if (attr.type !== "JSXAttribute" || attr.name?.type !== "JSXIdentifier" || attr.name.name !== "level") {
+                  continue;
+                }
+                const deepLevel = findDeepHeadingLevel(context, attr.value);
+                if (deepLevel !== null) {
+                  reportDeepLevel(attr, deepLevel);
+                }
+              }
+            }
+            for (const node of pendingCalls) {
+              if (!factories.isFactoryCall(node) || node.arguments.length < 2) continue;
+              const [tagArg, propsArg] = node.arguments;
+              if (!isHeadingExpression(tagArg) || !propsArg) continue;
+              checkPropsExpression(propsArg, propsArg);
+            }
+          },
+        };
+      },
+    },
+    "no-small-buttons": {
+      meta: {
+        type: "problem",
+        docs: {
+          description: "Forbids size=\"sm\" on action controls outside src/ui (Button, IconButton, MoreMenu, DropdownMenu, ToggleButton, ButtonGroup, PageHeaderMenu).",
+        },
+        schema: [],
+      },
+      create(context) {
+        const actionControlNames = new Set();
+        const coreNamespaces = new Set();
+        const subpathNamespaces = new Set();
+        const uiNamespaces = new Set();
+        const factories = createElementFactoryTracker();
+        const pendingJsx = [];
+        const pendingCalls = [];
+
+        function isActionControlExpression(expr, seen = new Set()) {
+          const node = unwrapExpression(expr);
+          if (!node || seen.has(node)) return false;
+          seen.add(node);
+          if (node.type === "Identifier") {
+            if (actionControlNames.has(node.name)) return true;
+            for (const init of resolveVariableInits(context, node)) {
+              if (isActionControlExpression(init, seen)) return true;
+            }
+            return false;
+          }
+          if (node.type === "MemberExpression" && node.object?.type === "Identifier") {
+            const propName = node.computed
+              ? stringLiteralValue(node.property)
+              : node.property?.type === "Identifier"
+                ? node.property.name
+                : null;
+            if (!propName) return false;
+            if (coreNamespaces.has(node.object.name) && SMALL_BUTTON_ASTRYX_IMPORTS.has(propName)) return true;
+            if (
+              subpathNamespaces.has(node.object.name)
+              && (SMALL_BUTTON_ASTRYX_IMPORTS.has(propName) || propName === "default")
+            ) {
+              return true;
+            }
+            if (uiNamespaces.has(node.object.name) && propName === "PageHeaderMenu") return true;
+          }
+          return false;
+        }
+
+        function isActionControlJsxName(nameNode) {
+          if (!nameNode) return false;
+          if (nameNode.type === "JSXIdentifier") {
+            if (actionControlNames.has(nameNode.name)) return true;
+            for (const init of resolveVariableInits(context, nameNode)) {
+              if (isActionControlExpression(init)) return true;
+            }
+            return false;
+          }
+          if (
+            nameNode.type === "JSXMemberExpression"
+            && nameNode.object?.type === "JSXIdentifier"
+            && nameNode.property?.type === "JSXIdentifier"
+          ) {
+            const obj = nameNode.object.name;
+            const prop = nameNode.property.name;
+            if (coreNamespaces.has(obj) && SMALL_BUTTON_ASTRYX_IMPORTS.has(prop)) return true;
+            if (subpathNamespaces.has(obj) && (SMALL_BUTTON_ASTRYX_IMPORTS.has(prop) || prop === "default")) {
+              return true;
+            }
+            if (uiNamespaces.has(obj) && prop === "PageHeaderMenu") return true;
+          }
+          return false;
+        }
+
+        function reportSmallButton(node) {
+          context.report({
+            node,
+            message: "Do not pass size=\"sm\" to action controls outside src/ui; use the default button size.",
+          });
+        }
+
+        function checkPropsExpression(reportNode, expr) {
+          for (const obj of collectScopedObjects(context, expr)) {
+            for (const prop of obj.properties) {
+              if (prop.type !== "Property" || propertyKeyName(prop) !== "size") continue;
+              if (hasSmallSizeValue(context, prop.value)) {
+                reportSmallButton(reportNode);
+                return;
+              }
+            }
+          }
+        }
+
+        return {
+          ImportDeclaration(node) {
+            const source = node.source?.value;
+            if (typeof source !== "string") return;
+            factories.trackImport(source, node.specifiers);
+            if (isAstryxCoreSource(source)) {
+              const isActionSubpath = SMALL_BUTTON_ASTRYX_SUBPATHS.has(source);
+              for (const spec of node.specifiers ?? []) {
+                if (spec.type === "ImportSpecifier" && spec.local?.name) {
+                  const imported = moduleExportName(spec.imported);
+                  if (
+                    (imported && SMALL_BUTTON_ASTRYX_IMPORTS.has(imported))
+                    || (isActionSubpath && imported === "default")
+                  ) {
+                    actionControlNames.add(spec.local.name);
+                  }
+                } else if (spec.type === "ImportDefaultSpecifier" && spec.local?.name) {
+                  if (isActionSubpath) {
+                    actionControlNames.add(spec.local.name);
+                  } else if (source === "@astryxdesign/core") {
+                    coreNamespaces.add(spec.local.name);
+                  }
+                } else if (spec.type === "ImportNamespaceSpecifier" && spec.local?.name) {
+                  if (isActionSubpath) {
+                    subpathNamespaces.add(spec.local.name);
+                  } else if (source === "@astryxdesign/core") {
+                    coreNamespaces.add(spec.local.name);
+                  }
+                }
+              }
+            } else if (isUiLayerSource(source)) {
+              for (const spec of node.specifiers ?? []) {
+                if (spec.type === "ImportSpecifier" && spec.local?.name) {
+                  if (moduleExportName(spec.imported) === "PageHeaderMenu") {
+                    actionControlNames.add(spec.local.name);
+                  }
+                } else if ((spec.type === "ImportNamespaceSpecifier" || spec.type === "ImportDefaultSpecifier") && spec.local?.name) {
+                  uiNamespaces.add(spec.local.name);
+                }
+              }
+            }
+          },
+          JSXOpeningElement(node) {
+            pendingJsx.push(node);
+          },
+          CallExpression(node) {
+            pendingCalls.push(node);
+          },
+          "Program:exit"() {
+            for (const node of pendingJsx) {
+              if (!isActionControlJsxName(node.name)) continue;
+              for (const attr of node.attributes) {
+                if (attr.type === "JSXSpreadAttribute") {
+                  checkPropsExpression(attr, attr.argument);
+                  continue;
+                }
+                if (attr.type !== "JSXAttribute" || attr.name?.type !== "JSXIdentifier" || attr.name.name !== "size") {
+                  continue;
+                }
+                if (hasSmallSizeValue(context, attr.value)) {
+                  reportSmallButton(attr);
+                }
+              }
+            }
+            for (const node of pendingCalls) {
+              if (!factories.isFactoryCall(node) || node.arguments.length < 2) continue;
+              const [tagArg, propsArg] = node.arguments;
+              if (!isActionControlExpression(tagArg) || !propsArg) continue;
+              checkPropsExpression(propsArg, propsArg);
+            }
+          },
+        };
+      },
+    },
   },
 };
 
@@ -461,6 +979,12 @@ export default [
     files: scriptFiles,
     languageOptions: { parser: tsParser },
     linterOptions: { noInlineConfig: true },
+    plugins: {
+      "oc-layout": ocLayoutPlugin,
+    },
+    rules: {
+      "oc-layout/no-deep-heading": "error",
+    },
   },
   {
     // Only the drawers in src/ui/overlay may import Astryx's Drawer. The block below repeats this for the screens.
@@ -475,9 +999,6 @@ export default [
     // The shared layer (src/ui) owns CSS and layout, and src/main.tsx loads the theme and the global stylesheet.
     files: scriptFiles,
     ignores: ["src/ui/**", "src/main.tsx"],
-    plugins: {
-      "oc-layout": ocLayoutPlugin,
-    },
     rules: {
       "oc-layout/screen-owns-no-layout": "error",
       "no-restricted-imports": ["error", cssImports()],
@@ -502,6 +1023,14 @@ export default [
           message: cssMessage,
         },
       ],
+    },
+  },
+  {
+    // Action controls outside src/ui stay at default size (no size="sm").
+    files: scriptFiles,
+    ignores: ["src/ui/**", "src/main.tsx"],
+    rules: {
+      "oc-layout/no-small-buttons": "error",
     },
   },
   ...[...allowedByImporter].map(([importer, allowed]) => ({

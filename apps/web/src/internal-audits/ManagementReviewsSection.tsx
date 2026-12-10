@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -21,6 +20,7 @@ import {
   InlineFacts,
   InlineRow,
   ItemLines,
+  PageFailure,
   RegisterTable,
   TightStack,
 } from "../ui/layout";
@@ -108,12 +108,11 @@ function ReviewPeek({
       {detailQuery.isLoading && !detail ? (
         <PeekSkeleton label="Loading management review" />
       ) : detailQuery.isError && !detail ? (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load management review"
           description="It may not exist or may not be shared with you."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
+          onRetry={() => void detailQuery.refetch()}
         />
       ) : detail && review ? (
         <>
@@ -377,20 +376,19 @@ export default function ManagementReviewsSection({
       </FilterBar>
 
       {list.status === "unavailable" ? (
-        <Banner
-          status="warning"
-          role="alert"
+        <PageFailure
+          kind="denied"
           title="Management reviews are not available in this workspace"
         />
       ) : (
         <>
           {list.status === "error" && (
-            <Banner
-              status="error"
-              role="alert"
+            <PageFailure
+              kind={list.loaded ? "refresh" : "load"}
+              announcement="alert"
               title="Management reviews could not be loaded"
               description={list.loaded ? "Showing the last loaded list." : undefined}
-              endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
+              onRetry={list.retry}
             />
           )}
 

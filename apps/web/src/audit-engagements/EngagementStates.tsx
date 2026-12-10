@@ -1,7 +1,6 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { formatDate } from "../ui/format";
 import { DateText } from "../ui/DateText";
+import { PageFailure } from "../ui/layout";
 import { DueText, TimeNoteText } from "../ui/status/DueText";
 import { lifecycleEntry, LifecycleText } from "../ui/status/LifecycleText";
 import type { AuditEngagement, GoverningDateKind, PeriodState, RecordPeriod } from "./types";
@@ -88,12 +87,11 @@ export function RefusedMarker() {
 /** Shared failure state of the period check. The answers already received stay on screen. */
 export function PeriodCheckFailure({ onRetry }: { onRetry: () => void }) {
   return (
-    <Banner
-      status="error"
-      role="alert"
+    <PageFailure
+      kind="load"
       title="The period check could not be completed"
       description="Answers already received are kept. Records without an answer cannot be reviewed until the check succeeds."
-      endContent={<Button label="Retry" onClick={onRetry} />}
+      onRetry={onRetry}
     />
   );
 }

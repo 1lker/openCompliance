@@ -1,9 +1,7 @@
 import { type DateInputProps } from "@astryxdesign/core/DateInput";
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Pagination } from "@astryxdesign/core/Pagination";
@@ -27,6 +25,7 @@ import {
   InlineRow,
   ItemLines,
   Page,
+  PageFailure,
   Region,
   RegisterTable,
 } from "../ui/layout";
@@ -387,12 +386,12 @@ export default function WorkspaceActivity({
   if (activity.unavailable) {
     return (
       <Page type="register">
-        <Banner
-          status="warning"
-          role="alert"
-          title={<Heading level={2}>Activity unavailable</Heading>}
+        <PageFailure
+          kind="denied"
+          headingLevel={2}
+          title="Activity unavailable"
           description="Could not confirm access to activity in this workspace."
-          endContent={(
+          action={(
             <Button
               label="Recheck access"
               variant="secondary"
@@ -412,15 +411,6 @@ export default function WorkspaceActivity({
   if (!activity.data && !activity.failure) {
     return <WorkspacePending view="activity" />;
   }
-
-  const retryButton = (
-    <Button
-      label="Retry"
-      variant="secondary"
-      isLoading={activity.isFetching && activity.failure !== null}
-      onClick={activity.retry}
-    />
-  );
 
   const filtered = hasActiveActivityFilters(queryFilters);
   const secondaryCount = countSecondaryActivityFilters(queryFilters);
@@ -685,36 +675,25 @@ export default function WorkspaceActivity({
   ) : undefined;
 
   const notice = activity.failure ? (
-    <Banner
-      status="error"
-      role="alert"
-      collapsible={false}
-      title={(
-        <Heading level={2}>
-          {activity.data && page > 1 ? "Could not load older activity" : "Could not load activity"}
-        </Heading>
-      )}
+    <PageFailure
+      kind="load"
+      headingLevel={2}
+      title={activity.data && page > 1 ? "Could not load older activity" : "Could not load activity"}
       description={!activity.data
         ? "Recorded workspace activity could not be loaded. Try again."
         : activity.loadedAt
           ? <>Showing events loaded <CheckTimestamp value={new Date(activity.loadedAt).toISOString()} />.</>
           : "Showing the last loaded page."}
-      endContent={retryButton}
+      isRetrying={activity.isFetching && activity.failure !== null}
+      onRetry={activity.retry}
     />
   ) : recordChoicesFailure && parsed.recordType !== null ? (
-    <Banner
-      status="warning"
-      collapsible={false}
+    <PageFailure
+      kind="refresh"
       title={`Could not load all ${activityRecordTypePlural(parsed.recordType)}`}
       description="Showing only records seen on this page. Try loading the full list again."
-      endContent={(
-        <Button
-          label="Retry"
-          variant="secondary"
-          isLoading={recordChoices.isFetching}
-          onClick={recordChoices.retry}
-        />
-      )}
+      isRetrying={recordChoices.isFetching}
+      onRetry={recordChoices.retry}
     />
   ) : undefined;
 

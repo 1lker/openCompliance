@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -25,6 +24,7 @@ import {
   InlineFacts,
   ItemLines,
   MachineText,
+  PageFailure,
   Region,
   RegisterTable,
   TightStack,
@@ -709,11 +709,10 @@ export default function SoaSection({
       ) : (versionsQuery.isLoading && versions.length === 0 && !detail) || (Boolean(route.version) && detailQuery.isLoading && !detail && versions.length === 0) ? (
         <RegionSkeleton label="Loading Statement of Applicability versions" rows={4} />
       ) : versionsQuery.isError && versions.length === 0 && !detail ? (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load Statement of Applicability versions"
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void versionsQuery.refetch()} />}
+          onRetry={() => void versionsQuery.refetch()}
         />
       ) : versions.length === 0 && !detail && !detailQuery.isError ? (
         <EmptyState
@@ -871,11 +870,10 @@ export default function SoaSection({
             {detailQuery.isLoading && !detail ? (
               <RegionSkeleton label="Loading Annex A entries" rows={6} />
             ) : detailQuery.isError && !detail ? (
-              <Banner
-                status="error"
-                role="alert"
+              <PageFailure
+                kind="load"
                 title="Could not load Statement of Applicability entries"
-                endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
+                onRetry={() => void detailQuery.refetch()}
               />
             ) : (
               <RegisterTable<Iso27001SoaEntry>

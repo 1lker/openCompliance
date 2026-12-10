@@ -1,10 +1,8 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { Actions, InlineFacts, Region, RegisterTable, TightStack } from "../ui/layout";
+import { Actions, InlineFacts, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
@@ -226,8 +224,12 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
         <RegionSkeleton label="Loading required policies" rows={2} />
       )}
       {state.status === "error" && (
-        <Banner status="error" role="alert" title={<Heading level={3}>Could not load the required policies.</Heading>}
-          endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />} />
+        <PageFailure
+          kind="load"
+          headingLevel={3}
+          title="Could not load the required policies."
+          onRetry={onRetry}
+        />
       )}
       {state.status === "ready" && listed.length === 0 && (
         <EmptyState title="No required policies yet" headingLevel={3} isCompact

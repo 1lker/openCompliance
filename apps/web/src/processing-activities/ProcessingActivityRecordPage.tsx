@@ -28,6 +28,7 @@ import {
   InlineRow,
   ItemLines,
   Page,
+  PageFailure,
   Region,
   Rows,
   TabPanel,
@@ -717,22 +718,14 @@ function ActivityTab({
     <Region title="Activity">
       <ContentStack>
         {failed && (
-          <Banner
-            status="error"
-            role="alert"
-            collapsible={false}
+          <PageFailure
+            kind="load"
             title="Some activity events could not be loaded."
-            endContent={(
-              <Button
-                label="Retry"
-                variant="secondary"
-                onClick={() => {
-                  if (revisionsQuery.isError) revisionsQuery.refetch();
-                  if (screeningsQuery.isError) screeningsQuery.refetch();
-                  if (dpiaQuery.isError) dpiaQuery.refetch();
-                }}
-              />
-            )}
+            onRetry={() => {
+              if (revisionsQuery.isError) revisionsQuery.refetch();
+              if (screeningsQuery.isError) screeningsQuery.refetch();
+              if (dpiaQuery.isError) dpiaQuery.refetch();
+            }}
           />
         )}
         {pageEvents.length === 0 && loadingMore ? (
@@ -884,12 +877,10 @@ export default function ProcessingActivityRecordPage({
           {isLoading ? (
             <PageSkeleton kind="record" label="Loading processing activity" />
           ) : (
-            <Banner
-              status="error"
-              role="alert"
-              collapsible={false}
+            <PageFailure
+              kind="load"
               title="The processing activity could not be loaded."
-              endContent={<Button label="Retry" variant="secondary" onClick={refetch} />}
+              onRetry={refetch}
             />
           )}
         </ContentStack>
@@ -1034,13 +1025,12 @@ export default function ProcessingActivityRecordPage({
         <MoreMenu label={`More actions for ${activity.name}`} alignment="end" items={menuItems} />
       }
       notice={isError ? (
-        <Banner
-          status="error"
-          role="alert"
-          collapsible={false}
+        <PageFailure
+          kind="refresh"
+          announcement="alert"
           title="The processing activity could not be refreshed."
           description="Showing the last loaded record."
-          endContent={<Button label="Retry" variant="secondary" onClick={refetch} />}
+          onRetry={refetch}
         />
       ) : undefined}
       tabs={(

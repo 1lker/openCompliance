@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -9,7 +8,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
-import { ContentStack, Facts } from "../../ui/layout";
+import { ContentStack, Facts, PageFailure } from "../../ui/layout";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { DEFAULT_SEVERITY_TIERS } from "../display";
@@ -272,11 +271,11 @@ export function IncidentSettingsDrawer({
       formRef={formRef}
     >
       {settingsQuery.isError && (
-        <Banner
-          status={sourceSettings ? "warning" : "error"}
-          role="alert"
+        <PageFailure
+          kind={sourceSettings ? "refresh" : "load"}
+          announcement="alert"
           title={sourceSettings ? "Incident settings could not be refreshed." : "Incident settings could not be loaded."}
-          endContent={(
+          action={(
             <Button
               type="button"
               label="Retry"

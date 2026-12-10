@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -25,6 +24,7 @@ import {
   ItemLines,
   MachineText,
   Page,
+  PageFailure,
   PageHeaderMenu,
   Region,
   RegisterTable,
@@ -108,12 +108,11 @@ function pageNotice({
 }): ReactNode {
   if (refreshFailure) {
     return (
-      <Banner
-        status="warning"
-        role="status"
+      <PageFailure
+        kind="refresh"
         title="AWS data could not be refreshed"
-        description={<>Showing results loaded at <DateText value={refreshFailure.loadedAt} withTime />.</>}
-        endContent={<Button label="Retry" onClick={refreshFailure.retry} />}
+        loadedAt={refreshFailure.loadedAt}
+        onRetry={refreshFailure.retry}
       />
     );
   }
@@ -482,12 +481,12 @@ export default function AwsConnection({ access }: {
   if (load.kind === "error") {
     return (
       <Page type="connection" mark={AWS_MARK} actions={null}>
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load the AWS account</Heading>}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load the AWS account"
           description="The connection and the latest results could not be read. Try again."
-          endContent={<Button label="Retry" onClick={() => refresh()} />}
+          onRetry={() => refresh()}
         />
       </Page>
     );

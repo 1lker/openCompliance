@@ -29,6 +29,7 @@ import {
   InlineRow,
   ItemLines,
   Page,
+  PageFailure,
   RegisterTable,
   SelectionToolbarFrame,
   SelectionToolbarSlot,
@@ -423,7 +424,7 @@ export default function ControlRegister({
     return (
       <>
         <Page type="register">
-          <Banner status="error" role="alert" title="Could not load controls" endContent={<Button label="Retry" variant="secondary" onClick={retry} />} />
+          <PageFailure kind="load" title="Could not load controls" onRetry={retry} />
         </Page>
         {formDrawer}
       </>
@@ -623,12 +624,12 @@ export default function ControlRegister({
   ) : undefined;
 
   const staleBanner = staleSince ? (
-    <Banner
-      status="warning"
-      role="status"
+    <PageFailure
+      kind="refresh"
       title="The list could not be refreshed"
       description={<>Showing results loaded at <DateText value={staleSince} withTime />.</>}
-      endContent={<Button label="Retry" variant="secondary" isLoading={relisting} onClick={retryRelist} />}
+      isRetrying={relisting}
+      onRetry={retryRelist}
     />
   ) : undefined;
 

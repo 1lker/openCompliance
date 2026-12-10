@@ -1,9 +1,6 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import type { ReactNode } from "react";
-import { DateText } from "../../ui/DateText";
+import { PageFailure } from "../../ui/layout";
 import { PageHeader } from "../../ui/PageHeader";
 import { Region } from "../../ui/Region";
 import { WrittenText } from "../../ui/WrittenText";
@@ -57,14 +54,13 @@ export function PublicTrustCenterPage({
         appearanceMenu={appearanceMenu}
         pageHeader={<PageHeader title="Trust Center" />}
         notice={(
-          <Banner
-            status="error"
-            role="alert"
-            title={<Heading level={2}>Could not load the Trust Center</Heading>}
+          <PageFailure
+            kind="load"
+            headingLevel={2}
+            title="Could not load the Trust Center"
             description="The Trust Center could not be retrieved. Try again."
-            endContent={
-              <Button label="Retry" variant="secondary" isLoading={state.isFetching} onClick={state.retry} />
-            }
+            isRetrying={state.isFetching}
+            onRetry={state.retry}
           />
         )}
       />
@@ -84,20 +80,14 @@ export function PublicTrustCenterPage({
         />
       )}
       notice={state.refreshFailed ? (
-        <Banner
-          status="warning"
-          role="status"
-          title={<Heading level={2}>Could not refresh the Trust Center</Heading>}
-          description={
-            state.loadedAt ? (
-              <>Showing results loaded <DateText value={state.loadedAt} withTime />.</>
-            ) : (
-              "Showing the last loaded results."
-            )
-          }
-          endContent={
-            <Button label="Retry" variant="secondary" isLoading={state.isFetching} onClick={state.retry} />
-          }
+        <PageFailure
+          kind="refresh"
+          headingLevel={2}
+          title="Could not refresh the Trust Center"
+          description={state.loadedAt ? undefined : "Showing the last loaded results."}
+          loadedAt={state.loadedAt || undefined}
+          isRetrying={state.isFetching}
+          onRetry={state.retry}
         />
       ) : undefined}
     >

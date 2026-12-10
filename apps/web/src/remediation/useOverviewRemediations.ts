@@ -37,6 +37,7 @@ export function useOverviewRemediations({
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [loadedAt, setLoadedAt] = useState<string>();
   const [busyPage, setBusyPage] = useState<"older" | "latest">();
+  const [pageRetryDirection, setPageRetryDirection] = useState<"older" | "latest" | null>(null);
 
   const stateKindRef = useRef<OverviewLoadState["kind"]>(state.kind);
   stateKindRef.current = state.kind;
@@ -63,6 +64,7 @@ export function useOverviewRemediations({
   const onPermissionDenied = useCallback(() => {
     setState((previous) => (previous.kind === "ready" ? previous : { kind: "denied" }));
     setRunsError("error");
+    setPageRetryDirection(null);
     setFeedback({
       status: "warning",
       source: "permission",
@@ -125,6 +127,7 @@ export function useOverviewRemediations({
 
     setLoadingOlderRuns(append);
     setLoadingRuns(!append);
+    setPageRetryDirection(null);
     setFeedback(undefined);
     if (!append) setRunsError(null);
 
@@ -182,6 +185,7 @@ export function useOverviewRemediations({
   const reload = useCallback(() => {
     pageControllerRef.current?.abort();
     setBusyPage(undefined);
+    setPageRetryDirection(null);
     setFeedback(undefined);
     setAttempt((value) => value + 1);
     if (showAssignForm || activeVerifyTaskId !== null) {
@@ -218,6 +222,7 @@ export function useOverviewRemediations({
     );
 
     setBusyPage(undefined);
+    setPageRetryDirection(null);
     setFeedback(undefined);
     setRefreshFailed(false);
     setLoadingPrimary(true);
@@ -278,6 +283,7 @@ export function useOverviewRemediations({
 
     setLoadingPrimary(false);
     setBusyPage(direction);
+    setPageRetryDirection(null);
     setFeedback(undefined);
     try {
       const next = await loadRemediationPage(reqSignal, before);
@@ -302,8 +308,10 @@ export function useOverviewRemediations({
         void handleAuthError(failure, reqSignal, isCurrent);
       } else {
         const timedOut = failure instanceof RemediationTimeoutError;
+        setPageRetryDirection(direction);
         setFeedback({
           status: "error",
+          source: "remediations",
           title: timedOut ? "Remediation request timed out" : "Could not load remediation tasks",
           description: timedOut
             ? "Remediation history did not respond before the timeout. Try again or use Refresh."
@@ -390,6 +398,7 @@ export function useOverviewRemediations({
     refreshFailed,
     loadedAt,
     busyPage,
+    pageRetryDirection,
     feedback,
     showAssignForm,
     activeVerifyTaskId,

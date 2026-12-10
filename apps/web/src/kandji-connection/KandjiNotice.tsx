@@ -1,10 +1,9 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import type { ReactNode } from "react";
 import { testRecordHref } from "../test-catalog/route";
 import { DateText } from "../ui/DateText";
-import { SettingCode } from "../ui/layout";
+import { PageFailure, SettingCode } from "../ui/layout";
 import { views } from "../workspace-nav";
 import {
   FILEVAULT_RULE_ID,
@@ -70,63 +69,57 @@ export default function KandjiNotice({ connection, dataFailure }: {
   if (dataFailure) {
     if (dataFailure.connectionRefetchFailed && dataFailure.testsLoadFailed) {
       return (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Kandji (Iru) data could not be refreshed and the tests catalog could not be loaded"
           description={dataFailure.connectionLoadedAt
             ? <>Showing connection results loaded at <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
             : "Try again."}
-          endContent={<Button label="Retry" onClick={dataFailure.retry} />}
+          onRetry={dataFailure.retry}
         />
       );
     }
     if (dataFailure.connectionRefetchFailed && dataFailure.testsRefetchFailed) {
       const loadedAt = dataFailure.connectionLoadedAt ?? dataFailure.testsLoadedAt;
       return (
-        <Banner
-          status="warning"
-          role="status"
+        <PageFailure
+          kind="refresh"
           title="Kandji (Iru) data and the tests catalog could not be refreshed"
-          description={loadedAt ? <>Showing results loaded at <DateText value={loadedAt} withTime />.</> : "Try again."}
-          endContent={<Button label="Retry" onClick={dataFailure.retry} />}
+          loadedAt={loadedAt ?? undefined}
+          description={loadedAt ? undefined : "Try again."}
+          onRetry={dataFailure.retry}
         />
       );
     }
     if (dataFailure.connectionRefetchFailed) {
       return (
-        <Banner
-          status="warning"
-          role="status"
+        <PageFailure
+          kind="refresh"
           title="Kandji (Iru) data could not be refreshed"
-          description={dataFailure.connectionLoadedAt
-            ? <>Showing results loaded at <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
-            : "Try again."}
-          endContent={<Button label="Retry" onClick={dataFailure.retry} />}
+          loadedAt={dataFailure.connectionLoadedAt ?? undefined}
+          description={dataFailure.connectionLoadedAt ? undefined : "Try again."}
+          onRetry={dataFailure.retry}
         />
       );
     }
     if (dataFailure.testsRefetchFailed) {
       return (
-        <Banner
-          status="warning"
-          role="status"
+        <PageFailure
+          kind="refresh"
           title="The tests catalog could not be refreshed"
-          description={dataFailure.testsLoadedAt
-            ? <>Showing test results loaded at <DateText value={dataFailure.testsLoadedAt} withTime />.</>
-            : "Try again."}
-          endContent={<Button label="Retry" onClick={dataFailure.retry} />}
+          loadedAt={dataFailure.testsLoadedAt ?? undefined}
+          description={dataFailure.testsLoadedAt ? undefined : "Try again."}
+          onRetry={dataFailure.retry}
         />
       );
     }
     if (dataFailure.testsLoadFailed) {
       return (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="The tests catalog could not be loaded"
           description="Check links and catalog results for Kandji (Iru) tests could not be loaded. Try again."
-          endContent={<Button label="Retry" onClick={dataFailure.retry} />}
+          onRetry={dataFailure.retry}
         />
       );
     }

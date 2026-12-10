@@ -1,14 +1,12 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, ItemLines } from "../ui/layout";
+import { ContentStack, Facts, ItemLines, PageFailure } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
@@ -104,12 +102,12 @@ export function DsrPeekDrawer({
       ) : !record && detailQuery.isPending ? (
         <PeekSkeleton label="Loading request preview" />
       ) : !record ? (
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load request</Heading>}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load request"
           description="Try loading this data subject request again."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
+          onRetry={() => void detailQuery.refetch()}
         />
       ) : (
         <>
@@ -117,12 +115,12 @@ export function DsrPeekDrawer({
             <DsrQueueStateText state={record.queueState} clockPaused={record.clockPaused} />
 
             {detailQuery.isError && !notFound && (
-              <Banner
-                status="warning"
-                role="status"
-                title={<Heading level={2}>Could not load full details</Heading>}
+              <PageFailure
+                kind="refresh"
+                headingLevel={2}
+                title="Could not load full details"
                 description="Showing the summary from the register."
-                endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
+                onRetry={() => void detailQuery.refetch()}
               />
             )}
 

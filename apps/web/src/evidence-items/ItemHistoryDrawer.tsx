@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
@@ -6,7 +5,7 @@ import type { WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { isAuthError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, InlineRow, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -32,8 +31,11 @@ function Revisions({ access, controlId, item, onAccessError }: {
         <RegionSkeleton label="Loading item history" rows={2} />
       )}
       {list.status === "error" && (
-        <Banner status="error" role="alert" title="Could not load the history."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => list.load()} />} />
+        <PageFailure
+          kind="load"
+          title="Could not load the history."
+          onRetry={() => list.load()}
+        />
       )}
       {revisions.length > 0 && (
         <Rows aria-label={`History of ${item.name}`}>

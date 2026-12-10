@@ -1,9 +1,8 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import type { ReactNode } from "react";
 import type { PeriodFailure } from "../hr-roster/HrRosterRegion";
 import { DateText } from "../ui/DateText";
-import { SettingCode } from "../ui/layout";
+import { PageFailure, SettingCode } from "../ui/layout";
 import type { BamboohrConnection, BamboohrCredentialSource, BamboohrRunFailure } from "./transport";
 
 export type DataFailure = {
@@ -83,24 +82,21 @@ export default function BambooHRNotice({ connection, dataFailure }: {
       }
       if (periodFailure.kind === "refetch_failed") {
         return (
-          <Banner
-            status="warning"
-            role="status"
+          <PageFailure
+            kind="refresh"
             title="Joiners and leavers could not be refreshed"
-            description={periodFailure.loadedAt
-              ? <>Showing results loaded at <DateText value={periodFailure.loadedAt} withTime />.</>
-              : "Try again."}
-            endContent={<Button label="Retry" onClick={dataFailure.retry} />}
+            loadedAt={periodFailure.loadedAt ?? undefined}
+            description={periodFailure.loadedAt ? undefined : "Try again."}
+            onRetry={dataFailure.retry}
           />
         );
       }
       return (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Joiners and leavers could not be listed"
           description="Try again."
-          endContent={<Button label="Retry" onClick={dataFailure.retry} />}
+          onRetry={dataFailure.retry}
         />
       );
     }
@@ -116,83 +112,87 @@ export default function BambooHRNotice({ connection, dataFailure }: {
       const loadedAt = (dataFailure.connectionRefetchFailed ? dataFailure.connectionLoadedAt : null)
         ?? (dataFailure.testsRefetchFailed ? dataFailure.testsLoadedAt : null)
         ?? periodFailure.loadedAt;
-      const description = periodFailure.kind === "invalid_period"
-        ? loadedAt
-          ? <>Choose valid start and end dates where the last day is on or after the first. Showing results loaded at <DateText value={loadedAt} withTime />.</>
-          : "Choose valid start and end dates where the last day is on or after the first, then try again."
-        : loadedAt
-          ? <>Showing results loaded at <DateText value={loadedAt} withTime />.</>
-          : "Try again.";
+      if (hasHardError) {
+        const description = periodFailure.kind === "invalid_period"
+          ? loadedAt
+            ? <>Choose valid start and end dates where the last day is on or after the first. Showing results loaded at <DateText value={loadedAt} withTime />.</>
+            : "Choose valid start and end dates where the last day is on or after the first, then try again."
+          : loadedAt
+            ? <>Showing results loaded at <DateText value={loadedAt} withTime />.</>
+            : "Try again.";
+        return (
+          <PageFailure
+            kind="load"
+            title={`${subject} could not be updated`}
+            description={description}
+            onRetry={dataFailure.retry}
+          />
+        );
+      }
       return (
-        <Banner
-          status={hasHardError ? "error" : "warning"}
-          role={hasHardError ? "alert" : "status"}
-          title={hasHardError ? `${subject} could not be updated` : `${subject} could not be refreshed`}
-          description={description}
-          endContent={<Button label="Retry" onClick={dataFailure.retry} />}
+        <PageFailure
+          kind="refresh"
+          title={`${subject} could not be refreshed`}
+          loadedAt={loadedAt ?? undefined}
+          description={loadedAt ? undefined : "Try again."}
+          onRetry={dataFailure.retry}
         />
       );
     }
 
     if (dataFailure.connectionRefetchFailed && dataFailure.testsLoadFailed) {
       return (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="BambooHR data could not be refreshed and the tests catalog could not be loaded"
           description={dataFailure.connectionLoadedAt
             ? <>Showing connection results loaded at <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
             : "Try again."}
-          endContent={<Button label="Retry" onClick={dataFailure.retry} />}
+          onRetry={dataFailure.retry}
         />
       );
     }
     if (dataFailure.connectionRefetchFailed && dataFailure.testsRefetchFailed) {
       const loadedAt = dataFailure.connectionLoadedAt ?? dataFailure.testsLoadedAt;
       return (
-        <Banner
-          status="warning"
-          role="status"
+        <PageFailure
+          kind="refresh"
           title="BambooHR data and the tests catalog could not be refreshed"
-          description={loadedAt ? <>Showing results loaded at <DateText value={loadedAt} withTime />.</> : "Try again."}
-          endContent={<Button label="Retry" onClick={dataFailure.retry} />}
+          loadedAt={loadedAt ?? undefined}
+          description={loadedAt ? undefined : "Try again."}
+          onRetry={dataFailure.retry}
         />
       );
     }
     if (dataFailure.connectionRefetchFailed) {
       return (
-        <Banner
-          status="warning"
-          role="status"
+        <PageFailure
+          kind="refresh"
           title="BambooHR data could not be refreshed"
-          description={dataFailure.connectionLoadedAt
-            ? <>Showing results loaded at <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
-            : "Try again."}
-          endContent={<Button label="Retry" onClick={dataFailure.retry} />}
+          loadedAt={dataFailure.connectionLoadedAt ?? undefined}
+          description={dataFailure.connectionLoadedAt ? undefined : "Try again."}
+          onRetry={dataFailure.retry}
         />
       );
     }
     if (dataFailure.testsRefetchFailed) {
       return (
-        <Banner
-          status="warning"
-          role="status"
+        <PageFailure
+          kind="refresh"
           title="The tests catalog could not be refreshed"
-          description={dataFailure.testsLoadedAt
-            ? <>Showing test results loaded at <DateText value={dataFailure.testsLoadedAt} withTime />.</>
-            : "Try again."}
-          endContent={<Button label="Retry" onClick={dataFailure.retry} />}
+          loadedAt={dataFailure.testsLoadedAt ?? undefined}
+          description={dataFailure.testsLoadedAt ? undefined : "Try again."}
+          onRetry={dataFailure.retry}
         />
       );
     }
     if (dataFailure.testsLoadFailed) {
       return (
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="The tests catalog could not be loaded"
           description="BambooHR connection details are shown below, but downstream test catalog links could not be read. Try again."
-          endContent={<Button label="Retry" onClick={dataFailure.retry} />}
+          onRetry={dataFailure.retry}
         />
       );
     }

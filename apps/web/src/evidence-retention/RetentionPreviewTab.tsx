@@ -1,7 +1,4 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -10,6 +7,7 @@ import {
   FilterBar,
   InlineFacts,
   ItemLines,
+  PageFailure,
   Region,
   RegisterTable,
   TruncatedMachineValue,
@@ -220,12 +218,13 @@ export function RetentionPreviewTab({
       </FilterBar>
 
       {isError && (
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load deletion preview</Heading>}
+        <PageFailure
+          kind={preview ? "refresh" : "load"}
+          announcement="alert"
+          headingLevel={2}
+          title="Could not load deletion preview"
           description={preview ? "Showing the last loaded preview." : "Try loading the deletion preview again."}
-          endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />}
+          onRetry={onRetry}
         />
       )}
 

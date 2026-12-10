@@ -60737,6 +60737,7 @@
           "bodyLimit",
           "bodyLimit64k",
           "bodyLimit256k",
+          "bodyLimit2m",
           "bodyLimit3m"
         ],
         "properties": {
@@ -60774,6 +60775,13 @@
             "default": 2048,
             "maximum": 2048,
             "minimum": 2048
+          },
+          "bodyLimit2m": {
+            "type": "integer",
+            "description": "Request body limit in bytes for custom framework pack and default control/change CSV imports (`2097152`).",
+            "default": 2097152,
+            "maximum": 2097152,
+            "minimum": 2097152
           },
           "bodyLimit3m": {
             "type": "integer",
@@ -137660,6 +137668,7 @@
     "bodyLimit1k": 1024,
     "bodyLimit256k": 262144,
     "bodyLimit2k": 2048,
+    "bodyLimit2m": 2097152,
     "bodyLimit3m": 3145728,
     "bodyLimit64k": 65536,
     "bodyLimit8k": 8192,

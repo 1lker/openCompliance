@@ -9232,6 +9232,11 @@ export interface components {
              */
             bodyLimit2k: number;
             /**
+             * @description Request body limit in bytes for custom framework pack and default control/change CSV imports (`2097152`).
+             * @default 2097152
+             */
+            bodyLimit2m: number;
+            /**
              * @description Request body limit in bytes for applicability statement snapshots (`3145728`).
              * @default 3145728
              */
