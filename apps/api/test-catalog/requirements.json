@@ -16551,7 +16551,7 @@
         "file": "tests-onepassword.json",
         "test": "onepassword-enrolment-and-leavers"
       },
-      "review": "Evidences that every active person on the workspace's HR people roster holds an ACTIVE 1Password vault account and every leaver past the operator's grace period is SUSPENDED or absent, supported by complete 1Password user and 120-day MFA and sign-in audit event metadata (without reading or storing vault item contents or secrets). Unmatched 1Password accounts and MFA-disable audit events are recorded as supporting metadata for visibility only and do not change pass/fail in @1. For the EU and UK packs, matching active workforce enrolment and revoking leavers' vault accounts promptly directly evidences NIS2 access lifecycle and identity deactivation (CIR-11.2.2, CIR-11.5.4), DORA identity lifecycle and access withdrawal (RTS-1774-ART-20, RTS-1774-ART-21, RTS-1774-ART-33), and Cyber Essentials disabling unneeded accounts (CE-4.3).",
+      "review": "Evidences that every active person on the workspace's HR people roster holds an ACTIVE 1Password vault account, every leaver past the operator's grace period is SUSPENDED or absent, and every ACTIVE 1Password account with no HR roster match is approved by the operator, supported by complete 1Password user and 120-day MFA and sign-in audit event metadata (without reading or storing vault item contents or secrets). MFA-disable audit events are judged separately by onepassword-mfa-not-disabled@1. For the EU and UK packs, matching active workforce enrolment, judging orphaned accounts, and revoking leavers' vault accounts promptly directly evidences NIS2 access lifecycle and identity deactivation (CIR-11.2.2, CIR-11.5.4), DORA identity lifecycle and access withdrawal (RTS-1774-ART-20, RTS-1774-ART-21, RTS-1774-ART-33), and Cyber Essentials disabling unneeded accounts (CE-4.3).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -16597,6 +16597,38 @@
           "edition": "v3.3",
           "requirements": [
             "CE-4.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "onepassword-mfa-not-disabled",
+      "source": {
+        "file": "tests-onepassword.json",
+        "test": "onepassword-mfa-not-disabled"
+      },
+      "review": "Evidences that within the 120-day Events API v3 lookback no active 1Password account has an unremediated user.mfa.disable or account.mfa.disable event without a later successful user.mfa.create event (tenants enforcing Unlock with SSO report not applicable so MFA is verified on the identity provider connector). Because 1Password's Events API inspects MFA-disable audit events over a 120-day lookback rather than proving current per-user MFA enrolment across every account, it directly evidences SOC 2 CC6.1, ISO/IEC 27001 A.8.5, and DORA authentication mechanism controls (RTS-1774-ART-21, RTS-1774-ART-33), and does not carry cloud-service MFA enforcement (CE-4.4, NIS2 ART-21(2)(j)/CIR-11.7.1) or GDPR/KVKK ART-32/MADDE-12-1 mappings.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
           ]
         }
       ]

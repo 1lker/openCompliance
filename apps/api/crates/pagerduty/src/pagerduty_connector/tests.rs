@@ -23,6 +23,7 @@ use super::{
         classify_http_error,
     },
     observe,
+    routes::SCOPE_PURPOSES,
     rules::{
         ActionItem, AuditRecord, EscalationPolicy, EscalationRule, EscalationTarget,
         INCIDENT_LOOKBACK_DAYS, INCIDENT_TIMINGS_PARAMETERS, Incident, IncidentAcknowledgement,
@@ -1349,7 +1350,6 @@ fn sample_incident(
         summary: Some(format!("Incident {id}")),
         status: status.to_owned(),
         urgency: urgency.to_owned(),
-        priority_id: None,
         priority_name: None,
         priority_summary: None,
         service_id: Some("PSVC1".to_owned()),
@@ -1664,7 +1664,6 @@ fn rule3_post_incident_reviews_checks_priorities_followups_integrity_and_plan_ga
         id: "REV-1".to_owned(),
         incident_id: "INC-MAJOR".to_owned(),
         status: "completed".to_owned(),
-        created_at: t0 + ChronoDuration::hours(1),
         completed_at: Some(t0 + ChronoDuration::hours(2)),
         action_item_count: 1,
         completed_action_item_count: 1,
@@ -1675,7 +1674,6 @@ fn rule3_post_incident_reviews_checks_priorities_followups_integrity_and_plan_ga
         status: "incomplete".to_owned(),
         // Even if completed_at were present, status == "incomplete" MUST fail!
         completed_at: Some(t0 + ChronoDuration::hours(2)),
-        created_at: t0 + ChronoDuration::hours(1),
     }];
     let (followup_fail, _) =
         evaluate_post_incident_reviews(&incomplete_item_inputs, &default_settings);
@@ -1697,7 +1695,6 @@ fn rule3_post_incident_reviews_checks_priorities_followups_integrity_and_plan_ga
         Some(t0 + ChronoDuration::minutes(2)),
         Some(t0 + ChronoDuration::minutes(30)),
     );
-    inc_summary_fallback.priority_id = Some("PRIO-1".to_owned());
     inc_summary_fallback.priority_name = None;
     inc_summary_fallback.priority_summary = Some("SEV1".to_owned());
     let mut inc_high_p3 = sample_incident(
@@ -1708,14 +1705,12 @@ fn rule3_post_incident_reviews_checks_priorities_followups_integrity_and_plan_ga
         Some(t0 + ChronoDuration::minutes(2)),
         Some(t0 + ChronoDuration::minutes(30)),
     );
-    inc_high_p3.priority_id = Some("PRIO-3".to_owned());
     inc_high_p3.priority_name = Some("P3".to_owned());
     custom_prio_inputs.incidents = vec![inc_summary_fallback, inc_high_p3];
     custom_prio_inputs.incident_reviews = vec![IncidentReview {
         id: "REV-SEV1".to_owned(),
         incident_id: "INC-SEV1".to_owned(),
         status: "completed".to_owned(),
-        created_at: t0 + ChronoDuration::hours(1),
         completed_at: Some(t0 + ChronoDuration::hours(2)),
         action_item_count: 1,
         completed_action_item_count: 1,
@@ -1725,7 +1720,6 @@ fn rule3_post_incident_reviews_checks_priorities_followups_integrity_and_plan_ga
         incident_id: "INC-SEV1".to_owned(),
         status: "completed".to_owned(),
         completed_at: Some(t0 + ChronoDuration::hours(2)),
-        created_at: t0 + ChronoDuration::hours(1),
     }];
     let custom_settings = Settings::defaults(POST_INCIDENT_REVIEWS_PARAMETERS.parameters).with_for(
         POST_INCIDENT_REVIEWS_PARAMETERS.parameters,
@@ -1764,7 +1758,6 @@ fn rule3_post_incident_reviews_checks_priorities_followups_integrity_and_plan_ga
         id: "REV-BAD-COUNT".to_owned(),
         incident_id: "INC-MAJOR".to_owned(),
         status: "completed".to_owned(),
-        created_at: t0 + ChronoDuration::hours(1),
         completed_at: Some(t0 + ChronoDuration::hours(2)),
         action_item_count: 1,
         completed_action_item_count: 2,
@@ -1781,7 +1774,6 @@ fn rule3_post_incident_reviews_checks_priorities_followups_integrity_and_plan_ga
         id: "REV-BAD-STATUS".to_owned(),
         incident_id: "INC-MAJOR".to_owned(),
         status: "cancelled".to_owned(),
-        created_at: t0 + ChronoDuration::hours(1),
         completed_at: None,
         action_item_count: 0,
         completed_action_item_count: 0,
@@ -1800,7 +1792,6 @@ fn rule3_post_incident_reviews_checks_priorities_followups_integrity_and_plan_ga
             id: "REV-A".to_owned(),
             incident_id: "INC-MAJOR".to_owned(),
             status: "completed".to_owned(),
-            created_at: t0 + ChronoDuration::hours(1),
             completed_at: Some(t0 + ChronoDuration::hours(2)),
             action_item_count: 0,
             completed_action_item_count: 0,
@@ -1809,7 +1800,6 @@ fn rule3_post_incident_reviews_checks_priorities_followups_integrity_and_plan_ga
             id: "REV-B".to_owned(),
             incident_id: "INC-MAJOR".to_owned(),
             status: "started".to_owned(),
-            created_at: t0 + ChronoDuration::hours(1),
             completed_at: None,
             action_item_count: 0,
             completed_action_item_count: 0,
@@ -2351,7 +2341,6 @@ fn large_incidents_and_reviews_trim_within_portable_max_bytes_and_replay_offline
                 id: format!("PRVW-{idx:04}"),
                 incident_id: id.clone(),
                 status: "completed".to_owned(),
-                created_at: resolved + ChronoDuration::minutes(10),
                 completed_at: Some(resolved + ChronoDuration::hours(1)),
                 action_item_count: 1,
                 completed_action_item_count: 1,
@@ -2361,7 +2350,6 @@ fn large_incidents_and_reviews_trim_within_portable_max_bytes_and_replay_offline
                 incident_id: id,
                 status: "completed".to_owned(),
                 completed_at: Some(resolved + ChronoDuration::minutes(45)),
-                created_at: resolved + ChronoDuration::minutes(15),
             });
         }
     }
@@ -3037,7 +3025,6 @@ fn rules_2_and_3_independent_lookback_windows_custom_priority_and_action_item_ed
         Some(t0 + ChronoDuration::minutes(3)),
         Some(t0 + ChronoDuration::minutes(25)),
     );
-    blank_name_sev1.priority_id = Some("PRIO-1".to_owned());
     blank_name_sev1.priority_name = Some("   ".to_owned());
     blank_name_sev1.priority_summary = Some(" sev1 ".to_owned());
     prio_inputs.incidents = vec![high_no_prio, blank_name_sev1];
@@ -3084,7 +3071,6 @@ fn rules_2_and_3_independent_lookback_windows_custom_priority_and_action_item_ed
             id: "REV-A".to_owned(),
             incident_id: "INC-NULL-COMPLETED-AT".to_owned(),
             status: "completed".to_owned(),
-            created_at: t0 + ChronoDuration::hours(1),
             completed_at: Some(t0 + ChronoDuration::hours(2)),
             action_item_count: 1,
             completed_action_item_count: 1,
@@ -3093,7 +3079,6 @@ fn rules_2_and_3_independent_lookback_windows_custom_priority_and_action_item_ed
             id: "REV-B".to_owned(),
             incident_id: "INC-COUNT-GAP-ZERO-LISTED".to_owned(),
             status: "completed".to_owned(),
-            created_at: t0 + ChronoDuration::hours(1),
             completed_at: Some(t0 + ChronoDuration::hours(2)),
             action_item_count: 2,
             completed_action_item_count: 1,
@@ -3104,7 +3089,6 @@ fn rules_2_and_3_independent_lookback_windows_custom_priority_and_action_item_ed
         incident_id: "INC-NULL-COMPLETED-AT".to_owned(),
         status: "completed".to_owned(),
         completed_at: None,
-        created_at: t0 + ChronoDuration::hours(1),
     }];
     let (followup_eval, _) = evaluate_post_incident_reviews(&followup_inputs, &rule3_30d);
     assert_eq!(followup_eval.outcome, Outcome::Failed);
@@ -3452,7 +3436,6 @@ fn incident_overview_rows_unions_review_only_incidents_with_null_timing_status()
         id: "PRVW-205".to_owned(),
         incident_id: "PINC-LOGS-UNAVAIL".to_owned(),
         status: "completed".to_owned(),
-        created_at: inc_res + ChronoDuration::minutes(10),
         completed_at: Some(inc_res + ChronoDuration::hours(1)),
         action_item_count: 2,
         completed_action_item_count: 1,
@@ -3463,14 +3446,12 @@ fn incident_overview_rows_unions_review_only_incidents_with_null_timing_status()
             incident_id: "PINC-LOGS-UNAVAIL".to_owned(),
             status: "completed".to_owned(),
             completed_at: Some(inc_res + ChronoDuration::minutes(45)),
-            created_at: inc_res + ChronoDuration::minutes(15),
         },
         ActionItem {
             id: "PAI-2".to_owned(),
             incident_id: "PINC-LOGS-UNAVAIL".to_owned(),
             status: "incomplete".to_owned(),
             completed_at: None,
-            created_at: inc_res + ChronoDuration::minutes(15),
         },
     ];
 
@@ -4842,6 +4823,279 @@ fn is_official_origin_rejects_non_https_spoofed_hosts_userinfo_ports_paths_queri
         assert!(
             !is_official_origin(&url, &token_allowed),
             "should reject OAuth origin {bad_token}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn observe_drops_unused_fields_accepts_missing_ones_and_replays_legacy_receipt() {
+    let now = Utc::now().trunc_subsecs(0);
+    let fake = FakePagerduty::start().await;
+    fake.serve_all_covered(now);
+
+    let inc_created = now - ChronoDuration::hours(6);
+    let inc_ack = inc_created + ChronoDuration::minutes(4);
+    let inc_resolved = now - ChronoDuration::hours(5);
+
+    // 1. PagerDuty payloads omitting priority.id, incident_reviews[].created_at, and
+    //    action_items[].created_at must succeed and pass all four checks.
+    fake.set(
+        INCIDENTS_FIRST_PAGE,
+        vec![Page::ok(classic_page(
+            "incidents",
+            vec![json!({
+                "id": "PINC1",
+                "incident_number": 101,
+                "title": "Checkout latency spike",
+                "summary": "[#101] Checkout latency spike",
+                "status": "resolved",
+                "urgency": "high",
+                "priority": { "name": "P1", "summary": "P1 - Critical" },
+                "service": { "id": "PSVC1", "summary": "Checkout API" },
+                "created_at": inc_created.to_rfc3339(),
+                "resolved_at": inc_resolved.to_rfc3339(),
+                "acknowledgements": []
+            })],
+            false,
+            Some(1),
+        ))],
+    );
+    fake.set(
+        &log_entries_first_page("PINC1"),
+        vec![Page::ok(classic_page(
+            "log_entries",
+            vec![
+                log_entry_json("PLOG1", "trigger_log_entry", inc_created),
+                log_entry_json("PLOG2", "acknowledge_log_entry", inc_ack),
+                log_entry_json("PLOG3", "resolve_log_entry", inc_resolved),
+            ],
+            false,
+            Some(3),
+        ))],
+    );
+    fake.set(
+        REVIEWS_FIRST_PAGE,
+        vec![Page::ok(cursor_page(
+            "incident_reviews",
+            vec![json!({
+                "id": "PRVW1",
+                "incident_id": "PINC1",
+                "status": "completed",
+                "completed_at": (inc_resolved + ChronoDuration::hours(2)).to_rfc3339(),
+                "action_item_count": 1,
+                "completed_action_item_count": 1
+            })],
+            Some(false),
+            None,
+        ))],
+    );
+    fake.set(
+        ACTION_ITEMS_FIRST_PAGE,
+        vec![Page::ok(cursor_page(
+            "action_items",
+            vec![json!({
+                "id": "PAI1",
+                "incident_id": "PINC1",
+                "status": "completed",
+                "completed_at": (inc_resolved + ChronoDuration::hours(1)).to_rfc3339()
+            })],
+            Some(false),
+            None,
+        ))],
+    );
+
+    let (_key_dir, key_path) = api_key_file();
+    let config = Config::fixture_api_key(
+        "northwind",
+        Region::Us,
+        Some("northwind"),
+        fake.origin.clone(),
+        key_path,
+    );
+    let settings = RuleSettings::defaults();
+    let omitted = observe(&config, &settings, deadline_in(10)).await;
+    assert_eq!(omitted.failure, None);
+    assert_eq!(omitted.health.state, HealthState::Verified);
+    assert!(omitted.receipt.inputs.source_errors().is_empty());
+    assert_eq!(omitted.receipt.inputs.incidents_error, None);
+    assert_eq!(omitted.receipt.inputs.reviews_error, None);
+    assert_eq!(omitted.receipt.inputs.action_items_error, None);
+    assert_eq!(
+        omitted.receipt.assessments.service_coverage.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        omitted.receipt.assessments.incident_timings.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        omitted.receipt.assessments.post_incident_reviews.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        omitted.receipt.assessments.audit_trail.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        omitted.receipt.inputs.incidents[0].priority_name.as_deref(),
+        Some("P1")
+    );
+    assert_eq!(
+        omitted.receipt.replay(&settings),
+        omitted.receipt.assessments
+    );
+
+    let mut custom_settings = settings.clone();
+    custom_settings.post_incident_reviews =
+        Settings::defaults(POST_INCIDENT_REVIEWS_PARAMETERS.parameters).with_for(
+            POST_INCIDENT_REVIEWS_PARAMETERS.parameters,
+            MAJOR_INCIDENT_PRIORITIES.key,
+            ParamValue::Names {
+                names: vec!["P1".to_owned()],
+            },
+        );
+    let custom_replay = omitted.receipt.replay(&custom_settings);
+    assert_eq!(custom_replay.post_incident_reviews.outcome, Outcome::Passed);
+    assert_eq!(custom_replay.post_incident_reviews.major_incidents, 1);
+
+    // 2. When PagerDuty includes the three unused fields, serialized receipts keep none of them.
+    fake.set(
+        INCIDENTS_FIRST_PAGE,
+        vec![Page::ok(classic_page(
+            "incidents",
+            vec![json!({
+                "id": "PINC1",
+                "incident_number": 101,
+                "title": "Checkout latency spike",
+                "summary": "[#101] Checkout latency spike",
+                "status": "resolved",
+                "urgency": "high",
+                "priority": {
+                    "id": "PPRIO_SENTINEL_UNUSED",
+                    "name": "P1",
+                    "summary": "P1 - Critical"
+                },
+                "service": { "id": "PSVC1", "summary": "Checkout API" },
+                "created_at": inc_created.to_rfc3339(),
+                "resolved_at": inc_resolved.to_rfc3339(),
+                "acknowledgements": []
+            })],
+            false,
+            Some(1),
+        ))],
+    );
+    fake.set(
+        REVIEWS_FIRST_PAGE,
+        vec![Page::ok(cursor_page(
+            "incident_reviews",
+            vec![json!({
+                "id": "PRVW1",
+                "incident_id": "PINC1",
+                "status": "completed",
+                "created_at": "2026-11-11T01:02:03Z",
+                "completed_at": (inc_resolved + ChronoDuration::hours(2)).to_rfc3339(),
+                "action_item_count": 1,
+                "completed_action_item_count": 1
+            })],
+            Some(false),
+            None,
+        ))],
+    );
+    fake.set(
+        ACTION_ITEMS_FIRST_PAGE,
+        vec![Page::ok(cursor_page(
+            "action_items",
+            vec![json!({
+                "id": "PAI1",
+                "incident_id": "PINC1",
+                "status": "completed",
+                "created_at": "2026-11-12T04:05:06Z",
+                "completed_at": (inc_resolved + ChronoDuration::hours(1)).to_rfc3339()
+            })],
+            Some(false),
+            None,
+        ))],
+    );
+
+    let populated = observe(&config, &settings, deadline_in(10)).await;
+    assert_eq!(populated.failure, None);
+    assert!(populated.receipt.inputs.source_errors().is_empty());
+    let receipt_json = serde_json::to_string(&populated.receipt).unwrap();
+    let receipt_val = serde_json::to_value(&populated.receipt).unwrap();
+    assert!(
+        receipt_val["inputs"]["incidents"][0]
+            .get("priorityId")
+            .is_none()
+    );
+    assert!(
+        receipt_val["inputs"]["incidents"][0]
+            .get("createdAt")
+            .is_some()
+    );
+    assert!(
+        receipt_val["inputs"]["incidentReviews"][0]
+            .get("createdAt")
+            .is_none()
+    );
+    assert!(
+        receipt_val["inputs"]["actionItems"][0]
+            .get("createdAt")
+            .is_none()
+    );
+    for sentinel in [
+        "\"priorityId\":",
+        "PPRIO_SENTINEL_UNUSED",
+        "2026-11-11T01:02:03Z",
+        "2026-11-12T04:05:06Z",
+    ] {
+        assert!(
+            !receipt_json.contains(sentinel),
+            "serialized receipt must not retain {sentinel:?}"
+        );
+    }
+
+    // 3. Previously stored receipts carrying the three legacy fields still deserialize and replay.
+    let mut legacy_val = receipt_val;
+    legacy_val["inputs"]["incidents"][0]["priorityId"] = json!("PPRIO_LEGACY");
+    legacy_val["inputs"]["incidentReviews"][0]["createdAt"] = json!("2026-11-11T01:02:03Z");
+    legacy_val["inputs"]["actionItems"][0]["createdAt"] = json!("2026-11-12T04:05:06Z");
+    let decoded: Receipt = serde_json::from_value(legacy_val)
+        .expect("legacy stored receipt carrying removed fields must still deserialize");
+    assert_eq!(decoded, populated.receipt);
+    assert_eq!(decoded.replay(&settings), populated.receipt.assessments);
+}
+
+#[test]
+fn scope_purposes_match_six_core_scopes_and_users_reads_names_only() {
+    assert_eq!(SCOPE_PURPOSES.len(), 8);
+    let core_scopes: Vec<&str> = SCOPE_PURPOSES
+        .iter()
+        .filter_map(|(scope, _, plan_gated)| (!*plan_gated).then_some(*scope))
+        .collect();
+    assert_eq!(core_scopes, CORE_OAUTH_SCOPES);
+
+    let plan_gated_scopes: Vec<&str> = SCOPE_PURPOSES
+        .iter()
+        .filter_map(|(scope, _, plan_gated)| (*plan_gated).then_some(*scope))
+        .collect();
+    assert_eq!(
+        plan_gated_scopes,
+        vec![SCOPE_INCIDENT_REVIEWS, SCOPE_AUDIT_RECORDS]
+    );
+
+    let users_purpose = SCOPE_PURPOSES
+        .iter()
+        .find_map(|(scope, purpose, _)| (*scope == SCOPE_USERS).then_some(*purpose))
+        .expect("users.read must appear in SCOPE_PURPOSES");
+    let lower = users_purpose.to_ascii_lowercase();
+    assert!(
+        lower.contains("responder") && lower.contains("name"),
+        "users.read purpose should describe resolving responder names: {users_purpose}"
+    );
+    for stale in ["details", "email", "role"] {
+        assert!(
+            !lower.contains(stale),
+            "users.read purpose must not claim {stale:?}: {users_purpose}"
         );
     }
 }
