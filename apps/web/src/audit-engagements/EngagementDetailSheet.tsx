@@ -879,7 +879,6 @@ export function EngagementDetailSheet({
       <HandoffExportPanel
         access={access}
         engagementId={engagementId}
-        detail={detail}
         restrictedExportClasses={restrictedClasses}
         recordTitles={handoffRecordTitles}
         isOpen={exporting}

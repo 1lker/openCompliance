@@ -280,7 +280,6 @@ export function EngagementPeek({
       <HandoffExportPanel
         access={access}
         engagementId={peekId}
-        detail={detail}
         restrictedExportClasses={engagement?.restrictedExportClasses}
         recordTitles={detail ? buildHandoffRecordTitles(detail.selections, detail.documentVersions ?? []) : undefined}
         isOpen={exporting}
