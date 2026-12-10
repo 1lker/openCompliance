@@ -1806,7 +1806,11 @@ async fn tombstoned_redaction_rejects_mismatched_record_id_and_invalid_doc_id_or
             },
         );
         let report = check(&invalid, Some(&fp));
-        assert!(!report.passed(), "({bad_doc_id:?}, {bad_version}): {}", report.render());
+        assert!(
+            !report.passed(),
+            "({bad_doc_id:?}, {bad_version}): {}",
+            report.render()
+        );
         assert!(
             report.problems.iter().any(|line| {
                 line.contains("documentVersions[0]")
@@ -1815,7 +1819,11 @@ async fn tombstoned_redaction_rejects_mismatched_record_id_and_invalid_doc_id_or
             "({bad_doc_id:?}, {bad_version}): {}",
             report.render()
         );
-        assert_eq!(command_status(&invalid, &fp), 1, "({bad_doc_id:?}, {bad_version})");
+        assert_eq!(
+            command_status(&invalid, &fp),
+            1,
+            "({bad_doc_id:?}, {bad_version})"
+        );
     }
 }
 

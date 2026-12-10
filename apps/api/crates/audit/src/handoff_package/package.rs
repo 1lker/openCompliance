@@ -369,7 +369,10 @@ mod tests {
         assert!(is_direct_child_file("documents/12/v3/policy.pdf", &prefix));
         assert!(!is_direct_child_file("documents/99/v3/policy.pdf", &prefix));
         assert!(!is_direct_child_file("documents/12/v4/policy.pdf", &prefix));
-        assert!(!is_direct_child_file("documents/12/v3/nested/policy.pdf", &prefix));
+        assert!(!is_direct_child_file(
+            "documents/12/v3/nested/policy.pdf",
+            &prefix
+        ));
         assert!(!is_direct_child_file("documents/12/v3/", &prefix));
         assert!(!is_direct_child_file("documents/12/v3/..", &prefix));
 
