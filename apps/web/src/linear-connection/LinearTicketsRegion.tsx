@@ -338,11 +338,11 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
   }];
 
   const columns: TableColumn<LinearTicketResult>[] = [
-    { key: "ticket", header: "Issue", width: proportional(1.6, { minWidth: 0 }), renderCell: ticketCell },
-    { key: "requester", header: "Creator", width: proportional(1.0, { minWidth: 0 }), renderCell: requesterCell },
-    { key: "approval", header: "Approval", width: proportional(1.2, { minWidth: 0 }), renderCell: approvalCell },
-    { key: "implemented", header: completionLabel, width: proportional(1.0, { minWidth: 0 }), renderCell: completionCell },
-    { key: "standing", header: "Status", width: proportional(1.1, { minWidth: 0 }), renderCell: standingCell },
+    { key: "ticket", header: "Issue", width: proportional(1.5, { minWidth: 0 }), renderCell: ticketCell },
+    { key: "requester", header: "Creator", width: proportional(0.85, { minWidth: 0 }), renderCell: requesterCell },
+    { key: "approval", header: "Approval", width: proportional(1.15, { minWidth: 0 }), renderCell: approvalCell },
+    { key: "implemented", header: completionLabel, width: proportional(0.9, { minWidth: 0 }), renderCell: completionCell },
+    { key: "standing", header: "Status", width: proportional(1.5, { minWidth: 0 }), renderCell: standingCell },
   ];
 
   return (
