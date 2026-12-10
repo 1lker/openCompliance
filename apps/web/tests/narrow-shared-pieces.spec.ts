@@ -1,15 +1,26 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import type { WorkspaceAccess } from "../src/api";
+import type { Check, WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { ScopeRegisterEntry } from "../src/program-scope/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { waitForFiniteAnimations } from "./support/animations";
+import { releasedTeam } from "./support/auditTeam";
+import { routeContinuity } from "./support/engagementAssurance";
+import { mockOperatorWorkspace } from "./support/headerViews";
 import { person } from "./support/people";
+import { memberPage } from "./support/personPicker";
 
 type EmailDomainsState = components["schemas"]["EmailDomains"];
 type EmailDomainResult = components["schemas"]["EmailDomainResult"];
+type PolicyApprovalRecord = components["schemas"]["PolicyApprovalRecord"];
+type Vendor = components["schemas"]["Vendor"];
+type VendorDetail = components["schemas"]["VendorDetail"];
+type VendorPage = components["schemas"]["VendorPage"];
+type Tiering = components["schemas"]["Tiering"];
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
+const reviewer = { workspaceId: "northwind", memberId: "daniel-okafor", role: "reviewer" } satisfies WorkspaceAccess;
+const priya = person(operator.memberId, "Priya Shah");
 
 const control = {
   id: "12",
@@ -18,7 +29,7 @@ const control = {
   scope: "Production",
   ownerMemberId: operator.memberId,
   ownerActive: true,
-  owner: person(operator.memberId, "Priya Shah"),
+  owner: priya,
   applicability: "applicable",
   applicabilityRationale: null,
   nextReviewOn: "2027-01-12",
@@ -26,7 +37,7 @@ const control = {
   createdAt: "2026-12-01T09:00:00Z",
   revision: 2,
   revisedByMemberId: operator.memberId,
-  revisedBy: person(operator.memberId, "Priya Shah"),
+  revisedBy: priya,
   revisedAt: "2026-12-01T12:00:00Z",
 } satisfies components["schemas"]["Control"];
 
@@ -41,7 +52,7 @@ const scopeEntry: ScopeRegisterEntry = {
   revision: 4,
   revisedAt: "2026-12-01T10:11:12Z",
   revisedByMemberId: operator.memberId,
-  revisedBy: person(operator.memberId, "Priya Shah"),
+  revisedBy: priya,
   status: "active",
   latestPeriodId: "7",
   inScopeFrom: "2026-01-01",
@@ -56,7 +67,7 @@ const scopePeriods = [
     inScopeFrom: "2026-01-01",
     enteredAt: "2026-06-01T10:00:00Z",
     enteredByMemberId: operator.memberId,
-    enteredBy: person(operator.memberId, "Priya Shah"),
+    enteredBy: priya,
     entryReason: "Re-entered production scope after platform migration.",
     retiredOn: null,
     retiredAt: null,
@@ -88,7 +99,7 @@ const scopeFirstDayCorrections = [
     reason: "Recorded after FY26 audit period began covering customer-facing production infrastructure.",
     correctedAt: "2026-12-08T14:00:00Z",
     correctedByMemberId: operator.memberId,
-    correctedBy: person(operator.memberId, "Priya Shah"),
+    correctedBy: priya,
   },
 ];
 
@@ -98,17 +109,74 @@ const scopeRevisions = [4, 3, 2, 1].map((revision) => ({
   description: `Revision ${revision}: Customer-facing production deployments, databases, and shared operational infrastructure included in audit coverage.`,
   revisedAt: `2026-12-0${revision}T10:11:12Z`,
   revisedByMemberId: operator.memberId,
-  revisedBy: person(operator.memberId, "Priya Shah"),
+  revisedBy: priya,
 }));
 
-async function mockSession(page: Page) {
-  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+const vendorTiering: Tiering = {
+  formatVersion: 1,
+  note: "Proposed defaults awaiting product owner approval.",
+  dataShared: { source: "GDPR Art. 28", tiers: { none: "low", internal: "medium", personal: "high", special_category: "high" } },
+  questions: [],
+  tiers: [{ id: "high", reviewInterval: "yearly", reviewMustExamineOneOf: ["report", "certificate"], source: "GDPR Art. 28(3)(h)" }],
+};
+
+const payrollVendor: Vendor = {
+  id: "9",
+  name: "Ledger Payroll",
+  service: "Payroll processing for salaried staff",
+  ownerMemberId: priya.id,
+  owner: priya,
+  status: "in_use",
+  dataShared: "personal",
+  processingRole: "processor",
+  country: "Ireland",
+  contractReference: null,
+  contractSignedOn: null,
+  dpaReference: "DPA-2026-04",
+  dpaSignedOn: "2026-04-01",
+  dpaExemptionReason: null,
+  tier: "high",
+  tierAnswers: {},
+  tierAssessedOn: "2026-04-01",
+  lastReviewedOn: "2025-11-01",
+  nextReviewOn: "2026-11-01",
+  reviewState: "overdue",
+  certificateState: "valid",
+  certificateName: "ISO/IEC 27001",
+  certificateExpiresOn: "2027-12-20",
+  approvedOn: "2026-04-02",
+  approvedByMemberId: priya.id,
+  approvedBy: priya,
+  approvalConditions: null,
+  endedOn: null,
+  dataDisposition: null,
+  dispositionConfirmation: null,
+  change: "reviewed",
+  revision: 5,
+  legalEntity: null,
+  website: null,
+  trustPageUrl: null,
+  securityPageUrl: null,
+  dpaUrl: null,
+  subprocessorsUrl: null,
+  catalogVendorId: null,
+  createdAt: "2026-04-01T09:00:00Z",
+  createdByMemberId: priya.id,
+  revisedAt: "2026-11-02T09:05:00Z",
+  revisedByMemberId: priya.id,
+  revisedBy: priya,
+};
+
+async function mockSession(page: Page, access: WorkspaceAccess = operator) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
 }
 
 async function mockControlRoutes(page: Page) {
-  await page.route("**/api/controls", (route) =>
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
+  await page.route("**/api/controls/12", (route) =>
+    route.fulfill({ json: { access: operator, control } }));
   await page.route("**/api/controls/12/revisions*", (route) =>
     route.fulfill({ json: { access: operator, revisions: [control], nextBefore: null } }));
   await page.route("**/api/controls/12/evidence-items*", (route) =>
@@ -176,6 +244,95 @@ async function mockScopeRoutes(page: Page) {
     }));
   await page.route("**/api/program/scope/22/revisions", (route) =>
     route.fulfill({ json: { access: operator, revisions: scopeRevisions, nextBefore: null } }));
+  await page.route("**/api/program/scope/22/open-work", (route) =>
+    route.fulfill({ json: { access: operator, total: 0, requests: [] } }));
+}
+
+async function mockPolicyInspectEngagement(page: Page) {
+  const engagementId = "eng-review-425";
+  const policyId = "49";
+  const policyTitle = "Change management policy";
+  const digestV1 = `sha256:${"1".repeat(64)}`;
+  const approvalV1: PolicyApprovalRecord = {
+    decision: "approved",
+    reason: "Approved initial change management standard.",
+    reviewedAt: "2026-01-01T09:00:00Z",
+    reviewedByMemberId: "marcus-lee",
+    reviewedBy: person("marcus-lee", "Marcus Lee"),
+    singleOperator: false,
+    publishedAt: "2026-01-01T09:00:00Z",
+    publishedByMemberId: "marcus-lee",
+    publishedBy: person("marcus-lee", "Marcus Lee"),
+    approvalRecorded: true,
+  };
+  const engagement = {
+    id: engagementId,
+    workspaceId: reviewer.workspaceId,
+    title: "H1 2026 Audit",
+    ...releasedTeam,
+    assuranceType: "soc2_type2",
+    periodFrom: "2026-01-01",
+    periodUntil: "2026-07-01",
+    asOfOn: null,
+    createdByMemberId: operator.memberId,
+    createdBy: priya,
+    createdAt: "2026-07-05T09:00:00Z",
+    periodState: "ended",
+    revokedAt: null,
+    revokedByMemberId: null,
+  };
+
+  await mockSession(page, reviewer);
+  await routeContinuity(page, reviewer);
+  await page.route("**/api/audit-engagements", (route) =>
+    route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }));
+  await page.route(`**/api/audit-engagements/${engagementId}`, (route) =>
+    route.fulfill({
+      json: {
+        access: reviewer,
+        engagement,
+        selections: [],
+        reviewers: [],
+        policies: [{
+          policyId,
+          revision: 1,
+          title: policyTitle,
+          effectiveFrom: "2026-01-01",
+          supersededOn: "2026-06-01",
+          revisionDigest: digestV1,
+          approval: approvalV1,
+          frozen: true,
+        }],
+        policyRosters: [],
+      },
+    }));
+  await page.route(`**/api/audit-engagements/${engagementId}/policies/${policyId}/revisions/1`, (route) =>
+    route.fulfill({
+      json: {
+        access: reviewer,
+        policy: {
+          policyId,
+          revision: 1,
+          title: policyTitle,
+          content: "All production changes must have documented peer review before deployment.",
+          effectiveFrom: "2026-01-01",
+          supersededOn: "2026-06-01",
+          revisionDigest: digestV1,
+          approval: approvalV1,
+          frozen: true,
+        },
+      },
+    }));
+  await page.route(`**/api/audit-engagements/${engagementId}/feedback*`, (route) =>
+    route.fulfill({ json: { access: reviewer, entries: [], nextBefore: null } }));
+
+  return { engagementId, policyTitle };
+}
+
+function actionDomLabels(container: Locator) {
+  return container.locator("button, a[href]").evaluateAll((controls) => controls
+    .filter((control) => control.checkVisibility({ visibilityProperty: true }))
+    .map((control) => control.textContent?.trim() || (control.getAttribute("aria-label") ?? "")));
 }
 
 async function expectActionsResponsive(
@@ -213,12 +370,91 @@ async function expectActionsResponsive(
     }
     if (boxes.length >= 2) {
       expect(Math.abs(boxes[0]!.y - boxes[1]!.y), `${label} buttons share one row at ${viewportWidth} px`).toBeLessThanOrEqual(2);
+      for (let index = 1; index < boxes.length; index += 1) {
+        expect(
+          boxes[index]!.x,
+          `${label} button[${index}] sits after button[${index - 1}] at ${viewportWidth} px`,
+        ).toBeGreaterThan(boxes[index - 1]!.x);
+      }
     }
     const last = boxes[boxes.length - 1]!;
     expect(
       last.x + last.width,
       `${label} last button aligns to end edge at ${viewportWidth} px`,
     ).toBeGreaterThanOrEqual(containerBox!.x + containerBox!.width - 2);
+  }
+}
+
+async function expectOverlayFooterOrdered(
+  container: Locator,
+  desktopButtons: Locator[],
+  desktopLabels: string[],
+  narrowButtons: Locator[],
+  narrowLabels: string[],
+  viewportWidth: number,
+  label: string,
+) {
+  const expectedButtons = viewportWidth < 640 ? narrowButtons : desktopButtons;
+  const expectedLabels = viewportWidth < 640 ? narrowLabels : desktopLabels;
+  await expectActionsResponsive(container, expectedButtons, viewportWidth, label);
+  expect(await actionDomLabels(container), `${label} DOM order at ${viewportWidth} px`).toEqual(expectedLabels);
+}
+
+async function expectRowWithMoreMenu(
+  container: Locator,
+  buttons: Locator[],
+  menu: Locator,
+  expectedLabels: string[],
+  viewportWidth: number,
+  label: string,
+) {
+  const containerBox = await container.boundingBox();
+  const menuBox = await menu.boundingBox();
+  const buttonBoxes = await Promise.all(buttons.map((button) => button.boundingBox()));
+  expect(containerBox, `${label} container box`).not.toBeNull();
+  expect(menuBox, `${label} menu trigger box`).not.toBeNull();
+  for (const [index, box] of buttonBoxes.entries()) {
+    expect(box, `${label} button[${index}] box`).not.toBeNull();
+  }
+
+  expect(menuBox!.width, `${label} menu trigger stays compact at ${viewportWidth} px`).toBeLessThanOrEqual(56);
+  expect(await actionDomLabels(container), `${label} DOM order at ${viewportWidth} px`).toEqual(expectedLabels);
+
+  if (viewportWidth < 640) {
+    if (buttons.length === 1) {
+      const btnBox = buttonBoxes[0]!;
+      expect(
+        Math.abs(btnBox.y - menuBox!.y),
+        `${label} single button and More menu share one row at 360 px`,
+      ).toBeLessThanOrEqual(6);
+      expect(
+        btnBox.width,
+        `${label} single button fills space beside compact More menu (${Math.round(btnBox.width)} vs ${Math.round(containerBox!.width)})`,
+      ).toBeGreaterThanOrEqual(containerBox!.width - menuBox!.width - 24);
+    } else {
+      for (const [index, box] of buttonBoxes.entries()) {
+        expect(
+          box!.width,
+          `${label} button[${index}] fills narrow width (${Math.round(box!.width)} vs ${Math.round(containerBox!.width)})`,
+        ).toBeGreaterThanOrEqual(containerBox!.width - 2);
+      }
+      const orderedControls = await Promise.all(
+        expectedLabels.map((name) => container.getByRole("button", { name, exact: true }).boundingBox()),
+      );
+      for (let index = 1; index < orderedControls.length; index += 1) {
+        expect(
+          orderedControls[index]!.y,
+          `${label} control[${index}] (${expectedLabels[index]}) stacks below control[${index - 1}]`,
+        ).toBeGreaterThanOrEqual(orderedControls[index - 1]!.y + orderedControls[index - 1]!.height - 1);
+      }
+    }
+  } else {
+    for (const [index, box] of buttonBoxes.entries()) {
+      expect(
+        Math.abs(box!.y - menuBox!.y),
+        `${label} button[${index}] shares one row with More menu at ${viewportWidth} px`,
+      ).toBeLessThanOrEqual(4);
+    }
   }
 }
 
@@ -286,7 +522,7 @@ async function expectScrollableDrawerKeyboardAccessible(page: Page, dialog: Loca
   }
 }
 
-test("region, form drawer, peek panel, and dialog actions are full width below 640 px and stay natural width from 640 px up", { tag: ["@narrow", "@tablet"] }, async ({ page }) => {
+test("region, form drawer, peek panel, info drawer, and dialog actions stack primary-first at full width below 640 px and stay natural width from 640 px up", { tag: "@matrix" }, async ({ page }) => {
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   await mockSession(page);
   await mockControlRoutes(page);
@@ -316,25 +552,45 @@ test("region, form drawer, peek panel, and dialog actions are full width below 6
     "Single-button Region",
   );
 
-  // 2. FormDrawer footer (Add scope entry).
+  // 2. Two-button PeekPanel footer (ControlPeek: primary on top, Open full record below at < 640 px).
+  await page.goto("/controls?peek=control%3A12");
+  const controlPeek = page.getByRole("dialog", { name: control.title, exact: true });
+  await expect(controlPeek).toBeVisible();
+  await waitForFiniteAnimations(page);
+  const controlOpenFull = controlPeek.getByRole("link", { name: "Open full record", exact: true });
+  const controlEdit = controlPeek.getByRole("button", { name: "Edit control", exact: true });
+  await expectOverlayFooterOrdered(
+    controlPeek.locator(".oc-actions").last(),
+    [controlOpenFull, controlEdit],
+    ["Open full record", "Edit control"],
+    [controlEdit, controlOpenFull],
+    ["Edit control", "Open full record"],
+    viewportWidth,
+    "ControlPeek",
+  );
+
+  // 3. FormDrawer footer (Add scope entry: Save scope entry on top, Cancel last at < 640 px).
   await page.goto("/program-scope");
   await page.getByRole("button", { name: "Add scope entry", exact: true }).click();
   const formDrawer = page.getByRole("dialog", { name: "Add scope entry", exact: true });
   await expect(formDrawer).toBeVisible();
   await waitForFiniteAnimations(page);
-  await expectActionsResponsive(
+  const drawerCancel = formDrawer.getByRole("button", { name: "Cancel", exact: true });
+  const drawerSave = formDrawer.getByRole("button", { name: "Save scope entry", exact: true });
+  await expectOverlayFooterOrdered(
     formDrawer.locator(".oc-actions"),
-    [
-      formDrawer.getByRole("button", { name: "Cancel", exact: true }),
-      formDrawer.getByRole("button", { name: "Save scope entry", exact: true }),
-    ],
+    [drawerCancel, drawerSave],
+    ["Cancel", "Save scope entry"],
+    [drawerSave, drawerCancel],
+    ["Save scope entry", "Cancel"],
     viewportWidth,
     "FormDrawer",
   );
-  await formDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await drawerCancel.click();
   await expect(formDrawer).toBeHidden();
 
-  // 3. PeekPanel footer (ScopeEntryDetail) and FormDialog footer (Correct first day in scope).
+  // 4. PeekPanel single-button footer (ScopeEntryDetail), FormDialog (Correct first day in scope),
+  //    and destructive FormDialog custom footer preserving data-autofocus on Cancel (RetireScopeDialog).
   await page.goto("/program-scope?entry=22");
   const peek = page.getByRole("dialog", { name: scopeEntry.name, exact: true });
   await expect(peek).toBeVisible();
@@ -351,21 +607,49 @@ test("region, form drawer, peek panel, and dialog actions are full width below 6
   const formDialog = page.getByRole("dialog", { name: "Correct first day in scope" });
   await expect(formDialog).toBeVisible();
   await waitForFiniteAnimations(page);
-  await expectActionsResponsive(
+  const dialogCancel = formDialog.getByRole("button", { name: "Cancel", exact: true });
+  const dialogSave = formDialog.getByRole("button", { name: "Save correction", exact: true });
+  await expectOverlayFooterOrdered(
     formDialog.locator(".oc-actions"),
-    [
-      formDialog.getByRole("button", { name: "Cancel", exact: true }),
-      formDialog.getByRole("button", { name: "Save correction", exact: true }),
-    ],
+    [dialogCancel, dialogSave],
+    ["Cancel", "Save correction"],
+    [dialogSave, dialogCancel],
+    ["Save correction", "Cancel"],
     viewportWidth,
     "FormDialog",
   );
-  await formDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialogCancel.click();
   await expect(formDialog).toBeHidden();
+
+  await peek.getByRole("button", { name: `More actions for ${scopeEntry.name}` }).click();
+  await page.getByRole("menuitem", { name: /Retire entry/ }).click();
+  const retireDialog = page.getByRole("dialog", { name: `Retire ${scopeEntry.name}?` });
+  await expect(retireDialog).toBeVisible();
+  await waitForFiniteAnimations(page);
+  const retireCancel = retireDialog.getByRole("button", { name: "Cancel", exact: true });
+  const retireConfirm = retireDialog.getByRole("button", { name: "Retire entry", exact: true });
+  // Initial focus stays on Cancel (data-autofocus preserved) even when Retire entry is on top below 640 px.
+  await expect(retireCancel).toBeFocused();
+  await expectOverlayFooterOrdered(
+    retireDialog.locator(".oc-actions"),
+    [retireCancel, retireConfirm],
+    ["Cancel", "Retire entry"],
+    [retireConfirm, retireCancel],
+    ["Retire entry", "Cancel"],
+    viewportWidth,
+    "RetireScopeDialog",
+  );
+  if (viewportWidth < 640) {
+    await retireConfirm.focus();
+    await page.keyboard.press("Tab");
+    await expect(retireCancel).toBeFocused();
+  }
+  await retireCancel.click();
+  await expect(retireDialog).toBeHidden();
   await peek.getByRole("button", { name: "Close", exact: true }).click();
   await expect(peek).toBeHidden();
 
-  // 4. InfoDialog footer (About Open Compliance).
+  // 5. InfoDialog footer (About Open Compliance).
   const accountArea = await openAccountArea(page);
   await accountArea.getByRole("button", { name: "Operator", exact: true }).click();
   await page.getByRole("menuitem", { name: "About", exact: true }).click();
@@ -377,6 +661,278 @@ test("region, form drawer, peek panel, and dialog actions are full width below 6
     [infoDialog.getByRole("button", { name: "Close", exact: true })],
     viewportWidth,
     "InfoDialog",
+  );
+  await infoDialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(infoDialog).toBeHidden();
+
+  // 6. Two-button InfoDrawer footer (PolicyInspectDrawer as reviewer: Record disposition + Open follow-up).
+  const { engagementId, policyTitle } = await mockPolicyInspectEngagement(page);
+  await page.goto(`/?view=engagements&engagement=${engagementId}`);
+  await page.getByRole("button", { name: `Inspect ${policyTitle}, version 1`, exact: true }).click();
+  const policyDrawer = page.getByRole("dialog", { name: policyTitle, exact: true });
+  await expect(policyDrawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+  const followUpButton = policyDrawer.getByRole("button", { name: "Open follow-up", exact: true });
+  const dispositionButton = policyDrawer.getByRole("button", { name: "Record disposition", exact: true });
+  await expect(followUpButton).toBeVisible();
+  await expect(dispositionButton).toBeVisible();
+  await expectOverlayFooterOrdered(
+    policyDrawer.locator(".oc-actions"),
+    [followUpButton, dispositionButton],
+    ["Open follow-up", "Record disposition"],
+    [dispositionButton, followUpButton],
+    ["Record disposition", "Open follow-up"],
+    viewportWidth,
+    "InfoDrawer (PolicyInspectDrawer)",
+  );
+  if (viewportWidth < 640) {
+    await dispositionButton.focus();
+    await page.keyboard.press("Tab");
+    await expect(followUpButton).toBeFocused();
+  }
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("VendorPeek NavigationRoot footer link stretches full width below 640 px in stacked primary-first order", { tag: "@matrix" }, async ({ page }) => {
+  const viewportWidth = page.viewportSize()?.width ?? 1440;
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await mockSession(page);
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, controls: [], nextBefore: null } }));
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, packs: [] } }));
+  await page.route("**/api/workspace/members*", (route) =>
+    route.fulfill({ json: memberPage(operator, [[priya.id, priya.displayName]]) }));
+  const vendorPage: VendorPage = {
+    access: operator,
+    tiering: vendorTiering,
+    vendors: [payrollVendor],
+    total: 1,
+    nextBefore: null,
+    owners: [priya],
+  };
+  const vendorDetail: VendorDetail = {
+    access: operator,
+    tiering: vendorTiering,
+    vendor: payrollVendor,
+    reviews: [],
+    revisions: [payrollVendor],
+    revisionsNextBefore: null,
+  };
+  await page.route(/\/api\/vendors(?:\?|$)/, (route) => route.fulfill({ json: vendorPage }));
+  await page.route(`**/api/vendors/${payrollVendor.id}`, (route) => route.fulfill({ json: vendorDetail }));
+
+  await page.goto(`/vendors?peek=vendor%3A${payrollVendor.id}`);
+  const peek = page.getByRole("dialog", { name: payrollVendor.name, exact: true });
+  await expect(peek).toBeVisible();
+  await waitForFiniteAnimations(page);
+
+  const openFullRecord = peek.getByRole("link", { name: "Open full record", exact: true });
+  const recordReview = peek.getByRole("button", { name: "Record review", exact: true });
+  await expect(openFullRecord).toBeVisible();
+  await expect(recordReview).toBeVisible();
+
+  await expectOverlayFooterOrdered(
+    peek.locator(".oc-actions"),
+    [openFullRecord, recordReview],
+    ["Open full record", "Record review"],
+    [recordReview, openFullRecord],
+    ["Record review", "Open full record"],
+    viewportWidth,
+    "VendorPeek",
+  );
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("stretched action rows keep one button beside a More menu on one row and stack two or more buttons full width with a compact menu trigger", { tag: "@matrix" }, async ({ page }) => {
+  const viewportWidth = page.viewportSize()?.width ?? 1440;
+  const complianceManager: WorkspaceAccess = {
+    workspaceId: "northwind",
+    memberId: operator.memberId,
+    role: "operator",
+    presets: ["compliance_manager"],
+    capabilities: [
+      { capability: "program_management", reach: "workspace" },
+      { capability: "contribution", reach: "workspace" },
+      { capability: "approval", reach: "workspace" },
+    ],
+  };
+  const check: Check = {
+    id: `google-directory-2sv-${"4f9a1c07".repeat(8)}`,
+    title: "Super admin 2-Step Verification",
+    repository: "Google Workspace C03n7wnd",
+    status: "failed",
+    checkedAt: "2026-12-02T09:00:00Z",
+    description: "Every super admin enforces 2-Step Verification.",
+    rule: "Super admins must enforce 2-Step Verification.",
+    observations: [],
+    source: {
+      provider: "google_workspace",
+      targetName: "Google Workspace C03n7wnd",
+      coverage: "complete",
+      coverageReasons: [],
+      health: "verified",
+    },
+  };
+  const emptyGroup = { total: 0, items: [], nextCursor: null };
+  const makeFixedTask = (fixerMayVerify: boolean) => ({
+    id: "61",
+    sourceKind: "review_disposition",
+    sourceId: check.id,
+    checkId: check.id,
+    title: "Enforce 2-Step Verification for every super admin",
+    targetName: null,
+    provider: null,
+    failedAt: check.checkedAt,
+    owner: priya,
+    unowned: false,
+    severity: "high",
+    defaultDueOn: null,
+    dueOn: null,
+    dueReason: null,
+    overdue: false,
+    status: "fixed",
+    closedBy: null,
+    proofCheckId: null,
+    proofCheckedAt: null,
+    fixDocument: { id: "81", version: 1, title: "Super admin enforcement settings" },
+    fixedAt: "2026-12-09T10:00:00Z",
+    fixedBy: priya,
+    selfVerified: false,
+    fixerMayVerify,
+    closureNote: null,
+    vendor: null,
+    verifiedAt: null,
+    verifiedBy: null,
+    checkDetail: { result: "failed", description: check.description, observations: [] },
+    history: [],
+  });
+  let fixerMayVerify = true;
+
+  await mockSession(page, complianceManager);
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      access: complianceManager,
+      asOf: "2026-12-10T10:00:00Z",
+      dueSoonDays: 7,
+      asked: ["remediation_task"],
+      groups: {
+        overdue: emptyGroup,
+        dueSoon: emptyGroup,
+        upcoming: emptyGroup,
+        waiting: emptyGroup,
+        noDate: {
+          total: 1,
+          items: [{
+            kind: "remediation_task",
+            primaryAction: "verify_fix",
+            id: "61",
+            parentId: null,
+            revision: null,
+            checkId: check.id,
+            evidenceRevisionDigest: null,
+            title: "Enforce 2-Step Verification for every super admin",
+            detail: null,
+            dueOn: null,
+            waitingSince: null,
+            count: 1,
+          }],
+          nextCursor: null,
+        },
+      },
+    },
+  }));
+  await page.route(/\/api\/remediations\/61(?:\?|$)/, (route) =>
+    route.fulfill({ json: makeFixedTask(fixerMayVerify) }));
+
+  // 1a. RemediationTaskDrawer footer with two buttons + MoreMenu (Verify fix + More actions + Cancel).
+  await page.goto("/my-work");
+  await page.getByRole("row").filter({ hasText: "Enforce 2-Step Verification" }).getByRole("button", { name: "Verify fix", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Enforce 2-Step Verification for every super admin" });
+  await expect(drawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+  const verifyBtn = drawer.getByRole("button", { name: "Verify fix", exact: true });
+  const moreFixBtn = drawer.getByRole("button", { name: "More actions for this fix", exact: true });
+  const cancelBtn = drawer.getByRole("button", { name: "Cancel", exact: true });
+  await expect(verifyBtn).toBeVisible();
+  await expect(moreFixBtn).toBeVisible();
+  await expect(cancelBtn).toBeVisible();
+  await expectRowWithMoreMenu(
+    drawer.locator(".oc-actions"),
+    viewportWidth < 640 ? [verifyBtn, cancelBtn] : [cancelBtn, verifyBtn],
+    moreFixBtn,
+    viewportWidth < 640
+      ? ["Verify fix", "More actions for this fix", "Cancel"]
+      : ["Cancel", "More actions for this fix", "Verify fix"],
+    viewportWidth,
+    "RemediationTaskDrawer (2 buttons + MoreMenu)",
+  );
+  if (viewportWidth < 640) {
+    await verifyBtn.focus();
+    await page.keyboard.press("Tab");
+    await expect(moreFixBtn).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(cancelBtn).toBeFocused();
+  }
+  await cancelBtn.click();
+  await expect(drawer).toBeHidden();
+
+  // 1b. RemediationTaskDrawer footer with one button + MoreMenu (Close + More actions) stays on one row.
+  fixerMayVerify = false;
+  await page.getByRole("row").filter({ hasText: "Enforce 2-Step Verification" }).getByRole("button", { name: "Verify fix", exact: true }).click();
+  await expect(drawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+  const closeFooterBtn = drawer.locator(".oc-actions").getByRole("button", { name: "Close", exact: true });
+  await expect(closeFooterBtn).toBeVisible();
+  await expect(moreFixBtn).toBeVisible();
+  await expectRowWithMoreMenu(
+    drawer.locator(".oc-actions"),
+    [closeFooterBtn],
+    moreFixBtn,
+    ["Close", "More actions for this fix"],
+    viewportWidth,
+    "RemediationTaskDrawer (1 button + MoreMenu)",
+  );
+  await closeFooterBtn.click();
+  await expect(drawer).toBeHidden();
+
+  // 2. PageHeader with two buttons + MoreMenu (Changes) stacks both buttons full width and keeps menu compact.
+  await mockOperatorWorkspace(page);
+  await page.goto("/changes");
+  const changesHeader = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Changes" }) });
+  const importCsvBtn = changesHeader.getByRole("button", { name: "Import CSV", exact: true });
+  const newChangeBtn = changesHeader.getByRole("button", { name: "New change", exact: true });
+  const changesMoreBtn = changesHeader.getByRole("button", { name: "More change register actions", exact: true });
+  await expect(importCsvBtn).toBeVisible();
+  await expect(newChangeBtn).toBeVisible();
+  await expect(changesMoreBtn).toBeVisible();
+  await expectRowWithMoreMenu(
+    changesHeader.locator(".oc-actions"),
+    [importCsvBtn, newChangeBtn],
+    changesMoreBtn,
+    ["Import CSV", "New change", "More change register actions"],
+    viewportWidth,
+    "Changes PageHeader (2 buttons + MoreMenu)",
+  );
+
+  // 3. PageHeader with one button + MoreMenu (Incidents) stays on one row with menu compact.
+  await page.goto("/incidents");
+  const incidentsHeader = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Incidents" }) });
+  const recordIncidentBtn = incidentsHeader.getByRole("button", { name: "Record incident", exact: true });
+  const incidentsMoreBtn = incidentsHeader.getByRole("button", { name: "More incident actions", exact: true });
+  await expect(recordIncidentBtn).toBeVisible();
+  await expect(incidentsMoreBtn).toBeVisible();
+  await expectRowWithMoreMenu(
+    incidentsHeader.locator(".oc-actions"),
+    [recordIncidentBtn],
+    incidentsMoreBtn,
+    ["Record incident", "More incident actions"],
+    viewportWidth,
+    "Incidents PageHeader (1 button + MoreMenu)",
   );
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -439,6 +995,22 @@ test("Pin document shows every long version option in full at 360 px without cut
   const drawer = page.getByRole("dialog", { name: "Pin document" });
   await expect(drawer).toBeVisible();
   await waitForFiniteAnimations(page);
+
+  await expectOverlayFooterOrdered(
+    drawer.locator(".oc-actions"),
+    [
+      drawer.getByRole("button", { name: "Cancel", exact: true }),
+      drawer.getByRole("button", { name: "Pin version", exact: true }),
+    ],
+    ["Cancel", "Pin version"],
+    [
+      drawer.getByRole("button", { name: "Pin version", exact: true }),
+      drawer.getByRole("button", { name: "Cancel", exact: true }),
+    ],
+    ["Pin version", "Cancel"],
+    viewportWidth,
+    "Pin document FormDrawer",
+  );
 
   await drawer.getByRole("combobox", { name: "Document" }).click();
   await page.getByRole("option", { name: longTitle }).click();
