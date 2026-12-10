@@ -28,6 +28,8 @@ export default function RiskPeek({
   status,
   isOpen,
   disabled,
+  canManage,
+  canReadHistory,
   focusKey,
   onClose,
   onPrevious,
@@ -40,6 +42,8 @@ export default function RiskPeek({
   status: RiskPeekStatus;
   isOpen: boolean;
   disabled: boolean;
+  canManage: boolean;
+  canReadHistory: boolean;
   focusKey?: string | null;
   onClose: () => void;
   onPrevious?: () => void;
@@ -57,7 +61,7 @@ export default function RiskPeek({
     { tab: "exceptions", label: "Exceptions", meta: String(risk.exceptions.length) },
     { tab: "acceptance", label: "Acceptance", meta: acceptanceSummary },
     { tab: "details", label: "Details", meta: `${risk.scopeEntries.length} scope ${risk.scopeEntries.length === 1 ? "entry" : "entries"}` },
-    { tab: "history", label: "History", meta: `Revision ${risk.revision}` },
+    ...(canReadHistory ? [{ tab: "history" as const, label: "History", meta: `Revision ${risk.revision}` }] : []),
   ] : [];
 
   return (
@@ -73,7 +77,9 @@ export default function RiskPeek({
       footer={risk ? (
         <>
           <Button label="Open full record" variant="secondary" href={riskRecordHref(risk.id)} />
-          <Button id={`peek-reassess-${risk.id}`} label="Reassess risk" variant="primary" isDisabled={disabled} onClick={() => onReassess(risk)} />
+          {canManage && (
+            <Button id={`peek-reassess-${risk.id}`} label="Reassess risk" variant="primary" isDisabled={disabled} onClick={() => onReassess(risk)} />
+          )}
         </>
       ) : undefined}
     >
