@@ -20420,6 +20420,11 @@ export interface components {
         MicrosoftDefenderEndpointPermission: {
             /** @description Whether the latest run was allowed under this permission; null before Defender has answered. */
             granted: boolean | null;
+            /**
+             * @description Whether this permission is optional; an ungranted optional permission never degrades
+             *     connection health or blocks checks.
+             */
+            optional: boolean;
             permission: string;
             purpose: string;
         };
@@ -20429,6 +20434,8 @@ export interface components {
             failure: null | components["schemas"]["MicrosoftDefenderEndpointRunFailure"];
             /** Format: date-time */
             finishedAt: string;
+            graphFailure: null | components["schemas"]["MicrosoftDefenderEndpointRunFailure"];
+            machinesError: null | components["schemas"]["MicrosoftDefenderEndpointSourceError"];
             outcome: components["schemas"]["MicrosoftDefenderEndpointOutcome"];
             /** Format: date-time */
             startedAt: string;
@@ -20473,6 +20480,11 @@ export interface components {
              */
             maxDaysSinceLastSeen: number;
         };
+        /**
+         * @description Why the Defender machines listing could not be read in full.
+         * @enum {string}
+         */
+        MicrosoftDefenderEndpointSourceError: "authentication" | "consent_missing" | "unauthorized" | "permission_denied" | "wrong_audience" | "no_machines_in_retention" | "out_of_licence" | "endpoint_not_found" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response";
         /** @description A managed computer on the device roster with no matching Defender machine. */
         MicrosoftDefenderEndpointUnmatchedComputer: {
             deviceId: string;

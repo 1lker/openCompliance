@@ -1071,3 +1071,55 @@ fn release_currency_overrides_enforce_allowed_values_formatting_and_unique_keys(
     assert_eq!(none.get(CURRENCY_OVERRIDES.key).unwrap().state, State::None);
     assert!(parse_currency_override_entries(&none, CURRENCY_OVERRIDES.key).is_empty());
 }
+
+#[test]
+fn fixed_hours_default_serializes_as_label() {
+    const SOURCED_HOURS: Parameter = Parameter {
+        key: "internet_facing_max_scan_hours",
+        label: "Internet-facing scan window (hours)",
+        description: "Maximum hours since an internet-facing machine was scanned.",
+        kind: Kind::Label,
+        default: Some(Sourced {
+            value: Fixed::Hours(24),
+            source: "ACSC ISM",
+            version: "ISM-1698",
+        }),
+        valid_name: valid_positive_hours,
+        name_hint: "positive whole number of hours (>= 1)",
+        ignore_case: false,
+    };
+
+    let expected = Value::Label { label: "24".into() };
+    assert_eq!(SOURCED_HOURS.default.unwrap().as_value(), expected);
+
+    let defaults = Settings::defaults(&[SOURCED_HOURS]);
+    assert!(defaults.conforms(&[SOURCED_HOURS]));
+    assert_eq!(
+        defaults.get(SOURCED_HOURS.key).unwrap().state,
+        State::Default {
+            value: expected,
+            source: "ACSC ISM".to_owned(),
+            version: "ISM-1698".to_owned(),
+        }
+    );
+    assert_eq!(parse_hours_setting(&defaults, SOURCED_HOURS.key), Some(24));
+    assert_eq!(
+        serde_json::to_value(defaults.get(SOURCED_HOURS.key).unwrap()).unwrap(),
+        json!({
+            "key": "internet_facing_max_scan_hours",
+            "label": "Internet-facing scan window (hours)",
+            "state": "default",
+            "value": { "kind": "label", "label": "24" },
+            "source": "ACSC ISM",
+            "version": "ISM-1698"
+        })
+    );
+    assert_eq!(
+        setting_text(defaults.get(SOURCED_HOURS.key).unwrap()),
+        "24, default (ACSC ISM, ISM-1698)"
+    );
+
+    assert!(SOURCED_HOURS.accepts(&Value::Label { label: "1".into() }));
+    assert!(!SOURCED_HOURS.accepts(&Value::Label { label: "0".into() }));
+    assert!(!SOURCED_HOURS.accepts(&Value::Count { count: 24 }));
+}

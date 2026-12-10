@@ -19,7 +19,6 @@ use crate::{
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         format_when,
-        health::{HealthChange, HealthState},
         portable::{self, Judge, Judged},
     },
     device_roster::{
@@ -35,6 +34,14 @@ use crate::{
 pub const PROVIDER: Provider = Provider::MicrosoftDefenderEndpoint;
 /// Narrowest WindowsDefenderATP application permission required to list machines.
 pub const MACHINE_READ_ALL_PERMISSION: &str = "Machine.Read.All";
+/// Narrowest WindowsDefenderATP application permission required to read vulnerability assessments and catalog entries.
+pub const VULNERABILITY_READ_ALL_PERMISSION: &str = "Vulnerability.Read.All";
+/// Narrowest Microsoft Graph application permission required to read Defender security alerts (`alerts_v2`).
+pub const SECURITY_ALERT_READ_ALL_PERMISSION: &str = "SecurityAlert.Read.All";
+/// Narrowest Microsoft Graph application permission required to read Defender XDR security incidents.
+pub const SECURITY_INCIDENT_READ_ALL_PERMISSION: &str = "SecurityIncident.Read.All";
+/// Optional Microsoft Graph application permission for advanced hunting telemetry (`DeviceInfo` / `DeviceTvmSoftwareVulnerabilitiesKB`).
+pub const THREAT_HUNTING_READ_ALL_PERMISSION: &str = "ThreatHunting.Read.All";
 /// Every permission the sensor coverage rule requires.
 pub const PERMISSIONS: [&str; 1] = [MACHINE_READ_ALL_PERMISSION];
 /// Current rule version recorded on checks and receipts.
@@ -42,6 +49,7 @@ pub const RULE_VERSION: &str = "microsoft-defender-endpoint-sensor-coverage@1";
 /// Collector version string recorded on every check run.
 pub const COLLECTOR_VERSION: &str = "microsoft-defender-endpoint-collector@1";
 pub(crate) const SOURCE: &str = "Microsoft Defender for Endpoint API";
+pub(crate) const GRAPH_SOURCE: &str = "Microsoft Graph Security API";
 
 /// Microsoft's documented inactivity window: devices that stopped reporting for more than 7 days
 /// are marked inactive on Defender's device health tile.
@@ -136,6 +144,12 @@ pub enum SourceError {
     /// Page-1 HTTP 404: no machines reported within the tenant's retention period. Treated as an
     /// empty list and insufficient evidence, never a pass.
     NoMachinesInRetention,
+    /// Tenant lacks the required Microsoft Defender XDR / MDE Plan 2 / MDVM licence or
+    /// provisioning (403 licence error or Graph security 404).
+    OutOfLicence,
+    /// Preview or endpoint path returned HTTP 404 (for example `DeviceAuthenticatedScanDefinitions`
+    /// unavailable on this tenant).
+    EndpointNotFound,
     /// HTTP 429 persisted beyond the retry budget or run deadline.
     RateLimited,
     /// Pagination failed after page 1 (including a full page whose `$skip` follow-up fails or
@@ -153,58 +167,15 @@ pub fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::ConsentMissing
         | SourceError::PermissionDenied
         | SourceError::WrongAudience => CoverageReason::MissingPermission,
+        SourceError::OutOfLicence => CoverageReason::OutOfLicence,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
         SourceError::Authentication
         | SourceError::Unauthorized
         | SourceError::NoMachinesInRetention
+        | SourceError::EndpointNotFound
         | SourceError::Unavailable
         | SourceError::InvalidResponse => CoverageReason::SourceUnavailable,
-    }
-}
-
-/// Computes connection health for one run.
-///
-/// Expired or refused credentials classify as `Revoked` with `reason: None` (never
-/// `MissingPermission`), missing consent/permission/audience classify as `Degraded` with
-/// `Some(MissingPermission)`, transient failures and page-1 404 classify as `Degraded`, and a
-/// missing or incomplete device roster leaves Defender itself `Verified`.
-pub fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
-    if let Some(failure) = failure {
-        return match failure {
-            Failure::CredentialUnreadable | Failure::NotRsaKey | Failure::TokenRefused => {
-                HealthChange {
-                    state: HealthState::Revoked,
-                    reason: None,
-                }
-            }
-            Failure::ConsentMissing => HealthChange {
-                state: HealthState::Degraded,
-                reason: Some(CoverageReason::MissingPermission),
-            },
-            Failure::RateLimited => HealthChange {
-                state: HealthState::Degraded,
-                reason: Some(CoverageReason::RateLimit),
-            },
-            Failure::TokenUnavailable => HealthChange {
-                state: HealthState::Degraded,
-                reason: Some(CoverageReason::SourceUnavailable),
-            },
-        };
-    }
-    match inputs.machines_error {
-        Some(SourceError::Unauthorized | SourceError::Authentication) => HealthChange {
-            state: HealthState::Revoked,
-            reason: None,
-        },
-        Some(error) => HealthChange {
-            state: HealthState::Degraded,
-            reason: Some(coverage_reason(error)),
-        },
-        None => HealthChange {
-            state: HealthState::Verified,
-            reason: None,
-        },
     }
 }
 
@@ -281,6 +252,146 @@ pub struct Machine {
     pub health_status: Option<String>,
     #[schema(required = true)]
     pub last_seen: Option<DateTime<Utc>>,
+    #[serde(default)]
+    #[schema(required = true)]
+    pub exposure_level: Option<String>,
+    #[serde(default)]
+    #[schema(required = true)]
+    pub device_value: Option<String>,
+    #[serde(default)]
+    pub machine_tags: Vec<String>,
+}
+
+/// Structured metadata for one Microsoft Graph `security.alert` from `GET /v1.0/security/alerts_v2`.
+/// Free-text descriptions, comments, recommended actions, and evidence payloads are never stored.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SecurityAlert {
+    pub id: String,
+    #[serde(default)]
+    pub incident_id: Option<String>,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub service_source: Option<String>,
+    #[serde(default)]
+    pub severity: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub classification: Option<String>,
+    #[serde(default)]
+    pub determination: Option<String>,
+    #[serde(default)]
+    pub assigned_to: Option<String>,
+    #[serde(default)]
+    pub created_date_time: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub created_date_time_unparseable: bool,
+    #[serde(default)]
+    pub last_update_date_time: Option<DateTime<Utc>>,
+}
+
+/// Structured metadata for one Microsoft Graph `security.incident` from `GET /v1.0/security/incidents`.
+/// Raw free-text alert payloads are never stored; when `$expand=alerts` is requested, only each
+/// alert's normalized `serviceSource` enum string is captured in `alert_service_sources`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SecurityIncident {
+    pub id: String,
+    #[serde(default)]
+    pub display_name: Option<String>,
+    #[serde(default)]
+    pub severity: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub assigned_to: Option<String>,
+    #[serde(default)]
+    pub classification: Option<String>,
+    #[serde(default)]
+    pub determination: Option<String>,
+    #[serde(default)]
+    pub created_date_time: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub created_date_time_unparseable: bool,
+    #[serde(default)]
+    pub last_update_date_time: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub incident_web_url: Option<String>,
+    #[serde(default)]
+    pub alert_service_sources: Option<Vec<String>>,
+    #[serde(default)]
+    pub alerts_truncated: bool,
+}
+
+/// One scan history record from `POST /api/DeviceAuthenticatedScanDefinitions/GetScanHistoryByScanDefinitionId`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AuthenticatedScanHistoryEntry {
+    #[serde(default)]
+    pub last_scanned: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub last_scanned_unparseable: bool,
+    #[serde(default)]
+    pub scan_status: Option<String>,
+}
+
+/// Sanitized Authenticated Network Device Scan definition from `GET /api/DeviceAuthenticatedScanDefinitions`.
+/// SNMP authentication payloads (`scanAuthenticationParams`, community strings, SNMPv3 secrets) are
+/// discarded at the wire boundary and never enter this struct.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AuthenticatedScanDefinition {
+    pub id: String,
+    #[serde(default)]
+    pub scan_type: Option<String>,
+    #[serde(default)]
+    pub is_active: Option<bool>,
+    #[serde(default)]
+    pub interval_in_hours: Option<u32>,
+    #[serde(default)]
+    pub interval_in_hours_invalid: bool,
+    #[serde(default)]
+    pub target_type: Option<String>,
+    #[serde(default)]
+    pub history: Vec<AuthenticatedScanHistoryEntry>,
+    #[serde(default)]
+    pub history_error: Option<SourceError>,
+}
+
+/// Optional aggregated `DeviceInfo` summary from Microsoft Graph `POST /v1.0/security/runHuntingQuery`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DeviceInfoHuntingSummary {
+    pub total_devices: u32,
+    pub unmanaged_devices: u32,
+    #[serde(default)]
+    pub newest_timestamp: Option<DateTime<Utc>>,
+}
+
+/// Compact summary of paginated `GET /api/machines/SoftwareVulnerabilitiesByMachine` reads.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SoftwareVulnerabilitiesSummary {
+    pub pages_read: u32,
+    pub record_count: u64,
+    pub distinct_device_count: u32,
+    #[serde(default)]
+    pub latest_seen_at: Option<DateTime<Utc>>,
+}
+
+/// One CVE metadata entry returned by `GET /api/vulnerabilities`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VulnerabilityEntry {
+    pub id: String,
+    #[serde(default)]
+    pub published_on: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub updated_on: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub updated_on_invalid: bool,
 }
 
 /// Full offline inputs captured for one Defender run.
@@ -1228,15 +1339,30 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
     }
 }
 
-/// The stored receipt of one Defender run, holding full inputs and assessment for offline replay.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+/// The stored receipt of one Defender run, holding full inputs and assessments for offline replay
+/// across `sensor-coverage@1` and all five extended checks. Extended sub-receipts default to
+/// `None` so legacy single-rule receipts stored in PostgreSQL deserialize and replay cleanly.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = MicrosoftDefenderEndpointReceipt)]
 pub struct Receipt {
     pub rule_version: String,
     pub settings: Settings,
     pub inputs: Inputs,
     pub assessment: Assessment,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alerts_triaged: Option<super::alerts_triaged::Receipt>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset_discovery: Option<super::asset_discovery::Receipt>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub incidents_handled: Option<super::incidents_handled::Receipt>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edr_telemetry: Option<super::edr_telemetry::Receipt>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vuln_freshness: Option<super::vuln_freshness::Receipt>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hunting_permission_granted: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graph_failure: Option<Failure>,
 }
 
 impl Receipt {
@@ -1247,6 +1373,13 @@ impl Receipt {
             settings,
             inputs,
             assessment,
+            alerts_triaged: None,
+            asset_discovery: None,
+            incidents_handled: None,
+            edr_telemetry: None,
+            vuln_freshness: None,
+            hunting_permission_granted: None,
+            graph_failure: None,
         }
     }
 
@@ -1261,11 +1394,140 @@ impl Receipt {
     }
 }
 
-fn rebuilt_coverage(assessment: &Assessment) -> Coverage {
-    if assessment.coverage == CoverageState::Complete {
+/// Every shipped Microsoft Defender for Endpoint rule identity (sensor coverage + IAN-518..522).
+pub const ALL_RULES: [RuleIdentity; 6] = [
+    RULE,
+    super::alerts_triaged::RULE,
+    super::asset_discovery::RULE,
+    super::incidents_handled::RULE,
+    super::edr_telemetry::RULE,
+    super::vuln_freshness::RULE,
+];
+
+/// Every shipped Microsoft Defender for Endpoint catalog entry.
+pub const ALL_CATALOG: [CatalogRule; 6] = [
+    CATALOG,
+    super::alerts_triaged::CATALOG,
+    super::asset_discovery::CATALOG,
+    super::incidents_handled::CATALOG,
+    super::edr_telemetry::CATALOG,
+    super::vuln_freshness::CATALOG,
+];
+
+/// Every shipped Microsoft Defender for Endpoint rule parameter list.
+pub const ALL_PARAMETERS: [RuleParameters; 6] = [
+    PARAMETERS,
+    super::alerts_triaged::PARAMETERS,
+    super::asset_discovery::PARAMETERS,
+    super::incidents_handled::PARAMETERS,
+    super::edr_telemetry::PARAMETERS,
+    super::vuln_freshness::PARAMETERS,
+];
+
+/// Every shipped Microsoft Defender for Endpoint portable replay judge.
+pub const ALL_JUDGES: [Judge; 6] = [
+    JUDGE,
+    super::alerts_triaged::JUDGE,
+    super::asset_discovery::JUDGE,
+    super::incidents_handled::JUDGE,
+    super::edr_telemetry::JUDGE,
+    super::vuln_freshness::JUDGE,
+];
+
+pub(crate) fn rebuilt_coverage_parts(state: CoverageState, reasons: &[CoverageReason]) -> Coverage {
+    if state == CoverageState::Complete {
         return Coverage::complete();
     }
-    crate::connector_contract::rebuilt_coverage(assessment.coverage, &assessment.coverage_reasons)
+    crate::connector_contract::rebuilt_coverage(state, reasons)
+}
+
+fn rebuilt_coverage(assessment: &Assessment) -> Coverage {
+    rebuilt_coverage_parts(assessment.coverage, &assessment.coverage_reasons)
+}
+
+/// Keeps the largest prefix of `item_count` observations whose portable export fits within
+/// `portable::MAX_BYTES` (64 KiB).
+pub(crate) fn fit_check_result(
+    workspace: &str,
+    item_count: usize,
+    build: impl Fn(usize) -> CheckResult,
+) -> CheckResult {
+    let whole = build(item_count);
+    if item_count == 0 || portable::fits(workspace, &whole) {
+        return whole;
+    }
+    let (mut fitting, mut over) = (0, item_count);
+    while over - fitting > 1 {
+        let middle = fitting + (over - fitting) / 2;
+        if portable::fits(workspace, &build(middle)) {
+            fitting = middle;
+        } else {
+            over = middle;
+        }
+    }
+    build(fitting)
+}
+
+/// Strips control characters, trims, and collapses internal whitespace for structured labels.
+pub(crate) fn sanitize_text(raw: &str) -> String {
+    raw.chars()
+        .map(|ch| if ch.is_control() { ' ' } else { ch })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Classification of a Microsoft Graph `security.serviceSource` enum string.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ServiceSourceClass {
+    Mde,
+    NonMde,
+    Unknown,
+}
+
+/// Complete allowlist of Microsoft Learn documented non-MDE `security.serviceSource` members
+/// (`https://learn.microsoft.com/en-us/graph/api/resources/enums-security?view=graph-rest-1.0`).
+pub(crate) const KNOWN_NON_MDE_SERVICE_SOURCES: [&str; 11] = [
+    "microsoftDefenderForIdentity",
+    "microsoftDefenderForCloudApps",
+    "microsoftDefenderForOffice365",
+    "microsoft365Defender",
+    "azureAdIdentityProtection",
+    "microsoftAppGovernance",
+    "dataLossPrevention",
+    "microsoftDefenderForCloud",
+    "microsoftSentinel",
+    "microsoftThreatIntelligence",
+    "microsoftSecurityForAI",
+];
+
+/// Classifies a Microsoft Graph `security.serviceSource` value against the documented non-MDE
+/// allowlist. Under `Prefer: include-unknown-enum-members`, any missing, blank, or unrecognized
+/// string fails closed as [`ServiceSourceClass::Unknown`].
+pub(crate) fn classify_service_source(raw: Option<&str>) -> ServiceSourceClass {
+    let Some(raw) = raw else {
+        return ServiceSourceClass::Unknown;
+    };
+    let cleaned = sanitize_text(raw);
+    if cleaned.is_empty() {
+        return ServiceSourceClass::Unknown;
+    }
+    if cleaned.eq_ignore_ascii_case("microsoftDefenderForEndpoint") {
+        ServiceSourceClass::Mde
+    } else if KNOWN_NON_MDE_SERVICE_SOURCES
+        .iter()
+        .any(|known| cleaned.eq_ignore_ascii_case(known))
+    {
+        ServiceSourceClass::NonMde
+    } else {
+        ServiceSourceClass::Unknown
+    }
+}
+
+/// Whether `timestamp` lies strictly after `observed_at` (corrupt future timestamp).
+pub(crate) fn is_future_timestamp(timestamp: DateTime<Utc>, observed_at: DateTime<Utc>) -> bool {
+    timestamp > observed_at
 }
 
 fn blocking_setting_keys(missing_parameters: &[String]) -> Vec<&'static str> {
@@ -1277,6 +1539,10 @@ fn blocking_setting_keys(missing_parameters: &[String]) -> Vec<&'static str> {
             _ => None,
         })
         .collect()
+}
+
+pub(crate) fn when(value: Option<DateTime<Utc>>) -> String {
+    format_when(value, "never")
 }
 
 fn summary_detail(inputs: &Inputs, assessment: &Assessment) -> String {
@@ -1299,6 +1565,12 @@ fn summary_detail(inputs: &Inputs, assessment: &Assessment) -> String {
             }
             SourceError::NoMachinesInRetention => {
                 "GET /api/machines returned HTTP 404 (no machines reported within the tenant retention period); treated as an empty listing and insufficient evidence, never a pass."
+            }
+            SourceError::OutOfLicence => {
+                "Microsoft Defender for Endpoint reported the tenant lacks the required licence or provisioning."
+            }
+            SourceError::EndpointNotFound => {
+                "The requested Microsoft Defender for Endpoint API endpoint returned HTTP 404."
             }
             SourceError::RateLimited => {
                 "Microsoft Defender for Endpoint throttled requests (HTTP 429) beyond the retry budget."
@@ -1527,18 +1799,5 @@ pub fn result(
         .with_blocking_settings(blocking_settings.iter().copied())
     };
 
-    let whole = keeping(listed.len());
-    if listed.is_empty() || portable::fits(workspace, &whole) {
-        return whole;
-    }
-    let (mut fitting, mut over) = (0, listed.len());
-    while over - fitting > 1 {
-        let middle = fitting + (over - fitting) / 2;
-        if portable::fits(workspace, &keeping(middle)) {
-            fitting = middle;
-        } else {
-            over = middle;
-        }
-    }
-    keeping(fitting)
+    fit_check_result(workspace, listed.len(), keeping)
 }
