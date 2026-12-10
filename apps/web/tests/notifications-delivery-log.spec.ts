@@ -228,8 +228,8 @@ test("marks the signed-in member as You in the delivery log", { tag: "@matrix" }
 
   const selfRow = table.getByRole("row").filter({ hasText: "Priya Shah" }).first();
   const otherRow = table.getByRole("row").filter({ hasText: "Daniel Okafor" });
-  await expect(selfRow).toContainText(/\bYou\b/);
-  await expect(otherRow).not.toContainText(/\bYou\b/);
+  await expect(selfRow.getByText(/\bYou\b/)).toBeVisible();
+  await expect(otherRow.getByText(/\bYou\b/)).toHaveCount(0);
 });
 
 test("shows labelled pagination that moves between delivery log pages", { tag: "@matrix" }, async ({ page }) => {

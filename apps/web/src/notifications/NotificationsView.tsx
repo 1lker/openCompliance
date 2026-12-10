@@ -93,24 +93,24 @@ function DeliveryStatusText({ delivery, inline = false }: { delivery: Delivery; 
   const attempts = failure && delivery.attempts > 0
     ? `${delivery.attempts} ${delivery.attempts === 1 ? "attempt" : "attempts"}`
     : null;
-  const nextAttempt = delivery.nextAttemptAt && delivery.attempts > 0
-    ? <>Next attempt <DateText value={delivery.nextAttemptAt} withTime /></>
-    : null;
-  const details = (failure || nextAttempt) ? (
-    <InlineFacts items={[failure, attempts, nextAttempt]} />
+  const failureFacts = failure ? <InlineFacts items={[failure, attempts]} /> : null;
+  const nextAttempt = delivery.nextAttemptAt && delivery.attempts > 0 ? (
+    <Text type="supporting" color="secondary">Next attempt <DateText value={delivery.nextAttemptAt} withTime /></Text>
   ) : null;
   if (inline) {
     return (
       <InlineRow>
         <DeliveryStatusMark delivery={delivery} />
-        {details}
+        {failureFacts}
+        {nextAttempt}
       </InlineRow>
     );
   }
   return (
     <TightStack>
       <DeliveryStatusMark delivery={delivery} />
-      {details}
+      {failureFacts}
+      {nextAttempt}
     </TightStack>
   );
 }
@@ -316,13 +316,13 @@ function DeliveryLog({
     {
       key: "status",
       header: "Status",
-      width: proportional(2.4, { minWidth: 0 }),
+      width: proportional(2.45, { minWidth: 0 }),
       renderCell: (delivery) => <DeliveryStatusText delivery={delivery} />,
     },
     {
       key: "created",
       header: "Created",
-      width: proportional(1.5, { minWidth: 0 }),
+      width: proportional(1.85, { minWidth: 0 }),
       renderCell: (delivery) => <DateText value={delivery.createdAt} withTime />,
     },
   ];

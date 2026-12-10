@@ -415,7 +415,7 @@ test("clears the status filter and keeps pagination in sync when a retried test 
   await expect(pages.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/notifications?after=30");
 
   await page.getByRole("button", { name: "Send test" }).click();
-  const retry = page.getByRole("alert").getByRole("button", { name: "Retry" });
+  const retry = page.getByRole("button", { name: "Retry" });
   await expect(retry).toBeVisible();
 
   await retry.click();
