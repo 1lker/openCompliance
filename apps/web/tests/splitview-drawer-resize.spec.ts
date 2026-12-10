@@ -58,6 +58,10 @@ const evidenceChecks: Check[] = Array.from({ length: 24 }, (_, index) => {
   };
 });
 
+/** A second check as long as `failedCheck`, so one check's reading-pane offset fits the other. */
+const longNextCheck: Check = { ...evidenceChecks[10]!, observations: failedCheckObservations };
+const twoLongChecks: Check[] = evidenceChecks.map((check) => (check.id === longNextCheck.id ? longNextCheck : check));
+
 const isoPack: PackSummary = {
   origin: "shipped",
   framework: "iso-iec-27001",
@@ -568,6 +572,216 @@ test(
     }
   },
 );
+
+const LIST_PANE = '.astryx-layout-content[role="main"] .oc-split-list-pane .astryx-layout-content';
+const DETAIL_PANE = '.astryx-layout-content[role="main"] .oc-split-panes > [role="complementary"]';
+const DESKTOP = { width: 1440, height: 1000 };
+const COMPACT = { width: 768, height: 1024 };
+
+/**
+ * Stops the page's virtual clock, installed before navigation, so SplitView's restore frames and
+ * timers run only when the test steps them. Rendering, resize observers and responses still run.
+ */
+async function pauseClock(page: Page) {
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+}
+
+/**
+ * Stands in for a slow device or a long list: caps the height of a pane's children (`null` lifts
+ * the cap), so the pane cannot reach a saved position until they grow back. Returns once a
+ * rendering step has reported the new height to resize observers, as SplitView's restore sees it.
+ */
+async function capPaneContent(page: Page, pane: string, height: number | null) {
+  const before = await page.evaluate(({ selector, cap }) => {
+    const el = document.querySelector<HTMLElement>(selector);
+    if (!el) throw new Error(`${selector} not found`);
+    const state = window as unknown as { capObserver?: ResizeObserver; capReports?: number };
+    if (!state.capObserver) {
+      state.capReports = 0;
+      state.capObserver = new ResizeObserver(() => {
+        state.capReports = (state.capReports ?? 0) + 1;
+      });
+    }
+    for (const child of Array.from(el.children)) {
+      if (!(child instanceof HTMLElement)) continue;
+      state.capObserver.observe(child);
+      if (cap === null) {
+        child.style.removeProperty("max-height");
+        child.style.removeProperty("overflow");
+      } else {
+        child.style.maxHeight = `${cap}px`;
+        child.style.overflow = "hidden";
+      }
+    }
+    return state.capReports ?? 0;
+  }, { selector: pane, cap: height });
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { capReports?: number }).capReports ?? 0))
+    .toBeGreaterThan(before);
+}
+
+/**
+ * Saves a list offset at 1440 px with focus on the selected check's link, narrows to 768 px, caps
+ * the list's rows and pauses the clock, then returns to 1440 px: SplitView is restoring the list
+ * and cannot reach its offset yet. Returns the saved offset.
+ */
+async function startSlowListRestore(page: Page): Promise<number> {
+  await page.clock.install();
+  await mockEvidenceWorkspace(page);
+  await page.goto(`/evidence?check=${failedCheck.id}`);
+  await expect(page.getByRole("heading", { level: 2, name: failedCheck.title, exact: true })).toBeVisible();
+  await setViewportAndWait(page, DESKTOP);
+
+  const initial = await readEvidenceScroll(page);
+  expect(initial.listMax).toBeGreaterThan(200);
+  const saved = await setEvidenceScroll(page, { list: Math.min(400, initial.listMax) });
+  expect(saved.listTop).toBeGreaterThan(100);
+  await page
+    .getByRole("link", { name: `${failedCheck.title} ${failedCheck.repository}`, exact: true })
+    .evaluate((link: HTMLElement) => link.focus({ preventScroll: true }));
+
+  await setViewportAndWait(page, COMPACT);
+  await capPaneContent(page, LIST_PANE, 40);
+  await pauseClock(page);
+  await setViewportAndWait(page, DESKTOP);
+  return saved.listTop;
+}
+
+test("SplitView keeps restoring a pane's scroll position for as long as page restoration would while the pane is still loading", async ({ page }) => {
+  const saved = await startSlowListRestore(page);
+
+  // The rows come back in steps shorter than the settle time, the last well over a second after
+  // the split returned.
+  for (let height = 42; height <= 74; height += 2) {
+    await capPaneContent(page, LIST_PANE, height);
+    await page.clock.runFor(100);
+  }
+  await capPaneContent(page, LIST_PANE, null);
+  await page.clock.runFor(100);
+
+  expect(Math.abs((await readEvidenceScroll(page)).listTop - saved)).toBeLessThanOrEqual(4);
+});
+
+for (const { reader, act } of [
+  {
+    reader: "moves focus with Tab",
+    act: async (page: Page) => {
+      await page.keyboard.press("Tab");
+    },
+  },
+  {
+    reader: "drags across a pane's text",
+    act: async (page: Page) => {
+      const text = page
+        .getByRole("article", { name: failedCheck.title, exact: true })
+        .getByText(failedCheck.description, { exact: true });
+      const box = await text.boundingBox();
+      if (!box) throw new Error("check description not laid out");
+      await page.mouse.move(box.x + 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2);
+      await page.mouse.up();
+    },
+  },
+  {
+    reader: "gets focus back on a control in a pane, as when a drawer closes",
+    act: async (page: Page) => {
+      await page
+        .getByRole("article", { name: failedCheck.title, exact: true })
+        .getByRole("button", { name: "Create redacted derivative", exact: true })
+        .focus();
+    },
+  },
+]) {
+  test(`SplitView stops restoring a pane's scroll position once the reader ${reader}`, async ({ page }) => {
+    const saved = await startSlowListRestore(page);
+    await page.clock.runFor(100);
+
+    await act(page);
+    const afterReader = (await readEvidenceScroll(page)).listTop;
+    await capPaneContent(page, LIST_PANE, null);
+    await page.clock.runFor(500);
+
+    // The rows are back, and the list stays where the reader left it instead of being pulled to
+    // the offset saved before the resize.
+    const { listTop, listMax } = await readEvidenceScroll(page);
+    expect(listMax).toBeGreaterThan(saved);
+    expect(Math.abs(listTop - afterReader)).toBeLessThanOrEqual(4);
+    expect(Math.abs(listTop - saved)).toBeGreaterThan(100);
+  });
+}
+
+/**
+ * Public demo mode: there is no session to read again when another check opens, so Evidence keeps
+ * the split mounted across checks and the tests below hold SplitView's own `detailKey` rule. (A
+ * signed-in workspace shows its pending state while it reads the session, which mounts the split
+ * anew.)
+ */
+async function mockEvidenceDemo(page: Page, checks: Check[]) {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { checks } }));
+}
+
+test("SplitView stops a restore when another check opens mid-restore and never gives it the previous check's position", async ({ page }) => {
+  await page.clock.install();
+  await mockEvidenceDemo(page, twoLongChecks);
+  await page.goto(`/evidence?check=${failedCheck.id}`);
+  await expect(page.getByRole("heading", { level: 2, name: failedCheck.title, exact: true })).toBeVisible();
+  await setViewportAndWait(page, DESKTOP);
+
+  const bounds = await readEvidenceScroll(page);
+  expect(bounds.detailMax).toBeGreaterThan(300);
+  const saved = await setEvidenceScroll(page, { detail: Math.min(500, Math.floor(bounds.detailMax * 0.6)) });
+  expect(saved.detailTop).toBeGreaterThan(200);
+  // Focus waits on the next check's link, so Enter alone opens it: no pointer and no focus move.
+  const nextLink = page.getByRole("link", { name: `${longNextCheck.title} ${longNextCheck.repository}`, exact: true });
+  await nextLink.evaluate((link: HTMLElement) => link.focus({ preventScroll: true }));
+
+  await setViewportAndWait(page, COMPACT);
+  await capPaneContent(page, DETAIL_PANE, 40);
+  await pauseClock(page);
+  await setViewportAndWait(page, DESKTOP);
+  await expect(nextLink).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  const nextHeading = page.getByRole("heading", { level: 2, name: longNextCheck.title, exact: true });
+  await expect
+    .poll(async () => {
+      if (await nextHeading.isVisible()) return true;
+      await page.clock.runFor(16);
+      return nextHeading.isVisible();
+    })
+    .toBe(true);
+  await page.clock.runFor(500);
+
+  const { detailTop, detailMax } = await readEvidenceScroll(page);
+  expect(detailMax).toBeGreaterThan(saved.detailTop);
+  expect(detailTop).toBeLessThanOrEqual(4);
+});
+
+test("SplitView opens a check chosen on the compact layout at its top when the split returns", async ({ page }) => {
+  await mockEvidenceDemo(page, twoLongChecks);
+  await page.goto(`/evidence?check=${failedCheck.id}`);
+  await expect(page.getByRole("heading", { level: 2, name: failedCheck.title, exact: true })).toBeVisible();
+  await setViewportAndWait(page, DESKTOP);
+
+  const bounds = await readEvidenceScroll(page);
+  expect(bounds.detailMax).toBeGreaterThan(300);
+  const saved = await setEvidenceScroll(page, { detail: Math.min(500, Math.floor(bounds.detailMax * 0.6)) });
+  expect(saved.detailTop).toBeGreaterThan(200);
+
+  await setViewportAndWait(page, COMPACT);
+  await page.getByRole("link", { name: `${longNextCheck.title} ${longNextCheck.repository}`, exact: true }).click();
+  const nextHeading = page.getByRole("heading", { level: 2, name: longNextCheck.title, exact: true });
+  await expect(nextHeading).toBeVisible();
+
+  await setViewportAndWait(page, DESKTOP);
+  await expect(nextHeading).toBeVisible();
+  const { detailTop, detailMax } = await readEvidenceScroll(page);
+  expect(detailMax).toBeGreaterThan(saved.detailTop);
+  expect(detailTop).toBeLessThanOrEqual(4);
+});
 
 test(
   "Frameworks Map control drawer keeps typed input, discard confirmation, list state, focus, and ResizeHandle state across the 1024 px split breakpoint",
