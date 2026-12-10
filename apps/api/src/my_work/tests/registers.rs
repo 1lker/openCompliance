@@ -1878,7 +1878,13 @@ async fn processing_activities_without_last_reviewed_on_fall_back_to_created_at_
     let today = today(&pool).await;
 
     let overdue_created = behind(today, 35).and_hms_opt(12, 0, 0).unwrap().and_utc();
-    let due_soon_created = behind(today, 27).and_hms_opt(12, 0, 0).unwrap().and_utc();
+    // Non-UTC offset crossing midnight: 23:30-04:00 on (today - 28) is 03:30Z on (today - 27),
+    // proving review due date uses `(created_at AT TIME ZONE 'UTC')::date` -> today + 3.
+    let local_prev_day = behind(today, 28);
+    let due_soon_created = DateTime::parse_from_rfc3339(&format!("{local_prev_day}T23:30:00-04:00"))
+        .unwrap()
+        .with_timezone(&Utc);
+    assert_eq!(due_soon_created.date_naive(), behind(today, 27));
     let upcoming_created = today.and_hms_opt(12, 0, 0).unwrap().and_utc();
 
     seed_processing_activity(
@@ -2054,18 +2060,78 @@ async fn data_subject_requests_apply_extended_due_on_and_completed_clock_pauses(
     .await
     .unwrap();
 
+    // Extended deadline (today - 4) + 5 completed pause days + 3 active pause days => today + 4.
+    let both_pauses_extended = behind(today, 4);
+    let both_pauses_dsr_id: i64 = sqlx::query_scalar(&format!(
+        "INSERT INTO data_subject_requests (
+             workspace_id, requester_ref, received_on, intake_channel, processing_role,
+             requester_type, request_types, summary, owner_member_id, initial_due_on,
+             extension_months, extension_reason, extension_notified_on, extended_due_on,
+             created_by_member_id, updated_by_member_id, request_id, request_digest
+         )
+         VALUES (
+             $1, 'DSR-2026-EXT3', $2, 'email', 'controller', 'customer_user',
+             ARRAY['access']::text[], 'Extended request with completed and active pauses',
+             'priya-shah', $3, 1, 'Multi-region archive verification', $4, $5,
+             'priya-shah', 'priya-shah', 'dsr-ext-3', {DIGEST_BYTES_SQL}
+         )
+         RETURNING id"
+    ))
+    .bind(&ws)
+    .bind(behind(today, 45))
+    .bind(behind(today, 15))
+    .bind(behind(today, 16))
+    .bind(both_pauses_extended)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        "INSERT INTO dsr_clock_pauses (
+             workspace_id, dsr_id, reason, paused_on, resumed_on,
+             paused_by_member_id, resumed_by_member_id
+         )
+         VALUES ($1, $2, 'identity_verification_wait', $3, $4, 'priya-shah', 'priya-shah')",
+    )
+    .bind(&ws)
+    .bind(both_pauses_dsr_id)
+    .bind(behind(today, 12))
+    .bind(behind(today, 7))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        "INSERT INTO dsr_clock_pauses (
+             workspace_id, dsr_id, reason, paused_on, paused_by_member_id
+         )
+         VALUES ($1, $2, 'identity_verification_wait', $3, 'priya-shah')",
+    )
+    .bind(&ws)
+    .bind(both_pauses_dsr_id)
+    .bind(behind(today, 3))
+    .execute(&pool)
+    .await
+    .unwrap();
+
     let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
         all_of_kind(&body, "data_subject_request"),
         vec![
             ("dueSoon".into(), "DSR-2026-EXT1".into()),
+            ("dueSoon".into(), "DSR-2026-EXT3".into()),
             ("upcoming".into(), "DSR-2026-EXT2".into()),
         ]
     );
+    let due_soon_items = items_of_kind(&body, "dueSoon", "data_subject_request");
     assert_eq!(
-        items_of_kind(&body, "dueSoon", "data_subject_request")[0]["dueOn"],
+        due_soon_items[0]["dueOn"],
         json!(ahead(due_soon_extended, 5))
+    );
+    assert_eq!(
+        due_soon_items[1]["dueOn"],
+        json!(ahead(both_pauses_extended, 8))
     );
     assert_eq!(
         items_of_kind(&body, "upcoming", "data_subject_request")[0]["dueOn"],
@@ -2087,7 +2153,10 @@ async fn data_subject_requests_apply_extended_due_on_and_completed_clock_pauses(
         .collect();
     assert_eq!(
         due_summary,
-        vec![("DSR-2026-EXT1", ahead(due_soon_extended, 5), false)]
+        vec![
+            ("DSR-2026-EXT1", ahead(due_soon_extended, 5), false),
+            ("DSR-2026-EXT3", ahead(both_pauses_extended, 8), false),
+        ]
     );
 }
 
@@ -2557,7 +2626,9 @@ async fn register_partial_indexes_exist_and_are_used_by_planner() {
 
     let mut tx = pool.begin().await.unwrap();
 
-    // Seed matching rows for priya-shah plus non-matching/other-owner rows inside a rolled-back tx.
+    // Seed 1 matching row for priya-shah plus 300 non-matching/other-owner noise rows per table
+    // inside a rolled-back transaction, then ANALYZE so planner cost estimates cleanly separate
+    // the partial owner/open indexes from older primary-key indexes.
     sqlx::query(
         "INSERT INTO vulnerabilities (
              workspace_id, source, title, severity, severity_scale, found_at, due_date,
@@ -2575,29 +2646,41 @@ async fn register_partial_indexes_exist_and_are_used_by_planner() {
     .execute(&mut *tx)
     .await
     .unwrap();
-    for i in 0..5_i32 {
-        sqlx::query(
-            "INSERT INTO vulnerabilities (
-                 workspace_id, source, title, severity, severity_scale, found_at, due_date,
-                 policy_days_at_recording, owner_member_id, status, closed_timeliness,
-                 closed_at, closed_by_member_id, closure_evidence_note,
-                 created_by_member_id, updated_by_member_id
-             )
-             VALUES (
-                 $1, 'manual', $2, 'high', 'qualitative', $3, $4, 30,
-                 'priya-shah', 'fixed', 'on_time', $5, 'priya-shah', 'Patched',
-                 'priya-shah', 'priya-shah'
-             )",
-        )
-        .bind(&ws)
-        .bind(format!("Fixed noise vuln {i}"))
-        .bind(behind(today, 35))
-        .bind(behind(today, 2))
-        .bind(now)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    }
+    sqlx::query(
+        "INSERT INTO vulnerabilities (
+             workspace_id, source, title, severity, severity_scale, found_at, due_date,
+             policy_days_at_recording, owner_member_id, status, closed_timeliness,
+             closed_at, closed_by_member_id, closure_evidence_note,
+             created_by_member_id, updated_by_member_id
+         )
+         SELECT $1, 'manual', 'Fixed noise vuln ' || g.i, 'high', 'qualitative', $2, $3, 30,
+                'priya-shah', 'fixed', 'on_time', $4, 'priya-shah', 'Patched',
+                'priya-shah', 'priya-shah'
+         FROM generate_series(1, 150) AS g(i)",
+    )
+    .bind(&ws)
+    .bind(behind(today, 35))
+    .bind(behind(today, 2))
+    .bind(now)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO vulnerabilities (
+             workspace_id, source, title, severity, severity_scale, found_at, due_date,
+             policy_days_at_recording, owner_member_id, status,
+             created_by_member_id, updated_by_member_id
+         )
+         SELECT $1, 'manual', 'Other owner vuln ' || g.i, 'high', 'qualitative', $2, $3, 30,
+                'other-owner', 'open', 'other-owner', 'other-owner'
+         FROM generate_series(1, 150) AS g(i)",
+    )
+    .bind(&ws)
+    .bind(behind(today, 35))
+    .bind(behind(today, 2))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
 
     sqlx::query(&format!(
         "INSERT INTO data_subject_requests (
@@ -2617,33 +2700,45 @@ async fn register_partial_indexes_exist_and_are_used_by_planner() {
     .execute(&mut *tx)
     .await
     .unwrap();
-    for i in 0..5_i32 {
-        sqlx::query(&format!(
-            "INSERT INTO data_subject_requests (
-                 workspace_id, requester_ref, received_on, intake_channel, processing_role,
-                 requester_type, request_types, summary, owner_member_id, initial_due_on,
-                 outcome, responded_on, effective_due_on_at_close, answered_late,
-                 closed_at, closed_by_member_id, created_by_member_id, updated_by_member_id,
-                 request_id, request_digest
-             )
-             VALUES (
-                 $1, $2, $3, 'email', 'controller', 'customer_user',
-                 ARRAY['erasure']::text[], 'Closed noise DSR', 'priya-shah', $4,
-                 'fulfilled', $5, $4, false, $6, 'priya-shah', 'priya-shah', 'priya-shah',
-                 $7, {DIGEST_BYTES_SQL}
-             )"
-        ))
-        .bind(&ws)
-        .bind(format!("DSR-IDX-C-{i}"))
-        .bind(behind(today, 35))
-        .bind(behind(today, 1))
-        .bind(behind(today, 2))
-        .bind(now)
-        .bind(format!("idx-dsr-c-{i}"))
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    }
+    sqlx::query(&format!(
+        "INSERT INTO data_subject_requests (
+             workspace_id, requester_ref, received_on, intake_channel, processing_role,
+             requester_type, request_types, summary, owner_member_id, initial_due_on,
+             outcome, responded_on, effective_due_on_at_close, answered_late,
+             closed_at, closed_by_member_id, created_by_member_id, updated_by_member_id,
+             request_id, request_digest
+         )
+         SELECT $1, 'DSR-IDX-C-' || g.i, $2, 'email', 'controller', 'customer_user',
+                ARRAY['erasure']::text[], 'Closed noise DSR', 'priya-shah', $3,
+                'fulfilled', $4, $3, false, $5, 'priya-shah', 'priya-shah', 'priya-shah',
+                'idx-dsr-c-' || g.i, {DIGEST_BYTES_SQL}
+         FROM generate_series(1, 150) AS g(i)"
+    ))
+    .bind(&ws)
+    .bind(behind(today, 35))
+    .bind(behind(today, 1))
+    .bind(behind(today, 2))
+    .bind(now)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(&format!(
+        "INSERT INTO data_subject_requests (
+             workspace_id, requester_ref, received_on, intake_channel, processing_role,
+             requester_type, request_types, summary, owner_member_id, initial_due_on,
+             created_by_member_id, updated_by_member_id, request_id, request_digest
+         )
+         SELECT $1, 'DSR-IDX-O-' || g.i, $2, 'email', 'controller', 'customer_user',
+                ARRAY['erasure']::text[], 'Other owner DSR', 'other-owner', $3,
+                'other-owner', 'other-owner', 'idx-dsr-o-' || g.i, {DIGEST_BYTES_SQL}
+         FROM generate_series(1, 150) AS g(i)"
+    ))
+    .bind(&ws)
+    .bind(behind(today, 35))
+    .bind(behind(today, 2))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
 
     sqlx::query(
         "INSERT INTO change_records (
@@ -2662,24 +2757,36 @@ async fn register_partial_indexes_exist_and_are_used_by_planner() {
     .execute(&mut *tx)
     .await
     .unwrap();
-    for i in 0..5_i32 {
-        sqlx::query(
-            "INSERT INTO change_records (
-                 workspace_id, title, category, change_type, state, requester_member_id,
-                 closed_at, closed_by_member_id
-             )
-             VALUES (
-                 $1, $2, 'cloud-console-and-iam', 'normal', 'closed', 'priya-shah',
-                 $3, 'priya-shah'
-             )",
-        )
-        .bind(&ws)
-        .bind(format!("Closed normal change {i}"))
-        .bind(now)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    }
+    sqlx::query(
+        "INSERT INTO change_records (
+             workspace_id, title, category, change_type, state, requester_member_id,
+             closed_at, closed_by_member_id
+         )
+         SELECT $1, 'Closed normal change ' || g.i, 'cloud-console-and-iam', 'normal',
+                'closed', 'priya-shah', $2, 'priya-shah'
+         FROM generate_series(1, 150) AS g(i)",
+    )
+    .bind(&ws)
+    .bind(now)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO change_records (
+             workspace_id, title, category, change_type, state, requester_member_id,
+             implemented_at, implemented_by_member_id,
+             emergency_approval_window_hours, emergency_approval_due_at
+         )
+         SELECT $1, 'Other requester emergency ' || g.i, 'cloud-console-and-iam', 'emergency',
+                'implemented', 'other-owner', $2, 'other-owner', 24, $3
+         FROM generate_series(1, 150) AS g(i)",
+    )
+    .bind(&ws)
+    .bind(now - Duration::hours(26))
+    .bind(now - Duration::hours(2))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
 
     sqlx::query(&format!(
         "INSERT INTO incidents (
@@ -2698,26 +2805,49 @@ async fn register_partial_indexes_exist_and_are_used_by_planner() {
     .execute(&mut *tx)
     .await
     .unwrap();
-    for i in 0..5_i32 {
-        sqlx::query(&format!(
-            "INSERT INTO incidents (
-                 workspace_id, reference, kind, is_exercise, title, description, severity, state,
-                 detected_at, reported_at, reporter_member_id, owner_member_id,
-                 created_by_member_id, updated_by_member_id, request_id, request_digest
-             )
-             VALUES (
-                 $1, $2, 'security', false, 'Non-breach noise incident',
-                 'Details', 'high', 'open', $3, $3, 'priya-shah', 'priya-shah',
-                 'priya-shah', 'priya-shah', $4, {DIGEST_BYTES_SQL}
-             )"
-        ))
-        .bind(&ws)
-        .bind(format!("INC-IDX-S-{i}"))
-        .bind(now)
-        .bind(format!("idx-inc-s-{i}"))
-        .execute(&mut *tx)
-        .await
-        .unwrap();
+    sqlx::query(&format!(
+        "INSERT INTO incidents (
+             workspace_id, reference, kind, is_exercise, title, description, severity, state,
+             detected_at, reported_at, reporter_member_id, owner_member_id,
+             created_by_member_id, updated_by_member_id, request_id, request_digest
+         )
+         SELECT $1, 'INC-IDX-S-' || g.i, 'security', false, 'Non-breach noise incident',
+                'Details', 'high', 'open', $2, $2, 'priya-shah', 'priya-shah',
+                'priya-shah', 'priya-shah', 'idx-inc-s-' || g.i, {DIGEST_BYTES_SQL}
+         FROM generate_series(1, 150) AS g(i)"
+    ))
+    .bind(&ws)
+    .bind(now)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(&format!(
+        "INSERT INTO incidents (
+             workspace_id, reference, kind, is_exercise, title, description, severity, state,
+             detected_at, reported_at, reporter_member_id, owner_member_id,
+             created_by_member_id, updated_by_member_id, request_id, request_digest
+         )
+         SELECT $1, 'INC-IDX-O-' || g.i, 'personal_data_breach', false, 'Other owner breach',
+                'Details', 'high', 'open', $2, $2, 'other-owner', 'other-owner',
+                'other-owner', 'other-owner', 'idx-inc-o-' || g.i, {DIGEST_BYTES_SQL}
+         FROM generate_series(1, 150) AS g(i)"
+    ))
+    .bind(&ws)
+    .bind(now)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+
+    for table in [
+        "vulnerabilities",
+        "data_subject_requests",
+        "change_records",
+        "incidents",
+    ] {
+        sqlx::query(&format!("ANALYZE {table}"))
+            .execute(&mut *tx)
+            .await
+            .unwrap();
     }
 
     sqlx::query("SET LOCAL enable_seqscan = off")

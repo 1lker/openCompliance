@@ -1900,6 +1900,14 @@ test("names events from all six registers without raw IDs or dead links, and hid
       auditItemId: "63",
       nonconformityTitle: "Missing MFA on staging bastion",
     },
+    {
+      ...base,
+      id: "500",
+      kind: "audit_processing_export_read",
+      auditEngagementId: "eng-gone",
+      auditEngagementTitle: null,
+      auditItemId: "7",
+    },
   ];
   await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
 
@@ -1962,6 +1970,18 @@ test("names events from all six registers without raw IDs or dead links, and hid
   await expect(goneIncidentRow.locator('a[href="/incidents/55"]')).toHaveCount(0);
   await expect(goneIncidentRow).not.toContainText("Audit item");
 
+  // audit_processing_export_read with a deleted engagement renders unlinked Audit engagement + No longer exists,
+  // zero Audit item, zero duplicate Processing activities fallback, and no Open footer link in Peek.
+  const goneExportRow = rowById("500");
+  await expect(goneExportRow).toContainText("Audit engagement");
+  await expect(goneExportRow).toContainText("eng-gone");
+  await expect(goneExportRow).toContainText("No longer exists");
+  await expect(goneExportRow.getByRole("button", { name: "Copy audit engagement", exact: true })).toBeVisible();
+  await expect(goneExportRow.locator('a[href="/audit-engagements?engagement=eng-gone"]')).toHaveCount(0);
+  await expect(goneExportRow.getByRole("link", { name: "Processing activities" })).toHaveCount(0);
+  await expect(goneExportRow).not.toContainText("Audit item");
+  await expect(goneExportRow).not.toContainText("Processing register export 7");
+
   // Peek on processing_activity_created opens /processing-activities with zero raw ID or unverified record link.
   await table.locator('a[href*="peek=512"]').click();
   const createdPeek = page.getByRole("dialog", { name: "Processing activity created" });
@@ -2014,6 +2034,19 @@ test("names events from all six registers without raw IDs or dead links, and hid
   await expect(goneIncidentPeek.getByRole("link", { name: "Open incident" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(goneIncidentPeek).toHaveCount(0);
+
+  // Peek on audit_processing_export_read for a deleted engagement has no Open footer link and no duplicate fallback.
+  await table.locator('a[href*="peek=500"]').click();
+  const goneExportPeek = page.getByRole("dialog", { name: "Processing register export viewed" });
+  await expect(goneExportPeek).toBeVisible();
+  await expect(goneExportPeek).toContainText("Audit engagement");
+  await expect(goneExportPeek).toContainText("eng-gone");
+  await expect(goneExportPeek).toContainText("No longer exists");
+  await expect(goneExportPeek).not.toContainText("Audit item");
+  await expect(goneExportPeek.getByRole("link", { name: "Processing activities" })).toHaveCount(0);
+  await expect(goneExportPeek.getByRole("link", { name: /^Open / })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(goneExportPeek).toHaveCount(0);
 
   const { scrollWidth, clientWidth } = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
