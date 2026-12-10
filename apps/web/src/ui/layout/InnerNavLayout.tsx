@@ -1,5 +1,4 @@
 import { Divider } from "@astryxdesign/core/Divider";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Layout, LayoutPanel } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -155,16 +154,15 @@ export function InnerNavLayout({
     return <PageHostProvider sectionPicker={picker}>{children}</PageHostProvider>;
   }
 
-  const headingNode = mark ? (
-    <div className="oc-inner-nav-heading">
-      <Mark {...mark} size="lg">
-        <Heading level={2}>{heading}</Heading>
-      </Mark>
-    </div>
-  ) : (
-    <Heading level={2} className="oc-inner-nav-heading">
+  const headingTitle = (
+    <Text type="large" weight="semibold" display="block">
       {heading}
-    </Heading>
+    </Text>
+  );
+  const headingNode = (
+    <div className="oc-inner-nav-heading">
+      {mark ? <Mark {...mark} size="md">{headingTitle}</Mark> : headingTitle}
+    </div>
   );
 
   return (
