@@ -247,9 +247,25 @@ pub(crate) async fn add_reviewer(
 
 const REVIEWER_FIELDS: &str = "r.member_id, person.display_name, r.lead, r.invited_at, r.invited_by_member_id,
     inviter.display_name AS invited_by_display_name, r.removed_at, remover.display_name AS removed_by_display_name,
-    EXISTS (
-        SELECT 1 FROM access_events a
-        WHERE a.workspace_id = r.workspace_id AND a.member_id = r.member_id AND a.kind = 'signed_in'
+    (
+        EXISTS (
+            SELECT 1 FROM access_events a
+            WHERE a.workspace_id = r.workspace_id
+              AND a.member_id = r.member_id
+              AND a.kind = 'signed_in'
+        )
+        OR EXISTS (
+            SELECT 1 FROM access_events a
+            WHERE a.workspace_id = r.workspace_id
+              AND a.member_id = r.member_id
+              AND a.kind = 'example_role_switched'
+        )
+        OR EXISTS (
+            SELECT 1 FROM sessions s
+            WHERE s.workspace_id = r.workspace_id
+              AND s.member_id = r.member_id
+              AND s.expires_at > statement_timestamp()
+        )
     ) AS signed_in
     FROM audit_engagement_reviewers r
     LEFT JOIN workspace_member_profiles person
