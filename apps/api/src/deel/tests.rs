@@ -1059,7 +1059,7 @@ async fn disconnect_and_reconnect_deel_via_http_fails_closed_until_fresh_run_com
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn legal_hold_on_hr_roster_survives_deel_disconnect_and_reconnect_stays_fenced_until_fresh_run()
-{
+ {
     let pool = pool().await;
     let state = app_state(&pool);
     let workspace = access::random_token().unwrap();
@@ -1237,7 +1237,14 @@ async fn unconfigured_reconnected_hr_provider_without_fresh_run_is_visible_and_d
 
     // Disconnect and reconnect Deel while configured, without running a fresh Deel collection.
     let router_with_deel = app(&pool, None).layer(Extension(deel_cfg));
-    let cookie = sign_in(&pool, &router_with_deel, &workspace, "priya", Role::Operator).await;
+    let cookie = sign_in(
+        &pool,
+        &router_with_deel,
+        &workspace,
+        "priya",
+        Role::Operator,
+    )
+    .await;
     assert_eq!(
         post(
             &router_with_deel,
@@ -1400,7 +1407,15 @@ async fn deel_in_flight_run_serializes_first_disconnect_and_fences_disconnect_re
             let pool = pool.clone();
             let cfg = Arc::clone(&cfg);
             tokio::spawn(async move {
-                run(&pool, &cfg, &claim, deadline(), Trigger::Manual, Some("priya")).await
+                run(
+                    &pool,
+                    &cfg,
+                    &claim,
+                    deadline(),
+                    Trigger::Manual,
+                    Some("priya"),
+                )
+                .await
             })
         };
         assert!(wait_for_tx_lock(&pool, &commit_task, hold_pid).await);
@@ -1428,14 +1443,25 @@ async fn deel_in_flight_run_serializes_first_disconnect_and_fences_disconnect_re
         assert!(disc_waited, "disconnect did not wait on hr-roster lock");
 
         let mut conn = pool.acquire().await.unwrap();
-        assert_eq!(hr_roster::latest(&mut conn, &workspace).await.unwrap(), Latest::None);
         assert_eq!(
-            post(&router, "/api/connectors/inventory/deel/reconnect", &cookie, json!({}))
-                .await
-                .0,
+            hr_roster::latest(&mut conn, &workspace).await.unwrap(),
+            Latest::None
+        );
+        assert_eq!(
+            post(
+                &router,
+                "/api/connectors/inventory/deel/reconnect",
+                &cookie,
+                json!({})
+            )
+            .await
+            .0,
             StatusCode::OK
         );
-        assert_eq!(hr_roster::latest(&mut conn, &workspace).await.unwrap(), Latest::None);
+        assert_eq!(
+            hr_roster::latest(&mut conn, &workspace).await.unwrap(),
+            Latest::None
+        );
     }
 
     // Race A2: uncommitted first-ever disconnect enters first vs concurrent run commit.
@@ -1472,7 +1498,15 @@ async fn deel_in_flight_run_serializes_first_disconnect_and_fences_disconnect_re
             let pool = pool.clone();
             let cfg = Arc::clone(&cfg);
             tokio::spawn(async move {
-                run(&pool, &cfg, &claim, deadline(), Trigger::Manual, Some("priya")).await
+                run(
+                    &pool,
+                    &cfg,
+                    &claim,
+                    deadline(),
+                    Trigger::Manual,
+                    Some("priya"),
+                )
+                .await
             })
         };
         let run_waited = wait_for_hr_roster_lock(&pool, &commit_task, &workspace).await;
@@ -1484,8 +1518,12 @@ async fn deel_in_flight_run_serializes_first_disconnect_and_fences_disconnect_re
         ));
         assert!(run_waited, "run commit did not wait on hr-roster lock");
         assert_eq!(
-            count(&pool, "SELECT count(*) FROM deel_runs WHERE workspace_id = $1", &workspace)
-                .await,
+            count(
+                &pool,
+                "SELECT count(*) FROM deel_runs WHERE workspace_id = $1",
+                &workspace
+            )
+            .await,
             0
         );
         assert_eq!(
@@ -1519,15 +1557,25 @@ async fn deel_in_flight_run_serializes_first_disconnect_and_fences_disconnect_re
         let cookie = sign_in(&pool, &router, &workspace, "priya", Role::Operator).await;
 
         assert_eq!(
-            post(&router, "/api/connectors/inventory/deel/disconnect", &cookie, json!({}))
-                .await
-                .0,
+            post(
+                &router,
+                "/api/connectors/inventory/deel/disconnect",
+                &cookie,
+                json!({})
+            )
+            .await
+            .0,
             StatusCode::OK
         );
         assert_eq!(
-            post(&router, "/api/connectors/inventory/deel/reconnect", &cookie, json!({}))
-                .await
-                .0,
+            post(
+                &router,
+                "/api/connectors/inventory/deel/reconnect",
+                &cookie,
+                json!({})
+            )
+            .await
+            .0,
             StatusCode::OK
         );
 
@@ -1538,29 +1586,55 @@ async fn deel_in_flight_run_serializes_first_disconnect_and_fences_disconnect_re
             claim
         };
         assert_eq!(
-            post(&router, "/api/connectors/inventory/deel/disconnect", &cookie, json!({}))
-                .await
-                .0,
+            post(
+                &router,
+                "/api/connectors/inventory/deel/disconnect",
+                &cookie,
+                json!({})
+            )
+            .await
+            .0,
             StatusCode::OK
         );
         assert_eq!(
-            post(&router, "/api/connectors/inventory/deel/reconnect", &cookie, json!({}))
-                .await
-                .0,
+            post(
+                &router,
+                "/api/connectors/inventory/deel/reconnect",
+                &cookie,
+                json!({})
+            )
+            .await
+            .0,
             StatusCode::OK
         );
         assert!(matches!(
-            run(&pool, &cfg, &claim_b1, deadline(), Trigger::Manual, Some("priya")).await,
+            run(
+                &pool,
+                &cfg,
+                &claim_b1,
+                deadline(),
+                Trigger::Manual,
+                Some("priya")
+            )
+            .await,
             Err(RunError::Disconnected)
         ));
         assert_eq!(
-            count(&pool, "SELECT count(*) FROM deel_runs WHERE workspace_id = $1", &workspace)
-                .await,
+            count(
+                &pool,
+                "SELECT count(*) FROM deel_runs WHERE workspace_id = $1",
+                &workspace
+            )
+            .await,
             0
         );
         assert_eq!(
-            count(&pool, "SELECT count(*) FROM hr_rosters WHERE workspace_id = $1", &workspace)
-                .await,
+            count(
+                &pool,
+                "SELECT count(*) FROM hr_rosters WHERE workspace_id = $1",
+                &workspace
+            )
+            .await,
             0
         );
 
@@ -1594,15 +1668,25 @@ async fn deel_in_flight_run_serializes_first_disconnect_and_fences_disconnect_re
             .unwrap()
             .expect("due schedule must claim");
         assert_eq!(
-            post(&router, "/api/connectors/inventory/deel/disconnect", &cookie, json!({}))
-                .await
-                .0,
+            post(
+                &router,
+                "/api/connectors/inventory/deel/disconnect",
+                &cookie,
+                json!({})
+            )
+            .await
+            .0,
             StatusCode::OK
         );
         assert_eq!(
-            post(&router, "/api/connectors/inventory/deel/reconnect", &cookie, json!({}))
-                .await
-                .0,
+            post(
+                &router,
+                "/api/connectors/inventory/deel/reconnect",
+                &cookie,
+                json!({})
+            )
+            .await
+            .0,
             StatusCode::OK
         );
         assert!(matches!(
@@ -1610,15 +1694,24 @@ async fn deel_in_flight_run_serializes_first_disconnect_and_fences_disconnect_re
             Err(RunError::Disconnected)
         ));
         assert_eq!(
-            count(&pool, "SELECT count(*) FROM deel_runs WHERE workspace_id = $1", &workspace)
-                .await,
+            count(
+                &pool,
+                "SELECT count(*) FROM deel_runs WHERE workspace_id = $1",
+                &workspace
+            )
+            .await,
             0
         );
 
         assert_eq!(
-            post(&router, "/api/connectors/inventory/deel/disconnect", &cookie, json!({}))
-                .await
-                .0,
+            post(
+                &router,
+                "/api/connectors/inventory/deel/disconnect",
+                &cookie,
+                json!({})
+            )
+            .await
+            .0,
             StatusCode::OK
         );
         sqlx::query(
@@ -1648,9 +1741,14 @@ async fn deel_in_flight_run_serializes_first_disconnect_and_fences_disconnect_re
         assert_eq!(due_after, due_before);
 
         assert_eq!(
-            post(&router, "/api/connectors/inventory/deel/reconnect", &cookie, json!({}))
-                .await
-                .0,
+            post(
+                &router,
+                "/api/connectors/inventory/deel/reconnect",
+                &cookie,
+                json!({})
+            )
+            .await
+            .0,
             StatusCode::OK
         );
         let fresh = claim_due(&pool, &workspace)
@@ -1665,7 +1763,9 @@ async fn deel_in_flight_run_serializes_first_disconnect_and_fences_disconnect_re
         let mut conn = pool.acquire().await.unwrap();
         let latest = hr_roster::latest(&mut conn, &workspace).await.unwrap();
         assert_eq!(
-            latest.single().map(|rec| (rec.provider, rec.roster.complete)),
+            latest
+                .single()
+                .map(|rec| (rec.provider, rec.roster.complete)),
             Some((Provider::Deel, true))
         );
     }

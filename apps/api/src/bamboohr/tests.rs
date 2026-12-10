@@ -1055,10 +1055,8 @@ async fn configured_uncollected_hr_provider_fails_closed_before_first_inventory_
     let workspace = access::random_token().unwrap();
     let _operator = session(&pool, &workspace, "priya", Role::Operator).await;
 
-    let _configured = hr_roster::scope_configured_for_workspace(
-        &workspace,
-        [Provider::Bamboohr, Provider::Deel],
-    );
+    let _configured =
+        hr_roster::scope_configured_for_workspace(&workspace, [Provider::Bamboohr, Provider::Deel]);
 
     // Neither configured provider has collected yet -> Latest::None.
     let before_any = {
@@ -1220,7 +1218,15 @@ async fn bamboohr_in_flight_run_serializes_first_disconnect_and_fences_disconnec
             let pool = pool.clone();
             let cfg = Arc::clone(&cfg);
             tokio::spawn(async move {
-                run(&pool, &cfg, &claim, deadline(), Trigger::Manual, Some("priya")).await
+                run(
+                    &pool,
+                    &cfg,
+                    &claim,
+                    deadline(),
+                    Trigger::Manual,
+                    Some("priya"),
+                )
+                .await
             })
         };
         assert!(wait_for_tx_lock(&pool, &commit_task, hold_pid).await);
@@ -1249,7 +1255,10 @@ async fn bamboohr_in_flight_run_serializes_first_disconnect_and_fences_disconnec
 
         // Pre-disconnect hr_rosters row stays fenced out across disconnect and reconnect.
         let mut conn = pool.acquire().await.unwrap();
-        assert_eq!(hr_roster::latest(&mut conn, &workspace).await.unwrap(), Latest::None);
+        assert_eq!(
+            hr_roster::latest(&mut conn, &workspace).await.unwrap(),
+            Latest::None
+        );
         let (reconn_status, reconn_body) = post(
             &router,
             "/api/connectors/inventory/bamboohr/reconnect",
@@ -1258,7 +1267,10 @@ async fn bamboohr_in_flight_run_serializes_first_disconnect_and_fences_disconnec
         )
         .await;
         assert_eq!(reconn_status, StatusCode::OK, "{reconn_body}");
-        assert_eq!(hr_roster::latest(&mut conn, &workspace).await.unwrap(), Latest::None);
+        assert_eq!(
+            hr_roster::latest(&mut conn, &workspace).await.unwrap(),
+            Latest::None
+        );
     }
 
     // Race A2: uncommitted first-ever disconnect enters first vs concurrent run commit.
@@ -1300,7 +1312,15 @@ async fn bamboohr_in_flight_run_serializes_first_disconnect_and_fences_disconnec
             let pool = pool.clone();
             let cfg = Arc::clone(&cfg);
             tokio::spawn(async move {
-                run(&pool, &cfg, &claim, deadline(), Trigger::Manual, Some("priya")).await
+                run(
+                    &pool,
+                    &cfg,
+                    &claim,
+                    deadline(),
+                    Trigger::Manual,
+                    Some("priya"),
+                )
+                .await
             })
         };
         let run_waited = wait_for_hr_roster_lock(&pool, &commit_task, &workspace).await;
@@ -1312,8 +1332,12 @@ async fn bamboohr_in_flight_run_serializes_first_disconnect_and_fences_disconnec
         ));
         assert!(run_waited, "run commit did not wait on hr-roster lock");
         assert_eq!(
-            count(&pool, "SELECT count(*) FROM bamboohr_runs WHERE workspace_id = $1", &workspace)
-                .await,
+            count(
+                &pool,
+                "SELECT count(*) FROM bamboohr_runs WHERE workspace_id = $1",
+                &workspace
+            )
+            .await,
             0
         );
         assert_eq!(
@@ -1352,15 +1376,25 @@ async fn bamboohr_in_flight_run_serializes_first_disconnect_and_fences_disconnec
         let cookie = sign_in(&pool, &router, &workspace, "priya", Role::Operator).await;
 
         assert_eq!(
-            post(&router, "/api/connectors/inventory/bamboohr/disconnect", &cookie, json!({}))
-                .await
-                .0,
+            post(
+                &router,
+                "/api/connectors/inventory/bamboohr/disconnect",
+                &cookie,
+                json!({})
+            )
+            .await
+            .0,
             StatusCode::OK
         );
         assert_eq!(
-            post(&router, "/api/connectors/inventory/bamboohr/reconnect", &cookie, json!({}))
-                .await
-                .0,
+            post(
+                &router,
+                "/api/connectors/inventory/bamboohr/reconnect",
+                &cookie,
+                json!({})
+            )
+            .await
+            .0,
             StatusCode::OK
         );
 
@@ -1371,29 +1405,55 @@ async fn bamboohr_in_flight_run_serializes_first_disconnect_and_fences_disconnec
             claim
         };
         assert_eq!(
-            post(&router, "/api/connectors/inventory/bamboohr/disconnect", &cookie, json!({}))
-                .await
-                .0,
+            post(
+                &router,
+                "/api/connectors/inventory/bamboohr/disconnect",
+                &cookie,
+                json!({})
+            )
+            .await
+            .0,
             StatusCode::OK
         );
         assert_eq!(
-            post(&router, "/api/connectors/inventory/bamboohr/reconnect", &cookie, json!({}))
-                .await
-                .0,
+            post(
+                &router,
+                "/api/connectors/inventory/bamboohr/reconnect",
+                &cookie,
+                json!({})
+            )
+            .await
+            .0,
             StatusCode::OK
         );
         assert!(matches!(
-            run(&pool, &cfg, &claim_b1, deadline(), Trigger::Manual, Some("priya")).await,
+            run(
+                &pool,
+                &cfg,
+                &claim_b1,
+                deadline(),
+                Trigger::Manual,
+                Some("priya")
+            )
+            .await,
             Err(RunError::Disconnected)
         ));
         assert_eq!(
-            count(&pool, "SELECT count(*) FROM bamboohr_runs WHERE workspace_id = $1", &workspace)
-                .await,
+            count(
+                &pool,
+                "SELECT count(*) FROM bamboohr_runs WHERE workspace_id = $1",
+                &workspace
+            )
+            .await,
             0
         );
         assert_eq!(
-            count(&pool, "SELECT count(*) FROM hr_rosters WHERE workspace_id = $1", &workspace)
-                .await,
+            count(
+                &pool,
+                "SELECT count(*) FROM hr_rosters WHERE workspace_id = $1",
+                &workspace
+            )
+            .await,
             0
         );
 
@@ -1428,15 +1488,25 @@ async fn bamboohr_in_flight_run_serializes_first_disconnect_and_fences_disconnec
             .unwrap()
             .expect("due schedule must claim");
         assert_eq!(
-            post(&router, "/api/connectors/inventory/bamboohr/disconnect", &cookie, json!({}))
-                .await
-                .0,
+            post(
+                &router,
+                "/api/connectors/inventory/bamboohr/disconnect",
+                &cookie,
+                json!({})
+            )
+            .await
+            .0,
             StatusCode::OK
         );
         assert_eq!(
-            post(&router, "/api/connectors/inventory/bamboohr/reconnect", &cookie, json!({}))
-                .await
-                .0,
+            post(
+                &router,
+                "/api/connectors/inventory/bamboohr/reconnect",
+                &cookie,
+                json!({})
+            )
+            .await
+            .0,
             StatusCode::OK
         );
         assert!(matches!(
@@ -1444,15 +1514,24 @@ async fn bamboohr_in_flight_run_serializes_first_disconnect_and_fences_disconnec
             Err(RunError::Disconnected)
         ));
         assert_eq!(
-            count(&pool, "SELECT count(*) FROM bamboohr_runs WHERE workspace_id = $1", &workspace)
-                .await,
+            count(
+                &pool,
+                "SELECT count(*) FROM bamboohr_runs WHERE workspace_id = $1",
+                &workspace
+            )
+            .await,
             0
         );
 
         assert_eq!(
-            post(&router, "/api/connectors/inventory/bamboohr/disconnect", &cookie, json!({}))
-                .await
-                .0,
+            post(
+                &router,
+                "/api/connectors/inventory/bamboohr/disconnect",
+                &cookie,
+                json!({})
+            )
+            .await
+            .0,
             StatusCode::OK
         );
         sqlx::query(
@@ -1482,9 +1561,14 @@ async fn bamboohr_in_flight_run_serializes_first_disconnect_and_fences_disconnec
         assert_eq!(due_after, due_before);
 
         assert_eq!(
-            post(&router, "/api/connectors/inventory/bamboohr/reconnect", &cookie, json!({}))
-                .await
-                .0,
+            post(
+                &router,
+                "/api/connectors/inventory/bamboohr/reconnect",
+                &cookie,
+                json!({})
+            )
+            .await
+            .0,
             StatusCode::OK
         );
         let fresh = claim_due(&pool, &workspace)
@@ -1499,7 +1583,9 @@ async fn bamboohr_in_flight_run_serializes_first_disconnect_and_fences_disconnec
         let mut conn = pool.acquire().await.unwrap();
         let latest = hr_roster::latest(&mut conn, &workspace).await.unwrap();
         assert_eq!(
-            latest.single().map(|rec| (rec.provider, rec.roster.complete)),
+            latest
+                .single()
+                .map(|rec| (rec.provider, rec.roster.complete)),
             Some((Provider::Bamboohr, true))
         );
     }

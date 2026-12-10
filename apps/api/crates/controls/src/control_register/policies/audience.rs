@@ -1529,8 +1529,7 @@ pub async fn sync_people(
                 if clean_id.is_empty() {
                     continue;
                 }
-                let ext_ref =
-                    clean_external_ref(&hr_person.source_external_ref(recorded.provider));
+                let ext_ref = clean_external_ref(&hr_person.source_external_ref(recorded.provider));
                 if ext_ref.is_empty() {
                     continue;
                 }

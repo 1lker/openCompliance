@@ -2254,8 +2254,14 @@ fn ado_users_linked_reports_undecided_users_and_omitted_matched_users_accurately
     ]);
     let mut large_users = Vec::with_capacity(400);
     for i in 0..200 {
-        large_users.push(mk_user(&format!("u-b-{i}"), &format!("b-{i}@northwind.example")));
-        large_users.push(mk_user(&format!("u-d-{i}"), &format!("d-{i}@northwind.example")));
+        large_users.push(mk_user(
+            &format!("u-b-{i}"),
+            &format!("b-{i}@northwind.example"),
+        ));
+        large_users.push(mk_user(
+            &format!("u-d-{i}"),
+            &format!("d-{i}@northwind.example"),
+        ));
     }
     let (judged_large, ctx_large) =
         rules::build_judged_users_linked(true, Some(400), &large_users, &large_multi);

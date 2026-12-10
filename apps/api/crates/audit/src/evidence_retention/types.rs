@@ -921,14 +921,26 @@ mod tests {
             parse_people_record_id("people_joins_screening_import:42"),
             Some(PeopleRecordRef::PeopleJoinsScreeningImport(42))
         );
-        assert_eq!(parse_people_record_id("people_joins_screening_import:0"), None);
-        assert_eq!(parse_people_record_id("people_joins_screening_import:01"), None);
+        assert_eq!(
+            parse_people_record_id("people_joins_screening_import:0"),
+            None
+        );
+        assert_eq!(
+            parse_people_record_id("people_joins_screening_import:01"),
+            None
+        );
         assert_eq!(
             parse_people_record_id("people_joins_training_import:7"),
             Some(PeopleRecordRef::PeopleJoinsTrainingImport(7))
         );
-        assert_eq!(parse_people_record_id("people_joins_training_import:0"), None);
-        assert_eq!(parse_people_record_id("people_joins_training_import:bad"), None);
+        assert_eq!(
+            parse_people_record_id("people_joins_training_import:0"),
+            None
+        );
+        assert_eq!(
+            parse_people_record_id("people_joins_training_import:bad"),
+            None
+        );
 
         // Compact sha256 forms for keys exceeding MAX_RECORD_ID_LEN or starting with "sha256:".
         let long_email = format!(

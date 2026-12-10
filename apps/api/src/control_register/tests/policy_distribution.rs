@@ -8433,7 +8433,11 @@ async fn sync_people_matches_all_contributing_external_refs_when_fresher_hr_sour
         })
     };
     for (provider, as_of, id) in [
-        ("bamboohr", now - chrono::Duration::seconds(30), "bhr-shared"),
+        (
+            "bamboohr",
+            now - chrono::Duration::seconds(30),
+            "bhr-shared",
+        ),
         ("rippling", now, "rip-shared"),
     ] {
         let roster = json!({

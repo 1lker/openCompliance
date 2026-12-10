@@ -525,8 +525,7 @@ pub(crate) fn training_snapshot_from_run(
                     // Archived known user without email: never attribute to a stale or
                     // conflicting `enrollment.user_email` (matching `rules.rs`).
                     continue;
-                } else if let Some(email) =
-                    rules::normalized_text(enrollment.user_email.as_deref())
+                } else if let Some(email) = rules::normalized_text(enrollment.user_email.as_deref())
                 {
                     email
                 } else {

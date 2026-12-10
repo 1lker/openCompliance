@@ -756,8 +756,13 @@ async fn leavers_removed_separates_unlisted_conflicts_from_omitted_leavers_on_ov
             },
         ),
     ]);
-    let collected_conf =
-        observe(&config, &settings, only_conflicts.single(), super::deadline()).await;
+    let collected_conf = observe(
+        &config,
+        &settings,
+        only_conflicts.single(),
+        super::deadline(),
+    )
+    .await;
     let results_conf = rules::evaluate_all(
         WORKSPACE,
         &collected_conf.receipt.inputs,

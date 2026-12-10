@@ -776,10 +776,7 @@ fn merge_text_attr(
     if distinct.len() > 1 { None } else { freshest }
 }
 
-fn merge_screening(
-    primary: &[&SourceEntry],
-    fallback: &[&SourceEntry],
-) -> Option<PersonScreening> {
+fn merge_screening(primary: &[&SourceEntry], fallback: &[&SourceEntry]) -> Option<PersonScreening> {
     let mut distinct = BTreeSet::new();
     let mut freshest: Option<PersonScreening> = None;
     for (_, _, person) in primary.iter().chain(fallback.iter()) {

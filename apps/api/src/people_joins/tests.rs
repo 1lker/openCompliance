@@ -1455,8 +1455,7 @@ async fn unsanitized_hris_person_screening_fails_closed_and_scrubs_receipt_and_o
         post(&deployment, "/api/people-joins/runs", &operator, json!({})).await;
     assert_eq!(status, StatusCode::CREATED, "{run_resp}");
     assert_eq!(
-        run_resp["backgroundCheck"]["outcome"],
-        "insufficient_evidence",
+        run_resp["backgroundCheck"]["outcome"], "insufficient_evidence",
         "{run_resp}"
     );
     let run_id: i64 = run_resp["run"]["id"].as_str().unwrap().parse().unwrap();

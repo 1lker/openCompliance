@@ -2463,7 +2463,11 @@ async fn hr_disconnect_is_deadlock_free_under_concurrent_retention_updates_and_l
                 None,
             )
             .await;
-            assert_eq!(reconn_status, StatusCode::OK, "round {round}: {reconn_body}");
+            assert_eq!(
+                reconn_status,
+                StatusCode::OK,
+                "round {round}: {reconn_body}"
+            );
         }
 
         let barrier = Arc::new(tokio::sync::Barrier::new(4));

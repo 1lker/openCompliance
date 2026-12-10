@@ -4160,33 +4160,32 @@ async fn leavers_single_hr_byte_for_byte_origin_main_parity() {
         rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED.title
     );
 
-    let build_expected = |outcome: Outcome,
-                          observations: Vec<Observation>,
-                          judged: JudgedIdentityCenterLeavers| {
-        CheckResult::new(
-            Collection {
-                rule: rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
-                target: Target {
-                    id: ACCOUNT.to_owned(),
-                    name: format!("AWS account {ACCOUNT}"),
+    let build_expected =
+        |outcome: Outcome, observations: Vec<Observation>, judged: JudgedIdentityCenterLeavers| {
+            CheckResult::new(
+                Collection {
+                    rule: rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+                    target: Target {
+                        id: ACCOUNT.to_owned(),
+                        name: format!("AWS account {ACCOUNT}"),
+                    },
+                    run: CollectionRun {
+                        requested_scope: regions(),
+                        window_from: None,
+                        as_of: now,
+                        collector_version: "aws-collector@1",
+                        started_at: now,
+                        finished_at: now,
+                    },
+                    coverage: Coverage::complete(),
                 },
-                run: CollectionRun {
-                    requested_scope: regions(),
-                    window_from: None,
-                    as_of: now,
-                    collector_version: "aws-collector@1",
-                    started_at: now,
-                    finished_at: now,
-                },
-                coverage: Coverage::complete(),
-            },
-            outcome,
-            observations,
-            expected_description.clone(),
-        )
-        .with_settings(healthy_settings().leavers)
-        .with_judged(serde_json::to_value(judged).unwrap())
-    };
+                outcome,
+                observations,
+                expected_description.clone(),
+            )
+            .with_settings(healthy_settings().leavers)
+            .with_judged(serde_json::to_value(judged).unwrap())
+        };
 
     // 1. Single-HR complete passing roster (`roster.sources.is_empty()`): exact origin/main JSON,
     //    no ` (Rippling)` suffix on leaver labels, and pinned SHA-256 check_id parity.

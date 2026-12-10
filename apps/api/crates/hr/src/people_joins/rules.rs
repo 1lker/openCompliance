@@ -1086,7 +1086,9 @@ impl BackgroundCheckJudgedInputs {
                 || self
                     .max_completed_unclassified_days_late
                     .is_some_and(|days| days > 0)
-                || self.max_pending_days_past_start.is_some_and(|days| days > 0));
+                || self
+                    .max_pending_days_past_start
+                    .is_some_and(|days| days > 0));
         let has_failure = (self.unmatched_joiners > 0
             && max_unmatched.is_some_and(|limit| self.unmatched_joiners <= limit))
             || self.completed_rejected_count > 0
@@ -1673,15 +1675,17 @@ pub fn evaluate_background_check(
         };
 
         let hris_fallback = if matched_rows.is_empty() {
-            sanitized_hris_screening.as_ref().map(|hris| ScreeningRecord {
-                work_email: normalized_lower(person.work_email.as_deref()),
-                candidate_id: person.candidate_id.clone(),
-                person_id: Some(person.id.clone()),
-                record_id: hris.record_id.clone(),
-                status: hris.status,
-                outcome_category: hris.outcome_category.clone(),
-                completed_on: hris.completed_on,
-            })
+            sanitized_hris_screening
+                .as_ref()
+                .map(|hris| ScreeningRecord {
+                    work_email: normalized_lower(person.work_email.as_deref()),
+                    candidate_id: person.candidate_id.clone(),
+                    person_id: Some(person.id.clone()),
+                    record_id: hris.record_id.clone(),
+                    status: hris.status,
+                    outcome_category: hris.outcome_category.clone(),
+                    completed_on: hris.completed_on,
+                })
         } else {
             None
         };
@@ -1712,7 +1716,11 @@ pub fn evaluate_background_check(
                     normalized_lower(only.outcome_category.as_deref()),
                     only.completed_on,
                 );
-                let hris_key = (hris.status, hris.outcome_category.clone(), hris.completed_on);
+                let hris_key = (
+                    hris.status,
+                    hris.outcome_category.clone(),
+                    hris.completed_on,
+                );
                 if import_key != hris_key {
                     let _ = checked_inc(&mut judged.undecided_joiners);
                     summary_undecided_count = summary_undecided_count.saturating_add(1);
@@ -2817,7 +2825,10 @@ pub fn evaluate_training_on_hire(
 
         if has_incomplete {
             let _ = checked_inc(&mut judged.incomplete_count);
-            update_max(&mut judged.max_incomplete_days_since_start, days_since_start);
+            update_max(
+                &mut judged.max_incomplete_days_since_start,
+                days_since_start,
+            );
             let (priority, label, detail) = match due_days {
                 None => {
                     summary_undecided_count = summary_undecided_count.saturating_add(1);
@@ -2944,7 +2955,10 @@ pub fn evaluate_training_on_hire(
                 u32::try_from(completed_on.signed_duration_since(start).num_days()).unwrap_or(0);
             if has_undated {
                 let _ = checked_inc(&mut judged.completed_also_undated_count);
-                update_max(&mut judged.max_completed_also_undated_days_after, days_after);
+                update_max(
+                    &mut judged.max_completed_also_undated_days_after,
+                    days_after,
+                );
             } else {
                 let _ = checked_inc(&mut judged.completed_only_dated_count);
                 update_max(&mut judged.max_completed_only_dated_days_after, days_after);
@@ -3223,8 +3237,7 @@ impl TrainingAnnualJudgedInputs {
             || self.incomplete_or_past_due > 0
             || (self.unmatched_people > 0
                 && max_unmatched.is_some_and(|limit| self.unmatched_people <= limit));
-        let has_undecided =
-            self.undecided_people > 0 || self.conflicts > 0 || also_undated_expired;
+        let has_undecided = self.undecided_people > 0 || self.conflicts > 0 || also_undated_expired;
 
         if exempt_set.is_some() && !unmatched_blocks && has_failure {
             return Some((Outcome::Failed, Vec::new()));

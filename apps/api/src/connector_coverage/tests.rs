@@ -5585,7 +5585,10 @@ async fn people_joins_coverage_tracks_per_rule_decidedness_and_setting_replay() 
     }
     let (status, run_ie) = post(&deployment, "/api/people-joins/runs", &operator, json!({})).await;
     assert_eq!(status, StatusCode::CREATED, "{run_ie}");
-    assert_eq!(run_ie["backgroundCheck"]["outcome"], "insufficient_evidence");
+    assert_eq!(
+        run_ie["backgroundCheck"]["outcome"],
+        "insufficient_evidence"
+    );
     assert_eq!(run_ie["trainingOnHire"]["outcome"], "insufficient_evidence");
     assert_eq!(run_ie["trainingAnnual"]["outcome"], "insufficient_evidence");
 

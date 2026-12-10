@@ -14889,7 +14889,11 @@ async fn people_joins_and_training_snapshots_retention_legal_holds_and_dsr_erasu
         .iter()
         .filter_map(|item| item["recordId"].as_str())
         .collect();
-    assert_eq!(held_ids, BTreeSet::from([scr_rec_id_1.as_str()]), "{preview}");
+    assert_eq!(
+        held_ids,
+        BTreeSet::from([scr_rec_id_1.as_str()]),
+        "{preview}"
+    );
 
     // 5. Retention run tombstones & deletes PR.10 and PR.12 while preserving held PR.11.
     let (st, run_1) = send_json(
@@ -14999,7 +15003,11 @@ async fn people_joins_and_training_snapshots_retention_legal_holds_and_dsr_erasu
     )
     .await;
     assert_eq!(st, StatusCode::CREATED, "{scr_2_resp}");
-    let scr_id_2: i64 = scr_2_resp["import"]["id"].as_str().unwrap().parse().unwrap();
+    let scr_id_2: i64 = scr_2_resp["import"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
 
     let (st, trn_2_resp) = send_json(
         &app,
@@ -15014,7 +15022,11 @@ async fn people_joins_and_training_snapshots_retention_legal_holds_and_dsr_erasu
     )
     .await;
     assert_eq!(st, StatusCode::CREATED, "{trn_2_resp}");
-    let trn_id_2: i64 = trn_2_resp["import"]["id"].as_str().unwrap().parse().unwrap();
+    let trn_id_2: i64 = trn_2_resp["import"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
 
     let snap_due_2: Option<DateTime<Utc>> = sqlx::query_scalar(
         "SELECT retention_due_at FROM training_completion_snapshots
@@ -15114,7 +15126,10 @@ async fn people_joins_and_training_snapshots_retention_legal_holds_and_dsr_erasu
     )
     .await;
     assert_eq!(st, StatusCode::CONFLICT, "{blocked}");
-    assert_eq!(blocked["error"], "retention_legal_basis_required", "{blocked}");
+    assert_eq!(
+        blocked["error"], "retention_legal_basis_required",
+        "{blocked}"
+    );
 
     let (st, snap_released) = send_json(
         &app,
@@ -15197,7 +15212,10 @@ async fn people_joins_and_training_snapshots_retention_legal_holds_and_dsr_erasu
     assert!(after_dsr["latestScreeningImport"].is_null(), "{after_dsr}");
     assert!(after_dsr["latestTrainingImport"].is_null(), "{after_dsr}");
     assert!(
-        after_dsr["apiTrainingSnapshots"].as_array().unwrap().is_empty(),
+        after_dsr["apiTrainingSnapshots"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
         "{after_dsr}"
     );
 }
@@ -15229,7 +15247,11 @@ async fn people_joins_import_pruning_respects_legal_holds_and_latest_id_order() 
             )
             .await;
             assert_eq!(st, StatusCode::CREATED, "{body}");
-            body["import"]["id"].as_str().unwrap().parse::<i64>().unwrap()
+            body["import"]["id"]
+                .as_str()
+                .unwrap()
+                .parse::<i64>()
+                .unwrap()
         }
     };
 
@@ -15250,7 +15272,11 @@ async fn people_joins_import_pruning_respects_legal_holds_and_latest_id_order() 
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(scr_ids, vec![scr_2], "unheld superseded screening import must be pruned");
+    assert_eq!(
+        scr_ids,
+        vec![scr_2],
+        "unheld superseded screening import must be pruned"
+    );
 
     // 2. Placing a record-specific legal hold on scr_2 preserves scr_2 across subsequent uploads.
     let (st, rec_hold) = send_json(
@@ -15430,7 +15456,11 @@ async fn people_joins_import_pruning_respects_legal_holds_and_latest_id_order() 
             )
             .await;
             assert_eq!(st, StatusCode::CREATED, "{body}");
-            body["import"]["id"].as_str().unwrap().parse::<i64>().unwrap()
+            body["import"]["id"]
+                .as_str()
+                .unwrap()
+                .parse::<i64>()
+                .unwrap()
         }
     };
 
@@ -15450,7 +15480,11 @@ async fn people_joins_import_pruning_respects_legal_holds_and_latest_id_order() 
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(trn_ids, vec![trn_2], "unheld superseded training import must be pruned");
+    assert_eq!(
+        trn_ids,
+        vec![trn_2],
+        "unheld superseded training import must be pruned"
+    );
 
     let (st, trn_hold) = send_json(
         &app,

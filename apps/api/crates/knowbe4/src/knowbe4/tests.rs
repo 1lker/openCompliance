@@ -2933,7 +2933,12 @@ async fn training_snapshot_resolves_user_id_first_and_prefers_campaign_lookup_ov
             // Archived known user with no email or aliases.
             user_json(103, None, Some("archived"), &[]),
             // User whose primary email was renamed after earlier enrolments were stamped.
-            user_json(104, Some("Carol.New@Northwind.Example"), Some("active"), &[]),
+            user_json(
+                104,
+                Some("Carol.New@Northwind.Example"),
+                Some("active"),
+                &[]
+            ),
         ]))],
     );
     fake.set(

@@ -2605,19 +2605,11 @@ fn privacy_scrubbing_hris_screening_validation_unknown_status_and_hris_csv_confl
     };
     let scrubbed = RecordedRoster::from(raw_recorded);
     assert_eq!(
-        scrubbed.roster.people[0]
-            .screening
-            .as_ref()
-            .unwrap()
-            .status,
+        scrubbed.roster.people[0].screening.as_ref().unwrap().status,
         INVALID_HRIS_SCREENING_SENTINEL
     );
     assert_eq!(
-        scrubbed.roster.people[1]
-            .screening
-            .as_ref()
-            .unwrap()
-            .status,
+        scrubbed.roster.people[1].screening.as_ref().unwrap().status,
         INVALID_HRIS_SCREENING_SENTINEL
     );
     assert_eq!(
@@ -2825,7 +2817,11 @@ fn replay_rejects_forged_complete_coverage_empty_accepted_and_dated_undated_muta
         Status::Active,
         Some(date(2024, 1, 1)),
     );
-    let r = roster(utc(2026, 3, 29), true, vec![joiner.clone(), tenured.clone()]);
+    let r = roster(
+        utc(2026, 3, 29),
+        true,
+        vec![joiner.clone(), tenured.clone()],
+    );
 
     // 1. Forged CoverageState::Complete with omitted blockingSettings on genuinely blocked
     //    Rule 1, Rule 2, and Rule 3 bundles is rejected by replay_judged!
@@ -3297,10 +3293,7 @@ fn confirmed_failure_with_exempt_set_fails_despite_unrelated_unset_settings() {
         now,
     );
     assert_eq!(res1a.outcome(), Outcome::Failed);
-    assert_eq!(
-        res1a.collection().coverage.state(),
-        CoverageState::Complete
-    );
+    assert_eq!(res1a.collection().coverage.state(), CoverageState::Complete);
     assert!(res1a.blocking_settings().is_empty());
     assert_replays("ws-412-20", &res1a);
 
@@ -3330,10 +3323,7 @@ fn confirmed_failure_with_exempt_set_fails_despite_unrelated_unset_settings() {
         now,
     );
     assert_eq!(res1b.outcome(), Outcome::Failed);
-    assert_eq!(
-        res1b.collection().coverage.state(),
-        CoverageState::Complete
-    );
+    assert_eq!(res1b.collection().coverage.state(), CoverageState::Complete);
     assert_replays("ws-412-20", &res1b);
 
     // Rule 1c: rejected outcome + unmatched joiner with max_unmatched=UNSET -> MUST stay
@@ -3388,10 +3378,7 @@ fn confirmed_failure_with_exempt_set_fails_despite_unrelated_unset_settings() {
         now,
     );
     assert_eq!(res2a.outcome(), Outcome::Failed);
-    assert_eq!(
-        res2a.collection().coverage.state(),
-        CoverageState::Complete
-    );
+    assert_eq!(res2a.collection().coverage.state(), CoverageState::Complete);
     assert!(res2a.blocking_settings().is_empty());
     assert_replays("ws-412-20", &res2a);
 
@@ -3813,7 +3800,9 @@ fn summary_counts_reconcile_to_in_scope_including_pending_and_waiting_joiners() 
         .find(|o| o.key == "summary")
         .unwrap();
     assert!(
-        ann_summary.detail.contains("Checked 1 tenured active person(s)")
+        ann_summary
+            .detail
+            .contains("Checked 1 tenured active person(s)")
             && ann_summary
                 .detail
                 .contains("0 current, 0 failed (0 never enrolled), 1 undecided, 0 exempt"),

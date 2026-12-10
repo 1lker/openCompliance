@@ -786,9 +786,8 @@ impl Configured {
                 ),
                 open_compliance_hr::people_joins::rules::TARGET_NAME.to_owned(),
             );
-            people_joins_scopes.insert(
-                open_compliance_hr::people_joins::rules::TARGET_ID.to_owned(),
-            );
+            people_joins_scopes
+                .insert(open_compliance_hr::people_joins::rules::TARGET_ID.to_owned());
             let background_check = test_settings::resolve(
                 connection,
                 workspace,

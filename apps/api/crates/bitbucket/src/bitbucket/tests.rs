@@ -2083,31 +2083,30 @@ fn pre_pr_single_hr_insufficient_evidence_receipts_replay_cleanly() {
         hr_roster_conflicts: Vec::new(),
         manual_evidence: Vec::new(),
     };
-    let assert_replays_pinned_pre_pr = |inputs: RunInputs,
-                                        settings: &rules::RuleSettings,
-                                        pinned_pre_pr_description: &str| {
-        let evaluated = rules::evaluate_run(TEST_WORKSPACE_ID, inputs, settings, now, now);
-        let mut receipt_json = serde_json::to_value(&evaluated.receipt).unwrap();
-        let outcomes = receipt_json["outcomes"].as_array_mut().unwrap();
-        let accounts_outcome = outcomes
-            .iter_mut()
-            .find(|entry| entry["ruleId"] == ACCOUNTS_LINKED_TO_PEOPLE.id)
-            .unwrap();
-        assert_eq!(accounts_outcome["outcome"], "insufficient_evidence");
-        // Overwrite with the pinned pre-PR `origin/main` description so any single-HR wording
-        // drift fails `receipt.replay()` with `ReplayError::OutcomeMismatch`.
-        accounts_outcome["description"] =
-            serde_json::Value::String(pinned_pre_pr_description.to_owned());
-        let pre_pr_receipt: rules::RunReceipt = serde_json::from_value(receipt_json).unwrap();
-        let verifications = pre_pr_receipt
-            .replay()
-            .expect("pinned pre-PR single-HR InsufficientEvidence receipt must replay cleanly");
-        assert!(
-            verifications
-                .iter()
-                .any(|v| v.outcome == Outcome::InsufficientEvidence)
-        );
-    };
+    let assert_replays_pinned_pre_pr =
+        |inputs: RunInputs, settings: &rules::RuleSettings, pinned_pre_pr_description: &str| {
+            let evaluated = rules::evaluate_run(TEST_WORKSPACE_ID, inputs, settings, now, now);
+            let mut receipt_json = serde_json::to_value(&evaluated.receipt).unwrap();
+            let outcomes = receipt_json["outcomes"].as_array_mut().unwrap();
+            let accounts_outcome = outcomes
+                .iter_mut()
+                .find(|entry| entry["ruleId"] == ACCOUNTS_LINKED_TO_PEOPLE.id)
+                .unwrap();
+            assert_eq!(accounts_outcome["outcome"], "insufficient_evidence");
+            // Overwrite with the pinned pre-PR `origin/main` description so any single-HR wording
+            // drift fails `receipt.replay()` with `ReplayError::OutcomeMismatch`.
+            accounts_outcome["description"] =
+                serde_json::Value::String(pinned_pre_pr_description.to_owned());
+            let pre_pr_receipt: rules::RunReceipt = serde_json::from_value(receipt_json).unwrap();
+            let verifications = pre_pr_receipt
+                .replay()
+                .expect("pinned pre-PR single-HR InsufficientEvidence receipt must replay cleanly");
+            assert!(
+                verifications
+                    .iter()
+                    .any(|v| v.outcome == Outcome::InsufficientEvidence)
+            );
+        };
 
     // 1. Pre-PR single-HR incomplete roster receipt.
     assert_replays_pinned_pre_pr(

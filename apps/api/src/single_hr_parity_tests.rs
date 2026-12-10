@@ -48,15 +48,16 @@ use tower::ServiceExt;
 use crate::{
     access::{self, Role},
     azure_devops::{
-        self, Config as AdoConfig, Trigger as AdoTrigger, auth::AuthKind as AdoAuthKind,
+        self, Config as AdoConfig, Trigger as AdoTrigger,
+        auth::AuthKind as AdoAuthKind,
         rules as ado_rules, store as ado_store,
         test_support::{FakeAdo, ScriptedResponse},
     },
     bitbucket::{
         Config as BitbucketConfig, rules as bb_rules,
         test_support::{
-            FakeBitbucket, TEST_ACCOUNT_EMAIL as BB_BOT_EMAIL,
-            TEST_BB_WORKSPACE as BB_WORKSPACE, TEST_TOKEN as BB_TOKEN, USER_BEN_UUID as BB_BEN_UUID,
+            FakeBitbucket, TEST_ACCOUNT_EMAIL as BB_BOT_EMAIL, TEST_BB_WORKSPACE as BB_WORKSPACE,
+            TEST_TOKEN as BB_TOKEN, USER_BEN_UUID as BB_BEN_UUID,
         },
     },
     cloudflare::rules as cf_rules,
@@ -291,11 +292,7 @@ async fn post_empty(app: &Router, path: &str, cookie: &str) -> (StatusCode, Valu
     (status, value)
 }
 
-async fn fetch_single_record(
-    pool: &PgPool,
-    workspace: &str,
-    rule_id: &str,
-) -> (String, Value) {
+async fn fetch_single_record(pool: &PgPool, workspace: &str, rule_id: &str) -> (String, Value) {
     sqlx::query_as(
         "SELECT check_id, record
          FROM connector_check_records
@@ -643,7 +640,10 @@ fn onepassword_single_hr_complete_and_incomplete_origin_main_parity() {
             ),
         }),
         hr_roster_conflicts: Vec::new(),
-        token_scopes: Some(vec!["users.view".to_owned(), "audit-events.view".to_owned()]),
+        token_scopes: Some(vec![
+            "users.view".to_owned(),
+            "audit-events.view".to_owned(),
+        ]),
         users,
         users_error: None,
         audit_events: op_rules::AuditEventsSummary::default(),
@@ -1597,7 +1597,10 @@ fn cloudflare_single_hr_complete_and_incomplete_origin_main_parity() {
             name: "Cloudflare Northwind".to_owned(),
         },
         run: CollectionRun {
-            requested_scope: vec!["account:cf-acct-1:members".to_owned(), "hr_roster".to_owned()],
+            requested_scope: vec![
+                "account:cf-acct-1:members".to_owned(),
+                "hr_roster".to_owned(),
+            ],
             window_from: None,
             as_of: finished_at,
             collector_version: cf_rules::COLLECTOR_VERSION,
@@ -3042,8 +3045,13 @@ async fn mongodb_atlas_single_hr_complete_and_incomplete_origin_main_parity() {
             .await;
             assert_eq!(connect_status, StatusCode::OK, "{connect_body}");
 
-            let (run_status, run_body) =
-                post_json(&router, "/api/connectors/mongodb-atlas/runs", &op, json!({})).await;
+            let (run_status, run_body) = post_json(
+                &router,
+                "/api/connectors/mongodb-atlas/runs",
+                &op,
+                json!({}),
+            )
+            .await;
             assert!(run_status.is_success(), "{run_status}: {run_body}");
 
             // Confirm offline Receipt::replay() reproduces the exact leaver assessment too.

@@ -2130,9 +2130,15 @@ async fn disconnect_fences_training_snapshot_across_reconnect_and_blocks_in_flig
     {
         let collected = observe(&config, None, &unset_settings(), deadline()).await;
         let mut tx = pool.begin().await.unwrap();
-        let err = store_run(&mut tx, &config, RunTrigger::Manual, Some("priya"), collected)
-            .await
-            .unwrap_err();
+        let err = store_run(
+            &mut tx,
+            &config,
+            RunTrigger::Manual,
+            Some("priya"),
+            collected,
+        )
+        .await
+        .unwrap_err();
         assert!(matches!(err, RunError::Disconnected), "{err:?}");
     }
 
@@ -2234,9 +2240,15 @@ async fn disconnect_fences_training_snapshot_across_reconnect_and_blocks_in_flig
     .await;
     assert_eq!(status, StatusCode::OK, "{disconnected_again}");
 
-    let err = run_now(&pool, &config, &claim_before_second_disconnect, deadline(), "priya")
-        .await
-        .unwrap_err();
+    let err = run_now(
+        &pool,
+        &config,
+        &claim_before_second_disconnect,
+        deadline(),
+        "priya",
+    )
+    .await
+    .unwrap_err();
     assert!(matches!(err, RunError::Disconnected), "{err:?}");
     assert_eq!(
         count(
