@@ -1152,10 +1152,9 @@ async fn every_export_route_sets_attachment_nosniff_and_sandbox_csp() {
         None,
     );
     let mut tx = pool.begin().await.unwrap();
-    let connector_check_id =
-        crate::connector_contract::store::record(&mut tx, &workspace, &result)
-            .await
-            .unwrap();
+    let connector_check_id = crate::connector_contract::store::record(&mut tx, &workspace, &result)
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
 
     let resp = send(
