@@ -26297,7 +26297,7 @@
             }
           },
           "400": {
-            "description": "Invalid request fields",
+            "description": "Invalid request fields, or ownerMemberId is not admitted to own remediation tasks when adding affected systems to an accepted request (invalid_remediation_owner)",
             "content": {
               "application/json": {
                 "schema": {
@@ -26337,7 +26337,7 @@
             }
           },
           "409": {
-            "description": "Closed data subject requests cannot be edited",
+            "description": "Request already closed, or accepted request drops all erasure/rectification/restriction right types (dsr_not_actionable) or removes an affected system with a linked remediation task (dsr_system_has_task)",
             "content": {
               "application/json": {
                 "schema": {
@@ -27815,7 +27815,7 @@
             }
           },
           "409": {
-            "description": "Request already closed",
+            "description": "Request already closed, or executionStatus cannot be changed manually for an affected system controlled by a linked remediation task (dsr_task_controls_system_status)",
             "content": {
               "application/json": {
                 "schema": {

@@ -51103,7 +51103,7 @@ export interface operations {
                     "application/json": components["schemas"]["DataSubjectRequestDetailResponse"];
                 };
             };
-            /** @description Invalid request fields */
+            /** @description Invalid request fields, or ownerMemberId is not admitted to own remediation tasks when adding affected systems to an accepted request (invalid_remediation_owner) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -51139,7 +51139,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Closed data subject requests cannot be edited */
+            /** @description Request already closed, or accepted request drops all erasure/rectification/restriction right types (dsr_not_actionable) or removes an affected system with a linked remediation task (dsr_system_has_task) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -52304,7 +52304,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Request already closed */
+            /** @description Request already closed, or executionStatus cannot be changed manually for an affected system controlled by a linked remediation task (dsr_task_controls_system_status) */
             409: {
                 headers: {
                     [name: string]: unknown;
