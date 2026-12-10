@@ -569,6 +569,58 @@ test(
   },
 );
 
+test("SplitView keeps restoring a pane's scroll position for as long as page restoration would while the pane is still loading", async ({ page }) => {
+  await mockEvidenceWorkspace(page);
+  await page.goto(`/evidence?check=${failedCheck.id}`);
+  await expect(page.getByRole("heading", { level: 2, name: failedCheck.title, exact: true })).toBeVisible();
+  await setViewportAndWait(page, { width: 1440, height: 1000 });
+
+  const initial = await readEvidenceScroll(page);
+  expect(initial.listMax).toBeGreaterThan(200);
+  const saved = await setEvidenceScroll(page, { list: Math.min(400, initial.listMax) });
+  expect(saved.listTop).toBeGreaterThan(100);
+
+  await setViewportAndWait(page, { width: 768, height: 1024 });
+
+  // Stand in for a slow device or a long list: when the split returns, the list pane holds only a
+  // sliver of its rows and keeps reflowing in steps shorter than the settle time, so the saved
+  // position cannot be reached until its rows are back, well over a second later.
+  await page.evaluate(() => {
+    const list = document.querySelector<HTMLElement>(
+      '.astryx-layout-content[role="main"] .oc-split-list-pane .astryx-layout-content',
+    );
+    if (!list) throw new Error("SplitView list pane not found");
+    const rows = Array.from(list.children).filter((child): child is HTMLElement => child instanceof HTMLElement);
+    let height = 40;
+    const constrain = () => {
+      for (const row of rows) {
+        row.style.maxHeight = `${height}px`;
+        row.style.overflow = "hidden";
+      }
+    };
+    constrain();
+    let steps = 0;
+    const timer = window.setInterval(() => {
+      steps += 1;
+      height += 2;
+      if (steps < 18) {
+        constrain();
+        return;
+      }
+      window.clearInterval(timer);
+      for (const row of rows) {
+        row.style.removeProperty("max-height");
+        row.style.removeProperty("overflow");
+      }
+    }, 100);
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  await expect
+    .poll(async () => Math.abs((await readEvidenceScroll(page)).listTop - saved.listTop), { timeout: 5000 })
+    .toBeLessThanOrEqual(4);
+});
+
 test(
   "Frameworks Map control drawer keeps typed input, discard confirmation, list state, focus, and ResizeHandle state across the 1024 px split breakpoint",
   { tag: "@narrow" },

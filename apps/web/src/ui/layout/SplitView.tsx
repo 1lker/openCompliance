@@ -4,24 +4,18 @@ import { ResizeHandle, useResizable } from "@astryxdesign/core/Resizable";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { COMPACT_MEDIA_QUERY, NARROW_MEDIA_QUERY, useIsCompact, useIsNarrow } from "../breakpoints";
+import {
+  SCROLL_EPSILON_PX,
+  SCROLL_RESTORE_SETTLE_MS,
+  SCROLL_RESTORE_TIMEOUT_MS,
+  USER_SCROLL_KEYS,
+} from "../scrollRestore";
 import "../ui.css";
 import { useShellPageContext } from "./PageContext";
 
 const PANE_DEFAULT_SHARE = 0.58;
 const PANE_MIN_WIDTH = 320;
 const LIST_MIN_WIDTH = 320;
-const SCROLL_EPSILON_PX = 1;
-const RESTORE_SETTLE_MS = 250;
-const RESTORE_TIMEOUT_MS = 1000;
-const USER_SCROLL_KEYS = new Set([
-  "ArrowUp",
-  "ArrowDown",
-  "PageUp",
-  "PageDown",
-  "Home",
-  "End",
-  " ",
-]);
 
 type SplitScrollMode = "desktop" | "compact" | "narrow";
 
@@ -298,7 +292,7 @@ export function SplitView({
         if (cancelled) return;
         applyAll();
         cancel();
-      }, RESTORE_SETTLE_MS);
+      }, SCROLL_RESTORE_SETTLE_MS);
     }
 
     window.addEventListener("wheel", onUserScrollIntent, { capture: true, passive: true });
@@ -329,7 +323,7 @@ export function SplitView({
       if (cancelled) return;
       applyAll();
       cancel();
-    }, RESTORE_TIMEOUT_MS);
+    }, SCROLL_RESTORE_TIMEOUT_MS);
 
     scheduleReapply();
 
