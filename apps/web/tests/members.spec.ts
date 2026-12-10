@@ -356,6 +356,7 @@ test("a member list that cannot be found keeps the Members view unavailable", as
   await page.route(membersPath, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.goto("/?view=members");
   await expect(page.getByRole("heading", { name: "Members unavailable" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add member", exact: true })).toHaveCount(0);
   await expect(page.getByRole("table", { name: "Workspace members" })).toHaveCount(0);
 });
 
@@ -603,6 +604,7 @@ for (const { kind, reply } of outOfScopeMemberReplies) {
     const recheck = page.getByRole("button", { name: "Recheck access", exact: true });
     await expect(unavailable).toBeVisible();
     await expect(recheck).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add member", exact: true })).toHaveCount(0);
     await expect(page.getByRole("table", { name: "Workspace members" })).toHaveCount(0);
 
     await page.clock.fastForward(300);

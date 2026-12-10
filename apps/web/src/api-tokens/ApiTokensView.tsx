@@ -1,7 +1,5 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -11,7 +9,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, InlineFacts, ItemLines, MachineText, Page, RegisterTable } from "../ui/layout";
+import { ContentStack, InlineFacts, ItemLines, MachineText, Page, PageFailure, RegisterTable } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { Person, personName } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -285,13 +283,13 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
 
   if (vm.status === "unavailable") {
     return (
-      <Page type="register">
-        <Banner
-          status="warning"
-          role="alert"
-          title={<Heading level={2}>API tokens unavailable</Heading>}
+      <Page type="register" actions={null}>
+        <PageFailure
+          kind="denied"
+          headingLevel={2}
+          title="API tokens unavailable"
           description="Could not confirm that you have workspace administration here. An administrator of this workspace can grant it."
-          endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       </Page>
     );
@@ -300,11 +298,12 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
   if (!vm.register) {
     return (
       <Page type="register">
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load API tokens</Heading>}
-          endContent={<Button label="Retry" variant="secondary" isLoading={vm.isFetching} onClick={vm.retry} />}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load API tokens"
+          isRetrying={vm.isFetching}
+          onRetry={vm.retry}
         />
       </Page>
     );
@@ -312,14 +311,15 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
   const { register } = vm;
   const count = register.tokens.length;
   const notice = vm.status === "error" ? (
-    <Banner
-      status="error"
-      role="alert"
-      title={<Heading level={2}>{vm.current ? "Could not refresh API tokens" : "Could not load that page of API tokens"}</Heading>}
-      description={vm.loadedAt
-        ? <>Showing the last loaded list from <DateText value={new Date(vm.loadedAt).toISOString()} withTime />.</>
-        : "Showing the last loaded list."}
-      endContent={<Button label="Retry" variant="secondary" isLoading={vm.isFetching} onClick={vm.retry} />}
+    <PageFailure
+      kind="refresh"
+      headingLevel={2}
+      announcement="alert"
+      title={vm.current ? "Could not refresh API tokens" : "Could not load that page of API tokens"}
+      description={vm.loadedAt ? undefined : "Showing the last loaded list."}
+      loadedAt={vm.loadedAt || undefined}
+      isRetrying={vm.isFetching}
+      onRetry={vm.retry}
     />
   ) : undefined;
   const pagination = (vm.page > 1 || vm.hasMore) ? (

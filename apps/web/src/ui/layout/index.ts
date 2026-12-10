@@ -39,6 +39,7 @@ export {
 } from "./TextHelpers";
 export { Region } from "../Region";
 export { RowWithAction } from "../RowWithAction";
+export { PageFailure, type PageFailureKind, type PageFailureProps } from "../states/PageFailure";
 export {
   PageHeader,
   PageHeaderActions,

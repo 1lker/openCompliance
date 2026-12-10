@@ -278,6 +278,7 @@ test("shows the unconfigured state with scopes from the API and no credential in
   for (const scope of ["employee", "offline_access", "training", "onboarding", "user"]) {
     await expect(accessRegion).toContainText(scope);
   }
+  expect(await accessRegion.innerText()).not.toMatch(/OPEN_COMPLIANCE_/);
   await expect(page.getByRole("textbox")).toHaveCount(0);
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Run|Enable schedule/i })).toHaveCount(0);

@@ -13,7 +13,8 @@ import "./ui.css";
  * A headed region of a page (LAYOUT-SPEC §1 and §3, DESIGN 4.1 and 4.2):
  * - Heading row → content: `gap={4}` ([T:work-item-detail:485], [T:settings:130, 151], [T:detail-page:327])
  * - Title → description: `gap={1}` ([T:settings:143], [spacing] Rhythm)
- * - Heading row: `HStack gap={2} justify="between" wrap="wrap"` ([T:work-item-detail:349])
+ * - Heading row: `HStack gap={2} justify="between" wrap="wrap"` ([T:work-item-detail:349]) with supporting
+ *   `meta` beside the title in `.oc-region-title-group` and trailing `actions`/`menu` in `.oc-region-tools`
  * - Description: `<Text color="secondary">` at body size (LAYOUT-SPEC §4)
  * - Absorbs `ActionRegion`: below 640 px (`useIsNarrow`), `actions` stack under the heading at full width
  *   while `menu` stays at the end of the heading row.
@@ -69,9 +70,17 @@ export function Region({
       </Actions>
     ) : undefined
   );
-  const tools = (meta || inlineActions) ? (
+  const metaNode = meta ? (
+    <Text type="supporting" color="secondary" hasTabularNumbers>{meta}</Text>
+  ) : null;
+  const titleGroup = metaNode ? (
+    <HStack gap={2} vAlign="center" wrap="wrap" className="oc-region-title-group">
+      {markedHeading}
+      {metaNode}
+    </HStack>
+  ) : markedHeading;
+  const tools = inlineActions ? (
     <HStack gap={2} vAlign="center" wrap="wrap" className="oc-region-tools">
-      {meta && <Text type="supporting" color="secondary" hasTabularNumbers>{meta}</Text>}
       {inlineActions}
     </HStack>
   ) : null;
@@ -88,7 +97,7 @@ export function Region({
             className={menuOnly ? "oc-region-title-row oc-region-menu-only" : "oc-region-title-row"}
           >
             <VStack gap={1} className="oc-region-heading">
-              {markedHeading}
+              {titleGroup}
               {descriptionNode}
             </VStack>
             {tools}
@@ -102,7 +111,7 @@ export function Region({
               wrap="wrap"
               className={menuOnly ? "oc-region-title-row oc-region-menu-only" : "oc-region-title-row"}
             >
-              {markedHeading}
+              {titleGroup}
               {tools}
               {narrow && actions && !descriptionNode && (
                 <div className="oc-region-narrow-actions">
