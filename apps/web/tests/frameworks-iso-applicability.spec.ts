@@ -130,9 +130,9 @@ async function mockIsoReadiness(page: Page, active: () => boolean) {
             asOf: "2026-12-03T09:00:00Z",
             judgedOn: "2026-12-03",
             figure: { met: 0, applicable: 100, percent: 0, dueSoon: 0, notMet: 100, notApplicable: 0 },
-            clauses4To10: { met: 0, applicable: 7 },
-            annexA: { met: 0, applicable: 93 },
-            evidenceNotDefined: 0,
+            evidenceNotDefinedCount: 0,
+            clausesSummary: { total: 7, met: 0, dueSoon: 0, notMet: 7, notApplicable: 0 },
+            annexASummary: { total: 93, met: 0, dueSoon: 0, notMet: 93, notApplicable: 0 },
           }
           : null,
         soaSummary: {

@@ -280,70 +280,90 @@ function WorkspaceApp({
   );
 
   return (
-    <NavigationRoot onClick={navigate}>
-      <WorkspaceShell
-        view={notFound ? undefined : shellView}
-        access={access}
-        onSignOut={() => void signOutState.signOut()}
-        signOutBusy={signOutState.busy}
-        onNavigate={navigate}
-        description={notFound || roleRestricted ? undefined : headerDescription(view, search)}
-        arrivalBack={notFound || roleRestricted ? undefined : arrivalBack}
-        hasOwnHeader={screenHeader}
-        banners={shellBanners}
-        actions={notFound ? undefined : access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
-          googleHeaderAction
-        ) : access?.role === "operator" && view === "google-cloud" && !roleRestricted && !verifyingNavigation ? (
-          googleCloudHeaderAction
-        ) : access?.role === "operator" && view === "slack" && !roleRestricted && !verifyingNavigation ? (
-          slackHeaderAction
-        ) : access?.role === "operator" && view === "email-domains" && !roleRestricted && !verifyingNavigation ? (
-          emailDomainsHeaderAction
-        ) : access?.role === "operator" && view === "aws" && !roleRestricted && !verifyingNavigation ? (
-          awsHeaderAction
-        ) : access?.role === "operator" && view === "okta" && !roleRestricted && !verifyingNavigation ? (
-          oktaHeaderAction
-        ) : access?.role === "operator" && view === "rippling" && !roleRestricted && !verifyingNavigation ? (
-          ripplingHeaderAction
-        ) : view === "my-work" && access?.role === "operator" && !roleRestricted
-          && !lacksViewCapability(access, "overview") ? (
-          <Link href={views.overview.href} hasUnderline>Program overview</Link>
-        ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"
-          && meets(access, CREATE_CONTROL_REQUIRES) && !roleRestricted && !verifyingNavigation ? (
-          <Button id={NEW_CONTROL_BUTTON_ID} label="New control" variant="primary"
-            onClick={() => setControlCreateRequested(true)} />
-        ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
-          <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
-        ) : access?.role === "operator" && view === "api-tokens" && !roleRestricted && !verifyingNavigation ? (
-          <Button id={CREATE_API_TOKEN_BUTTON_ID} label="Create API token" variant="primary" isDisabled={!apiTokenCreateReady}
-            onClick={() => setApiTokenCreateRequest((count) => count + 1)} />
-        ) : access?.role === "operator" && view === "engagements" && !roleRestricted && !verifyingNavigation ? (
-          <Button id={CREATE_ENGAGEMENT_BUTTON_ID} label="New engagement" variant="primary"
-            onClick={() => setEngagementCreateRequested(true)} />
-        ) : access?.role === "operator" && view === "notifications" && !verifyingNavigation && !roleRestricted ? (
-          <NotificationsAction controller={notifications} />
-        ) : access?.role === "operator" && view === "setup-check" && !verifyingNavigation && !roleRestricted ? (
-          <SetupCheckAction state={setupCheck.state} onRerun={setupCheck.rerun} />
-        ) : evidenceDocuments && access?.role === "operator" && reachesSection(access, "evidenceDocuments") && !roleRestricted && !hideProtectedContent ? (
-          <UploadDocumentAction />
-        ) : access && view === "evidence" && !focusedException && !evidenceDocuments && !isEvidenceRequestsRoute(search) && selected && !hideProtectedContent && access.role !== "tester"
-          && (access.role !== "operator" || reachesSection(access, "exportCheck")) ? (
-          <EvidenceExportAction
-            key={`${sessionKey}:${selected.id}`}
-            access={access}
-            checkId={selected.id}
-            bundleAvailable={selected.bundleAvailable === true}
-            onEnd={endSession}
-          />
-        ) : access?.role === "operator" && view === "frameworks" && !roleRestricted && !verifyingNavigation && !hideProtectedContent
-          ? frameworkHeaderAction(search, {
-            onImportPack: () => setPackImportRequested(true),
-            onAddStarter: () => setStarterRequested(true),
-          })
-          : undefined}
-      >
-        <ShellActionsContext.Provider value={shellActions}>{content}</ShellActionsContext.Provider>
-      </WorkspaceShell>
+    <WorkspaceShell
+      view={notFound ? undefined : shellView}
+      access={access}
+      onSignOut={() => void signOutState.signOut()}
+      signOutBusy={signOutState.busy}
+      onNavigate={navigate}
+      description={notFound || roleRestricted ? undefined : headerDescription(view, search)}
+      arrivalBack={notFound || roleRestricted ? undefined : arrivalBack}
+      hasOwnHeader={screenHeader}
+      banners={shellBanners}
+      actions={notFound ? undefined : access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
+        googleHeaderAction
+      ) : access?.role === "operator" && view === "google-cloud" && !roleRestricted && !verifyingNavigation ? (
+        googleCloudHeaderAction
+      ) : access?.role === "operator" && view === "slack" && !roleRestricted && !verifyingNavigation ? (
+        slackHeaderAction
+      ) : access?.role === "operator" && view === "email-domains" && !roleRestricted && !verifyingNavigation ? (
+        emailDomainsHeaderAction
+      ) : access?.role === "operator" && view === "aws" && !roleRestricted && !verifyingNavigation ? (
+        awsHeaderAction
+      ) : access?.role === "operator" && view === "okta" && !roleRestricted && !verifyingNavigation ? (
+        oktaHeaderAction
+      ) : access?.role === "operator" && view === "rippling" && !roleRestricted && !verifyingNavigation ? (
+        ripplingHeaderAction
+      ) : view === "my-work" && access?.role === "operator" && !roleRestricted
+        && !lacksViewCapability(access, "overview") ? (
+        <Link href={views.overview.href} hasUnderline>Program overview</Link>
+      ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"
+        && meets(access, CREATE_CONTROL_REQUIRES) && !roleRestricted && !verifyingNavigation ? (
+        <Button id={NEW_CONTROL_BUTTON_ID} label="New control" variant="primary"
+          onClick={() => setControlCreateRequested(true)} />
+      ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
+        <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
+      ) : access?.role === "operator" && view === "api-tokens" && !roleRestricted && !verifyingNavigation ? (
+        <Button id={CREATE_API_TOKEN_BUTTON_ID} label="Create API token" variant="primary" isDisabled={!apiTokenCreateReady}
+          onClick={() => setApiTokenCreateRequest((count) => count + 1)} />
+      ) : access?.role === "operator" && view === "engagements" && !roleRestricted && !verifyingNavigation ? (
+        <Button id={CREATE_ENGAGEMENT_BUTTON_ID} label="New engagement" variant="primary"
+          onClick={() => setEngagementCreateRequested(true)} />
+      ) : access?.role === "operator" && view === "notifications" && !verifyingNavigation && !roleRestricted ? (
+        <NotificationsAction controller={notifications} />
+      ) : access?.role === "operator" && view === "setup-check" && !verifyingNavigation && !roleRestricted ? (
+        <SetupCheckAction state={setupCheck.state} onRerun={setupCheck.rerun} />
+      ) : evidenceDocuments && access?.role === "operator" && reachesSection(access, "evidenceDocuments") && !roleRestricted && !hideProtectedContent ? (
+        <UploadDocumentAction />
+      ) : access && view === "evidence" && !focusedException && !evidenceDocuments && !isEvidenceRequestsRoute(search) && selected && !hideProtectedContent && access.role !== "tester"
+        && (access.role !== "operator" || reachesSection(access, "exportCheck")) ? (
+        <EvidenceExportAction
+          key={`${sessionKey}:${selected.id}`}
+          access={access}
+          checkId={selected.id}
+          bundleAvailable={selected.bundleAvailable === true}
+          onEnd={endSession}
+        />
+      ) : access?.role === "operator" && view === "frameworks" && !roleRestricted && !verifyingNavigation && !hideProtectedContent
+        ? frameworkHeaderAction(search, {
+          onImportPack: () => setPackImportRequested(true),
+          onAddStarter: () => setStarterRequested(true),
+        })
+        : undefined}
+    >
+      <ShellActionsContext.Provider value={shellActions}>{content}</ShellActionsContext.Provider>
+    </WorkspaceShell>
+  );
+}
+
+/**
+ * Mounts one stable `<LayerProvider>` inside `<NavigationRoot>` so internal links inside portaled
+ * Astryx drawers, dialogs, peeks, and toasts bubble through the workspace SPA navigation handler
+ * (preserving cross-area arrival back links instead of triggering a full page reload).
+ */
+function WorkspaceNavigationLayer({
+  appearanceMenu,
+}: {
+  appearanceMenu: ReactNode;
+}) {
+  const { access, protectedView, sessionResolved, state, navigate } = useWorkspaceRoute();
+  const isEntryPending = (!sessionResolved || (protectedView && state.kind === "loading")) && !access;
+  const isSignIn = !isEntryPending && protectedView && state.kind === "sign_in";
+  return (
+    <NavigationRoot onClick={isEntryPending || isSignIn ? undefined : navigate}>
+      <LayerProvider>
+        <WorkspaceApp appearanceMenu={appearanceMenu} />
+      </LayerProvider>
     </NavigationRoot>
   );
 }
@@ -367,11 +387,9 @@ function WorkspaceRoot() {
   }
   return (
     <Theme theme={theme} mode={appearance.mode}>
-      <LayerProvider>
-        <WorkspaceSessionProvider>
-          <WorkspaceApp appearanceMenu={appearanceMenu} />
-        </WorkspaceSessionProvider>
-      </LayerProvider>
+      <WorkspaceSessionProvider>
+        <WorkspaceNavigationLayer appearanceMenu={appearanceMenu} />
+      </WorkspaceSessionProvider>
     </Theme>
   );
 }
