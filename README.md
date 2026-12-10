@@ -4,19 +4,21 @@ A self-hosted workspace for running compliance checks and reviewing their eviden
 
 ## Run locally
 
-Install Docker Engine 28 or newer with Compose, then run:
+Install Docker Engine 28 or newer with Compose, set a unique password for the bundled PostgreSQL service (`compose.yaml` ships no default password), and run:
 
 ```sh
+export OPEN_COMPLIANCE_POSTGRES_PASSWORD=$(openssl rand -hex 24)
 docker compose up --build -d
 curl --fail --retry 15 --retry-all-errors --retry-delay 1 http://127.0.0.1:3000/api/health
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The app and API share one port. Compose publishes it on loopback and keeps PostgreSQL on the internal network. Set `OPEN_COMPLIANCE_PORT` to use a different host port.
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The app and API share one port. Compose publishes it on loopback and keeps PostgreSQL on the internal `backend` network. Set `OPEN_COMPLIANCE_PORT` to use a different host port, and keep `OPEN_COMPLIANCE_POSTGRES_PASSWORD` in your environment or `.env` (using URL-safe characters such as `openssl rand -hex 24`) across restarts.
 
 The initial workspace is empty. For a demo with fictional records and a dedicated database volume, run:
 
 ```sh
-OPEN_COMPLIANCE_PORT=3001 docker compose -f compose.yaml -f compose.demo.yaml up --build -d
+OPEN_COMPLIANCE_POSTGRES_PASSWORD=$(openssl rand -hex 24) \
+  OPEN_COMPLIANCE_PORT=3001 docker compose -f compose.yaml -f compose.demo.yaml up --build -d
 ```
 
 Open [http://127.0.0.1:3001](http://127.0.0.1:3001).
@@ -78,13 +80,14 @@ The overlay mounts the URL as a read-only Compose secret and leaves the bundled 
 
 ### Run shared deployments over HTTPS
 
-Use the HTTPS Compose reference to publish a TLS proxy and keep the app on the Docker network. Supply the certificate chain and its matching unencrypted private key as PEM files. Keep the key outside the checkout, restrict host access to it, and give the proxy permission to read it. Compose mounts both files read-only.
+Use the HTTPS Compose reference to publish a non-root TLS proxy (UID/GID `101`, `nginx`) on the `frontend` network while keeping the app off host ports and PostgreSQL isolated on the internal `backend` network. Supply the certificate chain and its matching unencrypted private key as PEM files. Keep the key outside the checkout, restrict host access to it, and give UID/GID `101` read access. Compose mounts both files read-only.
 
-Use a dedicated HTTPS hostname. The proxy sends a one-year HSTS policy for that hostname, disables framing, and suppresses referrers.
+Use a dedicated HTTPS hostname. The proxy sends a one-year HSTS policy for that hostname; the app sends `Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and `Permissions-Policy`.
 
 Configure [shared sign-in](#shared-sign-in-with-oidc) and register the exact callback for the public origin. For the settings below, that callback is `https://compliance.example.com/api/oidc/callback`.
 
 ```sh
+export OPEN_COMPLIANCE_POSTGRES_PASSWORD=$(openssl rand -hex 24)
 export OPEN_COMPLIANCE_AUTH_MODE=oidc
 export OPEN_COMPLIANCE_HTTPS_AUTHORITY=compliance.example.com
 export OPEN_COMPLIANCE_HTTPS_BIND=0.0.0.0
@@ -195,7 +198,7 @@ Set `OPEN_COMPLIANCE_AUDIT_ACCESS_MAX_DAYS` to the longest access window the ser
 
 Reissuing a code replaces unused codes for that membership. Revocation removes its sessions, codes, reviewer grants, active finding assignments, and engagement access. Dated reports and their recorded authors remain in history.
 
-Compose defaults to an HTTP loopback origin. Set `OPEN_COMPLIANCE_ORIGIN` to the exact browser-facing origin when using a different local hostname, the Vite dev server, or an HTTPS reverse proxy. Operator-issued codes are available in preview mode. An unset authentication mode selects preview only for an HTTP loopback origin and a database that has never used OIDC. Set `OPEN_COMPLIANCE_AUTH_MODE=preview` to opt in to codes on an HTTPS private preview. HTTPS origins use a Secure session cookie. Keep the local default database connection credentials confined to the isolated Compose preview network.
+Compose defaults to an HTTP loopback origin. Set `OPEN_COMPLIANCE_ORIGIN` to the exact browser-facing origin when using a different local hostname, the Vite dev server, or an HTTPS reverse proxy. Operator-issued codes are available in preview mode. An unset authentication mode selects preview only for an HTTP loopback origin and a database that has never used OIDC. Set `OPEN_COMPLIANCE_AUTH_MODE=preview` to opt in to codes on an HTTPS private preview. HTTPS origins use a Secure session cookie. Keep bundled PostgreSQL credentials confined to the internal Compose `backend` network and supply a unique `OPEN_COMPLIANCE_POSTGRES_PASSWORD` (or use `compose.external-postgres.yaml`). Only `compose.approval-example.yaml` embeds a local synthetic password.
 
 Run `scripts/test-evidence-access.sh` to verify both roles in Chromium and WebKit against a fresh, isolated Docker database with synthetic records.
 
