@@ -527,7 +527,7 @@ mod tests {
     #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn selected_repositories_reconciles_all_four_scms_and_excludes_disconnected() {
         let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-        let pool = sqlx::PgPool::connect(&url).await.unwrap();
+        let pool = open_compliance_core::test_support::connect_test_pool(&url).await;
         open_compliance_core::test_support::migrate_once(
             &url,
             &pool,
