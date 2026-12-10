@@ -56,6 +56,12 @@ const TOKEN_LABELS: Record<string, string> = {
   tlpt_advanced: "TLPT advanced",
   tlpt_subject_entity: "TLPT subject entity",
   ctpp_oversight: "CTPP oversight",
+  cdn_providers: "CDN providers",
+  dns_service_providers: "DNS service providers",
+  msp_mssp: "MSP and MSSP",
+  relevant_digital_entities_non_eu: "Relevant digital entities (non-EU)",
+  tld_and_domain_registration: "TLD and domain registration",
+  tld_name_registries: "TLD name registries",
 };
 
 function detailsRecord(requirement: Pick<Requirement, "details">): Record<string, unknown> {
@@ -163,9 +169,56 @@ export function requirementRoleTokens(requirement: Pick<Requirement, "details">)
   return facetTokens(requirementRole(requirement));
 }
 
+function cleanControlDate(value: unknown): string | null {
+  return isControlDate(value) ? value : null;
+}
+
+export function requirementEntityScope(requirement: Pick<Requirement, "details">): string | null {
+  return cleanString(detailsRecord(requirement).entityScope);
+}
+
 export function requirementAppliesFrom(requirement: Pick<Requirement, "details">): string | null {
-  const raw = detailsRecord(requirement).appliesFrom;
-  return isControlDate(raw) ? raw : null;
+  return cleanControlDate(detailsRecord(requirement).appliesFrom);
+}
+
+export function requirementAppliesFromAnnexI(requirement: Pick<Requirement, "details">): string | null {
+  return cleanControlDate(detailsRecord(requirement).appliesFromAnnexI);
+}
+
+export function requirementEffectiveMandatoryFrom(requirement: Pick<Requirement, "details">): string | null {
+  return cleanControlDate(detailsRecord(requirement).effectiveMandatoryFrom);
+}
+
+const EUR_LEX_ACT_TYPES: Record<string, string> = {
+  R: "Regulation",
+  L: "Directive",
+  D: "Decision",
+};
+
+/**
+ * Formats a Sector-3 EUR-Lex CELEX act code from 2015 onward (such as `32026R1744` or `32025R0327`)
+ * into the plain citation used in pack attributions (`Regulation (EU) 2026/1744`). Non-CELEX values
+ * from custom packs are returned verbatim.
+ */
+export function formatAmendedBy(raw: string): string {
+  const trimmed = raw.trim();
+  const match = /^3(\d{4})([RLD])(\d{4})$/.exec(trimmed);
+  if (!match) return trimmed;
+  const [, yearText, actCode, actNumberText] = match;
+  if (!yearText || !actCode || !actNumberText) return trimmed;
+  const year = Number(yearText);
+  const actType = EUR_LEX_ACT_TYPES[actCode];
+  const actNumber = Number(actNumberText);
+  if (year < 2015 || !actType || actNumber <= 0) return trimmed;
+  return `${actType} (EU) ${year}/${actNumber}`;
+}
+
+export function requirementAmendedBy(requirement: Pick<Requirement, "details">): string | null {
+  return cleanString(detailsRecord(requirement).amendedBy);
+}
+
+export function requirementAmendedFrom(requirement: Pick<Requirement, "details">): string | null {
+  return cleanControlDate(detailsRecord(requirement).amendedFrom);
 }
 
 function compareNatural(a: string, b: string): number {

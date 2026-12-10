@@ -15,6 +15,8 @@ pub mod ended;
 mod guard;
 mod policy;
 mod sessions;
+#[cfg(test)]
+mod tests;
 
 pub use guard::*;
 pub use policy::*;
@@ -28,6 +30,18 @@ pub enum Role {
     Reviewer,
     Tester,
     Participant,
+}
+
+/// Which risks an internal member may read from the risk register.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RiskReadScope<'a> {
+    /// Program management reaches every risk in the workspace.
+    Workspace,
+    /// Approval without program management reads risks they own or that have an acceptance
+    /// proposal (pending or decided).
+    OwnedOrAcceptance(&'a str),
+    /// Any other internal member reads only risks whose latest revision names them as owner.
+    Owned(&'a str),
 }
 
 /// A member of a workspace. An internal member (role `operator`) holds one or more presets of the
@@ -177,6 +191,38 @@ impl Member {
     pub fn task_scope(&self) -> Option<&str> {
         (!self.is_operator() && self.reach(Capability::Contribution) == Some(Reach::AssignedWork))
             .then_some(self.member_id.as_str())
+    }
+
+    /// Approves policies, vendors, check exceptions and risk acceptances.
+    pub fn has_approval(&self) -> bool {
+        self.reach(Capability::Approval) == Some(Reach::Workspace)
+    }
+
+    /// Reads the workspace's vendor register and every examined document of a vendor review:
+    /// program management, contribution past assigned work, or approval.
+    pub fn reads_workspace_vendors(&self) -> bool {
+        self.is_operator() || self.has_approval()
+    }
+
+    /// Reads checks that carry an exception proposal without reading every workspace check:
+    /// an approval-only internal member.
+    pub fn exception_approval_scope(&self) -> bool {
+        !self.is_operator() && self.has_approval()
+    }
+
+    /// Which risks this member may read from the risk register. Refuses external roles with
+    /// `route_guard::WRONG_ROLE`.
+    pub fn risk_read_scope(&self) -> Result<RiskReadScope<'_>, AppError> {
+        if self.role != Role::Operator {
+            return Err(route_guard::wrong_role_error());
+        }
+        if self.reach(Capability::ProgramManagement) == Some(Reach::Workspace) {
+            Ok(RiskReadScope::Workspace)
+        } else if self.has_approval() {
+            Ok(RiskReadScope::OwnedOrAcceptance(self.member_id.as_str()))
+        } else {
+            Ok(RiskReadScope::Owned(self.member_id.as_str()))
+        }
     }
 
     /// Reads restricted identifying requester details and manages data subject requests.
@@ -357,43 +403,4 @@ pub async fn current_session(
         .ok_or_else(unauthorized)?;
     sessions::refuse_ended_access(&mut connection, &member.workspace_id, &member.member_id).await?;
     Ok(Json(member))
-}
-
-#[cfg(test)]
-mod tests {
-    use axum::http::{HeaderValue, header};
-
-    use super::*;
-
-    #[test]
-    fn https_uses_a_host_only_secure_cookie() {
-        let policy = AccessPolicy::new("https://evidence.example", false, false).unwrap();
-        let [(_, cookie)] = policy.cookie("value", 60);
-        assert_eq!(
-            cookie.to_str().unwrap(),
-            "__Host-oc_session=value; Path=/; Max-Age=60; HttpOnly; SameSite=Strict; Secure"
-        );
-        assert!(cookie.is_sensitive());
-
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            header::ORIGIN,
-            HeaderValue::from_static("https://evidence.example"),
-        );
-        assert!(policy.require_origin(&headers).is_ok());
-        headers.append(
-            header::ORIGIN,
-            HeaderValue::from_static("https://evidence.example"),
-        );
-        assert!(policy.require_origin(&headers).is_err());
-    }
-
-    #[test]
-    fn insecure_origins_and_unseeded_public_demos_are_rejected() {
-        assert!(AccessPolicy::new("http://evidence.example", false, false).is_err());
-        assert!(AccessPolicy::new("https://evidence.example/path", false, false).is_err());
-        assert!(AccessPolicy::new("https://evidence.example", true, true).is_err());
-        assert!(AccessPolicy::new("http://127.0.0.1:3000", false, true).is_err());
-        assert!(AccessPolicy::new("http://127.0.0.1:3000", true, true).is_ok());
-    }
 }

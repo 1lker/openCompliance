@@ -6,8 +6,8 @@ use open_compliance_core::api_tokens::Scope;
 use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::{Members, MembersRecordingRefusals, Token};
 use open_compliance_core::route_guard::{
-    self, ADMINISTER, ADMINISTER_AND_ASSIGNED_WORK, ADMINISTER_AND_OWN_CONTROLS, APPROVE,
-    ASSIGNED_WORK, Admits, ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, READ_RESTORE_DRILLS,
+    self, ADMINISTER, ADMINISTER_AND_ASSIGNED_WORK, ADMINISTER_AND_OWN_CONTROLS, APPROVE, Admits,
+    ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, READ_CHECKS_OR_APPROVE, READ_RESTORE_DRILLS,
 };
 
 use crate::{
@@ -30,14 +30,14 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/checks/{id}/review",
             route_guard::get(
-                Members(ASSIGNED_WORK.or(&[Role::Reviewer])),
+                Members(READ_CHECKS_OR_APPROVE.or(&[Role::Reviewer])),
                 check_review::read,
             ),
         )
         .route(
             "/checks/{id}/exceptions",
             route_guard::get(
-                Members(ASSIGNED_WORK.or(&[Role::Reviewer])),
+                Members(READ_CHECKS_OR_APPROVE.or(&[Role::Reviewer])),
                 check_review::exceptions::read,
             )
             .post(Members(MANAGE_PROGRAM), check_review::exceptions::propose)
@@ -46,7 +46,7 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/checks/{id}/exceptions/earlier",
             route_guard::get(
-                Members(ASSIGNED_WORK.or(&[Role::Reviewer])),
+                Members(READ_CHECKS_OR_APPROVE.or(&[Role::Reviewer])),
                 check_review::exceptions::earlier,
             ),
         )
@@ -66,14 +66,14 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/checks/{id}/exceptions/{exception_id}/covered-runs",
             route_guard::get(
-                Members(ASSIGNED_WORK.or(&[Role::Reviewer])),
+                Members(READ_CHECKS_OR_APPROVE.or(&[Role::Reviewer])),
                 check_review::exceptions::coverage::list,
             ),
         )
         .route(
             "/checks/{id}/review/revisions/{digest}",
             route_guard::get(
-                Members(ASSIGNED_WORK.or(&[Role::Reviewer])),
+                Members(READ_CHECKS_OR_APPROVE.or(&[Role::Reviewer])),
                 check_review::read_revision,
             ),
         )

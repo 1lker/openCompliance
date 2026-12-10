@@ -238,6 +238,56 @@ function TestsTable({
   );
 }
 
+const IDENTITY_CENTER_SETTINGS = [
+  {
+    ruleId: "aws-identity-center-privileged-access-approved",
+    label: "Approved administrator principals",
+    summary: "Users allowed to hold administrator permission sets.",
+  },
+  {
+    ruleId: "aws-identity-center-leavers-deactivated",
+    label: "Leaver grace days",
+    summary: "Days after an end date before an enabled account fails.",
+  },
+  {
+    ruleId: "aws-identity-center-session-duration",
+    label: "Maximum session duration",
+    summary: "Longest allowed session length (1 to 12 hours).",
+  },
+] as const;
+
+function IdentityCenterScopeRegion() {
+  return (
+    <Region
+      level={2}
+      title="AWS IAM Identity Center"
+      description="Connect the AWS Organizations management account or a delegated administrator account to read Identity Center across selected Regions."
+    >
+      <Rows aria-label="AWS IAM Identity Center test settings">
+        {IDENTITY_CENTER_SETTINGS.map((item) => (
+          <ListItem
+            key={item.ruleId}
+            align="first-line"
+            label={(
+              <Link href={testRecordHref(item.ruleId, "settings")} hasUnderline>
+                {item.label}
+              </Link>
+            )}
+            description={<Text color="secondary">{item.summary}</Text>}
+          />
+        ))}
+      </Rows>
+      <Text as="p" color="secondary">
+        AWS does not report Identity Center MFA through its API. Check MFA through{" "}
+        <Link href={views.okta.href} hasUnderline>{views.okta.label}</Link>,{" "}
+        <Link href={views.entra.href} hasUnderline>{views.entra.label}</Link>, or{" "}
+        <Link href={views["google-workspace"].href} hasUnderline>{views["google-workspace"].label}</Link>{" "}
+        if federated, or upload manual console evidence.
+      </Text>
+    </Region>
+  );
+}
+
 function OptionalAppControlPolicyRegion({ roleName }: { roleName: string | null }) {
   const targetRole = roleName ?? "OpenComplianceReadOnly";
   return (
@@ -452,6 +502,7 @@ export default function AwsConnection({ access }: {
           access={access}
           consequence="AWS tests cannot run until the server administrator connects an account through a read-only role. The Prowler report import stays available meanwhile."
         />
+        <IdentityCenterScopeRegion />
         <OptionalAppControlPolicyRegion roleName={connection.roleName} />
       </Page>
     );
@@ -658,6 +709,8 @@ export default function AwsConnection({ access }: {
           </Region>
         )}
       </Region>
+
+      <IdentityCenterScopeRegion />
 
       <OptionalAppControlPolicyRegion roleName={connection.roleName} />
     </Page>

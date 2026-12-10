@@ -238,6 +238,21 @@ pub(super) fn routes() -> ApiRoutes {
                 )),
         )
         .route(
+            "/data-subject-requests/{id}/accept",
+            route_guard::post(Members(PRIVACY), data_subject_requests::accept)
+                .layer(DefaultBodyLimit::max(
+                    data_subject_requests::ACCEPT_BODY_LIMIT,
+                )),
+        )
+        .route(
+            "/data-subject-requests/{id}/systems/{scopeEntryId}/owner",
+            route_guard::post(
+                Members(PRIVACY),
+                data_subject_requests::reassign_system_task_owner,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
             "/data-subject-requests/{id}/response",
             route_guard::post(Members(PRIVACY), data_subject_requests::record_response)
                 .layer(DefaultBodyLimit::max(

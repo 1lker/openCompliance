@@ -1,22 +1,27 @@
+import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
+import { Divider } from "@astryxdesign/core/Divider";
+import { Heading } from "@astryxdesign/core/Heading";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { listRisks, type Risk } from "../risk-register/transport";
 import { ApiError } from "../shared/apiError";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { DateField } from "../ui/DateField";
+import { Actions, ContentStack, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { characterCount, isHttpsLink } from "./catalog";
 import { CatalogFacts } from "./CatalogFacts";
 import { DocumentField } from "./DocumentField";
+import type { ReviewFindingDraft } from "./questionnaireRules";
 import {
   changeVendor,
   createVendor,
@@ -85,14 +90,15 @@ function options<T extends string>(labels: Record<T, string>) {
   return (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }));
 }
 
-function Shell({ task, subtitle, size, busy, waiting = false, error, missing, isDirty, onClose, onSubmit, children }: {
+function Shell({ task, subtitle, size, busy, waiting = false, error, missing, isDirty, returnFocusFallbackRef, onClose, onSubmit, children }: {
   task: VendorTask; subtitle?: string; size?: "default" | "wide"; busy: boolean; waiting?: boolean; error: string | null;
-  missing: string | null; isDirty: boolean; onClose: () => void; onSubmit: () => void; children: ReactNode;
+  missing: string | null; isDirty: boolean; returnFocusFallbackRef?: RefObject<HTMLElement | null>;
+  onClose: () => void; onSubmit: () => void; children: ReactNode;
 }) {
   return (
     <FormDrawer title={titles[task]} subtitle={subtitle} size={size} controlSize="lg" onClose={onClose} onSubmit={onSubmit}
       submitLabel={submitLabels[task]} isSubmitting={busy} isSubmitDisabled={waiting} isDirty={isDirty}
-      disabledReason={missing ?? undefined} error={error ?? undefined}>
+      disabledReason={missing ?? undefined} error={error ?? undefined} returnFocusFallbackRef={returnFocusFallbackRef}>
       {children}
     </FormDrawer>
   );
@@ -309,9 +315,9 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
   );
 }
 
-export function TierDrawer({ access, vendor, tiering, onClose, onSaved, onAccessChange }: {
-  access: WorkspaceAccess; vendor: Vendor; tiering: Tiering; onClose: () => void;
-  onSaved: (message: string) => void; onAccessChange: (error?: ApiError) => void;
+export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, onClose, onSaved, onAccessChange }: {
+  access: WorkspaceAccess; vendor: Vendor; tiering: Tiering; returnFocusFallbackRef?: RefObject<HTMLElement | null>;
+  onClose: () => void; onSaved: (message: string) => void; onAccessChange: (error?: ApiError) => void;
 }) {
   const [answers, setAnswers] = useState<Record<string, string>>(() => ({ ...(vendor.tierAnswers ?? {}) }));
   const write = useWrite(onAccessChange);
@@ -319,7 +325,7 @@ export function TierDrawer({ access, vendor, tiering, onClose, onSaved, onAccess
   const isDirty = tiering.questions.some((question) => (answers[question.id] ?? "") !== (vendor.tierAnswers?.[question.id] ?? ""));
   return (
     <Shell task="tier" subtitle={`${vendor.name} · ${dataSharedLabels[vendor.dataShared]}`} busy={write.busy}
-      error={write.error} missing={missing} isDirty={isDirty} onClose={onClose}
+      error={write.error} missing={missing} isDirty={isDirty} returnFocusFallbackRef={returnFocusFallbackRef} onClose={onClose}
       onSubmit={() => { if (!missing) void write.run((requestId, signal) => changeVendor(access, vendor, "tier", requestId, { answers }, signal), () => onSaved(`Tier set for ${vendor.name}.`)); }}>
       <Text color="secondary">
         The tier is the highest of the data shared and your answers. It sets the review interval and what a review must examine.
@@ -396,20 +402,54 @@ const reviewFieldIds: Record<ReviewDocumentKind, string> = {
   certificate: "vendor-review-certificate",
 };
 
-export function ReviewDrawer({ access, vendor, rule, today, onClose, onSaved, onAccessChange }: {
-  access: WorkspaceAccess; vendor: Vendor; rule: TierRule | undefined; today: string; onClose: () => void;
-  onSaved: (message: string) => void; onAccessChange: (error?: ApiError) => void;
+interface PrefilledFindingItem {
+  key: number;
+  title: string;
+  description: string | null;
+  riskId: string;
+}
+
+export function ReviewDrawer({
+  access,
+  vendor,
+  rule,
+  today,
+  initialQuestionnaire = null,
+  initialFindings = [],
+  returnFocusFallbackRef,
+  onClose,
+  onSaved,
+  onAccessChange,
+}: {
+  access: WorkspaceAccess;
+  vendor: Vendor;
+  rule: TierRule | undefined;
+  today: string;
+  initialQuestionnaire?: DocumentVersionChoice | null;
+  initialFindings?: readonly ReviewFindingDraft[];
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+  onAccessChange: (error?: ApiError) => void;
 }) {
   const risks = useRiskChoices(access);
   const [reviewedOn, setReviewedOn] = useState<string | null>(today);
   const [report, setReport] = useState<DocumentVersionChoice | null>(null);
-  const [questionnaire, setQuestionnaire] = useState<DocumentVersionChoice | null>(null);
+  const [questionnaire, setQuestionnaire] = useState<DocumentVersionChoice | null>(initialQuestionnaire);
   const [certificateDocument, setCertificateDocument] = useState<DocumentVersionChoice | null>(null);
   const [picker, setPicker] = useState<ReviewDocumentKind | null>(null);
   const [certificateName, setCertificateName] = useState("");
   const [certificateExpiresOn, setCertificateExpiresOn] = useState<string | null>(null);
   const [decision, setDecision] = useState<ReviewDecision>(OPENING_REVIEW_DECISION);
   const [notes, setNotes] = useState("");
+  const [prefilledFindings, setPrefilledFindings] = useState<PrefilledFindingItem[]>(() =>
+    initialFindings.map((item, index) => ({
+      key: index + 1,
+      title: item.title,
+      description: item.description ?? null,
+      riskId: item.riskId ?? "",
+    })),
+  );
   const [finding, setFinding] = useState("");
   const [riskId, setRiskId] = useState("");
   const lastPicker = useRef<ReviewDocumentKind | null>(null);
@@ -439,15 +479,28 @@ export function ReviewDrawer({ access, vendor, rule, today, onClose, onSaved, on
     certificate: Boolean(certificateName.trim() && certificateExpiresOn && certificateDocument),
   };
   const nouns = required.map((kind) => examinedKindNouns[kind]);
+  const findingTooLong = characterCount(finding.trim()) > TITLE_MAX
+    || prefilledFindings.some((item) => characterCount(item.title.trim()) > TITLE_MAX);
   const missing = !reviewedOn ? "Choose the review date."
     : certificateName.trim() && !certificateExpiresOn ? "Give the certificate's expiry date."
-      : required.length > 0 && !required.some((kind) => provided[kind]) ? `Add ${orList.format(nouns)}.` : null;
+      : required.length > 0 && !required.some((kind) => provided[kind]) ? `Add ${orList.format(nouns)}.`
+        : findingTooLong ? `Keep each finding title to ${TITLE_MAX} characters or fewer.` : null;
   const evidenceRefused = write.fieldReason === "review_evidence_required";
   const evidenceStatus = (kind: ExaminedKind) => evidenceRefused && required.includes(kind)
     ? { type: "error" as const, message: reasonMessages.review_evidence_required } : undefined;
   const banner = write.error ?? (evidenceRefused && required.length === 0 ? reasonMessages.review_evidence_required ?? null : null);
   function submit() {
     if (missing) return;
+    const findingsPayload = [
+      ...prefilledFindings
+        .filter((item) => item.title.trim() !== "")
+        .map((item) => ({
+          title: item.title.trim(),
+          ...(item.description?.trim() ? { description: item.description.trim() } : {}),
+          riskId: item.riskId || null,
+        })),
+      ...(finding.trim() ? [{ title: finding.trim(), riskId: riskId || null }] : []),
+    ];
     void write.run((requestId, signal) => changeVendor(access, vendor, "reviews", requestId, {
       reviewedOn,
       report: report && { documentId: report.documentId, version: report.version },
@@ -458,11 +511,12 @@ export function ReviewDrawer({ access, vendor, rule, today, onClose, onSaved, on
       } : null,
       decision,
       notes: notes.trim() || null,
-      findings: finding.trim() ? [{ title: finding.trim(), riskId: riskId || null }] : [],
+      findings: findingsPayload,
     }, signal), () => onSaved(`Review of ${vendor.name} recorded.`));
   }
   const isDirty = reviewedOn !== today || decision !== OPENING_REVIEW_DECISION || report !== null || questionnaire !== null || certificateName !== ""
-    || certificateExpiresOn !== null || certificateDocument !== null || notes !== "" || finding !== "" || riskId !== "";
+    || certificateExpiresOn !== null || certificateDocument !== null || notes !== "" || finding !== "" || riskId !== ""
+    || prefilledFindings.length > 0;
   function confirmDocument() {
     const choice = documentPicker.selectedChoice;
     if (!choice || !picker) return;
@@ -476,8 +530,10 @@ export function ReviewDrawer({ access, vendor, rule, today, onClose, onSaved, on
     <FormDrawer
       title={picker ? reviewDocumentPickerTitles[picker] : titles.review}
       subtitle={picker ? reviewDocumentPickerSubtitle : vendor.name}
+      size="wide"
       controlSize="lg"
       formRef={formRef}
+      returnFocusFallbackRef={returnFocusFallbackRef}
       onClose={picker ? () => setPicker(null) : onClose}
       onSubmit={picker ? confirmDocument : submit}
       submitLabel={picker ? "Use this version" : submitLabels.review}
@@ -500,7 +556,6 @@ export function ReviewDrawer({ access, vendor, rule, today, onClose, onSaved, on
             status={write.fieldReason === "review_date_in_future" ? { type: "error", message: reasonMessages.review_date_in_future } : undefined}
             onChange={(value) => { setReviewedOn(value ?? null); write.clearFieldReason(); }} />
           <DocumentField id={reviewFieldIds.report} label="Report received" value={report} isDisabled={write.busy}
-            description="A version from Documents; the review points at it and never copies it."
             status={evidenceStatus("report")} onChoose={() => setPicker("report")}
             onClear={() => { setReport(null); write.clearFieldReason(); }} />
           <DocumentField id={reviewFieldIds.questionnaire} label="Questionnaire" value={questionnaire} isDisabled={write.busy}
@@ -523,7 +578,59 @@ export function ReviewDrawer({ access, vendor, rule, today, onClose, onSaved, on
             {options(decisionLabels).map((option) => <RadioListItem key={option.value} value={option.value} label={option.label} />)}
           </RadioList>
           <TextArea label="Notes" isOptional value={notes} onChange={setNotes} rows={3} maxLength={TEXT_MAX} isDisabled={write.busy} />
-          <TextInput label="Finding" isOptional value={finding} onChange={setFinding} isDisabled={write.busy} />
+          {prefilledFindings.length > 0 && (
+            <ContentStack as="section" aria-label="Questionnaire findings">
+              <Divider />
+              <Heading level={3} accessibilityLevel={2}>Questionnaire findings</Heading>
+              {prefilledFindings.map((entry, index) => (
+                <TightStack key={entry.key}>
+                  <TextArea
+                    label={`Finding ${index + 1}`}
+                    value={entry.title}
+                    rows={3}
+                    maxLength={TITLE_MAX}
+                    isDisabled={write.busy}
+                    status={characterCount(entry.title.trim()) > TITLE_MAX
+                      ? { type: "error", message: `Use ${TITLE_MAX} characters or fewer.` }
+                      : undefined}
+                    onChange={(next) => setPrefilledFindings((current) =>
+                      current.map((item) => (item.key === entry.key ? { ...item, title: next } : item)))}
+                  />
+                  {entry.description && <Text color="secondary">{entry.description}</Text>}
+                  {entry.title.trim() && (
+                    <Selector
+                      label={`Linked risk for finding ${index + 1}`}
+                      isOptional
+                      value={entry.riskId}
+                      options={[{ value: "", label: "No linked risk" }, ...risks]}
+                      isDisabled={write.busy}
+                      onChange={(next) => setPrefilledFindings((current) =>
+                        current.map((item) => (item.key === entry.key ? { ...item, riskId: next ?? "" } : item)))}
+                    />
+                  )}
+                  <Actions align="end">
+                    <Button
+                      label="Remove"
+                      aria-label={`Remove finding ${index + 1}`}
+                      variant="ghost"
+                      isDisabled={write.busy}
+                      onClick={() => setPrefilledFindings((current) => current.filter((item) => item.key !== entry.key))}
+                    />
+                  </Actions>
+                </TightStack>
+              ))}
+            </ContentStack>
+          )}
+          <TextInput
+            label={prefilledFindings.length > 0 ? "Additional finding" : "Finding"}
+            isOptional
+            value={finding}
+            onChange={setFinding}
+            isDisabled={write.busy}
+            status={characterCount(finding.trim()) > TITLE_MAX
+              ? { type: "error", message: `Use ${TITLE_MAX} characters or fewer.` }
+              : undefined}
+          />
           {finding.trim() && (
             <Selector label="Linked risk" isOptional value={riskId} options={[{ value: "", label: "No linked risk" }, ...risks]}
               onChange={(value) => setRiskId(value ?? "")} isDisabled={write.busy} />

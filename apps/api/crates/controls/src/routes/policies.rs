@@ -5,7 +5,7 @@ use open_compliance_core::access::Role;
 use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::Members;
 use open_compliance_core::route_guard::{
-    self, APPROVE, Admits, ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS,
+    self, APPROVE, Admits, ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, READ_POLICIES,
 };
 
 use crate::control_register;
@@ -14,17 +14,17 @@ pub(super) fn routes() -> ApiRoutes {
     ApiRoutes::new()
         .route(
             "/program/policies",
-            route_guard::get(Members(MANAGE_PROGRAM), control_register::policies::list)
+            route_guard::get(Members(READ_POLICIES), control_register::policies::list)
                 .post(Members(MANAGE_PROGRAM), control_register::policies::create)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
         .route(
             "/program/policies/{id}",
-            route_guard::get(Members(MANAGE_PROGRAM), control_register::policies::detail),
+            route_guard::get(Members(READ_POLICIES), control_register::policies::detail),
         )
         .route(
             "/program/policies/{id}/revisions",
-            route_guard::get(Members(MANAGE_PROGRAM), control_register::policies::history)
+            route_guard::get(Members(READ_POLICIES), control_register::policies::history)
                 .post(Members(MANAGE_PROGRAM), control_register::policies::revise)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
@@ -47,7 +47,7 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/program/policies/{id}/revisions/{revision}/acknowledgements",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(READ_POLICIES),
                 control_register::policies::acknowledgements::list_for_policy,
             )
             .post(
@@ -59,7 +59,7 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/program/policies/{id}/comparison",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(READ_POLICIES),
                 control_register::policies::comparison::compare,
             ),
         )
@@ -74,7 +74,7 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/program/policies/{id}/revisions/{revision}/export",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(READ_POLICIES),
                 control_register::policies::comparison::export,
             ),
         )
@@ -95,7 +95,7 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/program/policies/{id}/controls",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(READ_POLICIES),
                 control_register::policies::links::for_policy,
             )
             .post(
@@ -190,7 +190,7 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/program/policies/{id}/distribution",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(READ_POLICIES),
                 control_register::policies::distribution::get_overview,
             ),
         )
@@ -213,7 +213,7 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/program/policies/{id}/distribution/rounds/{round_id}",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(READ_POLICIES),
                 control_register::policies::distribution::get_round,
             ),
         )
@@ -236,28 +236,28 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/program/policies/{id}/distribution/rounds/{round_id}/export",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(READ_POLICIES),
                 control_register::policies::distribution::export_round,
             ),
         )
         .route(
             "/program/policies/{id}/timeline",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(READ_POLICIES),
                 control_register::policies::timeline::get_timeline,
             ),
         )
         .route(
             "/program/policies/{id}/revisions/{revision}/roster",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(READ_POLICIES),
                 control_register::policies::roster::get_roster,
             ),
         )
         .route(
             "/program/policies/{id}/revisions/{revision}/roster/export",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(READ_POLICIES),
                 control_register::policies::roster::export_roster,
             ),
         )

@@ -746,10 +746,15 @@ fn unfinished_body() -> (Body, tokio::sync::oneshot::Receiver<()>) {
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn slow_uploads_hold_no_database_connection() {
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-    let setup = PgPool::connect(&url).await.unwrap();
-    crate::test_support::migrate_once(&url, &setup).await;
+    let setup = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
     // The server's own pool: a request that waits past its acquire timeout fails.
-    let pool = crate::database_pool().connect(&url).await.unwrap();
+    let pool = crate::database_pool()
+        .connect_with(crate::test_support::test_connect_options(&url))
+        .await
+        .unwrap();
     let root = tempfile::tempdir().unwrap();
     fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let workspace = access::random_token().unwrap();
@@ -829,107 +834,122 @@ async fn slow_uploads_hold_no_database_connection() {
     }
 }
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn a_failed_document_upload_keeps_a_report_files_object() {
+async fn run_failed_document_upload_keeps_a_report_files_object() {
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-    ScratchDatabase::run(&url, "oc_report_files_ddl", |pool| async move {
+    ScratchDatabase::run(&url, "oc_report_trigger", |pool| async move {
         open_compliance_migrations::MIGRATOR
             .run(&pool)
             .await
             .unwrap();
-        assert_failed_document_upload_keeps_report_files_object(pool).await;
+        let root = tempfile::tempdir().unwrap();
+        fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        let store = EvidenceStore::open(root.path().to_path_buf()).unwrap();
+        let workspace = access::random_token().unwrap();
+        let state = AppState {
+            pool: pool.clone(),
+            evidence_store: Some(store.clone()),
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        };
+        let app =
+            crate::app(state, FilePath::new("unused")).layer(Extension(DocumentLimits::default()));
+        let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator).await;
+        let tester = sign_in(&app, &pool, &workspace, "tester", Role::Tester).await;
+        let finding = assigned_finding(&app, &workspace, &operator).await;
+        let bytes = b"%PDF-1.7 synthetic penetration test report".to_vec();
+        let (status, file) = upload(
+            &app,
+            &upload_path(&workspace, &finding, "tester", "report", ""),
+            &tester,
+            bytes.clone(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{file}");
+        let (status, recorded) = call(
+            &app,
+            &format!("{FINDINGS}/{finding}/reports"),
+            &tester,
+            Some(report(
+                &workspace,
+                "original",
+                "2026-02-01",
+                "finding_confirmed",
+                json!({"reportFileId":file["id"]}),
+            )),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{recorded}");
+
+        // An operator uploads the same bytes as a document, and storing its version fails.
+        let marker = &workspace[..16];
+        sqlx::query(&format!(
+            "CREATE FUNCTION refuse_version_{marker}() RETURNS trigger LANGUAGE plpgsql AS
+             $$ BEGIN RAISE EXCEPTION 'version refused'; END $$"
+        ))
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(&format!(
+            "CREATE TRIGGER refuse_{marker} BEFORE INSERT ON evidence_document_versions FOR EACH ROW
+             WHEN (NEW.workspace_id = '{workspace}') EXECUTE FUNCTION refuse_version_{marker}()"
+        ))
+        .execute(&pool)
+        .await
+        .unwrap();
+        let (status, body) = upload(
+            &app,
+            &format!(
+                "/api/documents?workspaceId={workspace}&memberId=operator&requestId=same-bytes\
+                 &title=Penetration%20test&classification=confidential&ownerMemberId=operator\
+                 &fileName=report.pdf&sha256=sha256:{}",
+                sha256(&bytes)
+            ),
+            &operator,
+            bytes.clone(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
+        for statement in [
+            format!("DROP TRIGGER refuse_{marker} ON evidence_document_versions"),
+            format!("DROP FUNCTION refuse_version_{marker}()"),
+        ] {
+            sqlx::query(&statement).execute(&pool).await.unwrap();
+        }
+
+        // The report still downloads: the failed upload did not remove the object it stores.
+        let (status, body, _) = download(
+            &app,
+            &format!(
+                "{FINDINGS}/{finding}/reports/{}/file",
+                recorded["id"].as_str().unwrap()
+            ),
+            &tester,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, bytes);
     })
     .await;
 }
 
-async fn assert_failed_document_upload_keeps_report_files_object(pool: PgPool) {
-    let root = tempfile::tempdir().unwrap();
-    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
-    let store = EvidenceStore::open(root.path().to_path_buf()).unwrap();
-    let workspace = access::random_token().unwrap();
-    let state = AppState {
-        pool: pool.clone(),
-        evidence_store: Some(store.clone()),
-        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
-        oidc: None,
-        github: None,
-    };
-    let app =
-        crate::app(state, FilePath::new("unused")).layer(Extension(DocumentLimits::default()));
-    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator).await;
-    let tester = sign_in(&app, &pool, &workspace, "tester", Role::Tester).await;
-    let finding = assigned_finding(&app, &workspace, &operator).await;
-    let bytes = b"%PDF-1.7 synthetic penetration test report".to_vec();
-    let (status, file) = upload(
-        &app,
-        &upload_path(&workspace, &finding, "tester", "report", ""),
-        &tester,
-        bytes.clone(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{file}");
-    let (status, recorded) = call(
-        &app,
-        &format!("{FINDINGS}/{finding}/reports"),
-        &tester,
-        Some(report(
-            &workspace,
-            "original",
-            "2026-02-01",
-            "finding_confirmed",
-            json!({"reportFileId":file["id"]}),
-        )),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{recorded}");
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_failed_document_upload_keeps_a_report_files_object() {
+    run_failed_document_upload_keeps_a_report_files_object().await;
+}
 
-    // An operator uploads the same bytes as a document, and storing its version fails.
-    let marker = &workspace[..16];
-    sqlx::query(&format!(
-        "CREATE FUNCTION refuse_version_{marker}() RETURNS trigger LANGUAGE plpgsql AS
-         $$ BEGIN RAISE EXCEPTION 'version refused'; END $$"
-    ))
-    .execute(&pool)
-    .await
-    .unwrap();
-    sqlx::query(&format!(
-        "CREATE TRIGGER refuse_{marker} BEFORE INSERT ON evidence_document_versions FOR EACH ROW
-         WHEN (NEW.workspace_id = '{workspace}') EXECUTE FUNCTION refuse_version_{marker}()"
-    ))
-    .execute(&pool)
-    .await
-    .unwrap();
-    let (status, body) = upload(
-        &app,
-        &format!(
-            "/api/documents?workspaceId={workspace}&memberId=operator&requestId=same-bytes\
-             &title=Penetration%20test&classification=confidential&ownerMemberId=operator\
-             &fileName=report.pdf&sha256=sha256:{}",
-            sha256(&bytes)
-        ),
-        &operator,
-        bytes.clone(),
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn ddl_isolation_failed_document_upload_does_not_block_shared_main_readers() {
+    crate::test_support::ddl_isolation_tests::assert_isolated_from_shared_table_reader(
+        "evidence_document_versions",
+        run_failed_document_upload_keeps_a_report_files_object,
+        "SELECT count(*) FROM pg_trigger t
+         JOIN pg_class c ON c.oid = t.tgrelid
+         WHERE c.relnamespace = 'public'::regnamespace
+           AND c.relname = 'evidence_document_versions'
+           AND t.tgname LIKE 'refuse_%'",
     )
     .await;
-    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
-    for statement in [
-        format!("DROP TRIGGER refuse_{marker} ON evidence_document_versions"),
-        format!("DROP FUNCTION refuse_version_{marker}()"),
-    ] {
-        sqlx::query(&statement).execute(&pool).await.unwrap();
-    }
-
-    // The report still downloads: the failed upload did not remove the object it stores.
-    let (status, body, _) = download(
-        &app,
-        &format!(
-            "{FINDINGS}/{finding}/reports/{}/file",
-            recorded["id"].as_str().unwrap()
-        ),
-        &tester,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body, bytes);
 }

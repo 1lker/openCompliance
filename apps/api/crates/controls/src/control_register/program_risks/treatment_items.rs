@@ -14,7 +14,7 @@ use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::revisions::require_risk;
+use super::revisions::{require_readable_risk, require_risk};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
@@ -311,7 +311,7 @@ pub async fn list(
     let risk_id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let cursor = parse_after_cursor(query.after.as_deref())?;
-    require_risk(&mut tx, &member, risk_id, false).await?;
+    require_readable_risk(&mut tx, &member, risk_id).await?;
 
     let (after_due_on, after_id) = match cursor {
         Some((due_on, item_id)) => (Some(due_on), Some(item_id)),

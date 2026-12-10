@@ -13,6 +13,7 @@ type IntuneRun = components["schemas"]["IntuneRun"];
 type IntuneDiskEncryptionDeviceResult = components["schemas"]["IntuneDiskEncryptionDeviceResult"];
 type IntuneAntimalwareDeviceResult = components["schemas"]["IntuneAntimalwareDeviceResult"];
 type IntuneDefenderDeviceResult = components["schemas"]["IntuneDefenderDeviceResult"];
+type IntuneDefenderTamperDeviceResult = components["schemas"]["IntuneDefenderTamperDeviceResult"];
 type TestCatalog = components["schemas"]["TestCatalog"];
 type TestCatalogEntry = components["schemas"]["TestCatalogEntry"];
 type ReviewResponse = paths["/api/checks/{id}/review"]["get"]["responses"][200]["content"]["application/json"];
@@ -42,6 +43,11 @@ const intuneTests: IntuneConnection["tests"] = [
   {
     ruleId: "microsoft-intune.defender-protection-state",
     title: "Microsoft Defender protection state on Intune Windows devices",
+    permissions: ["DeviceManagementManagedDevices.Read.All"],
+  },
+  {
+    ruleId: "microsoft-intune.defender-tamper-protection",
+    title: "Microsoft Defender Tamper Protection on Intune Windows devices",
     permissions: ["DeviceManagementManagedDevices.Read.All"],
   },
 ];
@@ -178,6 +184,23 @@ const defenderDevices: IntuneDefenderDeviceResult[] = [
   },
 ];
 
+const defenderTamperDevices: IntuneDefenderTamperDeviceResult[] = [
+  {
+    id: "dev-win-01",
+    deviceName: "NORTHWIND-WIN-01",
+    serialNumber: "SN-INTUNE-01",
+    operatingSystem: "Windows",
+    osVersion: "10.0.22631",
+    userPrincipalName: "ana@northwind.example",
+    lastSyncDateTime: "2026-12-05T07:00:00Z",
+    lastReportedDateTime: "2026-12-05T07:00:00Z",
+    tamperProtectionEnabled: true,
+    standing: "protected",
+    outcome: "passed",
+    reason: "Microsoft Defender Tamper Protection is enabled.",
+  },
+];
+
 function makeRun(overrides: Partial<IntuneRun> = {}): IntuneRun {
   return {
     checkId: "check-intune-disk-encryption",
@@ -224,6 +247,18 @@ function makeRun(overrides: Partial<IntuneRun> = {}): IntuneRun {
       reason: "All in-scope Windows devices are protected.",
       devices: defenderDevices.slice(0, 1),
     },
+    defenderTamperProtection: {
+      outcome: "passed",
+      coverage: "complete",
+      coverageReasons: [],
+      missingParameters: [],
+      inScope: 1,
+      protected: 1,
+      unprotected: 0,
+      undecided: 0,
+      reason: "All in-scope Windows devices have Defender Tamper Protection enabled.",
+      devices: defenderTamperDevices,
+    },
     ...overrides,
   };
 }
@@ -259,6 +294,11 @@ function makeConnection(overrides: Partial<IntuneConnection> = {}): IntuneConnec
         excludedDeviceIds: [],
         includedOwnerTypes: ["company"],
         maxDaysSinceLastSync: 30,
+      },
+      defenderTamperProtection: {
+        excludedDeviceIds: [],
+        includedOwnerTypes: ["company"],
+        maxDaysSinceLastSync: 21,
       },
     },
     latestRun: makeRun(),
@@ -324,6 +364,7 @@ function makeCatalog(
     "microsoft-intune.disk-encryption": { result: "failed", checkId: "check-intune-disk-encryption", checkedAt: finishedAt },
     "microsoft-intune.antimalware-policy": { result: "failed", checkId: "check-intune-antimalware", checkedAt: finishedAt },
     "microsoft-intune.defender-protection-state": { result: "passed", checkId: "check-intune-defender", checkedAt: finishedAt },
+    "microsoft-intune.defender-tamper-protection": { result: "passed", checkId: "check-intune-defender-tamper", checkedAt: finishedAt },
   },
   access: WorkspaceAccess = operator,
 ): TestCatalog {
@@ -371,13 +412,78 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(content).toBeLessThanOrEqual(viewport);
 }
 
-test("loads Intune connection, lists all 3 tests with distinct check links, keeps per-rule parameters apart, and shows permissions", async ({ page }) => {
+test("loads Intune connection, lists all 4 tests with distinct check links, keeps per-rule parameters apart, and shows permissions", async ({ page }) => {
   await mockSession(page, operator);
   let connectionReads = 0;
   let catalogReads = 0;
+  const tamperMissingStateSyncAt = "2026-12-05T08:00:00Z";
+  const tamperStaleSyncAt = "2026-10-20T06:00:00Z";
+  const tamperFreshReportAt = "2026-12-05T08:30:00Z";
+  const tamperDevices: IntuneDefenderTamperDeviceResult[] = [
+    ...defenderTamperDevices,
+    {
+      id: "dev-win-tamper-missing",
+      deviceName: "NORTHWIND-TAMPER-MISSING",
+      serialNumber: "SN-TAMPER-02",
+      operatingSystem: "Windows",
+      osVersion: "10.0.22631",
+      userPrincipalName: "dana@northwind.example",
+      lastSyncDateTime: tamperMissingStateSyncAt,
+      lastReportedDateTime: null,
+      tamperProtectionEnabled: null,
+      standing: "protection_state_missing",
+      outcome: "insufficient_evidence",
+      reason: "Windows Defender protection state was not returned.",
+    },
+    {
+      id: "dev-win-tamper-stale",
+      deviceName: "NORTHWIND-TAMPER-STALE",
+      serialNumber: "SN-TAMPER-03",
+      operatingSystem: "Windows",
+      osVersion: "10.0.22631",
+      userPrincipalName: "evan@northwind.example",
+      lastSyncDateTime: tamperStaleSyncAt,
+      lastReportedDateTime: tamperFreshReportAt,
+      tamperProtectionEnabled: true,
+      standing: "report_stale",
+      outcome: "insufficient_evidence",
+      reason: "Last device sync is older than the configured window.",
+    },
+    {
+      id: "dev-tamper-out-of-scope",
+      deviceName: "PERSONAL-TAMPER-OUT",
+      serialNumber: "SN-TAMPER-OUT",
+      operatingSystem: "Windows",
+      osVersion: "10.0.22631",
+      userPrincipalName: "finn@northwind.example",
+      lastSyncDateTime: "2026-12-05T07:20:00Z",
+      lastReportedDateTime: "2026-12-05T07:20:00Z",
+      tamperProtectionEnabled: true,
+      standing: "out_of_scope",
+      outcome: null,
+      reason: "Personal device out of scope.",
+    },
+  ];
   await page.route(connectionPath, (route) => {
     connectionReads += 1;
-    return route.fulfill({ json: makeConnection() });
+    return route.fulfill({
+      json: makeConnection({
+        latestRun: makeRun({
+          defenderTamperProtection: {
+            outcome: "insufficient_evidence",
+            coverage: "complete",
+            coverageReasons: [],
+            missingParameters: [],
+            inScope: 3,
+            protected: 1,
+            unprotected: 0,
+            undecided: 2,
+            reason: "2 of 3 Windows devices have undecided Defender Tamper Protection state.",
+            devices: tamperDevices,
+          },
+        }),
+      }),
+    });
   });
   await page.route(catalogPath, (route) => {
     catalogReads += 1;
@@ -416,32 +522,66 @@ test("loads Intune connection, lists all 3 tests with distinct check links, keep
   await expect(defenderRow.getByRole("link", { name: "Open check" }))
     .toHaveAttribute("href", /check-intune-defender/);
 
-  // Divergent per-rule last-sync windows (7, 14, 30 days) stay scoped to each rule's own parameter row.
+  const tamperRow = testRow(page, "Microsoft Defender Tamper Protection on Intune Windows devices");
+  await expect(tamperRow.getByRole("link", { name: "Microsoft Defender Tamper Protection on Intune Windows devices" }))
+    .toHaveAttribute("href", "/tests?rule=microsoft-intune.defender-tamper-protection");
+  await expect(tamperRow.getByRole("link", { name: "Open check" }))
+    .toHaveAttribute("href", /check-intune-defender-tamper/);
+
+  // Divergent per-rule last-sync windows (7, 14, 30, 21 days) stay scoped to each rule's own parameter row.
   const devices = page.getByRole("region", { name: "Devices", exact: true });
   const parameters = devices.getByRole("list", { name: "Microsoft Intune parameters by check" });
   const diskParams = parameters.getByRole("listitem").filter({ hasText: "Disk encryption" });
   await expect(diskParams).toContainText("7 days");
   await expect(diskParams).not.toContainText("14 days");
   await expect(diskParams).not.toContainText("30 days");
-  await expect(diskParams.locator('a[href="/tests?rule=microsoft-intune.disk-encryption"]')).toBeVisible();
+  await expect(diskParams).not.toContainText("21 days");
+  await expect(diskParams.locator('a[href="/tests?rule=microsoft-intune.disk-encryption&tab=settings"]')).toBeVisible();
 
   const antimalwareParams = parameters.getByRole("listitem").filter({ hasText: "Anti-malware policy" });
   await expect(antimalwareParams).toContainText("14 days");
   await expect(antimalwareParams).toContainText("policy-av-01");
   await expect(antimalwareParams).not.toContainText("7 days");
   await expect(antimalwareParams).not.toContainText("30 days");
-  await expect(antimalwareParams.locator('a[href="/tests?rule=microsoft-intune.antimalware-policy"]')).toBeVisible();
+  await expect(antimalwareParams).not.toContainText("21 days");
+  await expect(antimalwareParams.locator('a[href="/tests?rule=microsoft-intune.antimalware-policy&tab=settings"]')).toBeVisible();
 
   const defenderParams = parameters.getByRole("listitem").filter({ hasText: "Defender protection state" });
   await expect(defenderParams).toContainText("30 days");
   await expect(defenderParams).not.toContainText("7 days");
   await expect(defenderParams).not.toContainText("14 days");
-  await expect(defenderParams.locator('a[href="/tests?rule=microsoft-intune.defender-protection-state"]')).toBeVisible();
+  await expect(defenderParams).not.toContainText("21 days");
+  await expect(defenderParams.locator('a[href="/tests?rule=microsoft-intune.defender-protection-state&tab=settings"]')).toBeVisible();
+
+  const tamperParams = parameters.getByRole("listitem").filter({ hasText: "Defender Tamper Protection" });
+  await expect(tamperParams).toContainText("21 days");
+  await expect(tamperParams).not.toContainText("7 days");
+  await expect(tamperParams).not.toContainText("14 days");
+  await expect(tamperParams).not.toContainText("30 days");
+  await expect(tamperParams.locator('a[href="/tests?rule=microsoft-intune.defender-tamper-protection&tab=settings"]')).toBeVisible();
 
   // In-scope devices show standings; out-of-scope devices are not mixed into active failure/pass rows.
   await expect(devices).toContainText("NORTHWIND-WIN-01");
   await expect(devices).toContainText("NORTHWIND-WIN-02");
   await expect(devices).not.toContainText("PERSONAL-IOS-03");
+
+  // Defender Tamper Protection devices table keeps reported and sync timestamps distinct and excludes out-of-scope rows.
+  const tamperTable = devices.getByRole("table", { name: "Defender Tamper Protection devices" });
+  await expect(tamperTable).toBeVisible();
+  await expect(tamperTable).toContainText("NORTHWIND-WIN-01");
+  await expect(tamperTable).not.toContainText("PERSONAL-TAMPER-OUT");
+
+  const tamperMissingRow = tamperTable.getByRole("row").filter({ hasText: "NORTHWIND-TAMPER-MISSING" });
+  await expect(tamperMissingRow.getByText("Never", { exact: true })).toBeVisible();
+  await expect(tamperMissingRow.locator("time")).toHaveCount(1);
+  await expect(tamperMissingRow.locator(`time[datetime="${tamperMissingStateSyncAt}"]`)).toHaveCount(1);
+  await expect(tamperMissingRow).toContainText("No Defender state");
+
+  const tamperStaleRow = tamperTable.getByRole("row").filter({ hasText: "NORTHWIND-TAMPER-STALE" });
+  await expect(tamperStaleRow.locator("time")).toHaveCount(2);
+  await expect(tamperStaleRow.locator(`time[datetime="${tamperFreshReportAt}"]`)).toHaveCount(1);
+  await expect(tamperStaleRow.locator(`time[datetime="${tamperStaleSyncAt}"]`)).toHaveCount(1);
+  await expect(tamperStaleRow).toContainText("Report too old");
 
   const access = page.getByRole("region", { name: "Access" });
   await expect(access).toContainText("Client secret file");
@@ -461,18 +601,22 @@ test("non-primary Intune rules never fall back to latestRun.checkId when absent 
   const diskRow = testRow(page, "Disk encryption on Intune managed devices");
   const antimalwareRow = testRow(page, "Anti-malware compliance policy on Intune Windows devices");
   const defenderRow = testRow(page, "Microsoft Defender protection state on Intune Windows devices");
+  const tamperRow = testRow(page, "Microsoft Defender Tamper Protection on Intune Windows devices");
 
   // Only the primary rule (disk-encryption) may fall back to latestRun.checkId.
   await expect(diskRow.getByRole("link", { name: "Open check" }))
     .toHaveAttribute("href", /check-intune-disk-encryption/);
   await expect(antimalwareRow.getByRole("link", { name: "Open check" })).toHaveCount(0);
   await expect(defenderRow.getByRole("link", { name: "Open check" })).toHaveCount(0);
+  await expect(tamperRow.getByRole("link", { name: "Open check" })).toHaveCount(0);
 
   // Non-primary rules still display their latest outcome and timestamp from latestRun.
   await expect(antimalwareRow).toContainText("Failed");
   await expect(defenderRow).toContainText("Passed");
+  await expect(tamperRow).toContainText("Passed");
   await expect(antimalwareRow.locator(`time[datetime="${finishedAt}"]`)).toHaveCount(1);
   await expect(defenderRow.locator(`time[datetime="${finishedAt}"]`)).toHaveCount(1);
+  await expect(tamperRow.locator(`time[datetime="${finishedAt}"]`)).toHaveCount(1);
 });
 
 test("non-primary Intune rules ignore stale catalog scopes and scopes for other tenants until the matching run updates", async ({ page }) => {
@@ -663,6 +807,7 @@ test("an unconfigured Intune connection offers no run, schedule or disconnect co
         diskEncryption: { excludedDeviceIds: [], includedOwnerTypes: null, includedPlatforms: null, maxDaysSinceLastSync: null },
         antimalwarePolicy: { excludedDeviceIds: [], includedOwnerTypes: null, maxDaysSinceLastSync: null, selectedCompliancePolicyIds: null },
         defenderProtectionState: { excludedDeviceIds: [], includedOwnerTypes: null, maxDaysSinceLastSync: null },
+        defenderTamperProtection: { excludedDeviceIds: [], includedOwnerTypes: null, maxDaysSinceLastSync: null },
       },
     }),
   }));
@@ -944,9 +1089,11 @@ test("disconnects after confirmation and reconnects through the header actions m
 });
 
 test("surfaces run failure modes, missing Graph permissions, missing parameters, missing policy IDs, and partial reads", async ({ page }) => {
-  await mockSession(page, operator);
+  await mockSession(page, operator, null);
   let current = makeConnection();
+  let currentCatalog = makeCatalog();
   await page.route(connectionPath, (route) => route.fulfill({ json: current }));
+  await page.route(catalogPath, (route) => route.fulfill({ json: currentCatalog }));
 
   // 1. All four IntuneRunFailure values produce distinct alert diagnostics and never leak raw codes.
   const failureTexts: string[] = [];
@@ -987,11 +1134,24 @@ test("surfaces run failure modes, missing Graph permissions, missing parameters,
       diskEncryption: { excludedDeviceIds: [], includedOwnerTypes: ["company"], includedPlatforms: ["windows"], maxDaysSinceLastSync: null },
       antimalwarePolicy: { excludedDeviceIds: [], includedOwnerTypes: ["company"], maxDaysSinceLastSync: 7, selectedCompliancePolicyIds: null },
       defenderProtectionState: { excludedDeviceIds: [], includedOwnerTypes: ["company"], maxDaysSinceLastSync: 7 },
+      defenderTamperProtection: { excludedDeviceIds: [], includedOwnerTypes: null, maxDaysSinceLastSync: 7 },
     },
     latestRun: makeRun({
       outcome: "insufficient_evidence",
       diskEncryption: { ...baseRun.diskEncryption, outcome: "insufficient_evidence", missingParameters: ["maxDaysSinceLastSync"] },
       antimalwarePolicy: { ...baseRun.antimalwarePolicy, outcome: "insufficient_evidence", missingParameters: ["selectedCompliancePolicyIds"] },
+      defenderTamperProtection: {
+        outcome: "insufficient_evidence",
+        coverage: "complete",
+        coverageReasons: [],
+        missingParameters: ["includedOwnerTypes"],
+        inScope: 1,
+        protected: 1,
+        unprotected: 0,
+        undecided: 0,
+        reason: "Owner types in scope is not set.",
+        devices: defenderTamperDevices,
+      },
     }),
   });
   await page.goto("/intune");
@@ -999,7 +1159,10 @@ test("surfaces run failure modes, missing Graph permissions, missing parameters,
   const missingParamBanner = pageStatuses(page).first();
   await expect(missingParamBanner).toContainText("Last-sync window");
   await expect(missingParamBanner).toContainText("Selected anti-malware compliance policies");
-  await expect(missingParamBanner.locator('a[href^="/tests?rule="]').first()).toBeVisible();
+  await expect(missingParamBanner).toContainText("Owner types in scope");
+  await expect(missingParamBanner.locator('a[href="/tests?rule=microsoft-intune.disk-encryption&tab=settings"]')).toBeVisible();
+  await expect(missingParamBanner.locator('a[href="/tests?rule=microsoft-intune.antimalware-policy&tab=settings"]')).toBeVisible();
+  await expect(missingParamBanner.locator('a[href="/tests?rule=microsoft-intune.defender-tamper-protection&tab=settings"]')).toBeVisible();
 
   // 4. Missing compliance policy IDs are surfaced explicitly.
   current = makeConnection({
@@ -1013,7 +1176,9 @@ test("surfaces run failure modes, missing Graph permissions, missing parameters,
   });
   await page.goto("/intune");
   await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
-  await expect(pageStatuses(page).first()).toContainText("policy-deleted-99");
+  const missingPolicyBanner = pageStatuses(page).first();
+  await expect(missingPolicyBanner).toContainText("policy-deleted-99");
+  await expect(missingPolicyBanner.locator('a[href="/tests?rule=microsoft-intune.antimalware-policy&tab=settings"]')).toBeVisible();
 
   // 5. Partial read (complete: false) without sign-in failure renders a status warning cleanly.
   current = makeConnection({
@@ -1027,6 +1192,49 @@ test("surfaces run failure modes, missing Graph permissions, missing parameters,
   await page.goto("/intune");
   await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
   await expect(pageStatuses(page).first()).toBeVisible();
+
+  // 6. Pre-PR legacy receipts (defenderTamperProtection: null, parameters omitted) decode and render cleanly.
+  currentCatalog = makeCatalog({
+    "microsoft-intune.disk-encryption": { result: "failed", checkId: "check-intune-disk-encryption", checkedAt: finishedAt },
+    "microsoft-intune.antimalware-policy": { result: "failed", checkId: "check-intune-antimalware", checkedAt: finishedAt },
+    "microsoft-intune.defender-protection-state": { result: "passed", checkId: "check-intune-defender", checkedAt: finishedAt },
+  });
+  current = makeConnection({
+    parameters: {
+      diskEncryption: {
+        excludedDeviceIds: [],
+        includedOwnerTypes: ["company"],
+        includedPlatforms: ["windows", "macos"],
+        maxDaysSinceLastSync: 7,
+      },
+      antimalwarePolicy: {
+        excludedDeviceIds: [],
+        includedOwnerTypes: ["company"],
+        maxDaysSinceLastSync: 14,
+        selectedCompliancePolicyIds: ["policy-av-01"],
+      },
+      defenderProtectionState: {
+        excludedDeviceIds: [],
+        includedOwnerTypes: ["company"],
+        maxDaysSinceLastSync: 30,
+      },
+    },
+    latestRun: makeRun({ defenderTamperProtection: null }),
+  });
+  await page.goto("/intune");
+  await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
+  await expect(testRow(page, "Microsoft Defender Tamper Protection on Intune Windows devices")).toContainText("Not run");
+  const legacyDevices = page.getByRole("region", { name: "Devices", exact: true });
+  const legacyTamperParams = legacyDevices
+    .getByRole("list", { name: "Microsoft Intune parameters by check" })
+    .getByRole("listitem")
+    .filter({ hasText: "Defender Tamper Protection" });
+  await expect(legacyTamperParams).toContainText("Not set");
+  await expect(legacyDevices.getByRole("table", { name: "Disk encryption devices" })).toBeVisible();
+  await expect(legacyDevices.getByRole("table", { name: "Anti-malware policy devices" })).toBeVisible();
+  await expect(legacyDevices.getByRole("table", { name: "Defender protection devices" })).toBeVisible();
+  await expect(legacyDevices.getByRole("table", { name: "Defender Tamper Protection devices" })).toHaveCount(0);
+  await expect(pageAlerts(page)).toHaveCount(0);
 });
 
 for (const mode of ["light", "dark"] as const) {

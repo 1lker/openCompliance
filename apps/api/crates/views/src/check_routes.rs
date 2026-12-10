@@ -22,7 +22,7 @@ use crate::{
     },
     errors, github_store, limits, portable_bundle,
     route_guard::{
-        self, ASSIGNED_WORK, ApiRoutes, OWN_CONTROLS,
+        self, ApiRoutes, OWN_CONTROLS, READ_CHECKS_OR_APPROVE,
         Requirement::{Members, MembersOrPublicDemo},
     },
 };
@@ -39,14 +39,14 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/check-summaries",
             route_guard::get(
-                MembersOrPublicDemo(ASSIGNED_WORK.or(&[Role::Reviewer, Role::Tester])),
+                MembersOrPublicDemo(READ_CHECKS_OR_APPROVE.or(&[Role::Reviewer, Role::Tester])),
                 list_check_summaries,
             ),
         )
         .route(
             "/checks/{id}",
             route_guard::get(
-                MembersOrPublicDemo(ASSIGNED_WORK.or(&[Role::Reviewer, Role::Tester])),
+                MembersOrPublicDemo(READ_CHECKS_OR_APPROVE.or(&[Role::Reviewer, Role::Tester])),
                 check_detail,
             ),
         )

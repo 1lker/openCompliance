@@ -93,7 +93,7 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/program/risks",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(ANY_INTERNAL_MEMBER),
                 control_register::program_risks::list,
             )
             .post(
@@ -101,6 +101,13 @@ pub(super) fn routes() -> ApiRoutes {
                 control_register::program_risks::create,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
+        )
+        .route(
+            "/program/risks/{id}",
+            route_guard::get(
+                Members(ANY_INTERNAL_MEMBER),
+                control_register::program_risks::read,
+            ),
         )
         .route(
             "/program/risks/{id}/revisions",
@@ -141,7 +148,7 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/program/risks/{id}/treatment-controls",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(ANY_INTERNAL_MEMBER),
                 control_register::program_risks::treatment_controls::list,
             )
             .post(
@@ -268,7 +275,7 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/program/risks/{id}/treatment-items",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(ANY_INTERNAL_MEMBER),
                 control_register::program_risks::treatment_items::list,
             )
             .post(

@@ -1,9 +1,10 @@
-//! The three critical Microsoft Intune rules (`IAN-221`), as pure functions of one Microsoft
+//! The four Microsoft Intune rules (`IAN-221`, `IAN-524`), as pure functions of one Microsoft
 //! Graph v1.0 [`Snapshot`] and the workspace's resolved [`test_settings::Settings`]:
 //!
 //! 1. `microsoft-intune.disk-encryption` (`@1`)
 //! 2. `microsoft-intune.antimalware-policy` (`@2`; `@1` replayable)
 //! 3. `microsoft-intune.defender-protection-state` (`@2`; `@1` replayable)
+//! 4. `microsoft-intune.defender-tamper-protection` (`@1`)
 //!
 //! Every run stores a [`Receipt`] with all observed inputs and operator parameters, and each
 //! recorded [`CheckResult`] carries its recorded settings and compact judged inputs so both
@@ -13,6 +14,7 @@
 pub mod antimalware;
 pub mod defender;
 pub mod disk_encryption;
+pub mod tamper_protection;
 
 use std::collections::BTreeSet;
 
@@ -40,9 +42,14 @@ pub use self::{
         DiskEncryptionAssessment, DiskEncryptionDeviceResult, DiskEncryptionParameters,
         DiskEncryptionStanding, JUDGE as DISK_ENCRYPTION_JUDGE,
     },
+    tamper_protection::{
+        CATALOG_DEFENDER_TAMPER_PROTECTION, DEFENDER_TAMPER_PARAMETERS, DEFENDER_TAMPER_PROTECTION,
+        DefenderTamperAssessment, DefenderTamperDeviceResult, DefenderTamperParameters,
+        JUDGE as DEFENDER_TAMPER_JUDGE,
+    },
 };
 use super::{
-    collect::{Snapshot, SourceError},
+    collect::{CollectScope, Snapshot, SourceError},
     constants::{
         CONFIGURATION_READ, GraphOs, INTUNE_COMPLIANCE_VALIDITY_DEFAULT_DAYS,
         INTUNE_COMPLIANCE_VALIDITY_MAX_DAYS, INTUNE_COMPLIANCE_VALIDITY_MIN_DAYS, INTUNE_LICENCE,
@@ -68,7 +75,9 @@ pub(crate) const SOURCE: &str = "Microsoft Graph v1.0 (Intune)";
 pub(crate) const SETTINGS_SOURCE: &str = "Open Compliance test settings";
 
 /// Receipt schema version for offline replay compatibility.
-pub const RECEIPT_VERSION: &str = "microsoft-intune.receipt@2";
+pub const RECEIPT_VERSION: &str = "microsoft-intune.receipt@3";
+/// Historical `@2` receipt schema version retained for offline replay compatibility.
+pub const RECEIPT_V2_VERSION: &str = "microsoft-intune.receipt@2";
 /// Historical `@1` receipt schema version retained for offline replay compatibility.
 pub(crate) const RECEIPT_V1_VERSION: &str = "microsoft-intune.receipt@1";
 
@@ -103,34 +112,38 @@ pub const PERMISSIONS: [Permission; 2] = [
 ];
 
 /// Every shipped Microsoft Intune rule identity.
-pub const RULES: [RuleIdentity; 3] = [
+pub const RULES: [RuleIdentity; 4] = [
     DISK_ENCRYPTION,
     ANTIMALWARE_POLICY,
     DEFENDER_PROTECTION_STATE,
+    DEFENDER_TAMPER_PROTECTION,
 ];
 
 /// Historical `@1` Microsoft Intune rule identities retained for offline portable replay.
 pub const V1_RULES: [RuleIdentity; 2] = [ANTIMALWARE_POLICY_V1, DEFENDER_PROTECTION_STATE_V1];
 
 /// Every shipped Microsoft Intune catalog rule.
-pub const CATALOG: [CatalogRule; 3] = [
+pub const CATALOG: [CatalogRule; 4] = [
     CATALOG_DISK_ENCRYPTION,
     CATALOG_ANTIMALWARE_POLICY,
     CATALOG_DEFENDER_PROTECTION_STATE,
+    CATALOG_DEFENDER_TAMPER_PROTECTION,
 ];
 
-/// Operator parameter definitions for all three shipped Intune rules.
-pub const PARAMETERS: [RuleParameters; 3] = [
+/// Operator parameter definitions for all four shipped Intune rules.
+pub const PARAMETERS: [RuleParameters; 4] = [
     DISK_ENCRYPTION_PARAMETERS,
     ANTIMALWARE_POLICY_PARAMETERS,
     DEFENDER_PROTECTION_PARAMETERS,
+    DEFENDER_TAMPER_PARAMETERS,
 ];
 
 /// Offline replay judges for all shipped and historical replayable Intune rule versions.
-pub const JUDGES: [Judge; 5] = [
+pub const JUDGES: [Judge; 6] = [
     DISK_ENCRYPTION_JUDGE,
     ANTIMALWARE_POLICY_JUDGE,
     DEFENDER_PROTECTION_JUDGE,
+    DEFENDER_TAMPER_JUDGE,
     ANTIMALWARE_POLICY_JUDGE_V1,
     DEFENDER_PROTECTION_JUDGE_V1,
 ];
@@ -230,12 +243,13 @@ impl Outcome {
     }
 }
 
-/// Resolved `test_settings::Settings` for all three shipped Intune rules in one run.
+/// Resolved `test_settings::Settings` for all four shipped Intune rules in one run.
 #[derive(Clone, Debug)]
 pub struct RuleSettings {
     pub disk_encryption: Settings,
     pub antimalware_policy: Settings,
     pub defender_protection_state: Settings,
+    pub defender_tamper_protection: Settings,
 }
 
 impl RuleSettings {
@@ -246,6 +260,7 @@ impl RuleSettings {
             defender_protection_state: Settings::defaults(
                 DEFENDER_PROTECTION_PARAMETERS.parameters,
             ),
+            defender_tamper_protection: Settings::defaults(DEFENDER_TAMPER_PARAMETERS.parameters),
         }
     }
 
@@ -272,6 +287,12 @@ impl RuleSettings {
                 &DEFENDER_PROTECTION_PARAMETERS,
             )
             .await?,
+            defender_tamper_protection: test_settings::resolve(
+                connection,
+                workspace,
+                &DEFENDER_TAMPER_PARAMETERS,
+            )
+            .await?,
         })
     }
 
@@ -284,11 +305,14 @@ impl RuleSettings {
             defender_protection_state: DefenderProtectionParameters::from_settings(
                 &self.defender_protection_state,
             ),
+            defender_tamper_protection: DefenderTamperParameters::from_settings(
+                &self.defender_tamper_protection,
+            ),
         }
     }
 }
 
-/// The parsed operator parameters for all three Intune checks, recorded on each receipt and shown
+/// The parsed operator parameters for all four Intune checks, recorded on each receipt and shown
 /// on the Intune connection view.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -297,9 +321,34 @@ pub struct AllParameters {
     pub disk_encryption: DiskEncryptionParameters,
     pub antimalware_policy: AntimalwarePolicyParameters,
     pub defender_protection_state: DefenderProtectionParameters,
+    #[serde(default)]
+    pub defender_tamper_protection: DefenderTamperParameters,
 }
 
 impl AllParameters {
+    pub fn collect_scope(&self) -> CollectScope {
+        CollectScope {
+            selected_policy_ids: self
+                .antimalware_policy
+                .selected_compliance_policy_ids
+                .clone()
+                .unwrap_or_default(),
+            defender_included_owner_types: self
+                .defender_protection_state
+                .included_owner_types
+                .clone(),
+            defender_excluded_device_ids: self
+                .defender_protection_state
+                .excluded_device_ids
+                .clone(),
+            tamper_included_owner_types: self
+                .defender_tamper_protection
+                .included_owner_types
+                .clone(),
+            tamper_excluded_device_ids: self.defender_tamper_protection.excluded_device_ids.clone(),
+        }
+    }
+
     pub fn decided_for(&self, rule_id: &str) -> bool {
         if rule_id == DISK_ENCRYPTION.id {
             self.disk_encryption.decided()
@@ -307,9 +356,26 @@ impl AllParameters {
             self.antimalware_policy.decided()
         } else if rule_id == DEFENDER_PROTECTION_STATE.id {
             self.defender_protection_state.decided()
+        } else if rule_id == DEFENDER_TAMPER_PROTECTION.id {
+            self.defender_tamper_protection.decided()
         } else {
             false
         }
+    }
+}
+
+/// Whether `resolved` decides every required operator parameter for `rule_id`.
+pub fn settings_decided(rule_id: &str, resolved: &Settings) -> bool {
+    if rule_id == DISK_ENCRYPTION.id {
+        DiskEncryptionParameters::from_settings(resolved).decided()
+    } else if rule_id == ANTIMALWARE_POLICY.id {
+        AntimalwarePolicyParameters::from_settings(resolved).decided()
+    } else if rule_id == DEFENDER_PROTECTION_STATE.id {
+        DefenderProtectionParameters::from_settings(resolved).decided()
+    } else if rule_id == DEFENDER_TAMPER_PROTECTION.id {
+        DefenderTamperParameters::from_settings(resolved).decided()
+    } else {
+        false
     }
 }
 
@@ -318,20 +384,22 @@ pub(crate) fn parameters_for(rule_id: &str) -> Option<&'static RuleParameters> {
     PARAMETERS.iter().find(|entry| entry.rule_id == rule_id)
 }
 
-/// All three checks produced from one Intune run.
+/// All four checks produced from one Intune run.
 #[derive(Clone, Debug)]
 pub struct RunChecks {
     pub disk_encryption: CheckResult,
     pub antimalware_policy: CheckResult,
     pub defender_protection_state: CheckResult,
+    pub defender_tamper_protection: CheckResult,
 }
 
 impl RunChecks {
-    pub fn all(&self) -> [&CheckResult; 3] {
+    pub fn all(&self) -> [&CheckResult; 4] {
         [
             &self.disk_encryption,
             &self.antimalware_policy,
             &self.defender_protection_state,
+            &self.defender_tamper_protection,
         ]
     }
 }
@@ -343,10 +411,11 @@ pub struct ReplayOutcomes {
     pub disk_encryption: Outcome,
     pub antimalware_policy: Outcome,
     pub defender_protection_state: Outcome,
+    pub defender_tamper_protection: Option<Outcome>,
 }
 
 /// The complete stored record of one Intune run: its Graph v1.0 inputs, the operator parameters
-/// in force when the run ran, and the three rule assessments. Replays offline without network or
+/// in force when the run ran, and the four rule assessments. Replays offline without network or
 /// database access.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -357,6 +426,8 @@ pub struct Receipt {
     pub disk_encryption: DiskEncryptionAssessment,
     pub antimalware_policy: AntimalwarePolicyAssessment,
     pub defender_protection_state: DefenderProtectionAssessment,
+    #[serde(default)]
+    pub defender_tamper_protection: Option<DefenderTamperAssessment>,
 }
 
 impl Receipt {
@@ -365,6 +436,10 @@ impl Receipt {
         let antimalware_policy = antimalware::assess(&inputs, &parameters.antimalware_policy);
         let defender_protection_state =
             defender::assess(&inputs, &parameters.defender_protection_state);
+        let defender_tamper_protection = Some(tamper_protection::assess(
+            &inputs,
+            &parameters.defender_tamper_protection,
+        ));
         Self {
             receipt_version: RECEIPT_VERSION.to_owned(),
             inputs,
@@ -372,19 +447,23 @@ impl Receipt {
             disk_encryption,
             antimalware_policy,
             defender_protection_state,
+            defender_tamper_protection,
         }
     }
 
-    /// Overall roll-up outcome across all three critical Intune checks.
+    /// Overall roll-up outcome across all recorded Intune checks in this receipt.
     pub fn overall_outcome(&self) -> Outcome {
         overall_outcome(
             self.disk_encryption.outcome,
             self.antimalware_policy.outcome,
             self.defender_protection_state.outcome,
+            self.defender_tamper_protection
+                .as_ref()
+                .map(|assessment| assessment.outcome),
         )
     }
 
-    /// Whether every Microsoft Graph listing across all three checks finished without a provider
+    /// Whether every Microsoft Graph listing across all recorded checks finished without a provider
     /// or connection gap (an unset operator setting does not mark a run incomplete).
     pub fn coverage_complete(&self) -> bool {
         let complete = |state: CoverageState, reasons: &[CoverageReason]| {
@@ -400,17 +479,34 @@ impl Receipt {
         ) && complete(
             self.defender_protection_state.coverage,
             &self.defender_protection_state.coverage_reasons,
-        )
+        ) && self
+            .defender_tamper_protection
+            .as_ref()
+            .is_none_or(|assessment| complete(assessment.coverage, &assessment.coverage_reasons))
     }
 
-    /// Replays the receipt offline: recomputes all three rule assessments solely from the stored
+    /// Replays the receipt offline: recomputes all recorded rule assessments solely from the stored
     /// inputs and recorded parameters. Returns `None` for an unknown receipt version.
     pub fn replay(&self) -> Option<ReplayOutcomes> {
-        let (disk, antimalware, defender) = if self.receipt_version == RECEIPT_VERSION {
+        let (disk, antimalware, defender, tamper) = if self.receipt_version == RECEIPT_VERSION {
             (
                 disk_encryption::assess(&self.inputs, &self.parameters.disk_encryption).outcome,
                 antimalware::assess(&self.inputs, &self.parameters.antimalware_policy).outcome,
                 defender::assess(&self.inputs, &self.parameters.defender_protection_state).outcome,
+                Some(
+                    tamper_protection::assess(
+                        &self.inputs,
+                        &self.parameters.defender_tamper_protection,
+                    )
+                    .outcome,
+                ),
+            )
+        } else if self.receipt_version == RECEIPT_V2_VERSION {
+            (
+                disk_encryption::assess(&self.inputs, &self.parameters.disk_encryption).outcome,
+                antimalware::assess(&self.inputs, &self.parameters.antimalware_policy).outcome,
+                defender::assess(&self.inputs, &self.parameters.defender_protection_state).outcome,
+                None,
             )
         } else if self.receipt_version == RECEIPT_V1_VERSION {
             (
@@ -418,28 +514,37 @@ impl Receipt {
                 antimalware::assess_v1(&self.inputs, &self.parameters.antimalware_policy).outcome,
                 defender::assess_v1(&self.inputs, &self.parameters.defender_protection_state)
                     .outcome,
+                None,
             )
         } else {
             return None;
         };
         Some(ReplayOutcomes {
-            overall: overall_outcome(disk, antimalware, defender),
+            overall: overall_outcome(disk, antimalware, defender, tamper),
             disk_encryption: disk,
             antimalware_policy: antimalware,
             defender_protection_state: defender,
+            defender_tamper_protection: tamper,
         })
     }
 }
 
-pub(crate) fn overall_outcome(disk: Outcome, antimalware: Outcome, defender: Outcome) -> Outcome {
+pub(crate) fn overall_outcome(
+    disk: Outcome,
+    antimalware: Outcome,
+    defender: Outcome,
+    tamper: Option<Outcome>,
+) -> Outcome {
     if matches!(disk, Outcome::Failed)
         || matches!(antimalware, Outcome::Failed)
         || matches!(defender, Outcome::Failed)
+        || matches!(tamper, Some(Outcome::Failed))
     {
         Outcome::Failed
     } else if matches!(disk, Outcome::Passed)
         && matches!(antimalware, Outcome::Passed)
         && matches!(defender, Outcome::Passed)
+        && tamper.is_none_or(|outcome| matches!(outcome, Outcome::Passed))
     {
         Outcome::Passed
     } else {
@@ -447,7 +552,7 @@ pub(crate) fn overall_outcome(disk: Outcome, antimalware: Outcome, defender: Out
     }
 }
 
-/// Builds all three `CheckResult` records for one run, each carrying its recorded settings and
+/// Builds all four `CheckResult` records for one run, each carrying its recorded settings and
 /// judged inputs for offline portable-export verification.
 pub fn results(
     workspace: &str,
@@ -455,6 +560,17 @@ pub fn results(
     settings: &RuleSettings,
     started_at: DateTime<Utc>,
 ) -> RunChecks {
+    let fallback_tamper;
+    let tamper_assessment = match &receipt.defender_tamper_protection {
+        Some(assessment) => assessment,
+        None => {
+            fallback_tamper = tamper_protection::assess(
+                &receipt.inputs,
+                &DefenderTamperParameters::from_settings(&settings.defender_tamper_protection),
+            );
+            &fallback_tamper
+        }
+    };
     RunChecks {
         disk_encryption: disk_encryption::result(
             workspace,
@@ -475,6 +591,13 @@ pub fn results(
             &receipt.inputs,
             &receipt.defender_protection_state,
             &settings.defender_protection_state,
+            started_at,
+        ),
+        defender_tamper_protection: tamper_protection::result(
+            workspace,
+            &receipt.inputs,
+            tamper_assessment,
+            &settings.defender_tamper_protection,
             started_at,
         ),
     }
@@ -603,6 +726,110 @@ pub(crate) fn source_error_observation(
         source: SOURCE.to_owned(),
         observed_at,
     }
+}
+
+/// Per-rule summary of `windowsProtectionState` read errors scoped to one Defender rule's
+/// in-scope devices (or falling back to the snapshot-level error when no per-device error map was
+/// recorded).
+pub(super) struct ScopedProtectionErrors<'a> {
+    pub(super) primary: Option<SourceError>,
+    pub(super) reasons: Vec<CoverageReason>,
+    pub(super) device_ids: Vec<&'a str>,
+}
+
+fn error_rank(error: SourceError) -> u8 {
+    match error {
+        SourceError::ExpiredCredential => 0,
+        SourceError::MissingPermission => 1,
+        SourceError::RateLimited => 2,
+        SourceError::DeadlineExceeded => 3,
+        SourceError::Unavailable => 4,
+        SourceError::FailedPage => 5,
+    }
+}
+
+/// Filters `inputs.protection_state_errors` to devices in one Defender rule's scope.
+///
+/// When `inputs.protection_state_errors` is empty (legacy `@1`/`@2` receipts or a `managedDevices`
+/// deadline cutoff with zero devices read), falls back to the snapshot-level
+/// `inputs.protection_states_error`. When per-device errors exist and `included_owners` is `None`
+/// or empty, no per-device error is attributed to this rule (matching
+/// `CollectScope::in_rule_scope`).
+pub(super) fn scoped_protection_state_errors<'a>(
+    inputs: &'a Snapshot,
+    included_owners: Option<&[OwnerType]>,
+    in_scope_ids: &BTreeSet<&str>,
+) -> ScopedProtectionErrors<'a> {
+    if inputs.protection_state_errors.is_empty() {
+        return match inputs.protection_states_error {
+            Some(error) => ScopedProtectionErrors {
+                primary: Some(error),
+                reasons: vec![error.coverage_reason()],
+                device_ids: Vec::new(),
+            },
+            None => ScopedProtectionErrors {
+                primary: None,
+                reasons: Vec::new(),
+                device_ids: Vec::new(),
+            },
+        };
+    }
+    if included_owners.is_none_or(|owners| owners.is_empty()) {
+        return ScopedProtectionErrors {
+            primary: None,
+            reasons: Vec::new(),
+            device_ids: Vec::new(),
+        };
+    }
+    let mut primary: Option<SourceError> = None;
+    let mut reasons = BTreeSet::new();
+    let mut device_ids = Vec::new();
+    for (device_id, error) in &inputs.protection_state_errors {
+        if !in_scope_ids.contains(device_id.as_str()) {
+            continue;
+        }
+        device_ids.push(device_id.as_str());
+        reasons.insert(error.coverage_reason());
+        if primary.is_none_or(|current| error_rank(*error) < error_rank(current)) {
+            primary = Some(*error);
+        }
+    }
+    ScopedProtectionErrors {
+        primary,
+        reasons: reasons.into_iter().collect(),
+        device_ids,
+    }
+}
+
+/// Builds the `source-windows-protection-state` observation for one Defender rule's scoped
+/// protection-state errors, or `None` when no error applies to that rule's in-scope devices.
+pub(super) fn protection_state_error_observation(
+    scoped: &ScopedProtectionErrors<'_>,
+    finished_at: DateTime<Utc>,
+) -> Option<Observation> {
+    let error = scoped.primary?;
+    let endpoint = if scoped.device_ids.is_empty() {
+        "GET /v1.0/deviceManagement/managedDevices/{id}/windowsProtectionState".to_owned()
+    } else {
+        let total = scoped.device_ids.len();
+        let sample = &scoped.device_ids[..total.min(5)];
+        let suffix = if total > sample.len() {
+            format!(", and {} more", total - sample.len())
+        } else {
+            String::new()
+        };
+        format!(
+            "GET /v1.0/deviceManagement/managedDevices/{{id}}/windowsProtectionState ({total} device(s) not read: {}{suffix})",
+            sample.join(", ")
+        )
+    };
+    Some(source_error_observation(
+        "source-windows-protection-state".to_owned(),
+        &endpoint,
+        MANAGED_DEVICES_READ,
+        error,
+        finished_at,
+    ))
 }
 
 pub(crate) fn missing_parameter_observation(

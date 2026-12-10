@@ -54,15 +54,16 @@ pub(super) enum Reader {
     Reviewer,
 }
 
-/// The signed-in member using the vendor register, as the route admitted them: operators read
-/// and write; reviewers read the vendors their open audit engagements select. Any other role is
-/// refused, even where a route admits it.
+/// The signed-in member using the vendor register, as the route admitted them: operators and
+/// approvers read every vendor of the workspace (writes are restricted by the route guard);
+/// reviewers read the vendors their open audit engagements select. Any other role is refused, even
+/// where a route admits it.
 pub(super) async fn vendor_member(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<(Transaction<'static, Postgres>, Member, Reader), AppError> {
     let (tx, member) = access::guard(state, headers).await?;
-    let reader = if member.is_operator() {
+    let reader = if member.reads_workspace_vendors() {
         Reader::Operator
     } else if member.is_reviewer() {
         Reader::Reviewer

@@ -69,19 +69,23 @@ pub enum SourceKind {
     ControlReview,
     /// A nonconformity and corrective action (ISO/IEC 27001 clause 10.2).
     Nonconformity,
+    /// An affected system of an accepted erasure, rectification, or restriction data subject request.
+    DataSubjectRequest,
 }
 
 impl SourceKind {
     /// How a task of this source closes: automated sources by a later complete passing run,
-    /// findings and noted exceptions by a recorded fix with evidence, vendor findings by either a
-    /// recorded fix with evidence or an operator's decision with a note, control reviews by an
-    /// operator's decision with a note, and nonconformities by an independent effectiveness
-    /// review.
+    /// findings and noted exceptions by a recorded fix with evidence, vendor findings and data
+    /// subject request system tasks by either a recorded fix with evidence or an operator's
+    /// decision with a note, control reviews by an operator's decision with a note, and
+    /// nonconformities by an independent effectiveness review.
     pub(super) fn closed_by(self) -> ClosedBy {
         match self {
             Self::GithubScheduledCheck | Self::ConnectorCheck => ClosedBy::Run,
             Self::ReviewDisposition | Self::ExternalFinding => ClosedBy::Evidence,
-            Self::VendorFinding | Self::ControlReview => ClosedBy::Decision,
+            Self::VendorFinding | Self::ControlReview | Self::DataSubjectRequest => {
+                ClosedBy::Decision
+            }
             Self::Nonconformity => ClosedBy::EffectivenessReview,
         }
     }
@@ -91,7 +95,10 @@ impl SourceKind {
     pub(crate) const fn supports_fix_document(self) -> bool {
         matches!(
             self,
-            Self::ReviewDisposition | Self::ExternalFinding | Self::VendorFinding
+            Self::ReviewDisposition
+                | Self::ExternalFinding
+                | Self::VendorFinding
+                | Self::DataSubjectRequest
         )
     }
 }
@@ -186,10 +193,10 @@ pub(crate) enum RemediationTaskStatus {
     ClosedWithoutProof,
 }
 
-#[derive(Deserialize, Serialize, ToSchema, sqlx::Type)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
-pub(crate) enum FindingRemediationStatus {
+pub enum FindingRemediationStatus {
     Open,
     Fixed,
     Verified,

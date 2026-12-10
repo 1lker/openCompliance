@@ -36,6 +36,61 @@ const SCREEN: &str = "/google-workspace";
 const CONSENT_ERROR: &str = "consentError";
 pub(crate) const CONSENTED: &str = "google_workspace_consented";
 
+#[derive(Clone)]
+pub struct AlertCenterConfig {
+    credentials_file: std::path::PathBuf,
+    delegated_admin: String,
+    client: open_compliance_google_workspace::alert_center::AlertCenterClient,
+}
+
+impl std::fmt::Debug for AlertCenterConfig {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("AlertCenterConfig")
+            .field("delegated_admin", &self.delegated_admin)
+            .finish_non_exhaustive()
+    }
+}
+
+impl AlertCenterConfig {
+    pub fn new(
+        credentials_file: std::path::PathBuf,
+        delegated_admin: String,
+        client: open_compliance_google_workspace::alert_center::AlertCenterClient,
+    ) -> Self {
+        Self {
+            credentials_file,
+            delegated_admin,
+            client,
+        }
+    }
+
+    pub(crate) async fn collect(
+        &self,
+        customer: &str,
+    ) -> open_compliance_google_workspace::alert_center::AlertCenterReading {
+        use open_compliance_google_workspace::alert_center::{
+            AlertCenterError, AlertCenterReading, ServiceAccountKey,
+        };
+        let secret = match open_compliance_connectors::secret_file::read(&self.credentials_file)
+            .await
+        {
+            Ok(secret) => secret,
+            Err(_) => return AlertCenterReading::Attempted(Err(AlertCenterError::Configuration)),
+        };
+        let key = match ServiceAccountKey::from_json(secret.as_str()) {
+            Ok(key) => key,
+            Err(error) => return AlertCenterReading::Attempted(Err(error)),
+        };
+        drop(secret);
+        AlertCenterReading::Attempted(
+            self.client
+                .list_alerts(customer, &key, &self.delegated_admin)
+                .await,
+        )
+    }
+}
+
 pub struct Config {
     workspace: String,
     customer: String,
@@ -49,6 +104,9 @@ pub struct Config {
     /// Present when the server encryption secret is set up: consent then keeps a sealed refresh
     /// token and collection can run on a schedule.
     seal: Option<grant::TokenSeal>,
+    /// Opt-in service-account credentials with domain-wide delegation strictly for
+    /// `https://www.googleapis.com/auth/apps.alerts`.
+    alert_center: Option<AlertCenterConfig>,
 }
 
 impl Config {
@@ -74,6 +132,27 @@ impl Config {
 
     pub fn legacy_user_ids(&self) -> Option<&[String]> {
         self.legacy_user_ids.as_deref()
+    }
+
+    pub fn alert_center(&self) -> Option<&AlertCenterConfig> {
+        self.alert_center.as_ref()
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_alert_center(mut self, alert_center: Option<AlertCenterConfig>) -> Self {
+        self.alert_center = alert_center;
+        self
+    }
+
+    pub(crate) async fn collect_alert_center(
+        &self,
+    ) -> open_compliance_google_workspace::alert_center::AlertCenterReading {
+        match &self.alert_center {
+            Some(alert_center) => alert_center.collect(&self.customer).await,
+            None => {
+                open_compliance_google_workspace::alert_center::AlertCenterReading::NotConfigured
+            }
+        }
     }
 
     #[cfg(any(test, feature = "test-support"))]
@@ -109,6 +188,7 @@ impl Config {
             secret: ClientSecret::new("fixture-client-secret".into()),
             directory,
             seal,
+            alert_center: None,
         }
     }
 
@@ -124,7 +204,7 @@ impl Config {
     /// The connector read through `read`, which gives a setting by its full name. None when no
     /// setting of the connector is set, an error when they are incomplete or malformed, so the
     /// server does not start with a setting it would ignore.
-    fn from_settings(
+    pub fn from_settings(
         policy: &access::AccessPolicy,
         shared_oidc: bool,
         read: Lookup<'_>,
@@ -132,7 +212,13 @@ impl Config {
         let keys = ["WORKSPACE", "CUSTOMER", "CLIENT_ID", "CLIENT_SECRET_FILE"];
         let values = keys.map(|key| value(read, &format!("OPEN_COMPLIANCE_GOOGLE_{key}")));
         let legacy = value(read, "OPEN_COMPLIANCE_GOOGLE_USER_IDS");
-        if values.iter().all(Option::is_none) && legacy.is_none() {
+        let ac_file = value(read, "OPEN_COMPLIANCE_GOOGLE_ALERT_CENTER_CREDENTIALS_FILE");
+        let ac_admin = value(read, "OPEN_COMPLIANCE_GOOGLE_ALERT_CENTER_DELEGATED_ADMIN");
+        if values.iter().all(Option::is_none)
+            && legacy.is_none()
+            && ac_file.is_none()
+            && ac_admin.is_none()
+        {
             return Ok(None);
         }
         let invalid = || io::Error::other("Invalid Google Workspace connector configuration");
@@ -147,6 +233,25 @@ impl Config {
         {
             return Err(invalid());
         }
+        let alert_center = match (ac_file, ac_admin) {
+            (None, None) => None,
+            (Some(file), Some(admin)) => {
+                let file = file.trim();
+                let admin = admin.trim();
+                if file.is_empty()
+                    || !open_compliance_google_workspace::alert_center::valid_email(admin)
+                {
+                    return Err(invalid());
+                }
+                Some(AlertCenterConfig::new(
+                    std::path::PathBuf::from(file),
+                    admin.to_owned(),
+                    open_compliance_google_workspace::alert_center::AlertCenterClient::new()
+                        .map_err(|_| invalid())?,
+                ))
+            }
+            _ => return Err(invalid()),
+        };
         let legacy_user_ids = legacy
             .map(|ids| {
                 Scope::new(
@@ -177,6 +282,7 @@ impl Config {
             secret: ClientSecret::new(secret.trim().to_owned()),
             directory: Directory::new().map_err(|_| invalid())?,
             seal,
+            alert_center,
         })))
     }
 }
@@ -435,7 +541,7 @@ pub async fn complete(
         refresh,
         scopes,
     } = grant;
-    let (collection, reading, essential_eight) = directory_grant
+    let (collection, reading, essential_eight, system_alerts) = directory_grant
         .collect_all_with_policy_schemas(
             &config.directory,
             &config.customer,
@@ -444,6 +550,7 @@ pub async fn complete(
             &required_policy_schemas,
         )
         .await;
+    let alert_center = config.collect_alert_center().await;
 
     let (mut tx, current) = access::guard(&state, &headers).await?;
     if current.workspace_id != member.workspace_id || current.member_id != member.member_id {
@@ -508,6 +615,8 @@ pub async fn complete(
         &config.customer,
         &reading,
         &essential_eight,
+        &system_alerts,
+        &alert_center,
         &scopes,
         started_at,
     )

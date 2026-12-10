@@ -29,7 +29,8 @@ pub(super) async fn earlier_page(
     id: &str,
     before: Option<i64>,
 ) -> Result<(Vec<CheckException>, Option<String>), AppError> {
-    let reviewer = (!member.is_operator()).then_some(member.member_id.as_str());
+    let reviewer =
+        (!(member.is_operator() || member.has_approval())).then_some(member.member_id.as_str());
     let mut earlier = sqlx::query_as::<_, CheckException>(&format!(
         "{} AND ($3::bigint IS NULL OR p.id < $3) AND {} ORDER BY p.id DESC LIMIT $5",
         subject_exception_select(),

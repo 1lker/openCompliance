@@ -57,25 +57,38 @@ pub(super) async fn require_check_row(
     lock: CheckLock,
     allow_tombstoned: bool,
 ) -> Result<(), AppError> {
-    // An assignee reads only the checks their open tasks name; another check, or one whose task
-    // has closed, reads as not found, as an unshared check does for a reviewer.
-    if let Some(assignee) = member.task_scope() {
-        sqlx::query_scalar::<_, bool>(&format!(
-            "SELECT true WHERE {}",
-            checks::open_task_names("$2", "$3")
-        ))
-        .bind(&member.workspace_id)
-        .bind(assignee)
-        .bind(id)
-        .fetch_optional(&mut *connection)
-        .await
-        .map_err(database_error)?
-        .ok_or_else(errors::not_found)?;
-    } else if !member.is_operator() {
-        sqlx::query_scalar::<_, i32>(
-            "SELECT 1 FROM review_grants WHERE workspace_id = $1 AND check_id = $2 AND member_id = $3 FOR SHARE"
-        ).bind(&member.workspace_id).bind(id).bind(&member.member_id).fetch_optional(&mut *connection)
-            .await.map_err(database_error)?.ok_or_else(errors::not_found)?;
+    // An assignee reads only the checks their open tasks name, and an approval-only member reads
+    // only the checks that have an exception proposal (pending or decided). A member holding both
+    // sees their union; another check reads as not found, as an unshared check does for a reviewer.
+    if !member.is_operator() {
+        if member.task_scope().is_some() || member.exception_approval_scope() {
+            let mut clauses = Vec::new();
+            if member.task_scope().is_some() {
+                clauses.push(checks::open_task_names("$2", "$3"));
+            }
+            if member.exception_approval_scope() {
+                clauses.push(checks::exception_proposal_check("$2", "$3"));
+            }
+            sqlx::query_scalar::<_, bool>(&format!("SELECT true WHERE {}", clauses.join(" OR ")))
+                .bind(&member.workspace_id)
+                .bind(&member.member_id)
+                .bind(id)
+                .fetch_optional(&mut *connection)
+                .await
+                .map_err(database_error)?
+                .ok_or_else(errors::not_found)?;
+        } else {
+            sqlx::query_scalar::<_, i32>(
+                "SELECT 1 FROM review_grants WHERE workspace_id = $1 AND check_id = $2 AND member_id = $3 FOR SHARE"
+            )
+            .bind(&member.workspace_id)
+            .bind(id)
+            .bind(&member.member_id)
+            .fetch_optional(&mut *connection)
+            .await
+            .map_err(database_error)?
+            .ok_or_else(errors::not_found)?;
+        }
     }
     let query = match (lock, allow_tombstoned) {
         (CheckLock::None, false) => {

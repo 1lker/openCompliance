@@ -1451,12 +1451,12 @@
         },
         {
           "type": "CSA STAR (Level 1 and Level 2)",
-          "scope": "AWS (Trusted Cloud Provider); services covered not specified on the registry page",
-          "periodOrExpiry": "registry listing 11/06/2020 (MM/DD/YYYY), 2 current listings",
+          "scope": "Amazon Web Services (AWS) (Trusted Cloud Provider; Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.0.2 and STAR Level 2 STAR Certification v4.0; individual AWS services covered are not specified on the registry page)",
+          "periodOrExpiry": "Listed since 2020-11-06; Level 1 CAIQ v4.0.2 shown on registry as 2027-03-11 and Level 2 STAR Certification v4.0 created or renewed 2026-04-20 (2 of 2 listings current as of 2026-12-10)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=amazon",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/amazon/services/amazon-web-services",
+          "dateRead": "2026-12-10"
         },
         {
           "type": "C5",
@@ -1513,7 +1513,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-10"
     },
     {
       "id": "amplitude",
@@ -1740,13 +1740,13 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (Level 2)",
-          "scope": "Vendor page: STAR L2 is in the same document as the SOC 2 report. CSA registry: Anthropic, PBC listed as AI Solution (Partner Entries), covered standard ISO/IEC 42001, current, listed 10/21/2025; STAR level not specified on the registry page",
-          "periodOrExpiry": "registry listing 2025-10-21 (current)",
-          "access": "on-request",
+          "type": "CSA STAR",
+          "scope": "Anthropic, PBC (AI Solution; CSA STAR Registry Partner Entry for ISO/IEC 42001 v1.0; no CCM STAR Level 1 or Level 2 listing on the CSA STAR Registry)",
+          "periodOrExpiry": "Listed since 2025-10-21; ISO/IEC 42001 v1.0 Partner Entry created or renewed 2025-10-21 (current as of 2026-12-10)",
+          "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=anthropic",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/anthropic/services/anthropic",
+          "dateRead": "2026-12-10"
         },
         {
           "type": "HIPAA BAA offered",
@@ -1785,7 +1785,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-10"
     },
     {
       "id": "asana",
@@ -3447,12 +3447,12 @@
         },
         {
           "type": "CSA STAR (Level 1)",
-          "scope": "Bugcrowd (registry entry Bugcrowd Inc)",
-          "periodOrExpiry": "registry listing 06/20/2023 (MM/DD/YYYY), current",
+          "scope": "Bugcrowd Inc (Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.0.2)",
+          "periodOrExpiry": "Listed since 2023-06-20; CAIQ v4.0.2 created or renewed 2026-05-26 (current as of 2026-12-10)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=bugcrowd",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/bugcrowd-inc/services/bugcrowd-inc",
+          "dateRead": "2026-12-10"
         },
         {
           "type": "PCI DSS",
@@ -3482,7 +3482,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-10"
     },
     {
       "id": "buildkite",
@@ -5161,15 +5161,15 @@
         },
         {
           "type": "CSA STAR (Level 1 and Level 2)",
-          "scope": "CrowdStrike Falcon Platform (registry entry)",
-          "periodOrExpiry": "registry listing 02/28/2017 (MM/DD/YYYY); 2 listings, both current",
+          "scope": "Falcon Platform (CrowdStrike, Inc; Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.1.0 and STAR Level 2 STAR Certification v4.0)",
+          "periodOrExpiry": "Listed since 2017-02-28; Level 1 CAIQ v4.1.0 created or renewed 2026-05-07 and Level 2 STAR Certification v4.0 created or renewed 2026-12-09 (2 of 2 listings current as of 2026-12-10)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=crowdstrike",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/crowdstrike-inc/services/falcon-platform",
+          "dateRead": "2026-12-10"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-10"
     },
     {
       "id": "culture-amp",
@@ -9019,15 +9019,15 @@
         },
         {
           "type": "CSA STAR (Level 1 and Level 2)",
-          "scope": "GitHub (Trusted Cloud Provider) - registry; trust page lists CSA STAR Level 2 certificate",
-          "periodOrExpiry": "registry listing 05/30/2018 (MM/DD/YYYY), 2 current listings",
+          "scope": "GitHub (GitHub, Inc.; Trusted Cloud Provider; Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.1.0 and STAR Level 2 STAR Certification v4.0)",
+          "periodOrExpiry": "Listed since 2018-05-30; Level 1 CAIQ v4.1.0 created or renewed 2026-02-26 and Level 2 STAR Certification v4.0 created or renewed 2026-05-13 (2 of 2 listings current as of 2026-12-10)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=github",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/github-inc/services/github",
+          "dateRead": "2026-12-10"
         }
       ],
-      "lastChecked": "2026-12-05"
+      "lastChecked": "2026-12-10"
     },
     {
       "id": "gitlab",
@@ -9129,15 +9129,15 @@
         },
         {
           "type": "CSA STAR (Level 1)",
-          "scope": "GitLab.com and GitLab Dedicated (CAIQ v4.1.0 via the STAR registry)",
-          "periodOrExpiry": "registry listing 04/13/2020 (MM/DD/YYYY); 2 listings, both current",
+          "scope": "GitLab (Trusted Cloud Provider): GitLab.com (listed since 2020-04-13; Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.1.0 created or renewed 2026-10-08) and GitLab Dedicated (listed since 2023-01-23; Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.1.0 created or renewed 2026-10-08)",
+          "periodOrExpiry": "Listed since 2020-04-13 (GitLab.com) and 2023-01-23 (GitLab Dedicated); both CAIQ v4.1.0 listings created or renewed 2026-10-08 (2 of 2 listings current as of 2026-12-10)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=gitlab",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/gitlab",
+          "dateRead": "2026-12-10"
         }
       ],
-      "lastChecked": "2026-12-05"
+      "lastChecked": "2026-12-10"
     },
     {
       "id": "gong",
@@ -12278,12 +12278,12 @@
         },
         {
           "type": "CSA STAR (Level 1)",
-          "scope": "JFrog",
-          "periodOrExpiry": "registry listing 06/02/2024 (MM/DD/YYYY), current",
+          "scope": "JFrog (Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.1.0)",
+          "periodOrExpiry": "Listed since 2024-06-02; CAIQ v4.1.0 created or renewed 2026-06-24 (current as of 2026-12-10)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=jfrog",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/jfrog/services/jfrog",
+          "dateRead": "2026-12-10"
         },
         {
           "type": "other",
@@ -12295,7 +12295,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-05"
+      "lastChecked": "2026-12-10"
     },
     {
       "id": "jobadder",
@@ -12866,12 +12866,12 @@
       "certifications": [
         {
           "type": "CSA STAR (Level 1)",
-          "scope": "KnowBe4 Platform (registry entry KnowBe4 Inc)",
-          "periodOrExpiry": "registry listing 12/11/2018 (MM/DD/YYYY), status nearing expiration",
+          "scope": "KnowBe4 Platform (KnowBe4 Inc; Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.1.0)",
+          "periodOrExpiry": "Listed since 2018-12-11; CAIQ v4.1.0 created or renewed 2026-12-09 (current as of 2026-12-10)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=knowbe4",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/knowbe4-inc/services/knowbe4-platform",
+          "dateRead": "2026-12-10"
         },
         {
           "type": "Cyber Essentials",
@@ -12883,7 +12883,7 @@
           "dateRead": "2026-12-04"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-10"
     },
     {
       "id": "lastpass",
@@ -18120,15 +18120,15 @@
         },
         {
           "type": "CSA STAR (Level 1)",
-          "scope": "Rapid7 Command Platform (registry entry)",
-          "periodOrExpiry": "registry listing 05/27/2026 (MM/DD/YYYY), current",
+          "scope": "The Command Platform (Rapid7; Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.1.0)",
+          "periodOrExpiry": "Listed since 2026-05-27; CAIQ v4.1.0 created or renewed 2026-05-27 (current as of 2026-12-10)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=rapid7",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/rapid7/services/the-command-platform",
+          "dateRead": "2026-12-10"
         }
       ],
-      "lastChecked": "2026-12-04"
+      "lastChecked": "2026-12-10"
     },
     {
       "id": "recall-ai",
@@ -19136,15 +19136,15 @@
       "certifications": [
         {
           "type": "CSA STAR (Level 1)",
-          "scope": "SentinelOne Singularity Platform (registry entry)",
-          "periodOrExpiry": "registry listing 12/21/2022 (MM/DD/YYYY), current",
+          "scope": "SentinelOne Singularity Platform (Trusted Cloud Provider; Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.0.2)",
+          "periodOrExpiry": "Listed since 2022-12-21; CAIQ v4.0.2 created or renewed 2026-05-26 (current as of 2026-12-10)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=sentinelone",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/sentinelone/services/sentinelone-singularity-platform",
+          "dateRead": "2026-12-10"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-10"
     },
     {
       "id": "sentry",
@@ -20222,15 +20222,15 @@
       "certifications": [
         {
           "type": "CSA STAR (Level 1 and Level 2)",
-          "scope": "Sophos Central (registry entry)",
-          "periodOrExpiry": "registry listing 06/01/2026 (MM/DD/YYYY); 2 of 2 listings current",
+          "scope": "Sophos Central (Trusted Cloud Provider; Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.1.0 and STAR Level 2 STAR Certification v4.0)",
+          "periodOrExpiry": "Listed since 2026-06-01; Level 1 CAIQ v4.1.0 created or renewed 2026-06-01 and Level 2 STAR Certification v4.0 created or renewed 2026-10-23 (2 of 2 listings current as of 2026-12-10)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=sophos",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/sophos/services/sophos-central",
+          "dateRead": "2026-12-10"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-10"
     },
     {
       "id": "splunk",
@@ -21042,15 +21042,15 @@
       "certifications": [
         {
           "type": "CSA STAR (Level 1)",
-          "scope": "Tenable, Inc. (registry entries Tenable Cloud Security and one more)",
-          "periodOrExpiry": "registry listing 05/20/2018 (MM/DD/YYYY), both listings current",
+          "scope": "Tenable, Inc. (Trusted Cloud Provider): Tenable Cloud Security (listed since 2026-04-16; Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.1.0 created or renewed 2026-04-16) and Tenable Vulnerability Management (listed since 2018-05-20; Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.1.0 created or renewed 2026-04-16)",
+          "periodOrExpiry": "Listed since 2018-05-20 (Tenable Vulnerability Management) and 2026-04-16 (Tenable Cloud Security); both CAIQ v4.1.0 listings created or renewed 2026-04-16 (2 of 2 listings current as of 2026-12-10)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=tenable",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://cloudsecurityalliance.org/star/registry/tenable-inc",
+          "dateRead": "2026-12-10"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-10"
     },
     {
       "id": "trello",

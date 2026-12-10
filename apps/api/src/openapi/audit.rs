@@ -157,6 +157,8 @@ use crate::{
         data_subject_requests::resume_clock,
         data_subject_requests::extend_deadline,
         data_subject_requests::update_workflow,
+        data_subject_requests::accept,
+        data_subject_requests::reassign_system_task_owner,
         data_subject_requests::record_response,
         data_subject_requests::anonymise,
         data_subject_requests::run_retention,

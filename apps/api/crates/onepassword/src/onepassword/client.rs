@@ -22,7 +22,7 @@ use url::Url;
 
 use super::rules::{
     AUDIT_EVENTS_SCOPE, AuditEventsSummary, SourceError, USERS_SCOPE, User, UserEventMetadata,
-    VaultState,
+    UserMfaEventState, VaultState,
 };
 use crate::connector_contract::leavers;
 
@@ -494,6 +494,47 @@ fn record_sign_in_event(
     }
 }
 
+fn is_failed_outcome(outcome: Option<&RawEventOutcome>) -> bool {
+    outcome
+        .and_then(|o| o.result.as_deref())
+        .map(|s| s.trim().to_ascii_lowercase())
+        .is_some_and(|result| matches!(result.as_str(), "failure" | "denied" | "timeout"))
+}
+
+fn is_success_outcome(outcome: Option<&RawEventOutcome>) -> bool {
+    outcome
+        .and_then(|o| o.result.as_deref())
+        .is_some_and(|result| result.trim().eq_ignore_ascii_case("success"))
+}
+
+fn valid_user_identifier(value: &str) -> bool {
+    !value.is_empty() && !value.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
+fn record_mfa_disable(state: &mut UserMfaEventState, create_time: Option<DateTime<Utc>>) {
+    state.disable_count = state.disable_count.saturating_add(1);
+    match create_time {
+        Some(ts) => {
+            state.last_disable_at = Some(state.last_disable_at.map_or(ts, |prev| prev.max(ts)));
+        }
+        None => {
+            state.disable_without_time = true;
+        }
+    }
+}
+
+fn record_mfa_create(state: &mut UserMfaEventState, create_time: Option<DateTime<Utc>>) {
+    state.create_count = state.create_count.saturating_add(1);
+    match create_time {
+        Some(ts) => {
+            state.last_create_at = Some(state.last_create_at.map_or(ts, |prev| prev.max(ts)));
+        }
+        None => {
+            state.create_without_time = true;
+        }
+    }
+}
+
 fn record_mfa_event(
     bucket: &mut UserEventMetadata,
     action: &str,
@@ -783,7 +824,7 @@ impl OnePassword {
                     .id
                     .as_deref()
                     .map(str::trim)
-                    .filter(|value| !value.is_empty())
+                    .filter(|value| valid_user_identifier(value))
                     .map(str::to_owned)
                 else {
                     return Listing {
@@ -799,7 +840,7 @@ impl OnePassword {
                     .email
                     .as_deref()
                     .map(str::trim)
-                    .filter(|value| !value.is_empty())
+                    .filter(|value| valid_user_identifier(value))
                     .map(str::to_owned)
                 else {
                     return Listing {
@@ -1031,10 +1072,23 @@ impl OnePassword {
                         record_sign_in_event(bucket, event.create_time, mfa_success, mfa_failure);
                     }
                 } else if is_mfa {
+                    let failed_outcome = is_failed_outcome(event.outcome.as_ref());
                     summary.mfa_events_total = summary.mfa_events_total.saturating_add(1);
-                    if action == "account.mfa.disable" {
+                    if action == "account.mfa.disable" && !failed_outcome {
                         summary.account_mfa_disabled_events =
                             summary.account_mfa_disabled_events.saturating_add(1);
+                        match event.create_time {
+                            Some(ts) => {
+                                summary.last_account_mfa_disable_at = Some(
+                                    summary
+                                        .last_account_mfa_disable_at
+                                        .map_or(ts, |prev| prev.max(ts)),
+                                );
+                            }
+                            None => {
+                                summary.account_mfa_disable_without_time = true;
+                            }
+                        }
                     }
                     if action.starts_with("account.mfa.") {
                         continue;
@@ -1064,9 +1118,38 @@ impl OnePassword {
                     if let Some(uid) = resolved_id {
                         let bucket = summary.by_user_id.entry(uid.to_owned()).or_default();
                         record_mfa_event(bucket, action, event.create_time);
-                    } else if let Some(email) = resolved_email {
-                        let bucket = summary.by_email.entry(email).or_default();
+                    } else if let Some(ref email) = resolved_email {
+                        let bucket = summary.by_email.entry(email.clone()).or_default();
                         record_mfa_event(bucket, action, event.create_time);
+                    }
+                    if !failed_outcome && action == "user.mfa.disable" {
+                        if let Some(uid) = resolved_id {
+                            let state = summary
+                                .mfa_state_by_user_id
+                                .entry(uid.to_owned())
+                                .or_default();
+                            record_mfa_disable(state, event.create_time);
+                        } else if let Some(email) = resolved_email {
+                            let state = summary.mfa_state_by_email.entry(email).or_default();
+                            record_mfa_disable(state, event.create_time);
+                        } else {
+                            summary.unattributed_user_mfa_disable_events = summary
+                                .unattributed_user_mfa_disable_events
+                                .saturating_add(1);
+                        }
+                    } else if is_success_outcome(event.outcome.as_ref())
+                        && action == "user.mfa.create"
+                    {
+                        if let Some(uid) = resolved_id {
+                            let state = summary
+                                .mfa_state_by_user_id
+                                .entry(uid.to_owned())
+                                .or_default();
+                            record_mfa_create(state, event.create_time);
+                        } else if let Some(email) = resolved_email {
+                            let state = summary.mfa_state_by_email.entry(email).or_default();
+                            record_mfa_create(state, event.create_time);
+                        }
                     }
                 }
             }

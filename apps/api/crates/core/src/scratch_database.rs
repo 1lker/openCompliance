@@ -15,6 +15,7 @@ use std::{
     future::Future,
     pin::Pin,
     task::{Context, Poll},
+    time::Duration,
 };
 
 use sqlx::{
@@ -28,11 +29,95 @@ use crate::access;
 /// across migration tests (and within PostgreSQL's 63-byte `NAMEDATALEN - 1` limit).
 const MAX_NAME_LEN: usize = 48;
 
-/// A disposable per-test PostgreSQL database owned by one test run.
-pub struct ScratchDatabase {
+/// Bounded PostgreSQL `lock_timeout` applied to test connections and test databases so a
+/// lock-queue cycle fails fast with SQLSTATE `55P03` instead of hanging the suite.
+/// Kept in sync with `LOCK_TIMEOUT` in `scripts/test-database.sh`.
+pub const DEFAULT_TEST_LOCK_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Returns the default PostgreSQL `lock_timeout` enforced on test pools.
+pub fn default_lock_timeout() -> Duration {
+    DEFAULT_TEST_LOCK_TIMEOUT
+}
+
+/// Appends PostgreSQL's `lock_timeout` session option derived from [`default_lock_timeout`].
+pub fn with_default_lock_timeout(options: PgConnectOptions) -> PgConnectOptions {
+    let ms = default_lock_timeout().as_millis();
+    assert!(ms > 0, "default_lock_timeout must be at least 1ms");
+    options.options([("lock_timeout", format!("{ms}ms"))])
+}
+
+/// A [`PgPool`] guaranteed to target a disposable [`ScratchDatabase`] rather than a shared test
+/// database. Its private inner field prevents constructing one from a shared pool.
+#[derive(Clone)]
+pub struct ScratchPool(PgPool);
+
+impl ScratchPool {
+    /// Borrows the underlying [`PgPool`] connected to this scratch database.
+    pub fn pool(&self) -> &PgPool {
+        &self.0
+    }
+
+    /// Consumes the proof wrapper and returns the underlying [`PgPool`].
+    pub fn into_pool(self) -> PgPool {
+        self.0
+    }
+}
+
+struct ScratchDatabaseGuard {
     admin: PgConnectOptions,
     name: String,
+    active: bool,
+}
+
+impl ScratchDatabaseGuard {
+    fn new(admin: PgConnectOptions, name: String) -> Self {
+        Self {
+            admin,
+            name,
+            active: true,
+        }
+    }
+
+    fn disarm(&mut self) {
+        self.active = false;
+    }
+}
+
+impl Drop for ScratchDatabaseGuard {
+    fn drop(&mut self) {
+        if !self.active {
+            return;
+        }
+        self.active = false;
+        let admin = self.admin.clone();
+        let name = self.name.clone();
+        // Run fallback cleanup on a fresh OS thread with its own Tokio runtime so async
+        // cancellation (including on a single-threaded #[tokio::test] runtime) still drops the
+        // database synchronously before the task finishes or the runtime shuts down.
+        if let Ok(handle) = std::thread::Builder::new()
+            .name("scratch-db-drop".into())
+            .spawn(move || {
+                if let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                {
+                    runtime.block_on(drop_named_database_on_cancel(&admin, &name));
+                }
+            })
+        {
+            let _ = handle.join();
+        }
+    }
+}
+
+/// A disposable per-test PostgreSQL database owned by one test run.
+///
+/// Field declaration order is load-bearing: Rust drops `pool` before `guard`, releasing all pooled
+/// connections before [`ScratchDatabaseGuard::drop`] issues fallback `DROP DATABASE IF EXISTS` on
+/// async cancellation or early drop.
+pub struct ScratchDatabase {
     pool: PgPool,
+    guard: ScratchDatabaseGuard,
 }
 
 impl ScratchDatabase {
@@ -61,6 +146,24 @@ impl ScratchDatabase {
         Self::run_with_options(admin_url, prefix, max_connections, |pool, _| body(pool)).await
     }
 
+    /// Like [`ScratchDatabase::run_with_max_connections`], passing a [`ScratchPool`] proof wrapper
+    /// so helper functions that execute table-locking DDL can accept only scratch-database pools.
+    pub async fn run_scratch_pool<F, Fut, T>(
+        admin_url: &str,
+        prefix: &str,
+        max_connections: u32,
+        body: F,
+    ) -> T
+    where
+        F: FnOnce(ScratchPool) -> Fut,
+        Fut: Future<Output = T>,
+    {
+        Self::run_with_options(admin_url, prefix, max_connections, |pool, _| {
+            body(ScratchPool(pool))
+        })
+        .await
+    }
+
     /// Like [`ScratchDatabase::run_with_max_connections`], also handing `body` the scratch
     /// database's [`PgConnectOptions`] for tests that open a tagged secondary pool. Callers must
     /// close any secondary pool before `body` completes so plain `DROP DATABASE` succeeds.
@@ -76,7 +179,7 @@ impl ScratchDatabase {
     {
         let db = Self::create_with_max_connections(admin_url, prefix, max_connections).await;
         let pool = db.pool.clone();
-        let options = db.admin.clone().database(&db.name);
+        let options = with_default_lock_timeout(db.guard.admin.clone().database(&db.guard.name));
         match catch_unwind(async move { body(pool, options).await }).await {
             Ok(value) => {
                 db.close().await;
@@ -120,23 +223,66 @@ impl ScratchDatabase {
     {
         let name = database_name(prefix);
         let admin: PgConnectOptions = admin_url.parse()?;
+        Self::try_create_with_pool_connector(admin, name, connect_pool).await
+    }
+
+    #[cfg(test)]
+    async fn create_with_pool_connector<F, Fut>(
+        admin: PgConnectOptions,
+        name: String,
+        connect_pool: F,
+    ) -> Self
+    where
+        F: FnOnce(PgConnectOptions) -> Fut,
+        Fut: Future<Output = Result<PgPool, sqlx::Error>>,
+    {
+        Self::try_create_with_pool_connector(admin, name, connect_pool)
+            .await
+            .unwrap()
+    }
+
+    async fn try_create_with_pool_connector<F, Fut>(
+        admin: PgConnectOptions,
+        name: String,
+        connect_pool: F,
+    ) -> Result<Self, sqlx::Error>
+    where
+        F: FnOnce(PgConnectOptions) -> Fut,
+        Fut: Future<Output = Result<PgPool, sqlx::Error>>,
+    {
         let mut connection = PgConnection::connect_with(&admin).await?;
-        sqlx::query(&format!("CREATE DATABASE {name}"))
+        // Arm the drop guard right before CREATE DATABASE so any panic or async cancellation after
+        // PostgreSQL commits CREATE DATABASE drops the scratch database without leaking it.
+        let mut guard = ScratchDatabaseGuard::new(admin.clone(), name.clone());
+        if let Err(err) = sqlx::query(&format!("CREATE DATABASE {name}"))
             .execute(&mut connection)
-            .await?;
-        if let Err(err) = connection.close().await {
-            let _ = drop_named_database(&admin, &name).await;
+            .await
+        {
+            let _ = connection.close().await;
+            if drop_named_database_if_exists(&admin, &name).await.is_ok() {
+                guard.disarm();
+            }
             return Err(err);
         }
-        let options = admin.clone().database(&name);
+        if let Err(err) = connection.close().await {
+            if drop_named_database(&admin, &name).await.is_ok() {
+                guard.disarm();
+            }
+            return Err(err);
+        }
+        let options = with_default_lock_timeout(admin.clone().database(&name));
         match catch_unwind(async move { connect_pool(options).await }).await {
-            Ok(Ok(pool)) => Ok(Self { admin, name, pool }),
+            Ok(Ok(pool)) => Ok(Self { pool, guard }),
             Ok(Err(err)) => {
-                let _ = drop_named_database(&admin, &name).await;
+                if drop_named_database(&admin, &name).await.is_ok() {
+                    guard.disarm();
+                }
                 Err(err)
             }
             Err(payload) => {
-                let _ = drop_named_database(&admin, &name).await;
+                if drop_named_database(&admin, &name).await.is_ok() {
+                    guard.disarm();
+                }
                 std::panic::resume_unwind(payload);
             }
         }
@@ -146,9 +292,13 @@ impl ScratchDatabase {
         self.close_best_effort().await.unwrap();
     }
 
-    async fn close_best_effort(self) -> Result<(), sqlx::Error> {
+    async fn close_best_effort(mut self) -> Result<(), sqlx::Error> {
         self.pool.close().await;
-        drop_named_database(&self.admin, &self.name).await
+        let result = drop_named_database(&self.guard.admin, &self.guard.name).await;
+        if result.is_ok() {
+            self.guard.disarm();
+        }
+        result
     }
 }
 
@@ -160,6 +310,43 @@ async fn drop_named_database(admin: &PgConnectOptions, name: &str) -> Result<(),
         .map(|_| ());
     let _ = connection.close().await;
     result
+}
+
+async fn drop_named_database_if_exists(
+    admin: &PgConnectOptions,
+    name: &str,
+) -> Result<(), sqlx::Error> {
+    let mut connection = PgConnection::connect_with(admin).await?;
+    let result = sqlx::query(&format!("DROP DATABASE IF EXISTS {name}"))
+        .execute(&mut connection)
+        .await
+        .map(|_| ());
+    let _ = connection.close().await;
+    result
+}
+
+async fn drop_named_database_on_cancel(admin: &PgConnectOptions, name: &str) {
+    let deadline = tokio::time::Instant::now() + default_lock_timeout();
+    loop {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            return;
+        }
+        match tokio::time::timeout(remaining, drop_named_database_if_exists(admin, name)).await {
+            Ok(Ok(())) => return,
+            Ok(Err(err))
+                if matches!(
+                    err.as_database_error()
+                        .and_then(|db_err| db_err.code())
+                        .as_deref(),
+                    Some("55006" | "53300")
+                ) =>
+            {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            Ok(Err(_)) | Err(_) => return,
+        }
+    }
 }
 
 fn database_name(prefix: &str) -> String {
@@ -250,9 +437,81 @@ mod tests {
     }
 
     #[test]
+    fn default_lock_timeout_is_explicit_and_non_zero() {
+        assert_eq!(default_lock_timeout(), DEFAULT_TEST_LOCK_TIMEOUT);
+        assert!(default_lock_timeout().as_millis() > 0);
+    }
+
+    #[test]
     #[should_panic(expected = "invalid scratch database prefix")]
     fn invalid_prefix_is_rejected() {
         let _ = database_name("bad-prefix; DROP DATABASE postgres");
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn scratch_database_drops_cleanly_on_async_cancellation() {
+        let url = std::env::var(DATABASE).unwrap();
+        let admin: PgConnectOptions = url.parse().unwrap();
+        let (ready_tx, ready_rx) = tokio::sync::oneshot::channel::<String>();
+        let task_url = url.clone();
+        let handle = tokio::spawn(async move {
+            ScratchDatabase::run(&task_url, "oc_scratch_abort", |pool| async move {
+                let current: String = sqlx::query_scalar("SELECT current_database()")
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+                let _ = ready_tx.send(current);
+                std::future::pending::<()>().await;
+            })
+            .await;
+        });
+
+        let aborted_name = ready_rx
+            .await
+            .expect("scratch database must report its name before abort");
+        assert!(
+            aborted_name.starts_with("oc_scratch_abort_"),
+            "{aborted_name}"
+        );
+        assert!(
+            database_exists(&admin, &aborted_name).await,
+            "scratch database {aborted_name} should exist while task is running"
+        );
+        handle.abort();
+        let join_err = handle
+            .await
+            .expect_err("aborted task must report cancellation");
+        assert!(
+            join_err.is_cancelled(),
+            "expected cancellation, got: {join_err}"
+        );
+        assert!(
+            !database_exists(&admin, &aborted_name).await,
+            "scratch database {aborted_name} leaked after async task cancellation"
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn scratch_database_drops_cleanly_on_post_create_setup_failure() {
+        let url = std::env::var(DATABASE).unwrap();
+        let admin: PgConnectOptions = url.parse().unwrap();
+        let name = database_name("oc_scratch_fail");
+        let outcome = catch_unwind(ScratchDatabase::create_with_pool_connector(
+            admin.clone(),
+            name.clone(),
+            |_| async { Err(sqlx::Error::PoolTimedOut) },
+        ))
+        .await;
+        assert!(
+            outcome.is_err(),
+            "post-CREATE DATABASE setup failure must propagate panic"
+        );
+        assert!(
+            !database_exists(&admin, &name).await,
+            "scratch database {name} leaked after post-CREATE DATABASE setup failure"
+        );
     }
 
     #[tokio::test]
@@ -305,16 +564,16 @@ mod tests {
         let url = std::env::var(DATABASE).unwrap();
         let admin: PgConnectOptions = url.parse().unwrap();
         let db = ScratchDatabase::create(&url, "oc_scratch_open_conn").await;
-        let name = db.name.clone();
+        let name = db.guard.name.clone();
 
         // Keep an independent connection open to the scratch database while closing the pool
         // owned by ScratchDatabase, then attempt to drop it through the shared helper.
-        let mut other = PgConnection::connect_with(&db.admin.clone().database(&name))
+        let mut other = PgConnection::connect_with(&db.guard.admin.clone().database(&name))
             .await
             .unwrap();
         db.pool.close().await;
 
-        let attempt = drop_named_database(&db.admin, &name).await;
+        let attempt = drop_named_database(&db.guard.admin, &name).await;
         let alive = sqlx::query_scalar::<_, i32>("SELECT 1")
             .fetch_one(&mut other)
             .await;

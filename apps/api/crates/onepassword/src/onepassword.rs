@@ -5,6 +5,7 @@
 //! enables. Every run keeps a full receipt that replays offline.
 
 pub mod client;
+pub mod mfa;
 pub mod routes;
 pub mod rules;
 #[cfg(any(test, feature = "test-support"))]
@@ -36,7 +37,10 @@ use crate::{
     test_settings::{self, Settings},
 };
 
-pub use self::rules::{CATALOG, JUDGE, PARAMETERS, RULE};
+pub use self::rules::{
+    ALL_PARAMETERS, CATALOG, JUDGE, JUDGE_V1, JUDGES, MFA_JUDGE, MFA_PARAMETERS, MFA_RULE,
+    PARAMETER_INPUTS, PARAMETERS, RULE, RULE_V1, RULES, V1_RULES,
+};
 
 /// Connector provider identity for 1Password.
 pub const PROVIDER: Provider = Provider::Onepassword;
@@ -305,7 +309,9 @@ impl Failure {
 pub struct RunSummary {
     pub id: i64,
     pub check_id: String,
+    pub mfa_check_id: String,
     pub outcome: Outcome,
+    pub mfa_outcome: Outcome,
     pub complete: bool,
 }
 
@@ -313,33 +319,56 @@ pub struct RunSummary {
 pub struct Collected {
     pub started_at: DateTime<Utc>,
     pub settings: Settings,
+    pub mfa_settings: Settings,
     pub receipt: Receipt,
     pub failure: Option<Failure>,
     pub health: HealthChange,
 }
 
 /// Performs one 1Password collection without database access, joining against `roster` under
-/// `settings`.
+/// `settings` (using default unset settings for `onepassword-mfa-not-disabled`).
 pub async fn observe(
     config: &Config,
     roster: Option<hr_roster::Recorded>,
     settings: &Settings,
     deadline: tokio::time::Instant,
 ) -> Collected {
+    let default_mfa = Settings::defaults(rules::MFA_PARAMETERS.parameters);
     observe_latest(
         config,
         roster.map_or(hr_roster::Latest::None, hr_roster::Latest::One),
         settings,
+        &default_mfa,
         deadline,
     )
     .await
 }
 
-/// Same as [`observe`], accepting [`hr_roster::Latest`] so multi-HR conflicts fail closed.
+/// Performs one 1Password collection without database access under explicit enrolment and MFA
+/// settings.
+pub async fn observe_with_mfa(
+    config: &Config,
+    roster: Option<hr_roster::Recorded>,
+    settings: &Settings,
+    mfa_settings: &Settings,
+    deadline: tokio::time::Instant,
+) -> Collected {
+    observe_latest(
+        config,
+        roster.map_or(hr_roster::Latest::None, hr_roster::Latest::One),
+        settings,
+        mfa_settings,
+        deadline,
+    )
+    .await
+}
+
+/// Same as [`observe_with_mfa`], accepting [`hr_roster::Latest`] so multi-HR conflicts fail closed.
 pub async fn observe_latest(
     config: &Config,
     roster: hr_roster::Latest,
     settings: &Settings,
+    mfa_settings: &Settings,
     deadline: tokio::time::Instant,
 ) -> Collected {
     let started_at = Utc::now();
@@ -434,31 +463,35 @@ pub async fn observe_latest(
 
     inputs.observed_at = Utc::now().max(started_at);
     let health = rules::run_health(&inputs, failure);
-    let receipt = Receipt::new(inputs, settings);
+    let receipt = Receipt::new_with_mfa(inputs, settings, mfa_settings);
     Collected {
         started_at,
         settings: settings.clone(),
+        mfa_settings: mfa_settings.clone(),
         receipt,
         failure,
         health,
     }
 }
 
-/// Reads test settings and the latest HR people roster from PostgreSQL, releases the connection,
-/// and performs the 1Password collection over HTTP.
+/// Reads test settings for both 1Password rules and the latest HR people roster from PostgreSQL,
+/// releases the connection, and performs the 1Password collection over HTTP.
 pub async fn collect(
     pool: &PgPool,
     config: &Config,
     deadline: tokio::time::Instant,
 ) -> Result<Collected, sqlx::Error> {
-    let (settings, roster) = {
+    let (settings, mfa_settings, roster) = {
         let mut connection = pool.acquire().await?;
         let settings =
             test_settings::resolve(&mut connection, &config.workspace, &rules::PARAMETERS).await?;
+        let mfa_settings =
+            test_settings::resolve(&mut connection, &config.workspace, &rules::MFA_PARAMETERS)
+                .await?;
         let roster = hr_roster::latest(&mut connection, &config.workspace).await?;
-        (settings, roster)
+        (settings, mfa_settings, roster)
     };
-    Ok(observe_latest(config, roster, &settings, deadline).await)
+    Ok(observe_latest(config, roster, &settings, &mfa_settings, deadline).await)
 }
 
 #[derive(Debug)]
@@ -494,37 +527,59 @@ pub struct Claim {
 
 /// Whether a run finished without a connection or provider gap. A check left undecided only by
 /// an unset test setting does not mark the run incomplete.
-pub(crate) fn run_complete(collected: &Collected, result: &CheckResult) -> bool {
-    collected.failure.is_none() && result.collection().coverage.complete_for_connection()
+pub(crate) fn run_complete(
+    collected: &Collected,
+    enrolment: &CheckResult,
+    mfa: &CheckResult,
+) -> bool {
+    collected.failure.is_none()
+        && enrolment.collection().coverage.complete_for_connection()
+        && mfa.collection().coverage.complete_for_connection()
 }
 
-/// Stores one run in the caller's transaction: the contract check record, connection health, full
-/// receipt, and for a manual run its Activity event. Refuses recording if the connector was
-/// disconnected while the run read.
+/// Stores one run in the caller's transaction: both contract check records
+/// (`onepassword-enrolment-and-leavers@2` and `onepassword-mfa-not-disabled@1`), connection
+/// health, full receipt, and for a manual run its Activity event. Refuses recording if the
+/// connector was disconnected while the run read.
 pub async fn store_run(
     connection: &mut PgConnection,
     config: &Config,
     trigger: RunTrigger,
     member: Option<&str>,
-    collected: Collected,
+    mut collected: Collected,
 ) -> Result<RunSummary, RunError> {
     if connector_inventory::disconnected_held(connection, &config.workspace, PROVIDER).await? {
         return Err(RunError::Disconnected);
     }
-    let receipt = &collected.receipt;
     let target_name = config.target_name();
-    let result = rules::result(
+    let enrolment_result = rules::result(
         &config.workspace,
         config.account_id(),
         &target_name,
-        &receipt.inputs,
-        &receipt.assessment,
+        &collected.receipt.inputs,
+        &collected.receipt.assessment,
         &collected.settings,
         collected.started_at,
     );
-    let check_id = store::record(connection, &config.workspace, &result).await?;
+    let mfa_assessment =
+        collected.receipt.mfa_assessment.clone().unwrap_or_else(|| {
+            rules::assess_mfa(&collected.receipt.inputs, &collected.mfa_settings)
+        });
+    let mfa_result = rules::mfa_result(
+        &config.workspace,
+        config.account_id(),
+        &target_name,
+        &collected.receipt.inputs,
+        &mfa_assessment,
+        &collected.mfa_settings,
+        collected.started_at,
+    );
+    let check_id = store::record(connection, &config.workspace, &enrolment_result).await?;
+    let mfa_check_id = store::record(connection, &config.workspace, &mfa_result).await?;
+    collected.receipt.mfa_check_id = Some(mfa_check_id.clone());
     health::record_change(connection, &config.workspace, PROVIDER, collected.health).await?;
-    let complete = run_complete(&collected, &result);
+    let complete = run_complete(&collected, &enrolment_result, &mfa_result);
+    let receipt = &collected.receipt;
     let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO onepassword_runs (workspace_id, account_id, base_url, trigger,
              requested_by_member_id, started_at, finished_at, outcome, complete, failure,
@@ -542,7 +597,7 @@ pub async fn store_run(
     .bind(member)
     .bind(collected.started_at)
     .bind(receipt.inputs.observed_at)
-    .bind(result.outcome().as_str())
+    .bind(enrolment_result.outcome().as_str())
     .bind(complete)
     .bind(collected.failure.map(Failure::as_str))
     .bind(&check_id)
@@ -562,19 +617,46 @@ pub async fn store_run(
     Ok(RunSummary {
         id,
         check_id,
+        mfa_check_id,
         outcome: receipt.assessment.outcome,
+        mfa_outcome: mfa_assessment.outcome,
         complete,
     })
 }
 
 /// Whether the latest recorded run for `(workspace, account_id, base_url)` reached a decided
-/// outcome (`passed` or `failed`) AND replaying that run's stored receipt under current resolved
-/// settings still reaches a decided outcome (`passed` or `failed`).
+/// outcome (`passed` or `failed`) for `onepassword-enrolment-and-leavers` AND replaying that
+/// run's stored receipt under current resolved settings still reaches a decided outcome.
 pub async fn latest_run_decided(
     connection: &mut PgConnection,
     workspace: &str,
     account_id: &str,
     base_url: &str,
+    settings: &Settings,
+) -> Result<bool, sqlx::Error> {
+    rule_scope_decided(
+        connection,
+        workspace,
+        account_id,
+        base_url,
+        rules::RULE.id,
+        settings,
+    )
+    .await
+}
+
+/// Whether the latest recorded run for `(workspace, account_id, base_url)` reached a decided
+/// outcome (`passed` or `failed`) for `rule_id` AND replaying that run's stored receipt under
+/// `settings` still reaches a decided outcome (`passed` or `failed`).
+///
+/// For `onepassword-mfa-not-disabled`, `NotApplicable` (Unlock with SSO enforced) returns `false`
+/// so connector coverage does not falsely claim 1Password covers MFA requirements.
+pub async fn rule_scope_decided(
+    connection: &mut PgConnection,
+    workspace: &str,
+    account_id: &str,
+    base_url: &str,
+    rule_id: &str,
     settings: &Settings,
 ) -> Result<bool, sqlx::Error> {
     let row = sqlx::query_as::<_, (String, Json<serde_json::Value>)>(
@@ -591,16 +673,31 @@ pub async fn latest_run_decided(
     let Some((outcome, Json(raw_receipt))) = row else {
         return Ok(false);
     };
-    if outcome != "passed" && outcome != "failed" {
-        return Ok(false);
-    }
     let Ok(receipt) = serde_json::from_value::<Receipt>(raw_receipt) else {
         return Ok(false);
     };
-    Ok(matches!(
-        receipt.replay(settings).outcome,
-        Outcome::Passed | Outcome::Failed
-    ))
+    if rule_id == rules::RULE.id {
+        if outcome != "passed" && outcome != "failed" {
+            return Ok(false);
+        }
+        return Ok(matches!(
+            receipt.replay(settings).outcome,
+            Outcome::Passed | Outcome::Failed
+        ));
+    }
+    if rule_id == rules::MFA_RULE.id {
+        let recorded_decided = receipt.mfa_assessment.as_ref().is_some_and(|assessment| {
+            matches!(assessment.outcome, Outcome::Passed | Outcome::Failed)
+        });
+        if !recorded_decided {
+            return Ok(false);
+        }
+        return Ok(matches!(
+            receipt.replay_mfa(settings).outcome,
+            Outcome::Passed | Outcome::Failed
+        ));
+    }
+    Ok(false)
 }
 
 /// The enabled schedule interval in hours for `workspace`, if any.

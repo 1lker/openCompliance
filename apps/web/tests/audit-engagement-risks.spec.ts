@@ -17,10 +17,21 @@ const engagement = {
   createdBy: { id: operator.memberId, displayName: "Priya Shah", active: true },
 } satisfies components["schemas"]["AuditEngagement"];
 
-type Approval = { approver: string; proposedAt: string; decidedAt: string; singleOperator: boolean };
+type OwnerSignOff = { acceptedByMemberId: string; displayName: string; acceptedAt: string; riskRevision?: number };
+type Approval = {
+  approver: string;
+  proposedAt: string;
+  decidedAt: string;
+  singleOperator: boolean;
+  ownerAcceptance?: OwnerSignOff | null;
+};
 
 /** A selected risk with an approved acceptance, as the reviewer reads it: people by name, with no `active`. */
-function selectedRisk(id: string, title: string, { approver, proposedAt, decidedAt, singleOperator }: Approval) {
+function selectedRisk(
+  id: string,
+  title: string,
+  { approver, proposedAt, decidedAt, singleOperator, ownerAcceptance = null }: Approval,
+) {
   return {
     id, title, riskStatement: "Edge routers run firmware that is two releases behind.", revision: 2,
     ownerMemberId: operator.memberId, owner: { id: operator.memberId, displayName: "Priya Shah" },
@@ -36,18 +47,35 @@ function selectedRisk(id: string, title: string, { approver, proposedAt, decided
         singleOperator,
       },
     },
+    ownerAcceptance: ownerAcceptance ? {
+      riskRevision: ownerAcceptance.riskRevision ?? 2,
+      acceptedAt: ownerAcceptance.acceptedAt,
+      acceptedByMemberId: ownerAcceptance.acceptedByMemberId,
+      acceptedBy: { id: ownerAcceptance.acceptedByMemberId, displayName: ownerAcceptance.displayName },
+    } : null,
   };
 }
 
 const proposedAt = at(-20);
+const ownerAcceptedAt = at(-21);
 const independent = selectedRisk("21", "Unpatched edge routers", {
-  approver: "lena-fischer", proposedAt, decidedAt: at(-19), singleOperator: false,
+  approver: "lena-fischer",
+  proposedAt,
+  decidedAt: at(-19),
+  singleOperator: false,
+  ownerAcceptance: { acceptedByMemberId: "samira-patel", displayName: "Samira Patel", acceptedAt: ownerAcceptedAt },
 });
 const alone = selectedRisk("22", "Restore job can miss its window", {
   approver: operator.memberId, proposedAt, decidedAt: at(-18), singleOperator: true,
 });
+const ownerOnly = {
+  ...independent,
+  id: "26",
+  title: "Legacy TLS cipher on internal relay",
+  acceptance: null,
+};
 const unaccepted = {
-  ...independent, id: "23", title: "Vendor concentration", acceptance: null,
+  ...independent, id: "23", title: "Vendor concentration", acceptance: null, ownerAcceptance: null,
   treatment: { strategy: "mitigate", rationale: "A second provider is onboarded." },
 };
 
@@ -138,16 +166,21 @@ test("the engagement's reviewer reads a selected risk's acceptance, its proposer
   const risk = riskItems(page).filter({ has: page.getByRole("heading", { name: independent.title }) });
   await expect(risk).toHaveCount(1);
   await expect(risk).toContainText("Priya Shah");
+  await expect(risk).toContainText("Samira Patel");
   await expect(risk).toContainText("Lena Fischer");
+  await expect(risk).toContainText("Residual risk acceptance");
+  await expect(risk).toContainText("Risk owner");
   await expect(risk).toContainText(riskAcceptanceReasons.RESIDUAL_RISK_WITHIN_APPETITE.label);
   await expect(risk).toContainText(independent.acceptance.reason.split("\n")[0]!);
   await expect(risk).toContainText(independent.acceptance.decision.reason);
   await expect(risk.locator(`time[datetime="${reviewOn}"]`)).toHaveCount(1);
+  await expect(risk.locator(`time[datetime="${ownerAcceptedAt}"]`)).toHaveCount(1);
   await expect(risk.locator(`time[datetime="${independent.acceptance.proposedAt}"]`)).toHaveCount(1);
   await expect(risk.locator(`time[datetime="${independent.acceptance.decision.decidedAt}"]`)).toHaveCount(1);
   await expect(risk).toContainText(/Independent approver/);
   await expect(risk).not.toContainText(/No independent approver/);
   await expect(risk).not.toContainText(operator.memberId);
+  await expect(risk).not.toContainText("samira-patel");
   await expect(risk).not.toContainText("lena-fischer");
 
   // The acceptance is read-only: no control in the section, and the engagement offers the reviewer no way to add risks.
@@ -159,20 +192,33 @@ test("the engagement's reviewer reads a selected risk's acceptance, its proposer
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
-test("the single-operator mark shows on a risk approved without an independent approver, and a risk with no acceptance still lists", async ({ page }) => {
+test("the single-operator mark shows on a risk approved without an independent approver, owner-only sign-off renders without independent approval, and a risk with no acceptance still lists", async ({ page }) => {
   await mockSession(page, operator);
   await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
-    json: { access: operator, engagement, selections: [], risks: [independent, alone, unaccepted] },
+    json: { access: operator, engagement, selections: [], risks: [independent, alone, ownerOnly, unaccepted] },
   }));
 
   await page.goto(engagementUrl);
-  await expect(riskItems(page)).toHaveCount(3);
+  await expect(riskItems(page)).toHaveCount(4);
   const item = (title: string) => riskItems(page).filter({ has: page.getByRole("heading", { name: title }) });
   await expect(item(alone.title)).toContainText(/No independent approver/);
+  await expect(item(alone.title).getByText("Residual risk acceptance", { exact: true })).toHaveCount(0);
   await expect(item(independent.title)).not.toContainText(/No independent approver/);
   await expect(item(independent.title)).toContainText(/Independent approver/);
-  // Chosen though it need not be accepted: it lists its owner and treatment and has no proposal or decision.
+  await expect(item(independent.title)).toContainText("Residual risk acceptance");
+  await expect(item(independent.title)).toContainText("Samira Patel");
+  // Owner-only sign-off (without independent approval) shows who accepted as owner and when, not "No acceptance recorded".
+  await expect(item(ownerOnly.title)).toContainText("owner sign-off");
+  await expect(item(ownerOnly.title)).toContainText("Residual risk acceptance");
+  await expect(item(ownerOnly.title)).toContainText("Samira Patel");
+  await expect(item(ownerOnly.title).locator(`time[datetime="${ownerAcceptedAt}"]`)).toHaveCount(1);
+  await expect(item(ownerOnly.title)).not.toContainText("No acceptance recorded");
+  await expect(item(ownerOnly.title).getByText("Proposal", { exact: true })).toHaveCount(0);
+  await expect(item(ownerOnly.title).getByText(/^Decision/)).toHaveCount(0);
+  // Chosen though it need not be accepted: it lists its owner and treatment and has no proposal, decision, or owner sign-off.
   await expect(item(unaccepted.title)).toContainText("Priya Shah");
+  await expect(item(unaccepted.title)).toContainText("No acceptance recorded");
+  await expect(item(unaccepted.title).getByText("Residual risk acceptance", { exact: true })).toHaveCount(0);
   await expect(item(unaccepted.title).getByText("Proposal", { exact: true })).toHaveCount(0);
   await expect(item(unaccepted.title).getByText(/^Decision/)).toHaveCount(0);
 });
@@ -184,6 +230,7 @@ test("a superseded pinned risk shows whether its earlier decision approved or re
     id: "25",
     title: "Reassessed edge routers",
     revision: 3,
+    ownerAcceptance: null,
     acceptance: {
       ...independent.acceptance,
       riskRevision: 2,
@@ -260,4 +307,20 @@ test("an engagement whose risk contradicts its acceptance is not shown", async (
   await expect(page.getByRole("alert").first()).toBeVisible();
   await expect(page.getByRole("heading", { name: independent.title })).toHaveCount(0);
   await expect(page.getByText(independent.acceptance.reason.split("\n")[0]!)).toHaveCount(0);
+});
+
+test("an engagement whose risk contradicts its owner acceptance revision is not shown", async ({ page }) => {
+  await mockSession(page, operator);
+  const contradictingOwner = {
+    ...independent,
+    ownerAcceptance: { ...independent.ownerAcceptance!, riskRevision: independent.revision - 1 },
+  };
+  await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
+    json: { access: operator, engagement, selections: [], risks: [contradictingOwner] },
+  }));
+
+  await page.goto(engagementUrl);
+  await expect(page.getByRole("alert").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: independent.title })).toHaveCount(0);
+  await expect(page.getByText("Samira Patel")).toHaveCount(0);
 });

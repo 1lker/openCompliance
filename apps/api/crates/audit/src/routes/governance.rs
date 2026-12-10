@@ -4,7 +4,9 @@ use axum::extract::DefaultBodyLimit;
 use open_compliance_core::access::Role;
 use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::Members;
-use open_compliance_core::route_guard::{self, APPROVE, ASSIGNED_WORK, ApiRoutes, MANAGE_PROGRAM};
+use open_compliance_core::route_guard::{
+    self, APPROVE, ASSIGNED_WORK, ApiRoutes, MANAGE_PROGRAM, READ_VENDORS,
+};
 
 use crate::{control_register, governance, incidents, vendors};
 
@@ -43,7 +45,7 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/vendors",
-            route_guard::get(Members(MANAGE_PROGRAM.or(&[Role::Reviewer])), vendors::list)
+            route_guard::get(Members(READ_VENDORS), vendors::list)
                 .post(Members(MANAGE_PROGRAM), vendors::create)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
@@ -53,19 +55,13 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/vendors/{id}",
-            route_guard::get(
-                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
-                vendors::detail,
-            ),
+            route_guard::get(Members(READ_VENDORS), vendors::detail),
         )
         .route(
             "/vendors/{id}/revisions",
-            route_guard::get(
-                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
-                vendors::revisions,
-            )
-            .post(Members(MANAGE_PROGRAM), vendors::edit)
-            .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+            route_guard::get(Members(READ_VENDORS), vendors::revisions)
+                .post(Members(MANAGE_PROGRAM), vendors::edit)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/vendors/{id}/tier",

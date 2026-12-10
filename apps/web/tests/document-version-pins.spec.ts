@@ -975,6 +975,7 @@ test("Add evidence uses the unified record picker with type filter, held-item pr
     impact: "high",
     treatment: { strategy: "mitigate", rationale: "Migrate accounts onto central SSO." },
     acceptance: null,
+    ownerAcceptance: null,
   } satisfies components["schemas"]["SelectedRisk"];
   const siblingHeldPin = documentVersionCandidate({
     controlId: "13",

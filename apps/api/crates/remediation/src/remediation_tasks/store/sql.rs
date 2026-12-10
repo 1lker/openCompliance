@@ -106,8 +106,11 @@ pub(super) fn task_select() -> String {
     format!(
         "SELECT task.id::text AS id, task.source_kind,
                 COALESCE(task.failure_check_id, task.source_id) AS source_id, subject.id AS check_id,
-                COALESCE(subject.title, finding.title, vendor_finding.title, {control_title}, {nc_title}, task.source_id) AS title,
-                subject.repository AS target_name,
+                COALESCE(subject.title, finding.title, vendor_finding.title, {control_title}, {nc_title},
+                         CASE WHEN dsr_source.dsr_id IS NOT NULL
+                              THEN dsr_source.requester_ref || ' · ' || dsr_source.system_name END,
+                         task.source_id) AS title,
+                COALESCE(subject.repository, dsr_source.system_name) AS target_name,
                 COALESCE(
                     record.provider,
                     CASE WHEN task.source_kind = 'github_scheduled_check'
@@ -129,7 +132,7 @@ pub(super) fn task_select() -> String {
                 COALESCE(first_failure.checked_at, subject.checked_at, finding.created_at,
                          vendor_review.reviewed_on::timestamp AT TIME ZONE 'UTC', control_review.reviewed_at,
                          nonconformity.discovered_on::timestamp AT TIME ZONE 'UTC',
-                         task.opened_at) AS failed_at,
+                         dsr_source.accepted_at, task.opened_at) AS failed_at,
                 COALESCE({owner}, 'null'::jsonb) AS owner, NOT {owned} AS unowned, task.severity, task.default_due_on,
                 task.due_on, task.due_reason,
                 COALESCE(closure.proof_id IS NULL AND task.verified_at IS NULL AND {overdue}
@@ -169,6 +172,14 @@ pub(super) fn task_select() -> String {
                     'reviewId', vendor_review.id::text, 'reviewedOn', vendor_review.reviewed_on,
                     'findingId', vendor_finding.id::text, 'findingTitle', vendor_finding.title
                 ) END AS vendor,
+                CASE WHEN dsr_source.dsr_id IS NOT NULL THEN jsonb_build_object(
+                    'dsrId', dsr_source.dsr_id::text,
+                    'requesterRef', dsr_source.requester_ref,
+                    'requestTypes', to_jsonb(dsr_source.request_types),
+                    'scopeEntryId', dsr_source.scope_entry_id::text,
+                    'systemName', dsr_source.system_name,
+                    'systemKind', dsr_source.system_kind
+                ) END AS data_subject_request,
                 COALESCE(task.verified_at, proof.checked_at) AS verified_at,
                 COALESCE({verifier}, 'null'::jsonb) AS verified_by,
                 COALESCE((
@@ -210,6 +221,18 @@ pub(super) fn task_select() -> String {
          LEFT JOIN nonconformities nonconformity
            ON task.source_kind = 'nonconformity'
           AND (nonconformity.workspace_id, nonconformity.id::text) = (task.workspace_id, task.source_id)
+         LEFT JOIN LATERAL (
+             SELECT d.id AS dsr_id, d.requester_ref, d.request_types, d.accepted_at,
+                    entry.id AS scope_entry_id, entry.name AS system_name, entry.kind::text AS system_kind
+             FROM dsr_affected_systems s
+             JOIN data_subject_requests d
+               ON (d.workspace_id, d.id) = (s.workspace_id, s.dsr_id)
+             JOIN program_scope_current_entries entry
+               ON (entry.workspace_id, entry.id) = (s.workspace_id, s.scope_entry_id)
+             WHERE task.source_kind = 'data_subject_request'
+               AND (s.workspace_id, s.remediation_task_id) = (task.workspace_id, task.id)
+             LIMIT 1
+         ) dsr_source ON TRUE
          LEFT JOIN checks proof
            ON (proof.workspace_id, proof.id) = (task.workspace_id, COALESCE(task.proof_check_id, closure.proof_id))
          WHERE task.workspace_id = $1",

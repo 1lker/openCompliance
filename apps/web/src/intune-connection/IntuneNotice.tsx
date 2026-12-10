@@ -3,7 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { Link } from "@astryxdesign/core/Link";
 import { Fragment, type ReactNode } from "react";
-import { testHref } from "../test-catalog/display";
+import { testRecordHref } from "../test-catalog/route";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { SettingCode } from "../ui/layout";
@@ -11,6 +11,7 @@ import { views } from "../workspace-nav";
 import {
   ANTIMALWARE_POLICY_RULE_ID,
   DEFENDER_PROTECTION_RULE_ID,
+  DEFENDER_TAMPER_RULE_ID,
   DISK_ENCRYPTION_RULE_ID,
   parameterLabel,
   type DataFailure,
@@ -208,12 +209,17 @@ export default function IntuneNotice({ connection, dataFailure }: {
         label: "Defender protection state settings",
         params: run.defenderProtectionState.missingParameters,
       },
+      ...(run.defenderTamperProtection ? [{
+        ruleId: DEFENDER_TAMPER_RULE_ID,
+        label: "Defender Tamper Protection settings",
+        params: run.defenderTamperProtection.missingParameters,
+      }] : []),
     ].filter((item) => item.params.length > 0);
 
     if (missingByRule.length > 0) {
       const uniqueNames = [...new Set(missingByRule.flatMap((item) => item.params.map(parameterLabel)))];
       const links = missingByRule.map((item) => (
-        <Link key={item.ruleId} href={testHref(item.ruleId)} hasUnderline>{item.label}</Link>
+        <Link key={item.ruleId} href={testRecordHref(item.ruleId, "settings")} hasUnderline>{item.label}</Link>
       ));
       return (
         <Banner
@@ -245,7 +251,7 @@ export default function IntuneNotice({ connection, dataFailure }: {
           description={(
             <>
               Microsoft Graph did not return {joinNodes(policyCodes)}. Update the selection in{" "}
-              <Link href={testHref(ANTIMALWARE_POLICY_RULE_ID)} hasUnderline>Anti-malware policy settings</Link>.
+              <Link href={testRecordHref(ANTIMALWARE_POLICY_RULE_ID, "settings")} hasUnderline>Anti-malware policy settings</Link>.
             </>
           )}
         />

@@ -483,7 +483,7 @@ impl IsolatedDb {
 
         let suffix = &access::random_token().unwrap()[..16];
         let db_name = format!("oc_ian75_{suffix}");
-        let admin_pool = PgPool::connect(&admin_url).await.unwrap();
+        let admin_pool = crate::test_support::connect_test_pool(&admin_url).await;
         sqlx::query(&format!(r#"CREATE DATABASE "{db_name}""#))
             .execute(&admin_pool)
             .await
@@ -494,7 +494,9 @@ impl IsolatedDb {
         db_parsed.set_path(&format!("/{db_name}"));
         let pool = PgPoolOptions::new()
             .max_connections(5)
-            .connect(db_parsed.as_str())
+            .connect_with(crate::test_support::test_connect_options(
+                db_parsed.as_str(),
+            ))
             .await
             .unwrap();
         open_compliance_migrations::MIGRATOR
@@ -511,7 +513,8 @@ impl IsolatedDb {
 
     async fn cleanup(self) {
         self.pool.close().await;
-        if let Ok(admin_pool) = PgPool::connect(&self.admin_url).await {
+        if let Ok(admin_pool) = crate::test_support::connect_test_pool_result(&self.admin_url).await
+        {
             let _ = sqlx::query(
                 "SELECT pg_terminate_backend(pid)
                  FROM pg_stat_activity

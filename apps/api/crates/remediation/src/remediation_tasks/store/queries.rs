@@ -188,7 +188,8 @@ pub(super) async fn source(
     let sql = match kind {
         SourceKind::GithubScheduledCheck
         | SourceKind::ConnectorCheck
-        | SourceKind::Nonconformity => {
+        | SourceKind::Nonconformity
+        | SourceKind::DataSubjectRequest => {
             return Err(Error::NotEligible);
         }
         SourceKind::ReviewDisposition => {

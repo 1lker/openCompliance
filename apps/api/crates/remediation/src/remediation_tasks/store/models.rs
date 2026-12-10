@@ -84,6 +84,11 @@ pub struct RemediationTask {
     #[schema(required = true)]
     #[sqlx(json(nullable))]
     vendor: Option<VendorSource>,
+    /// The data subject request and affected system a DSR task was opened from (strictly non-PII).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    #[sqlx(json(nullable))]
+    data_subject_request: Option<DataSubjectRequestSource>,
     verified_at: Option<DateTime<Utc>>,
     /// The member who verified the fix or recorded the closure; absent when a run closed the task.
     #[sqlx(json)]
@@ -151,26 +156,38 @@ pub(crate) struct VendorSource {
     finding_title: String,
 }
 
-/// The task a vendor finding opened, as the finding shows it.
+/// The data subject request and affected system a task was opened from (pseudonymous, non-PII).
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct DataSubjectRequestSource {
+    dsr_id: String,
+    requester_ref: String,
+    request_types: Vec<String>,
+    scope_entry_id: String,
+    system_name: String,
+    system_kind: String,
+}
+
+/// The task a vendor finding or DSR affected system opened, as the parent record shows it.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct FindingRemediation {
-    id: String,
-    status: FindingRemediationStatus,
+    pub id: String,
+    pub status: FindingRemediationStatus,
     /// The owner by display name; `active` (still a member of the workspace) is sent to
     /// operators only.
     #[schema(required = true)]
-    owner: Option<PersonRef>,
+    pub owner: Option<PersonRef>,
     /// True when the owner is no longer a current operator, so the item needs a new owner.
-    unowned: bool,
+    pub unowned: bool,
     /// Fixed when the item was opened; a new owner is recorded under the same severity.
     #[schema(required = true)]
-    severity: Option<Severity>,
+    pub severity: Option<Severity>,
     #[schema(required = true)]
-    due_on: Option<NaiveDate>,
-    overdue: bool,
+    pub due_on: Option<NaiveDate>,
+    pub overdue: bool,
     #[schema(required = true)]
-    closure_note: Option<String>,
+    pub closure_note: Option<String>,
 }
 
 impl NamesPeople for FindingRemediation {

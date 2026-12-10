@@ -2,6 +2,7 @@ use chrono::{DateTime, Utc};
 use sqlx::{FromRow, Postgres, Transaction};
 
 use super::{
+    dsr::{complete_dsr_system_on_task_close, lock_dsr_parent},
     fix::lock_vendor_finding,
     models::RemediationTask,
     queries::task,
@@ -31,6 +32,7 @@ pub(crate) async fn close(
 ) -> Result<RemediationTask, Error> {
     let workspace = member.workspace_id.as_str();
     lock_vendor_finding(tx, workspace, id).await?;
+    lock_dsr_parent(tx, workspace, id).await?;
     let CloseTask {
         source_kind: kind,
         closure_note: recorded,
@@ -85,6 +87,18 @@ pub(crate) async fn close(
             .execute(&mut **tx)
             .await
             .map_err(Error::InputStorage)?;
+            if kind == SourceKind::DataSubjectRequest {
+                complete_dsr_system_on_task_close(
+                    tx,
+                    workspace,
+                    &member.member_id,
+                    id,
+                    "decision",
+                    Some(note),
+                    true,
+                )
+                .await?;
+            }
             task(tx, workspace, id).await
         }
         ClosedBy::Run => {

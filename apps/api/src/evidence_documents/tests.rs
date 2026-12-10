@@ -635,183 +635,197 @@ async fn a_participant_is_refused_and_recorded_on_a_router_without_upload_limits
     assert_eq!(page["documents"], json!([]));
 }
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn a_failed_version_write_removes_its_object_unless_a_version_names_it() {
+async fn run_failed_version_write_removes_its_object_unless_a_version_names_it() {
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-    ScratchDatabase::run(&url, "oc_ev_docs_ddl", |pool| async move {
+    ScratchDatabase::run(&url, "oc_ev_doc_trigger", |pool| async move {
         open_compliance_migrations::MIGRATOR
             .run(&pool)
             .await
             .unwrap();
-        assert_failed_version_write_removes_object_unless_named(pool).await;
-    })
-    .await;
-}
-
-async fn assert_failed_version_write_removes_object_unless_named(pool: PgPool) {
-    let root = tempfile::tempdir().unwrap();
-    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
-    let store = EvidenceStore::open(root.path().to_path_buf()).unwrap();
-    let workspace = access::random_token().unwrap();
-    let state = AppState {
-        pool: pool.clone(),
-        evidence_store: Some(store.clone()),
-        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
-        oidc: None,
-        github: None,
-    };
-    let app =
-        crate::app(state, FilePath::new("unused")).layer(Extension(DocumentLimits::default()));
-    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
-    let _ = sign_in(&pool, &app, &workspace, "accountable", Role::Operator).await;
-
-    let stored = b"%PDF-1.7 synthetic stored document".to_vec();
-    // The bytes carry the workspace: a stored version of the same bytes left in the shared
-    // database by an earlier run would keep the object of the failed write.
-    let unstored =
-        format!("%PDF-1.7 synthetic document whose write fails {workspace}").into_bytes();
-    let (status, created) = upload(
-        &app,
-        &new_document(&workspace, "stored", "Stored", &digest(&stored)),
-        &operator,
-        "application/pdf",
-        stored.clone(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{created}");
-    let id = created["document"]["id"].as_str().unwrap().to_owned();
-    assert_eq!(object_count(root.path()), 1);
-
-    // The version row insert fails in the first round and the commit fails in the second.
-    let marker = &workspace[..16];
-    sqlx::query(&format!(
-        "CREATE FUNCTION refuse_version_{marker}() RETURNS trigger LANGUAGE plpgsql AS
-         $$ BEGIN RAISE EXCEPTION 'version refused'; END $$"
-    ))
-    .execute(&pool)
-    .await
-    .unwrap();
-    for (round, trigger) in [
-        (
-            "insert",
-            format!("CREATE TRIGGER refuse_{marker} BEFORE INSERT"),
-        ),
-        (
-            "commit",
-            format!("CREATE CONSTRAINT TRIGGER refuse_{marker} AFTER INSERT"),
-        ),
-    ] {
-        let deferred = if round == "commit" {
-            "DEFERRABLE INITIALLY DEFERRED"
-        } else {
-            ""
+        let root = tempfile::tempdir().unwrap();
+        fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        let store = EvidenceStore::open(root.path().to_path_buf()).unwrap();
+        let workspace = access::random_token().unwrap();
+        let state = AppState {
+            pool: pool.clone(),
+            evidence_store: Some(store.clone()),
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
         };
-        sqlx::query(&format!(
-            "{trigger} ON evidence_document_versions {deferred} FOR EACH ROW
-             WHEN (NEW.workspace_id = '{workspace}') EXECUTE FUNCTION refuse_version_{marker}()"
-        ))
-        .execute(&pool)
-        .await
-        .unwrap();
+        let app =
+            crate::app(state, FilePath::new("unused")).layer(Extension(DocumentLimits::default()));
+        let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+        let _ = sign_in(&pool, &app, &workspace, "accountable", Role::Operator).await;
 
-        let request = format!("fails-{round}");
-        let (status, _) = upload(
+        let stored = b"%PDF-1.7 synthetic stored document".to_vec();
+        // The bytes carry the workspace so the failed-write bytes stay distinct from `stored`.
+        let unstored =
+            format!("%PDF-1.7 synthetic document whose write fails {workspace}").into_bytes();
+        let (status, created) = upload(
             &app,
-            &new_document(&workspace, &request, "Refused", &digest(&unstored)),
-            &operator,
-            "application/pdf",
-            unstored.clone(),
-        )
-        .await;
-        assert_eq!(
-            status,
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "{round} document"
-        );
-        let (status, _) = upload(
-            &app,
-            &new_version(&workspace, &id, &request, &digest(&unstored)),
-            &operator,
-            "application/pdf",
-            unstored.clone(),
-        )
-        .await;
-        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{round} version");
-        assert!(
-            store
-                .read(&evidence_store::sha256(&unstored))
-                .await
-                .is_err(),
-            "{round}: the object of a failed write stays behind"
-        );
-        assert_eq!(object_count(root.path()), 1, "{round}");
-
-        // An object a stored version names survives a failed write of the same bytes.
-        let (status, _) = upload(
-            &app,
-            &new_document(
-                &workspace,
-                &format!("same-{round}"),
-                "Again",
-                &digest(&stored),
-            ),
+            &new_document(&workspace, "stored", "Stored", &digest(&stored)),
             &operator,
             "application/pdf",
             stored.clone(),
         )
         .await;
-        assert_eq!(
-            status,
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "{round} same bytes"
-        );
-        assert_eq!(
-            store.read(&evidence_store::sha256(&stored)).await.unwrap(),
-            stored,
-            "{round}"
-        );
-        let response = get(
-            &app,
-            &format!("{DOCUMENTS}/{id}/versions/1/download"),
-            Some(&operator),
-        )
-        .await;
-        assert_eq!(response.status(), StatusCode::OK, "{round}");
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        let id = created["document"]["id"].as_str().unwrap().to_owned();
+        assert_eq!(object_count(root.path()), 1);
 
+        // The version row insert fails in the first round and the commit fails in the second.
+        let marker = &workspace[..16];
         sqlx::query(&format!(
-            "DROP TRIGGER refuse_{marker} ON evidence_document_versions"
+            "CREATE FUNCTION refuse_version_{marker}() RETURNS trigger LANGUAGE plpgsql AS
+             $$ BEGIN RAISE EXCEPTION 'version refused'; END $$"
         ))
         .execute(&pool)
         .await
         .unwrap();
-    }
-    sqlx::query(&format!("DROP FUNCTION refuse_version_{marker}()"))
-        .execute(&pool)
-        .await
-        .unwrap();
-    assert_eq!(
-        sqlx::query_scalar::<_, i64>(
-            "SELECT count(*) FROM evidence_document_versions WHERE workspace_id=$1"
-        )
-        .bind(&workspace)
-        .fetch_one(&pool)
-        .await
-        .unwrap(),
-        1
-    );
+        for (round, trigger) in [
+            (
+                "insert",
+                format!("CREATE TRIGGER refuse_{marker} BEFORE INSERT"),
+            ),
+            (
+                "commit",
+                format!("CREATE CONSTRAINT TRIGGER refuse_{marker} AFTER INSERT"),
+            ),
+        ] {
+            let deferred = if round == "commit" {
+                "DEFERRABLE INITIALLY DEFERRED"
+            } else {
+                ""
+            };
+            sqlx::query(&format!(
+                "{trigger} ON evidence_document_versions {deferred} FOR EACH ROW
+                 WHEN (NEW.workspace_id = '{workspace}') EXECUTE FUNCTION refuse_version_{marker}()"
+            ))
+            .execute(&pool)
+            .await
+            .unwrap();
 
-    // The refused requests left nothing behind, so the same request IDs store the file now.
-    let (status, created) = upload(
-        &app,
-        &new_document(&workspace, "fails-insert", "Refused", &digest(&unstored)),
-        &operator,
-        "application/pdf",
-        unstored.clone(),
+            let request = format!("fails-{round}");
+            let (status, _) = upload(
+                &app,
+                &new_document(&workspace, &request, "Refused", &digest(&unstored)),
+                &operator,
+                "application/pdf",
+                unstored.clone(),
+            )
+            .await;
+            assert_eq!(
+                status,
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "{round} document"
+            );
+            let (status, _) = upload(
+                &app,
+                &new_version(&workspace, &id, &request, &digest(&unstored)),
+                &operator,
+                "application/pdf",
+                unstored.clone(),
+            )
+            .await;
+            assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{round} version");
+            assert!(
+                store
+                    .read(&evidence_store::sha256(&unstored))
+                    .await
+                    .is_err(),
+                "{round}: the object of a failed write stays behind"
+            );
+            assert_eq!(object_count(root.path()), 1, "{round}");
+
+            // An object a stored version names survives a failed write of the same bytes.
+            let (status, _) = upload(
+                &app,
+                &new_document(
+                    &workspace,
+                    &format!("same-{round}"),
+                    "Again",
+                    &digest(&stored),
+                ),
+                &operator,
+                "application/pdf",
+                stored.clone(),
+            )
+            .await;
+            assert_eq!(
+                status,
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "{round} same bytes"
+            );
+            assert_eq!(
+                store.read(&evidence_store::sha256(&stored)).await.unwrap(),
+                stored,
+                "{round}"
+            );
+            let response = get(
+                &app,
+                &format!("{DOCUMENTS}/{id}/versions/1/download"),
+                Some(&operator),
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::OK, "{round}");
+
+            sqlx::query(&format!(
+                "DROP TRIGGER refuse_{marker} ON evidence_document_versions"
+            ))
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        sqlx::query(&format!("DROP FUNCTION refuse_version_{marker}()"))
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM evidence_document_versions WHERE workspace_id=$1"
+            )
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+            1
+        );
+
+        // The refused requests left nothing behind, so the same request IDs store the file now.
+        let (status, created) = upload(
+            &app,
+            &new_document(&workspace, "fails-insert", "Refused", &digest(&unstored)),
+            &operator,
+            "application/pdf",
+            unstored.clone(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        assert_eq!(object_count(root.path()), 2);
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_failed_version_write_removes_its_object_unless_a_version_names_it() {
+    run_failed_version_write_removes_its_object_unless_a_version_names_it().await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn ddl_isolation_failed_version_write_does_not_block_shared_main_readers() {
+    crate::test_support::ddl_isolation_tests::assert_isolated_from_shared_table_reader(
+        "evidence_document_versions",
+        run_failed_version_write_removes_its_object_unless_a_version_names_it,
+        "SELECT count(*) FROM pg_trigger t
+         JOIN pg_class c ON c.oid = t.tgrelid
+         WHERE c.relnamespace = 'public'::regnamespace
+           AND c.relname = 'evidence_document_versions'
+           AND t.tgname LIKE 'refuse_%'",
     )
     .await;
-    assert_eq!(status, StatusCode::CREATED, "{created}");
-    assert_eq!(object_count(root.path()), 2);
 }
 
 fn earlier_upload(bytes: &[u8]) -> Upload {

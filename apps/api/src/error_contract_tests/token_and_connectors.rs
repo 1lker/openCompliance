@@ -31,22 +31,26 @@ async fn send_token_upload(
     (status, json)
 }
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn evidence_upload_preserves_non_idempotency_409_conflicts() {
+async fn run_evidence_upload_preserves_non_idempotency_409_conflicts() {
     let url = test_database_url();
-    ScratchDatabase::run(&url, "oc_err_upload_ddl", |pool| async move {
+    ScratchDatabase::run_scratch_pool(&url, "oc_err_upload", 5, |scratch| async move {
         open_compliance_migrations::MIGRATOR
-            .run(&pool)
+            .run(scratch.pool())
             .await
             .unwrap();
-        let harness = TestHarness::from_pool(pool).await;
-        assert_evidence_upload_preserves_non_idempotency_409_conflicts(harness).await;
+        evidence_upload_preserves_non_idempotency_409_conflicts_in_scratch(scratch).await;
     })
     .await;
 }
 
-async fn assert_evidence_upload_preserves_non_idempotency_409_conflicts(harness: TestHarness) {
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn evidence_upload_preserves_non_idempotency_409_conflicts() {
+    run_evidence_upload_preserves_non_idempotency_409_conflicts().await;
+}
+
+async fn evidence_upload_preserves_non_idempotency_409_conflicts_in_scratch(scratch: ScratchPool) {
+    let harness = TestHarness::from_scratch(&scratch).await;
     let pool = &harness.pool;
     let app = &harness.app;
     let workspace = &harness.workspace;
@@ -658,11 +662,7 @@ async fn slack_connector_real_router_error_paths() {
 
     let state_oversized_team = start_oauth().await;
     let logs = LogBuffer::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(logs.clone())
-        .with_ansi(false)
-        .with_max_level(tracing::Level::ERROR)
-        .finish();
+    let subscriber = error_log_subscriber(logs.clone());
     let (status, location) = send_form_redirect(
         &oauth_app,
         "/api/connectors/slack/complete",
@@ -719,11 +719,7 @@ async fn slack_connector_real_router_error_paths() {
     );
     let token_file_app = harness.app.clone().layer(Extension(token_file_config));
     let logs = LogBuffer::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(logs.clone())
-        .with_ansi(false)
-        .with_max_level(tracing::Level::ERROR)
-        .finish();
+    let subscriber = error_log_subscriber(logs.clone());
     let (status, body) = send_json(
         &token_file_app,
         Method::POST,
@@ -747,4 +743,18 @@ async fn slack_connector_real_router_error_paths() {
             .await
             .unwrap();
     assert_eq!(stored, 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn ddl_isolation_error_contract_upload_conflict_does_not_block_shared_main_readers() {
+    crate::test_support::ddl_isolation_tests::assert_isolated_from_shared_table_reader(
+        "evidence_documents",
+        run_evidence_upload_preserves_non_idempotency_409_conflicts,
+        "SELECT count(*) FROM pg_indexes
+         WHERE schemaname = 'public'
+           AND tablename = 'evidence_documents'
+           AND indexname LIKE 'fixture_unique_ev_docs_%'",
+    )
+    .await;
 }

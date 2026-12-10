@@ -333,8 +333,6 @@ pub async fn record(
 
 #[cfg(test)]
 mod tests {
-    use sqlx::PgPool;
-
     use super::*;
     use crate::{github_approval::ApprovalSnapshot, github_transport::Capture};
 
@@ -379,15 +377,11 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
     async fn postgres_partial_attempts_contiguous_windows_and_replays() {
-        let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-        let pool = PgPool::connect(&url).await.unwrap();
-        open_compliance_core::test_support::migrate_once(
-            &url,
-            &pool,
+        let pool = open_compliance_core::test_support::connect_and_migrate_env(
+            "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
             &open_compliance_migrations::MIGRATOR,
         )
-        .await
-        .unwrap();
+        .await;
         let mut tx = pool.begin().await.unwrap();
         sqlx::query("INSERT INTO workspaces (id) VALUES ('window-a'), ('window-b')")
             .execute(&mut *tx)

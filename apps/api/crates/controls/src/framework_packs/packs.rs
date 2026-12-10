@@ -16,7 +16,7 @@ use utoipa::ToSchema;
 use super::{
     Origin, PackPath, REQUIREMENT_IS_SECTION, WriteBinding, catalogue,
     format::{self, CsvHeader, PackProblem, ValidPack},
-    readiness::{self, ReadinessFigure},
+    readiness::{self, PackTarget, ReadinessFigure},
     recorded_pack,
 };
 use crate::{
@@ -75,6 +75,32 @@ struct SummaryRow {
     activation_recorded_at: Option<DateTime<Utc>>,
 }
 
+#[derive(FromRow)]
+struct ActiveSummaryRow {
+    id: i64,
+    origin: Origin,
+    framework: String,
+    edition: String,
+    source_edition: Option<String>,
+    name: String,
+    source_note: String,
+    licence_note: String,
+    recorded_by_member_id: String,
+    recorded_at: DateTime<Utc>,
+    has_legacy_framework: bool,
+    activation_active: Option<bool>,
+    activation_member_id: Option<String>,
+    activation_recorded_at: Option<DateTime<Utc>>,
+}
+
+/// An active pack's row ID, legacy-framework flag, and summary metadata without requirement count
+/// subqueries, for a caller that reads requirements itself.
+pub(super) struct ActivePackBase {
+    pub(super) id: i64,
+    pub(super) has_legacy_framework: bool,
+    pub(super) summary: PackSummary,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Activation {
@@ -126,6 +152,18 @@ pub(crate) struct PackSummary {
 }
 
 impl PackSummary {
+    /// The summary with its requirement and mapped-requirement counts, for a caller that already
+    /// read the pack's requirements and mappings.
+    pub(crate) fn with_counts(
+        mut self,
+        requirement_count: i64,
+        mapped_requirement_count: i64,
+    ) -> Self {
+        self.requirement_count = requirement_count;
+        self.mapped_requirement_count = mapped_requirement_count;
+        self
+    }
+
     /// The summary with the framework's readiness figure, read when the pack is active.
     pub(crate) fn with_readiness(mut self, figure: Option<ReadinessFigure>) -> Self {
         self.readiness = figure.filter(|_| self.active);
@@ -140,16 +178,34 @@ async fn add_readiness(
     packs: &mut [PackSummary],
     window: Option<DueSoonWindow>,
 ) -> Result<(), AppError> {
-    for pack in packs.iter_mut().filter(|pack| pack.active) {
-        if let Some(id) = pack.id {
-            let path = PackPath {
-                origin: pack.origin,
-                framework: pack.framework.clone(),
-                edition: pack.edition.clone(),
-            };
-            let judged = readiness::compute(connection, member, id, &path, window, None).await?;
-            pack.readiness = Some(judged.report.figure().clone());
-        }
+    let active: Vec<(usize, i64, PackPath)> = packs
+        .iter()
+        .enumerate()
+        .filter(|(_, pack)| pack.active)
+        .filter_map(|(index, pack)| {
+            pack.id.map(|id| {
+                (
+                    index,
+                    id,
+                    PackPath {
+                        origin: pack.origin,
+                        framework: pack.framework.clone(),
+                        edition: pack.edition.clone(),
+                    },
+                )
+            })
+        })
+        .collect();
+    if active.is_empty() {
+        return Ok(());
+    }
+    let targets: Vec<PackTarget<'_>> = active
+        .iter()
+        .map(|(_, id, path)| PackTarget { id: *id, path })
+        .collect();
+    let judged = readiness::compute_many(connection, member, &targets, window, None).await?;
+    for (index, id, _) in active {
+        packs[index].readiness = judged.get(&id).map(|judged| judged.report.figure().clone());
     }
     Ok(())
 }
@@ -226,6 +282,73 @@ pub(super) async fn summary(
     add_readiness(connection, member, &mut pack, window).await?;
     let [pack] = pack;
     Ok(pack)
+}
+
+/// Reads an active pack's row ID, legacy-framework flag, and summary metadata without running
+/// requirement or mapping count subqueries. Matches [`super::active_pack`]'s errors when the
+/// pack is inactive or unavailable.
+pub(super) async fn active_summary_base(
+    connection: &mut PgConnection,
+    member: &Member,
+    path: &PackPath,
+) -> Result<ActivePackBase, AppError> {
+    let row = sqlx::query_as::<_, ActiveSummaryRow>(
+        "SELECT p.id, p.origin, p.framework, p.edition, p.source_edition, p.name, p.source_note,
+                p.licence_note, p.recorded_by_member_id, p.recorded_at,
+                p.legacy_framework IS NOT NULL AS has_legacy_framework,
+                latest.active AS activation_active,
+                latest.recorded_by_member_id AS activation_member_id,
+                latest.recorded_at AS activation_recorded_at
+         FROM framework_packs p
+         LEFT JOIN LATERAL (
+             SELECT a.active, a.recorded_by_member_id, a.recorded_at FROM framework_pack_activations a
+             WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
+             ORDER BY a.id DESC LIMIT 1
+         ) latest ON TRUE
+         WHERE p.workspace_id = $1 AND p.origin = $2 AND p.framework = $3 AND p.edition = $4",
+    )
+    .bind(&member.workspace_id)
+    .bind(path.origin)
+    .bind(&path.framework)
+    .bind(&path.edition)
+    .fetch_optional(connection)
+    .await
+    .map_err(database_unavailable)?;
+    match row {
+        Some(row) if row.activation_active == Some(true) => {
+            let id = row.id;
+            let has_legacy_framework = row.has_legacy_framework;
+            let summary = PackSummary::from(SummaryRow {
+                id: row.id,
+                origin: row.origin,
+                framework: row.framework,
+                edition: row.edition,
+                source_edition: row.source_edition,
+                name: row.name,
+                source_note: row.source_note,
+                licence_note: row.licence_note,
+                recorded_by_member_id: row.recorded_by_member_id,
+                recorded_at: row.recorded_at,
+                requirement_count: 0,
+                mapped_requirement_count: 0,
+                activation_active: row.activation_active,
+                activation_member_id: row.activation_member_id,
+                activation_recorded_at: row.activation_recorded_at,
+            });
+            Ok(ActivePackBase {
+                id,
+                has_legacy_framework,
+                summary,
+            })
+        }
+        Some(_) => Err(conflict(ErrorCode::PackInactive)),
+        None if path.origin == Origin::Shipped
+            && catalogue::find(&path.framework, &path.edition).is_some() =>
+        {
+            Err(conflict(ErrorCode::PackInactive))
+        }
+        None => Err(not_found()),
+    }
 }
 
 /// The pack's summary without its readiness figure, for a caller that judged readiness itself.

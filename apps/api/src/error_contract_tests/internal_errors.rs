@@ -13,7 +13,7 @@ struct InternalConstraintCase<'a> {
 }
 
 async fn assert_constraint_returns_500_and_logs(
-    pool: &PgPool,
+    pool: &ScratchPool,
     workspace: &str,
     app: &Router,
     case: InternalConstraintCase<'_>,
@@ -24,15 +24,11 @@ async fn assert_constraint_returns_500_and_logs(
         "ALTER TABLE {} ADD CONSTRAINT {constraint} CHECK ({}) NOT VALID",
         case.table, case.check_expr
     ))
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     let logs = LogBuffer::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(logs.clone())
-        .with_ansi(false)
-        .with_max_level(tracing::Level::ERROR)
-        .finish();
+    let subscriber = error_log_subscriber(logs.clone());
     let (status, answer) = send_request(app, case.method, case.path, case.cookie, case.body)
         .with_subscriber(subscriber)
         .await;
@@ -40,7 +36,7 @@ async fn assert_constraint_returns_500_and_logs(
         "ALTER TABLE {} DROP CONSTRAINT IF EXISTS {constraint}",
         case.table
     ))
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     assert_eq!(
@@ -60,22 +56,26 @@ async fn assert_constraint_returns_500_and_logs(
     );
 }
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn not_null_violation_returns_500_and_logs_error() {
+async fn run_not_null_violation_returns_500_and_logs_error() {
     let url = test_database_url();
-    ScratchDatabase::run(&url, "oc_err_not_null_ddl", |pool| async move {
+    ScratchDatabase::run_scratch_pool(&url, "oc_err_notnull", 5, |scratch| async move {
         open_compliance_migrations::MIGRATOR
-            .run(&pool)
+            .run(scratch.pool())
             .await
             .unwrap();
-        let harness = TestHarness::from_pool(pool).await;
-        assert_not_null_violation_returns_500_and_logs_error(harness).await;
+        not_null_violation_returns_500_and_logs_error_in_scratch(scratch).await;
     })
     .await;
 }
 
-async fn assert_not_null_violation_returns_500_and_logs_error(harness: TestHarness) {
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn not_null_violation_returns_500_and_logs_error() {
+    run_not_null_violation_returns_500_and_logs_error().await;
+}
+
+async fn not_null_violation_returns_500_and_logs_error_in_scratch(scratch: ScratchPool) {
+    let harness = TestHarness::from_scratch(&scratch).await;
     let pool = &harness.pool;
     let workspace = &harness.workspace;
     let tag = &workspace[..12];
@@ -107,11 +107,7 @@ async fn assert_not_null_violation_returns_500_and_logs_error(harness: TestHarne
     .unwrap();
 
     let logs = LogBuffer::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(logs.clone())
-        .with_ansi(false)
-        .with_max_level(tracing::Level::ERROR)
-        .finish();
+    let subscriber = error_log_subscriber(logs.clone());
     let (status, answer) = send_json(
         &harness.app,
         Method::POST,
@@ -158,23 +154,29 @@ async fn assert_not_null_violation_returns_500_and_logs_error(harness: TestHarne
     );
 }
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn internal_write_and_read_constraint_failures_return_500_and_log() {
+async fn run_internal_write_and_read_constraint_failures_return_500_and_log() {
     let url = test_database_url();
-    ScratchDatabase::run(&url, "oc_err_internal_ddl", |pool| async move {
+    ScratchDatabase::run_scratch_pool(&url, "oc_err_500", 5, |scratch| async move {
         open_compliance_migrations::MIGRATOR
-            .run(&pool)
+            .run(scratch.pool())
             .await
             .unwrap();
-        let harness = TestHarness::from_pool(pool).await;
-        assert_internal_write_and_read_constraint_failures(harness).await;
+        internal_write_and_read_constraint_failures_return_500_and_log_in_scratch(scratch).await;
     })
     .await;
 }
 
-async fn assert_internal_write_and_read_constraint_failures(harness: TestHarness) {
-    let pool = &harness.pool;
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn internal_write_and_read_constraint_failures_return_500_and_log() {
+    run_internal_write_and_read_constraint_failures_return_500_and_log().await;
+}
+
+async fn internal_write_and_read_constraint_failures_return_500_and_log_in_scratch(
+    scratch: ScratchPool,
+) {
+    let harness = TestHarness::from_scratch(&scratch).await;
+    let pool = &scratch;
     let app = &harness.app;
     let workspace = &harness.workspace;
     let operator = &harness.operator;
@@ -244,7 +246,7 @@ async fn assert_internal_write_and_read_constraint_failures(harness: TestHarness
                  statement_timestamp() + interval '24 hours')",
     )
     .bind(workspace)
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     sqlx::query(
@@ -255,7 +257,7 @@ async fn assert_internal_write_and_read_constraint_failures(harness: TestHarness
                  '1', 'failed', true)",
     )
     .bind(workspace)
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     sqlx::query(
@@ -265,7 +267,7 @@ async fn assert_internal_write_and_read_constraint_failures(harness: TestHarness
     )
     .bind(workspace)
     .bind(&gh_check_id)
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     sqlx::query(
@@ -274,7 +276,7 @@ async fn assert_internal_write_and_read_constraint_failures(harness: TestHarness
     )
     .bind(workspace)
     .bind(&gh_check_id)
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     assert_constraint_returns_500_and_logs(
@@ -464,18 +466,14 @@ async fn assert_internal_write_and_read_constraint_failures(harness: TestHarness
         )
         .bind(workspace)
         .bind(control_id_num)
-        .execute(pool)
+        .execute(pool.pool())
         .await
         .unwrap()
         .rows_affected();
         assert_eq!(updated, 1);
 
         let logs = LogBuffer::default();
-        let subscriber = tracing_subscriber::fmt()
-            .with_writer(logs.clone())
-            .with_ansi(false)
-            .with_max_level(tracing::Level::ERROR)
-            .finish();
+        let subscriber = error_log_subscriber(logs.clone());
         let period_path = format!("/api/controls/{control_id}/evidence-periods");
         let (status, answer) = send_json(
             app,
@@ -670,7 +668,7 @@ async fn assert_internal_write_and_read_constraint_failures(harness: TestHarness
          ON CONFLICT (workspace_id, provider) DO NOTHING",
     )
     .bind(workspace)
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     assert_constraint_returns_500_and_logs(
@@ -798,7 +796,7 @@ async fn assert_internal_write_and_read_constraint_failures(harness: TestHarness
          SET interval_hours = 24, next_due_at = statement_timestamp() + interval '24 hours'",
     )
     .bind(workspace)
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     assert_constraint_returns_500_and_logs(
@@ -1035,7 +1033,7 @@ async fn assert_internal_write_and_read_constraint_failures(harness: TestHarness
     )
     .bind(workspace)
     .bind(&b"fixture-sealed"[..])
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     sqlx::query(
@@ -1046,7 +1044,7 @@ async fn assert_internal_write_and_read_constraint_failures(harness: TestHarness
     )
     .bind(workspace)
     .bind(&b"fixture-sealed"[..])
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     sqlx::query(
@@ -1057,7 +1055,7 @@ async fn assert_internal_write_and_read_constraint_failures(harness: TestHarness
     )
     .bind(workspace)
     .bind(&b"fixture-sealed"[..])
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     sqlx::query(
@@ -1068,7 +1066,7 @@ async fn assert_internal_write_and_read_constraint_failures(harness: TestHarness
     )
     .bind(workspace)
     .bind(&b"fixture-sealed"[..])
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     for (label, table, path) in [
@@ -1236,7 +1234,7 @@ async fn assert_internal_write_and_read_constraint_failures(harness: TestHarness
     )
     .bind(workspace)
     .bind(&b"fixture-sealed"[..])
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     assert_constraint_returns_500_and_logs(
@@ -1268,7 +1266,7 @@ async fn assert_internal_write_and_read_constraint_failures(harness: TestHarness
     .bind(workspace)
     .bind(&[8u8; 32][..])
     .bind(&check_digest)
-    .fetch_one(pool)
+    .fetch_one(pool.pool())
     .await
     .unwrap();
     sqlx::query(
@@ -1281,7 +1279,7 @@ async fn assert_internal_write_and_read_constraint_failures(harness: TestHarness
     .bind(workspace)
     .bind(draft_id)
     .bind(&[8u8; 32][..])
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     let draft_decision_path = format!("/api/checks/constraint-check/drafts/{draft_id}/decisions");
@@ -1343,7 +1341,7 @@ async fn assert_internal_write_and_read_constraint_failures(harness: TestHarness
     )
     .bind(workspace)
     .bind(dsr_id_num)
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     let (set_status, set_body) = send_json(
@@ -1430,7 +1428,7 @@ async fn assert_internal_write_and_read_constraint_failures(harness: TestHarness
         )
         .bind(workspace)
         .bind(vuln_id_num)
-        .execute(pool)
+        .execute(pool.pool())
         .await
         .unwrap();
 
@@ -1457,4 +1455,34 @@ async fn assert_internal_write_and_read_constraint_failures(harness: TestHarness
         )
         .await;
     }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn ddl_isolation_error_contract_not_null_does_not_block_shared_main_readers() {
+    crate::test_support::ddl_isolation_tests::assert_isolated_from_shared_table_reader(
+        "program_controls",
+        run_not_null_violation_returns_500_and_logs_error,
+        "SELECT count(*) FROM pg_trigger t
+         JOIN pg_class c ON c.oid = t.tgrelid
+         WHERE c.relnamespace = 'public'::regnamespace
+           AND c.relname = 'program_controls'
+           AND t.tgname LIKE 'fixture_null_title_trg_%'",
+    )
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn ddl_isolation_error_contract_500_does_not_block_shared_main_readers() {
+    crate::test_support::ddl_isolation_tests::assert_isolated_from_shared_table_reader(
+        "access_events",
+        run_internal_write_and_read_constraint_failures_return_500_and_log,
+        "SELECT count(*) FROM pg_constraint con
+         JOIN pg_class c ON c.oid = con.conrelid
+         WHERE c.relnamespace = 'public'::regnamespace
+           AND c.relname = 'access_events'
+           AND con.conname LIKE 'fixture_500_%'",
+    )
+    .await;
 }

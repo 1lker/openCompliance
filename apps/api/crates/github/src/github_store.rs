@@ -771,7 +771,7 @@ fn observations(record: &Record, recorded_at: DateTime<Utc>) -> Vec<Observation>
 mod tests {
     use std::os::unix::fs::PermissionsExt;
 
-    use sqlx::{PgConnection, PgPool};
+    use sqlx::PgConnection;
 
     use super::*;
     use crate::{
@@ -937,15 +937,11 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
     async fn postgres_capture_storage_is_idempotent_workspace_scoped_and_atomic() {
-        let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-        let pool = PgPool::connect(&url).await.unwrap();
-        open_compliance_core::test_support::migrate_once(
-            &url,
-            &pool,
+        let pool = open_compliance_core::test_support::connect_and_migrate_env(
+            "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
             &open_compliance_migrations::MIGRATOR,
         )
-        .await
-        .unwrap();
+        .await;
         let mut tx = pool.begin().await.unwrap();
         sqlx::query("INSERT INTO workspaces (id) VALUES ('capture-a'), ('capture-b')")
             .execute(&mut *tx)
@@ -1183,15 +1179,11 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
     async fn postgres_capture_identity_survives_repository_rename() {
-        let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-        let pool = PgPool::connect(&url).await.unwrap();
-        open_compliance_core::test_support::migrate_once(
-            &url,
-            &pool,
+        let pool = open_compliance_core::test_support::connect_and_migrate_env(
+            "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
             &open_compliance_migrations::MIGRATOR,
         )
-        .await
-        .unwrap();
+        .await;
         let mut tx = pool.begin().await.unwrap();
         sqlx::query("INSERT INTO workspaces (id) VALUES ('capture-identity')")
             .execute(&mut *tx)

@@ -35,6 +35,10 @@ export const memberPresets: Record<MemberPreset, { label: string; description: s
   },
   control_owner: { label: "Control owner", description: "Works on the controls they own and reads the others." },
   contributor: { label: "Contributor", description: "Only the evidence requests and tasks assigned to them." },
+  approver: {
+    label: "Approver",
+    description: "Approves policies, vendors, check exceptions and risk acceptances, with read-only access to those records.",
+  },
 };
 
 /** What an operator added without a choice holds, as the API gives it. */

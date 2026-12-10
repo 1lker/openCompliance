@@ -1,6 +1,7 @@
 use sqlx::{Postgres, Transaction};
 
 use super::{
+    dsr::{complete_dsr_system_on_task_close, lock_dsr_parent},
     models::RemediationTask,
     queries::task,
     sql::another_verifier,
@@ -86,6 +87,7 @@ pub(crate) async fn fix(
 ) -> Result<RemediationTask, Error> {
     let workspace = member.workspace_id.as_str();
     lock_vendor_finding(tx, workspace, id).await?;
+    lock_dsr_parent(tx, workspace, id).await?;
     let (kind, recorded_id, recorded_version, verified, owner) =
         sqlx::query_as::<_, (SourceKind, Option<i64>, Option<i32>, bool, Option<String>)>(
             "SELECT source_kind, fix_document_id, fix_document_version, verified_at IS NOT NULL,
@@ -160,6 +162,7 @@ pub(crate) async fn send_back(
 ) -> Result<RemediationTask, Error> {
     let workspace = member.workspace_id.as_str();
     lock_vendor_finding(tx, workspace, id).await?;
+    lock_dsr_parent(tx, workspace, id).await?;
     let (kind, document, version, verified) =
         sqlx::query_as::<_, (SourceKind, Option<i64>, Option<i32>, bool)>(
             "SELECT source_kind, fix_document_id, fix_document_version, verified_at IS NOT NULL
@@ -217,6 +220,7 @@ pub(crate) async fn verify(
 ) -> Result<RemediationTask, Error> {
     let workspace = member.workspace_id.as_str();
     lock_vendor_finding(tx, workspace, id).await?;
+    lock_dsr_parent(tx, workspace, id).await?;
     let (kind, document, version, verified, fixer) =
         sqlx::query_as::<_, (SourceKind, Option<i64>, Option<i32>, bool, Option<String>)>(
             "SELECT source_kind, fix_document_id, fix_document_version, verified_at IS NOT NULL, fixed_by
@@ -270,5 +274,25 @@ pub(crate) async fn verify(
     .bind(version)
     .execute(&mut **tx)
     .await?;
+    if kind == SourceKind::DataSubjectRequest {
+        let doc_note = sqlx::query_scalar::<_, String>(
+            "SELECT title FROM evidence_documents WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace)
+        .bind(document)
+        .fetch_optional(&mut **tx)
+        .await?
+        .map(|title| format!("Verified fix document: {title}"));
+        complete_dsr_system_on_task_close(
+            tx,
+            workspace,
+            &member.member_id,
+            id,
+            "evidence",
+            doc_note.as_deref(),
+            false,
+        )
+        .await?;
+    }
     task(tx, workspace, id).await
 }

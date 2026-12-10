@@ -10,7 +10,7 @@ struct ConstraintCase<'a> {
 }
 
 async fn assert_custom_check_constraint_returns_400(
-    pool: &PgPool,
+    pool: &ScratchPool,
     workspace: &str,
     app: &Router,
     cookie: &str,
@@ -23,7 +23,7 @@ async fn assert_custom_check_constraint_returns_400(
         "ALTER TABLE {} ADD CONSTRAINT {constraint} CHECK ({check_expr}) NOT VALID",
         case.table
     ))
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     let (status, answer) = send_request(app, case.method, case.path, cookie, case.body).await;
@@ -31,7 +31,7 @@ async fn assert_custom_check_constraint_returns_400(
         "ALTER TABLE {} DROP CONSTRAINT IF EXISTS {constraint}",
         case.table
     ))
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     assert_eq!(
@@ -44,7 +44,7 @@ async fn assert_custom_check_constraint_returns_400(
 }
 
 async fn assert_check_constraint_returns_400(
-    pool: &PgPool,
+    pool: &ScratchPool,
     workspace: &str,
     app: &Router,
     cookie: &str,
@@ -55,23 +55,27 @@ async fn assert_check_constraint_returns_400(
         .await;
 }
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn input_constraint_violations_return_4xx_across_modules() {
+async fn run_input_constraint_violations_return_4xx_across_modules() {
     let url = test_database_url();
-    ScratchDatabase::run(&url, "oc_err_input_ddl", |pool| async move {
+    ScratchDatabase::run_scratch_pool(&url, "oc_err_4xx", 5, |scratch| async move {
         open_compliance_migrations::MIGRATOR
-            .run(&pool)
+            .run(scratch.pool())
             .await
             .unwrap();
-        let harness = TestHarness::from_pool(pool).await;
-        assert_input_constraint_violations_return_4xx(harness).await;
+        input_constraint_violations_return_4xx_across_modules_in_scratch(scratch).await;
     })
     .await;
 }
 
-async fn assert_input_constraint_violations_return_4xx(harness: TestHarness) {
-    let pool = &harness.pool;
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn input_constraint_violations_return_4xx_across_modules() {
+    run_input_constraint_violations_return_4xx_across_modules().await;
+}
+
+async fn input_constraint_violations_return_4xx_across_modules_in_scratch(scratch: ScratchPool) {
+    let harness = TestHarness::from_scratch(&scratch).await;
+    let pool = &scratch;
     let app = &harness.app;
     let workspace = &harness.workspace;
     let operator = &harness.operator;
@@ -182,7 +186,7 @@ async fn assert_input_constraint_violations_return_4xx(harness: TestHarness) {
             "ALTER TABLE evidence_documents ADD CONSTRAINT {constraint}
              CHECK (workspace_id <> '{workspace}') NOT VALID"
         ))
-        .execute(pool)
+        .execute(pool.pool())
         .await
         .unwrap();
         let path = format!(
@@ -202,7 +206,7 @@ async fn assert_input_constraint_violations_return_4xx(harness: TestHarness) {
         sqlx::query(&format!(
             "ALTER TABLE evidence_documents DROP CONSTRAINT IF EXISTS {constraint}"
         ))
-        .execute(pool)
+        .execute(pool.pool())
         .await
         .unwrap();
         assert_eq!(
@@ -587,7 +591,7 @@ async fn assert_input_constraint_violations_return_4xx(harness: TestHarness) {
     .bind(workspace)
     .bind(&[7u8; 32][..])
     .bind(&check_digest)
-    .fetch_one(pool)
+    .fetch_one(pool.pool())
     .await
     .unwrap();
     sqlx::query(
@@ -600,7 +604,7 @@ async fn assert_input_constraint_violations_return_4xx(harness: TestHarness) {
     .bind(workspace)
     .bind(draft_id)
     .bind(&[7u8; 32][..])
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     let draft_decision_path = format!("/api/checks/constraint-check/drafts/{draft_id}/decisions");
@@ -695,7 +699,7 @@ async fn assert_input_constraint_violations_return_4xx(harness: TestHarness) {
                  statement_timestamp() + interval '24 hours')",
     )
     .bind(workspace)
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     assert_check_constraint_returns_400(
@@ -788,7 +792,7 @@ async fn assert_input_constraint_violations_return_4xx(harness: TestHarness) {
     )
     .bind(workspace)
     .bind(&b"fixture-sealed"[..])
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     sqlx::query(
@@ -799,7 +803,7 @@ async fn assert_input_constraint_violations_return_4xx(harness: TestHarness) {
     )
     .bind(workspace)
     .bind(&b"fixture-sealed"[..])
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     sqlx::query(
@@ -810,7 +814,7 @@ async fn assert_input_constraint_violations_return_4xx(harness: TestHarness) {
     )
     .bind(workspace)
     .bind(&b"fixture-sealed"[..])
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     sqlx::query(
@@ -821,7 +825,7 @@ async fn assert_input_constraint_violations_return_4xx(harness: TestHarness) {
     )
     .bind(workspace)
     .bind(&b"fixture-sealed"[..])
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     for (module, table, path) in [
@@ -1042,7 +1046,7 @@ async fn assert_input_constraint_violations_return_4xx(harness: TestHarness) {
     )
     .bind(workspace)
     .bind(sealed_placeholder)
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     assert_check_constraint_returns_400(
@@ -1071,7 +1075,7 @@ async fn assert_input_constraint_violations_return_4xx(harness: TestHarness) {
     )
     .bind(workspace)
     .bind(sealed_placeholder)
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     assert_check_constraint_returns_400(
@@ -1100,7 +1104,7 @@ async fn assert_input_constraint_violations_return_4xx(harness: TestHarness) {
     )
     .bind(workspace)
     .bind(sealed_placeholder)
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     assert_check_constraint_returns_400(
@@ -1190,7 +1194,7 @@ async fn assert_input_constraint_violations_return_4xx(harness: TestHarness) {
     )
     .bind(workspace)
     .bind(sealed_placeholder)
-    .execute(pool)
+    .execute(pool.pool())
     .await
     .unwrap();
     assert_check_constraint_returns_400(
@@ -1241,7 +1245,7 @@ async fn assert_input_constraint_violations_return_4xx(harness: TestHarness) {
             "CREATE UNIQUE INDEX {index} ON program_controls (workspace_id)
              WHERE workspace_id = '{workspace}'"
         ))
-        .execute(pool)
+        .execute(pool.pool())
         .await
         .unwrap();
         let (dup_status, dup_body) = send_json(
@@ -1253,7 +1257,7 @@ async fn assert_input_constraint_violations_return_4xx(harness: TestHarness) {
         )
         .await;
         sqlx::query(&format!("DROP INDEX IF EXISTS {index}"))
-            .execute(pool)
+            .execute(pool.pool())
             .await
             .unwrap();
         assert_eq!(
@@ -1262,4 +1266,19 @@ async fn assert_input_constraint_violations_return_4xx(harness: TestHarness) {
             "unique violation returned {dup_status} {dup_body}"
         );
     }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn ddl_isolation_error_contract_4xx_does_not_block_shared_main_readers() {
+    crate::test_support::ddl_isolation_tests::assert_isolated_from_shared_table_reader(
+        "audit_engagements",
+        run_input_constraint_violations_return_4xx_across_modules,
+        "SELECT count(*) FROM pg_constraint con
+         JOIN pg_class c ON c.oid = con.conrelid
+         WHERE c.relnamespace = 'public'::regnamespace
+           AND c.relname = 'audit_engagements'
+           AND con.conname LIKE 'fixture_reject_%'",
+    )
+    .await;
 }

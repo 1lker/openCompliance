@@ -12,7 +12,7 @@ use axum::{
     http::{Method, Request, StatusCode, header},
 };
 use chrono::{Datelike, Days, NaiveDate};
-use open_compliance_core::scratch_database::ScratchDatabase;
+use open_compliance_core::scratch_database::{ScratchDatabase, ScratchPool};
 use serde_json::{Value, json};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use tower::ServiceExt;

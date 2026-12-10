@@ -32,6 +32,29 @@ impl<'a> MakeWriter<'a> for LogBuffer {
     }
 }
 
+pub(super) fn error_log_subscriber(logs: LogBuffer) -> tracing::Dispatch {
+    // Keep one dormant Dispatch registered so tracing_core never uses its single-dispatcher
+    // fast path (where another thread with NoSubscriber can cache Interest::never() on a newly
+    // hit callsite while a scoped `.with_subscriber(...)` is active).
+    static MULTI_DISPATCH_SENTINEL: std::sync::OnceLock<tracing::Dispatch> =
+        std::sync::OnceLock::new();
+    let _ = MULTI_DISPATCH_SENTINEL.get_or_init(|| {
+        tracing::Dispatch::new(
+            tracing_subscriber::fmt()
+                .with_writer(io::sink)
+                .with_max_level(tracing_subscriber::filter::LevelFilter::OFF)
+                .finish(),
+        )
+    });
+    tracing::Dispatch::new(
+        tracing_subscriber::fmt()
+            .with_writer(logs)
+            .with_ansi(false)
+            .with_max_level(tracing::Level::ERROR)
+            .finish(),
+    )
+}
+
 /// Dates computed relative to PostgreSQL's current UTC date so DB fixtures never expire.
 pub(super) struct FixtureDates {
     pub(super) period_from: NaiveDate,
@@ -112,7 +135,7 @@ async fn db_pool() -> PgPool {
     let url = test_database_url();
     let pool = PgPoolOptions::new()
         .max_connections(5)
-        .connect(&url)
+        .connect_with(crate::test_support::test_connect_options(&url))
         .await
         .unwrap();
     crate::test_support::migrate_once(&url, &pool).await;
@@ -262,7 +285,11 @@ impl TestHarness {
         Self::from_pool(db_pool().await).await
     }
 
-    pub(super) async fn from_pool(pool: PgPool) -> Self {
+    pub(super) async fn from_scratch(scratch: &ScratchPool) -> Self {
+        Self::from_pool(scratch.pool().clone()).await
+    }
+
+    async fn from_pool(pool: PgPool) -> Self {
         let dates = FixtureDates::from_pool(&pool).await;
         let store_dir = tempfile::tempdir().unwrap();
         let store = EvidenceStore::create(store_dir.path().join("evidence")).unwrap();

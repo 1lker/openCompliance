@@ -29,6 +29,7 @@ const EXPIRED_OR_SIGNING: &[&str] = &[
     "RequestExpired",
     "SignatureDoesNotMatch",
     "IncompleteSignature",
+    "InvalidSignatureException",
 ];
 
 /// Throttling error codes returned by Inspector2, CloudWatch Logs, S3, and shared AWS gateways.
@@ -88,6 +89,19 @@ pub(super) fn dns_suffix(region: &str) -> &'static str {
     } else {
         "amazonaws.com"
     }
+}
+
+/// Validates an AWS Region identifier before interpolating it into a regional endpoint hostname.
+pub(super) fn is_valid_aws_region(region: &str) -> bool {
+    let bytes = region.as_bytes();
+    !bytes.is_empty()
+        && bytes.len() <= 32
+        && bytes[0].is_ascii_lowercase()
+        && bytes[bytes.len() - 1].is_ascii_alphanumeric()
+        && region.contains('-')
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-')
 }
 
 fn hex_lower(bytes: &[u8]) -> String {
@@ -658,6 +672,8 @@ mod tests {
             "ExpiredTokenException",
             "RequestExpired",
             "SignatureDoesNotMatch",
+            "IncompleteSignature",
+            "InvalidSignatureException",
         ] {
             assert_eq!(
                 classify_http_error(403, Some(expired)),

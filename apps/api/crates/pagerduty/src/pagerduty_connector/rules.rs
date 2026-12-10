@@ -632,7 +632,7 @@ pub struct IncidentLogEntry {
 /// One PagerDuty incident read from `GET /incidents` and hydrated with overview log entry
 /// timestamps (`acknowledge_log_entry` and `resolve_log_entry`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct Incident {
     pub id: String,
     pub incident_number: Option<u64>,
@@ -640,7 +640,6 @@ pub struct Incident {
     pub summary: Option<String>,
     pub status: String,
     pub urgency: String,
-    pub priority_id: Option<String>,
     pub priority_name: Option<String>,
     pub priority_summary: Option<String>,
     pub service_id: Option<String>,
@@ -657,12 +656,11 @@ pub struct Incident {
 
 /// One PagerDuty Post-Incident Review read from `GET /incidents/reviews`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct IncidentReview {
     pub id: String,
     pub incident_id: String,
     pub status: String,
-    pub created_at: DateTime<Utc>,
     pub completed_at: Option<DateTime<Utc>>,
     pub action_item_count: u32,
     pub completed_action_item_count: u32,
@@ -671,13 +669,12 @@ pub struct IncidentReview {
 /// One PagerDuty Post-Incident Review follow-up action item read from
 /// `GET /incidents/reviews/action_items`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct ActionItem {
     pub id: String,
     pub incident_id: String,
     pub status: String,
     pub completed_at: Option<DateTime<Utc>>,
-    pub created_at: DateTime<Utc>,
 }
 
 /// One PagerDuty Audit Record read from `GET /audit/records`.
