@@ -6884,8 +6884,14 @@ async fn defender_tamper_protection_large_windows_fleet_trims_observations_and_r
         .iter()
         .filter(|obs| obs.key.starts_with("device-dev-win-0"))
         .count();
-    assert!(has_off, "ProtectionOff device must be prioritized and kept after trimming");
-    assert!(has_undecided, "undecided device must be prioritized and kept after trimming");
+    assert!(
+        has_off,
+        "ProtectionOff device must be prioritized and kept after trimming"
+    );
+    assert!(
+        has_undecided,
+        "undecided device must be prioritized and kept after trimming"
+    );
     assert!(
         kept_protected > 0 && kept_protected < 250,
         "protected devices should fill remaining budget and trim tail (kept {kept_protected})"
