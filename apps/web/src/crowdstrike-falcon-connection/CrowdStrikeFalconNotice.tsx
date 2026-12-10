@@ -10,6 +10,7 @@ import {
   SENSOR_COVERAGE_RULE_ID,
   type CrowdstrikeFalconConnection,
   type CrowdstrikeFalconRunFailure,
+  type CrowdstrikeFalconScope,
 } from "./transport";
 
 export type DataFailure = {
@@ -67,15 +68,35 @@ function missingParameterNames(names: readonly string[]): string {
   return listFormat.format(names.map((name) => PARAMETER_LABELS[name] ?? name));
 }
 
-/** Whether the latest run read Falcon cleanly, but the workspace lacked a complete device roster. */
+export const HOSTS_READ_SCOPE = "Hosts: READ";
+
+/** Returns the `Hosts: READ` scope entry for this connection, if present. */
+export function hostsScope(connection: CrowdstrikeFalconConnection): CrowdstrikeFalconScope | undefined {
+  return connection.scopes.find((scope) => scope.scope === HOSTS_READ_SCOPE);
+}
+
+/** Whether CrowdStrike Falcon refused the `Hosts: READ` host-listing scope. */
+export function isHostsScopeDenied(connection: CrowdstrikeFalconConnection): boolean {
+  return hostsScope(connection)?.granted === false;
+}
+
+/** Whether the latest run read Falcon hosts cleanly, but the workspace lacked a complete device roster. */
 export function isMissingOrIncompleteRoster(connection: CrowdstrikeFalconConnection): boolean {
   const run = connection.latestRun;
-  if (!run || run.failure !== null) return false;
-  return (
-    connection.health === "verified"
-    && run.assessment.coverage !== "complete"
-    && (!run.assessment.rosterSource || !run.assessment.rosterComplete)
-  );
+  if (!run || run.failure !== null || connection.health === "revoked") return false;
+  const hostScope = hostsScope(connection);
+  const hostsReadCleanly = hostScope ? hostScope.granted === true : connection.health === "verified";
+  if (!hostsReadCleanly) return false;
+  const { coverage, coverageReasons, rosterSource, rosterComplete } = run.assessment;
+  if (coverage === "complete") return false;
+  if (
+    coverageReasons.includes("missing_permission")
+    || coverageReasons.includes("rate_limit")
+    || coverageReasons.includes("pagination_gap")
+  ) {
+    return false;
+  }
+  return !rosterSource || !rosterComplete;
 }
 
 /**
@@ -182,7 +203,9 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="alert"
-        title="CrowdStrike Falcon refused a required read scope"
+        title={missingScopes.length === 1
+          ? "CrowdStrike Falcon refused a required read scope"
+          : "CrowdStrike Falcon refused required read scopes"}
         description={`Grant ${listFormat.format(missingScopes)} to the Falcon API client (no write scope is needed), then run again.`}
       />
     );

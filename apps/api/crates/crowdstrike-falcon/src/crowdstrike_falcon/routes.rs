@@ -25,14 +25,37 @@ use crate::{
         schedule::INTERVAL_HOURS,
     },
     connector_inventory::{self, CollectionState},
-    errors, test_settings,
+    errors,
 };
 
-/// What each CrowdStrike Falcon API scope allows the connector to read.
-pub const SCOPE_PURPOSES: [(&str, &str); 1] = [(
-    rules::HOSTS_SCOPE,
-    "List every host in the Falcon tenant with its serial number, hostname, agent version and last_seen timestamp.",
-)];
+/// What each CrowdStrike Falcon read-only API scope allows the connector to read.
+/// `Hosts: READ` remains at index 0 as the core host-listing scope.
+pub const SCOPE_PURPOSES: [(&str, &str); 6] = [
+    (
+        rules::HOSTS_SCOPE,
+        "List every host in the Falcon tenant with its serial number, hostname, product type, groups, tags, sensor update policy assignment, agent version, reduced functionality mode, and last_seen timestamp.",
+    ),
+    (
+        rules::ALERTS_SCOPE,
+        "Query non-closed Falcon alerts and hydrate alert metadata without raw command lines to verify triage SLAs.",
+    ),
+    (
+        rules::ASSETS_SCOPE,
+        "List Falcon Discover host discovery entities to verify automated asset discovery recency.",
+    ),
+    (
+        rules::NETWORK_SCANNING_SCOPE,
+        "Optional scope to read Falcon Network Scan configurations and scan runs when network scans are required.",
+    ),
+    (
+        rules::SENSOR_UPDATE_POLICIES_SCOPE,
+        "Read Falcon sensor update policies to verify sensor uninstall and maintenance protection is enabled.",
+    ),
+    (
+        rules::VULNERABILITIES_SCOPE,
+        "List Falcon Spotlight vulnerability evaluations to verify active cloud vulnerability scanning.",
+    ),
+];
 
 /// Activity event recorded when an operator saves or changes the CrowdStrike Falcon schedule.
 pub const SCHEDULE_CONFIGURED: &str = "crowdstrike_falcon_schedule_configured";
@@ -179,6 +202,14 @@ async fn latest_receipt(
     .await
 }
 
+fn scope_granted(error: Option<SourceError>, observed_any: bool) -> Option<bool> {
+    match error {
+        Some(SourceError::ScopeDenied) => Some(false),
+        None => Some(true),
+        Some(_) => observed_any.then_some(true),
+    }
+}
+
 async fn read_connection(
     tx: &mut Transaction<'_, Postgres>,
     config: Option<&Config>,
@@ -223,8 +254,9 @@ async fn read_connection(
     let disconnected = connector_inventory::collection_state(tx, &workspace, PROVIDER, true)
         .await?
         == CollectionState::Disconnected;
-    let settings = test_settings::resolve(tx, &workspace, &rules::PARAMETERS).await?;
-    let parameters = Parameters::from_settings(&settings);
+    let rule_settings = rules::RuleSettings::resolve(tx, &workspace).await?;
+    let parameters = Parameters::from_settings(&rule_settings.sensor_coverage);
+    let require_network_scans = rule_settings.require_network_scans();
     let latest = latest_receipt(tx, &workspace, config.base_url()).await?;
     let mut scopes = unread_scopes();
     let latest_run = latest.map(
@@ -233,11 +265,34 @@ async fn read_connection(
                 serde_json::from_value(serde_json::Value::String(failure)).ok()
             });
             if failure.is_none() {
-                scopes[0].granted = match receipt.inputs.hosts_error {
-                    Some(SourceError::ScopeDenied) => Some(false),
-                    None => Some(true),
-                    Some(_) => (!receipt.inputs.hosts.is_empty()).then_some(true),
-                };
+                scopes[0].granted =
+                    scope_granted(receipt.inputs.hosts_error, !receipt.inputs.hosts.is_empty());
+                if receipt.inputs.multi_rule_collected {
+                    scopes[1].granted = scope_granted(
+                        receipt.inputs.alerts_error,
+                        !receipt.inputs.alerts.is_empty(),
+                    );
+                    scopes[2].granted = scope_granted(
+                        receipt.inputs.discover_hosts_error,
+                        !receipt.inputs.discover_hosts.is_empty(),
+                    );
+                    scopes[3].granted = match receipt.inputs.netscan_error {
+                        Some(SourceError::ScopeDenied) if !require_network_scans => None,
+                        other => scope_granted(
+                            other,
+                            !receipt.inputs.netscan_scans.is_empty()
+                                || !receipt.inputs.netscan_runs.is_empty(),
+                        ),
+                    };
+                    scopes[4].granted = scope_granted(
+                        receipt.inputs.sensor_update_policies_error,
+                        !receipt.inputs.sensor_update_policies.is_empty(),
+                    );
+                    scopes[5].granted = scope_granted(
+                        receipt.inputs.spotlight_vulnerabilities_error,
+                        receipt.inputs.has_spotlight_records(),
+                    );
+                }
             }
             Run {
                 trigger: if trigger == "manual" {
