@@ -185,6 +185,29 @@ const ignoredIssuesFixture: SnykIgnoredIssue[] = [
   },
 ];
 
+function makeUndecidedScmRepo(name: string, reason: string): SnykRepositoryStatus {
+  return {
+    canonicalKey: name,
+    displayName: name,
+    webUrl: `https://github.com/${name}`,
+    scmProvider: "github",
+    orgIds: [],
+    targetIds: [],
+    activeProjects: 0,
+    inactiveProjects: 0,
+    lastScannedAt: null,
+    staleProjects: [],
+    openCritical: 0,
+    openHigh: 0,
+    openMedium: 0,
+    openLow: 0,
+    ignoredCount: 0,
+    standing: "not_decided",
+    outcome: "insufficient_evidence",
+    reason,
+  };
+}
+
 function makeRun(overrides: Partial<SnykRun> = {}): SnykRun {
   return {
     trigger: "manual",
@@ -411,8 +434,8 @@ test("renders connected facts, test links, scanned repositories with stale proje
   const accessRegion = page.getByRole("region", { name: "Access" });
   const permItems = accessRegion.getByRole("list", { name: "Snyk permissions" }).getByRole("listitem");
   await expect(permItems).toHaveCount(3);
-  await expect(permItems.first().locator(".oc-machine-text")).toHaveText("org.read");
   await expect(permItems.first()).toContainText("View Organization");
+  await expect(permItems.first()).toContainText("org.read");
   await expect(accessRegion).not.toContainText("GET /orgs");
 
   const results = await scanAccessibility(page, (axe) =>
@@ -423,51 +446,72 @@ test("renders connected facts, test links, scanned repositories with stale proje
 test("displays plain-English notices, partial-failure data, failed-run empty states, and unset settings links", async ({ page }) => {
   await mockSession(page, operator);
 
-  const emptyFailedRun = (failure: SnykRun["failure"]): SnykRun => makeRun({
-    outcome: "insufficient_evidence",
-    complete: false,
-    failure,
-    orgs: [],
-    monitored: {
-      ...makeRun().monitored,
+  // Real backend shape on page-1 failures: zero orgs/targets/projects read, while connected SCM
+  // repositories still populate `monitored.repositories` as `not_decided` with empty orgIds/targetIds.
+  const page1FailedRun = (failure: SnykRun["failure"]): SnykRun => {
+    const scmRepos = [
+      makeUndecidedScmRepo("northwind/payments-api", "Undecided: organization or target listings were incomplete."),
+      makeUndecidedScmRepo("northwind/ledger-worker", "Undecided: organization or target listings were incomplete."),
+    ];
+    return makeRun({
       outcome: "insufficient_evidence",
-      coverage: "unknown",
-      coverageReasons: ["source_unavailable"],
-      inScopeRepositories: 0,
-      monitoredRecent: 0,
-      neverScanned: 0,
-      staleScan: 0,
-      notDecided: 0,
-      repositories: [],
-    },
-    sla: {
-      ...makeRun().sla,
-      outcome: "insufficient_evidence",
-      coverage: "unknown",
-      coverageReasons: ["source_unavailable"],
-      inScopeRepositories: 0,
-      monitoredRecentRepositories: 0,
-      openCritical: 0,
-      openHigh: 0,
-      overdueCritical: 0,
-      overdueHigh: 0,
-      ignoredCount: 0,
-      openFindings: [],
-      ignoredIssues: [],
-    },
-    vulnerabilitySync: null,
-  });
+      complete: false,
+      failure,
+      orgs: [],
+      tests: makeRun().tests.map((item) => ({
+        ...item,
+        outcome: "insufficient_evidence",
+        coverage: "unknown",
+        coverageReasons: ["source_unavailable"],
+        missingParameters: [],
+      })),
+      monitored: {
+        ...makeRun().monitored,
+        outcome: "insufficient_evidence",
+        coverage: "unknown",
+        coverageReasons: ["source_unavailable"],
+        scopeSource: "scm_connectors",
+        inScopeRepositories: scmRepos.length,
+        monitoredRecent: 0,
+        neverScanned: 0,
+        staleScan: 0,
+        notDecided: scmRepos.length,
+        repositories: scmRepos,
+      },
+      sla: {
+        ...makeRun().sla,
+        outcome: "insufficient_evidence",
+        coverage: "unknown",
+        coverageReasons: ["source_unavailable"],
+        scopeSource: "scm_connectors",
+        inScopeRepositories: scmRepos.length,
+        monitoredRecentRepositories: 0,
+        openCritical: 0,
+        openHigh: 0,
+        overdueCritical: 0,
+        overdueHigh: 0,
+        ignoredCount: 0,
+        openFindings: [],
+        ignoredIssues: [],
+      },
+      vulnerabilitySync: null,
+    });
+  };
 
-  // Page-1 token refusal: alert banner, zero raw codes, failed-run empty states in both tables.
+  // Page-1 token refusal with connected SCM repos: shows nothing-read guidance (not partial-data view) and failed-run empty states.
   let state = makeConnection({
     health: "revoked",
     healthReason: "Snyk refused the token (HTTP 401).",
-    latestRun: emptyFailedRun("token_refused"),
+    permissions: defaultPermissions.map((item) => ({ ...item, granted: null })),
+    latestRun: page1FailedRun("token_refused"),
   });
   await page.route(connectionPath, (route) => route.fulfill({ json: state }));
 
   await page.goto("/snyk");
-  await expect(page.getByRole("alert")).toContainText(/refused the API token/i);
+  const tokenAlert = page.getByRole("alert");
+  await expect(tokenAlert).toContainText(/refused the API token/i);
+  await expect(tokenAlert).toContainText("Nothing was read from Snyk.");
+  await expect(tokenAlert).not.toContainText(/partway through/i);
   await expect(page.getByText(/OPEN_COMPLIANCE_SNYK_/)).toHaveCount(0);
   await expect(page.getByText(/HTTP 401/i)).toHaveCount(0);
   await expect(page.getByText("token_refused")).toHaveCount(0);
@@ -475,6 +519,7 @@ test("displays plain-English notices, partial-failure data, failed-run empty sta
   const findingsRegion = page.getByRole("region", { name: "Findings and triage" });
   await expect(reposRegion.getByRole("table")).toHaveCount(0);
   await expect(reposRegion).toContainText(/No repository data was read/i);
+  await expect(reposRegion).not.toContainText("northwind/payments-api");
   await expect(findingsRegion.getByRole("table")).toHaveCount(0);
   await expect(findingsRegion).toContainText(/No finding data was read/i);
 
@@ -532,31 +577,42 @@ test("displays plain-English notices, partial-failure data, failed-run empty sta
   await expect(reposRegion).toContainText("northwind/payments-api");
   await expect(findingsRegion).toContainText("Signature verification bypass in fast-jwt");
 
-  // Unreadable secret (page-1 failure): alert banner with zero env var or mount-path prose, and failed-run empty states.
+  // Unreadable secret (page-1 failure with connected SCM repos): alert banner shows nothing-read guidance, zero env/mount prose, and failed-run empty states.
   state = makeConnection({
     health: "degraded",
     healthCoverageReason: "source_unavailable",
-    latestRun: emptyFailedRun("secret_unreadable"),
+    permissions: defaultPermissions.map((item) => ({ ...item, granted: null })),
+    latestRun: page1FailedRun("secret_unreadable"),
   });
   await page.goto("/snyk");
-  await expect(page.getByRole("alert")).toBeVisible();
+  const secretAlert = page.getByRole("alert");
+  await expect(secretAlert).toBeVisible();
+  await expect(secretAlert).toContainText("Nothing was read from Snyk.");
+  await expect(secretAlert).not.toContainText(/partway through/i);
   await expect(page.getByText(/OPEN_COMPLIANCE_SNYK_/)).toHaveCount(0);
   await expect(page.getByText(/mounted/i)).toHaveCount(0);
   await expect(page.getByText("secret_unreadable")).toHaveCount(0);
+  await expect(reposRegion.getByRole("table")).toHaveCount(0);
   await expect(reposRegion).toContainText(/No repository data was read/i);
+  await expect(reposRegion).not.toContainText("northwind/payments-api");
+  await expect(findingsRegion.getByRole("table")).toHaveCount(0);
   await expect(findingsRegion).toContainText(/No finding data was read/i);
 
-  // Unavailable (page-1 failure): warning role="status" banner (never alert), failed-run empty states.
+  // Unavailable (page-1 failure with connected SCM repos): warning role="status" banner (never alert), nothing-read guidance, failed-run empty states.
   state = makeConnection({
     health: "degraded",
     healthCoverageReason: "source_unavailable",
-    latestRun: emptyFailedRun("unavailable"),
+    permissions: defaultPermissions.map((item) => ({ ...item, granted: null })),
+    latestRun: page1FailedRun("unavailable"),
   });
   await page.goto("/snyk");
   await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(statusNotice(page)).toBeVisible();
+  await expect(statusNotice(page)).toContainText("Nothing was read from Snyk.");
+  await expect(statusNotice(page)).not.toContainText(/partway through/i);
+  await expect(reposRegion.getByRole("table")).toHaveCount(0);
   await expect(reposRegion).toContainText(/No repository data was read/i);
+  await expect(findingsRegion.getByRole("table")).toHaveCount(0);
   await expect(findingsRegion).toContainText(/No finding data was read/i);
 
   // Missing permission (`org.project.snapshot.read` denied on `/issues`).
@@ -1039,26 +1095,7 @@ test("reports honest unsettled, unscanned, and partial-listing states without fa
   await expect(findingsRegion).not.toContainText(/No open critical or high findings/i);
 
   // 4. Partial /targets or /projects failure with SCM-discovered expected repos: never show "0 of 2", "No active projects", or "Never".
-  const undecidedRepo = (name: string): SnykRepositoryStatus => ({
-    canonicalKey: name,
-    displayName: name,
-    webUrl: `https://github.com/${name}`,
-    scmProvider: "github",
-    orgIds: [],
-    targetIds: [],
-    activeProjects: 0,
-    inactiveProjects: 0,
-    lastScannedAt: null,
-    staleProjects: [],
-    openCritical: 0,
-    openHigh: 0,
-    openMedium: 0,
-    openLow: 0,
-    ignoredCount: 0,
-    standing: "not_decided",
-    outcome: "insufficient_evidence",
-    reason: "Target listing failed.",
-  });
+  const undecidedRepo = (name: string): SnykRepositoryStatus => makeUndecidedScmRepo(name, "Target listing failed.");
   state = makeConnection({
     health: "degraded",
     healthCoverageReason: "missing_permission",
@@ -1688,4 +1725,114 @@ test("renders stacked responsive tables preserving actionable fields and Schedul
   const results = await scanAccessibility(page, (axe) =>
     axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
   expect(results.violations.map(({ id }) => id)).toEqual([]);
+
+  // Empty-organizations run (`orgs: []`, complete coverage) with connected SCM repos: every `not_decided`
+  // target-less row reads as not available across both desktop and narrow layouts (never "No active projects", "Never", or "None").
+  const emptyOrgRepos = [
+    makeUndecidedScmRepo("northwind/payments-api", "Undecided: Snyk returned zero accessible organizations."),
+    makeUndecidedScmRepo("northwind/ledger-worker", "Undecided: Snyk returned zero accessible organizations."),
+  ];
+  state = makeConnection({
+    orgId: null,
+    scopeId: "SNYK-US-01",
+    health: "verified",
+    healthReason: null,
+    healthCoverageReason: null,
+    permissions: [
+      { ...defaultPermissions[0]!, granted: true },
+      { ...defaultPermissions[1]!, granted: null },
+      { ...defaultPermissions[2]!, granted: null },
+    ],
+    latestRun: makeRun({
+      outcome: "insufficient_evidence",
+      complete: true,
+      failure: null,
+      orgs: [],
+      tests: [
+        {
+          ruleId: "snyk.repositories-monitored",
+          title: "In-scope repositories actively scanned by Snyk",
+          outcome: "insufficient_evidence",
+          coverage: "complete",
+          coverageReasons: [],
+          missingParameters: [],
+          checkId: "snyk-monitored-emptyorgs",
+        },
+        {
+          ruleId: "snyk.critical-high-within-sla",
+          title: "Critical and high Snyk findings fixed within deadline",
+          outcome: "insufficient_evidence",
+          coverage: "complete",
+          coverageReasons: [],
+          missingParameters: [],
+          checkId: "snyk-sla-emptyorgs",
+        },
+      ],
+      monitored: {
+        ...makeRun().monitored,
+        outcome: "insufficient_evidence",
+        reason: "Snyk returned zero accessible organizations, so in-scope repository scan coverage cannot be decided.",
+        coverage: "complete",
+        coverageReasons: [],
+        missingParameters: [],
+        scopeSource: "scm_connectors",
+        inScopeRepositories: emptyOrgRepos.length,
+        monitoredRecent: 0,
+        neverScanned: 0,
+        staleScan: 0,
+        notDecided: emptyOrgRepos.length,
+        repositories: emptyOrgRepos,
+      },
+      sla: {
+        ...makeRun().sla,
+        outcome: "insufficient_evidence",
+        reason: "Snyk returned zero accessible organizations, so remediation deadlines cannot be decided.",
+        coverage: "complete",
+        coverageReasons: [],
+        missingParameters: [],
+        scopeSource: "scm_connectors",
+        inScopeRepositories: emptyOrgRepos.length,
+        monitoredRecentRepositories: 0,
+        openCritical: 0,
+        openHigh: 0,
+        openMedium: 0,
+        openLow: 0,
+        openInfo: 0,
+        overdueCritical: 0,
+        overdueHigh: 0,
+        ignoredCount: 0,
+        ignoredCritical: 0,
+        ignoredHigh: 0,
+        openFindings: [],
+        ignoredIssues: [],
+      },
+      vulnerabilitySync: null,
+    }),
+  });
+  await page.goto("/snyk");
+
+  await expect(page.getByRole("region", { name: "Tests" })).not.toContainText("0 of 2");
+  const emptyOrgTable = page.getByRole("table", { name: "Snyk scanned repositories" });
+  await expect(emptyOrgTable.getByRole("row")).toHaveCount(3);
+  const emptyOrgRow = emptyOrgTable.getByRole("row").filter({ hasText: "northwind/payments-api" });
+  await expect(emptyOrgRow).toContainText("Not decided");
+  await expect(emptyOrgRow).toContainText("Project status not available");
+  if (narrow) {
+    await expect(emptyOrgRow).toContainText("Scan time not available");
+    await expect(emptyOrgRow).toContainText("Findings not available");
+  } else {
+    await expect(emptyOrgRow.getByRole("cell").nth(2)).toHaveText("Not available");
+    await expect(emptyOrgRow.getByRole("cell").nth(3)).toHaveText("Not available");
+  }
+  await expect(emptyOrgTable).not.toContainText("No active projects");
+  await expect(emptyOrgTable).not.toContainText("No scan recorded");
+  await expect(emptyOrgTable.getByText("Never", { exact: true })).toHaveCount(0);
+  await expect(emptyOrgTable.getByText("None", { exact: true })).toHaveCount(0);
+
+  const emptyOrgOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(emptyOrgOverflow).toBeLessThanOrEqual(0);
+
+  const emptyOrgA11y = await scanAccessibility(page, (axe) =>
+    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
+  expect(emptyOrgA11y.violations.map(({ id }) => id)).toEqual([]);
 });

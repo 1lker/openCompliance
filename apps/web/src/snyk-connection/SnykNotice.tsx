@@ -20,10 +20,11 @@ export type RefreshFailure = {
 
 const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
 
-/** Whether a run collected any Snyk organization, repository, finding, or register-sync data before failing. */
+/** Whether a run collected any Snyk organization, target/project, finding, or register-sync data before failing. */
 export function hasObservedOrgData(run: SnykRun): boolean {
   return run.orgs.length > 0
-    || run.monitored.repositories.length > 0
+    || run.monitored.repositories.some((repo) =>
+      repo.orgIds.length > 0 || repo.targetIds.length > 0 || repo.activeProjects > 0 || repo.inactiveProjects > 0)
     || run.sla.openFindings.length > 0
     || run.sla.ignoredIssues.length > 0
     || run.vulnerabilitySync !== null;

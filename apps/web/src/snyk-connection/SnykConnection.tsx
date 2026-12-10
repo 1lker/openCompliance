@@ -91,8 +91,7 @@ function testSummaryText(ruleId: string, connection: Connection): string | null 
     if (run.monitored.inScopeRepositories === 0) return "No repositories in scope";
     if (hasUnsetScanWindow(run.monitored)) return "Scan window not set";
     if (
-      !hasCompleteCollection(run.monitored)
-      && run.monitored.monitoredRecent === 0
+      run.monitored.monitoredRecent === 0
       && run.monitored.notDecided === run.monitored.inScopeRepositories
     ) {
       return null;

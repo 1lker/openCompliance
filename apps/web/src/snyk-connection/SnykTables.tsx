@@ -282,7 +282,8 @@ function RepositoriesTable({
   monitoredIncomplete: boolean;
   findingsIncomplete: boolean;
 }) {
-  const isRowUnreadable = (item: SnykRepositoryStatus) => monitoredIncomplete && item.standing === "not_decided";
+  const isRowUnreadable = (item: SnykRepositoryStatus) =>
+    item.standing === "not_decided" && (monitoredIncomplete || item.targetIds.length === 0);
   const standingCell = (item: SnykRepositoryStatus) => (
     <LifecycleText kind="snyk_repository" state={item.standing} />
   );
