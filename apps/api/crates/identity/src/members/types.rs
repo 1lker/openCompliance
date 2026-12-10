@@ -233,7 +233,11 @@ impl AddMember {
             request_id: self.request_id,
         }
         .check(actor)?;
-        if self.new_member_id.as_deref().is_some_and(|id| !valid_id(id)) {
+        if self
+            .new_member_id
+            .as_deref()
+            .is_some_and(|id| !valid_id(id))
+        {
             return Err(errors::invalid());
         }
         let display_name = validation::single_line_text(&self.display_name, limits::TITLE_MAX)
@@ -357,7 +361,7 @@ fn slug_from(raw: &str) -> Option<String> {
             pending_hyphen = true;
         }
     }
-    let trimmed = slug.trim_matches(|c| c == '-' || c == '_');
+    let trimmed = slug.trim_matches(['-', '_']);
     if trimmed.is_empty() {
         return None;
     }
@@ -370,7 +374,7 @@ fn truncate_id_prefix(base: &str, max_len: usize) -> String {
     } else {
         &base[..max_len]
     };
-    let trimmed = cut.trim_end_matches(|c| c == '-' || c == '_');
+    let trimmed = cut.trim_end_matches(['-', '_']);
     if trimmed.is_empty() {
         cut.to_owned()
     } else {
@@ -396,8 +400,14 @@ mod tests {
             base_member_id(Some("+++@example.com"), "Ada Lovelace"),
             "ada-lovelace"
         );
-        assert_eq!(base_member_id(None, "Paula Participant"), "paula-participant");
-        assert_eq!(base_member_id(None, "  --O'Brien, Mary--  "), "o-brien-mary");
+        assert_eq!(
+            base_member_id(None, "Paula Participant"),
+            "paula-participant"
+        );
+        assert_eq!(
+            base_member_id(None, "  --O'Brien, Mary--  "),
+            "o-brien-mary"
+        );
         assert_eq!(base_member_id(None, "🚀🎉"), FALLBACK_MEMBER_ID);
         assert_eq!(base_member_id(None, "山田太郎"), FALLBACK_MEMBER_ID);
         assert_eq!(base_member_id(None, "___---"), FALLBACK_MEMBER_ID);

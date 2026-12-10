@@ -925,10 +925,8 @@ async fn signed_in_example_member_has_last_signed_in_at_in_members_directory() {
     let app = crate::app(state(&pool, true), Path::new("unused"));
 
     let operator_cookie = session_cookie(&switch_to(&app, None, roster::OPERATOR).await);
-    let directory = json_body(
-        send(&app, "GET", "/api/members", Some(&operator_cookie), None).await,
-    )
-    .await;
+    let directory =
+        json_body(send(&app, "GET", "/api/members", Some(&operator_cookie), None).await).await;
     let member_row = |dir: &Value, id: &str| {
         dir["members"]
             .as_array()

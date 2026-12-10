@@ -1269,7 +1269,10 @@ async fn adding_a_member_without_an_id_derives_valid_ids_resolves_clashes_and_re
         Some(add_body(&workspace, "owner", "custom_id-1", "tester")),
     )
     .await;
-    assert_eq!(clash, (StatusCode::CONFLICT, json!({ "error": "member_exists" })));
+    assert_eq!(
+        clash,
+        (StatusCode::CONFLICT, json!({ "error": "member_exists" }))
+    );
 
     // 7. Replaying a generated-ID add with the same requestId returns the same member ID;
     //    changing the payload or supplying an explicit ID with that requestId returns 409.
@@ -1282,15 +1285,28 @@ async fn adding_a_member_without_an_id_derives_valid_ids_resolves_clashes_and_re
         "role": "participant",
         "requestId": replay_req_id,
     });
-    let (status, initial) = call(&app, "POST", "/api/members", &operator, Some(replay_body.clone())).await;
+    let (status, initial) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(replay_body.clone()),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{initial}");
     assert_eq!(initial["member"]["memberId"], "replay");
 
     let (status, replayed) = call(&app, "POST", "/api/members", &operator, Some(replay_body)).await;
     assert_eq!(status, StatusCode::OK, "{replayed}");
     assert_eq!(replayed["member"]["memberId"], "replay");
-    assert_ne!(replayed["accessCode"]["code"], initial["accessCode"]["code"]);
-    assert_eq!(event_count(&pool, &workspace, "replay", "member_added").await, 1);
+    assert_ne!(
+        replayed["accessCode"]["code"],
+        initial["accessCode"]["code"]
+    );
+    assert_eq!(
+        event_count(&pool, &workspace, "replay", "member_added").await,
+        1
+    );
 
     let mismatched = call(
         &app,
@@ -1310,6 +1326,9 @@ async fn adding_a_member_without_an_id_derives_valid_ids_resolves_clashes_and_re
     .await;
     assert_eq!(
         mismatched,
-        (StatusCode::CONFLICT, json!({ "error": "request_id_reused" }))
+        (
+            StatusCode::CONFLICT,
+            json!({ "error": "request_id_reused" })
+        )
     );
 }

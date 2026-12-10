@@ -170,50 +170,47 @@ pub async fn add(
         },
         _ => return Err(errors::invalid()),
     };
-    let (member_id, code) =
-        if let Some(member_id) = replay::replayed_add(&mut tx, &actor, &valid).await? {
-            let code = store::replace_unused_code(
+    let (member_id, code) = if let Some(member_id) =
+        replay::replayed_add(&mut tx, &actor, &valid).await?
+    {
+        let code =
+            store::replace_unused_code(&mut tx, &actor.workspace_id, &member_id, &actor.member_id)
+                .await?;
+        (member_id, code)
+    } else {
+        let generated_member_id = valid.new_member_id.is_none();
+        let member_id = match valid.new_member_id {
+            Some(id) => id,
+            None => store::allocate_member_id(
                 &mut tx,
                 &actor.workspace_id,
-                &member_id,
-                &actor.member_id,
+                valid.contact_email.as_deref(),
+                &valid.display_name,
             )
-            .await?;
-            (member_id, code)
-        } else {
-            let generated_member_id = valid.new_member_id.is_none();
-            let member_id = match valid.new_member_id {
-                Some(id) => id,
-                None => store::allocate_member_id(
-                    &mut tx,
-                    &actor.workspace_id,
-                    valid.contact_email.as_deref(),
-                    &valid.display_name,
-                )
-                .await
-                .map_err(errors::database_unavailable)?,
-            };
-            let input = NewMember {
-                workspace_id: valid.workspace_id,
-                member_id,
-                display_name: valid.display_name,
-                contact_email: valid.contact_email,
-                role: valid.role,
-                presets: valid.presets,
-            };
-            let code = store::add(&mut tx, &input, &actor.member_id, sign_in).await?;
-            let request = Request::Add {
-                member_id: &input.member_id,
-                generated_member_id,
-                display_name: &input.display_name,
-                contact_email: input.contact_email.as_deref(),
-                role: input.role,
-                presets: &input.presets,
-                oidc_subject: valid.oidc_subject.as_deref(),
-            };
-            replay::record(&mut tx, &actor, &valid.request_id, &request).await?;
-            (input.member_id, code)
+            .await
+            .map_err(errors::database_unavailable)?,
         };
+        let input = NewMember {
+            workspace_id: valid.workspace_id,
+            member_id,
+            display_name: valid.display_name,
+            contact_email: valid.contact_email,
+            role: valid.role,
+            presets: valid.presets,
+        };
+        let code = store::add(&mut tx, &input, &actor.member_id, sign_in).await?;
+        let request = Request::Add {
+            member_id: &input.member_id,
+            generated_member_id,
+            display_name: &input.display_name,
+            contact_email: input.contact_email.as_deref(),
+            role: input.role,
+            presets: &input.presets,
+            oidc_subject: valid.oidc_subject.as_deref(),
+        };
+        replay::record(&mut tx, &actor, &valid.request_id, &request).await?;
+        (input.member_id, code)
+    };
     finish(&state, tx, actor, &member_id, code).await
 }
 
