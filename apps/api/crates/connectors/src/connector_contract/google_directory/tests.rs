@@ -715,6 +715,136 @@ fn a_policy_read_that_failed_or_was_not_granted_is_insufficient_evidence_naming_
 }
 
 #[test]
+fn enforcement_with_unread_policies_summary_is_capitalized_without_default_count() {
+    let enforced_user = user("1", "/Sales", true, false, false);
+    let mut unenforced_user = user("2", "/Warehouse", true, false, false);
+    unenforced_user.enforced = false;
+    let without_policy_scope: Vec<String> = SCOPES
+        .iter()
+        .filter(|scope| **scope != POLICY_SCOPE)
+        .map(ToString::to_string)
+        .collect();
+
+    for (scopes, users, expected_outcome) in [
+        (
+            without_policy_scope.as_slice(),
+            vec![enforced_user.clone()],
+            Outcome::InsufficientEvidence,
+        ),
+        (
+            &granted()[..],
+            vec![enforced_user, unenforced_user],
+            Outcome::Failed,
+        ),
+    ] {
+        let result = enforcement_result(
+            &run(scopes),
+            &Reading {
+                users: Ok(users),
+                policies: Err(SourceError::ScopeDenied),
+            },
+            &Parameters::default(),
+        );
+        assert_eq!(result.outcome(), expected_outcome);
+        assert_eq!(replayed_as(&result, ENFORCEMENT_POLICY), expected_outcome);
+        let summary = result
+            .observations()
+            .iter()
+            .find(|fact| fact.key == "summary")
+            .expect("summary observation");
+        assert!(
+            summary
+                .detail
+                .chars()
+                .next()
+                .is_some_and(|ch| ch.is_ascii_uppercase()),
+            "summary must start with a capital letter: {}",
+            summary.detail
+        );
+        assert!(
+            !summary
+                .detail
+                .to_ascii_lowercase()
+                .contains("default polic"),
+            "unread policy list must not report a default policy count: {}",
+            summary.detail
+        );
+        assert_eq!(
+            summary.source,
+            super::SOURCE,
+            "summary source must match the user list that was actually read"
+        );
+        assert_ne!(summary.source, super::POLICY_SOURCE);
+    }
+}
+
+#[test]
+fn enforcement_with_both_lists_unread_says_enforcement_could_not_be_judged() {
+    let granted = granted();
+    for error in [SourceError::RateLimited, SourceError::Authentication] {
+        let result = enforcement_result(
+            &run(&granted),
+            &Reading::unread(error),
+            &Parameters::default(),
+        );
+        assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+        assert_eq!(result.collection().coverage.state(), CoverageState::Unknown);
+        assert_eq!(
+            replayed_as(&result, ENFORCEMENT_POLICY),
+            Outcome::InsufficientEvidence
+        );
+        assert!(
+            result
+                .description()
+                .to_ascii_lowercase()
+                .contains("could not be judged"),
+            "description must say enforcement could not be judged: {}",
+            result.description()
+        );
+        assert!(
+            !result
+                .description()
+                .to_ascii_lowercase()
+                .contains("of the accounts"),
+            "description must not read as if accounts were judged: {}",
+            result.description()
+        );
+        let summary = result
+            .observations()
+            .iter()
+            .find(|fact| fact.key == "summary")
+            .expect("summary observation");
+        assert!(
+            summary
+                .detail
+                .chars()
+                .next()
+                .is_some_and(|ch| ch.is_ascii_uppercase()),
+            "summary must start with a capital letter: {}",
+            summary.detail
+        );
+        assert!(
+            summary
+                .detail
+                .to_ascii_lowercase()
+                .contains("could not be judged"),
+            "summary must say enforcement could not be judged: {}",
+            summary.detail
+        );
+        assert!(
+            !summary
+                .detail
+                .to_ascii_lowercase()
+                .contains("default polic"),
+            "summary must not report a default policy count: {}",
+            summary.detail
+        );
+        assert_ne!(summary.source, super::POLICY_SOURCE);
+        assert_ne!(summary.source, super::SOURCE);
+    }
+}
+
+#[test]
 fn a_user_list_that_failed_cannot_pass_the_rule_but_cannot_hide_a_policy_that_is_not_in_force() {
     let granted = granted();
     let judge = |policies: Vec<Policy>| {

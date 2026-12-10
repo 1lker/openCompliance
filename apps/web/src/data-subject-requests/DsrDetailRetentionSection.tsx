@@ -78,6 +78,8 @@ const EVENT_LABELS: Record<DsrEventKind, string> = {
   clock_resumed: "Statutory clock resumed",
   deadline_extended: "Statutory deadline extended",
   workflow_updated: "Workflow progress updated",
+  accepted: "Request accepted and system tasks opened",
+  system_task_closed: "System remediation task closed",
   closed: "Response recorded and request closed",
   anonymised: "Identifying details anonymised",
   engagement_selected: "Selected for audit engagement",
