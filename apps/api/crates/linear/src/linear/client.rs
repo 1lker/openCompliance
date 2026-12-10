@@ -21,8 +21,11 @@ use serde_json::{Value, json};
 use tokio::time::Instant;
 use url::Url;
 
-use super::rules::{
-    Actor, AttachmentsFetch, HistoryFetch, LinkedPullRequest, SourceError, StateTransition,
+use super::{
+    auth::{AuthSession, ClientSecret, OauthAccessToken, TokenFailure, request_oauth_token},
+    rules::{
+        Actor, AttachmentsFetch, HistoryFetch, LinkedPullRequest, SourceError, StateTransition,
+    },
 };
 use crate::{evidence_store, limits, secret_file};
 
@@ -82,6 +85,7 @@ pub(crate) const QUERY_ISSUES: &str = r#"query TicketingIssues($teamIds: [ID!], 
       title
       url
       createdAt
+      updatedAt
       completedAt
       team { id key name }
       state { id name type }
@@ -285,6 +289,7 @@ pub struct ListedIssue {
     pub title: String,
     pub current_state: String,
     pub created_at: Option<DateTime<Utc>>,
+    pub updated_at: Option<DateTime<Utc>>,
     pub completed_at: Option<DateTime<Utc>>,
     pub requester: Option<Actor>,
 }
@@ -296,20 +301,47 @@ pub struct Listing<T> {
     pub error: Option<SourceError>,
 }
 
-/// Outcome of verifying the Linear organization slug and resolving configured team keys.
+/// All accessible teams returned by paginating `teams(first: 50)` for one verified Linear
+/// organization, allowing change and access-request rules to resolve their own `team_keys`
+/// independently from a single teams listing.
 #[derive(Debug)]
-pub struct ResolvedTeams {
+pub struct AccessibleTeams {
     pub organization_url_key: String,
-    pub team_ids: Vec<String>,
+    pub by_key: BTreeMap<String, BTreeSet<String>>,
 }
 
-/// Why verifying the organization or resolving configured teams failed.
+impl AccessibleTeams {
+    /// Resolves every configured `team_key` (case-insensitively) to canonical Linear team IDs,
+    /// returning sorted missing keys if any configured team is absent or private without access.
+    pub fn resolve_keys(
+        &self,
+        configured_team_keys: &[String],
+    ) -> Result<Vec<String>, Vec<String>> {
+        let mut missing_keys = Vec::new();
+        let mut resolved_ids: BTreeSet<String> = BTreeSet::new();
+        for key in configured_team_keys {
+            let norm = key.trim().to_ascii_lowercase();
+            match self.by_key.get(&norm) {
+                Some(team_ids) => {
+                    resolved_ids.extend(team_ids.iter().cloned());
+                }
+                None => missing_keys.push(norm),
+            }
+        }
+        missing_keys.sort();
+        missing_keys.dedup();
+        if !missing_keys.is_empty() {
+            return Err(missing_keys);
+        }
+        Ok(resolved_ids.into_iter().collect())
+    }
+}
+
+/// Why verifying the organization or listing accessible teams failed.
 #[derive(Debug, PartialEq, Eq)]
 pub enum TeamsError {
     /// `organization.urlKey` returned by Linear did not match `OPEN_COMPLIANCE_LINEAR_ORGANIZATION`.
     OrganizationMismatch,
-    /// One or more configured `team_keys` were absent from accessible teams (typo or private team).
-    MissingTeams(Vec<String>),
     /// Transport, auth, scope, rate-limit, pagination, or GraphQL error.
     Source(SourceError),
 }
@@ -322,12 +354,21 @@ pub struct IssueDetails {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum FetchError {
+pub(crate) enum FetchError {
     Authentication,
     ScopeDenied,
     RateLimited,
     Unavailable,
     InvalidResponse,
+}
+
+fn map_token_failure(error: TokenFailure) -> FetchError {
+    match error {
+        TokenFailure::Refused => FetchError::Authentication,
+        TokenFailure::ScopeDenied => FetchError::ScopeDenied,
+        TokenFailure::RateLimited => FetchError::RateLimited,
+        TokenFailure::Unavailable => FetchError::Unavailable,
+    }
 }
 
 #[derive(Deserialize)]
@@ -419,6 +460,8 @@ struct RawIssue {
     title: Option<String>,
     #[serde(default)]
     created_at: Option<String>,
+    #[serde(default)]
+    updated_at: Option<String>,
     #[serde(default)]
     completed_at: Option<String>,
     #[serde(default)]
@@ -761,7 +804,31 @@ pub(crate) fn parse_reset_header(value: &str, now: DateTime<Utc>) -> Option<Dura
     (!wait.is_zero()).then_some(wait)
 }
 
-async fn read_bounded_body(
+pub(crate) fn wait_for_retry(
+    headers: &header::HeaderMap,
+    backoff_unit: Duration,
+    retries: u32,
+) -> Duration {
+    let now = Utc::now();
+    if let Some(wait) = headers
+        .get(header::RETRY_AFTER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| retry_after(value, now))
+        .filter(|wait| !wait.is_zero())
+    {
+        return wait;
+    }
+    let reset_wait = RATE_LIMIT_BUCKETS
+        .iter()
+        .filter(|(remaining, _)| bucket_exhausted(headers, remaining))
+        .filter_map(|(_, reset)| headers.get(*reset))
+        .filter_map(|value| value.to_str().ok())
+        .filter_map(|value| parse_reset_header(value, now))
+        .max();
+    reset_wait.unwrap_or_else(|| backoff_unit.saturating_mul(2u32.saturating_pow(retries)))
+}
+
+pub(crate) async fn read_bounded_body(
     mut response: Response,
     deadline: Instant,
     max_bytes: usize,
@@ -847,29 +914,32 @@ impl LinearClient {
         Ok(url)
     }
 
+    /// Exchanges OAuth 2.0 `client_credentials` at `POST {origin}/oauth/token` for a strictly
+    /// read-only (`scope=read`) bearer access token.
+    pub async fn request_oauth_token(
+        &self,
+        client_id: &str,
+        secret: &ClientSecret,
+        deadline: Instant,
+    ) -> Result<OauthAccessToken, TokenFailure> {
+        request_oauth_token(
+            &self.client,
+            &self.origin,
+            client_id,
+            secret,
+            self.backoff_unit,
+            deadline,
+        )
+        .await
+    }
+
     fn wait_for_retry(&self, headers: &header::HeaderMap, retries: u32) -> Duration {
-        let now = Utc::now();
-        if let Some(wait) = headers
-            .get(header::RETRY_AFTER)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| retry_after(value, now))
-            .filter(|wait| !wait.is_zero())
-        {
-            return wait;
-        }
-        let reset_wait = RATE_LIMIT_BUCKETS
-            .iter()
-            .filter(|(remaining, _)| bucket_exhausted(headers, remaining))
-            .filter_map(|(_, reset)| headers.get(*reset))
-            .filter_map(|value| value.to_str().ok())
-            .filter_map(|value| parse_reset_header(value, now))
-            .max();
-        reset_wait.unwrap_or_else(|| self.backoff_unit * 2u32.pow(retries))
+        wait_for_retry(headers, self.backoff_unit, retries)
     }
 
     async fn query<T: DeserializeOwned>(
         &self,
-        auth: &header::HeaderValue,
+        auth: &mut AuthSession<'_>,
         query: &'static str,
         variables: Value,
         deadline: Instant,
@@ -890,11 +960,24 @@ impl LinearClient {
                     FetchError::Unavailable
                 });
             }
+            if let AuthSession::Oauth {
+                client_id,
+                secret,
+                token,
+                ..
+            } = auth
+                && token.is_expired()
+            {
+                *token = self
+                    .request_oauth_token(client_id, secret, deadline)
+                    .await
+                    .map_err(map_token_failure)?;
+            }
             let request = self
                 .client
                 .post(url.clone())
                 .header(header::ACCEPT, "application/json")
-                .header(header::AUTHORIZATION, auth.clone())
+                .header(header::AUTHORIZATION, auth.header().clone())
                 .json(&body);
             let response = match tokio::time::timeout_at(deadline, request.send()).await {
                 Ok(Ok(response)) => response,
@@ -906,7 +989,24 @@ impl LinearClient {
             let headers = response.headers().clone();
 
             match status {
-                StatusCode::UNAUTHORIZED => return Err(FetchError::Authentication),
+                StatusCode::UNAUTHORIZED => {
+                    if let AuthSession::Oauth {
+                        client_id,
+                        secret,
+                        token,
+                        refreshed_on_auth_error,
+                    } = auth
+                        && !*refreshed_on_auth_error
+                    {
+                        *refreshed_on_auth_error = true;
+                        *token = self
+                            .request_oauth_token(client_id, secret, deadline)
+                            .await
+                            .map_err(map_token_failure)?;
+                        continue;
+                    }
+                    return Err(FetchError::Authentication);
+                }
                 StatusCode::FORBIDDEN => return Err(FetchError::ScopeDenied),
                 StatusCode::TOO_MANY_REQUESTS => {
                     rate_limited = true;
@@ -935,6 +1035,21 @@ impl LinearClient {
                     {
                         match classify_graphql_errors(&errors) {
                             GraphQlErrorClass::Authentication => {
+                                if let AuthSession::Oauth {
+                                    client_id,
+                                    secret,
+                                    token,
+                                    refreshed_on_auth_error,
+                                } = auth
+                                    && !*refreshed_on_auth_error
+                                {
+                                    *refreshed_on_auth_error = true;
+                                    *token = self
+                                        .request_oauth_token(client_id, secret, deadline)
+                                        .await
+                                        .map_err(map_token_failure)?;
+                                    continue;
+                                }
                                 return Err(FetchError::Authentication);
                             }
                             GraphQlErrorClass::ScopeDenied => return Err(FetchError::ScopeDenied),
@@ -965,17 +1080,14 @@ impl LinearClient {
         }
     }
 
-    /// Verifies `organization.urlKey` matches `expected_org` (case-insensitively), paginates all
-    /// accessible `teams(first: 50)`, and resolves every configured `team_key` to its canonical
-    /// Linear team ID. Fails closed if the organization mismatches or any configured team key is
-    /// missing or hidden (private team without token user membership).
-    pub async fn resolve_teams(
+    /// Verifies `organization.urlKey` matches `expected_org` (case-insensitively) and paginates
+    /// all accessible `teams(first: 50)` once per run.
+    pub async fn list_accessible_teams(
         &self,
-        auth: &header::HeaderValue,
+        auth: &mut AuthSession<'_>,
         expected_org: &str,
-        configured_team_keys: &[String],
         deadline: Instant,
-    ) -> Result<ResolvedTeams, TeamsError> {
+    ) -> Result<AccessibleTeams, TeamsError> {
         let mut after: Option<String> = None;
         let mut seen_cursors: HashSet<String> = HashSet::new();
         let mut org_url_key: Option<String> = None;
@@ -1047,32 +1159,15 @@ impl LinearClient {
             }
         }
 
-        let mut missing_keys = Vec::new();
-        let mut resolved_ids: BTreeSet<String> = BTreeSet::new();
-        for key in configured_team_keys {
-            let norm = key.trim().to_ascii_lowercase();
-            match accessible.get(&norm) {
-                Some(team_ids) => {
-                    resolved_ids.extend(team_ids.iter().cloned());
-                }
-                None => missing_keys.push(norm),
-            }
-        }
-        missing_keys.sort();
-        missing_keys.dedup();
-        if !missing_keys.is_empty() {
-            return Err(TeamsError::MissingTeams(missing_keys));
-        }
-
-        Ok(ResolvedTeams {
+        Ok(AccessibleTeams {
             organization_url_key: org_url_key.unwrap_or_else(|| expected_org.to_owned()),
-            team_ids: resolved_ids.into_iter().collect(),
+            by_key: accessible,
         })
     }
 
     async fn remaining_issue_labels(
         &self,
-        auth: &header::HeaderValue,
+        auth: &mut AuthSession<'_>,
         issue_id: &str,
         first_cursor: String,
         deadline: Instant,
@@ -1122,7 +1217,7 @@ impl LinearClient {
     /// returning, and fails closed on cursor anomalies or deadline expiry.
     pub async fn list_issues(
         &self,
-        auth: &header::HeaderValue,
+        auth: &mut AuthSession<'_>,
         team_ids: &[String],
         updated_after: DateTime<Utc>,
         deadline: Instant,
@@ -1250,6 +1345,7 @@ impl LinearClient {
                     .map(|name| name.trim().to_owned())
                     .unwrap_or_default();
                 let created_at = raw.created_at.as_deref().and_then(parse_linear_timestamp);
+                let updated_at = raw.updated_at.as_deref().and_then(parse_linear_timestamp);
                 let completed_at = raw.completed_at.as_deref().and_then(parse_linear_timestamp);
                 let requester = raw.creator.and_then(RawUser::into_actor);
 
@@ -1322,6 +1418,7 @@ impl LinearClient {
                         title,
                         current_state,
                         created_at,
+                        updated_at,
                         completed_at,
                         requester,
                     },
@@ -1348,7 +1445,7 @@ impl LinearClient {
 
     async fn continue_history(
         &self,
-        auth: &header::HeaderValue,
+        auth: &mut AuthSession<'_>,
         issue_id: &str,
         first_cursor: String,
         transitions: &mut Vec<StateTransition>,
@@ -1386,7 +1483,7 @@ impl LinearClient {
 
     async fn continue_attachments(
         &self,
-        auth: &header::HeaderValue,
+        auth: &mut AuthSession<'_>,
         issue_id: &str,
         first_cursor: String,
         links: &mut BTreeMap<String, Option<String>>,
@@ -1428,7 +1525,7 @@ impl LinearClient {
     /// deadline expiry.
     pub async fn issue_details(
         &self,
-        auth: &header::HeaderValue,
+        auth: &mut AuthSession<'_>,
         issue_id: &str,
         deadline: Instant,
     ) -> IssueDetails {
@@ -1568,6 +1665,85 @@ impl LinearClient {
         IssueDetails {
             history,
             attachments,
+        }
+    }
+
+    /// Reads paginated workflow state transitions (`history` with `includeArchived: true`) for one
+    /// Linear issue without requesting pull request attachments (used by access-request checks).
+    pub async fn issue_history(
+        &self,
+        auth: &mut AuthSession<'_>,
+        issue_id: &str,
+        deadline: Instant,
+    ) -> HistoryFetch {
+        if Instant::now() >= deadline {
+            return HistoryFetch::Error {
+                error: SourceError::Unavailable,
+            };
+        }
+        let data: IssueHistoryData = match self
+            .query(
+                auth,
+                QUERY_ISSUE_HISTORY,
+                json!({
+                    "id": issue_id,
+                    "after": Value::Null,
+                }),
+                deadline,
+            )
+            .await
+        {
+            Ok(data) => data,
+            Err(error) => {
+                return HistoryFetch::Error {
+                    error: map_fetch_error(error, true),
+                };
+            }
+        };
+
+        let Some(conn) = data.issue.and_then(|issue| issue.history) else {
+            return HistoryFetch::Error {
+                error: SourceError::InvalidResponse,
+            };
+        };
+        let Some(nodes) = conn.nodes else {
+            return HistoryFetch::Error {
+                error: SourceError::InvalidResponse,
+            };
+        };
+        let mut transitions = Vec::new();
+        if let Err(error) = append_transitions(nodes, &mut transitions) {
+            return HistoryFetch::Error { error };
+        }
+        let mut seen = HashSet::new();
+        match next_cursor(conn.page_info.as_ref(), &mut seen) {
+            Err(error) => HistoryFetch::Error { error },
+            Ok(None) => {
+                transitions.sort_by(|a, b| {
+                    (a.created_at, &a.from_state, &a.to_state).cmp(&(
+                        b.created_at,
+                        &b.from_state,
+                        &b.to_state,
+                    ))
+                });
+                HistoryFetch::Ok { transitions }
+            }
+            Ok(Some(cursor)) => match self
+                .continue_history(auth, issue_id, cursor, &mut transitions, deadline)
+                .await
+            {
+                Ok(()) => {
+                    transitions.sort_by(|a, b| {
+                        (a.created_at, &a.from_state, &a.to_state).cmp(&(
+                            b.created_at,
+                            &b.from_state,
+                            &b.to_state,
+                        ))
+                    });
+                    HistoryFetch::Ok { transitions }
+                }
+                Err(error) => HistoryFetch::Error { error },
+            },
         }
     }
 }

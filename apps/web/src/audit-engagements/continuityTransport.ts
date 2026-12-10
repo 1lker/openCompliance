@@ -12,7 +12,7 @@ export type ContinuityInterval = components["schemas"]["ContinuityInterval"];
 const STATES: ReadonlySet<unknown> = new Set(["complete", "incomplete", "not_collected", "not_connected"]);
 const REASONS: ReadonlySet<unknown> = new Set<ContinuityInterval["reason"]>([
   "missing_permission", "pagination_gap", "rate_limit", "source_unavailable",
-  "out_of_licence", "unconfirmed_roster", "setting_not_set",
+  "out_of_licence", "unconfirmed_roster", "setting_not_set", "overlapping_settings",
 ]);
 
 function isInterval(value: unknown): value is ContinuityInterval {

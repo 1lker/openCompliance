@@ -10,6 +10,7 @@ import { loadJumpcloudConnection } from "../src/jumpcloud-connection/transport";
 import type { RipplingConnection } from "../src/rippling-connection/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
+import { azureUnreadScopes, mockConnectorCoverage } from "./support/connectorCoverage";
 
 type Entry = components["schemas"]["TestCatalogEntry"];
 type Detail = components["schemas"]["TestRuleDetail"];
@@ -230,159 +231,174 @@ async function expectAccessible(page: Page) {
   expect(results.violations).toEqual([]);
 }
 
-test("every updated web coverage-reason decoder accepts setting_not_set", async () => {
-  // 1. Core API check source decoder
-  expect(isCoverageReasons(["setting_not_set"])).toBe(true);
-  expect(isCoverageReasons(["not_a_real_reason"])).toBe(false);
-  const decodedSource = decodeCheckSource(leaverCheck.source);
-  expect(decodedSource.coverageReasons).toEqual(["setting_not_set"]);
-  expect(decodedSource.ruleId).toBe(LEAVER_RULE_ID);
-  expect(decodedSource.unsetSettings).toEqual([LEAVER_SETTING_LABEL]);
+for (const reason of ["setting_not_set", "overlapping_settings"] as const) {
+  test(`every updated web coverage-reason decoder accepts ${reason}`, async () => {
+    // 1. Core API check source decoder
+    expect(isCoverageReasons([reason])).toBe(true);
+    expect(isCoverageReasons(["not_a_real_reason"])).toBe(false);
+    if (reason === "setting_not_set") {
+      const decodedSource = decodeCheckSource(leaverCheck.source);
+      expect(decodedSource.coverageReasons).toEqual(["setting_not_set"]);
+      expect(decodedSource.ruleId).toBe(LEAVER_RULE_ID);
+      expect(decodedSource.unsetSettings).toEqual([LEAVER_SETTING_LABEL]);
+    } else {
+      const decodedSource = decodeCheckSource(jiraOverlapCheck.source);
+      expect(decodedSource.coverageReasons).toEqual(["overlapping_settings"]);
+      expect(decodedSource.overlappingSettings).toEqual(JIRA_OVERLAP_SETTINGS);
+      expect(decodedSource.unsetSettings).toBeUndefined();
+    }
 
-  // 2. Connector inventory decoder + state presentation
-  const baseConnector: Connector = {
-    provider: "google_workspace",
-    collection: "connected",
-    health: "degraded",
-    healthReason: "setting_not_set",
-    resources: ["C0123456"],
-    secretReference: { reference: "oauth", source: "setting" },
-    previousSecretReference: null,
-    rotatedAt: null,
-    lastAttemptAt: "2026-12-02T09:05:00Z",
-    lastCompleteRunAt: null,
-    nextRunAt: null,
-    collectedResource: null,
-    secretProblem: null,
-    lastRunCoverage: "incomplete",
-    disconnected: null,
-    actions: { validate: true, changeScope: false, rotateSecret: false },
-  };
-  const inventory = await withMockedFetch(
-    { access: complianceManager, connectors: [baseConnector] },
-    () => loadInventory(complianceManager, new AbortController().signal),
-  );
-  expect(inventory[0]?.healthReason).toBe("setting_not_set");
-  const settingState = connectionState(baseConnector);
-  const rosterState = connectionState({ ...baseConnector, healthReason: "unconfirmed_roster" });
-  expect(settingState.detail).not.toBe(rosterState.detail);
+    // 2. Connector inventory decoder + state presentation
+    const baseConnector: Connector = {
+      provider: reason === "setting_not_set" ? "google_workspace" : "jira",
+      collection: "connected",
+      health: "degraded",
+      healthReason: reason,
+      resources: [reason === "setting_not_set" ? "C0123456" : "https://northwind.atlassian.net"],
+      secretReference: { reference: reason === "setting_not_set" ? "oauth" : "token_file", source: "setting" },
+      previousSecretReference: null,
+      rotatedAt: null,
+      lastAttemptAt: "2026-12-02T09:05:00Z",
+      lastCompleteRunAt: null,
+      nextRunAt: null,
+      collectedResource: null,
+      secretProblem: null,
+      lastRunCoverage: "incomplete",
+      disconnected: null,
+      actions: { validate: reason === "setting_not_set", changeScope: false, rotateSecret: false },
+    };
+    const inventory = await withMockedFetch(
+      { access: complianceManager, connectors: [baseConnector] },
+      () => loadInventory(complianceManager, new AbortController().signal),
+    );
+    expect(inventory[0]?.healthReason).toBe(reason);
+    const reasonState = connectionState(baseConnector);
+    if (reason === "setting_not_set") {
+      const rosterState = connectionState({ ...baseConnector, healthReason: "unconfirmed_roster" });
+      expect(reasonState.detail).not.toBe(rosterState.detail);
+    } else {
+      const unsetState = connectionState({ ...baseConnector, healthReason: "setting_not_set" });
+      expect(reasonState.detail).toBe("Test settings overlap");
+      expect(reasonState.detail).not.toBe(unsetState.detail);
+    }
 
-  // 3. Engagement continuity decoder
-  const continuity = await withMockedFetch({
-    access: complianceManager,
-    from: "2026-11-01T00:00:00Z",
-    until: "2026-12-01T00:00:00Z",
-    githubConnected: true,
-    uncheckedConnectors: [],
-    checks: [{
-      source: "github",
-      repositoryId: "77",
-      repository: "northwind/payments-api",
-      gaps: 1,
-      intervals: [{
-        from: "2026-11-01T00:00:00Z",
-        until: "2026-12-01T00:00:00Z",
-        state: "incomplete",
-        reason: "setting_not_set",
+    // 3. Engagement continuity decoder
+    const continuity = await withMockedFetch({
+      access: complianceManager,
+      from: "2026-11-01T00:00:00Z",
+      until: "2026-12-01T00:00:00Z",
+      githubConnected: true,
+      uncheckedConnectors: [],
+      checks: [{
+        source: "github",
+        repositoryId: "77",
+        repository: "northwind/payments-api",
+        gaps: 1,
+        intervals: [{
+          from: "2026-11-01T00:00:00Z",
+          until: "2026-12-01T00:00:00Z",
+          state: "incomplete",
+          reason,
+        }],
       }],
-    }],
-  }, () => readContinuity("eng-1", new AbortController().signal));
-  expect(continuity.checks[0]?.intervals[0]?.reason).toBe("setting_not_set");
+    }, () => readContinuity("eng-1", new AbortController().signal));
+    expect(continuity.checks[0]?.intervals[0]?.reason).toBe(reason);
 
-  // 4. Google Workspace admin receipt decoder
-  const googleReceipt = decodeGoogleAdminReceipt({
-    customerId: "C0123456",
-    rosterUserIds: ["101"],
-    coverage: "partial",
-    coverageReasons: ["setting_not_set"],
-    sourceErrors: { discovery: null, accounts: null },
-    missingScopes: [],
-    check: { ruleVersion: GOOGLE_ADMIN_RULE_VERSION, outcome: "insufficient_evidence" },
-    enrollment: { satisfied: 1, total: 1 },
-    enforcement: { satisfied: 1, total: 1 },
-    suspendedUserIds: [],
-    archivedUserIds: [],
-    administrators: [],
-    differences: [],
-    observations: [],
-  });
-  expect(googleReceipt.coverageReasons).toEqual(["setting_not_set"]);
+    // 4. Google Workspace admin receipt decoder
+    const googleReceipt = decodeGoogleAdminReceipt({
+      customerId: "C0123456",
+      rosterUserIds: ["101"],
+      coverage: "partial",
+      coverageReasons: [reason],
+      sourceErrors: { discovery: null, accounts: null },
+      missingScopes: [],
+      check: { ruleVersion: GOOGLE_ADMIN_RULE_VERSION, outcome: "insufficient_evidence" },
+      enrollment: { satisfied: 1, total: 1 },
+      enforcement: { satisfied: 1, total: 1 },
+      suspendedUserIds: [],
+      archivedUserIds: [],
+      administrators: [],
+      differences: [],
+      observations: [],
+    });
+    expect(googleReceipt.coverageReasons).toEqual([reason]);
 
-  // 5. JumpCloud connection decoder
-  const jumpcloudSummary = {
-    ruleId: "jumpcloud.leavers-suspended",
-    ruleVersion: "jumpcloud.leavers-suspended@1",
-    outcome: "insufficient_evidence",
-    coverage: "partial",
-    coverageReasons: ["setting_not_set"],
-    description: "Waiting on leaver grace days.",
-  };
-  const jumpcloud = await withMockedFetch({
-    configured: true,
-    region: "us",
-    health: "verified",
-    disconnected: false,
-    scopes: [],
-    connection: null,
-    latestRun: {
-      trigger: "manual",
-      startedAt: "2026-12-02T09:00:00Z",
-      finishedAt: "2026-12-02T09:05:00Z",
-      complete: true,
-      failure: null,
-      checks: [],
-      receipt: {
-        receiptVersion: "jumpcloud.receipt@1",
-        inputs: {
-          orgId: "org-1",
-          orgName: "Northwind",
-          providerId: null,
-          startedAt: "2026-12-02T09:00:00Z",
-          observedAt: "2026-12-02T09:05:00Z",
-          missingScopes: [],
-          organizationError: null,
-          administrators: [],
-          administratorsError: null,
-          users: [],
-          usersError: null,
-          insightsEventCount: 0,
-          insightsError: null,
-        },
-        assessment: {
-          adminMfa: jumpcloudSummary,
-          usersMfa: jumpcloudSummary,
-          leavers: jumpcloudSummary,
-          directoryInsights: jumpcloudSummary,
+    // 5. JumpCloud connection decoder
+    const jumpcloudSummary = {
+      ruleId: "jumpcloud.leavers-suspended",
+      ruleVersion: "jumpcloud.leavers-suspended@1",
+      outcome: "insufficient_evidence",
+      coverage: "partial",
+      coverageReasons: [reason],
+      description: reason === "setting_not_set" ? "Waiting on leaver grace days." : "Overlapping settings.",
+    };
+    const jumpcloud = await withMockedFetch({
+      configured: true,
+      region: "us",
+      health: "verified",
+      disconnected: false,
+      scopes: [],
+      connection: null,
+      latestRun: {
+        trigger: "manual",
+        startedAt: "2026-12-02T09:00:00Z",
+        finishedAt: "2026-12-02T09:05:00Z",
+        complete: true,
+        failure: null,
+        checks: [],
+        receipt: {
+          receiptVersion: "jumpcloud.receipt@1",
+          inputs: {
+            orgId: "org-1",
+            orgName: "Northwind",
+            providerId: null,
+            startedAt: "2026-12-02T09:00:00Z",
+            observedAt: "2026-12-02T09:05:00Z",
+            missingScopes: [],
+            organizationError: null,
+            administrators: [],
+            administratorsError: null,
+            users: [],
+            usersError: null,
+            insightsEventCount: 0,
+            insightsError: null,
+          },
+          assessment: {
+            adminMfa: jumpcloudSummary,
+            usersMfa: jumpcloudSummary,
+            leavers: jumpcloudSummary,
+            directoryInsights: jumpcloudSummary,
+          },
         },
       },
-    },
-  }, () => loadJumpcloudConnection(new AbortController().signal));
-  expect(jumpcloud.latestRun?.receipt.assessment.leavers.coverageReasons).toEqual(["setting_not_set"]);
+    }, () => loadJumpcloudConnection(new AbortController().signal));
+    expect(jumpcloud.latestRun?.receipt.assessment.leavers.coverageReasons).toEqual([reason]);
 
-  // 6. GitHub settings tests decoder
-  const githubTests = await withMockedFetch({
-    workspaceId: complianceManager.workspaceId,
-    memberId: complianceManager.memberId,
-    installationId: "42",
-    repositories: [],
-    organization: {
-      targetId: "org-1",
-      name: "northwind",
-      tests: [{
-        ruleId: "github.default-code-security-configuration",
-        title: "Default code security configuration",
-        outcome: "insufficient_evidence",
-        coverageReasons: ["setting_not_set"],
-        missingPermissions: [],
-        checkId: "gh-code-sec-1",
-        checkedAt: "2026-12-02T09:05:00Z",
-      }],
-    },
-    missingPermissions: [],
-    lastRunAt: "2026-12-02T09:05:00Z",
-  }, () => readSettingsTests({ workspaceId: complianceManager.workspaceId, memberId: complianceManager.memberId }, new AbortController().signal));
-  expect(githubTests.organization?.tests[0]?.coverageReasons).toEqual(["setting_not_set"]);
-});
+    // 6. GitHub settings tests decoder
+    const githubTests = await withMockedFetch({
+      workspaceId: complianceManager.workspaceId,
+      memberId: complianceManager.memberId,
+      installationId: "42",
+      repositories: [],
+      organization: {
+        targetId: "org-1",
+        name: "northwind",
+        tests: [{
+          ruleId: "github.default-code-security-configuration",
+          title: "Default code security configuration",
+          outcome: "insufficient_evidence",
+          coverageReasons: [reason],
+          missingPermissions: [],
+          checkId: "gh-code-sec-1",
+          checkedAt: "2026-12-02T09:05:00Z",
+        }],
+      },
+      missingPermissions: [],
+      lastRunAt: "2026-12-02T09:05:00Z",
+    }, () => readSettingsTests({ workspaceId: complianceManager.workspaceId, memberId: complianceManager.memberId }, new AbortController().signal));
+    expect(githubTests.organization?.tests[0]?.coverageReasons).toEqual([reason]);
+  });
+}
 
 test("run view names the unset setting, stays distinct from unconfirmed_roster, and gates the Settings link by role", { tag: "@matrix" }, async ({ page }) => {
   await mockEvidenceSession(page, complianceManager);
@@ -1080,4 +1096,366 @@ test("Kandji (Iru) tests table names missing check-in age window setting on run-
   const table = page.getByRole("table", { name: "Kandji (Iru) tests" });
   const filevaultRow = table.getByRole("row").filter({ hasText: "FileVault disk encryption enabled on managed Macs" });
   await expect(filevaultRow).toContainText("Check-in age window");
+});
+
+const JIRA_OVERLAP_RULE_ID = "jira.change-and-access-approvals";
+const LINEAR_OVERLAP_RULE_ID = "linear.change-and-access-approvals";
+const JIRA_OVERLAP_SETTINGS = ["Approved statuses", "Implemented statuses"];
+const LINEAR_OVERLAP_SETTINGS = ["Approved workflow states", "Implemented workflow states"];
+const JIRA_OVERLAP_SETTINGS_HREF = `/tests?rule=${JIRA_OVERLAP_RULE_ID}&tab=settings`;
+
+const jiraOverlapEntry: Entry = {
+  ruleId: JIRA_OVERLAP_RULE_ID,
+  title: "Jira Cloud change approvals",
+  provider: "jira",
+  version: `${JIRA_OVERLAP_RULE_ID}@2`,
+  permissions: ["read:jira-work"],
+  resourceScope: "Implemented change tickets in configured Jira Cloud projects.",
+  cadence: { kind: "scheduled", intervalHours: 24 },
+  requirements: [],
+  howToFix: "Choose disjoint approved and implemented statuses.",
+  versions: [{
+    version: `${JIRA_OVERLAP_RULE_ID}@2`,
+    checks: "Checks approval before implementation on sampled Jira Cloud tickets.",
+    passesWhen: "Every sampled ticket has independent approval before implementation.",
+    failsWhen: "Any sampled ticket lacks independent pre-implementation approval.",
+    insufficientWhen: "Required settings are unset or overlapping.",
+  }],
+  connectorHealth: "verified",
+  state: "run",
+  scopes: [{
+    targetId: "11111111-2222-3333-4444-555555555555",
+    targetName: "Jira Cloud (northwind.atlassian.net)",
+    result: "insufficient_evidence",
+    ruleVersion: `${JIRA_OVERLAP_RULE_ID}@2`,
+    versionKnown: true,
+    checkId: "jira-overlap-check",
+    checkedAt: "2026-12-08T09:05:00Z",
+    coverage: "partial",
+    coverageReasons: ["overlapping_settings"],
+    overlappingSettings: JIRA_OVERLAP_SETTINGS,
+    runReason: null,
+    lastCompleteRunAt: null,
+  }],
+};
+
+const linearOverlapEntry: Entry = {
+  ruleId: LINEAR_OVERLAP_RULE_ID,
+  title: "Linear change approvals",
+  provider: "linear",
+  version: `${LINEAR_OVERLAP_RULE_ID}@2`,
+  permissions: ["read"],
+  resourceScope: "Implemented change issues in configured Linear teams.",
+  cadence: { kind: "scheduled", intervalHours: 24 },
+  requirements: [],
+  howToFix: "Choose disjoint approved and implemented workflow states.",
+  versions: [{
+    version: `${LINEAR_OVERLAP_RULE_ID}@2`,
+    checks: "Checks approval before implementation on sampled Linear issues.",
+    passesWhen: "Every sampled issue has independent approval before implementation.",
+    failsWhen: "Any sampled issue lacks independent pre-implementation approval.",
+    insufficientWhen: "Required settings are unset or overlapping.",
+  }],
+  connectorHealth: "verified",
+  state: "run",
+  scopes: [{
+    targetId: "northwind-eng",
+    targetName: "Linear (northwind-eng)",
+    result: "insufficient_evidence",
+    ruleVersion: `${LINEAR_OVERLAP_RULE_ID}@2`,
+    versionKnown: true,
+    checkId: "linear-overlap-check",
+    checkedAt: "2026-12-08T09:05:00Z",
+    coverage: "partial",
+    coverageReasons: ["overlapping_settings"],
+    overlappingSettings: LINEAR_OVERLAP_SETTINGS,
+    runReason: null,
+    lastCompleteRunAt: null,
+  }],
+};
+
+const jiraOverlapCheck: Check = {
+  id: "jira-overlap-check",
+  title: jiraOverlapEntry.title,
+  description: "Jira Cloud change tickets could not be judged because approved and implemented statuses overlap.",
+  repository: "Jira Cloud (northwind.atlassian.net)",
+  checkedAt: "2026-12-08T09:05:00Z",
+  status: "insufficient_evidence",
+  rule: "Every sampled ticket has independent approval before implementation.",
+  observations: [{
+    id: "obs-jira-overlap",
+    label: "Evidence gap",
+    detail: "Approved statuses and Implemented statuses share Done.",
+    recordedAt: "2026-12-08T09:05:00Z",
+    source: "Open Compliance test settings",
+  }],
+  source: {
+    provider: "jira",
+    ruleId: JIRA_OVERLAP_RULE_ID,
+    targetName: "Jira Cloud (northwind.atlassian.net)",
+    coverage: "partial",
+    coverageReasons: ["overlapping_settings"],
+    overlappingSettings: JIRA_OVERLAP_SETTINGS,
+    health: "verified",
+  },
+};
+
+function jiraOverlapDetail(access: WorkspaceAccess): Detail {
+  return {
+    access,
+    entry: jiraOverlapEntry,
+    runs: [
+      {
+        checkId: "jira-overlap-check",
+        title: jiraOverlapEntry.title,
+        ruleVersion: jiraOverlapEntry.version,
+        versionKnown: true,
+        targetName: "Jira Cloud (northwind.atlassian.net)",
+        pullRequest: null,
+        result: "insufficient_evidence",
+        checkedAt: "2026-12-08T09:05:00Z",
+        coverage: "partial",
+        coverageReasons: ["overlapping_settings"],
+        overlappingSettings: JIRA_OVERLAP_SETTINGS,
+      },
+      {
+        checkId: "jira-unset-earlier",
+        title: jiraOverlapEntry.title,
+        ruleVersion: jiraOverlapEntry.version,
+        versionKnown: true,
+        targetName: "Jira Cloud (northwind.atlassian.net)",
+        pullRequest: null,
+        result: "insufficient_evidence",
+        checkedAt: "2026-12-07T09:05:00Z",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        unsetSettings: ["Jira project keys"],
+      },
+    ],
+    controls: [],
+    intendedControls: [],
+    starterControls: [],
+    detachedControls: [],
+    settings: access.role === "operator" ? [
+      {
+        key: "approved_statuses",
+        label: "Approved statuses",
+        description: "Jira workflow statuses recording approval.",
+        kind: "names",
+        control: "names",
+        nameHint: "Approved",
+        current: { state: "operator", value: { kind: "names", names: ["Approved", "Done"] } },
+        default: null,
+        setBy: { id: "priya-shah", displayName: "Priya Shah", active: true },
+        setAt: "2026-12-08T08:00:00Z",
+      },
+      {
+        key: "implemented_statuses",
+        label: "Implemented statuses",
+        description: "Jira workflow statuses recording implementation.",
+        kind: "names",
+        control: "names",
+        nameHint: "Done",
+        current: { state: "operator", value: { kind: "names", names: ["Done"] } },
+        default: null,
+        setBy: { id: "priya-shah", displayName: "Priya Shah", active: true },
+        setAt: "2026-12-08T08:00:00Z",
+      },
+    ] : [],
+  };
+}
+
+test("shared /tests and /evidence views show overlapping Jira and Linear settings as overlapping and gate the Settings link", async ({ page }) => {
+  const mockOverlapTests = async (access: WorkspaceAccess) => {
+    await page.unroute("**/api/session");
+    await page.unroute(/\/api\/test-catalog(?:\?|$)/);
+    await page.unroute(/\/api\/test-catalog\/custom-rules(?:\?|$)/);
+    await page.unroute(`**/api/test-catalog/${JIRA_OVERLAP_RULE_ID}*`);
+    await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+    await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({
+      json: { access, entries: [jiraOverlapEntry, linearOverlapEntry], unknown: [] },
+    }));
+    await page.route(/\/api\/test-catalog\/custom-rules(?:\?|$)/, (route) => route.fulfill({
+      json: { access, rules: [], nextAfter: null, total: 0 },
+    }));
+    await page.route(`**/api/test-catalog/${JIRA_OVERLAP_RULE_ID}*`, (route) => route.fulfill({
+      json: jiraOverlapDetail(access),
+    }));
+  };
+
+  // /tests catalog table renders overlapping settings distinctly for both Jira and Linear.
+  await mockOverlapTests(complianceManager);
+  await page.goto("/tests");
+  const jiraRow = page.getByRole("row").filter({ hasText: jiraOverlapEntry.title });
+  await expect(jiraRow).toContainText("Approved statuses and Implemented statuses overlap");
+  await expect(jiraRow).not.toContainText(/not set/i);
+  const linearRow = page.getByRole("row").filter({ hasText: linearOverlapEntry.title });
+  await expect(linearRow).toContainText("Approved workflow states and Implemented workflow states overlap");
+  await expect(linearRow).not.toContainText(/not set/i);
+
+  // /tests peek renders overlapping settings and offers Open test settings for operators with test_settings.
+  await page.goto(`/tests?peek=test:${JIRA_OVERLAP_RULE_ID}`);
+  const peek = page.getByRole("dialog", { name: jiraOverlapEntry.title });
+  const peekLatest = peek.locator("dt", { hasText: /^Latest result$/ }).locator("+ dd");
+  await expect(peekLatest).toContainText("Approved statuses and Implemented statuses overlap");
+  await expect(peekLatest).not.toContainText(/not set/i);
+  await expect(peekLatest.locator(`a[href="${JIRA_OVERLAP_SETTINGS_HREF}"]`)).toHaveCount(1);
+
+  // /tests record renders overlapping latest result, keeps earlier setting_not_set run distinct, and gates Settings link.
+  await page.goto(`/tests?rule=${JIRA_OVERLAP_RULE_ID}`);
+  const latestResult = page.locator("dt", { hasText: /^Latest result$/ }).locator("+ dd");
+  await expect(latestResult).toContainText("Approved statuses and Implemented statuses overlap");
+  await expect(latestResult).not.toContainText(/not set/i);
+  await expect(latestResult.locator(`a[href="${JIRA_OVERLAP_SETTINGS_HREF}"]`)).toHaveCount(1);
+
+  const runsTable = page.getByRole("table", { name: "Runs" });
+  const rows = runsTable.locator("tbody tr");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("Approved statuses and Implemented statuses overlap");
+  await expect(rows.nth(0)).not.toContainText(/not set/i);
+  await expect(rows.nth(1)).toContainText("Jira project keys is not set");
+  await expect(rows.nth(1)).not.toContainText(/overlap/i);
+  await expectAccessible(page);
+
+  await page.goto(`/tests?rule=${JIRA_OVERLAP_RULE_ID}&tab=settings`);
+  await expect(latestResult).toContainText("Approved statuses and Implemented statuses overlap");
+  await expect(latestResult.locator('a[href*="tab=settings"]')).toHaveCount(0);
+
+  for (const restrictedAccess of [controlOwner, reviewer]) {
+    await mockOverlapTests(restrictedAccess);
+    await page.goto(`/tests?peek=test:${JIRA_OVERLAP_RULE_ID}`);
+    const restrictedPeek = page.getByRole("dialog", { name: jiraOverlapEntry.title });
+    await expect(restrictedPeek.getByRole("link", { name: "Runs · 2" })).toBeVisible();
+    const restrictedPeekLatest = restrictedPeek.locator("dt", { hasText: /^Latest result$/ }).locator("+ dd");
+    await expect(restrictedPeekLatest).toContainText("Approved statuses and Implemented statuses overlap");
+    await expect(restrictedPeekLatest).not.toContainText(/not set/i);
+    await expect(restrictedPeekLatest.locator('a[href*="tab=settings"]')).toHaveCount(0);
+
+    await page.goto(`/tests?rule=${JIRA_OVERLAP_RULE_ID}`);
+    await expect(latestResult).toContainText("Approved statuses and Implemented statuses overlap");
+    await expect(latestResult).not.toContainText(/not set/i);
+    await expect(latestResult.locator('a[href*="tab=settings"]')).toHaveCount(0);
+  }
+
+  // /evidence check detail renders overlapping settings and gates Open test settings by role.
+  const mockOverlapEvidence = async (access: WorkspaceAccess) => {
+    await page.unroute("**/api/session");
+    await page.unroute("**/api/checks/*/review");
+    await page.unroute("**/api/checks/*/remediation");
+    await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+    await page.route("**/api/checks/*/review", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+    await page.route("**/api/checks/*/remediation", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+    await routeChecks(page, (route) => route.fulfill({ json: { access, checks: [jiraOverlapCheck] } }));
+  };
+
+  await mockOverlapEvidence(complianceManager);
+  await page.goto(`/evidence?check=${jiraOverlapCheck.id}`);
+  const detail = page.locator("#check-detail");
+  const coverageFact = detail.locator("dt", { hasText: /^Coverage$/ }).locator("+ dd");
+  await expect(coverageFact).toContainText("Approved statuses and Implemented statuses overlap");
+  await expect(coverageFact).not.toContainText(/not set/i);
+  await expect(coverageFact.locator(`a[href="${JIRA_OVERLAP_SETTINGS_HREF}"]`)).toBeVisible();
+  await expectAccessible(page);
+
+  for (const restrictedAccess of [controlOwner, reviewer]) {
+    await mockOverlapEvidence(restrictedAccess);
+    await page.goto(`/evidence?check=${jiraOverlapCheck.id}`);
+    await expect(coverageFact).toContainText("Approved statuses and Implemented statuses overlap");
+    await expect(coverageFact).not.toContainText(/not set/i);
+    await expect(coverageFact.locator('a[href*="tab=settings"]')).toHaveCount(0);
+  }
+});
+
+test("/connector-coverage shows overlapping Jira and Linear settings as overlapping rather than unset", async ({ page }) => {
+  await page.route("**/api/session", (route) => route.fulfill({ json: workspaceAdmin }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+
+  const base = azureUnreadScopes();
+  await mockConnectorCoverage(page, {
+    ...base,
+    connectors: [
+      ...base.connectors,
+      {
+        provider: "jira",
+        state: "never_run",
+        lastCompleteRunAt: null,
+        manualWithout: [],
+        tests: [{
+          ruleId: JIRA_OVERLAP_RULE_ID,
+          title: jiraOverlapEntry.title,
+          checks: "Every sampled Jira Cloud ticket has independent approval before implementation.",
+          lastCompleteRunAt: null,
+          covers: false,
+          partialReasons: ["overlapping_settings"],
+          partialRunReason: null,
+          unreadScopes: [{
+            targetId: "11111111-2222-3333-4444-555555555555",
+            targetName: "Jira Cloud (northwind.atlassian.net)",
+            kind: "tenant",
+            hasRun: true,
+            reasons: ["overlapping_settings"],
+            overlappingSettings: JIRA_OVERLAP_SETTINGS,
+            runReason: null,
+          }],
+          requirements: [],
+          intendedControls: [],
+          starterControls: [],
+        }],
+      },
+      {
+        provider: "linear",
+        state: "never_run",
+        lastCompleteRunAt: null,
+        manualWithout: [],
+        tests: [{
+          ruleId: LINEAR_OVERLAP_RULE_ID,
+          title: linearOverlapEntry.title,
+          checks: "Every sampled Linear issue has independent approval before implementation.",
+          lastCompleteRunAt: null,
+          covers: false,
+          partialReasons: ["overlapping_settings"],
+          partialRunReason: null,
+          unreadScopes: [{
+            targetId: "northwind-eng",
+            targetName: "Linear (northwind-eng)",
+            kind: "organization",
+            hasRun: true,
+            reasons: ["overlapping_settings"],
+            overlappingSettings: LINEAR_OVERLAP_SETTINGS,
+            runReason: null,
+          }],
+          requirements: [],
+          intendedControls: [],
+          starterControls: [],
+        }],
+      },
+    ],
+  });
+
+  await page.goto("/connector-coverage?peek=connector%3Ajira");
+  const jiraPanel = page.getByRole("dialog", { name: "Jira Cloud" });
+  const jiraItem = jiraPanel.getByRole("listitem")
+    .filter({ has: page.getByRole("link", { name: jiraOverlapEntry.title, exact: true }) })
+    .first();
+  await expect(jiraItem).toContainText("Jira Cloud (northwind.atlassian.net)");
+  await expect(jiraItem).toContainText("Approved statuses and Implemented statuses overlap");
+  await expect(jiraItem).not.toContainText(/not set|overlapping_settings/i);
+  await expectAccessible(page);
+
+  await page.goto("/connector-coverage?peek=connector%3Alinear");
+  const linearPanel = page.getByRole("dialog", { name: "Linear" });
+  const linearItem = linearPanel.getByRole("listitem")
+    .filter({ has: page.getByRole("link", { name: linearOverlapEntry.title, exact: true }) })
+    .first();
+  await expect(linearItem).toContainText("Linear (northwind-eng)");
+  await expect(linearItem).toContainText("Approved workflow states and Implemented workflow states overlap");
+  await expect(linearItem).not.toContainText(/not set|overlapping_settings/i);
+
+  await page.goto("/connector-coverage?peek=connector%3Aazure");
+  const azurePanel = page.getByRole("dialog", { name: "Azure" });
+  const azureUnset = azurePanel.getByRole("listitem")
+    .filter({ has: page.getByRole("link", { name: "Backup roles approved", exact: true }) })
+    .first();
+  await expect(azureUnset).toContainText("Approved backup principals is not set");
+  await expect(azureUnset).not.toContainText(/overlap/i);
 });

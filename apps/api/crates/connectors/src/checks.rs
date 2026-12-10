@@ -6,7 +6,8 @@ use utoipa::ToSchema;
 use crate::{
     access::{DEMO_WORKSPACE, Member},
     connector_contract::{
-        CoverageReason, CoverageState, Provider, UNSET_SETTINGS_SQL, health::HealthState,
+        CoverageReason, CoverageState, OVERLAPPING_SETTINGS_SQL, Provider, UNSET_SETTINGS_SQL,
+        health::HealthState,
     },
 };
 
@@ -219,6 +220,10 @@ pub(crate) struct CheckSource {
     /// coverage reasons.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     unset_settings: Vec<String>,
+    /// Labels of test settings recorded as overlapping when `overlapping_settings` is among the
+    /// coverage reasons.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    overlapping_settings: Vec<String>,
     /// Latest recorded connection health of the provider; null when none is recorded.
     #[schema(required = true)]
     health: Option<HealthState>,
@@ -461,7 +466,8 @@ async fn read_scoped(
                COALESCE(evidence.observations, '[]'::jsonb) AS observations,
                CASE WHEN record.check_id IS NOT NULL THEN jsonb_build_object(
                    'provider', record.provider,
-                   'ruleId', CASE WHEN 'setting_not_set' = ANY(record.coverage_reasons)
+                   'ruleId', CASE WHEN ('setting_not_set' = ANY(record.coverage_reasons)
+                                        OR 'overlapping_settings' = ANY(record.coverage_reasons))
                                        AND jsonb_array_length(
                                            CASE WHEN jsonb_typeof(record.record->'settings') = 'array'
                                                 THEN record.record->'settings'
@@ -473,6 +479,7 @@ async fn read_scoped(
                    'coverage', record.coverage,
                    'coverageReasons', to_jsonb(record.coverage_reasons),
                    'unsetSettings', to_jsonb({unset_settings}),
+                   'overlappingSettings', to_jsonb({overlapping_settings}),
                    'health', (
                        SELECT health.state FROM connector_health_events health
                        WHERE health.workspace_id = checks.workspace_id
@@ -502,6 +509,7 @@ async fn read_scoped(
         WHERE {check_scope} AND checks.id = ANY($3)
         "#,
         unset_settings = UNSET_SETTINGS_SQL,
+        overlapping_settings = OVERLAPPING_SETTINGS_SQL,
         self_reported = self_reported_json("checks.workspace_id", "checks.id"),
         check_scope = check_scope(),
     ))

@@ -5,7 +5,7 @@ import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
 import { Facts, MachineText, Region, Rows, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import type { LinearScope } from "./transport";
+import type { LinearAuthMode, LinearScope } from "./transport";
 
 const REQUIRED_LINEAR_SCOPES: readonly LinearScope[] = [
   {
@@ -15,19 +15,25 @@ const REQUIRED_LINEAR_SCOPES: readonly LinearScope[] = [
   },
 ];
 
+function authModeLabel(authMode: LinearAuthMode | null): string {
+  if (authMode === "oauth_app") return "OAuth 2.0 client credentials";
+  if (authMode === "token_file") return "OAuth 2.0 bearer token";
+  return "Not configured";
+}
+
 /**
- * The Linear read-only OAuth scope, credential model, private-team visibility, and plan notes.
- * Open Compliance never accepts Linear Personal API Keys (`lin_api_`) or browser credentials;
- * each run reads the operator-managed server OAuth token file fresh against `api.linear.app/graphql`.
+ * The Linear read-only OAuth scope, authentication mode, private-team visibility, and plan support.
  */
 export default function LinearAccessRegion({
   scopes,
   description,
   configured,
+  authMode,
 }: {
   scopes: readonly LinearScope[];
   description: string;
   configured: boolean;
+  authMode: LinearAuthMode | null;
 }) {
   const narrow = useIsNarrow();
   const displayedScopes = scopes.length > 0 ? scopes : REQUIRED_LINEAR_SCOPES;
@@ -40,7 +46,7 @@ export default function LinearAccessRegion({
     >
       {configured && (
         <Facts placement="page" aria-label="Credential model">
-          <MetadataListItem label="Signs in with">OAuth 2.0 bearer token file on the server</MetadataListItem>
+          <MetadataListItem label="Signs in with">{authModeLabel(authMode)}</MetadataListItem>
           <MetadataListItem label="Plan support">Every Linear plan, including Free</MetadataListItem>
         </Facts>
       )}
@@ -68,13 +74,11 @@ export default function LinearAccessRegion({
         })}
       </Rows>
       <Text color="secondary">
-        {!configured ? "Works on every Linear plan, including Free. " : ""}
-        Personal API keys (lin_api_) are refused because they use a different authentication header format and their
-        scopes cannot be checked from the key string. OAuth bearer tokens expire (24 hours for authorization-code
-        tokens; 30 days for client_credentials app tokens), so rotate the server token file externally. Approvals are
-        verified from workflow state transitions into configured approved states by an actor other than the issue
-        creator; private teams must be granted to the token&apos;s user or OAuth app, and Enterprise Audit Logs are not
-        read.
+        {authMode === "oauth_app"
+          ? "Grant the OAuth app access to each configured private team on its Linear app settings page."
+          : authMode === "token_file"
+            ? "Grant the token access to each configured private team; switch to an OAuth client credentials app to avoid manual token renewal."
+            : "Works on every Linear plan, including Free. Private teams must be granted to the OAuth app or token."}
       </Text>
     </Region>
   );
