@@ -257,7 +257,7 @@ test("focused Region actions keep focus and DOM identity across 640 px, with and
 
   // 2. Region with actions and a description (Prowler scanner results).
   const prowlerRegion = page.getByRole("region", { name: "Prowler scanner results", exact: true });
-  const importButton = prowlerRegion.getByRole("button", { name: "Import Prowler scan", exact: true });
+  const importButton = prowlerRegion.getByRole("link", { name: "Import Prowler scan", exact: true });
   await expect(importButton).toBeVisible();
   await importButton.focus();
   await expect(importButton).toBeFocused();
