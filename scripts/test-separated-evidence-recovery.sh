@@ -4,8 +4,10 @@ set -eu
 umask 077
 cd "$(dirname "$0")/.."
 exec python3 - <<'PY'
+import base64
 import hashlib
 import http.cookiejar
+import io
 import json
 import os
 import re
@@ -17,6 +19,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -65,15 +68,25 @@ def run(scratch):
     image_override = scratch / "image.yaml"
     wrong_volume_override = scratch / "wrong-evidence-volume.yaml"
     wrong_volume_name = target + "_wrong-evidence-data"
+    encryption_secret_value = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
+    encryption_secret_file = scratch / "encryption-secret"
+    encryption_secret_file.write_text(encryption_secret_value + "\n")
+    # Readable by container UID 10001 (Dockerfile USER 10001:10001) inside the 0700 scratch dir.
+    encryption_secret_file.chmod(0o644)
     owned = []
     ext_cleanup = {"projects": [], "containers": [], "networks": []}
 
     def environment(project):
-        return {**os.environ, "OPEN_COMPLIANCE_PORT": str(ports[project])}
+        return {
+            **os.environ,
+            "OPEN_COMPLIANCE_PORT": str(ports[project]),
+            "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE": str(encryption_secret_file),
+        }
 
     def options(project):
         flags = ["--env-file", "/dev/null", "-p", project, "-f", "compose.yaml",
-                 "-f", "compose.approval-example.yaml", "-f", "compose.evidence-store.yaml"]
+                 "-f", "compose.approval-example.yaml", "-f", "compose.evidence-store.yaml",
+                 "-f", "compose.encryption-secret.yaml"]
         if image_override.exists() and (project == target or image):
             flags += ["-f", str(image_override)]
         return flags
@@ -192,7 +205,37 @@ def run(scratch):
     def bundle(project, jar, check, workspace=WORKSPACE):
         return request(project, f"/api/checks/{check}/bundle", data={"workspaceId": workspace}, cookie_jar=jar)
 
-    def audit_handoff_fixture(project, operator, check):
+    def without_person_status(value):
+        if isinstance(value, dict):
+            is_person = "id" in value and "displayName" in value
+            return {
+                key: without_person_status(item)
+                for key, item in value.items()
+                if not (is_person and key == "active")
+            }
+        if isinstance(value, list):
+            return [without_person_status(item) for item in value]
+        return value
+
+    def as_handed_off_feedback(event):
+        return {key: value for key, value in event.items() if key != "author"}
+
+    def unpack_signed_handoff(package_bytes, verifier_image, label, expected_fingerprint=None):
+        package_path = scratch / f"handoff-{label}.zip"
+        package_path.write_bytes(package_bytes)
+        package_path.chmod(0o644)
+        verify_args = ["verify-handoff", "/handoff.zip"]
+        if expected_fingerprint is not None:
+            verify_args.extend(["--fingerprint", expected_fingerprint])
+        execute(["docker", "run", "--rm", "--pull", "never", "--network", "none", "--read-only",
+                 "--mount", f"type=bind,source={package_path},target=/handoff.zip,readonly",
+                 verifier_image, *verify_args])
+        with zipfile.ZipFile(io.BytesIO(package_bytes), "r") as package:
+            manifest_doc = json.loads(package.read("manifest.json"))
+            handoff_bytes = package.read("handoff.json")
+        return manifest_doc, handoff_bytes, json.loads(handoff_bytes)
+
+    def audit_handoff_fixture(project, operator, check, verifier_image):
         owner = {"workspaceId": WORKSPACE, "memberId": "bundle-owner"}
         actor = {"workspaceId": WORKSPACE, "memberId": "audit-reviewer"}
         auditor = sign_in(project, issue_access(project, WORKSPACE, actor["memberId"], "reviewer"))
@@ -246,15 +289,19 @@ def run(scratch):
         resolution = json_request(f"{path}/feedback", auditor, {
             **actor, "requestId": "recovery-resolution", "action": "resolution", "followUpId": follow_up["id"],
         }, 201)
-        status, handoff = request(project, f"{path}/export", data=actor, cookie_jar=auditor)
+        status, handoff_zip = request(project, f"{path}/export", data=actor, cookie_jar=auditor)
         require(status == 200, f"Source handoff export failed (HTTP {status})")
-        contents = json.loads(handoff)
+        source_manifest, source_handoff_bytes, contents = unpack_signed_handoff(
+            handoff_zip, verifier_image, "source")
+        source_fingerprint = source_manifest.get("signingKey", {}).get("fingerprint") or ""
+        require(bool(source_fingerprint), "Source handoff manifest did not report a signing key fingerprint")
         selected_checks = [(item["checkId"], item["evidenceRevisionDigest"]) for item in contents["checks"]]
         require(selected_checks == [(check, revision)]
-                and contents["reports"] == [reports[0]]
-                and contents["feedback"] == [follow_up, reply, resolution],
+                and without_person_status(contents["reports"]) == without_person_status([reports[0]])
+                and contents["feedback"] == [as_handed_off_feedback(item) for item in (follow_up, reply, resolution)],
                 "Source handoff did not contain exactly the chosen evidence and feedback")
-        return path, actor, auditor, handoff, reports
+        operator_reports = json_request(f"/api/external-findings/{finding['id']}", operator)["reports"]
+        return path, actor, auditor, source_handoff_bytes, source_fingerprint, reports, operator_reports
 
     def disk_records(project):
         payload = sql(project, """
@@ -321,8 +368,15 @@ FROM github_change_captures WHERE workspace_id = 'approval-example';
             numbers[number] = entry["id"]
         originals = {check: object_bytes(source, digest) for check, digest in records.items()}
         issue_access(source, WORKSPACE, "bundle-reviewer", "reviewer", numbers[101])
-        audit_path, audit_actor, source_auditor, source_handoff, source_reports = audit_handoff_fixture(
-            source, operator, numbers[101])
+        (
+            audit_path,
+            audit_actor,
+            source_auditor,
+            source_handoff_bytes,
+            source_fingerprint,
+            source_reports,
+            source_operator_reports,
+        ) = audit_handoff_fixture(source, operator, numbers[101], image_id)
         document_path, document_versions = document_fixture(source, operator)
         require_documents(source, operator, document_path, document_versions)
         compose(source, "stop", "app")
@@ -334,13 +388,20 @@ FROM github_change_captures WHERE workspace_id = 'approval-example';
         archive = backup / "evidence.tar"
         manifest = backup / "manifest"
         require(database.is_file() and archive.is_file(), "V3 split backup is missing database.dump or evidence.tar")
-        manifest_doc = json.loads(manifest.read_bytes())
+        manifest_text = manifest.read_text()
+        require(encryption_secret_value not in manifest_text,
+                "V3 split backup manifest leaked the server encryption secret")
+        manifest_doc = json.loads(manifest_text)
         require(manifest_doc.get("format") == "open-compliance-postgres-v3"
                 and manifest_doc.get("storageMode") == "external"
                 and manifest_doc.get("databaseDigest") == sha256_file(database)
                 and manifest_doc.get("evidenceDigest") == sha256_file(archive)
                 and bool(manifest_doc.get("backupTakenAt"))
-                and isinstance(manifest_doc.get("secretReferences"), list),
+                and isinstance(manifest_doc.get("secretReferences"), list)
+                and any(ref.get("kind") == "env" and ref.get("name") == "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE"
+                        for ref in manifest_doc.get("secretReferences", []))
+                and any(ref.get("kind") == "compose_secret" and ref.get("name") == "encryption_secret"
+                        for ref in manifest_doc.get("secretReferences", [])),
                 "V3 split manifest did not bind both archive hashes and backup metadata")
         print("V3 split backup bound PostgreSQL, separate evidence archive, and secret references", flush=True)
 
@@ -460,13 +521,18 @@ CREATE OR REPLACE FUNCTION public.evidence_recovery_guard(integer) RETURNS boole
         require(request(target, audit_path, cookie_jar=source_auditor)[0] == 401,
                 "The backup restored the old audit reviewer session")
         auditor = sign_in(target, issue_access(target, WORKSPACE, audit_actor["memberId"], "reviewer"))
-        status, handoff = request(target, f"{audit_path}/export", data=audit_actor, cookie_jar=auditor)
-        require(status == 200 and handoff == source_handoff,
+        status, handoff_zip = request(target, f"{audit_path}/export", data=audit_actor, cookie_jar=auditor)
+        require(status == 200, f"Restored handoff export failed (HTTP {status})")
+        restored_manifest, restored_handoff_bytes, _ = unpack_signed_handoff(
+            handoff_zip, image_id, "restored", expected_fingerprint=source_fingerprint)
+        require(restored_manifest.get("signingKey", {}).get("fingerprint") == source_fingerprint,
+                "Restored audit handoff was not signed with the restored workspace signing key")
+        require(restored_handoff_bytes == source_handoff_bytes,
                 "Restored audit handoff differs from the source")
         finding = source_reports[0]["findingId"]
         status, body = request(target, f"/api/external-findings/{finding}", cookie_jar=operator)
         require(status == 200 and {report["id"]: report for report in json.loads(body)["reports"]}
-                == {report["id"]: report for report in source_reports},
+                == {report["id"]: report for report in source_operator_reports},
                 "Restored finding lost an original report")
         reports_url = f"{audit_path}/findings/{finding}/reports"
         status, body = request(target, f"{reports_url}/{source_reports[0]['id']}", cookie_jar=auditor)
@@ -611,7 +677,14 @@ networks:
                     "-f", "compose.external-postgres.yaml", "-f", "compose.evidence-store.yaml",
                     "-f", str(ext_override)]
         ext_cleanup["projects"].append((ext_opts, ext_env))
-        execute(["scripts/workspace-recovery.sh", "restore", str(backup), *ext_opts], environment=ext_env)
+        ext_restore_out = execute(
+            ["scripts/workspace-recovery.sh", "restore", str(backup), *ext_opts],
+            environment=ext_env,
+        ).decode()
+        require("Missing secret reference: env:OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE" in ext_restore_out
+                and "Missing secret reference: compose_secret:app:encryption_secret" in ext_restore_out
+                and encryption_secret_value not in ext_restore_out,
+                f"External PG restore did not report missing secret references safely: {ext_restore_out!r}")
         ext_verify = json.loads(execute(
             ["docker", "compose", *ext_opts, "run", "--rm", "--no-deps", "--pull", "never", "-T",
              "app", "verify-recovery"], environment=ext_env).decode())
