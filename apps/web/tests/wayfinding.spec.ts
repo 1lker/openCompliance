@@ -1012,3 +1012,151 @@ test("RemediationTaskDrawer stamps caller origin on FixDocumentFact and Remediat
   await expect(arrivalNav).toContainText("Home · Needs attention");
   await expect(arrivalNav).not.toContainText("Task history");
 });
+
+test("Home record peeks keep loaded data and footer actions with a refresh notice when a refetch fails, and recover on Retry", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await mockReadiness(page, operator);
+
+  let failCheck = false;
+  let failRequest = false;
+  let failControl = false;
+
+  await page.route("**/api/my-work*", (route) => route.fulfill({ json: homeMyWork }));
+  await routeChecks(page, (route) =>
+    route.fulfill({ json: { access: operator, checks: [failedCheck] } }),
+  );
+  await page.route(`**/api/checks/${failedCheck.id}`, (route) =>
+    failCheck
+      ? route.fulfill({ status: 500, json: { error: "internal_error" } })
+      : route.fulfill({ json: { access: operator, check: failedCheck } }),
+  );
+  await mockControl16(page);
+  await page.route("**/api/controls/16/revisions*", (route) =>
+    failControl
+      ? route.fulfill({ status: 500, json: { error: "internal_error" } })
+      : route.fulfill({ json: { access: operator, revisions: [reviewControl], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/21/evidence-requests/301", (route) =>
+    failRequest
+      ? route.fulfill({ status: 500, json: { error: "internal_error" } })
+      : route.fulfill({
+          json: {
+            access: operator,
+            request: {
+              id: "301",
+              controlId: "21",
+              controlRevision: 1,
+              controlTitle: "Independent approval of production changes",
+              prompt: "Export the approval history for merged pull requests.",
+              assigneeMemberId: operator.memberId,
+              assigneeActive: true,
+              assignee: priya,
+              dueOn: "2026-12-01",
+              status: "open",
+              overdue: true,
+              requestedAt: "2026-11-20T09:00:00Z",
+              requestedByMemberId: operator.memberId,
+              requestedBy: priya,
+              submission: null,
+              review: null,
+            },
+          },
+        }),
+  );
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+
+  // 1. CheckPeek keeps loaded check content and Open CTA on a failed refetch, showing the shared refresh notice.
+  await page.getByRole("link", { name: "Open check", exact: true }).click();
+  const checkPeek = page.getByRole("dialog", { name: failedCheck.title });
+  await expect(checkPeek).toBeVisible();
+  await expect(checkPeek).toContainText(failedCheck.rule);
+  await expect(checkPeek.getByRole("link", { name: "Open", exact: true })).toBeVisible();
+
+  failCheck = true;
+  await Promise.all([
+    page.waitForResponse((res) => res.url().includes(`/api/checks/${failedCheck.id}`) && res.status() === 500),
+    page.evaluate(() => window.dispatchEvent(new Event("visibilitychange"))),
+  ]);
+  const checkNotice = checkPeek.getByRole("status").filter({ has: page.locator("time") });
+  await expect(checkNotice).toBeVisible();
+  await expect(checkNotice.locator("time")).toHaveCount(1);
+  const checkRetry = checkPeek.getByRole("button", { name: "Retry", exact: true });
+  await expect(checkRetry).toBeVisible();
+  await expect(checkPeek.getByRole("alert")).toHaveCount(0);
+  await expect(checkPeek).toContainText(failedCheck.rule);
+  await expect(checkPeek.getByRole("link", { name: "Open", exact: true })).toBeVisible();
+
+  failCheck = false;
+  await Promise.all([
+    page.waitForResponse((res) => res.url().includes(`/api/checks/${failedCheck.id}`) && res.status() === 200),
+    checkRetry.click(),
+  ]);
+  await expect(checkNotice).toHaveCount(0);
+  await expect(checkPeek).toContainText(failedCheck.rule);
+  await page.keyboard.press("Escape");
+  await expect(checkPeek).toHaveCount(0);
+
+  // 2. EvidenceRequestPeek keeps loaded prompt and footer actions on a failed refetch.
+  await page.getByRole("link", { name: "Independent approval of production changes", exact: true }).click();
+  const requestPeek = page.getByRole("dialog", { name: "Independent approval of production changes" });
+  await expect(requestPeek).toBeVisible();
+  await expect(requestPeek).toContainText("Export the approval history for merged pull requests.");
+  await expect(requestPeek.getByRole("link", { name: "Open", exact: true })).toBeVisible();
+  await expect(requestPeek.getByRole("button", { name: "Upload evidence", exact: true })).toBeVisible();
+
+  failRequest = true;
+  await Promise.all([
+    page.waitForResponse((res) => res.url().includes("/api/controls/21/evidence-requests/301") && res.status() === 500),
+    page.evaluate(() => window.dispatchEvent(new Event("visibilitychange"))),
+  ]);
+  const requestNotice = requestPeek.getByRole("status").filter({ has: page.locator("time") });
+  await expect(requestNotice).toBeVisible();
+  await expect(requestNotice.locator("time")).toHaveCount(1);
+  const requestRetry = requestPeek.getByRole("button", { name: "Retry", exact: true });
+  await expect(requestRetry).toBeVisible();
+  await expect(requestPeek.getByRole("alert")).toHaveCount(0);
+  await expect(requestPeek).toContainText("Export the approval history for merged pull requests.");
+  await expect(requestPeek.getByRole("link", { name: "Open", exact: true })).toBeVisible();
+  await expect(requestPeek.getByRole("button", { name: "Upload evidence", exact: true })).toBeVisible();
+
+  failRequest = false;
+  await Promise.all([
+    page.waitForResponse((res) => res.url().includes("/api/controls/21/evidence-requests/301") && res.status() === 200),
+    requestRetry.click(),
+  ]);
+  await expect(requestNotice).toHaveCount(0);
+  await expect(requestPeek).toContainText("Export the approval history for merged pull requests.");
+  await page.keyboard.press("Escape");
+  await expect(requestPeek).toHaveCount(0);
+
+  // 3. ControlWorkItemPeek (ControlPeek) keeps loaded control facts and footer on a failed refetch.
+  await page.getByRole("link", { name: "Review control", exact: true }).click();
+  const controlPeek = page.getByRole("dialog", { name: reviewControl.title });
+  await expect(controlPeek).toBeVisible();
+  await expect(controlPeek).toContainText(reviewControl.objective);
+  await expect(controlPeek.getByRole("link", { name: "Open full record", exact: true })).toBeVisible();
+
+  failControl = true;
+  await Promise.all([
+    page.waitForResponse((res) => res.url().includes("/api/controls/16/revisions") && res.status() === 500),
+    page.evaluate(() => window.dispatchEvent(new Event("visibilitychange"))),
+  ]);
+  const controlNotice = controlPeek.getByRole("status").filter({ has: page.locator("time") });
+  await expect(controlNotice).toBeVisible();
+  await expect(controlNotice.locator("time")).toHaveCount(1);
+  const controlRetry = controlPeek.getByRole("button", { name: "Retry", exact: true });
+  await expect(controlRetry).toBeVisible();
+  await expect(controlPeek.getByRole("alert")).toHaveCount(0);
+  await expect(controlPeek).toContainText(reviewControl.objective);
+  await expect(controlPeek.getByRole("link", { name: "Open full record", exact: true })).toBeVisible();
+
+  failControl = false;
+  await Promise.all([
+    page.waitForResponse((res) => res.url().includes("/api/controls/16/revisions") && res.status() === 200),
+    controlRetry.click(),
+  ]);
+  await expect(controlNotice).toHaveCount(0);
+  await expect(controlPeek).toContainText(reviewControl.objective);
+});

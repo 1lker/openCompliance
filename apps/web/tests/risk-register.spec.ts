@@ -772,6 +772,38 @@ test("deep-linking a risk off page 1 loads via readRisk, handles 404 Risk not fo
     }
     expect(attempts, mode).toBeGreaterThanOrEqual(3);
   }
+
+  // 4. RiskRecordPage keeps loaded risk with a refresh notice and load time when refetch fails, and recovers on Retry.
+  let failRefresh = false;
+  await page.unroute(/\/api\/program\/risks\/99(?:\?|$)/);
+  await page.route(/\/api\/program\/risks\/99(?:\?|$)/, (route) =>
+    failRefresh
+      ? route.fulfill({ status: 500, json: { error: "internal_error" } })
+      : route.fulfill({ json: { access: operator, risk: offPageRisk } }),
+  );
+  await page.goto("/risk-register?risk=99");
+  const recordMain = page.getByRole("main");
+  await expect(recordMain.getByRole("heading", { name: offPageRisk.title, level: 1 })).toBeVisible();
+
+  failRefresh = true;
+  await Promise.all([
+    page.waitForResponse((res) => res.url().includes("/api/program/risks/99") && res.status() === 500),
+    page.evaluate(() => window.dispatchEvent(new Event("visibilitychange"))),
+  ]);
+  const refreshNotice = recordMain.getByRole("status").filter({ has: page.locator("time") });
+  await expect(refreshNotice).toBeVisible();
+  await expect(refreshNotice.locator("time")).toHaveCount(1);
+  const refreshRetry = refreshNotice.getByRole("button", { name: "Retry", exact: true });
+  await expect(refreshRetry).toBeVisible();
+  await expect(recordMain.getByRole("heading", { name: offPageRisk.title, level: 1 })).toBeVisible();
+
+  failRefresh = false;
+  await Promise.all([
+    page.waitForResponse((res) => res.url().includes("/api/program/risks/99") && res.status() === 200),
+    refreshRetry.click(),
+  ]);
+  await expect(refreshNotice).toHaveCount(0);
+  await expect(recordMain.getByRole("heading", { name: offPageRisk.title, level: 1 })).toBeVisible();
 });
 
 test("restores focus to RiskPeek's Reassess risk button when the reassessment drawer closes", { tag: "@webkit" }, async ({ page }) => {

@@ -331,8 +331,11 @@ export default function ApplicabilityStatements({
         <PageFailure
           kind={register.data ? "refresh" : "load"}
           announcement="alert"
-          title="Could not load applicability statements."
-          description={register.data ? "Showing the last loaded page." : undefined}
+          title={register.data
+            ? (register.page === 1 ? "Could not refresh applicability statements." : "Could not load older applicability statements.")
+            : "Could not load applicability statements."}
+          description={register.data && !register.loadedAt ? "Showing the last loaded page." : undefined}
+          loadedAt={register.data ? register.loadedAt : undefined}
           onRetry={register.retry}
         />
       ) : undefined}

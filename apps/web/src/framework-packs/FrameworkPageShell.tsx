@@ -312,7 +312,7 @@ export default function FrameworkPageShell({
     );
   }
 
-  if (scopeFailure && !packs.data) {
+  if (scopeFailure) {
     return (
       <PageHostProvider areaBreadcrumbs={frameworksBaseBreadcrumbs}>
         <Page
@@ -410,6 +410,16 @@ export default function FrameworkPageShell({
               <BreadcrumbItem isCurrent>{packSummary.name}</BreadcrumbItem>
             </Breadcrumbs>
           )}
+          notice={packs.isError ? (
+            <PageFailure
+              kind="refresh"
+              title="Could not refresh frameworks."
+              description={packs.dataUpdatedAt > 0 ? undefined : "Showing the last loaded framework details."}
+              loadedAt={packs.dataUpdatedAt > 0 ? packs.dataUpdatedAt : undefined}
+              isRetrying={packs.isRefetching}
+              onRetry={() => void packs.refetch()}
+            />
+          ) : undefined}
           facts={(
             <Facts
               placement="page"

@@ -89,6 +89,7 @@ export default function ControlPeek({
       title={title}
       subtitle={subtitle}
       isOpen
+      wholeTimes
       onClose={onClose}
       onPrevious={onPrevious}
       onNext={onNext}
@@ -113,6 +114,16 @@ export default function ControlPeek({
       ) : (
         <>
           <ContentStack>
+            {peek.kind === "ready" && peek.refreshFailure && (
+              <PageFailure
+                kind="refresh"
+                title="Could not refresh the control."
+                description={peek.refreshFailure.loadedAt ? undefined : "Showing the last loaded control."}
+                loadedAt={peek.refreshFailure.loadedAt}
+                isRetrying={peek.refreshFailure.isRetrying}
+                onRetry={peek.refreshFailure.onRetry}
+              />
+            )}
             {canRequest && onRequestEvidence && (
               <Actions>
                 <Button label="Request evidence" variant="secondary" onClick={() => onRequestEvidence(control)} />

@@ -2953,3 +2953,43 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
   }
   await expectActiveTabAligned(controlNav, "end");
 });
+
+test("omits the stale-data refresh notice when a refetched engagement filter returns 404, while showing load time on transient 500", async ({ page }) => {
+  await mockSession(page, () => operator);
+  let mode: "ok" | "500" | "404" = "ok";
+  await page.route(/\/api\/iso-27001\/readiness(?:\?|$)/, (route) => {
+    if (mode === "500") return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    if (mode === "404") return route.fulfill({ status: 404, json: { error: "not_found" } });
+    return route.fulfill({ json: baseReadinessResponse(operator) });
+  });
+
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=overview&engagementId=eng-1");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("region", { name: "ISMS workspace status", exact: true })).toBeVisible();
+
+  // Transient 500 keeps Overview visible with a refresh notice carrying the last load time and Retry.
+  mode = "500";
+  await Promise.all([
+    page.waitForResponse((res) => res.url().includes("/api/iso-27001/readiness") && res.status() === 500),
+    page.evaluate(() => window.dispatchEvent(new Event("visibilitychange"))),
+  ]);
+  const refreshNotice = main.getByRole("status").filter({ has: page.locator("time") });
+  await expect(refreshNotice).toBeVisible();
+  await expect(refreshNotice.locator("time")).toHaveCount(1);
+  const refreshRetry = main.getByRole("button", { name: "Retry", exact: true });
+  await expect(refreshRetry).toBeVisible();
+  await expect(main.getByRole("region", { name: "ISMS workspace status", exact: true })).toBeVisible();
+
+  // Refetch returning 404 for the engagement replaces the body with not-found and shows NO refresh notice.
+  mode = "404";
+  await Promise.all([
+    page.waitForResponse((res) => res.url().includes("/api/iso-27001/readiness") && res.status() === 404),
+    refreshRetry.click(),
+  ]);
+  await expect(main.getByRole("button", { name: "Clear engagement filter", exact: true })).toBeVisible();
+  await expect(refreshNotice).toHaveCount(0);
+  await expect(main.getByRole("status").filter({ hasText: /\S/ })).toHaveCount(0);
+  await expect(main.locator(".astryx-banner")).toHaveCount(1);
+  await expect(main.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+  await expect(main.getByRole("region", { name: "ISMS workspace status", exact: true })).toHaveCount(0);
+});

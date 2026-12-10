@@ -30,10 +30,17 @@ import type { AcceptanceHost } from "./useRiskAcceptance";
  * Capped 960 column → Breadcrumbs + PageHeader → frameless multi-column Facts of 5 facts →
  * TabList (Treatment controls, Exceptions, Acceptance, Details, History) → active tab section.
  */
+export type RiskRecordRefreshFailure = {
+  loadedAt?: number;
+  onRetry: () => void;
+  isRetrying?: boolean;
+};
+
 export default function RiskRecordPage({
   access,
   risk,
   status,
+  refreshFailure,
   tab,
   formOpen,
   loading,
@@ -50,6 +57,7 @@ export default function RiskRecordPage({
   access: WorkspaceAccess;
   risk: Risk | undefined;
   status: "loading" | "ready" | "missing" | "error";
+  refreshFailure?: RiskRecordRefreshFailure;
   tab: RiskTab;
   formOpen: boolean;
   loading: boolean;
@@ -183,6 +191,16 @@ export default function RiskRecordPage({
         />
       ) : undefined}
       tabs={tabs}
+      notice={refreshFailure ? (
+        <PageFailure
+          kind="refresh"
+          title="Could not refresh this risk."
+          description={refreshFailure.loadedAt ? undefined : "Showing the last loaded record."}
+          loadedAt={refreshFailure.loadedAt}
+          isRetrying={refreshFailure.isRetrying}
+          onRetry={refreshFailure.onRetry}
+        />
+      ) : undefined}
       facts={facts}
       overlays={overlays}
     >

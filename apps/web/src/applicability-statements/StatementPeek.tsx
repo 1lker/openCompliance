@@ -75,6 +75,7 @@ export default function StatementPeek({
       title={statement?.title ?? "Applicability statement"}
       subtitle="Applicability statement"
       isOpen
+      wholeTimes
       focusKey={statementId}
       onClose={onClose}
       onPrevious={onPrevious}
@@ -140,8 +141,10 @@ export default function StatementPeek({
           <PeekBlock title="Controls">
             {detail.failure && (
               <PageFailure
-                kind="load"
-                title="Could not load statement controls."
+                kind={entries ? "refresh" : "load"}
+                title={entries ? "Could not refresh statement controls." : "Could not load statement controls."}
+                description={entries && !detail.loadedAt ? "Showing the last loaded controls." : undefined}
+                loadedAt={entries ? detail.loadedAt : undefined}
                 onRetry={detail.retry}
               />
             )}

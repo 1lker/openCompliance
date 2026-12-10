@@ -397,3 +397,41 @@ test("clicking Requirements in active ISO requirement navigation breadcrumb stay
   await expect(isoNav.getByRole("link", { name: "Requirements", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("treeitem", { name: /A\.5\.1/ })).toBeVisible();
 });
+
+test("inactive framework page keeps framework details with a refresh notice and load time when packs refetch fails, and recovers on Retry", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await mockReadiness(page, operator);
+
+  const inactiveIso = makePack("iso-iec-27001", "2022", "ISO/IEC 27001", false, 100);
+  let failPacks = false;
+  await page.route("**/api/framework-packs", (route) =>
+    failPacks
+      ? route.fulfill({ status: 500, json: { error: "internal_error" } })
+      : route.fulfill({ json: { access: operator, packs: [inactiveIso] } }),
+  );
+
+  await page.goto(`/frameworks?pack=${encodeURIComponent(ISO_PACK_KEY)}`);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("button", { name: "Activate ISO/IEC 27001", exact: true })).toBeVisible();
+
+  failPacks = true;
+  await Promise.all([
+    page.waitForResponse((res) => res.url().endsWith("/api/framework-packs") && res.status() === 500),
+    page.evaluate(() => window.dispatchEvent(new Event("visibilitychange"))),
+  ]);
+
+  const refreshNotice = main.getByRole("status").filter({ has: page.locator("time") });
+  await expect(refreshNotice).toBeVisible();
+  await expect(refreshNotice.locator("time")).toHaveCount(1);
+  const refreshRetry = main.getByRole("button", { name: "Retry", exact: true });
+  await expect(refreshRetry).toBeVisible();
+  await expect(main.getByRole("button", { name: "Activate ISO/IEC 27001", exact: true })).toBeVisible();
+
+  failPacks = false;
+  await Promise.all([
+    page.waitForResponse((res) => res.url().endsWith("/api/framework-packs") && res.status() === 200),
+    refreshRetry.click(),
+  ]);
+  await expect(refreshNotice).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Activate ISO/IEC 27001", exact: true })).toBeVisible();
+});

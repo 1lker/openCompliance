@@ -80,24 +80,38 @@ function ControlWorkItemPeek({
     retry: false,
   });
 
+  const unavailable = query.isError && (
+    query.error instanceof ControlScopeError
+    || isNotFoundError(query.error)
+    || isAuthError(query.error)
+    || (query.error instanceof ApiError && query.error.status === 400)
+  );
+  const latest = !unavailable ? query.data?.revisions[0] : undefined;
+  const loadedControl = latest && latest.id === controlId ? latest : undefined;
+
   let peekState: Exclude<PeekedControlState, { kind: "closed" }>;
   if (!validId) {
     peekState = { kind: "unavailable" };
-  } else if (query.isPending) {
+  } else if (query.isPending && !loadedControl) {
     peekState = { kind: "loading" };
+  } else if (unavailable) {
+    peekState = { kind: "unavailable" };
+  } else if (loadedControl) {
+    peekState = {
+      kind: "ready",
+      control: loadedControl,
+      refreshFailure: query.isError
+        ? {
+          loadedAt: query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined,
+          onRetry: () => void query.refetch(),
+          isRetrying: query.isRefetching,
+        }
+        : undefined,
+    };
   } else if (query.isError) {
-    const unavailable = query.error instanceof ControlScopeError
-      || isNotFoundError(query.error)
-      || isAuthError(query.error)
-      || (query.error instanceof ApiError && query.error.status === 400);
-    peekState = unavailable
-      ? { kind: "unavailable" }
-      : { kind: "error", onRetry: () => void query.refetch() };
+    peekState = { kind: "error", onRetry: () => void query.refetch() };
   } else {
-    const latest = query.data.revisions[0];
-    peekState = latest && latest.id === controlId
-      ? { kind: "ready", control: latest }
-      : { kind: "unavailable" };
+    peekState = { kind: "unavailable" };
   }
 
   return (
@@ -149,7 +163,9 @@ function EvidenceRequestPeek({
   const unavailable = query.isError
     && (query.error instanceof ControlScopeError || isNotFoundError(query.error) || isAuthError(query.error));
   const failed = query.isError && !unavailable;
-  const request = !failed && !unavailable ? query.data : undefined;
+  const request = !unavailable ? query.data : undefined;
+  const loadFailed = failed && !request;
+  const refreshFailed = failed && Boolean(request);
   const loading = query.isPending && !request;
   const canOpen = !isRoleRestricted(access, "controls");
   const isOwnRequest = item.owner === undefined || item.owner === null || item.owner.id === access.memberId;
@@ -200,10 +216,11 @@ function EvidenceRequestPeek({
     >
       {loading ? (
         <PeekSkeleton label="Loading evidence request" />
-      ) : failed ? (
+      ) : loadFailed ? (
         <PageFailure
           kind="load"
           title="Could not load the evidence request."
+          isRetrying={query.isRefetching}
           onRetry={() => void query.refetch()}
         />
       ) : unavailable || !request ? (
@@ -215,6 +232,16 @@ function EvidenceRequestPeek({
       ) : (
         <>
           <ContentStack>
+            {refreshFailed && (
+              <PageFailure
+                kind="refresh"
+                title="Could not refresh the evidence request."
+                description={query.dataUpdatedAt > 0 ? undefined : "Showing the last loaded evidence request."}
+                loadedAt={query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined}
+                isRetrying={query.isRefetching}
+                onRetry={() => void query.refetch()}
+              />
+            )}
             <Facts placement="peek">
               <MetadataListItem label={request.status === "submitted" ? "Status" : "Due"}>
                 <EvidenceRequestStatus request={request} />

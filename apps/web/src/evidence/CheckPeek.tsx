@@ -71,12 +71,14 @@ export default function CheckPeek({
   const unavailable = query.isError
     && (query.error instanceof CheckScopeError || isNotFoundError(query.error) || isAuthError(query.error));
   const failed = query.isError && !unavailable;
-  const check = !failed && !unavailable ? query.data : undefined;
+  const check = !unavailable ? query.data : undefined;
+  const loadFailed = failed && !check;
+  const refreshFailed = failed && Boolean(check);
   const loading = query.isPending && !check;
 
   const title = check?.title
     ?? fallbackTitle
-    ?? (loading ? "Loading check" : failed ? "Could not load check" : "Check unavailable");
+    ?? (loading ? "Loading check" : loadFailed ? "Could not load check" : "Check unavailable");
   const subtitle = check
     ? checkSubjectText({ repository: check.repository, selfReported: check.selfReported })
     : fallbackSubtitle;
@@ -102,10 +104,11 @@ export default function CheckPeek({
     >
       {loading ? (
         <PeekSkeleton label="Loading check" />
-      ) : failed ? (
+      ) : loadFailed ? (
         <PageFailure
           kind="load"
           title="Could not load the check."
+          isRetrying={query.isRefetching}
           onRetry={() => void query.refetch()}
         />
       ) : unavailable || !check ? (
@@ -117,6 +120,16 @@ export default function CheckPeek({
       ) : (
         <>
           <ContentStack>
+            {refreshFailed && (
+              <PageFailure
+                kind="refresh"
+                title="Could not refresh the check."
+                description={query.dataUpdatedAt > 0 ? undefined : "Showing the last loaded check."}
+                loadedAt={query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined}
+                isRetrying={query.isRefetching}
+                onRetry={() => void query.refetch()}
+              />
+            )}
             <InlineRow>
               <CheckResultBadge result={check.status} />
             </InlineRow>

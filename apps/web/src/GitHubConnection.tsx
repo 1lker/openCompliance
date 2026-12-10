@@ -4,7 +4,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "./api";
 import { collectionBlock, CollectionNotice, collectionRefusals } from "./connectors/CollectionNotice";
 import { ConnectionStateText } from "./connectors/ConnectionStateText";
@@ -59,7 +59,14 @@ type ConfiguredConnection = ConnectionScope & { configured: true; repository?: s
 type Connection = ConfiguredConnection | (ConnectionScope & { configured: false });
 type State =
   | { kind: "loading" | "error" }
-  | { kind: "ready"; connection: Connection; connector: Connector | undefined; signal: AbortSignal };
+  | {
+    kind: "ready";
+    connection: Connection;
+    connector: Connector | undefined;
+    signal: AbortSignal;
+    loadedAt: string;
+    refreshError: boolean;
+  };
 
 /** A signed-out or refused read: the session's own sign-in and refusal path answers it. */
 function accessFailure(error: unknown): ApiError | undefined {
@@ -219,6 +226,7 @@ function ConfiguredView({
   connection,
   connector,
   signal,
+  refreshNotice,
   onAccessFailure,
   onHealthChanged,
   onConnectorChange,
@@ -226,6 +234,7 @@ function ConfiguredView({
   connection: ConfiguredConnection;
   connector: Connector | undefined;
   signal: AbortSignal;
+  refreshNotice?: ReactNode;
   onAccessFailure: (error: unknown) => boolean;
   onHealthChanged: () => void;
   onConnectorChange: (next: Connector) => void;
@@ -357,12 +366,20 @@ function ConfiguredView({
     </>
   );
 
+  const collectionNotice = connector && block ? <CollectionNotice connector={connector} /> : undefined;
+  const notice = refreshNotice && collectionNotice ? (
+    <ContentStack>
+      {refreshNotice}
+      {collectionNotice}
+    </ContentStack>
+  ) : (refreshNotice ?? collectionNotice);
+
   return (
     <Page
       type="connection"
       {...GITHUB_HEADER}
       actions={headerActions}
-      notice={connector && block ? <CollectionNotice connector={connector} /> : undefined}
+      notice={notice}
       facts={facts}
       overlays={overlays}
     >
@@ -403,20 +420,28 @@ function ConfiguredView({
 
 function NotConfiguredView({
   scope,
+  refreshNotice,
   onAccessFailure,
 }: {
   scope: ConnectionScope;
+  refreshNotice?: ReactNode;
   onAccessFailure: (error: unknown) => boolean;
 }) {
   const headingId = useId();
   const createApp = useCreateGitHubApp(scope, onAccessFailure);
+  const notice = refreshNotice && createApp.notice ? (
+    <ContentStack>
+      {refreshNotice}
+      {createApp.notice}
+    </ContentStack>
+  ) : (refreshNotice ?? createApp.notice);
   return (
     <Page
       type="connection"
       {...GITHUB_HEADER}
       headingId={headingId}
       actions={createApp.action}
-      notice={createApp.notice}
+      notice={notice}
       overlays={createApp.overlays}
     >
       <GitHubNotSetUp
@@ -434,15 +459,27 @@ export default function GitHubConnection() {
   onAccessChangeRef.current = onAccessChange;
   const [state, setState] = useState<State>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const [retryingRefresh, setRetryingRefresh] = useState(false);
   const lifetime = useRef<AbortController | null>(null);
+  const revalidateRef = useRef<(() => Promise<void>) | null>(null);
   const refreshConnectorRef = useRef<(() => Promise<void>) | null>(null);
   const updateConnectorRef = useRef<((next: Connector) => void) | null>(null);
 
   function refresh() {
     lifetime.current?.abort();
+    setRetryingRefresh(false);
     setState({ kind: "loading" });
     setAttempt((value) => value + 1);
   }
+
+  const handleRetryRefresh = useCallback(() => {
+    const run = revalidateRef.current;
+    if (!run) return;
+    setRetryingRefresh(true);
+    void run().finally(() => {
+      if (!lifetime.current?.signal.aborted) setRetryingRefresh(false);
+    });
+  }, []);
 
   const handleAccessFailure = useCallback((error: unknown) => {
     const refused = accessFailure(error);
@@ -466,6 +503,7 @@ export default function GitHubConnection() {
     let current: Connection | undefined;
     let currentConnector: Connector | undefined;
     let capture: AbortController | undefined;
+    let lastLoadedAt = "";
     let checking = false;
 
     async function refreshConnector() {
@@ -515,10 +553,23 @@ export default function GitHubConnection() {
           )
           : undefined;
         if (controller.signal.aborted) return;
-        if (unchanged && sameConnector(currentConnector, connector)) return;
+        const loadedAt = new Date().toISOString();
+        lastLoadedAt = loadedAt;
+        if (unchanged && sameConnector(currentConnector, connector)) {
+          setState((state) => (
+            state.kind === "ready" && state.refreshError
+              ? { ...state, refreshError: false, loadedAt }
+              : state
+          ));
+          return;
+        }
         currentConnector = connector;
         if (unchanged) {
-          setState((state) => (state.kind === "ready" ? { ...state, connector } : state));
+          setState((state) => (
+            state.kind === "ready"
+              ? { ...state, connector, refreshError: false, loadedAt }
+              : state
+          ));
           return;
         }
         capture?.abort();
@@ -529,18 +580,33 @@ export default function GitHubConnection() {
           connection,
           connector,
           signal: AbortSignal.any([controller.signal, capture.signal]),
+          loadedAt,
+          refreshError: false,
         });
       } catch (error) {
         if (controller.signal.aborted) return;
-        controller.abort();
         const refused = accessFailure(error);
-        if (refused) onAccessChangeRef.current(refused);
-        else setState({ kind: "error" });
+        if (refused) {
+          controller.abort();
+          onAccessChangeRef.current(refused);
+          return;
+        }
+        if (current !== undefined) {
+          setState((state) => (
+            state.kind === "ready"
+              ? { ...state, refreshError: true, loadedAt: lastLoadedAt || state.loadedAt }
+              : state
+          ));
+          return;
+        }
+        controller.abort();
+        setState({ kind: "error" });
       } finally {
         checking = false;
       }
     }
 
+    revalidateRef.current = revalidate;
     const onFocus = () => void revalidate();
     const onVisible = () => {
       if (!document.hidden) onFocus();
@@ -550,6 +616,7 @@ export default function GitHubConnection() {
     document.addEventListener("visibilitychange", onVisible);
     onFocus();
     return () => {
+      revalidateRef.current = null;
       refreshConnectorRef.current = null;
       updateConnectorRef.current = null;
       controller.abort();
@@ -577,7 +644,16 @@ export default function GitHubConnection() {
           />
         </Page>
       );
-    case "ready":
+    case "ready": {
+      const refreshNotice = state.refreshError ? (
+        <PageFailure
+          kind="refresh"
+          title="Could not refresh GitHub connection"
+          loadedAt={state.loadedAt}
+          isRetrying={retryingRefresh}
+          onRetry={handleRetryRefresh}
+        />
+      ) : undefined;
       return state.connection.configured
         ? (
           <ConfiguredView
@@ -585,11 +661,19 @@ export default function GitHubConnection() {
             connection={state.connection}
             connector={state.connector}
             signal={state.signal}
+            refreshNotice={refreshNotice}
             onAccessFailure={handleAccessFailure}
             onHealthChanged={handleHealthChanged}
             onConnectorChange={handleConnectorChange}
           />
         )
-        : <NotConfiguredView scope={state.connection} onAccessFailure={handleAccessFailure} />;
+        : (
+          <NotConfiguredView
+            scope={state.connection}
+            refreshNotice={refreshNotice}
+            onAccessFailure={handleAccessFailure}
+          />
+        );
+    }
   }
 }

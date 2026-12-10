@@ -166,7 +166,8 @@ export default function StatementDetail({
             kind={detail.page === 1 ? "refresh" : "load"}
             announcement="alert"
             title={detail.page === 1 ? "Could not refresh statement controls." : "Could not load older statement controls."}
-            description="Showing the last loaded page."
+            description={detail.page === 1 && detail.loadedAt ? undefined : "Showing the last loaded page."}
+            loadedAt={detail.page === 1 ? detail.loadedAt : undefined}
             onRetry={detail.retry}
           />
         )}

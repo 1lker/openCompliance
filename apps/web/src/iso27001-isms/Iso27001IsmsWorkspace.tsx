@@ -367,11 +367,13 @@ export default function Iso27001IsmsWorkspace({
       description={pageDescription}
       primaryAction={primaryAction}
       tabs={tabs}
-      notice={data && readinessQuery.isError ? (
+      notice={data && readinessQuery.isError && !isEngagementNotFound && !isAuthError(readinessQuery.error) ? (
         <PageFailure
           kind="refresh"
           title="ISO 27001 ISMS data could not be refreshed"
-          description="Showing the last loaded data."
+          description={readinessQuery.dataUpdatedAt > 0 ? undefined : "Showing the last loaded data."}
+          loadedAt={readinessQuery.dataUpdatedAt > 0 ? readinessQuery.dataUpdatedAt : undefined}
+          isRetrying={readinessQuery.isRefetching}
           onRetry={() => void readinessQuery.refetch()}
         />
       ) : undefined}
