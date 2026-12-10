@@ -35,7 +35,7 @@ import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { DueText } from "../ui/status/DueText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
 import { WrittenText } from "../ui/WrittenText";
-import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
+import { lacksViewCapability, meets, reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { FixDocumentFact, TaskActor } from "./RemediationFacts";
 import { RemediationHistoryList } from "./RemediationHistoryList";
@@ -311,7 +311,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
   const byFix = closesByFixDocument(task);
   const open = task.status === "open";
   const active = open || task.status === "fixed";
-  const operator = access.role === "operator";
+  const operator = meets(access, "any_internal_member");
   const isAssignee = !task.unowned && task.owner?.id === access.memberId;
   const takesFix = byFix && open && !task.fixDocument && isAssignee;
   const canReplace = byFix && task.status === "fixed" && isAssignee;

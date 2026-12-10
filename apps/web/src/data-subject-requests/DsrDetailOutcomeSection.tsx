@@ -66,7 +66,7 @@ export function DsrDetailOutcomeSection({
                   ? "Record the outcome, response date, and evidence reference once the requester has been answered."
                   : "No final response has been recorded for this request yet."
           }
-          actions={canManage && !blocked
+          actions={canManage && !blocked && !showHeadingAction
             ? <Button label="Record response" variant="secondary" onClick={onRecordResponse} />
             : undefined}
         />

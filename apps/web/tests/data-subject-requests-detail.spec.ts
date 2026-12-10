@@ -1469,6 +1469,12 @@ test(
 
     await page.goto("/data-subject-requests?request=212");
 
+    // Pre-acceptance actionable DSR shows Accept request as header primary and at most one Record response button in Outcome.
+    const outcomeSection = page.locator("section").filter({
+      has: page.getByRole("heading", { level: 2, name: /Outcome and response/i }),
+    });
+    await expect(outcomeSection.getByRole("button", { name: "Record response", exact: true })).toHaveCount(1);
+
     // 1. Accept the verified erasure/restriction DSR, assigning Support CRM to Omar.
     await page.getByRole("button", { name: "Accept request", exact: true }).click();
     const acceptDrawer = page.getByRole("dialog", { name: "Accept request and open system tasks" });
@@ -1541,9 +1547,6 @@ test(
     await page.getByRole("button", { name: "More actions for DSR-2026-012" }).click();
     await expect(page.getByRole("menuitem", { name: "Record response" })).toHaveCount(0);
     await page.keyboard.press("Escape");
-    const outcomeSection = page.locator("section").filter({
-      has: page.getByRole("heading", { level: 2, name: /Outcome and response/i }),
-    });
     await expect(outcomeSection).toContainText(/Close all 2 open system remediation tasks/i);
     expect(responsePosts).toHaveLength(0);
 
