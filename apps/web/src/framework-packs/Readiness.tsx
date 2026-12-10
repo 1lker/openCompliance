@@ -57,13 +57,9 @@ export function readinessWords(figure: ReadinessFigure, length: "long" | "short"
 }
 
 /** The one rule, as the page states it under its readiness heading. */
-export const READINESS_RULE = "A requirement is met when at least one applicable control is mapped to it, each one has "
-  + "current evidence and its required evidence documents collected, every pinned check passed, and every policy it needs "
-  + "is in force: the policies this framework requires for it and those linked to its controls. A passed check of a "
-  + "custom rule counts only while the rule has a result within its cadence. "
-  + "Evidence or a document due soon still counts as met and is counted as due soon; stale evidence is not met. "
-  + "A policy required only while its control applies drops out when that control is excluded. "
-  + "A requirement whose mapped controls are all excluded is not applicable and is not counted.";
+export const READINESS_RULE =
+  "A requirement is met when it has at least one applicable mapped control and each has current evidence, "
+  + "required documents collected, passing checks, and needed policies in force; excluded-only requirements are not counted.";
 
 const MISSING_TITLES: Record<MissingPart, string> = {
   requirements: "Requirements not met",
@@ -466,10 +462,13 @@ export function MissingList({ pack, part, readiness, onClose }: {
       case "checks": {
         const cols: Column<CheckRow>[] = [
           {
-            key: "title", header: "Check",
+            key: "title", header: "Check", width: proportional(2.0, { minWidth: 0 }),
             renderCell: (row) => <Text dir="auto"><Link href={evidenceHref(row.checkId)} hasUnderline>{row.title}</Link></Text>,
           },
-          { key: "control", header: "Control", narrow: "supporting", renderCell: (row, isNarrow) => <ControlLink id={row.controlId} title={row.controlTitle} supporting={isNarrow} /> },
+          {
+            key: "control", header: "Control", width: proportional(2.2, { minWidth: 0 }), narrow: "supporting",
+            renderCell: (row, isNarrow) => <ControlLink id={row.controlId} title={row.controlTitle} supporting={isNarrow} />,
+          },
           {
             // A passed check whose custom rule is not reported does not count as passing, and says why.
             key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH),
@@ -486,7 +485,7 @@ export function MissingList({ pack, part, readiness, onClose }: {
           },
           {
             // A check a script reported says so beside when it was checked, as a control's linked evidence does.
-            key: "checkedAt", header: "Checked", narrow: "supporting",
+            key: "checkedAt", header: "Checked", width: proportional(1.5, { minWidth: 0 }), narrow: "supporting",
             renderCell: (row) => row.selfReported ? (
               <InlineFacts
                 tone="body"
@@ -501,7 +500,10 @@ export function MissingList({ pack, part, readiness, onClose }: {
               row.selfReported && SELF_REPORTED,
             ],
           },
-          { key: "requirements", header: "Requirements", renderCell: (row, isNarrow) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={isNarrow} /> },
+          {
+            key: "requirements", header: "Requirements", width: proportional(1.5, { minWidth: 0 }),
+            renderCell: (row, isNarrow) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={isNarrow} />,
+          },
         ];
         return (
           <RegisterTable<CheckRow>
