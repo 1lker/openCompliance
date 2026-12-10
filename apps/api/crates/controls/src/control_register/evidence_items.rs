@@ -349,11 +349,19 @@ fn item_query(filter: &str) -> String {
             OR (
                 NULLIF(latest.definition->>'rule', '') IS NOT NULL
                 AND l.control_revision = current_rev.revision
-                AND EXISTS (
-                    SELECT 1 FROM checks ch
-                    WHERE (ch.workspace_id, ch.id) = (l.workspace_id, l.check_id)
-                      AND (ch.rule = latest.definition->>'rule'
-                           OR split_part(ch.rule, '@', 1) = split_part(latest.definition->>'rule', '@', 1))
+                AND (
+                    EXISTS (
+                        SELECT 1 FROM connector_check_records cr
+                        WHERE (cr.workspace_id, cr.check_id) = (l.workspace_id, l.check_id)
+                          AND (cr.rule_version = latest.definition->>'rule'
+                               OR cr.rule_id = split_part(latest.definition->>'rule', '@', 1))
+                    )
+                    OR EXISTS (
+                        SELECT 1 FROM checks ch
+                        WHERE (ch.workspace_id, ch.id) = (l.workspace_id, l.check_id)
+                          AND (ch.rule = latest.definition->>'rule'
+                               OR split_part(ch.rule, '@', 1) = split_part(latest.definition->>'rule', '@', 1))
+                    )
                 )
             )
         )";
