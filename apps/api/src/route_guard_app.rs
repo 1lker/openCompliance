@@ -43,4 +43,6 @@ pub(crate) async fn serving<F: std::future::Future>(
 #[cfg(test)]
 mod presets;
 #[cfg(test)]
+mod security_headers;
+#[cfg(test)]
 mod tests;

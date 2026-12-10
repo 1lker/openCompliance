@@ -1,0 +1,940 @@
+use std::{fs, os::unix::fs::PermissionsExt};
+
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{HeaderMap, HeaderName, Method, Request, StatusCode, header},
+};
+use serde_json::{Value, json};
+use sqlx::{PgPool, postgres::PgPoolOptions};
+use tower::ServiceExt;
+
+use crate::{
+    AppState,
+    access::{self, AccessPolicy, Role},
+    evidence_documents::{ImportFileError, settings::DocumentLimits, verify_import_file},
+    evidence_store::{self, EvidenceStore},
+};
+
+const ORIGIN: &str = "http://127.0.0.1:3000";
+const PERMISSIONS_POLICY: HeaderName = HeaderName::from_static("permissions-policy");
+const SANDBOX_CSP: &str = "sandbox; default-src 'none'";
+const OAUTH_CALLBACK_CSP: &str =
+    "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+
+fn lazy_pool() -> PgPool {
+    PgPoolOptions::new()
+        .connect_lazy("postgres://unused@127.0.0.1:9/unused")
+        .unwrap()
+}
+
+fn assert_base_security_headers(headers: &HeaderMap, label: &str) {
+    assert_eq!(
+        headers.get(header::X_CONTENT_TYPE_OPTIONS).and_then(|v| v.to_str().ok()),
+        Some("nosniff"),
+        "{label}: missing X-Content-Type-Options: nosniff"
+    );
+    assert_eq!(
+        headers.get(header::X_FRAME_OPTIONS).and_then(|v| v.to_str().ok()),
+        Some("DENY"),
+        "{label}: missing X-Frame-Options: DENY"
+    );
+    assert_eq!(
+        headers.get(header::REFERRER_POLICY).and_then(|v| v.to_str().ok()),
+        Some("no-referrer"),
+        "{label}: missing Referrer-Policy: no-referrer"
+    );
+    let permissions = headers
+        .get(&PERMISSIONS_POLICY)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default();
+    assert!(
+        !permissions.is_empty(),
+        "{label}: missing Permissions-Policy header"
+    );
+}
+
+fn assert_app_csp(headers: &HeaderMap, label: &str) {
+    let csp = headers
+        .get(header::CONTENT_SECURITY_POLICY)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default();
+    for directive in [
+        "default-src 'none'",
+        "script-src 'self'",
+        "style-src 'self'",
+        "font-src 'self'",
+        "img-src 'self'",
+        "connect-src 'self' blob:",
+        "object-src 'none'",
+        "base-uri 'none'",
+        "frame-ancestors 'none'",
+        "form-action 'self'",
+    ] {
+        assert!(
+            csp.contains(directive),
+            "{label}: CSP `{csp}` is missing `{directive}`"
+        );
+    }
+    assert!(
+        !csp.contains("sandbox"),
+        "{label}: non-download CSP `{csp}` should not sandbox the app"
+    );
+}
+
+fn assert_attachment_headers(headers: &HeaderMap, expected_name_part: &str, label: &str) {
+    let disposition = headers
+        .get(header::CONTENT_DISPOSITION)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default();
+    assert!(
+        disposition.starts_with("attachment; filename=\"")
+            && disposition.contains(expected_name_part)
+            && disposition.contains("; filename*=UTF-8''"),
+        "{label}: unexpected Content-Disposition `{disposition}`"
+    );
+    assert_base_security_headers(headers, label);
+    assert_eq!(
+        headers
+            .get(header::CONTENT_SECURITY_POLICY)
+            .and_then(|v| v.to_str().ok()),
+        Some(SANDBOX_CSP),
+        "{label}: attachment must keep strict sandbox CSP"
+    );
+}
+
+async fn send(
+    app: &Router,
+    method: Method,
+    path: &str,
+    cookie: Option<&str>,
+    body: Option<Value>,
+) -> axum::response::Response {
+    let mut builder = Request::builder().method(method.clone()).uri(path);
+    if method != Method::GET && method != Method::HEAD {
+        builder = builder.header(header::ORIGIN, ORIGIN);
+    }
+    if let Some(cookie) = cookie {
+        builder = builder.header(header::COOKIE, cookie);
+    }
+    let request = match body {
+        Some(value) => builder
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(value.to_string()))
+            .unwrap(),
+        None => builder.body(Body::empty()).unwrap(),
+    };
+    app.clone().oneshot(request).await.unwrap()
+}
+
+async fn call_json(
+    app: &Router,
+    method: Method,
+    path: &str,
+    cookie: Option<&str>,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let response = send(app, method, path, cookie, body).await;
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    let parsed = serde_json::from_slice(&bytes).unwrap_or_else(|_| {
+        json!({ "raw": String::from_utf8_lossy(&bytes).into_owned() })
+    });
+    (status, parsed)
+}
+
+async fn sign_in(
+    app: &Router,
+    pool: &PgPool,
+    workspace: &str,
+    member: &str,
+    role: Role,
+) -> String {
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, None)
+        .await
+        .unwrap();
+    let response = send(
+        app,
+        Method::POST,
+        "/api/session",
+        None,
+        Some(json!({ "code": code })),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    response.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+fn percent_encode_query(value: &str) -> String {
+    let mut out = String::new();
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) {
+            out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+#[tokio::test]
+async fn security_headers_on_app_page_assets_and_api_responses() {
+    let dist = tempfile::tempdir().unwrap();
+    fs::write(dist.path().join("index.html"), "<!doctype html><div id=root></div>").unwrap();
+    fs::create_dir(dist.path().join("assets")).unwrap();
+    fs::write(dist.path().join("assets/app.js"), "console.log('ok');").unwrap();
+
+    let state = AppState {
+        pool: lazy_pool(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, dist.path());
+
+    for (path, expected_status) in [
+        ("/", StatusCode::OK),
+        ("/assets/app.js", StatusCode::OK),
+        ("/api/authentication", StatusCode::OK),
+        ("/api/does-not-exist", StatusCode::NOT_FOUND),
+    ] {
+        let response = send(&app, Method::GET, path, None, None).await;
+        assert_eq!(response.status(), expected_status, "{path}");
+        assert_base_security_headers(response.headers(), path);
+        assert_app_csp(response.headers(), path);
+    }
+
+    // OAuth callback confirmation pages keep their explicit Referrer-Policy: origin and stricter CSP.
+    let valid_state = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    for path in [
+        format!("/api/connectors/google-workspace/callback?state={valid_state}&code=valid-code"),
+        format!("/api/connectors/slack/callback?state={valid_state}&code=valid-code"),
+    ] {
+        let response = send(&app, Method::GET, &path, None, None).await;
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        assert_eq!(
+            response
+                .headers()
+                .get(header::REFERRER_POLICY)
+                .and_then(|v| v.to_str().ok()),
+            Some("origin"),
+            "{path}: callback must keep Referrer-Policy: origin"
+        );
+        assert_eq!(
+            response
+                .headers()
+                .get(header::CONTENT_SECURITY_POLICY)
+                .and_then(|v| v.to_str().ok()),
+            Some(OAUTH_CALLBACK_CSP),
+            "{path}: callback must keep its stricter CSP"
+        );
+        assert_eq!(
+            response
+                .headers()
+                .get(header::X_CONTENT_TYPE_OPTIONS)
+                .and_then(|v| v.to_str().ok()),
+            Some("nosniff"),
+            "{path}"
+        );
+        assert_eq!(
+            response
+                .headers()
+                .get(header::X_FRAME_OPTIONS)
+                .and_then(|v| v.to_str().ok()),
+            Some("DENY"),
+            "{path}"
+        );
+        assert!(response.headers().contains_key(&PERMISSIONS_POLICY), "{path}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn upload_refuses_path_like_file_names_and_download_keeps_stricter_csp() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let store_dir = tempfile::tempdir().unwrap();
+    fs::set_permissions(store_dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let store = EvidenceStore::open(store_dir.path().to_path_buf()).unwrap();
+    let dist = tempfile::tempdir().unwrap();
+    fs::write(dist.path().join("index.html"), "<!doctype html>").unwrap();
+
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: Some(store),
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, dist.path());
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator).await;
+
+    let pdf_bytes = b"%PDF-1.7\n% minimal synthetic fixture\n".to_vec();
+    let sha256 = format!("sha256:{}", evidence_store::sha256(&pdf_bytes));
+    let limits = DocumentLimits::default();
+
+    let refused_names = [
+        "../outside.pdf",
+        "..\\outside.pdf",
+        "nested/outside.pdf",
+        "nested\\outside.pdf",
+        "/outside.pdf",
+        "\\outside.pdf",
+        "/",
+        "\\",
+        ".",
+        "..",
+        "...",
+        " .. ",
+        ". .",
+    ];
+    for (index, bad_name) in refused_names.iter().enumerate() {
+        assert_eq!(
+            verify_import_file(&limits, bad_name, &pdf_bytes).unwrap_err(),
+            ImportFileError::UnsafeFileName,
+            "verify_import_file should refuse {bad_name:?}"
+        );
+        let uri = format!(
+            "/api/documents?workspaceId={workspace}&memberId=operator&requestId=bad-name-{index}&title=Fixture&classification=internal&ownerMemberId=operator&fileName={}&sha256={sha256}",
+            percent_encode_query(bad_name),
+        );
+        let response = app
+            .clone()
+            .oneshot(
+                Request::post(&uri)
+                    .header(header::ORIGIN, ORIGIN)
+                    .header(header::COOKIE, &operator)
+                    .header(header::CONTENT_TYPE, "application/pdf")
+                    .body(Body::from(pdf_bytes.clone()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = response.status();
+        let body: Value = serde_json::from_slice(
+            &to_bytes(response.into_body(), 64 * 1024).await.unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            (status, body),
+            (StatusCode::BAD_REQUEST, json!({ "error": "invalid_request" })),
+            "POST /api/documents should refuse {bad_name:?}"
+        );
+    }
+
+    // Valid upload succeeds and downloads with strict sandbox CSP + full security headers.
+    let valid_uri = format!(
+        "/api/documents?workspaceId={workspace}&memberId=operator&requestId=clean-doc&title=Clean&classification=internal&ownerMemberId=operator&fileName=clean-report.pdf&sha256={sha256}",
+    );
+    let uploaded = app
+        .clone()
+        .oneshot(
+            Request::post(&valid_uri)
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, &operator)
+                .header(header::CONTENT_TYPE, "application/pdf")
+                .body(Body::from(pdf_bytes))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(uploaded.status(), StatusCode::CREATED);
+    let uploaded_json: Value = serde_json::from_slice(
+        &to_bytes(uploaded.into_body(), 64 * 1024).await.unwrap(),
+    )
+    .unwrap();
+    let doc_id = uploaded_json["document"]["id"].as_str().unwrap().to_owned();
+    let download_path = format!("/api/documents/{doc_id}/versions/1/download");
+
+    let downloaded = send(&app, Method::GET, &download_path, Some(&operator), None).await;
+    assert_eq!(downloaded.status(), StatusCode::OK);
+    assert_attachment_headers(downloaded.headers(), "clean-report.pdf", &download_path);
+
+    // Pre-existing rows with path separators have separators stripped from Content-Disposition.
+    for legacy_name in ["../outside.pdf", "..\\outside.pdf"] {
+        sqlx::query(
+            "UPDATE evidence_document_versions SET file_name = $1
+             WHERE workspace_id = $2 AND document_id = $3 AND version = 1",
+        )
+        .bind(legacy_name)
+        .bind(&workspace)
+        .bind(doc_id.parse::<i64>().unwrap())
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let response = send(&app, Method::GET, &download_path, Some(&operator), None).await;
+        assert_eq!(response.status(), StatusCode::OK, "{legacy_name}");
+        assert_attachment_headers(response.headers(), "outside.pdf", legacy_name);
+        let disposition = response.headers()[header::CONTENT_DISPOSITION]
+            .to_str()
+            .unwrap();
+        let lower = disposition.to_ascii_lowercase();
+        assert!(
+            !disposition.contains('/')
+                && !disposition.contains('\\')
+                && !lower.contains("%2f")
+                && !lower.contains("%5c")
+                && !disposition.contains(".."),
+            "{legacy_name}: Content-Disposition still carries path traversal `{disposition}`"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn every_export_route_sets_attachment_nosniff_and_sandbox_csp() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let dist = tempfile::tempdir().unwrap();
+    fs::write(dist.path().join("index.html"), "<!doctype html>").unwrap();
+
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::handoff_package::signed_app(state, dist.path());
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator).await;
+    let _reviewer = sign_in(&app, &pool, &workspace, "auditor", Role::Reviewer).await;
+    let _participant = sign_in(&app, &pool, &workspace, "staff", Role::Participant).await;
+
+    let today: chrono::NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let today_str = today.format("%Y-%m-%d").to_string();
+    let actor_binding = json!({ "workspaceId": workspace, "memberId": "operator" });
+
+    // 1. Workspace activity export
+    let resp = send(
+        &app,
+        Method::GET,
+        "/api/workspace/activity/export?format=csv",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_attachment_headers(resp.headers(), "workspace-activity", "workspace activity export");
+
+    // 2. Data subject requests export
+    let resp = send(
+        &app,
+        Method::POST,
+        "/api/data-subject-requests/export",
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "periodFrom": "2026-01-01",
+            "periodUntil": "2026-12-31",
+        })),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_attachment_headers(
+        resp.headers(),
+        "data-subject-requests-2026-01-01-to-2026-12-31.json",
+        "data subject requests export",
+    );
+
+    // 3. Processing activities: direct export, saved export download, engagement saved export download
+    let (status, act) = call_json(
+        &app,
+        Method::POST,
+        "/api/processing-activities",
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "pa-1",
+            "name": "Account onboarding",
+            "purpose": "Provision customer accounts",
+            "role": "controller",
+            "legalBasis": "contract",
+            "categoriesOfDataSubjects": ["Customers"],
+            "categoriesOfPersonalData": ["Email"],
+            "specialCategories": false,
+            "largeScale": false,
+            "recipients": ["Support"],
+            "thirdCountryTransfers": null,
+            "transferSafeguard": null,
+            "retentionPeriod": "3 years",
+            "ownerMemberId": "operator",
+            "reviewIntervalDays": 365,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{act}");
+
+    let resp = send(
+        &app,
+        Method::GET,
+        "/api/processing-activities/export?role=controller&format=csv",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_attachment_headers(
+        resp.headers(),
+        "processing-activities-controller",
+        "processing activities direct export",
+    );
+
+    let (status, saved_export) = call_json(
+        &app,
+        Method::POST,
+        "/api/processing-activities/exports",
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "pa-exp-1",
+            "role": "controller",
+            "format": "csv",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{saved_export}");
+    let pa_export_id = saved_export["export"]["id"].as_str().unwrap().to_owned();
+
+    let resp = send(
+        &app,
+        Method::GET,
+        &format!("/api/processing-activities/exports/{pa_export_id}/download"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_attachment_headers(
+        resp.headers(),
+        &format!("processing-activities-controller-export-{pa_export_id}.csv"),
+        "processing activities saved export download",
+    );
+
+    // 4. Applicability statement export
+    let (status, control) = call_json(
+        &app,
+        Method::POST,
+        "/api/program/controls",
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "ctrl-1",
+            "title": "Release review",
+            "objective": "Review releases",
+            "scope": "Production",
+            "ownerMemberId": "operator",
+            "applicability": "excluded",
+            "applicabilityRationale": "Synthetic test scope.",
+            "nextReviewOn": "2027-03-01",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{control}");
+    let control_id = control["control"]["id"].as_str().unwrap().to_owned();
+
+    let (status, statement) = call_json(
+        &app,
+        Method::POST,
+        "/api/program/applicability-statements",
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "stmt-1",
+            "title": "Annual statement",
+            "entries": [{
+                "controlId": control_id,
+                "controlRevision": 1,
+                "implementationStatus": "not_implemented",
+            }],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{statement}");
+    let stmt_id = statement["statement"]["id"].as_str().unwrap().to_owned();
+
+    let resp = send(
+        &app,
+        Method::POST,
+        &format!("/api/program/applicability-statements/{stmt_id}/export"),
+        Some(&operator),
+        Some(actor_binding.clone()),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_attachment_headers(
+        resp.headers(),
+        &format!("applicability-statement-{stmt_id}.json"),
+        "applicability statement export",
+    );
+
+    // 5. ISO 27001 SoA version export
+    let (status, soa_draft) = call_json(
+        &app,
+        Method::POST,
+        "/api/iso-27001/soa-versions",
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "soa-draft-1",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{soa_draft}");
+    let soa_id = soa_draft["version"]["id"].as_str().unwrap().to_owned();
+    let (status, soa_approved) = call_json(
+        &app,
+        Method::POST,
+        &format!("/api/iso-27001/soa-versions/{soa_id}/approve"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "soa-approve-1",
+            "expectedRevision": 1,
+            "singleOperator": true,
+            "approvalNote": "Approved for export header check.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{soa_approved}");
+
+    let resp = send(
+        &app,
+        Method::POST,
+        &format!("/api/iso-27001/soa-versions/{soa_id}/export"),
+        Some(&operator),
+        Some(actor_binding.clone()),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_attachment_headers(
+        resp.headers(),
+        "iso-27001-soa-v1.json",
+        "iso 27001 soa export",
+    );
+
+    // 6. Risk assessment snapshot export
+    let (status, snap) = call_json(
+        &app,
+        Method::POST,
+        "/api/program/risks/snapshots",
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "risk-snap-1",
+            "title": "Risk snapshot",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{snap}");
+    let snap_id = snap["snapshot"]["id"].as_str().unwrap().to_owned();
+
+    let resp = send(
+        &app,
+        Method::POST,
+        &format!("/api/program/risks/snapshots/{snap_id}/export"),
+        Some(&operator),
+        Some(actor_binding.clone()),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_attachment_headers(
+        resp.headers(),
+        &format!("risk-assessment-snapshot-{snap_id}.json"),
+        "risk snapshot export",
+    );
+
+    // 7. Check export
+    sqlx::query(
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, 'chk-hdr', 'Synthetic check', 'Fixture', 'manual/case', '2026-01-15T00:00:00Z', 'passed', 'Fixture')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let resp = send(
+        &app,
+        Method::POST,
+        "/api/checks/chk-hdr/export",
+        Some(&operator),
+        Some(json!({ "workspaceId": workspace })),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_attachment_headers(resp.headers(), "evidence.json", "check export");
+
+    // 8. Policy revision export, policy roster export, and distribution round export
+    let (status, policy) = call_json(
+        &app,
+        Method::POST,
+        "/api/program/policies",
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "pol-1",
+            "title": "Access Policy",
+            "content": "Access is reviewed yearly.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{policy}");
+    let policy_id = policy["revision"]["policyId"].as_str().unwrap().to_owned();
+
+    let (status, _) = call_json(
+        &app,
+        Method::POST,
+        &format!("/api/program/policies/{policy_id}/revisions/1/submit"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "pol-sub-1",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, _) = call_json(
+        &app,
+        Method::POST,
+        &format!("/api/program/policies/{policy_id}/revisions/1/review"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "pol-rev-1",
+            "decision": "approved",
+            "reason": "Ready.",
+            "singleOperator": true,
+            "effectiveFrom": today_str,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let resp = send(
+        &app,
+        Method::GET,
+        &format!("/api/program/policies/{policy_id}/revisions/1/export"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_attachment_headers(
+        resp.headers(),
+        &format!("policy-{policy_id}-revision-1.md"),
+        "policy revision export",
+    );
+
+    let (status, round) = call_json(
+        &app,
+        Method::POST,
+        &format!("/api/program/policies/{policy_id}/distribution/rounds"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "pol-round-1",
+            "trigger": "initial",
+            "memberIds": ["staff"],
+            "dueDays": 14,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{round}");
+    let round_id = round["round"]["id"].as_str().unwrap().to_owned();
+
+    let resp = send(
+        &app,
+        Method::GET,
+        &format!("/api/program/policies/{policy_id}/revisions/1/roster/export?format=csv"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_attachment_headers(
+        resp.headers(),
+        &format!("policy-{policy_id}-r1-roster-"),
+        "policy roster export",
+    );
+
+    let resp = send(
+        &app,
+        Method::GET,
+        &format!("/api/program/policies/{policy_id}/distribution/rounds/{round_id}/export?format=csv"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_attachment_headers(
+        resp.headers(),
+        &format!("policy-{policy_id}-r1-round-1.csv"),
+        "policy distribution round export",
+    );
+
+    // 9. Audit engagement: handoff ZIP export, engagement policy roster export, and engagement processing export download
+    let (status, eng) = call_json(
+        &app,
+        Method::POST,
+        "/api/audit-engagements",
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "eng-1",
+            "title": "Security headers check engagement",
+            "reviewerMemberId": "auditor",
+            "periodFrom": "2026-01-01",
+            "periodUntil": "2026-12-31",
+            "accessStartsOn": "2026-01-01",
+            "accessEndsOn": "2999-12-31",
+            "selections": [],
+            "policyRosterSelections": [
+                { "policyId": policy_id, "revision": 1, "asOfOn": today_str, "roundId": round_id }
+            ],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{eng}");
+    let eng_id = eng["id"].as_str().unwrap().to_owned();
+    let roster_id = eng["policyRosters"][0]["id"].as_str().unwrap().to_owned();
+
+    let (status, _) = call_json(
+        &app,
+        Method::POST,
+        &format!("/api/audit-engagements/{eng_id}/processing-activity-exports"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "exportId": pa_export_id,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let resp = send(
+        &app,
+        Method::GET,
+        &format!("/api/audit-engagements/{eng_id}/processing-activity-exports/{pa_export_id}/download"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_attachment_headers(
+        resp.headers(),
+        &format!("processing-activities-controller-export-{pa_export_id}.csv"),
+        "engagement processing activity export download",
+    );
+
+    let resp = send(
+        &app,
+        Method::GET,
+        &format!("/api/audit-engagements/{eng_id}/policy-rosters/{roster_id}/export?format=csv"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_attachment_headers(
+        resp.headers(),
+        &format!("policy-{policy_id}-r1-roster-"),
+        "engagement policy roster export",
+    );
+
+    let (status, _) = call_json(
+        &app,
+        Method::POST,
+        &format!("/api/audit-engagements/{eng_id}/release"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "eng-rel-1",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let resp = send(
+        &app,
+        Method::POST,
+        &format!("/api/audit-engagements/{eng_id}/export"),
+        Some(&operator),
+        Some(actor_binding),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_attachment_headers(
+        resp.headers(),
+        "open-compliance-audit-handoff.zip",
+        "audit handoff zip export",
+    );
+
+    // 10. Google Workspace directory run export
+    let receipt = json!({
+        "customerId": "C1",
+        "selectedUserIds": ["123"],
+        "coverage": "incomplete",
+        "sourceError": "scope_denied",
+        "check": {
+            "ruleVersion": open_compliance_google_workspace::RULE_VERSION,
+            "outcome": "insufficient_evidence",
+        },
+        "observations": [],
+    });
+    let run_id: i64 = sqlx::query_scalar(
+        "INSERT INTO google_directory_runs (workspace_id, member_id, receipt)
+         VALUES ($1, 'operator', $2) RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(&receipt)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let resp = send(
+        &app,
+        Method::POST,
+        &format!("/api/connectors/google-workspace/runs/{run_id}/export"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_attachment_headers(
+        resp.headers(),
+        "google-directory-run.json",
+        "google workspace run export",
+    );
+}
